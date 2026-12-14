@@ -36,12 +36,16 @@ constexpr std::array kTranslations {
     Translation { .definition = "ND_standard_surface_surfaceshader",
         .translator = "ND_standard_surface_to_open_pbr_surface",
         .passed = { Passed { .from = "normal", .to = "geometry_normal" }, Passed { .from = "tangent", .to = "geometry_tangent" },
-            Passed { .from = "coat_normal", .to = "geometry_coat_normal" }, Passed { .from = "thin_walled", .to = "geometry_thin_walled" } } },
+            Passed { .from = "coat_normal", .to = "geometry_coat_normal" }, Passed { .from = "thin_walled", .to = "geometry_thin_walled" },
+            // the shader's dispersion is an Abbe number, none at zero, so it is OpenPBR's Abbe
+            // number at a scale of one
+            Passed { .from = "transmission_dispersion", .to = "transmission_dispersion_abbe_number", .valued = true },
+            Passed { .to = "transmission_dispersion_scale", .fixed = "1" } } },
     Translation { .definition = "ND_UsdPreviewSurface_surfaceshader", .translator = "ND_UsdPreviewSurface_to_open_pbr_surface", .passed = {} },
     Translation { .definition = "ND_gltf_pbr_surfaceshader",
         .translator = "ND_gltf_pbr_to_open_pbr_surface",
         .passed = { Passed { .from = "normal", .to = "geometry_normal" }, Passed { .from = "tangent", .to = "geometry_tangent" },
-            Passed { .from = "clearcoat_normal", .to = "geometry_coat_normal" }, Passed {} } },
+            Passed { .from = "clearcoat_normal", .to = "geometry_coat_normal" } } },
 };
 
 /** The translation of a definition, or none. **/
@@ -96,6 +100,34 @@ void copyInput(const mx::NodePtr & to, const mx::InputPtr & declared, const mx::
     }
 }
 
+/**
+ * Gives an input of OpenPBR's node what a shader node passes to it, as Translation::Passed says,
+ * from the shader's input or its definition's default, or the fixed value.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - OpenPBR's node, then the shader's
+void pass(const mx::NodePtr & out, const mx::NodePtr & surface, const mx::NodeDefPtr & openPbr, const Passed & passed) {
+    const mx::InputPtr declared = passed.to != nullptr ? openPbr->getActiveInput(passed.to) : nullptr;
+    if (!declared) {
+        return;
+    }
+    if (passed.from == nullptr) {
+        if (passed.fixed != nullptr) {
+            out->setInputValue(declared->getName(), std::string(passed.fixed), declared->getType());
+        }
+        return;
+    }
+    const mx::InputPtr given = surface->getInput(passed.from);
+    if (passed.valued) {
+        const mx::NodeDefPtr def = surface->getNodeDef();
+        copyInput(out, declared, given || !def ? given : def->getActiveInput(passed.from));
+        return;
+    }
+    // a normal or a tangent no node feeds is the shading point's own, as OpenPBR's default is
+    if (given && (given->getConnectedNode() || declared->getType() == "boolean")) {
+        copyInput(out, declared, given);
+    }
+}
+
 };  // namespace
 
 MaterialX::NodePtr translated(Network & network, const MaterialX::NodePtr & surface) {
@@ -105,7 +137,7 @@ MaterialX::NodePtr translated(Network & network, const MaterialX::NodePtr & surf
         return surface;
     }
     const Translation * translation = translationOf(def->getName());
-    const std::array<Passed, 4> passing = translation != nullptr ? translation->passed : std::array<Passed, 4> {};
+    const std::array<Passed, Translation::kMostPassed> passing = translation != nullptr ? translation->passed : std::array<Passed, Translation::kMostPassed> {};
     const mx::DocumentPtr & document = network.document;
     const mx::NodeDefPtr translator = document->getDataLibrary()->getNodeDef(named);
     const mx::NodeDefPtr openPbr = document->getDataLibrary()->getNodeDef(kOpenPbr);
@@ -137,15 +169,7 @@ MaterialX::NodePtr translated(Network & network, const MaterialX::NodePtr & surf
         input->setOutputString(name);
     }
     for (const Passed & passed : passing) {
-        if (passed.from == nullptr) {
-            continue;
-        }
-        const mx::InputPtr given = surface->getInput(passed.from);
-        const mx::InputPtr declared = openPbr->getActiveInput(passed.to);
-        // a normal or a tangent no node feeds is the shading point's own, as OpenPBR's default is
-        if (declared && given && (given->getConnectedNode() || declared->getType() == "boolean")) {
-            copyInput(out, declared, given);
-        }
+        pass(out, surface, openPbr, passed);
     }
     document->removeNode(surface->getName());
     return out;

@@ -195,7 +195,7 @@ listed as a number with no record, as the ADR index requires.
 | [6](#step-6--the-record-which-caustics-mnee-finds) | The record: which caustics MNEE finds | `docs/adr` | **0301** | done |
 | [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | done |
 | [8](#step-8--the-sd-tree) | The SD-tree | `moya/libmoya/guide`, `kernel/guide` | 0297 | done |
-| [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | open |
+| [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | done |
 | [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | open |
 | [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | open |
 | [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299 | open |
@@ -665,6 +665,36 @@ quadrant divides above a hundredth of its leaf's light, and a quadtree reaches a
 **Tests:** a ray through a prism leaves at the angle Snell's law gives for each wavelength. A
 glass furnace keeps its energy with dispersion on. A material of scale 0 renders the same bytes
 as before. A dispersive glass ball renders the same bytes twice and on every instruction set.
+
+**Done, on 2026-12-13.** `reflectance::Cauchy` holds B over the index at the d line, so a closure's
+ratio at a wavelength is its ratio at the d line times a factor, and `Closure::dispersion` carries
+it. OpenPBR's transmission disperses about the specular index. The four wavelengths are weighed
+through the path's `chances`, which media's spectral MIS already keeps. The wavelengths'
+densities are left alone, so the light a path gathered before a dispersive surface keeps all four.
+
+* **One wavelength leads a sample**: the hero, or in the RGB build a channel picked by the scatter
+  choice in proportion to the chances, so no draw is added. Each wavelength keeps its own value,
+  the density is the mean of each wavelength's density weighed by the chances, and the chances are
+  rescaled by each wavelength's density over that mean.
+* **A smooth refraction ends the others**, since only the leading wavelength has a chance of its
+  direction: their chances become zero and the leading one's four. **A smooth reflection keeps
+  all four**, each by its own Fresnel factor, since they leave along one direction. ADR-0302's
+  smooth rule is read as the refraction's. The RGB build picks a channel at every dispersive
+  surface, and after a smooth refraction only that channel has a chance to pick.
+* **A thin wall and a subsurface's walk do not disperse.** A thin slab bends no light.
+* **Standard Surface's Abbe number passes to OpenPBR's**, at a scale of one, since MaterialX's
+  translation gives it OpenPBR's scale. glTF PBR's `dispersion`, 20 over an Abbe number, is
+  translated as OpenPBR's scale, though record 7 did not name it. Compiling a material no longer
+  reports a dispersion.
+* **`SampledWavelengths::at`** gives a wavelength or an RGB channel's fixed one, which thin film
+  and dispersion read.
+* **The cases** are in `DielectricTest.cxx` and `SurfaceShadersTest.cxx`. They hold Cauchy's
+  formula to OpenPBR's lines, and a prism's refraction to Snell's law at each leading wavelength.
+  A prism reflects by each wavelength's Fresnel factor, and a dispersive white furnace keeps its
+  energy, smooth and rough. The density weighs the wavelengths by their chances, and an ended
+  wavelength has none. The two translations are checked. A dispersive glass ball renders the same
+  bytes twice, on one thread and on each instruction set, and a scale or an Abbe number of zero
+  renders the bytes of none.
 
 ### Step 10 — Training samples from a path
 

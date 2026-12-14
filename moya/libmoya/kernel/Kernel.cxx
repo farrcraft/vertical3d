@@ -24,6 +24,7 @@
 #include <moya/libmoya/kernel/bsdf/Nodes.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Sample.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/Burley.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/bsdf/reflectance/Cauchy.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/Conductor.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/scattering/Dielectric.h>  // IWYU pragma: keep

@@ -245,15 +245,16 @@ BOOST_AUTO_TEST_CASE(moya_volume_shader_an_openpbr_glass_of_no_depth_or_a_thin_w
     BOOST_TEST(kernel::volume::empty(kernel::volume::openpbr::interior(thin)));
 }
 
-// OpenPBR's subsurface radius, its scale and its anisotropy reach the surface's parameters, and a
-// dispersion is reported, since nothing renders one
-BOOST_AUTO_TEST_CASE(moya_volume_shader_openpbrs_subsurface_inputs_are_read_and_a_dispersion_reported_test) {
+// OpenPBR's subsurface radius, its scale and its anisotropy reach the surface's parameters, and so
+// do its dispersion's scale and Abbe number, which nothing reports
+BOOST_AUTO_TEST_CASE(moya_volume_shader_openpbrs_subsurface_and_dispersion_inputs_are_read_test) {
     scene::Scene scene(scene::kinds());
     const scene::Handle surface = node(scene, "skin", "ND_open_pbr_surface_surfaceshader");
     setInput(scene, surface, "subsurface_radius", scene::Value::number(0.5F));
     setInput(scene, surface, "subsurface_radius_scale", scene::Value::colour(glm::vec3(1.0F, 0.25F, 0.125F), "lin_ap1"));
     setInput(scene, surface, "subsurface_scatter_anisotropy", scene::Value::number(-0.5F));
     setInput(scene, surface, "transmission_dispersion_scale", scene::Value::number(0.5F));
+    setInput(scene, surface, "transmission_dispersion_abbe_number", scene::Value::number(35.0F));
     const scene::Handle held = scene.create("material", "skin");
     scene.set(held, "surface", scene::Value::handle(surface));
     scene.commit();
@@ -265,7 +266,8 @@ BOOST_AUTO_TEST_CASE(moya_volume_shader_openpbrs_subsurface_inputs_are_read_and_
     BOOST_TEST(close(made.material.surface.subsurfaceRadiusScale, glm::vec3(1.0F, 0.25F, 0.125F)));
     BOOST_TEST(made.material.surface.subsurfaceScatterAnisotropy == -0.5F);
     BOOST_TEST(made.material.surface.transmissionDispersionScale == 0.5F);
-    BOOST_TEST(reports(made, "may disperse light"));
+    BOOST_TEST(made.material.surface.transmissionDispersionAbbe == 35.0F);
+    BOOST_TEST(!reports(made, "disperse"));
 }
 
 };  // namespace

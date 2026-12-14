@@ -15,12 +15,6 @@
 namespace v3d::moya::kernel::bsdf::reflectance {
 
 /**
- * The wavelength in nanometres an RGB build evaluates a film at for each of ACEScg's channels:
- * one near the middle of what each primary carries.
- **/
-inline constexpr float kRgbWavelengths[3] = { 630.0F, 532.0F, 465.0F };
-
-/**
  * A thin film over a surface, in nanometres thick and of an index relative to the medium over
  * it. Light reflected from its top and from the surface below interferes, so its reflectance
  * depends on the wavelength, which a path carries four of.
@@ -55,7 +49,7 @@ struct ThinFilm {
         const Amplitudes top = amplitudes(1.0F, ior, cosine, inside);
         const Amplitudes bottom = below > 0.0F ? amplitudes(ior, base, inside, below) : Amplitudes { 1.0F, 1.0F };
         for (int i = 0; i < spectrum::kSamples; ++i) {
-            const float phase = phaseAt(inside, wavelengthAt(wavelengths, i));
+            const float phase = phaseAt(inside, wavelengths.at(i));
             out[i] = 0.5F * (airy(top.perpendicular, bottom.perpendicular, phase) + airy(top.parallel, bottom.parallel, phase));
         }
         return out;
@@ -81,7 +75,7 @@ struct ThinFilm {
             const float root = std::sqrt(std::fmin(std::fmax(normal[i], 0.0F), 0.9999F));
             const float index = (1.0F + root) / (1.0F - root);
             const float amplitude = std::sqrt(std::fmax(base[i], 0.0F)) * (index < ior ? -1.0F : 1.0F);
-            const float phase = phaseAt(inside, wavelengthAt(wavelengths, i));
+            const float phase = phaseAt(inside, wavelengths.at(i));
             out[i] = 0.5F * (airy(top.perpendicular, amplitude, phase) + airy(top.parallel, amplitude, phase));
         }
         return out;
@@ -126,16 +120,6 @@ struct ThinFilm {
     MOYA_KERNEL float phaseAt(float cosine, float wavelength) const {
         // light crosses the film twice, and each crossing adds 2 pi n d cos / wavelength
         return 2.0F * (2.0F * kPi * ior * thickness * cosine / wavelength);
-    }
-
-    /** A path's wavelength, or an RGB build's for its channel. **/
-    MOYA_KERNEL static float wavelengthAt(const spectrum::SampledWavelengths & wavelengths, int index) {
-#ifdef MOYA_RGB
-        static_cast<void>(wavelengths);
-        return kRgbWavelengths[index];
-#else
-        return wavelengths.lambda[index];
-#endif
     }
 };
 

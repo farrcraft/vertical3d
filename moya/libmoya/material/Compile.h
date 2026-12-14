@@ -119,7 +119,7 @@ struct Compiled {
  * A material with a volume terminal and no surface terminal is a boundary, which has no BSDF.
  *
  * A surface of any other definition is reported, and the material is layered with OpenPBR's
- * defaults. A dispersion that may be other than none is reported, because nothing renders one.
+ * defaults.
  *
  * A colour constant is in the space its primvar names, or the space its document names for it.
  *

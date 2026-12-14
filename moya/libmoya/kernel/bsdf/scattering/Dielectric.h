@@ -17,9 +17,11 @@
 #include <moya/libmoya/kernel/bsdf/Singular.h>
 #include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/sample/Pick.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
 
 #include <cmath>
+#include <cstdint>
 
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
@@ -57,76 +59,61 @@ inline constexpr float kLeastLoss = 1.0e-5F;
  *   the compensation's share picks.
  *
  * The albedos are read at the geometric mean of the two alphas.
+ *
+ * **A dispersive one** reads its ratio at each wavelength. A sample is drawn by the ratio of the
+ * wavelength that leads. That is the hero, or in an RGB build a channel picked by the third number
+ * in proportion to the path's chances, which is then stretched over its share. Each
+ * wavelength's value is its own, and the density is the mean of each wavelength's density
+ * weighed by the path's chances. A smooth reflection leaves every wavelength along one direction,
+ * so each wavelength's chance of it is its own Fresnel factor. A smooth refraction bends each
+ * wavelength its own way, so only the leading one carries light along its direction, and the
+ * others have no chance of it.
  **/
 struct Dielectric {
     /** The value for two directions, before the closure's weight. **/
     MOYA_KERNEL static spectrum::SampledSpectrum evaluate(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming) {
-        const Albedos & albedos = shared.albedos;
-        const bool inside = Compensation::upward(outgoing, incoming);
-        if (!(outgoing.z > 0.0F) || incoming.z == 0.0F) {
+        glm::vec3 up = outgoing;
+        glm::vec3 towards = incoming;
+        Compensation::upward(up, towards);
+        if (!(up.z > 0.0F) || towards.z == 0.0F) {
             return spectrum::SampledSpectrum(0.0F);
         }
-        const Ggx ggx { closure.alpha };
-        const float alpha = Compensation::alphaOf(closure.alpha);
-        if (closure.thin) {
-            const bool crossed = incoming.z < 0.0F;
-            const glm::vec3 mirrored { incoming.x, incoming.y, std::fabs(incoming.z) };
-            const float reflected = reflectance::Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), index(closure));
-            const float share = crossed ? 1.0F - albedos.slabAt(index(closure)) : albedos.slabAt(index(closure));
-            const float value = ((crossed ? 1.0F - reflected : reflected) * ggx.reflected(outgoing, mirrored)) +
-                (share * Compensation::shape(albedos, alpha, outgoing.z, mirrored.z));
-            return (crossed ? closure.transmitted : closure.colour) * value;
+        const spectrum::SampledSpectrum & tint = towards.z < 0.0F ? closure.transmitted : closure.colour;
+        if (!closure.dispersive()) {
+            return tint * valueAt(closure, shared, outgoing, incoming, index(closure));
         }
-        const float eta = inside ? 1.0F / index(closure) : index(closure);
-        const Lost lost = lostOf(closure, albedos, outgoing.z, inside);
-        if (incoming.z > 0.0F) {
-            const glm::vec3 normal = glm::normalize(outgoing + incoming);
-            const float compensation = lost.own * lost.reflected * (1.0F - albedos.dielectricAt(incoming.z, alpha, index(closure), inside));
-            return closure.colour * ((reflectance::Fresnel::reflected(glm::dot(outgoing, normal), eta) * ggx.reflected(outgoing, incoming)) + compensation);
+        spectrum::SampledSpectrum out(0.0F);
+        for (int i = 0; i < spectrum::kSamples; ++i) {
+            if (shared.chances[i] > 0.0F) {
+                out[i] = valueAt(closure, shared, outgoing, incoming, indexAt(closure, shared, i));
+            }
         }
-        const Refraction through = refraction(outgoing, incoming, eta);
-        float single = 0.0F;
-        if (through.found) {
-            const float transmitted = 1.0F - reflectance::Fresnel::reflected(through.outgoing, eta);
-            single = transmitted * ggx.distribution(through.normal) * ggx.shadowing(outgoing, incoming) * std::fabs(through.incoming) * through.outgoing /
-                (outgoing.z * -incoming.z * through.denominator * through.denominator);
-        }
-        const float compensation = lost.own * lost.crossed * (1.0F - albedos.dielectricAt(-incoming.z, alpha, index(closure), !inside));
-        return closure.transmitted * ((single + compensation) / (eta * eta));
+        return tint * out;
     }
 
-    /** The density sample() draws incoming with, for outgoing. **/
+    /**
+     * The density sample() draws incoming with, for outgoing. A dispersive closure's is the mean
+     * of its wavelengths' densities weighed by the path's chances.
+     **/
     MOYA_KERNEL static float density(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming) {
-        const Albedos & albedos = shared.albedos;
-        const bool inside = Compensation::upward(outgoing, incoming);
-        if (!(outgoing.z > 0.0F) || incoming.z == 0.0F) {
-            return 0.0F;
+        if (!closure.dispersive()) {
+            return densityAt(closure, shared, outgoing, incoming, index(closure));
         }
-        const Ggx ggx { closure.alpha };
-        const float cosine = std::fabs(incoming.z) * kInversePi;
-        if (closure.thin) {
-            const bool crossed = incoming.z < 0.0F;
-            const glm::vec3 mirrored { incoming.x, incoming.y, std::fabs(incoming.z) };
-            const float single = Compensation::share(albedos, Compensation::alphaOf(closure.alpha), outgoing.z);
-            const float reflected = reflectance::Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), index(closure));
-            const float side = crossed ? 1.0F - albedos.slabAt(index(closure)) : albedos.slabAt(index(closure));
-            return (single * (crossed ? 1.0F - reflected : reflected) * ggx.reflectedDensity(outgoing, mirrored)) + ((1.0F - single) * side * cosine);
+        return (shared.chances * densities(closure, shared, outgoing, incoming)).average();
+    }
+
+    /**
+     * The density at each wavelength that sample() would draw incoming with for outgoing, had that
+     * wavelength led, and none at a wavelength of no chance.
+     **/
+    MOYA_KERNEL static spectrum::SampledSpectrum densities(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming) {
+        spectrum::SampledSpectrum out(0.0F);
+        for (int i = 0; i < spectrum::kSamples; ++i) {
+            if (shared.chances[i] > 0.0F) {
+                out[i] = densityAt(closure, shared, outgoing, incoming, indexAt(closure, shared, i));
+            }
         }
-        const float eta = inside ? 1.0F / index(closure) : index(closure);
-        const Lost lost = lostOf(closure, albedos, outgoing.z, inside);
-        const float single = 1.0F - lost.own;
-        if (incoming.z > 0.0F) {
-            const glm::vec3 normal = glm::normalize(outgoing + incoming);
-            const float reflected = reflectance::Fresnel::reflected(glm::dot(outgoing, normal), eta);
-            return (single * reflected * ggx.reflectedDensity(outgoing, incoming)) + (lost.own * (1.0F - lost.crosses) * cosine);
-        }
-        const Refraction through = refraction(outgoing, incoming, eta);
-        float drawn = 0.0F;
-        if (through.found) {
-            const float transmitted = 1.0F - reflectance::Fresnel::reflected(through.outgoing, eta);
-            drawn = single * transmitted * ggx.visible(outgoing, through.normal) * std::fabs(through.incoming) / (through.denominator * through.denominator);
-        }
-        return drawn + (lost.own * lost.crosses * cosine);
+        return out;
     }
 
     /**
@@ -136,21 +123,27 @@ struct Dielectric {
      **/
     MOYA_KERNEL static Drawn sample(const Closure & closure, const Shared & shared, const glm::vec3 & outgoing, const glm::vec2 & u, float choice) {
         const Albedos & albedos = shared.albedos;
+        float ior = index(closure);
+        if (closure.dispersive()) {
+            const Led led = ledBy(closure, shared, choice);
+            ior = led.ior;
+            choice = led.choice;
+        }
         const bool inside = outgoing.z < 0.0F;
         const float side = inside ? -1.0F : 1.0F;
         const glm::vec3 up { outgoing.x, outgoing.y, outgoing.z * side };
         const Ggx ggx { closure.alpha };
         float single = 0.0F;
         float crosses = 0.0F;
-        float eta = index(closure);
+        float eta = ior;
         if (closure.thin) {
             single = Compensation::share(albedos, Compensation::alphaOf(closure.alpha), up.z);
-            crosses = 1.0F - albedos.slabAt(index(closure));
+            crosses = 1.0F - albedos.slabAt(ior);
         } else {
-            const Lost lost = lostOf(closure, albedos, up.z, inside);
+            const Lost lost = lostOf(closure, albedos, up.z, inside, ior);
             single = 1.0F - lost.own;
             crosses = lost.crosses;
-            eta = inside ? 1.0F / index(closure) : index(closure);
+            eta = inside ? 1.0F / ior : ior;
         }
         glm::vec3 out { 0.0F };
         if (u.x < single) {
@@ -182,7 +175,10 @@ struct Dielectric {
      * or straight on through it, by the third random number. A thin slab passes light through
      * unbent, and an interface bends it by the ratio of the indices.
      **/
-    MOYA_KERNEL static Singular scatter(const Closure & closure, const Shared & /*shared*/, const glm::vec3 & outgoing, float choice) {
+    MOYA_KERNEL static Singular scatter(const Closure & closure, const Shared & shared, const glm::vec3 & outgoing, float choice) {
+        if (closure.dispersive()) {
+            return dispersed(closure, shared, outgoing, choice);
+        }
         const bool inside = outgoing.z < 0.0F;
         const float cosine = std::fabs(outgoing.z);
         const float eta = closure.thin || !inside ? index(closure) : 1.0F / index(closure);
@@ -256,9 +252,153 @@ struct Dielectric {
         bool found { false };
     };
 
+    /** The wavelength that leads a dispersive sample, its ratio, and the number left. **/
+    struct Led {
+        int place { 0 };
+        float ior { 1.0F };
+        float choice { 0.0F };
+    };
+
+    /** The value for two directions at a ratio of indices, before the weight and the tint. **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - outgoing, incoming, then the ratio
+    MOYA_KERNEL static float valueAt(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming, float ior) {
+        const Albedos & albedos = shared.albedos;
+        const bool inside = Compensation::upward(outgoing, incoming);
+        if (!(outgoing.z > 0.0F) || incoming.z == 0.0F) {
+            return 0.0F;
+        }
+        const Ggx ggx { closure.alpha };
+        const float alpha = Compensation::alphaOf(closure.alpha);
+        if (closure.thin) {
+            const bool crossed = incoming.z < 0.0F;
+            const glm::vec3 mirrored { incoming.x, incoming.y, std::fabs(incoming.z) };
+            const float reflected = reflectance::Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), ior);
+            const float share = crossed ? 1.0F - albedos.slabAt(ior) : albedos.slabAt(ior);
+            return ((crossed ? 1.0F - reflected : reflected) * ggx.reflected(outgoing, mirrored)) +
+                (share * Compensation::shape(albedos, alpha, outgoing.z, mirrored.z));
+        }
+        const float eta = inside ? 1.0F / ior : ior;
+        const Lost lost = lostOf(closure, albedos, outgoing.z, inside, ior);
+        if (incoming.z > 0.0F) {
+            const glm::vec3 normal = glm::normalize(outgoing + incoming);
+            const float compensation = lost.own * lost.reflected * (1.0F - albedos.dielectricAt(incoming.z, alpha, ior, inside));
+            return (reflectance::Fresnel::reflected(glm::dot(outgoing, normal), eta) * ggx.reflected(outgoing, incoming)) + compensation;
+        }
+        const Refraction through = refraction(outgoing, incoming, eta);
+        float single = 0.0F;
+        if (through.found) {
+            const float transmitted = 1.0F - reflectance::Fresnel::reflected(through.outgoing, eta);
+            single = transmitted * ggx.distribution(through.normal) * ggx.shadowing(outgoing, incoming) * std::fabs(through.incoming) * through.outgoing /
+                (outgoing.z * -incoming.z * through.denominator * through.denominator);
+        }
+        const float compensation = lost.own * lost.crossed * (1.0F - albedos.dielectricAt(-incoming.z, alpha, ior, !inside));
+        return (single + compensation) / (eta * eta);
+    }
+
+    /** The density sample() draws incoming with, for outgoing, at a ratio of indices. **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - outgoing, incoming, then the ratio
+    MOYA_KERNEL static float densityAt(const Closure & closure, const Shared & shared, glm::vec3 outgoing, glm::vec3 incoming, float ior) {
+        const Albedos & albedos = shared.albedos;
+        const bool inside = Compensation::upward(outgoing, incoming);
+        if (!(outgoing.z > 0.0F) || incoming.z == 0.0F) {
+            return 0.0F;
+        }
+        const Ggx ggx { closure.alpha };
+        const float cosine = std::fabs(incoming.z) * kInversePi;
+        if (closure.thin) {
+            const bool crossed = incoming.z < 0.0F;
+            const glm::vec3 mirrored { incoming.x, incoming.y, std::fabs(incoming.z) };
+            const float single = Compensation::share(albedos, Compensation::alphaOf(closure.alpha), outgoing.z);
+            const float reflected = reflectance::Fresnel::slab(glm::dot(outgoing, glm::normalize(outgoing + mirrored)), ior);
+            const float side = crossed ? 1.0F - albedos.slabAt(ior) : albedos.slabAt(ior);
+            return (single * (crossed ? 1.0F - reflected : reflected) * ggx.reflectedDensity(outgoing, mirrored)) + ((1.0F - single) * side * cosine);
+        }
+        const float eta = inside ? 1.0F / ior : ior;
+        const Lost lost = lostOf(closure, albedos, outgoing.z, inside, ior);
+        const float single = 1.0F - lost.own;
+        if (incoming.z > 0.0F) {
+            const glm::vec3 normal = glm::normalize(outgoing + incoming);
+            const float reflected = reflectance::Fresnel::reflected(glm::dot(outgoing, normal), eta);
+            return (single * reflected * ggx.reflectedDensity(outgoing, incoming)) + (lost.own * (1.0F - lost.crosses) * cosine);
+        }
+        const Refraction through = refraction(outgoing, incoming, eta);
+        float drawn = 0.0F;
+        if (through.found) {
+            const float transmitted = 1.0F - reflectance::Fresnel::reflected(through.outgoing, eta);
+            drawn = single * transmitted * ggx.visible(outgoing, through.normal) * std::fabs(through.incoming) / (through.denominator * through.denominator);
+        }
+        return drawn + (lost.own * lost.crosses * cosine);
+    }
+
     /** The closure's index of refraction, no less than one. **/
     MOYA_KERNEL static float index(const Closure & closure) {
         return std::fmax(closure.ior, 1.0F);
+    }
+
+    /** A dispersive closure's index at a place of the wavelengths, no less than one. **/
+    MOYA_KERNEL static float indexAt(const Closure & closure, const Shared & shared, int place) {
+        return std::fmax(closure.iorAt(shared.wavelengths.at(place)), 1.0F);
+    }
+
+    /**
+     * The wavelength that leads a dispersive closure's sample: the hero, or in an RGB build a
+     * channel picked by a number in proportion to the path's chances, the number then stretched
+     * over its share.
+     **/
+    MOYA_KERNEL static Led ledBy(const Closure & closure, const Shared & shared, float choice) {
+        Led out { .place = 0, .ior = 1.0F, .choice = choice };
+#ifdef MOYA_RGB
+        float shares[spectrum::kSamples] {};
+        const float total = shared.chances.average() * static_cast<float>(spectrum::kSamples);
+        for (int i = 0; total > 0.0F && i < spectrum::kSamples; ++i) {
+            shares[i] = shared.chances[i] / total;
+        }
+        const sample::Pick picked = sample::Pick::of(shares, static_cast<std::uint32_t>(spectrum::kSamples), choice);
+        if (picked.index < static_cast<std::uint32_t>(spectrum::kSamples)) {
+            out.place = static_cast<int>(picked.index);
+            out.choice = picked.stretched;
+        }
+#endif
+        out.ior = indexAt(closure, shared, out.place);
+        return out;
+    }
+
+    /**
+     * What a smooth dispersive dielectric scatters outgoing into, led by one wavelength: its
+     * mirror direction by the leading wavelength's Fresnel factor, each wavelength carrying its
+     * own, or that wavelength's refraction, which it alone carries.
+     **/
+    MOYA_KERNEL static Singular dispersed(const Closure & closure, const Shared & shared, const glm::vec3 & outgoing, float choice) {
+        const Led led = ledBy(closure, shared, choice);
+        const bool inside = outgoing.z < 0.0F;
+        const float cosine = std::fabs(outgoing.z);
+        const float eta = inside ? 1.0F / led.ior : led.ior;
+        const float reflected = reflectance::Fresnel::reflected(cosine, eta);
+        Singular out;
+        out.dispersed = true;
+        out.chances = spectrum::SampledSpectrum(0.0F);
+        out.value = spectrum::SampledSpectrum(0.0F);
+        if (led.choice < reflected) {
+            out.direction = glm::vec3 { -outgoing.x, -outgoing.y, outgoing.z };
+            for (int i = 0; i < spectrum::kSamples; ++i) {
+                if (shared.chances[i] > 0.0F) {
+                    const float own = indexAt(closure, shared, i);
+                    out.chances[i] = reflectance::Fresnel::reflected(cosine, inside ? 1.0F / own : own);
+                }
+            }
+            out.value = closure.colour * out.chances;
+            out.chance = reflected;
+            return out;
+        }
+        const float transmitted = 1.0F - reflected;
+        const float side = inside ? -1.0F : 1.0F;
+        glm::vec3 bent { 0.0F };
+        reflectance::Fresnel::refract(glm::vec3 { outgoing.x, outgoing.y, cosine }, glm::vec3 { 0.0F, 0.0F, 1.0F }, eta, bent);
+        out.direction = glm::vec3 { bent.x, bent.y, bent.z * side };
+        out.chance = transmitted;
+        out.chances[led.place] = transmitted;
+        out.value[led.place] = closure.transmitted[led.place] * (transmitted / (eta * eta));
+        return out;
     }
 
     /** The refraction between outgoing, above the surface, and incoming, below it. **/
@@ -279,11 +419,11 @@ struct Dielectric {
         return out;
     }
 
-    /** What an interface's single scattering loses at a cosine on a side, and how it returns. **/
+    /** What a single scattering loses at a cosine on a side and a ratio, and how it returns. **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the cosine, then the side
-    MOYA_KERNEL static Lost lostOf(const Closure & closure, const Albedos & albedos, float cosine, bool inside) {
+    MOYA_KERNEL static Lost lostOf(const Closure & closure, const Albedos & albedos, float cosine, bool inside, float ior) {
         const float alpha = Compensation::alphaOf(closure.alpha);
-        const float eta = index(closure);
+        const float eta = ior;
         const float outside = 1.0F - albedos.dielectricAverageAt(alpha, eta, false);
         const float within = 1.0F - albedos.dielectricAverageAt(alpha, eta, true);
         Lost out;

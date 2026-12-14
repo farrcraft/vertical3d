@@ -446,13 +446,6 @@ Network network(const Library & library, const scene::Scene & scene, const scene
     return out;
 }
 
-/** Reports a material whose dispersion may be other than none, since nothing renders one. **/
-void reportDispersion(Network & network, const std::string & name, const Folded & folded, const kernel::surface::OpenPbr & surface) {
-    if (!folded.constantFrom(kernel::program::kTransmissionDispersionScale, 1U) || surface.transmissionDispersionScale != 0.0F) {
-        network.report("material " + name + " may disperse light, which moya does not render, so it refracts every wavelength alike");
-    }
-}
-
 /**
  * Reports a material whose subsurface may scatter and whose subsurface colour, radius, radius
  * scale or anisotropy varies over its surface, since the medium below it takes OpenPBR's default
@@ -549,7 +542,6 @@ void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Han
     const bool solid = folded.constantFrom(kernel::program::kSubsurfaceWeight, 1U) && !(out.material.surface.subsurfaceWeight > 0.0F);
     out.material.subsurfaces = solid ? 0U : 1U;
     reportWalk(held, scene.name(material), folded, out.material);
-    reportDispersion(held, scene.name(material), folded, out.material.surface);
     out.material.layered = 1;
 }
 

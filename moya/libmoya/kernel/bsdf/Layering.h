@@ -8,6 +8,7 @@
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Cauchy.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Fuzz.h>
@@ -67,7 +68,8 @@ struct Layering {
      *   dielectric that transmits, tinted by the specular colour and the transmission colour. A
      *   surface that is not thin-walled and has a transmission depth is not tinted by the
      *   transmission colour, which the medium inside takes over that depth. Its index is relative
-     *   to that of the medium outside, which the BSDF holds.
+     *   to that of the medium outside, which the BSDF holds. It disperses by OpenPBR's scale and
+     *   Abbe number, about the specular index.
      * - **The opaque rest** is a specular reflection over the diffuse base, its index relative to
      *   the medium over it: the medium outside, mixed towards the coat by the coat's weight. The
      *   diffuse base is an Oren-Nayar lobe of the base's roughness, its colour the base colour
@@ -152,16 +154,9 @@ struct Layering {
         }
         const spectrum::SampledSpectrum dielectric = below * (1.0F - metal);
         if (transmission > 0.0F) {
-            Closure layer;
-            layer.model = Model::Dielectric;
-            layer.weight = dielectric * transmission;
-            layer.alpha = alpha;
-            layer.ior = ior / bsdf.outside;
-            layer.thin = surface.thinWalled != 0U;
-            layer.colour = specularColour;
-            const bool deep = surface.thinWalled == 0U && surface.transmissionDepth > 0.0F;
-            layer.transmitted = deep ? spectrum::SampledSpectrum(1.0F) : spectrum::reflectance(table, surface.transmissionColour, wavelengths);
-            bsdf.add(layer);
+            bsdf.add(transmitting(surface, dielectric * transmission, alpha, ior / bsdf.outside, specularColour,
+                surface.thinWalled == 0U && surface.transmissionDepth > 0.0F ? spectrum::SampledSpectrum(1.0F)
+                                                                             : spectrum::reflectance(table, surface.transmissionColour, wavelengths)));
         }
         const spectrum::SampledSpectrum opaque = dielectric * (1.0F - transmission);
         if (walked > 0.0F) {
@@ -291,6 +286,26 @@ struct Layering {
     }
 
  private:
+    /**
+     * The transmission's dielectric of a weight, alphas, an index relative to the medium outside,
+     * a reflection's colour and a transmission's colour. It disperses by OpenPBR's scale and Abbe
+     * number, about the surface's specular index.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the alphas, then the index
+    MOYA_KERNEL static Closure transmitting(const surface::OpenPbr & surface, const spectrum::SampledSpectrum & weight, const glm::vec2 & alpha, float ior,
+        const spectrum::SampledSpectrum & colour, const spectrum::SampledSpectrum & transmitted) {
+        Closure out;
+        out.model = Model::Dielectric;
+        out.weight = weight;
+        out.alpha = alpha;
+        out.ior = ior;
+        out.dispersion = reflectance::Cauchy::of(specularIndex(surface), surface.transmissionDispersionScale, surface.transmissionDispersionAbbe);
+        out.thin = surface.thinWalled != 0U;
+        out.colour = colour;
+        out.transmitted = transmitted;
+        return out;
+    }
+
     /** The subsurface's dielectric of a weight, alphas, an index and a reflection's colour. **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the alphas, then the index
     MOYA_KERNEL static Closure walking(const spectrum::SampledSpectrum & weight, const glm::vec2 & alpha, float ior, const spectrum::SampledSpectrum & colour) {

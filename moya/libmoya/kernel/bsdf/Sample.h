@@ -32,12 +32,19 @@ namespace v3d::moya::kernel::bsdf {
  * roughness, one for a diffuse lobe, and zero for a specular sample. diffuse is whether that
  * closure is a diffuse, Oren-Nayar or fuzz lobe, whichever side of the surface the sample leaves
  * on, and label is that closure's label.
+ *
+ * A dispersed sample was drawn from a dispersive closure, whose density differs with the
+ * wavelength that leads the draw. densities holds each wavelength's density for the direction,
+ * times the closure's chance of being picked, and density is their mean weighed by the path's
+ * chances. The path's chances are rescaled by them, as a medium's tracking rescales them.
  **/
 struct Sample {
     glm::vec3 incoming { 0.0F, 0.0F, 1.0F };
     spectrum::SampledSpectrum value { 0.0F };
     spectrum::SampledSpectrum projected { 0.0F };
     float density { 0.0F };
+    spectrum::SampledSpectrum densities { 0.0F };
+    bool dispersed { false };
     Lobe lobe { Lobe::Diffuse };
     float roughness { 0.0F };
     bool specular { false };

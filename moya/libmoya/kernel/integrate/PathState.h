@@ -36,8 +36,10 @@
  *   below surfaces, which bounces counts too, so each event draws numbers of its own. A depth
  *   limit other than the walk's reads bounces less subsurfaceBounces.
  * - chances are the densities with which the path so far would have been tracked through media at
- *   each of its wavelengths, over a common scale, with an average of one. A path that crosses no
- *   medium keeps them at one. lightChances are the densities with which a light sample's shadow
+ *   each of its wavelengths, over a common scale, with an average of one. A dispersive surface
+ *   rescales them as a medium does, by its wavelengths' densities for the direction it drew, and
+ *   a wavelength whose chance is zero has ended. A path that crosses no medium and no dispersive
+ *   surface keeps them at one. lightChances are the densities with which a light sample's shadow
  *   ray would have tracked the path through volumes since its last scattering, at each
  *   wavelength, starting from the chances there, with an average of one.
  * - density is the last BSDF or phase function sample's, which multiple importance sampling

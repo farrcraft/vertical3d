@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -39,6 +40,7 @@ namespace integrate = v3d::moya::integrate;
 namespace kernel = v3d::moya::kernel;
 namespace scene = v3d::moya::scene;
 typedef v3d::moya::device::CpuDevice CpuDevice;
+namespace cpu = v3d::moya::device::cpu;
 
 constexpr const char * kOpenPbr = "ND_open_pbr_surface_surfaceshader";
 constexpr const char * kStandard = "ND_standard_surface_surfaceshader";
@@ -99,11 +101,12 @@ std::pair<kernel::surface::Material, std::vector<std::string>> compiled(const st
 kernel::surface::OpenPbr parametersOf(const std::string & definition, const Inputs & inputs) {
     return compiled(definition, inputs).first.surface;
 }
-
-film::Snapshot sphereOf(const std::string & definition, const Inputs & inputs) {
+/** The sphere's picture on a count of threads, zero for all, by an instruction set at most. **/
+/** The sphere's picture, on a count of threads or every one, by an instruction set at most. **/
+film::Snapshot sphereOf(const std::string & definition, const Inputs & inputs, unsigned int threads = 0, cpu::Isa newest = cpu::Isa::Avx512) {
     scene::Scene scene(scene::kinds());
     buildSphere(scene, definition, inputs);
-    CpuDevice device;
+    CpuDevice device(threads, newest);
     return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
 }
 
@@ -224,6 +227,51 @@ BOOST_AUTO_TEST_CASE(moya_shaders_a_metal_and_a_glass_render_as_openpbrs_test) {
     }
     // the comparison tells the metal from the glass
     BOOST_TEST(film::furthest(metal, glass).sigmas > 5.0F);
+}
+
+// Standard Surface's dispersion is an Abbe number, which reaches OpenPBR's at a scale of one, and
+// none at its default of zero. glTF PBR's is 20 over an Abbe number, which reaches OpenPBR's scale
+// at OpenPBR's default Abbe number of 20
+BOOST_AUTO_TEST_CASE(moya_shaders_standard_surface_and_gltf_pbr_translate_their_dispersion_test) {
+    const kernel::surface::OpenPbr standard = parametersOf(kStandard, { { "transmission_dispersion", scene::Value::number(40.0F) } });
+    BOOST_TEST(standard.transmissionDispersionAbbe == 40.0F, boost::test_tools::tolerance(kNear));
+    BOOST_TEST(standard.transmissionDispersionScale == 1.0F, boost::test_tools::tolerance(kNear));
+    BOOST_TEST(parametersOf(kStandard, {}).transmissionDispersionAbbe == 0.0F);
+
+    const kernel::surface::OpenPbr gltf = parametersOf(kGltf, { { "dispersion", scene::Value::number(0.5F) } });
+    BOOST_TEST(gltf.transmissionDispersionScale == 0.5F, boost::test_tools::tolerance(kNear));
+    BOOST_TEST(gltf.transmissionDispersionAbbe == 20.0F, boost::test_tools::tolerance(kNear));
+    BOOST_TEST(parametersOf(kGltf, {}).transmissionDispersionScale == 0.0F);
+}
+
+// a dispersive glass renders other than the same glass without its dispersion, and gives the same
+// bytes again, on one thread, and on every instruction set
+BOOST_AUTO_TEST_CASE(moya_shaders_a_dispersive_glass_gives_the_same_bytes_on_every_run_test) {
+    const Inputs dispersive { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_roughness", scene::Value::number(0.0F) },
+        { "transmission_dispersion_scale", scene::Value::number(1.0F) }, { "transmission_dispersion_abbe_number", scene::Value::number(10.0F) } };
+    const film::Snapshot first = sphereOf(kOpenPbr, dispersive);
+    const film::Snapshot plain = sphereOf(kOpenPbr, { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_roughness", scene::Value::number(0.0F) } });
+    BOOST_TEST(first.values != plain.values);
+    BOOST_TEST(film::furthest(first, plain).sigmas < 6.0F);
+    BOOST_TEST(sphereOf(kOpenPbr, dispersive).values == first.values, boost::test_tools::per_element());
+    BOOST_TEST(sphereOf(kOpenPbr, dispersive, 1).values == first.values, boost::test_tools::per_element());
+    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2 }) {
+        BOOST_TEST(sphereOf(kOpenPbr, dispersive, 0, isa).values == first.values, boost::test_tools::per_element());
+    }
+}
+
+// a dispersion of scale zero, or of an Abbe number of zero, renders the bytes of none
+BOOST_AUTO_TEST_CASE(moya_shaders_a_dispersion_of_scale_zero_renders_as_none_test) {
+    const Inputs glass { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_roughness", scene::Value::number(0.2F) } };
+    const film::Snapshot plain = sphereOf(kOpenPbr, glass);
+    Inputs unscaled = glass;
+    unscaled.emplace_back("transmission_dispersion_scale", scene::Value::number(0.0F));
+    unscaled.emplace_back("transmission_dispersion_abbe_number", scene::Value::number(10.0F));
+    BOOST_TEST(sphereOf(kOpenPbr, unscaled).values == plain.values, boost::test_tools::per_element());
+    Inputs numberless = glass;
+    numberless.emplace_back("transmission_dispersion_scale", scene::Value::number(1.0F));
+    numberless.emplace_back("transmission_dispersion_abbe_number", scene::Value::number(0.0F));
+    BOOST_TEST(sphereOf(kOpenPbr, numberless).values == plain.values, boost::test_tools::per_element());
 }
 
 };  // namespace

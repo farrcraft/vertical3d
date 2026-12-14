@@ -36,16 +36,6 @@ spectrum::SampledWavelengths wavelengths() {
     return spectrum::SampledWavelengths::visible(0.37F);
 }
 
-/** The wavelength a film is evaluated at for a place of a path's wavelengths. **/
-float lambdaAt(const spectrum::SampledWavelengths & drawn, int index) {
-#ifdef MOYA_RGB
-    static_cast<void>(drawn);
-    return bsdf::reflectance::kRgbWavelengths[index];
-#else
-    return drawn.lambda[index];
-#endif
-}
-
 /** A direction of a polar cosine about z, turned about it. **/
 glm::vec3 towards(float cosine, float turn) {
     const float across = std::sqrt(1.0F - (cosine * cosine));
@@ -70,10 +60,10 @@ BOOST_AUTO_TEST_CASE(moya_thin_film_meets_its_closed_forms_test) {
     constexpr float kBase = 1.69F;
     const float film = std::sqrt(kBase);
     for (int i = 0; i < spectrum::kSamples; ++i) {
-        BOOST_TEST_CONTEXT("wavelength " << lambdaAt(drawn, i)) {
-            const bsdf::reflectance::ThinFilm quarter { .thickness = lambdaAt(drawn, i) / (4.0F * film), .ior = film };
+        BOOST_TEST_CONTEXT("wavelength " << drawn.at(i)) {
+            const bsdf::reflectance::ThinFilm quarter { .thickness = drawn.at(i) / (4.0F * film), .ior = film };
             BOOST_TEST(quarter.overDielectric(1.0F, kBase, drawn)[i] < 1.0e-6F);
-            const bsdf::reflectance::ThinFilm half { .thickness = lambdaAt(drawn, i) / (2.0F * film), .ior = film };
+            const bsdf::reflectance::ThinFilm half { .thickness = drawn.at(i) / (2.0F * film), .ior = film };
             BOOST_TEST(half.overDielectric(1.0F, kBase, drawn)[i] == bsdf::reflectance::Fresnel::reflected(1.0F, kBase), boost::test_tools::tolerance(1.0e-4F));
         }
     }

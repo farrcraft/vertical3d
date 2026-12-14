@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/bsdf/reflectance/Cauchy.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/F82.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/GeneralSchlick.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
@@ -32,7 +33,9 @@ inline constexpr float kLeastBend = 1.0e-3F;
  * indices of refraction: the side the shading normal points away from over the side it faces. It
  * reads too whether it is a thin slab with the same medium on both sides. A flipped dielectric
  * works in its frame turned over, so the ratio it reads is at least one. Its reflection is tinted
- * by its colour and its transmission by its transmitted colour. A specular reflection reads its
+ * by its colour and its transmission by its transmitted colour. Its ratio is the one at the d
+ * line, and its dispersion moves the ratio at each wavelength, a flipped one's by the inverse of
+ * the factor. A specular reflection reads its
  * index and its colour. An Oren-Nayar lobe reads its colour as its reflectance, and its roughness,
  * and fuzz reads its colour and its roughness. A Burley lobe reads its colour as its reflectance,
  * and its roughness. A Schlick reflection reads its alphas, its colour, which tints it, and its
@@ -59,6 +62,7 @@ struct Closure {
     reflectance::F82 fresnel;
     reflectance::GeneralSchlick schlick;
     float ior { 1.5F };
+    reflectance::Cauchy dispersion;
     spectrum::SampledSpectrum colour { 1.0F };
     spectrum::SampledSpectrum transmitted { 1.0F };
     float roughness { 0.0F };
@@ -129,6 +133,21 @@ struct Closure {
                 break;
         }
         return 1.0F;
+    }
+
+    /**
+     * Whether it is a dielectric whose ratio of indices differs with the wavelength, so its
+     * wavelengths leave by lobes of their own. A thin slab bends no light, and a walk's dielectric
+     * takes the subsurface's single index, so neither disperses.
+     **/
+    MOYA_KERNEL bool dispersive() const {
+        return model == Model::Dielectric && dispersion.present() && !thin && !walks;
+    }
+
+    /** A dielectric's ratio of indices at a wavelength in nanometres. **/
+    MOYA_KERNEL float iorAt(float lambda) const {
+        const float factor = dispersion.factor(lambda);
+        return flipped ? ior / factor : ior * factor;
     }
 
     /** Whether it is a diffuse, Oren-Nayar, Burley or fuzz lobe. **/

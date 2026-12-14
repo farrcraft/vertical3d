@@ -31,7 +31,9 @@ count of bounces in all and of each kind, a scattering event in a medium being a
 Its subsurfaceBounces count the events of its walks below surfaces. The count of bounces in all
 holds them too, and no other depth limit counts them.
 Its chances are the densities with which it would have been tracked through media at each of its
-wavelengths, as [tracking through a medium](Volumes.md#tracking-through-a-medium) says. Its
+wavelengths, as [tracking through a medium](Volumes.md#tracking-through-a-medium) says. A
+dispersive surface rescales them by its wavelengths' densities, as
+[Spectra.md](Spectra.md#dispersion) says. Its
 lightChances are those with which a shadow ray would have tracked it through volumes, as
 [tracking through volumes](Volumes.md#tracking-through-volumes) says. Last, it holds the
 last BSDF or phase function sample's density and whether it was specular, and the point it was

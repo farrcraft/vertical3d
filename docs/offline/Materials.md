@@ -86,8 +86,7 @@ let its exception through.
 - **A surface of any other definition is reported**, and the material is layered with OpenPBR's
   defaults.
 - **Every input of `open_pbr_surface` but `geometry_thin_walled` reaches the program**, and
-  `kOpenPbrInputs` lists them. A dispersion whose scale may be other than zero is reported, since
-  nothing renders one, and every wavelength refracts alike.
+  `kOpenPbrInputs` lists them.
 - **The material holds its parameters as `material::fold()` folds its program.** A register is
   constant when it starts from a value and every instruction writing it reads only constant
   registers. An instruction that reads the shading point or an image varies. The constant
@@ -165,7 +164,8 @@ name, and a node graph implements it.
   take, such as an occlusion, is left out.
 - **A normal, a tangent and a coat normal in world space pass to OpenPBR's directly** when a node
   feeds them, which are Standard Surface's and glTF PBR's. Standard Surface's `thin_walled`
-  passes as it is.
+  passes as it is. Its `transmission_dispersion` is an Abbe number, none at zero, so it passes to
+  `transmission_dispersion_abbe_number` at a `transmission_dispersion_scale` of one.
 - **UsdPreviewSurface maps by name in its metallic workflow.** In its specular workflow, the
   largest component m of `specularColor` sets the index whose reflectance at normal incidence is
   m, and the colour over m tints it, so the reflectance at normal incidence is `specularColor`.
@@ -175,7 +175,8 @@ name, and a node graph implements it.
 - **glTF PBR maps by name.** A sheen of any colour is a fuzz of weight one in that colour. The
   iridescence's thickness is in nanometres and the thin film's in micrometres. An `alpha_mode`
   of MASK cuts the surface out by `alpha_cutoff`, BLEND takes `alpha` as the opacity, and
-  OPAQUE is opaque. Its volume, occlusion and dispersion have no counterpart, and its
+  OPAQUE is opaque. Its `dispersion`, 20 over an Abbe number, is the dispersion scale at
+  OpenPBR's default Abbe number of 20. Its volume and occlusion have no counterpart, and its
   clearcoat's index is a fixed 1.5.
 - **A translation missing from the libraries is reported**, and the surface is left as it was.
 - **Without the libraries**, a MaterialX material is diffuse, and the reason is reported.

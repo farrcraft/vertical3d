@@ -58,7 +58,11 @@ inline constexpr std::uint32_t kMostClosures = 8;
  * - **A singular closure** has no value and no density for any direction it is given. Its sample
  *   is specular, as Sample says.
  * - **The albedo tables** are what a microfacet lobe's energy compensation reads, and the
- *   wavelengths what a thin film's interference reads.
+ *   wavelengths what a thin film's interference and a dispersive dielectric's index read.
+ * - **A dispersive closure** draws its direction by the lobe of one wavelength, which leads, and
+ *   gives each wavelength its own value. Its density is the mean of its wavelengths' densities
+ *   weighed by the path's chances, which is the density it draws with over which wavelength
+ *   leads. A wavelength of no chance has ended, and gives no value and no density.
  *
  * A diffuse lobe that goes through is evaluated, given a density and sampled as the lobe it
  * mirrors, with incoming mirrored through the surface.
@@ -83,6 +87,12 @@ struct Bsdf {
     float outside { 1.0F };
     Albedos albedos;
     spectrum::SampledWavelengths wavelengths;
+
+    /**
+     * The chances of the path's wavelengths, as a medium's tracking keeps them, with an average
+     * of one. A dispersive closure weighs its wavelengths' densities by them.
+     **/
+    spectrum::SampledSpectrum chances { 1.0F };
 
     /** The fibre a hair closure scatters by. A BSDF holds one. **/
     scattering::Fibre fibre;
@@ -199,12 +209,12 @@ struct Bsdf {
         if (!(total > 0.0F)) {
             return out;
         }
-        float chances[kMostClosures] {};
+        float shares[kMostClosures] {};
         const std::uint32_t held = count < kMostClosures ? count : kMostClosures;
         for (std::uint32_t i = 0; i < held; ++i) {
-            chances[i] = closures[i].albedo / total;
+            shares[i] = closures[i].albedo / total;
         }
-        const sample::Pick picked = sample::Pick::of(chances, held, u.x);
+        const sample::Pick picked = sample::Pick::of(shares, held, u.x);
         if (picked.index >= held) {
             return out;
         }
@@ -223,6 +233,11 @@ struct Bsdf {
                 out.value = closure.weight * scattered.value;
                 out.projected = out.value;
                 out.density = chance * scattered.chance;
+                if (scattered.dispersed) {
+                    out.densities = scattered.chances * chance;
+                    out.density = (chances * out.densities).average();
+                    out.dispersed = true;
+                }
             }
             return out;
         }
@@ -239,7 +254,13 @@ struct Bsdf {
         if (agrees(outgoing, out.incoming, local, across)) {
             out.value = closure.weight * valueOf(closure, local, across);
             out.projected = out.value * std::fabs(across.z);
-            out.density = chance * densityOf(closure, local, across);
+            if (closure.dispersive()) {
+                out.densities = scattering::Dielectric::densities(closure, shared(), local, across) * chance;
+                out.density = (chances * out.densities).average();
+                out.dispersed = true;
+            } else {
+                out.density = chance * densityOf(closure, local, across);
+            }
         }
         return out;
     }
@@ -323,7 +344,7 @@ struct Bsdf {
  private:
     /** What the BSDF shares with each closure's model. **/
     MOYA_KERNEL scattering::Shared shared() const {
-        return scattering::Shared { albedos, wavelengths, fibre };
+        return scattering::Shared { albedos, wavelengths, chances, fibre };
     }
 
     /** What a closure's model reflects at each wavelength, which add() estimates its albedo by. **/

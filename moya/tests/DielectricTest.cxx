@@ -5,12 +5,15 @@
 
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Cauchy.h>
 #include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Dielectric.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/bsdf/Sample.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
+#include <moya/libmoya/kernel/spectrum/Wavelengths.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
 #include <moya/libmoya/material/Albedos.h>
 
@@ -30,6 +33,18 @@ namespace {
 
 namespace bsdf = v3d::moya::kernel::bsdf;
 namespace spectrum = v3d::moya::kernel::spectrum;
+
+/**
+ * The wavelengths and the third number that lead a dispersive sample by the wavelength at a place
+ * of four spread through the visible range, or by an RGB build's channel. The number then reads
+ * as choice. lambda is the leading wavelength, and place its place among the wavelengths.
+ **/
+struct Led {
+    spectrum::SampledWavelengths wavelengths;
+    float choice { 0.0F };
+    float lambda { 0.0F };
+    int place { 0 };
+};
 
 /** A direction of a polar cosine about z, turned about it. A negative cosine lies below. **/
 glm::vec3 towards(float cosine, float turn) {
@@ -55,6 +70,48 @@ bsdf::Bsdf glass(float roughness, float ior, bool thin = false, float anisotropy
     closure.thin = thin;
     out.add(closure);
     return out;
+}
+
+/**
+ * A BSDF of one white dielectric of a roughness that disperses about an index by an Abbe number,
+ * at a scale of one, at wavelengths.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the roughness, the index, then the number
+bsdf::Bsdf prism(float roughness, float ior, float abbe, const spectrum::SampledWavelengths & wavelengths) {
+    bsdf::Bsdf out = glass(roughness, ior);
+    out.closures[0].dispersion = bsdf::reflectance::Cauchy::of(ior, 1.0F, abbe);
+    out.wavelengths = wavelengths;
+    return out;
+}
+
+/**
+ * An index at a wavelength by Cauchy's formula, A + B / λ², whose A and B an index at the d line
+ * and an Abbe number fix.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the index, the number, then the wavelength
+double cauchy(double ior, double abbe, double lambda) {
+    const double line = bsdf::reflectance::kLineD;
+    const double blue = bsdf::reflectance::kLineF;
+    const double red = bsdf::reflectance::kLineC;
+    const double term = (ior - 1.0) / (abbe * ((1.0 / (blue * blue)) - (1.0 / (red * red))));
+    return ior - (term / (line * line)) + (term / (lambda * lambda));
+}
+
+Led ledBy(int which, float choice) {
+#ifdef MOYA_RGB
+    return Led { .wavelengths = spectrum::SampledWavelengths::visible(0.0F),
+        .choice = (static_cast<float>(which) + choice) / 3.0F,
+        .lambda = spectrum::kRgbWavelengths[which],
+        .place = which };
+#else
+    constexpr float kSpread[4] = { 450.0F, 520.0F, 600.0F, 680.0F };
+    Led out { .choice = choice, .lambda = kSpread[which], .place = 0 };
+    for (int i = 0; i < 4; ++i) {
+        out.wavelengths.lambda[i] = kSpread[(which + i) % 4];
+        out.wavelengths.pdf[i] = 1.0F;
+    }
+    return out;
+#endif
 }
 
 // Fresnel's equations meet their closed forms: ((eta - 1) / (eta + 1)) squared at normal
@@ -222,6 +279,159 @@ BOOST_AUTO_TEST_CASE(moya_dielectric_a_rough_sample_names_its_lobe_test) {
     }
     BOOST_TEST(transmitted > 100);
     BOOST_TEST(reflected > 0);
+}
+
+// Cauchy's formula holds OpenPBR's dispersion. The index at the d line is the dielectric's own.
+// The index at F less the index at C is the index less one over the Abbe number, which the scale
+// divides. A scale or an Abbe number of zero is none. A closure turned over reads the inverse of
+// its ratio at each wavelength
+BOOST_AUTO_TEST_CASE(moya_dielectric_cauchys_formula_holds_openpbrs_dispersion_test) {
+    for (const float ior : { 1.5F, 2.4F }) {
+        for (const float scale : { 1.0F, 0.5F }) {
+            BOOST_TEST_CONTEXT("ior " << ior << ", scale " << scale) {
+                const bsdf::reflectance::Cauchy formula = bsdf::reflectance::Cauchy::of(ior, scale, 20.0F);
+                BOOST_TEST(formula.present());
+                BOOST_TEST(formula.factor(bsdf::reflectance::kLineD) == 1.0F, boost::test_tools::tolerance(1.0e-6F));
+                const float spread = ior * (formula.factor(bsdf::reflectance::kLineF) - formula.factor(bsdf::reflectance::kLineC));
+                BOOST_TEST(spread == (ior - 1.0F) * scale / 20.0F, boost::test_tools::tolerance(1.0e-4F));
+                BOOST_TEST(ior * formula.factor(450.0F) == static_cast<float>(cauchy(ior, 20.0 / scale, 450.0)), boost::test_tools::tolerance(1.0e-5F));
+            }
+        }
+    }
+    BOOST_TEST(!bsdf::reflectance::Cauchy::of(1.5F, 0.0F, 20.0F).present());
+    BOOST_TEST(!bsdf::reflectance::Cauchy::of(1.5F, 1.0F, 0.0F).present());
+
+    bsdf::Closure inside;
+    inside.model = bsdf::Model::Dielectric;
+    inside.ior = 1.0F / 1.5F;
+    inside.dispersion = bsdf::reflectance::Cauchy::of(1.5F, 1.0F, 20.0F);
+    bsdf::scattering::Dielectric::upright(inside);
+    BOOST_TEST(inside.flipped);
+    BOOST_TEST(inside.dispersive());
+    BOOST_TEST(inside.iorAt(450.0F) == 1.0F / ((1.0F / 1.5F) * inside.dispersion.factor(450.0F)), boost::test_tools::tolerance(1.0e-6F));
+    inside.thin = true;
+    BOOST_TEST(!inside.dispersive());
+}
+
+// a smooth prism refracts the wavelength that leads by Snell's law at that wavelength's own index,
+// so blue bends most. Only that wavelength carries light along its direction, and the others have
+// no chance of it
+BOOST_AUTO_TEST_CASE(moya_dielectric_a_prism_refracts_each_wavelength_by_its_own_index_test) {
+    const glm::vec3 outgoing = towards(0.6F, 0.3F);
+    const float sineIn = 0.8F;
+    float bluest = 0.0F;
+    float reddest = 0.0F;
+    for (int which = 0; which < spectrum::kSamples; ++which) {
+        const Led led = ledBy(which, 0.999F);
+        BOOST_TEST_CONTEXT("wavelength " << led.lambda) {
+            const bsdf::Sample through = prism(0.0F, 1.5F, 20.0F, led.wavelengths).sample(outgoing, { 0.5F, 0.5F }, led.choice);
+            BOOST_TEST_REQUIRE(through.found());
+            BOOST_TEST(through.specular);
+            BOOST_TEST(through.dispersed);
+            BOOST_TEST((through.lobe == bsdf::Lobe::Transmission));
+            const float sineOut = std::sqrt(1.0F - (through.incoming.z * through.incoming.z));
+            BOOST_TEST(sineIn == static_cast<float>(cauchy(1.5, 20.0, led.lambda)) * sineOut, boost::test_tools::tolerance(1.0e-4F));
+            for (int i = 0; i < spectrum::kSamples; ++i) {
+                BOOST_TEST((through.value[i] > 0.0F) == (i == led.place), "place " << i);
+                BOOST_TEST((through.densities[i] > 0.0F) == (i == led.place), "place " << i);
+            }
+            BOOST_TEST(through.density == through.densities[led.place] / static_cast<float>(spectrum::kSamples), boost::test_tools::tolerance(1.0e-6F));
+            if (led.lambda < 500.0F) {
+                bluest = sineOut;
+            } else if (led.lambda > 600.0F) {
+                reddest = sineOut;
+            }
+        }
+    }
+    BOOST_TEST(bluest > 0.0F);
+    BOOST_TEST(bluest < reddest - 1.0e-3F);
+}
+
+// a smooth prism reflects every wavelength along one direction, each by its own Fresnel factor,
+// and the density is their mean
+BOOST_AUTO_TEST_CASE(moya_dielectric_a_prism_reflects_every_wavelength_by_its_own_fresnel_factor_test) {
+    const Led led = ledBy(0, 0.001F);
+    const bsdf::Bsdf smooth = prism(0.0F, 1.5F, 20.0F, led.wavelengths);
+    const glm::vec3 outgoing = towards(0.3F, 0.3F);
+    const bsdf::Sample reflected = smooth.sample(outgoing, { 0.5F, 0.5F }, led.choice);
+    BOOST_TEST_REQUIRE(reflected.found());
+    BOOST_TEST((reflected.lobe == bsdf::Lobe::Specular));
+    BOOST_TEST(glm::distance(reflected.incoming, glm::vec3 { -outgoing.x, -outgoing.y, outgoing.z }) < 1.0e-6F);
+    float mean = 0.0F;
+    for (int i = 0; i < spectrum::kSamples; ++i) {
+        const float own = bsdf::reflectance::Fresnel::reflected(0.3F, static_cast<float>(cauchy(1.5, 20.0, led.wavelengths.at(i))));
+        BOOST_TEST(reflected.value[i] == own, boost::test_tools::tolerance(1.0e-4F));
+        BOOST_TEST(reflected.densities[i] == own, boost::test_tools::tolerance(1.0e-4F));
+        mean += own / static_cast<float>(spectrum::kSamples);
+    }
+    BOOST_TEST(reflected.value[0] != reflected.value[spectrum::kSamples - 1]);
+    BOOST_TEST(reflected.density == mean, boost::test_tools::tolerance(1.0e-4F));
+}
+
+// a white dispersive dielectric keeps all the energy that reaches it, smooth and rough, entering
+// and leaving, over the wavelengths a path draws. Each wavelength's sample is weighed by its own
+// value over the density the wavelengths share
+BOOST_AUTO_TEST_CASE(moya_dielectric_a_dispersive_white_furnace_keeps_all_its_energy_test) {
+    std::uint32_t seed = 241;
+    for (const float roughness : { 0.0F, 0.3F, 0.8F }) {
+        for (const float cosine : { 0.8F, 0.3F, -0.8F, -0.5F }) {
+            BOOST_TEST_CONTEXT("roughness " << roughness << ", cosine " << cosine) {
+                bsdf::Bsdf drawn = prism(roughness, 1.5F, 10.0F, spectrum::SampledWavelengths::visible(0.0F));
+                const glm::vec3 outgoing = towards(cosine, 1.1F);
+                constexpr int kDrawn = 200000;
+                double sum = 0.0;
+                for (int i = 0; i < kDrawn; ++i) {
+                    drawn.wavelengths = spectrum::SampledWavelengths::visible(next(seed));
+                    const bsdf::Sample sample = drawn.sample(outgoing, { next(seed), next(seed) }, next(seed));
+                    if (!sample.found()) {
+                        continue;
+                    }
+                    const bool crossed = sample.incoming.z * outgoing.z < 0.0F;
+                    for (int j = 0; j < spectrum::kSamples; ++j) {
+                        const float ior = drawn.closures[0].iorAt(drawn.wavelengths.at(j));
+                        const float squared = cosine > 0.0F ? ior * ior : 1.0F / (ior * ior);
+                        const float crossing = crossed ? squared : 1.0F;
+                        sum += static_cast<double>(sample.projected[j] * crossing / sample.density) / spectrum::kSamples;
+                    }
+                }
+                BOOST_TEST(sum / kDrawn == 1.0, boost::test_tools::tolerance(0.02));
+            }
+        }
+    }
+}
+
+// a rough dispersive dielectric's density is the mean of its wavelengths' densities weighed by the
+// path's chances. A wavelength of no chance has ended. It has no value, and the density is the
+// leading wavelength's alone, as a glass of that wavelength's index gives it
+BOOST_AUTO_TEST_CASE(moya_dielectric_a_dispersive_density_weighs_the_wavelengths_by_their_chances_test) {
+    const Led led = ledBy(0, 0.5F);
+    bsdf::Bsdf rough = prism(0.4F, 1.5F, 20.0F, led.wavelengths);
+    const glm::vec3 outgoing = towards(0.7F, 0.2F);
+    std::uint32_t seed = 251;
+    int crossed = 0;
+    for (int i = 0; i < 200; ++i) {
+        const bsdf::Sample sample = rough.sample(outgoing, { next(seed), next(seed) }, next(seed));
+        if (!sample.found()) {
+            continue;
+        }
+        crossed += sample.incoming.z < 0.0F ? 1 : 0;
+        BOOST_TEST(sample.dispersed);
+        BOOST_TEST(sample.density == sample.densities.average(), boost::test_tools::tolerance(1.0e-5F));
+        BOOST_TEST(sample.density == rough.density(outgoing, sample.incoming), boost::test_tools::tolerance(1.0e-5F));
+    }
+    BOOST_TEST(crossed > 100);
+
+    rough.chances = spectrum::SampledSpectrum(0.0F);
+    rough.chances[led.place] = static_cast<float>(spectrum::kSamples);
+    const bsdf::Bsdf alone = glass(0.4F, rough.closures[0].iorAt(led.wavelengths.at(led.place)));
+    for (const glm::vec3 & incoming : { towards(-0.6F, 2.9F), towards(0.5F, 3.5F) }) {
+        const spectrum::SampledSpectrum value = rough.evaluate(outgoing, incoming);
+        for (int i = 0; i < spectrum::kSamples; ++i) {
+            BOOST_TEST((value[i] > 0.0F) == (i == led.place), "place " << i);
+        }
+        BOOST_TEST(value[led.place] == alone.evaluate(outgoing, incoming)[led.place], boost::test_tools::tolerance(1.0e-5F));
+        BOOST_TEST(rough.density(outgoing, incoming) == alone.density(outgoing, incoming), boost::test_tools::tolerance(1.0e-5F));
+    }
 }
 
 };  // namespace

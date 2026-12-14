@@ -90,8 +90,8 @@ medium, or in one of no coefficients, carries its light unchanged from one surfa
   made it. That is the transmittance for a path that reaches the surface, and the scattering
   times the transmittance for one that scatters. The path's throughput is its value
   over the average of those densities over the whole path, so a medium whose coefficients differ
-  by wavelength stays unbiased at each. A path that crosses no medium keeps chances of one, and
-  its throughput is what it would be without them.
+  by wavelength stays unbiased at each. A path that crosses no medium and no dispersive surface
+  keeps chances of one, and its throughput is what it would be without them.
 - **A scattering event takes a light sample**, `directInMedium()`, as a shading point does, with
   the phase function in place of the BSDF and no normal. Its light is multiplied by the
   transmittance of the media its shadow ray crosses, by Beer and Lambert's law. It is weighed
