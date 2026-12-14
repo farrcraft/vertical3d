@@ -260,8 +260,9 @@ BOOST_AUTO_TEST_CASE(moya_shaders_a_dispersive_glass_gives_the_same_bytes_on_eve
     }
 }
 
-// a dispersion of scale zero, or of an Abbe number of zero, renders the bytes of none
-BOOST_AUTO_TEST_CASE(moya_shaders_a_dispersion_of_scale_zero_renders_as_none_test) {
+// a glass disperses only at a scale and an Abbe number above zero. Of scale zero, or of an Abbe
+// number of zero, it renders the bytes of none
+BOOST_AUTO_TEST_CASE(moya_shaders_a_glass_disperses_only_at_a_scale_and_an_abbe_number_above_zero_test) {
     const Inputs glass { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_roughness", scene::Value::number(0.2F) } };
     const film::Snapshot plain = sphereOf(kOpenPbr, glass);
     Inputs unscaled = glass;
@@ -272,6 +273,10 @@ BOOST_AUTO_TEST_CASE(moya_shaders_a_dispersion_of_scale_zero_renders_as_none_tes
     numberless.emplace_back("transmission_dispersion_scale", scene::Value::number(1.0F));
     numberless.emplace_back("transmission_dispersion_abbe_number", scene::Value::number(0.0F));
     BOOST_TEST(sphereOf(kOpenPbr, numberless).values == plain.values, boost::test_tools::per_element());
+    Inputs dispersive = glass;
+    dispersive.emplace_back("transmission_dispersion_scale", scene::Value::number(1.0F));
+    dispersive.emplace_back("transmission_dispersion_abbe_number", scene::Value::number(10.0F));
+    BOOST_TEST(sphereOf(kOpenPbr, dispersive).values != plain.values);
 }
 
 };  // namespace
