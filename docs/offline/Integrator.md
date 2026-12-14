@@ -304,6 +304,25 @@ what it learned. It is off by default, and a render's options turn it on.
   from the same source. No library takes part.
 - **The field is an SD-tree.** A binary tree over space holds, in each leaf, a quadtree over the
   sphere of directions. The same field serves surfaces and media.
+- **The tree over space halves a cube.** The cube has the centre of the bounds it is given, and
+  their longest side. The root halves it across x, and each half across the axis after its
+  parent's. A point outside the cube is in the leaf nearest it.
+- **A leaf splits by its count.** At an update, a leaf that took more than 12000 training samples
+  times the square root of the samples a pixel the iteration drew splits in half. Each half keeps
+  a copy of the leaf's quadtree and half its count, and splits again by the same rule.
+- **A quadtree divides the square of directions.** A direction maps to the unit square by the
+  cylinder's map, which keeps area: x is half of one more than its z, and y its angle about z over
+  a whole turn. Each leaf holds two quadtrees. Directions are drawn from the one the last iteration
+  trained, and training samples add to the other. A leaf that has learned no light does not guide.
+- **A quadtree follows the light.** At an update, the next training quadtree divides each quadrant
+  that held more than a hundredth of the leaf's light, down to a depth of 20. It leaves the rest
+  undivided, so a quadrant that lost its light is merged. A leaf quadrant that is divided shares
+  its light evenly among its quarters, which divide by the same rule. A leaf that has learned
+  nothing divides evenly, into 256 cells.
+- **A direction is drawn from the quadtree** node by node. Each node draws a column by the first
+  random number, then a quadrant within it by the second. Each is drawn in proportion to its light,
+  and its number is stretched over what it chose. The leaf quadrant's square is drawn evenly. The
+  density is the product of each chosen quadrant's share times four, over 4π.
 - **A render with guiding off** builds no field and records no training samples.
 - **The field trains in iterations that double.** It is updated when a pixel's sample count
   reaches each power of two, 1, 2, 4 and on, from the samples of the iteration just ended alone.
@@ -314,8 +333,9 @@ what it learned. It is off by default, and a render's options turn it on.
   and however the samples are split into passes.
 - **Every sample stays in the picture**, at full weight, those drawn while training included.
 - **A training sample's weight is the luminance of its light**, Y of its four wavelengths, or of
-  its colour in the RGB build. The tree adds each weight as a 64-bit fixed-point integer, so the
-  same samples in any order give the same tree.
+  its colour in the RGB build. The tree adds each weight as a 64-bit fixed-point integer, in units
+  of 2^-20 and held to 2^28, so the same samples in any order give the same tree. A weight that is
+  not above zero adds nothing, and still counts as a sample.
 - **Every device trains by the same kernel code.** A training sample is added to the current
   tree's cells by 64-bit integer atomics, on the CPU and on each GPU. Between iterations the host
   reads the sums back, splits and refines the tree from them, and gives each device the flattened

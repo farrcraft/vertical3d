@@ -194,7 +194,7 @@ listed as a number with no record, as the ADR index requires.
 | [5](#step-5--the-record-guiding-on-a-gpu) | The record: guiding on a GPU | `docs/adr` | **0300** | done |
 | [6](#step-6--the-record-which-caustics-mnee-finds) | The record: which caustics MNEE finds | `docs/adr` | **0301** | done |
 | [7](#step-7--the-record-wavelengths-at-a-dispersive-surface) | The record: wavelengths at a dispersive surface | `docs/adr` | **0302** | done |
-| [8](#step-8--the-sd-tree) | The SD-tree | `moya/libmoya/guide`, `kernel/guide` | 0297 | open |
+| [8](#step-8--the-sd-tree) | The SD-tree | `moya/libmoya/guide`, `kernel/guide` | 0297 | done |
 | [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | open |
 | [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | open |
 | [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | open |
@@ -627,6 +627,30 @@ way.
 density integrates to one over the sphere. A tree trained from shuffled samples, and from samples
 split into parts, is the same bytes. Kernel code samples the flattened tree with the densities
 the host's tree gives.
+
+**Done, on 2026-12-13.** `guide::Field` holds the tree over space and each leaf's two quadtrees,
+and `kernel::guide::Field` is the flattened form every device reads. The constants are Müller and
+others'. A leaf splits above 12000 samples times the root of an iteration's samples a pixel. A
+quadrant divides above a hundredth of its leaf's light, and a quadtree reaches a depth of 20.
+
+* **A training sample adds to one leaf quadrant**, by `addAtomic` in `kernel/Atomic.h`, and to
+  its leaf's count. The host sums the quadrants up at the update. A weight is counted in units of
+  2^-20 and held to 2^28, so 2^16 samples at the cap fill a cell.
+* **One type to a kernel header.** `kernel/guide` holds `Square.h` for the map and the quadrants,
+  `Weight.h` for the fixed point, `SpaceNode.h`, `DirectionNode.h` and `Field.h`. The host's
+  `guide::Quadtree` refines and flattens one quadtree, and `guide::Field` holds the whole.
+* **Müller's spatial filter is left out.** It splats a sample over the leaves its box touches by
+  a random offset, and a sample lands in its own leaf alone here. A filter that keeps the field the
+  same on every run would need a draw of the sample's own, which record 4 does not name.
+* **The kernel gate lets `Atomic.h` alone include `atomic`**, for the CPU's branch, as it lets
+  `Float.h` alone name the functions nvcc builds for the host.
+* **The cases are `moya_guide_*`**, in the foundation part. A cosine lobe trained in two
+  iterations integrates to one within 1 percent. It draws three quarters of its directions above a
+  cosine of a half, within 2 percent, and gives each drawn direction the density `density()`
+  gives. A field trained in order, in reverse and by four threads at once is the same bytes
+  through two updates that split. A leaf of 31000 samples splits into four. Light from one
+  direction deepens the quadtree to one node at each of its 20 depths, and a leaf that then
+  learns nothing stops guiding.
 
 ### Step 9 — Dispersion
 

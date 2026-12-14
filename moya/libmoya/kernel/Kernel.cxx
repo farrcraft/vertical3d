@@ -8,6 +8,7 @@
 // rules of whatever includes it.
 
 #include <moya/libmoya/kernel/Array.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/Atomic.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/Constants.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/Float.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/bsdf/Albedos.h>  // IWYU pragma: keep
@@ -72,6 +73,11 @@
 #include <moya/libmoya/kernel/geometry/Sampled.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Trace.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Traversal.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/guide/DirectionNode.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/guide/Field.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/guide/SpaceNode.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/guide/Square.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/guide/Weight.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Covered.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Dimensions.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Event.h>  // IWYU pragma: keep

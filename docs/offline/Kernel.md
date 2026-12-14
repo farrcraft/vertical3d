@@ -20,7 +20,7 @@ for [CUDA](Devices.md#the-cuda-back-end).
 | No RTTI: no `dynamic_cast` or `typeid` | A GPU compiler has none | The target, and the gate |
 | No virtual functions | A GPU has no virtual call. A choice between kinds is a `switch` over a tag | The gate |
 | No allocation: no `new`, `delete`, `malloc` and its kin, and no type that allocates, such as `std::vector`, `std::function` or anything from boost | A GPU allocates nothing per thread. Memory comes from the device layer, sized before a launch | The gate |
-| Includes only kernel headers, glm, NanoVDB's `nanovdb/NanoVDB.h`, and `cfloat`, `climits`, `cmath`, `cstddef`, `cstdint`, `limits` and `type_traits` | These are what every device compiler provides, with the two libraries whose code runs on every device | The gate |
+| Includes only kernel headers, glm, NanoVDB's `nanovdb/NanoVDB.h`, and `cfloat`, `climits`, `cmath`, `cstddef`, `cstdint`, `limits` and `type_traits`. `Atomic.h` alone may also include `atomic` | These are what every device compiler provides, with the two libraries whose code runs on every device | The gate |
 | C++20 | The newest standard both HIP and nvcc accept. The rest of the tree is C++23 | The target |
 | No multiply and add fused into one rounding | MSVC, Clang and GCC then round kernel code alike | The target, for itself and for every source that links it |
 | Every function carries `MOYA_KERNEL`, but one defaulted on its first declaration | A GPU compiler builds a function for the device only when it is marked. It builds a defaulted function for both, and nvcc warns that the qualifiers on one are ignored | The HIP and CUDA builds, for a function a kernel reaches, and review |
@@ -39,6 +39,11 @@ defines. The services' case of the OSL suite finds such a call.
 A function only a GPU compiler builds, as `kernel::texture::Pages::texel()` is, may call the
 GPU's atomics. A HIP source includes HIP's runtime before the kernel header, and nvcc and Clang
 declare the atomics for CUDA themselves.
+
+Kernel code that every device runs adds to a 64-bit total that many threads share through
+`addAtomic` in `kernel/Atomic.h`. It adds through a GPU's `atomicAdd`, and through
+`std::atomic_ref` on the CPU. `Atomic.h` alone may include `atomic`, and only its CPU branch
+does.
 
 Vectors, matrices and quaternions are glm's, with glm's SIMD intrinsics left off. glm marks each
 of its functions as host and device code under HIP and nvcc. Sampled spectra and the lanes of a

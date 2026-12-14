@@ -228,6 +228,10 @@ add_library("v3dlib_moya"
 	"geometry/subdivision/internal/Patches.h"
 	"geometry/subdivision/internal/Scalar.h"
 
+	"guide/Field.h" "guide/Field.cxx"
+	"guide/Quadtree.h" "guide/Quadtree.cxx"
+	"guide/internal/Pending.h"
+
 	"material/Albedos.h"
 	"material/Compile.h" "material/Compile.cxx"
 	"material/Documents.h" "material/Documents.cxx"

@@ -1,0 +1,289 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <moya/libmoya/guide/Field.h>
+#include <moya/libmoya/kernel/Constants.h>
+#include <moya/libmoya/kernel/guide/DirectionNode.h>
+#include <moya/libmoya/kernel/guide/Field.h>
+#include <moya/libmoya/kernel/guide/SpaceNode.h>
+#include <moya/libmoya/kernel/guide/Square.h>
+#include <moya/libmoya/kernel/guide/Weight.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <random>
+#include <thread>
+#include <vector>
+
+#include <boost/test/unit_test.hpp>
+
+#include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace {
+
+namespace kernel = v3d::moya::kernel;
+using kernel::kPi;
+using v3d::moya::guide::Field;
+
+/** An iteration's samples a pixel large enough that no leaf splits. **/
+constexpr std::uint32_t kNoSplit = 1U << 30U;
+
+/** A training sample: where, from which direction, and its weight. **/
+struct Training {
+    glm::vec3 point { 0.0F };
+    glm::vec3 direction { 0.0F, 0.0F, 1.0F };
+    float weight { 1.0F };
+};
+
+/** A number of [0, 1) from a generator, the same on every standard library. **/
+float uniform(std::mt19937 & random) {
+    return static_cast<float>(random() >> 8U) * 0x1.0p-24F;
+}
+
+/** A direction drawn about +z with a density of its cosine over pi. **/
+glm::vec3 cosineAboutZ(std::mt19937 & random) {
+    const float radius = std::sqrt(uniform(random));
+    const float angle = 2.0F * kPi * uniform(random);
+    return glm::vec3 { radius * std::cos(angle), radius * std::sin(angle), std::sqrt(std::fmax(0.0F, 1.0F - (radius * radius))) };
+}
+
+/** Adds training samples to a field through kernel code. **/
+void train(Field & field, const std::vector<Training> & samples) {
+    const kernel::guide::Field view = field.view();
+    for (const Training & sample : samples) {
+        view.train(view.leafAt(sample.point), sample.direction, sample.weight);
+    }
+}
+
+/** Every array of a field's view, as bytes, so two fields can be compared. **/
+std::vector<unsigned char> bytesOf(Field & field) {
+    const kernel::guide::Field view = field.view();
+    std::vector<unsigned char> out;
+    const auto append = [&out](const void * data, std::size_t size) {
+        const auto * bytes = static_cast<const unsigned char *>(data);
+        out.insert(out.end(), bytes, bytes + size);
+    };
+    append(&view.lower, sizeof(view.lower));
+    append(&view.side, sizeof(view.side));
+    append(view.space.data, view.space.size * sizeof(kernel::guide::SpaceNode));
+    append(view.sampling.data, view.sampling.size * sizeof(kernel::guide::DirectionNode));
+    append(view.training.data, view.training.size * sizeof(glm::uvec4));
+    return out;
+}
+
+/** Training samples spread over the unit cube, from cosine lobes about +z, of varied weights. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the count, then the seed
+std::vector<Training> spread(std::size_t count, std::uint32_t seed) {
+    // NOLINTNEXTLINE(bugprone-random-generator-seed) - every run trains from the same samples
+    std::mt19937 random { seed };
+    std::vector<Training> out(count);
+    for (Training & sample : out) {
+        sample.point = glm::vec3 { uniform(random), uniform(random), uniform(random) };
+        sample.direction = cosineAboutZ(random);
+        sample.weight = std::exp2((uniform(random) * 20.0F) - 10.0F);
+    }
+    return out;
+}
+
+// the map from directions to the square keeps them, and each axis's ends land where they belong
+BOOST_AUTO_TEST_CASE(moya_guide_a_direction_maps_to_the_square_and_back_test) {
+    // NOLINTNEXTLINE(bugprone-random-generator-seed) - every run checks the same directions
+    std::mt19937 random { 7U };
+    for (int i = 0; i < 1000; ++i) {
+        const glm::vec3 direction = glm::normalize(glm::vec3 { uniform(random) - 0.5F, uniform(random) - 0.5F, uniform(random) - 0.5F });
+        const glm::vec2 square = kernel::guide::squareOf(direction);
+        BOOST_TEST(square.x >= 0.0F);
+        BOOST_TEST(square.x < 1.0F);
+        BOOST_TEST(square.y >= 0.0F);
+        BOOST_TEST(square.y < 1.0F);
+        BOOST_TEST(glm::length(kernel::guide::directionOf(square) - direction) < 1.0e-5F);
+    }
+    BOOST_TEST(kernel::guide::squareOf(glm::vec3 { 0.0F, 0.0F, -1.0F }).x == 0.0F);
+    BOOST_TEST(kernel::guide::squareOf(glm::vec3 { 0.0F, 0.0F, 1.0F }).x < 1.0F);
+    BOOST_TEST(kernel::guide::squareOf(glm::vec3 { 0.0F, -1.0F, 0.0F }).y == 0.75F);
+}
+
+// a weight is counted in units of 2^-20, held to 2^28, and nothing for one that is not above zero
+BOOST_AUTO_TEST_CASE(moya_guide_a_weight_is_counted_in_fixed_point_test) {
+    BOOST_TEST(kernel::guide::fixedWeight(1.0F) == 1048576U);
+    BOOST_TEST(kernel::guide::fixedWeight(0x1.0p-20F) == 1U);
+    BOOST_TEST(kernel::guide::fixedWeight(0x1.0p-21F) == 0U);
+    BOOST_TEST(kernel::guide::fixedWeight(1.0e30F) == (std::uint64_t { 1 } << 48U));
+    BOOST_TEST(kernel::guide::fixedWeight(std::numeric_limits<float>::infinity()) == (std::uint64_t { 1 } << 48U));
+    BOOST_TEST(kernel::guide::fixedWeight(-1.0F) == 0U);
+    BOOST_TEST(kernel::guide::fixedWeight(std::numeric_limits<float>::quiet_NaN()) == 0U);
+}
+
+// a field that has learned nothing has one leaf, which does not guide, and trains directions in
+// 256 even cells: 85 nodes down to the depth where a cell holds less than one hundredth
+BOOST_AUTO_TEST_CASE(moya_guide_a_new_field_does_not_guide_and_trains_evenly_test) {
+    Field field { glm::vec3 { -1.0F, 0.0F, 0.0F }, glm::vec3 { 3.0F, 1.0F, 2.0F } };
+    const kernel::guide::Field view = field.view();
+    BOOST_TEST(view.space.size == 1U);
+    BOOST_TEST(!view.guides(0U));
+    BOOST_TEST(view.density(0U, glm::vec3 { 0.0F, 0.0F, 1.0F }) == 0.0F);
+    BOOST_TEST(view.sampling.size == 0U);
+    BOOST_TEST(view.training.size == 85U);
+    BOOST_TEST(view.sums.size == 4U * 85U);
+    // the cube has the box's centre and its longest side
+    BOOST_TEST(view.side == 4.0F);
+    BOOST_TEST(view.lower.y == -1.5F);
+    BOOST_TEST(view.lower.z == -1.0F);
+}
+
+// a field trained from a cosine lobe draws directions from it: its density follows the cosine,
+// integrates to one over the sphere, and is what sample() reports for each direction it draws
+BOOST_AUTO_TEST_CASE(moya_guide_a_trained_quadtree_samples_its_distribution_test) {
+    Field field { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    // NOLINTNEXTLINE(bugprone-random-generator-seed) - every run trains from the same samples
+    std::mt19937 random { 11U };
+    for (int iteration = 0; iteration < 2; ++iteration) {
+        std::vector<Training> samples(200000);
+        for (Training & sample : samples) {
+            sample.point = glm::vec3 { 0.5F };
+            sample.direction = cosineAboutZ(random);
+        }
+        train(field, samples);
+        field.update(kNoSplit);
+    }
+    const kernel::guide::Field view = field.view();
+    BOOST_TEST_REQUIRE(view.guides(0U));
+
+    // the density over the square, at the middles of a fine grid, sums to one
+    constexpr int kAcross = 512;
+    double integral = 0.0;
+    for (int i = 0; i < kAcross; ++i) {
+        for (int j = 0; j < kAcross; ++j) {
+            const glm::vec2 square { (static_cast<float>(i) + 0.5F) / static_cast<float>(kAcross), (static_cast<float>(j) + 0.5F) / static_cast<float>(kAcross) };
+            integral += 4.0 * kPi * view.density(0U, kernel::guide::directionOf(square));
+        }
+    }
+    integral /= kAcross * kAcross;
+    BOOST_TEST(integral == 1.0, boost::test_tools::tolerance(0.01));
+
+    // the density near the pole and partway down follows the cosine over pi
+    for (const float cosine : { 0.9F, 0.6F, 0.3F }) {
+        const glm::vec3 direction { std::sqrt(1.0F - (cosine * cosine)), 0.0F, cosine };
+        BOOST_TEST_CONTEXT("cosine " << cosine) {
+            BOOST_TEST(view.density(0U, direction) == cosine / kPi, boost::test_tools::tolerance(0.15F));
+        }
+    }
+    BOOST_TEST(view.density(0U, glm::vec3 { 0.0F, 0.0F, -1.0F }) == 0.0F);
+
+    // drawn directions fall as the lobe does, three quarters of them above a cosine of a half,
+    // and each with the density density() gives it
+    constexpr int kDrawn = 100000;
+    int above = 0;
+    int below = 0;
+    int differing = 0;
+    for (int i = 0; i < kDrawn; ++i) {
+        float density = 0.0F;
+        const glm::vec3 direction = view.sample(0U, glm::vec2 { uniform(random), uniform(random) }, density);
+        above += direction.z > 0.5F ? 1 : 0;
+        below += direction.z < 0.0F ? 1 : 0;
+        const float again = view.density(0U, direction);
+        differing += std::fabs(again - density) > 1.0e-3F * density ? 1 : 0;
+    }
+    BOOST_TEST(static_cast<double>(above) / kDrawn == 0.75, boost::test_tools::tolerance(0.02));
+    BOOST_TEST(below == 0);
+    // a direction drawn at a cell's edge may round into its neighbour
+    BOOST_TEST(differing < kDrawn / 1000);
+}
+
+// the same training samples make the same field, byte for byte, in reverse order and added by
+// four threads at once, through two updates that split leaves
+BOOST_AUTO_TEST_CASE(moya_guide_a_field_is_the_same_from_samples_in_any_order_test) {
+    Field ordered { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    Field reversed { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    Field threaded { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    for (std::uint32_t iteration = 0; iteration < 2U; ++iteration) {
+        const std::vector<Training> samples = spread(60000, 23U + iteration);
+        train(ordered, samples);
+        train(reversed, std::vector<Training>(samples.rbegin(), samples.rend()));
+        const kernel::guide::Field view = threaded.view();
+        std::vector<std::thread> threads;
+        threads.reserve(4U);
+        for (std::size_t part = 0; part < 4U; ++part) {
+            threads.emplace_back([&samples, view, part] {
+                for (std::size_t i = part; i < samples.size(); i += 4U) {
+                    view.train(view.leafAt(samples[i].point), samples[i].direction, samples[i].weight);
+                }
+            });
+        }
+        for (std::thread & thread : threads) {
+            thread.join();
+        }
+        ordered.update(1U);
+        reversed.update(1U);
+        threaded.update(1U);
+    }
+    BOOST_TEST(ordered.view().space.size > 1U);
+    BOOST_TEST(bytesOf(ordered) == bytesOf(reversed));
+    BOOST_TEST(bytesOf(ordered) == bytesOf(threaded));
+}
+
+// a leaf that took more samples than the split count halves across x, and each half across y
+// while it holds more, each keeping the quadtree its parent learned
+BOOST_AUTO_TEST_CASE(moya_guide_a_leaf_that_takes_many_samples_splits_test) {
+    Field field { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    // 31000 samples split the root into halves of 15500, which split again into quarters of 7750
+    const std::vector<Training> samples = spread(31000, 5U);
+    train(field, samples);
+    field.update(1U);
+    const kernel::guide::Field view = field.view();
+    BOOST_TEST_REQUIRE(view.space.size == 7U);
+    BOOST_TEST(view.space[0].axis == 0U);
+    BOOST_TEST(view.space[view.space[0].left].axis == 1U);
+    BOOST_TEST(view.space[view.space[0].left + 1U].axis == 1U);
+    const std::uint32_t lowLow = view.leafAt(glm::vec3 { 0.25F, 0.25F, 0.1F });
+    BOOST_TEST(view.leafAt(glm::vec3 { 0.25F, 0.25F, 0.9F }) == lowLow);
+    BOOST_TEST(view.leafAt(glm::vec3 { 0.75F, 0.25F, 0.1F }) != lowLow);
+    BOOST_TEST(view.leafAt(glm::vec3 { 0.25F, 0.75F, 0.1F }) != lowLow);
+    BOOST_TEST(view.leafAt(glm::vec3 { 0.75F, 0.75F, 0.1F }) != view.leafAt(glm::vec3 { 0.75F, 0.25F, 0.1F }));
+    // a point outside the cube is in the leaf nearest it
+    BOOST_TEST(view.leafAt(glm::vec3 { -5.0F, -5.0F, 0.5F }) == lowLow);
+    const glm::vec3 up { 0.0F, 0.0F, 1.0F };
+    for (std::uint32_t i = 0; i < view.space.size; ++i) {
+        if (view.space[i].leaf()) {
+            BOOST_TEST_CONTEXT("leaf " << i) {
+                BOOST_TEST(view.guides(i));
+                BOOST_TEST(view.density(i, up) == view.density(lowLow, up));
+            }
+        }
+    }
+}
+
+// light from one direction divides the training quadtree a few depths further each iteration.
+// It reaches the deepest cell about it with one node at each depth. A leaf that then learns
+// nothing stops guiding and trains evenly again
+BOOST_AUTO_TEST_CASE(moya_guide_a_quadrant_that_loses_its_light_is_merged_test) {
+    Field field { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    const glm::vec3 direction = glm::normalize(glm::vec3 { 0.3F, -0.2F, 0.9F });
+    for (int iteration = 0; iteration < 10; ++iteration) {
+        train(field, std::vector<Training>(1000, Training { .point = glm::vec3 { 0.5F }, .direction = direction }));
+        field.update(kNoSplit);
+    }
+    {
+        const kernel::guide::Field view = field.view();
+        BOOST_TEST(view.training.size == 20U);
+        BOOST_TEST(view.sampling.size == 20U);
+        float density = 0.0F;
+        const glm::vec3 drawn = view.sample(0U, glm::vec2 { 0.3F, 0.8F }, density);
+        BOOST_TEST(glm::dot(drawn, direction) > 0.9999F);
+        BOOST_TEST(density > 1.0e9F);
+    }
+    field.update(kNoSplit);
+    const kernel::guide::Field view = field.view();
+    BOOST_TEST(!view.guides(0U));
+    BOOST_TEST(view.training.size == 85U);
+}
+
+};  // namespace

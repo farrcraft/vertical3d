@@ -98,6 +98,13 @@ test("kernel allows only kernel paths, glm, NanoVDB's grid header and the standa
     assert.ok(!allowed('utility'));
 });
 
+test('kernel lets Atomic.h alone include atomic', () => {
+    assert.ok(allowed('atomic', 'moya/libmoya/kernel/Atomic.h'));
+    assert.ok(!allowed('atomic', 'moya/libmoya/kernel/Example.h'));
+    assert.deepEqual(kernel('#include <atomic>\n'), ['1: include']);
+    assert.deepEqual(findings('moya/libmoya/kernel/Atomic.h', '#include <atomic>\n'), []);
+});
+
 test('kernel reports a header that no kernel source includes', () => {
     const files = new Map([
         ['moya/libmoya/kernel/Kernel.cxx', '#include <moya/libmoya/kernel/Qualifiers.h>\n'],

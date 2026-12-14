@@ -16,7 +16,7 @@ v3d_test_parts(moya
 		moya_subdivision_* moya_displacement_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
 	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_* moya_oslstate_*
 	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
-		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_checkpoint_*
+		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_guide_* moya_checkpoint_*
 	PART tools RENDERS CASES moya_bench_* moya_command_*
 	PART stages RENDERS CASES moya_stages_* moya_blender_*)
 
@@ -47,6 +47,7 @@ v3d_add_test(moya
 	"FuzzTest.cxx"
 	"GeometricNodesTest.cxx"
 	"GridTest.cxx"
+	"GuideTest.cxx"
 	"HairTest.cxx"
 	"KeptTest.cxx"
 	"LayeringTest.cxx"

@@ -15,7 +15,8 @@
  *                place, and Float.h alone names them.
  *   include      an include of anything but a kernel header, a glm header, NanoVDB's grid
  *                header, or one of the standard headers every device compiler provides:
- *                cfloat, climits, cmath, cstddef, cstdint, limits and type_traits.
+ *                cfloat, climits, cmath, cstddef, cstdint, limits and type_traits. Atomic.h
+ *                alone may include atomic, which only its CPU branch reads.
  *   uncompiled   a kernel header that no source of the kernel target includes, so the kernel's
  *                own rules never compile it.
  *
@@ -81,8 +82,14 @@ export function included(text: string): string | null {
 /** NanoVDB's header of grids, trees and their accessors, which kernel code reads grids through. */
 const NANOVDB = 'nanovdb/NanoVDB.h';
 
-/** Whether kernel code may include the path an include names. */
-export function allowed(header: string): boolean {
+/** The header that adds through std::atomic_ref on the CPU, and through a GPU's own atomics. */
+const ATOMIC = `${KERNEL}Atomic.h`;
+
+/** Whether a kernel file may include the path an include names. */
+export function allowed(header: string, file = ''): boolean {
+    if (header === 'atomic') {
+        return file === ATOMIC;
+    }
     return header.startsWith(KERNEL) || header.startsWith('glm/') || header === NANOVDB || STANDARD.has(header);
 }
 
@@ -96,7 +103,7 @@ export function findings(file: string, text: string): Finding[] {
         // an include's path is a literal to the lexer, so it is read from the line itself
         if (/^\s*#\s*include\b/.test(code)) {
             const header = included(source);
-            if (header !== null && !allowed(header)) {
+            if (header !== null && !allowed(header, file)) {
                 found.push({ path: file, line, rule: 'include', message: source.trim() });
             }
             return;
