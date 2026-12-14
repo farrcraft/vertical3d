@@ -68,6 +68,11 @@ struct Field {
         return at;
     }
 
+    /** Whether the field guides a render: false when its tree over space is empty. **/
+    MOYA_KERNEL bool guiding() const {
+        return space.size != 0U;
+    }
+
     /** Whether paths train the field: false for a frozen field, and for a render not guided. **/
     MOYA_KERNEL bool trains() const {
         return counts.size != 0U;

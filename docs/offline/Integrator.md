@@ -368,21 +368,29 @@ what it learned. It is off by default, and the options' `guiding` turns it on.
   never stopped. A pass that a stop drops part way leaves the tree as it was before the pass.
 - **An edit that restarts a session resets the field**, which then trains again from nothing, so
   the session ends with the bytes of a fresh render.
-- **A guided bounce mixes the field and the BSDF.** It takes the field's direction with half the
-  share of the BSDF's albedo its guided closures hold, and the BSDF's otherwise. A BSDF with no
-  guided closure is not guided.
-- **The guided closures** are the diffuse ones and the glossy ones rougher than 0.05. Singular
-  closures, and glossy ones smoother than that, are never guided. In a medium the phase function is
-  guided, with the field's chance one half.
-- **The direction's density is the mixture's**, the field's density and the whole BSDF's density
-  weighed by their chances. Next event estimation and a BSDF sample that meets a light weigh by
-  it in MIS.
-- **A guided bounce takes no draw of its own.** The closure's draw first chooses the field or the
-  BSDF, and is rescaled to pick the closure. The direction's draw serves whichever is chosen.
+- **A point is guided** where the render is guided and the leaf the point is in has learned
+  light. Elsewhere every closure samples as it does unguided, with the same bytes.
+- **A bounce picks a closure as it does unguided**, by its albedo. A guided closure then takes the
+  field's direction half the time, and its own lobe's otherwise. The field is chosen with half the
+  share of the BSDF's albedo the guided closures hold. A BSDF with no guided closure is not guided.
+- **The guided closures** are those that are not singular and spread wider than a GGX alpha of
+  0.05: the diffuse ones, and the glossy ones rougher than that, a hair's by its roughness. A
+  dispersive dielectric and a dielectric that walks are never guided. In a medium the phase
+  function is guided, with the field's chance one half.
+- **A guided closure's density is its mixture's**: the mean of the field's density and its own,
+  times its chance of being picked. A sample's value, kind of bounce and label are the closure's
+  own, whichever drew the direction, and a direction the field draws takes the kind the closure
+  makes between the two directions. A direction the field draws that the closure sends no light
+  along is no sample, and the path ends there.
+- **MIS weighs each guided closure by its mixture.** A light sample weighs each closure's light
+  against that closure's mixture, and a BSDF sample that meets a light weighs by the sample's.
+- **A guided bounce takes no draw of its own.** The closure's draw picks the closure, and is then
+  rescaled to choose the field or the lobe, and rescaled again for the direction. The direction's
+  other draw serves whichever is chosen.
 - **Russian roulette is unchanged**, by throughput, as
   [Depth limits and Russian roulette](#depth-limits-and-russian-roulette) states.
 
-Background: ADR-0297, ADR-0298, ADR-0299, ADR-0300
+Background: ADR-0297, ADR-0298, ADR-0299, ADR-0300, ADR-0303
 
 ## Walking a subsurface
 

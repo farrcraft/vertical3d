@@ -304,6 +304,7 @@
     - [ADR-0300: Offline: every device trains the guiding field in kernel code](adr/offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md)
     - [ADR-0301: Offline: MNEE finds refracted caustics through marked casters](adr/offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md)
     - [ADR-0302: Offline: smooth dispersion ends the secondary wavelengths](adr/offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md)
+    - [ADR-0303: Offline: a guided closure mixes the field with its own lobe](adr/offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md)
     - [ADR-0020: UI: themes are data, apps load the images](adr/ui/0020-ui-themes-are-data-apps-load-the-images.md)
     - [ADR-0034: UI: layout is resolved while drawing](adr/ui/0034-ui-layout-is-resolved-while-drawing.md)
     - [ADR-0035: UI: immediate mode beside the retained tree](adr/ui/0035-ui-immediate-mode-beside-the-retained-tree.md)

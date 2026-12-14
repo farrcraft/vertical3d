@@ -8,13 +8,16 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/Surfaces.h>
+#include <moya/libmoya/guide/Field.h>
 #include <moya/libmoya/kernel/bsdf/AtSurface.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/bsdf/Closure.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
 #include <moya/libmoya/kernel/bsdf/Sample.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Cauchy.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
+#include <moya/libmoya/kernel/guide/Field.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
@@ -59,6 +62,12 @@ namespace view = v3d::moya::view;
 typedef v3d::moya::device::CpuDevice CpuDevice;
 
 constexpr float kPi = 3.14159265F;
+
+/** The direction the guiding field of trainedToward() learns light from, of length one. **/
+constexpr glm::vec3 kLit { 0.6F, 0.0F, 0.8F };
+
+/** The cosine of the cone about kLit that trainedToward()'s field learns light from. **/
+constexpr float kLitCone = 0.95F;
 
 /** A BSDF of no closures, shaded and lying about a normal. **/
 bsdf::Bsdf emptyAbout(const glm::vec3 & shading, const glm::vec3 & geometric) {
@@ -128,6 +137,41 @@ kernel::spectrum::SampledSpectrum reflectanceOf(const scene::Scene & scene, cons
     }
     BOOST_TEST_REQUIRE(diffuse < scattering.count);
     return scattering.closures[diffuse].weight * scattering.closures[diffuse].colour;
+}
+
+/**
+ * A guiding field over the unit cube that has learned, over two iterations, light arriving evenly
+ * from the cone of cosine kLitCone about kLit.
+ **/
+v3d::moya::guide::Field trainedToward() {
+    v3d::moya::guide::Field out { glm::vec3 { 0.0F }, glm::vec3 { 1.0F } };
+    const kernel::surface::Frame around = kernel::surface::Frame::around(kLit);
+    std::uint32_t seed = 61;
+    for (int iteration = 0; iteration < 2; ++iteration) {
+        const kernel::guide::Field view = out.view();
+        for (int i = 0; i < 20000; ++i) {
+            const float z = 1.0F - (next(seed) * (1.0F - kLitCone));
+            const float turn = 2.0F * kPi * next(seed);
+            const float across = std::sqrt(1.0F - (z * z));
+            view.train(0U, around.toWorld(glm::vec3 { across * std::cos(turn), across * std::sin(turn), z }), 1.0F);
+        }
+        // an iteration of so many samples a pixel that the one leaf never splits
+        out.update(1U << 30U);
+    }
+    return out;
+}
+
+/** The share of a BSDF's samples for outgoing that arrive from the cone trainedToward() lit. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the count drawn, then the seed
+float litShare(const bsdf::Bsdf & scattering, const glm::vec3 & outgoing, int drawn, std::uint32_t seed) {
+    int lit = 0;
+    for (int i = 0; i < drawn; ++i) {
+        const bsdf::Sample sample = scattering.sample(outgoing, { next(seed), next(seed) }, next(seed));
+        if (sample.found() && glm::dot(sample.incoming, kLit) > kLitCone) {
+            ++lit;
+        }
+    }
+    return static_cast<float>(lit) / static_cast<float>(drawn);
 }
 
 /** Whether two spectra are equal at each wavelength, within a tolerance. **/
@@ -422,6 +466,108 @@ BOOST_AUTO_TEST_CASE(moya_bsdf_a_full_bsdf_keeps_its_largest_closures_test) {
     BOOST_TEST(full.albedo() == before);
     full.add(bsdf::Model::Mirror, flat(0.5F));
     BOOST_TEST(full.albedo() == before - 0.02F + 0.5F, boost::test_tools::tolerance(1.0e-5F));
+}
+
+// a guided diffuse lobe draws half its directions from the field, so about half of them arrive from
+// where the field learned light. Each sample's density is the mixture's, its part's and density()'s
+// alike, and its weight still returns the lobe's reflectance from a white furnace
+BOOST_AUTO_TEST_CASE(moya_bsdf_a_guided_lobe_mixes_the_field_and_its_own_density_test) {
+    v3d::moya::guide::Field field = trainedToward();
+    const kernel::guide::Field view = field.view();
+    BOOST_TEST_REQUIRE(view.guides(0U));
+    const glm::vec3 normal { 0.0F, 0.0F, 1.0F };
+    bsdf::Bsdf diffuse = diffuseAbout(normal, normal, 0.7F);
+    const glm::vec3 outgoing = glm::normalize(glm::vec3 { -0.3F, 0.1F, 1.0F });
+    BOOST_TEST(litShare(diffuse, outgoing, 20000, 63) < 0.15F);
+    diffuse.field = &view;
+    diffuse.leaf = 0U;
+    // half from the field, most of whose cells lie in the cone, and a little from the lobe
+    const float share = litShare(diffuse, outgoing, 20000, 63);
+    BOOST_TEST(share > 0.4F);
+    BOOST_TEST(share < 0.6F);
+    const float own = glm::dot(kLit, normal) / kPi;
+    const float mixed = (0.5F * view.density(0U, kLit)) + (0.5F * own);
+    BOOST_TEST(view.density(0U, kLit) > 10.0F * own);
+    BOOST_TEST(diffuse.density(outgoing, kLit) == mixed, boost::test_tools::tolerance(1.0e-5F));
+    BOOST_TEST(diffuse.part(0U, outgoing, kLit).density == mixed, boost::test_tools::tolerance(1.0e-5F));
+    const Fit fit = densityFit(diffuse, outgoing, 400000, 65);
+    BOOST_TEST(fit.passes(), "chi-squared " << fit.statistic << " over " << fit.freedom);
+    BOOST_TEST(furnace(diffuse, outgoing, 200000, 67) == 0.7F, boost::test_tools::tolerance(1.0e-2F));
+}
+
+// the field's draws come from a guided closure's share of a BSDF's albedo. Beside a mirror of a
+// third of the albedo, a third of the samples are specular, and half the rest come from the field
+BOOST_AUTO_TEST_CASE(moya_bsdf_a_singular_closure_beside_a_guided_one_is_drawn_as_before_test) {
+    v3d::moya::guide::Field field = trainedToward();
+    const kernel::guide::Field view = field.view();
+    const glm::vec3 normal { 0.0F, 0.0F, 1.0F };
+    bsdf::Bsdf both = emptyAbout(normal, normal);
+    both.add(bsdf::Model::Diffuse, flat(0.6F));
+    both.add(bsdf::Model::Mirror, flat(0.3F));
+    both.field = &view;
+    const glm::vec3 outgoing = glm::normalize(glm::vec3 { -0.3F, 0.0F, 1.0F });
+    constexpr int kDrawn = 30000;
+    std::uint32_t seed = 71;
+    int specular = 0;
+    for (int i = 0; i < kDrawn; ++i) {
+        const bsdf::Sample drawn = both.sample(outgoing, { next(seed), next(seed) }, 0.5F);
+        BOOST_TEST_REQUIRE(drawn.found());
+        if (drawn.specular) {
+            ++specular;
+            BOOST_TEST_REQUIRE(drawn.density == 1.0F / 3.0F, boost::test_tools::tolerance(1.0e-5F));
+        }
+    }
+    // binomial, of a deviation near 82 over 30000
+    BOOST_TEST(std::fabs(static_cast<float>(specular) - (kDrawn / 3.0F)) < 450.0F);
+    BOOST_TEST(litShare(both, outgoing, 30000, 73) > 0.25F);
+    BOOST_TEST(furnace(both, outgoing, 200000, 75) == 0.9F, boost::test_tools::tolerance(1.0e-2F));
+}
+
+// the field guides a diffuse lobe and a lobe rougher than a GGX alpha of 0.05. It guides no
+// singular lobe, no smoother one, no dispersive dielectric and no dielectric that walks, and a BSDF
+// of them alone samples as it would unguided
+BOOST_AUTO_TEST_CASE(moya_bsdf_the_field_guides_rough_lobes_alone_test) {
+    bsdf::Closure closure;
+    BOOST_TEST(closure.guided());
+    closure.model = bsdf::Model::Conductor;
+    closure.alpha = glm::vec2 { 0.3F, 0.2F };
+    BOOST_TEST(closure.guided());
+    closure.alpha = glm::vec2 { 0.04F, 0.04F };
+    BOOST_TEST(!closure.singular());
+    BOOST_TEST(!closure.guided());
+    closure.model = bsdf::Model::Mirror;
+    BOOST_TEST(!closure.guided());
+    closure.model = bsdf::Model::Dielectric;
+    closure.alpha = glm::vec2 { 0.3F, 0.3F };
+    closure.ior = 1.5F;
+    BOOST_TEST(closure.guided());
+    closure.dispersion = bsdf::reflectance::Cauchy::of(1.5F, 1.0F, 20.0F);
+    BOOST_TEST(!closure.guided());
+    closure.dispersion = bsdf::reflectance::Cauchy {};
+    closure.walks = true;
+    BOOST_TEST(!closure.guided());
+
+    v3d::moya::guide::Field field = trainedToward();
+    const kernel::guide::Field view = field.view();
+    const glm::vec3 normal { 0.0F, 0.0F, 1.0F };
+    bsdf::Bsdf smooth = emptyAbout(normal, normal);
+    bsdf::Closure conductor;
+    conductor.model = bsdf::Model::Conductor;
+    conductor.weight = flat(1.0F);
+    conductor.alpha = glm::vec2 { 0.04F, 0.04F };
+    smooth.add(conductor);
+    bsdf::Bsdf guided = smooth;
+    guided.field = &view;
+    const glm::vec3 outgoing = glm::normalize(glm::vec3 { -0.3F, 0.1F, 1.0F });
+    std::uint32_t seed = 77;
+    for (int i = 0; i < 1000; ++i) {
+        const glm::vec2 u { next(seed), next(seed) };
+        const bsdf::Sample plain = smooth.sample(outgoing, u, 0.5F);
+        const bsdf::Sample drawn = guided.sample(outgoing, u, 0.5F);
+        BOOST_TEST_REQUIRE((drawn.incoming == plain.incoming));
+        BOOST_TEST_REQUIRE(drawn.density == plain.density);
+        BOOST_TEST_REQUIRE(guided.density(outgoing, drawn.incoming) == smooth.density(outgoing, drawn.incoming));
+    }
 }
 
 };  // namespace

@@ -6,6 +6,9 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/device/cpu/Isa.h>
+#include <moya/libmoya/film/Compare.h>
+#include <moya/libmoya/film/Estimate.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/guide/Field.h>
@@ -36,6 +39,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/trigonometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -46,6 +50,7 @@ namespace v3d::moya::tracing {
 namespace {
 
 namespace colour = v3d::moya::colour;
+namespace cpu = v3d::moya::device::cpu;
 namespace film = v3d::moya::film;
 namespace guide = v3d::moya::guide;
 namespace integrate = v3d::moya::integrate;
@@ -55,6 +60,12 @@ typedef v3d::moya::device::CpuDevice CpuDevice;
 
 /** The side of each picture, in pixels, but for the tiled ones. **/
 constexpr std::int32_t kSide = 32;
+
+/**
+ * The side of the room's picture, in pixels. The tree over space splits a leaf only once it has
+ * taken many training samples, so the room is rendered larger than the other pictures.
+ **/
+constexpr std::int32_t kRoomSide = 64;
 
 /** What a guided scene is rendered with. **/
 struct Setup {
@@ -105,6 +116,60 @@ void build(scene::Scene & scene, const Setup & setup) {
     instanced(scene, "floor", floor, {}, glm::rotate(moved(0.0F, -1.0F, 0.0F), glm::radians(90.0F), glm::vec3 { 1.0F, 0.0F, 0.0F }));
     scene.commit();
     scene.apply();
+}
+
+/**
+ * A dark room lit through a gap: the inside of a sphere of radius 2, open where it is cut off at
+ * 1.9 along z, seen from its middle. The sun shines along -z through the gap onto a white disk on
+ * the far side, which lights the rest of the room. guiding turns guiding on. The scene is committed
+ * and applied.
+ **/
+void buildRoom(scene::Scene & scene, std::uint32_t samples, bool guiding) {
+    const scene::Handle options = scene.create("options", "options");
+    const scene::Handle camera = scene.create("camera", "camera");
+    scene.set(options, "camera", scene::Value::handle(camera));
+    scene.set(options, "resolution", scene::Value::integers({ kRoomSide, kRoomSide }));
+    scene.set(options, "samples", scene::Value::integer(static_cast<std::int32_t>(samples)));
+    scene.set(options, "guiding", scene::Value::integer(guiding ? 1 : 0));
+    scene.set(options, "diffuseDepth", scene::Value::integer(12));
+    // a distant light shines along its -z, in through the gap
+    const scene::Handle sun = scene.create("distantLight", "sun");
+    scene.set(sun, "intensity", scene::Value::number(4.0F));
+    scene.set(sun, "normalize", scene::Value::integer(1));
+    scene.set(camera, "fov", scene::Value::number(60.0F));
+    const scene::Handle room = scene.create("sphere", "room");
+    scene.set(room, "radius", scene::Value::number(2.0F));
+    scene.set(room, "zmin", scene::Value::number(-2.0F));
+    scene.set(room, "zmax", scene::Value::number(1.9F));
+    grey(scene, room, 0.25F);
+    instanced(scene, "room", room, {}, glm::mat4(1.0F));
+    // a disk faces +z in its own space, so it lies on the room's floor facing the gap
+    const scene::Handle floor = scene.create("disk", "floor");
+    scene.set(floor, "radius", scene::Value::number(0.8F));
+    grey(scene, floor, 0.9F);
+    instanced(scene, "floor", floor, {}, moved(0.0F, 0.0F, -1.8F));
+    scene.commit();
+    scene.apply();
+}
+
+/** The room's picture, guided or not, by an instruction set at most. **/
+film::Snapshot roomOf(std::uint32_t samples, bool guiding, cpu::Isa newest = cpu::Isa::Avx512) {
+    scene::Scene scene(scene::kinds());
+    buildRoom(scene, samples, guiding);
+    CpuDevice device(0, newest);
+    return integrate::render(device, scene, {}, colour::Config()).value();
+}
+
+/** The mean of a picture's standard errors of its pixels' luminances. **/
+float meanError(const film::Snapshot & picture) {
+    double sum = 0.0;
+    const auto side = static_cast<std::uint32_t>(picture.resolution.x);
+    for (std::uint32_t y = 0; y < side; ++y) {
+        for (std::uint32_t x = 0; x < side; ++x) {
+            sum += static_cast<double>(film::luminance(picture, x, y).error);
+        }
+    }
+    return static_cast<float>(sum / static_cast<double>(side * side));
 }
 
 /** A checkpoint's path in the temporary directory, with no file there. **/
@@ -278,6 +343,36 @@ BOOST_AUTO_TEST_CASE(moya_guiding_an_unguided_render_keeps_no_field_test) {
     BOOST_TEST_REQUIRE(held.has_value());
     BOOST_TEST(held->guide.empty());
     removed(path);
+}
+
+// a guided render of the sphere on its floor agrees with the render that is not guided, and
+// differs from it, since the field draws its directions once it has learned light
+BOOST_AUTO_TEST_CASE(moya_guiding_a_guided_render_agrees_with_an_unguided_one_test) {
+    const std::string path = checkpointNamed("agrees");
+    const Guided guidedPicture = guided(0, { .path = path });
+    scene::Scene scene(scene::kinds());
+    build(scene, {});
+    scene.set(scene.objects("options").front(), "guiding", scene::Value::integer(0));
+    scene.commit();
+    scene.apply();
+    CpuDevice device;
+    const film::Snapshot plain = integrate::render(device, scene, {}, colour::Config()).value();
+    BOOST_TEST(guidedPicture.picture.values != plain.values);
+    BOOST_TEST(film::furthest(guidedPicture.picture, plain).sigmas < 6.0F);
+    removed(path);
+}
+
+// in a room lit through a gap, most directions from its walls miss the patch the sun lights.
+// Guided, it renders with at least a tenth less error at the same samples, and agrees with the
+// render that is not guided. The guided render gives the same bytes on every instruction set
+BOOST_AUTO_TEST_CASE(moya_guiding_a_room_lit_through_a_gap_has_less_error_guided_test) {
+    const film::Snapshot plain = roomOf(256, false);
+    const film::Snapshot guidedRoom = roomOf(256, true);
+    BOOST_TEST(film::furthest(guidedRoom, plain).sigmas < 6.0F);
+    BOOST_TEST(meanError(guidedRoom) < 0.9F * meanError(plain), "guided " << meanError(guidedRoom) << " against " << meanError(plain));
+    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2 }) {
+        BOOST_TEST(roomOf(256, true, isa).values == guidedRoom.values, boost::test_tools::per_element());
+    }
 }
 
 };  // namespace

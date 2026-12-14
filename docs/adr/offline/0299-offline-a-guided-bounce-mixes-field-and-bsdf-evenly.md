@@ -1,8 +1,9 @@
 # ADR-0299: Offline: a guided bounce mixes field and BSDF evenly
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-13
 **Tags**: offline, lighting, volumes
+**Amended by**: ADR-0303
 **Documented in**: [offline/Integrator.md](../../offline/Integrator.md#path-guiding)
 
 ## Context

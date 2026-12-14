@@ -350,7 +350,9 @@ MOYA_KERNEL bool holdOut(S & state, const bsdf::Bsdf & scattering) {
  * or leaves the medium it encloses, and one that leaves through a lobe that is not singular
  * gives a denoiser nothing past it. A path that walks the subsurface of the surface it met meets
  * it from inside, as a Lambertian lobe that leaves through the surface. The BSDF weighs the
- * wavelengths of a dispersive closure by the path's chances.
+ * wavelengths of a dispersive closure by the path's chances. In a guided render, the BSDF holds
+ * the field where the point's leaf has learned light, and its light sample and its scatter are
+ * guided there.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, surface::ShadingPoint & point) {
@@ -365,6 +367,13 @@ MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hi
     bsdf::Bsdf scattering =
         bsdf::atSurface(paths.surfaces, paths.textures, point, paths.table, paths.albedos, MOYA_PATH(state, wavelengths), outgoing, outside, walking);
     scattering.chances = MOYA_PATH(state, chances);
+    if (paths.guide.guiding()) {
+        const std::uint32_t leaf = paths.guide.leafAt(point.position);
+        if (paths.guide.guides(leaf)) {
+            scattering.field = &paths.guide;
+            scattering.leaf = leaf;
+        }
+    }
     if (!holdOut(state, scattering)) {
         return false;
     }

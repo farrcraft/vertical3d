@@ -17,6 +17,7 @@
 #include <moya/libmoya/kernel/bsdf/Sample.h>
 #include <moya/libmoya/kernel/bsdf/Singular.h>
 #include <moya/libmoya/kernel/Constants.h>
+#include <moya/libmoya/kernel/guide/Field.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/sample/Pick.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
@@ -35,6 +36,9 @@ namespace v3d::moya::kernel::bsdf {
 
 /** The most closures a BSDF holds. **/
 inline constexpr std::uint32_t kMostClosures = 8;
+
+/** The chance that a guided closure's sample takes its direction from the guiding field. **/
+inline constexpr float kFieldShare = 0.5F;
 
 /**
  * How a shading point scatters light: a list of weighted closures, each one lobe. Directions are
@@ -63,6 +67,12 @@ inline constexpr std::uint32_t kMostClosures = 8;
  *   gives each wavelength its own value. Its density is the mean of its wavelengths' densities
  *   weighed by the path's chances, which is the density it draws with over which wavelength
  *   leads. A wavelength of no chance has ended, and gives no value and no density.
+ * - **A guided closure** draws its direction from the guiding field with a chance of kFieldShare,
+ *   and from its own lobe otherwise. The first random number, stretched over the closure's share,
+ *   chooses between them and is stretched again over its choice. Its density, for any direction,
+ *   is the mixture of the field's density and its own, by those chances. Its value is its own,
+ *   whichever drew the direction. The BSDF is guided while it holds a field, and a closure as
+ *   Closure::guided() says.
  *
  * A diffuse lobe that goes through is evaluated, given a density and sampled as the lobe it
  * mirrors, with incoming mirrored through the surface.
@@ -93,6 +103,13 @@ struct Bsdf {
      * of one. A dispersive closure weighs its wavelengths' densities by them.
      **/
     spectrum::SampledSpectrum chances { 1.0F };
+
+    /**
+     * The field that guides the point's directions, and the leaf of space the point is in. The
+     * field is null where the point is not guided.
+     **/
+    const guide::Field * field { nullptr };
+    std::uint32_t leaf { 0 };
 
     /** The fibre a hair closure scatters by. A BSDF holds one. **/
     scattering::Fibre fibre;
@@ -187,6 +204,7 @@ struct Bsdf {
         }
         const Directions shaded = directionsIn(frame, outgoing, incoming);
         const Directions coated = directionsIn(coatFrame, outgoing, incoming);
+        const float fielded = field != nullptr ? field->density(leaf, incoming) : 0.0F;
         float out = 0.0F;
         for (std::uint32_t i = 0; i < count && i < kMostClosures; ++i) {
             const Closure & closure = closures[i];
@@ -194,7 +212,7 @@ struct Bsdf {
             if (closure.singular() || !local.agree) {
                 continue;
             }
-            out += (closure.albedo / total) * densityOf(closure, local.outgoing, local.incoming);
+            out += (closure.albedo / total) * guidedDensity(closure, fielded, densityOf(closure, local.outgoing, local.incoming));
         }
         return out;
     }
@@ -242,6 +260,10 @@ struct Bsdf {
             return out;
         }
         const glm::vec2 stretched { picked.stretched, u.y };
+        if (field != nullptr && closure.guided()) {
+            drawGuided(out, closure, chance, outgoing, local, stretched, choice);
+            return out;
+        }
         const Drawn drawn = drawnBy(closure, local, stretched, choice);
         if (drawn.direction.x == 0.0F && drawn.direction.y == 0.0F && drawn.direction.z == 0.0F) {
             return out;
@@ -292,7 +314,8 @@ struct Bsdf {
             return out;
         }
         out.projected = closure.weight * valueOf(closure, local.outgoing, local.incoming) * std::fabs(local.incoming.z);
-        out.density = (closure.albedo / total) * densityOf(closure, local.outgoing, local.incoming);
+        const float fielded = field != nullptr && closure.guided() ? field->density(leaf, incoming) : 0.0F;
+        out.density = (closure.albedo / total) * guidedDensity(closure, fielded, densityOf(closure, local.outgoing, local.incoming));
         return out;
     }
 
@@ -342,6 +365,58 @@ struct Bsdf {
     }
 
  private:
+    /**
+     * A closure's density for a direction: its own, or for a closure the field guides, the
+     * mixture of the field's density and its own.
+     **/
+    MOYA_KERNEL float guidedDensity(const Closure & closure, float fielded, float own) const {
+        if (field == nullptr || !closure.guided()) {
+            return own;
+        }
+        return (kFieldShare * fielded) + ((1.0F - kFieldShare) * own);
+    }
+
+    /**
+     * Fills a guided closure's sample, picked with a chance: a direction from the field or from
+     * the closure's lobe, as the first number chooses, and the closure's value along it. A
+     * direction the field draws that the closure sends no light along is no sample, and one it
+     * sends light along takes the kind of bounce the closure makes between the two directions.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - world space, then the frame
+    MOYA_KERNEL void drawGuided(Sample & out, const Closure & closure, float chance, const glm::vec3 & outgoing, const glm::vec3 & local, glm::vec2 u,
+        float choice) const {
+        const surface::Frame own = frameOf(closure);
+        const bool fielded = u.x < kFieldShare;
+        u.x = fielded ? sample::Pick::stretch(u.x, 0.0F, kFieldShare) : sample::Pick::stretch(u.x, kFieldShare, 1.0F - kFieldShare);
+        glm::vec3 across { 0.0F };
+        float fieldDensity = 0.0F;
+        if (fielded) {
+            out.incoming = field->sample(leaf, u, fieldDensity);
+            across = own.toLocal(out.incoming);
+            out.lobe = lobeOf(closure, local, across);
+        } else {
+            const Drawn drawn = drawnBy(closure, local, u, choice);
+            if (drawn.direction.x == 0.0F && drawn.direction.y == 0.0F && drawn.direction.z == 0.0F) {
+                return;
+            }
+            across = acrossOf(closure, drawn.direction);
+            out.incoming = own.toWorld(across);
+            out.lobe = closure.through ? closure.lobe(across.z * local.z < 0.0F) : drawn.lobe;
+            fieldDensity = field->density(leaf, out.incoming);
+        }
+        out.roughness = closure.spread();
+        out.diffuse = closure.diffuse();
+        if (!agrees(outgoing, out.incoming, local, across)) {
+            return;
+        }
+        out.value = closure.weight * valueOf(closure, local, across);
+        if (fielded && out.value.black()) {
+            return;
+        }
+        out.projected = out.value * std::fabs(across.z);
+        out.density = chance * guidedDensity(closure, fieldDensity, densityOf(closure, local, across));
+    }
+
     /** What the BSDF shares with each closure's model. **/
     MOYA_KERNEL scattering::Shared shared() const {
         return scattering::Shared { albedos, wavelengths, chances, fibre };

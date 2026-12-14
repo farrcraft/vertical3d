@@ -367,6 +367,7 @@ reported, so the table lists only tags in use.
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
 | [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
+| [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 
 ### lit
 
@@ -533,6 +534,7 @@ reported, so the table lists only tags in use.
 | [0300](offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md) | Offline: every device trains the guiding field in kernel code |
 | [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
+| [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 
 ### particles
 

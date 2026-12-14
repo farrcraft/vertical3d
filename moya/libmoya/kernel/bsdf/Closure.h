@@ -27,6 +27,12 @@ namespace v3d::moya::kernel::bsdf {
 inline constexpr float kLeastBend = 1.0e-3F;
 
 /**
+ * The GGX alpha a lobe spreads wider than for the guiding field to draw its directions. A
+ * quadtree's cell is wider than a smoother lobe.
+ **/
+inline constexpr float kGuidedSpread = 0.05F;
+
+/**
  * One lobe of a BSDF: its model, its weight at the path's wavelengths, the estimate of its albedo
  * that sampling picks it by, and what its model reads. A microfacet model reads its alphas along
  * the tangent and the bitangent, and a conductor its Fresnel factor. A dielectric reads a ratio of
@@ -148,6 +154,15 @@ struct Closure {
     MOYA_KERNEL float iorAt(float lambda) const {
         const float factor = dispersion.factor(lambda);
         return flipped ? ior / factor : ior * factor;
+    }
+
+    /**
+     * Whether the guiding field may draw its directions: a lobe that is not singular, does not
+     * disperse and does not walk, and spreads wider than a GGX alpha of kGuidedSpread. A diffuse
+     * lobe's spread is one.
+     **/
+    MOYA_KERNEL bool guided() const {
+        return !singular() && !dispersive() && !walks && spread() > kGuidedSpread;
     }
 
     /** Whether it is a diffuse, Oren-Nayar, Burley or fuzz lobe. **/

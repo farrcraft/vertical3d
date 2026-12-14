@@ -198,7 +198,7 @@ listed as a number with no record, as the ADR index requires.
 | [9](#step-9--dispersion) | Dispersion | `moya/libmoya/kernel/bsdf`, `material` | 0189, 0302 | done |
 | [10](#step-10--training-samples-from-a-path) | Training samples from a path | `moya/libmoya/kernel/integrate` | 0297, 0298 | done |
 | [11](#step-11--the-field-across-passes) | The field across passes | `moya/libmoya/integrate`, `guide` | 0194, 0298 | done |
-| [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299 | open |
+| [12](#step-12--guided-surfaces-on-the-cpu) | Guided surfaces on the CPU | `moya/libmoya/kernel`, `device/cpu` | 0299, **0303** | done |
 | [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | open |
 | [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | open |
 | [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | open |
@@ -778,6 +778,34 @@ checkpoint.
 **Tests:** a guided render agrees with an unguided one within the tolerance. A room lit through a
 gap, where most paths miss the light, renders with less error at the same sample count guided.
 Every instruction set gives the same bytes.
+
+**Done, on 2026-12-14.** `bounce()` hands the BSDF the field where the point's leaf has learned
+light, and `Bsdf::sample()`, `part()` and `density()` mix it into each guided closure.
+
+* **The mixture is per closure**, as
+  [ADR-0303](../adr/offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md)
+  amends record 4. A whole-BSDF density makes a sample carry every closure's light, which a depth
+  limit by kind and an expression's label cannot split without a draw the bounce lacks. A guided
+  closure takes the field's direction half the time, by its stretched draw, and its density is
+  its chance times the mean of the field's and its own. The field's overall chance is still half
+  the guided closures' share of the albedo.
+* **`Closure::guided()`** says which closures are guided: not singular, not dispersive, not
+  walking, and wider than a GGX alpha of 0.05, `kGuidedSpread`. A hair is guided by its
+  roughness. A direction the field draws that the closure sends nothing along ends the path.
+* **Training is unchanged.** A point keeps the throughput times the mixture's density, so its
+  weight stays the light over the density the direction was drawn with.
+* **The field learns only what reaches a point along the directions it scatters in.** In a room
+  that light reaches mostly from its own walls, the field stays broad and guiding helps little.
+  Light a light sample brings in at the point itself is not trained on, by step 10's rule.
+* **The cases** are three `moya_bsdf_*` in `BsdfTest.cxx` and two `moya_guiding_*`. A guided
+  diffuse lobe draws about half its directions from where a field learned light. Its densities
+  are the mixture's in `sample()`, `part()` and `density()`, its samples follow `density()` by
+  chi-squared, and it keeps a white furnace. A mirror beside a guided lobe keeps its share. A
+  smooth, dispersive or walking closure is not guided, and a smooth conductor samples the same
+  directions with a field. The sphere on its floor renders differently guided and agrees with the
+  unguided render. The sun lights a white disk in a dark room through a gap. Guided at 256
+  samples, the room renders with at least a tenth less error, agrees with the unguided render, and
+  gives the same bytes on every instruction set.
 
 ### Step 13 — Guided volumes on the CPU
 
