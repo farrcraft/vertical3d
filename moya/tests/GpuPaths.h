@@ -56,6 +56,13 @@ void aGuidedRenderAgreesWithTheCpus(GpuDevice & gpu);
  **/
 void aGuidedRenderTrainsTheCpusField(GpuDevice & gpu);
 
+/**
+ * Manifold walks on a GPU find the caustic volumes-glass.rib's distant light casts through its
+ * glass and the liquid inside it, so the floor under the ball is brighter than without them. The
+ * render agrees with the CPU's within kAllowed, and gives the same bytes on every run.
+ **/
+void aWalkedRenderAgreesWithTheCpus(GpuDevice & gpu);
+
 #endif
 
 };  // namespace v3d::moya::tracing::cases

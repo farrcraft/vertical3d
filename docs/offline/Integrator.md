@@ -171,6 +171,9 @@ and a ray generation program of OptiX's pipeline on CUDA. Both run the GPU layer
   neighbours'. On an RX 6600 that was slower than one run, at runs of 16384 and of 65536 paths.
 - **Tracking through a medium and a walk below a surface** each run as a loop within their own
   kernel. A path goes back to the queues between bounces.
+- **A manifold walk runs within the surface stage**, as the CPU runs it within a bounce. The
+  stage traces the walk's rays through the traversal, and adds the light it finds to its path at
+  once, so a GPU gathers a caustic in the CPU's order.
 - **A stop is asked between waves.** A pass that stops is dropped whole, as on the CPU.
 
 Background: [ADR-0267](../adr/offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md)

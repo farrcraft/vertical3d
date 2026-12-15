@@ -21,6 +21,7 @@
 #include <moya/libmoya/output/Checkpoint.h>
 #include <moya/libmoya/output/Png.h>
 #include <moya/libmoya/ri/SceneClient.h>
+#include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -43,6 +44,7 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -52,7 +54,11 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <glm/geometric.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace v3d::moya::tracing::references {
 
@@ -364,6 +370,24 @@ std::function<void(scene::Scene &)> option(const std::string & name, const scene
 }
 
 #ifndef MOYA_RGB
+
+std::function<void(scene::Scene &)> glassFromBeside(bool walks) {
+    return [walks](scene::Scene & scene) {
+        for (const char * name : { "glass", "liquid" }) {
+            const std::optional<scene::Handle> found = scene.find("instance", name);
+            BOOST_TEST_REQUIRE(found.has_value());
+            scene.set(*found, "caster", scene::Value::integer(1));
+        }
+        scene.set(scene.objects("options").front(), "mnee", scene::Value::integer(walks ? 1 : 0));
+        const glm::vec3 eye { 1.9F, -0.55F, 2.4F };
+        const glm::vec3 forward = glm::normalize(glm::vec3 { 0.43F, -1.0F, 0.6F } - eye);
+        const glm::vec3 right = glm::normalize(glm::cross(glm::vec3 { 0.0F, 1.0F, 0.0F }, forward));
+        const glm::vec3 up = glm::cross(forward, right);
+        const std::optional<scene::Handle> camera = scene.find("camera", "camera");
+        BOOST_TEST_REQUIRE(camera.has_value());
+        scene.set(*camera, "transform", scene::Value::matrix(glm::mat4(glm::vec4(right, 0.0F), glm::vec4(up, 0.0F), glm::vec4(forward, 0.0F), glm::vec4(eye, 1.0F))));
+    };
+}
 
 const std::vector<std::string> & pathScenes() {
     static const std::vector<std::string> scenes {

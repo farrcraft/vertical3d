@@ -18,7 +18,6 @@
 
 #include <cstdint>
 #include <cstring>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,12 +25,10 @@
 #include <boost/test/unit_test.hpp>
 
 #include <glm/ext/matrix_transform.hpp>
-#include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 
 #include "References.h"
 #include "Tracing.h"
@@ -222,33 +219,12 @@ BOOST_AUTO_TEST_CASE(moya_caustics_a_walked_render_is_the_same_on_every_run_test
 
 #ifndef MOYA_RGB
 
-/**
- * A change to volumes-glass.rib that marks its glass and its liquid, turns walks on, and moves the
- * camera low beside the ball, looking back at the floor under it, where the distant light's
- * caustic falls.
- **/
-void walkedFromBeside(scene::Scene & scene, bool walks) {
-    for (const char * name : { "glass", "liquid" }) {
-        const std::optional<scene::Handle> found = scene.find("instance", name);
-        BOOST_TEST_REQUIRE(found.has_value());
-        scene.set(*found, "caster", scene::Value::integer(1));
-    }
-    scene.set(scene.objects("options").front(), "mnee", scene::Value::integer(walks ? 1 : 0));
-    const glm::vec3 eye { 1.9F, -0.55F, 2.4F };
-    const glm::vec3 forward = glm::normalize(glm::vec3 { 0.43F, -1.0F, 0.6F } - eye);
-    const glm::vec3 right = glm::normalize(glm::cross(glm::vec3 { 0.0F, 1.0F, 0.0F }, forward));
-    const glm::vec3 up = glm::cross(forward, right);
-    const std::optional<scene::Handle> camera = scene.find("camera", "camera");
-    BOOST_TEST_REQUIRE(camera.has_value());
-    scene.set(*camera, "transform", scene::Value::matrix(glm::mat4(glm::vec4(right, 0.0F), glm::vec4(up, 0.0F), glm::vec4(forward, 0.0F), glm::vec4(eye, 1.0F))));
-}
-
 // the zero-angle distant light of volumes-glass.rib casts a caustic through its glass and the
 // liquid inside it, which only walks find, so the floor under the ball is brighter with them
 BOOST_AUTO_TEST_CASE(moya_caustics_a_distant_light_casts_a_caustic_through_the_glass_test) {
     CpuDevice device;
-    const film::Snapshot plain = references::rendered(device, "volumes-glass", [](scene::Scene & scene) { walkedFromBeside(scene, false); });
-    const film::Snapshot walked = references::rendered(device, "volumes-glass", [](scene::Scene & scene) { walkedFromBeside(scene, true); });
+    const film::Snapshot plain = references::rendered(device, "volumes-glass", references::glassFromBeside(false));
+    const film::Snapshot walked = references::rendered(device, "volumes-glass", references::glassFromBeside(true));
     BOOST_TEST(whole(walked).value > whole(plain).value);
     BOOST_TEST(film::sigmas(whole(walked), whole(plain)) > 8.0F);
 }

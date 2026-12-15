@@ -549,6 +549,5 @@ the most Newton steps it tries. A walk crosses at most 8 surfaces, whatever the 
   chain sends nothing through the caster's refracting closure towards such a light, since the
   walk holds that light. An area light's caustic through a rough caster comes from light samples
   through its surface and from BSDF sampling.
-- **A GPU renders with MNEE off.**
 
 Background: ADR-0301

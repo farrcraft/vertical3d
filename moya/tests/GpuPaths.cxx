@@ -6,6 +6,8 @@
 #include "GpuPaths.h"
 
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/libmoya/film/Compare.h>
+#include <moya/libmoya/film/Estimate.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/film/State.h>
 #include <moya/libmoya/guide/Field.h>
@@ -25,6 +27,8 @@
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/test/unit_test.hpp>
+
+#include <glm/vec2.hpp>
 
 #include "References.h"
 
@@ -60,8 +64,13 @@ void guiding(scene::Scene & scene) {
 double takenIn(const film::State & state) {
     const std::optional<guide::Field> field = guide::Field::read(state.guide);
     BOOST_TEST_REQUIRE(field.has_value());
-    const std::vector<std::uint64_t> sums = field->taken().sums;
+    const std::vector<std::uint64_t> sums = field.has_value() ? field->taken().sums : std::vector<std::uint64_t> {};
     return static_cast<double>(std::accumulate(sums.begin(), sums.end(), std::uint64_t { 0 }));
+}
+
+/** The mean luminance of a whole picture, with its standard error. **/
+film::Estimate wholeOf(const film::Snapshot & picture) {
+    return film::mean(picture, glm::uvec2 { 0U }, glm::uvec2 { static_cast<std::uint32_t>(picture.resolution.x), static_cast<std::uint32_t>(picture.resolution.y) });
 }
 
 /** A checkpoint's path in the temporary directory, with no file there. **/
@@ -137,6 +146,18 @@ void aGuidedRenderTrainsTheCpusField(GpuDevice & gpu) {
     boost::filesystem::remove(checkpoints.path, ignored);
     BOOST_TEST(onCpu > 0.0);
     BOOST_TEST(std::abs(onGpu - onCpu) < kTakenApart * onCpu, "the GPU's field took " << onGpu << " where the CPU's took " << onCpu);
+}
+
+void aWalkedRenderAgreesWithTheCpus(GpuDevice & gpu) {
+    device::CpuDevice host;
+    const film::Snapshot walked = references::rendered(gpu, "volumes-glass", references::glassFromBeside(true));
+    const film::Snapshot plain = references::rendered(gpu, "volumes-glass", references::glassFromBeside(false));
+    BOOST_TEST(film::sigmas(wholeOf(walked), wholeOf(plain)) > 8.0F);
+    BOOST_TEST(wholeOf(walked).value > wholeOf(plain).value);
+    BOOST_TEST(references::pathDiffers(walked, references::rendered(host, "volumes-glass", references::glassFromBeside(true))) == "");
+    const film::Snapshot again = references::rendered(gpu, "volumes-glass", references::glassFromBeside(true));
+    BOOST_TEST(again.values == walked.values);
+    BOOST_TEST(again.errors == walked.errors);
 }
 
 #endif

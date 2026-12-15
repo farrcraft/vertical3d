@@ -64,6 +64,11 @@ BOOST_AUTO_TEST_CASE(moya_cuda_paths_a_guided_render_trains_the_cpus_field_test)
     cases::aGuidedRenderTrainsTheCpusField(*opened(host));
 }
 
+BOOST_AUTO_TEST_CASE(moya_cuda_paths_a_walked_render_agrees_with_the_cpus_test) {
+    device::CpuDevice host;
+    cases::aWalkedRenderAgreesWithTheCpus(*opened(host));
+}
+
 #endif
 
 };  // namespace

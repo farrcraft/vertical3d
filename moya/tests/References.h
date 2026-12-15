@@ -57,6 +57,13 @@ std::function<void(scene::Scene &)> option(const std::string & name, const scene
 inline constexpr float kAllowed = 5.0F;
 
 /**
+ * A change to volumes-glass.rib that marks its glass and its liquid as casters, and turns manifold
+ * walks on when walks is true. It moves the camera low beside the ball, looking back at the floor
+ * under it, where the distant light's caustic falls.
+ **/
+std::function<void(scene::Scene &)> glassFromBeside(bool walks);
+
+/**
  * The scenes made for the path tracer, its materials and its volumes, and those written for RI's
  * own surfaces and lights. A committed render holds the beauty and each pixel's standard error.
  **/

@@ -203,7 +203,7 @@ listed as a number with no record, as the ADR index requires.
 | [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | done |
 | [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | done |
 | [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | done |
-| [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | open |
+| [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | done |
 | [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | open |
 | [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | open |
 | [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | open |
@@ -951,6 +951,21 @@ instances whose `caster` is 1, and the options `mnee`, `mneeInterfaces` (4) and
 
 **Tests:** MNEE's caustics on the HIP device agree with the CPU's within the tolerance, and give
 the same bytes twice. A case for the CUDA device waits for MoyaOptix's GPU.
+
+**Done, on 2026-12-14.** A GPU walks a caustic's chain as the CPU does, and the host no longer
+turns `mnee` off for it.
+
+* **The walk runs within the surface stage**, as the CPU runs it within a bounce, over the same
+  kernel code. The stage traces the walk's rays through the traversal and adds the light it finds
+  to its path at once. `walkedShare()` runs where a path meets a light, in the stages that meet
+  one. Neither a shadow stage nor a stage of its own was needed: the walk reads the BSDF the
+  surface stage has built, which a later stage would have to keep or build again.
+* **The case** is `moya_hip_paths_a_walked_render_agrees_with_the_cpus_test`, from
+  `GpuPaths.cxx`, and its CUDA twin, which is compiled and waits for MoyaOptix's GPU.
+  `volumes-glass` seen from beside its ball, its glass and liquid marked, is brighter under the
+  ball with walks than without, by more than 8 errors. It agrees with the CPU's walked render
+  within `kAllowed` and gives the same bytes twice. `references::glassFromBeside()` makes the
+  change, which `CausticsTest.cxx` shares.
 
 ### Step 18 — Light path expressions and outputs
 
