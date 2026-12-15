@@ -58,6 +58,9 @@ the last build left as it was.
 - **The surfaces' buffers are kept when the prototypes are.** They are made again unless every
   edit since the last build was to a camera, and the gather built no geometry or group anew and
   compiled no material. A session given its prototypes makes them once.
+- **The guiding field is made again at each version**, even one whose edits cannot change light.
+  It trains again from nothing, so a guided session ends where a fresh render does, as
+  [Integrator.md](Integrator.md#path-guiding) says.
 - **The pixel filter is kept unless the options changed.**
 - **The film keeps its storage** while its resolution and channels are the same, and is emptied.
   It is made again when either changes. `madeFilm()` says which the last build did.

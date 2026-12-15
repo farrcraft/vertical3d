@@ -28,6 +28,18 @@ BOOST_AUTO_TEST_CASE(moya_cuda_session_each_kind_of_edit_ends_where_a_fresh_rend
     sessions::eachKindOfEdit(*opened(host));
 }
 
+/**
+ * A session that is guided, walks caustics and disperses light, edited after its first pass,
+ * ends on the bytes of a fresh render of the edited scene.
+ *
+ * Covers the base: fbd7b283 made the guiding field again at each build. Checked by keeping the
+ * field across a build in Sampling::build(), which fails this case for every edit.
+ **/
+BOOST_AUTO_TEST_CASE(moya_cuda_session_a_guided_walked_and_dispersed_session_edited_ends_where_a_fresh_render_does_test) {
+    device::CpuDevice host;
+    sessions::guidedWalkedDispersedEdited(*opened(host));
+}
+
 BOOST_AUTO_TEST_CASE(moya_cuda_session_makes_a_film_only_for_new_pixels_or_channels_test) {
     device::CpuDevice host;
     sessions::filmForNewPixelsOrChannels(*opened(host));

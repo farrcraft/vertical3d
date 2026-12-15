@@ -206,7 +206,7 @@ listed as a number with no record, as the ADR index requires.
 | [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | done |
 | [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | done |
 | [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | done |
-| [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | open |
+| [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | done |
 | [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | open |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | open |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | — | 0297 | not needed |
@@ -1026,6 +1026,21 @@ them.
 
 **Tests:** an edited session ends with the bytes of a fresh render, with guiding, MNEE and
 dispersion each on.
+
+**Done, on 2026-12-14.** No code changed. Step 11 already makes the field again at each build.
+Every build reads the options and the caster marks again, so an edit to any of them starts a
+new version as any edit does.
+
+* **The case** is `sessions::guidedWalkedDispersedEdited()`, run as
+  `moya_session_a_guided_walked_and_dispersed_session_edited_ends_where_a_fresh_render_does_test`
+  on the CPU, on the HIP device, and compiled for CUDA. It adds a smooth glass ball marked as a
+  caster and a dispersive ball to the session's scene, guided and walked. It makes ten edits: a
+  camera, an instance, a material, a light, guiding off, guiding's limit, walks off, a walk's
+  steps, the caster's mark taken away, and dispersion off. Each changes the picture, and the
+  session edited after its first pass ends on the fresh render's bytes.
+* **It covers the base.** Keeping the field across a build in `Sampling::build()` fails it for
+  every edit.
+* **Interactive.md** names the field among what a build makes again.
 
 ### Step 21 — Reference renders
 

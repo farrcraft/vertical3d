@@ -81,7 +81,10 @@ scene::Handle found(const Staged & staged, const std::string & kind, const std::
     return *staged.made.find(kind, name);
 }
 
-/** The picture of the lit scene with every edit made, rendered from nothing. **/
+/**
+ * The picture of the lit scene with every edit made, rendered from nothing. Each edit is applied
+ * before the next, which may find what it made.
+ **/
 film::Snapshot fresh(device::Device & device, const std::vector<Edit> & edits) {
     Staged made = staged();
     lit(made);
@@ -89,8 +92,8 @@ film::Snapshot fresh(device::Device & device, const std::vector<Edit> & edits) {
     for (const Edit & edit : edits) {
         edit(made);
         made.made.commit();
+        made.made.apply();
     }
-    made.made.apply();
     return integrate::render(device, made.made, {}, colour::Config()).value();
 }
 
@@ -129,6 +132,28 @@ film::Snapshot edited(device::Device & device, const std::vector<Edit> & edits, 
     BOOST_TEST(session.version() == made.made.version());
     if (madeFilm != nullptr) {
         *madeFilm = session.madeFilm();
+    }
+    return session.picture();
+}
+
+/**
+ * The picture of a session over the lit scene with a base edit made, that takes one pass, then
+ * an edit, and samples to its end.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the base, then the edit
+film::Snapshot editedFrom(device::Device & device, const Edit & base, const Edit & edit) {
+    Staged made = staged();
+    lit(made);
+    made.made.apply();
+    base(made);
+    made.made.commit();
+    const colour::Config config;
+    integrate::Session session(device, made.made, {}, config);
+    BOOST_TEST_REQUIRE(session.advance().value());
+    edit(made);
+    made.made.commit();
+    session.edited();
+    while (session.advance().value()) {
     }
     return session.picture();
 }
@@ -198,6 +223,66 @@ void resolutionChanged(Staged & staged) {
 void adaptive(Staged & staged) {
     staged.made.set(staged.options, "noiseThreshold", scene::Value::number(0.1F));
     staged.made.set(staged.options, "minSamples", scene::Value::integer(4));
+}
+
+/** A glass ball of a radius at a place, of a material. **/
+scene::Handle ball(Staged & staged, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material) {
+    const scene::Handle sphere = staged.made.create("sphere", name);
+    staged.made.set(sphere, "radius", scene::Value::number(radius));
+    staged.made.set(sphere, "zmin", scene::Value::number(-radius));
+    staged.made.set(sphere, "zmax", scene::Value::number(radius));
+    const scene::Handle out = instanced(staged.made, name, sphere, {}, moved(centre.x, centre.y, centre.z));
+    staged.made.set(out, "material", scene::Value::handle(material));
+    return out;
+}
+
+/**
+ * Places a glass ball between the sphere light and the quads, marked as a caster, and a smaller
+ * dispersive ball before the left quad's lower half. The render is guided and walks its caustics,
+ * and its paths go deep enough for a walk through both of a ball's sides from the first bounce.
+ **/
+void caustic(Staged & staged) {
+    const scene::Handle glass = staged.material("glass", { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_ior", scene::Value::number(1.5F) },
+        { "specular_roughness", scene::Value::number(0.0F) } });
+    staged.made.set(ball(staged, "ball", 0.3F, { 0.25F, 0.25F, -1.0F }, glass), "caster", scene::Value::integer(1));
+    const scene::Handle prism = staged.material("prism",
+        { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_ior", scene::Value::number(1.5F) },
+            { "transmission_dispersion_scale", scene::Value::number(1.0F) }, { "transmission_dispersion_abbe_number", scene::Value::number(20.0F) } });
+    ball(staged, "prism", 0.2F, { -0.5F, -0.5F, -1.0F }, prism);
+    staged.made.set(staged.options, "guiding", scene::Value::integer(1));
+    staged.made.set(staged.options, "mnee", scene::Value::integer(1));
+    staged.made.set(staged.options, "maxDepth", scene::Value::integer(6));
+    staged.made.set(staged.options, "rouletteDepth", scene::Value::integer(7));
+}
+
+/** Turns guiding off. **/
+void unguided(Staged & staged) {
+    staged.made.set(staged.options, "guiding", scene::Value::integer(0));
+}
+
+/** Freezes the guiding field after four samples a pixel. **/
+void guidingLimited(Staged & staged) {
+    staged.made.set(staged.options, "guidingLimit", scene::Value::integer(4));
+}
+
+/** Turns the caustics' walks off. **/
+void unwalked(Staged & staged) {
+    staged.made.set(staged.options, "mnee", scene::Value::integer(0));
+}
+
+/** Holds each walk to two of Newton's steps. **/
+void walksShortened(Staged & staged) {
+    staged.made.set(staged.options, "mneeIterations", scene::Value::integer(2));
+}
+
+/** Takes the glass ball's caster mark away. **/
+void casterUnmarked(Staged & staged) {
+    staged.made.set(found(staged, "instance", "ball"), "caster", scene::Value::integer(0));
+}
+
+/** Makes the dispersive ball's index of refraction the same at every wavelength. **/
+void undispersed(Staged & staged) {
+    staged.made.set(found(staged, "shader", "prism"), "transmission_dispersion_scale", scene::Value::number(0.0F));
 }
 
 /** Pictures into a list: coarse ones from blocks of four pixels, then one after every pass. **/
@@ -302,6 +387,19 @@ void eachKindOfEdit(device::Device & device) {
         const film::Snapshot want = fresh(device, { edit });
         BOOST_TEST(!sameBytes(want, fresh(device, {})), name << " changes the picture");
         BOOST_TEST(sameBytes(edited(device, { edit }), want), name);
+    }
+}
+
+void guidedWalkedDispersedEdited(device::Device & device) {
+    const std::vector<std::pair<std::string, Edit>> kinds { { "a camera", cameraMoved }, { "an instance's transformation", instanceMoved },
+        { "a material", materialChanged }, { "a light", lightChanged }, { "guiding off", unguided }, { "guiding's limit", guidingLimited },
+        { "walks off", unwalked }, { "a walk's steps", walksShortened }, { "a caster's mark", casterUnmarked }, { "dispersion off", undispersed } };
+    const film::Snapshot unedited = fresh(device, { caustic });
+    BOOST_TEST(!sameBytes(unedited, fresh(device, {})), "the glass ball changes the picture");
+    for (const auto & [name, edit] : kinds) {
+        const film::Snapshot want = fresh(device, { caustic, edit });
+        BOOST_TEST(!sameBytes(want, unedited), name << " changes the picture");
+        BOOST_TEST(sameBytes(editedFrom(device, caustic, edit), want), name);
     }
 }
 

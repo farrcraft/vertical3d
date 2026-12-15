@@ -27,6 +27,14 @@ void unedited(device::Device & device);
 void eachKindOfEdit(device::Device & device);
 
 /**
+ * A session over a scene that is guided, walks its caustics through a glass ball marked as a
+ * caster, and disperses light in a second ball. Edited after its first pass, it ends on the
+ * bytes of a render of the edited scene from nothing. Edits to each of those settings and to the
+ * mark are among its edits.
+ **/
+void guidedWalkedDispersedEdited(device::Device & device);
+
+/**
  * The film keeps its storage while its resolution and channels are the same, and is made again when
  * either changes.
  **/
