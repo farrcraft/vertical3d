@@ -1,0 +1,228 @@
+# Moya Gallery — Showcase Renders in the Manual
+
+Drafted 2026-12-15 against `147080bc`. This plan takes up section 15 of
+[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, the moya manual has a
+gallery page that shows what moya renders. Its pictures cover OpenPBR's lobes, glass, metal, a
+coat and thin film; area, IES, dome and many lights; volumes, subsurface scattering and hair; and
+depth of field, motion blur and displacement. Each picture is rendered by `scripts/pictures.ts`
+from a RIB scene under `docs/manual/moya/scenes/`, and links its scene and the manual page that
+explains what it shows.
+
+The plan changes no part of the renderer by design. It adds scenes, the data files they read, a
+test that every scene in the manual still renders, and a page. A defect a scene shows in moya is
+fixed in a commit of its own, with a case that fails first, before the picture is committed.
+
+No step needs a record. Every choice here is a file layout, a size or a picture's content, which
+[sdlc.md](../sdlc.md#2-decide) says are not ADRs.
+
+## What the survey found
+
+The tree was read at `147080bc`.
+
+* **`scripts/pictures.ts` renders five moya pictures**, each a `Render` of a RIB scene with an
+  optional directory of shaders. It copies the scene into `out/pictures/` with that directory put
+  first on `Option "searchpath" "shader"`, and runs `moya --file <copy> --output <image> --silent`
+  from moya's own directory. A picture is rendered at the size and the samples its scene names.
+  `--build` chooses the build, `out/build/x64-Debug` by default, and `--only` one picture.
+* **The manual's pictures are small.** Each scene is 320 by 240 at 8 by 8 or 16 by 16 samples,
+  and each PNG is about 100 KB. They are in `docs/manual/moya/images/`, and their scenes in
+  `docs/manual/moya/scenes/`, with two MaterialX documents in `scenes/shaders/`.
+* **`scripts/tests/pictures.test.ts` checks the list**: each picture is a PNG under `docs/`, each
+  source file exists, no two pictures share an image, and the shader search path. Nothing renders
+  a manual scene in a test, so a change to moya that breaks one is found only when
+  `pictures.ts` is run again. `pictures.ts` is not a gate.
+* **A scene names no data file today.** Textures have `Option "searchpath" "texture"`. An IES
+  profile and an OpenVDB file are named by a path, and the references name them as `data/...`,
+  relative to the directory moya runs from. `pictures.ts` gives a render no way to bring a data
+  file.
+* **The tree holds no environment image.** A dome light takes `lightColorMap`, an EXR image in
+  latitude and longitude, and every reference's dome is a constant colour. The test data hold an
+  IES profile, `paths.ies`, and two OpenVDB files Blender simulated, `blender_smoke.vdb` and
+  `blender_fire.vdb`.
+* **A PNG holds the grainy picture alone.** The denoised beauty is written only to an EXR file,
+  so a gallery picture is clean by its sample count, not by denoising.
+* **Glass is opaque to a shadow ray** unless it is marked as a caster and MNEE is on, as
+  [Caustics.md](../manual/moya/Caustics.md) says. A picture of glass that shows its light marks
+  it.
+* **The references already hold each subject at test size**: `materials-lobes`,
+  `materials-surfaces`, `reference-glass`, `caustics-*`, `paths-ies`, `paths-standard`,
+  `volumes-smoke`, `volumes-fire`, `volumes-fog`, `volumes-marble`, `volumes-skin`,
+  `volumes-hair`, `reference-focus`, `reference-motion` and `materials-displaced`. A gallery scene
+  may start from one, at a size and a sample count that show it well.
+* **A Debug build is slow.** RunningAndTesting.md says a Debug build renders the test scene in
+  seconds that a Release build renders in a fraction of. `out/build/x64-Release` exists here.
+* **`moya --width` and `--height` replace a scene's size**, so a test can render a scene small.
+  No option replaces its samples.
+* **Every page under `docs/` is listed in `docs/SUMMARY.md`**, which `scripts/summary.ts`
+  checks. The manual's README lists its pages in a table.
+
+## The steps
+
+| | What | Where | State |
+|---|---|---|---|
+| [1](#step-1--size-samples-and-time) | Size, samples and time | this plan | |
+| [2](#step-2--data-files-beside-a-scene) | Data files beside a scene | `scripts/pictures.ts` | |
+| [3](#step-3--a-sky-for-the-dome) | A sky for the dome | `docs/manual/moya/scenes/data` | |
+| [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | |
+| [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | |
+| [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | |
+| [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | |
+| [8](#step-8--the-camera-and-displacement) | The camera and displacement | `docs/manual/moya/scenes` | |
+| [9](#step-9--the-gallery-page) | The gallery page | `docs/manual/moya` | |
+| [10](#step-10--the-documents) | The documents | `docs` | |
+
+## What blocks what
+
+```
+1 Size and time ──────────────> 5 Materials and glass ──────────┐
+2 Data files ──> 3 Sky ───────> 6 Lights ───────────────────────┤
+2 Data files ─────────────────> 7 Volumes, subsurface and hair ─┼──> 9 Gallery page ──> 10 Documents
+1 Size and time ──────────────> 8 Camera and displacement ──────┘
+2 Data files ──> 4 Manual scenes test
+```
+
+Step 1 fixes the size and the budget every picture is made to. Step 2 lets a scene read an IES
+profile, an OpenVDB file or an image, which steps 3, 6 and 7 need. Step 4 holds every manual
+scene, the five that exist and each new one, to rendering without a logged problem. Steps 5 to 8
+make the pictures in any order. Step 9 gathers them on one page, and step 10 checks that the
+documents read as a whole.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, every review gate,
+  oxlint, oxfmt and the type check stay clean. The verify preset builds on each step with C++.
+* **The suites.** `node --test "scripts/tests/*.test.ts"` passes, and so does moya's suite.
+  `failsfirst.ts` is run on each change that adds cases, to show that each new case fails without
+  it.
+* **No picture changes.** The committed reference renders in `moya/tests/data/` give the same
+  bytes after every step, since no step changes the renderer. A step that fixes a defect a scene
+  shows says which references that fix moves, and why.
+* **Each picture is made by the script.** `node scripts/pictures.ts --build out/build/x64-Release
+  --only <image>` writes the picture that is committed, and running it again writes the same
+  bytes.
+* **Each picture is looked at.** The step reads each new PNG and says what it shows. A picture is
+  committed only when it shows its subject clearly: no fireflies, no visible grain in a smooth
+  area, and nothing that reads as a defect.
+
+---
+
+### Step 1 — Size, samples and time
+
+Measure what a gallery picture costs, and fix the numbers the later steps make each picture to.
+
+* Render three references in `out/build/x64-Release` on the CPU: `volumes-smoke` and
+  `caustics-ball`, which cost the most, and `materials-lobes`, which costs the least. Render each
+  at 960 by 540, at 64, 256 and 1024 samples a pixel, with adaptive sampling at its default.
+* Record each render's time, its PNG's size, and the sample count at which grain stops showing.
+* Fix in this plan: the size of a gallery picture, the most time one may take in Release on this
+  machine, and the most bytes one PNG and all of them together may take. The starting proposal is
+  960 by 540, ten minutes and 1 MB, and 12 MB together. The measurements replace it.
+* State: the numbers, and which reference set each.
+
+### Step 2 — Data files beside a scene
+
+Let a picture's scene read an image, an IES profile or an OpenVDB file committed beside it.
+
+* Find how moya resolves each kind of path: a texture and a `lightColorMap` through the texture
+  search path, an `iesProfile`, and the file a `Volume` request names. Write each rule into this
+  step.
+* A `Render` in `pictures.ts` takes an optional directory of data, as it takes one of shaders.
+  The script gives the scene that directory by the rule each kind of file follows, so a scene
+  names a data file by its bare name. It changes nothing outside `out/pictures/`.
+* The data of every gallery scene go in `docs/manual/moya/scenes/data/`. A file the test data
+  hold already, such as `paths.ies`, is copied there rather than read from `moya/tests/data/`, so
+  the manual's scenes stand on their own.
+* Cases in `pictures.test.ts`: each data directory exists, and the text the script adds for it,
+  as the shader search path is checked.
+
+### Step 3 — A sky for the dome
+
+Commit an environment image for the dome light's picture, made by a script in the tree.
+
+* Blender renders its procedural sky, which has no licence attached to it, to a latitude and
+  longitude EXR image. The generator is a Python script beside the image, run by Blender, as the
+  test data's `make_blender_*.py` are. It is the one kind of Python the tree allows.
+* The image is as small as the picture needs: 1024 by 512 at half float, with a visible sun and
+  a horizon, unless step 1's numbers call for another size.
+* moya's `--maketexture` turns it into a tiled, mipmapped EXR, if the dome reads one faster.
+* State: the image's size and bytes, and how the generator is run.
+
+### Step 4 — Every manual scene renders in a test
+
+Hold every RIB file under `docs/manual/moya/` to rendering, so a change to moya that breaks one
+fails a test rather than the next run of `pictures.ts`.
+
+* A case in moya's suite finds every `.rib` file under `docs/manual/moya/`, and renders each at
+  64 by 36 with its shaders and data directories on the search paths. It fails when a render
+  logs a warning or an error, writes no image, or names a request moya does not read.
+* It runs in a ctest part of its own, so its time is seen apart from the rest of the suite.
+* `failsfirst.ts`: the case fails when a manual scene names a request moya logs as not read.
+* Each of steps 5 to 8 adds its scenes to what this case renders by adding the files. The case
+  needs no list.
+
+### Step 5 — Materials and glass
+
+Two pictures, each a scene under `docs/manual/moya/scenes/` and a `Render` in `pictures.ts`.
+
+* **`gallery-materials.png`**: a row of spheres on a soft studio floor under a large rect light
+  and a dim dome. Base diffuse, a smooth metal, a rough metal, a coat over red, sheen, and a
+  thin film, each named in the caption. It links [Materials.md](../manual/moya/Materials.md).
+* **`gallery-glass.png`**: smooth glass marked as a caster, rough glass, tinted glass and a
+  dispersive crystal, with guiding and MNEE on, so each shows its caustic. It links
+  [Caustics.md](../manual/moya/Caustics.md).
+
+### Step 6 — Lights
+
+Three pictures.
+
+* **`gallery-area-lights.png`**: a rect, a disk, a sphere and a cylinder light, each over an
+  object, showing the soft shadow each casts, beside a wall lit through `paths.ies`. It links
+  [Lights.md](../manual/moya/Lights.md).
+* **`gallery-dome.png`**: metal, glass and diffuse objects lit by the sky of step 3 alone, which
+  the camera sees behind them. It links [Lights.md](../manual/moya/Lights.md).
+* **`gallery-many-lights.png`**: a few hundred small coloured lights over a scene, sampled by the
+  light tree, with the light count in the caption. It links
+  [Lights.md](../manual/moya/Lights.md) and [Quality.md](../manual/moya/Quality.md).
+
+### Step 7 — Volumes, subsurface and hair
+
+Three pictures.
+
+* **`gallery-volumes.png`**: Blender's smoke and fire from OpenVDB files, and a beam of light
+  through fog. It links the volume requests in [Rib.md](../manual/moya/Rib.md).
+* **`gallery-subsurface.png`**: marble, skin and wax under a light behind them, so light shows
+  through their thin parts. It links [Materials.md](../manual/moya/Materials.md).
+* **`gallery-hair.png`**: a lock of hair of each of three melanin concentrations under a key
+  light and a light behind them. It links [Curves.md](../manual/moya/Curves.md).
+
+### Step 8 — The camera and displacement
+
+Two pictures.
+
+* **`gallery-camera.png`**: a row of objects with one in focus and the rest blurred by depth of
+  field, and a spinning object blurred by its motion over the shutter. It links
+  [Camera.md](../manual/moya/Camera.md).
+* **`gallery-displacement.png`**: a subdivision surface displaced by a MaterialX graph into a
+  shape whose silhouette shows the displacement. It links
+  [Displacement.md](../manual/moya/Displacement.md).
+
+### Step 9 — The gallery page
+
+Gather the pictures on one page of the manual.
+
+* `docs/manual/moya/Gallery.md` shows each picture with a caption that says what it shows and
+  the features it uses. The line under each names its scene and links the page that explains it.
+* The manual's README lists the page in its table, and `docs/SUMMARY.md` lists it under the moya
+  manual.
+* A case in `pictures.test.ts`: each render's image is shown by a page under `docs/` that links
+  its scene.
+
+### Step 10 — The documents
+
+Check that the documents read as a whole, then close the plan.
+
+* Conventions.md says that a gallery picture is rendered in a Release build, and how a scene
+  brings data files. The comment at the top of `pictures.ts` says the same.
+* Testing.md and RunningAndTesting.md describe the case of step 4.
+* The roadmap's section 15 is done, and links this plan where it moves.
+* This plan gets its Outcome and moves to `completed/`, and the plans README moves its row.
