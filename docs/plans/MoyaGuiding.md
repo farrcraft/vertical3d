@@ -204,7 +204,7 @@ listed as a number with no record, as the ADR index requires.
 | [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | done |
 | [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | done |
 | [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | done |
-| [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | open |
+| [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | done |
 | [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | open |
 | [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | open |
 | [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | open |
@@ -975,6 +975,22 @@ turns `mnee` off for it.
 
 **Tests:** an MNEE caustic reaches a caustic expression and not a diffuse one. Its light group
 holds it.
+
+**Done, on 2026-12-14.** A walk's light was gathered after the receiver's closure event and then
+the light's, so `C<RD>L` held a caustic. It now reports a transmission at each caster between
+them.
+
+* **`carriedBy()` gives each caster's event**, a transmission of its refracting closure's label,
+  singular for a smooth caster and glossy for a rough one. `gathered()` takes the events between
+  a closure's bounce and the light, and steps the trail and the expressions through them. The GPUs
+  run the walk within the surface stage over the same code, so they report the same events.
+* **Light groups needed no change**: the walk's light already carried its light's event.
+* **A dispersive bounce needed no change**: a sample from a dispersive closure takes its lobe from
+  whether its direction crosses the surface, as any dielectric's does.
+* **The case** is `moya_caustics_a_walked_caustic_reaches_a_caustic_expression_test`. A point
+  light's caustic through a ball of index 1.1 puts over nine tenths of what the walks add into
+  `C<R.><TS>+L`. `C<R.>L` gives the bytes it gives without walks, and the lamp's group
+  `C.*<L.'lamp'>` holds the beauty.
 
 ### Step 19 — RIB and USD name the settings
 

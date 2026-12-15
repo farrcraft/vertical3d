@@ -215,19 +215,38 @@ MOYA_KERNEL void gathered(const Paths<T, X> & paths, const S & state, const Even
 }
 
 /**
- * Light a light sample gathers through one closure, already times its throughput: recorded by
- * the closure's bounce and then the light's event, and added to each expression that matches the
- * path's events with both. state is the state of the light sample's shadow ray, which holds the
- * path's pixel, sample, weight and expressions' state.
+ * Light a light sample gathers through one closure, already times its throughput. It is recorded
+ * by the closure's bounce, then each of count events between it and the light, then the light's
+ * event. It is added to each expression that matches the path's events with all of them. state is
+ * the state of the light sample's shadow ray, or of the path itself, which holds the path's pixel,
+ * sample, weight and expressions' state.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the bounce, the events, then the light
+MOYA_KERNEL void gathered(const Paths<T, X> & paths, const S & state, const Event & bounce, const Event * between, std::uint32_t count, const Event & light,
+    const spectrum::SampledSpectrum & value) {
+    record(paths, state, bounce, true);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        record(paths, state, between[i], true);
+    }
+    record(paths, state, light, true);
+    if (!paths.expressions.none()) {
+        std::uint32_t at = paths.expressions.step(MOYA_PATH(state, expression), bounce);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            at = paths.expressions.step(at, between[i]);
+        }
+        accepted(paths, state, paths.expressions.step(at, light), value);
+    }
+}
+
+/**
+ * Light a light sample gathers through one closure, already times its throughput, with no event
+ * between the closure's bounce and the light.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the closure's bounce, then the light
 MOYA_KERNEL void gathered(const Paths<T, X> & paths, const S & state, const Event & bounce, const Event & light, const spectrum::SampledSpectrum & value) {
-    record(paths, state, bounce, true);
-    record(paths, state, light, true);
-    if (!paths.expressions.none()) {
-        accepted(paths, state, paths.expressions.step(paths.expressions.step(MOYA_PATH(state, expression), bounce), light), value);
-    }
+    gathered(paths, state, bounce, nullptr, 0U, light, value);
 }
 
 /**

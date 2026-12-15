@@ -189,12 +189,14 @@ MOYA_KERNEL shadow::State trackingOf(const S & state) {
  * the medium it encloses. A smooth caster lets through what its closure transmits along the
  * walk's direction, and a rough one its closure's value over its own density there, as a sample
  * drawn from it would be weighed. A caster cut out lets through its opacity's share, as a path
- * scatters there. False where nothing passes.
+ * scatters there. Each caster's event goes in events, in the chain's order: a transmission,
+ * singular for a smooth caster and glossy for a rough one, of its closure's label. False where
+ * nothing passes.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the light, then the media it starts in
 MOYA_KERNEL bool carriedBy(const Paths<T, X> & paths, const light::Light & light, const S & state, const Origin & origin, const Chain & chain, const End & end,
-    media::Media entered, spectrum::SampledSpectrum & carried, float & chances) {
+    media::Media entered, spectrum::SampledSpectrum & carried, float & chances, Event * events) {
     if (chain.count == 0U || chain.count > kMostInterfaces) {
         return false;
     }
@@ -229,6 +231,7 @@ MOYA_KERNEL bool carriedBy(const Paths<T, X> & paths, const light::Light & light
             return false;
         }
         const bsdf::Closure & closure = glass.closures[refracting];
+        events[i] = scatteredBy(bsdf::Lobe::Transmission, closure.singular(), closure.diffuse(), closure.label);
         if (closure.singular()) {
             const bsdf::Singular through = glass.transmits(refracting, arriving);
             if (!(through.chance > 0.0F)) {
@@ -273,7 +276,8 @@ MOYA_KERNEL bool carriedBy(const Paths<T, X> & paths, const light::Light & light
  * over the change of solid angle. A light that only a light sample finds is walked to through
  * rough casters too, as smooth ones, and is not weighed. A part is left out where a path drawn by
  * it would end before it reached the light, past the depth limits. Each part's light is gathered
- * after its event, as a light sample's is.
+ * after its event and the transmission at each caster of the chain, so a light path expression
+ * reads it as the path through the casters that the BSDF would draw.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(readability-function-cognitive-complexity) - a walk, then each part's light
@@ -345,7 +349,8 @@ MOYA_KERNEL void caustic(const Paths<T, X> & paths, const geometry::Hit & hit, c
         paths.surfaces.media != 0U ? shadowMedia(paths.surfaces, hit, point, scattering, leavingOrigin(origin, chain.vertices[0].position, false, time), media) : media;
     spectrum::SampledSpectrum carried(1.0F);
     float chances = 1.0F;
-    if (!carriedBy(paths, chosen, state, origin, chain, end, starting, carried, chances)) {
+    Event crossed[kMostInterfaces];
+    if (!carriedBy(paths, chosen, state, origin, chain, end, starting, carried, chances, crossed)) {
         return;
     }
     const Vertex & last = chain.vertices[chain.count - 1U];
@@ -367,14 +372,14 @@ MOYA_KERNEL void caustic(const Paths<T, X> & paths, const geometry::Hit & hit, c
     const spectrum::SampledSpectrum & throughput = MOYA_PATH(state, throughput);
     for (std::uint32_t i = 0; i < scattering.count && i < bsdf::kMostClosures; ++i) {
         const bsdf::Bsdf::Part part = scattering.part(i, outgoing, first);
-        const std::uint32_t crossed = transmissions + (part.lobe == bsdf::Lobe::Transmission ? 1U : 0U) + chain.count;
-        if (part.projected.black() || !within(paths.settings, part.lobe, state) || crossed > paths.settings.transmissionDepth) {
+        const std::uint32_t through = transmissions + (part.lobe == bsdf::Lobe::Transmission ? 1U : 0U) + chain.count;
+        if (part.projected.black() || !within(paths.settings, part.lobe, state) || through > paths.settings.transmissionDepth) {
             continue;
         }
         const float weight = weighed ? powerHeuristic(density, part.density * chances) : 1.0F;
         const spectrum::SampledSpectrum lit = throughput * part.projected * found * weight;
         MOYA_PATH(state, radiance) += lit;
-        gathered(paths, state, scatteredBy(part.lobe, false, part.diffuse, part.label), litBy(chosen), lit);
+        gathered(paths, state, scatteredBy(part.lobe, false, part.diffuse, part.label), crossed, chain.count, litBy(chosen), lit);
     }
 }
 

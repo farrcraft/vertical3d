@@ -58,6 +58,14 @@ beside what the path gathers, and change nothing it gathers.
   closure would make towards the light, and then the light's. A diffuse wall lit by a light sample
   reports `<RD>` then `L`, as a bounce to the light would. Those events come after the bounce
   that arrived at the shading point and before the bounce that leaves it.
+- **A manifold walk's light is gathered as a light sample's is**, with a transmission at each
+  caster of its chain between the closure's event and the light's. A caster is singular, `S`,
+  when it is smooth and glossy, `G`, when it is rough, and carries its refracting closure's
+  label. A floor lit through a glass ball by a walk reports `<RD>`, `<TS>`, `<TS>`, then `L`, as
+  a path the BSDF draws through the ball would, so `C<RD><TS>+L` collects the caustic and
+  `C<RD>L` does not.
+- **A dispersive surface's bounce** reports a transmission where its direction crosses the
+  surface, as any dielectric's does, whichever wavelength leads.
 - **A light sample in a medium** reports `V` and then the light's event. The path then reports
   `V` again as it leaves along the phase function's direction. A fog's single scattering under a
   sun reports `C`, `V`, `L`.

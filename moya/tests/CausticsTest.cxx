@@ -16,8 +16,12 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 
+#include <bit>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,6 +54,13 @@ constexpr std::int32_t kSide = 32;
 constexpr glm::uvec2 kCausticFrom { 8U, 16U };
 constexpr glm::uvec2 kCausticTo { 25U, 29U };
 
+/** The light path expressions the ball's channels hold: light the floor gathers from a light at
+ * once, light it gathers through singular transmissions, and the lamp's light group. **/
+const char * const kExpressions[] = { "C<R.>L", "C<R.><TS>+L", "C.*<L.'lamp'>" };
+
+/** The most a channel strays from what it should equal, as a share of it, by float rounding. **/
+constexpr float kRounding = 1.0e-4F;
+
 /** The OpenPBR surface's shader. **/
 constexpr const char * kOpenPbr = "ND_open_pbr_surface_surfaceshader";
 
@@ -57,6 +68,7 @@ constexpr const char * kOpenPbr = "ND_open_pbr_surface_surfaceshader";
  * How the glass ball is lit and rendered. radius is its sphere light's, which is a point when
  * point is true. sampling is how lights are found, and mnee whether manifold walks run. caster
  * marks the ball as a caster, and roughness and ior are its own. samples are each pixel's.
+ * expressions puts the lamp in the group lamp and writes a channel of each of kExpressions.
  **/
 struct Ball {
     float radius { 0.5F };
@@ -67,6 +79,7 @@ struct Ball {
     float roughness { 0.0F };
     float ior { 1.5F };
     std::uint32_t samples { 256 };
+    bool expressions { false };
 };
 
 /** A shader node of a definition with inputs. **/
@@ -125,6 +138,20 @@ void build(scene::Scene & scene, const Ball & ball) {
     // the disk faces +z in its own space, so it is turned to lie under the ball
     const scene::Handle ground = instanced(scene, "floor", floor, {}, glm::rotate(moved(0.0F, -1.0F, 0.0F), glm::radians(90.0F), glm::vec3 { 1.0F, 0.0F, 0.0F }));
     scene.set(ground, "material", scene::Value::handle(surface(scene, "grey", { { "base_color", scene::Value::colour(glm::vec3 { 0.8F }) } })));
+    if (ball.expressions) {
+        scene.set(lamp, "lightGroup", scene::Value::string("lamp"));
+        std::vector<scene::Handle> channels;
+        for (std::size_t i = 0; i < std::size(kExpressions); ++i) {
+            const scene::Handle channel = scene.create("channel", "channel" + std::to_string(i));
+            scene.set(channel, "sourceType", scene::Value::string("lpe"));
+            scene.set(channel, "sourceName", scene::Value::string(kExpressions[i]));
+            scene.set(channel, "components", scene::Value::integer(3));
+            channels.push_back(channel);
+        }
+        const scene::Handle output = scene.create("output", "picture");
+        scene.set(output, "file", scene::Value::string("picture.exr"));
+        scene.set(output, "channels", scene::Value::handles(channels));
+    }
     scene.commit();
     scene.apply();
 }
@@ -151,6 +178,21 @@ film::Estimate whole(const film::Snapshot & picture) {
 bool sameBytes(const film::Snapshot & one, const film::Snapshot & other) {
     return one.values.size() == other.values.size() && one.samples == other.samples &&
         std::memcmp(one.values.data(), other.values.data(), one.values.size() * sizeof(float)) == 0;
+}
+
+/**
+ * The sum of the first component of a channel of kExpressions over the region the ball's caustic
+ * lies in, or of the beauty's when channel is negative.
+ **/
+double inCaustic(const film::Snapshot & picture, std::int32_t channel) {
+    const std::uint32_t offset = channel < 0 ? 0U : picture.offset("channel" + std::to_string(channel));
+    double out = 0.0;
+    for (std::uint32_t y = kCausticFrom.y; y < kCausticTo.y; ++y) {
+        for (std::uint32_t x = kCausticFrom.x; x < kCausticTo.x; ++x) {
+            out += picture.at(x, y, offset);
+        }
+    }
+    return out;
 }
 
 /**
@@ -199,6 +241,36 @@ BOOST_AUTO_TEST_CASE(moya_caustics_a_rough_caster_casts_a_points_caustic_once_te
     BOOST_TEST(film::sigmas(caustic(rough), caustic(plain)) < 4.0F);
     const film::Snapshot same = ballOf({ .radius = 0.02F, .point = true, .mnee = false, .roughness = 0.2F });
     BOOST_TEST(caustic(rough).error < 0.75F * caustic(same).error, "walked " << caustic(rough).error << " against " << caustic(same).error);
+}
+
+// a point light's caustic that a walk finds reaches the channel of light gathered through the
+// ball's singular transmissions, and the lamp's light group. It does not reach the channel of
+// light the floor gathers at once, which holds the bytes it holds without walks. The caustic
+// channel holds most of what the walks add, and the group, the whole scene's light, holds the
+// beauty.
+BOOST_AUTO_TEST_CASE(moya_caustics_a_walked_caustic_reaches_a_caustic_expression_test) {
+    const Ball ball { .radius = 0.02F, .point = true, .ior = 1.1F, .samples = 16, .expressions = true };
+    const film::Snapshot walked = ballOf(ball);
+    Ball unwalked = ball;
+    unwalked.mnee = false;
+    const film::Snapshot plain = ballOf(unwalked);
+    const double added = inCaustic(walked, -1) - inCaustic(plain, -1);
+    BOOST_TEST(added > 0.0);
+    BOOST_TEST(inCaustic(walked, 1) > 0.9 * added, "caustic " << inCaustic(walked, 1) << " of " << added << " added");
+    BOOST_TEST(inCaustic(plain, 1) == 0.0);
+    const std::uint32_t direct = walked.offset("channel0");
+    const std::uint32_t group = walked.offset("channel2");
+    for (std::uint32_t y = 0; y < static_cast<std::uint32_t>(kSide); ++y) {
+        for (std::uint32_t x = 0; x < static_cast<std::uint32_t>(kSide); ++x) {
+            BOOST_TEST_CONTEXT("pixel " << x << ", " << y) {
+                for (std::uint32_t component = 0; component < 3U; ++component) {
+                    BOOST_TEST(std::bit_cast<std::uint32_t>(walked.at(x, y, direct + component)) == std::bit_cast<std::uint32_t>(plain.at(x, y, direct + component)));
+                    const float beauty = walked.at(x, y, component);
+                    BOOST_TEST(std::fabs(walked.at(x, y, group + component) - beauty) <= kRounding * std::fmax(beauty, 1.0F));
+                }
+            }
+        }
+    }
 }
 
 // a scene that marks no caster renders the bytes it renders without walks
