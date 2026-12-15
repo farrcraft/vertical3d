@@ -60,7 +60,7 @@ The tree was read at `147080bc`.
 
 | | What | Where | State |
 |---|---|---|---|
-| [1](#step-1--size-samples-and-time) | Size, samples and time | this plan | |
+| [1](#step-1--size-samples-and-time) | Size, samples and time | this plan | done |
 | [2](#step-2--data-files-beside-a-scene) | Data files beside a scene | `scripts/pictures.ts` | |
 | [3](#step-3--a-sky-for-the-dome) | A sky for the dome | `docs/manual/moya/scenes/data` | |
 | [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | |
@@ -118,6 +118,44 @@ Measure what a gallery picture costs, and fix the numbers the later steps make e
   machine, and the most bytes one PNG and all of them together may take. The starting proposal is
   960 by 540, ten minutes and 1 MB, and 12 MB together. The measurements replace it.
 * State: the numbers, and which reference set each.
+
+**Found, on 2026-12-15**, at `6adb9f61` in `out/build/x64-Release` on the CPU device, on a Ryzen 7
+5800X of 16 threads with AVX2. Each reference was rendered with its `Format` and `PixelSamples`
+replaced and nothing else changed, so adaptive sampling was off, its default. The renders and
+their copies of the scenes stay in the scratchpad.
+
+| Reference | 64 samples | 256 samples | 1024 samples |
+|---|---|---|---|
+| `materials-lobes` | 39 s, 400 KB | 116 s, 245 KB | 423 s, 200 KB |
+| `caustics-ball` | 46 s, 401 KB | 175 s, 324 KB | 792 s, 263 KB |
+| `volumes-smoke` | 75 s, 477 KB | 256 s, 352 KB | 865 s, 224 KB |
+
+* **Time grows with the samples**, by 3.5 to 4.5 times for four times the samples.
+* **A PNG shrinks as the samples grow**, since grain costs a PNG its bytes. None was over
+  480 KB.
+* **Smoke is clean at 1024 samples**, and shows a faint grain at 256 inside the puff alone.
+* **Light through glass is not cleaned by samples.** `caustics-ball` sparkles around both its
+  caustics at 1024 samples, and `materials-lobes` sparkles on the floor beside its glass sphere,
+  which is not a caster, at 256 and less at 1024. A picture of glass marks it as a caster, lights
+  it with a large light, and is judged by its look at the samples it can afford.
+* **Blender's OpenVDB files print a warning.** OpenVDB writes `unsupported VDB file format
+  (expected version 224 or earlier, got version 225)` to the console on reading
+  `blender_smoke.vdb`, since Blender wrote it with a newer OpenVDB than vcpkg's. The grid is read
+  and renders. moya does not log it, so step 4's case does not see it.
+
+**The numbers each later step makes a picture to:**
+
+* **Size: 960 by 540.** It is twice the manual's other pictures across, and wide enough for a
+  row of five objects.
+* **Samples: the fewest that show no grain, at most 1024.** A picture of a smooth subject starts
+  at 256, since `volumes-smoke` set it. Adaptive sampling is used where a picture has large
+  smooth areas.
+* **Time: at most 15 minutes in Release on this machine.** `volumes-smoke` and `caustics-ball` at
+  1024 samples, 14.4 and 13.2 minutes, set it. The 10 minutes proposed hold neither at 1024.
+* **Bytes: at most 512 KB a PNG, and 8 MB for every picture under `docs/manual/moya/images/`.**
+  `volumes-smoke` at 64 samples, the grainiest render and the largest at 477 KB, set the first.
+  Thirteen gallery pictures at the most come to 6.5 MB, and the manual's five others to 0.5 MB.
+  The 1 MB and 12 MB proposed are twice what any render needed.
 
 ### Step 2 — Data files beside a scene
 
