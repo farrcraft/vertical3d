@@ -184,12 +184,33 @@ test("failsfirst configures the main build's choice of what to build, and none o
         ['V3D_OSL_HEADERS', 'E:/osl/shaders'],
         ['VCPKG_MANIFEST_INSTALL', 'ON'],
     ]);
-    assert.deepEqual(selectionOf(cache), [
+    assert.deepEqual(selectionOf(cache, 'C:/code/out/build/x64-Debug'), [
         '-DV3D_BUILD_APPS=OFF',
         '-DV3D_BUILD_MOYA=ON',
         '-DV3D_LIBRARIES=log',
         '-DV3D_MOYA_OSL=ON',
         '-DV3D_MOYA_HIP=OFF',
+    ]);
+});
+
+test("failsfirst configures a GPU build's toolkits and the packages it installed apart from vcpkg's", () => {
+    const cache = new Map([
+        ['V3D_MOYA_HIP', 'ON'],
+        ['V3D_HIP_PATH', 'C:/code/3rd_party/rocm-10.2'],
+        ['V3D_CUDA_PATH', 'C:/code/3rd_party/cuda-13.5'],
+        ['V3D_HIP_CLANG', 'C:/code/3rd_party/rocm-10.2/lib/llvm/bin/clang++.exe'],
+        ['hiprt_DIR', 'C:/code/out/build/hip/hiprt_installed/x64-windows/share/hiprt'],
+        ['OpenImageDenoise_DIR', 'C:\\code\\out\\build\\hip\\oidn_installed\\x64-windows\\share\\OpenImageDenoise'],
+        ['Boost_DIR', 'C:/code/out/build/hip/vcpkg_installed/x64-windows/share/boost'],
+        ['fmt_DIR', 'C:/elsewhere/share/fmt'],
+        ['Python_DIR', 'Python_DIR-NOTFOUND'],
+    ]);
+    assert.deepEqual(selectionOf(cache, 'C:\\code\\out\\build\\hip'), [
+        '-DV3D_MOYA_HIP=ON',
+        '-DV3D_HIP_PATH=C:/code/3rd_party/rocm-10.2',
+        '-DV3D_CUDA_PATH=C:/code/3rd_party/cuda-13.5',
+        '-Dhiprt_DIR=C:/code/out/build/hip/hiprt_installed/x64-windows/share/hiprt',
+        '-DOpenImageDenoise_DIR=C:\\code\\out\\build\\hip\\oidn_installed\\x64-windows\\share\\OpenImageDenoise',
     ]);
 });
 

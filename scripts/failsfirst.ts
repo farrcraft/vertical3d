@@ -56,7 +56,10 @@
  *    checkout's vcpkg toolchain file, so nothing is installed. The values come from the main
  *    build's CMakeCache.txt, which is out/build/x64-Debug unless --build names another. The
  *    options that choose what is built are that build's too: V3D_BUILD_APPS, V3D_BUILD_MOYA,
- *    V3D_LIBRARIES and moya's V3D_MOYA_ options, such as OSL and the GPU back ends. A link
+ *    V3D_LIBRARIES and moya's V3D_MOYA_ options, such as OSL and the GPU back ends. The
+ *    toolkits a GPU back end compiles with, V3D_HIP_PATH and V3D_CUDA_PATH, are carried too.
+ *    Each <package>_DIR is carried that names a package the main build installed under its own
+ *    directory apart from vcpkg's, as a HIP build installs HIP RT and OIDN. A link
  *    job pool the main build was configured with is configured here too, because the link
  *    edges it serialises also copy dlls. /WX is off, so that only an error counts as a
  *    failure to build.
