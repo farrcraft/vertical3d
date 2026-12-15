@@ -1,6 +1,6 @@
 #usda 1.0
 (
-    doc = "A glass ball that casts caustics and a ball of dispersive crystal on a floor under a point light, its paths guided and its light samples walked through the glass"
+    doc = "A glass ball that casts caustics and a ball of dispersive crystal on a floor under a point, a rect and a distant light, its paths guided and its light samples walked through the glass"
     upAxis = "Y"
 )
 
@@ -38,8 +38,29 @@ def SphereLight "point"
     float inputs:intensity = 24
     float inputs:radius = 0
     bool inputs:normalize = 1
-    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0.5, 3, -0.5, 1) )
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (2, 1.2, -1, 1) )
     uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# RI's distant light shines toward (1, -1.2, 0.6)
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1
+    matrix4d xformOp:transform = ( (-0.514496, 0, 0.857493, 0), (0.61494, 0.696932, 0.368964, 0), (-0.597614, 0.717137, -0.358569, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# the rect faces down towards the ball from behind it. RenderMan's rect faces its +z, where
+# UsdLux's faces -z, so the scale mirrors it
+def RectLight "panel"
+{
+    float inputs:intensity = 30
+    double3 xformOp:translate = (0.5, 2.5, 2)
+    float xformOp:rotateY = 180
+    float xformOp:rotateX = 50
+    float3 xformOp:scale = (-0.4, -0.4, -0.4)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY", "xformOp:rotateX", "xformOp:scale"]
 }
 
 def Scope "Looks"

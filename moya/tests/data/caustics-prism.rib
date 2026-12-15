@@ -1,0 +1,37 @@
+##RenderMan RIB-Structure 1.1
+##Scene A prism of dispersive glass on a floor before a wall, splitting the light of a small sphere light seen through it
+version 3.03
+Format 64 48 1
+PixelSamples 6 6
+Projection "perspective" "fov" [40]
+Clipping 0.01 100
+Translate 0 0 5
+Rotate -10 1 0 0
+WorldBegin
+Light "PxrDomeLight" "sky" "float intensity" [0.1]
+# the light lies where the prism bends the camera's middle ray at its least deviation, so the
+# camera sees it through the prism spread into colours. A light is placed in a transformation
+# block, since an attribute block would turn it off at its end
+TransformBegin
+Translate 2.83 -0.5 2.72
+Scale 0.06 0.06 0.06
+Light "PxrSphereLight" "lamp" "float intensity" [500]
+TransformEnd
+# the floor, then the wall behind the prism
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "floor" "color base_color" [0.7 0.7 0.7] "float specular_roughness" [0.7]
+Polygon "P" [-4 -1 -3  4 -1 -3  4 -1 4  -4 -1 4]
+Polygon "P" [-4 -1 4  4 -1 4  4 3 4  -4 3 4]
+AttributeEnd
+# an upright prism of equal sides 0.9 long, from the floor to a height of 1: its two ends, then its
+# three sides
+AttributeBegin
+Attribute "identifier" "name" "prism"
+Bxdf "ND_open_pbr_surface_surfaceshader" "crystal" "float transmission_weight" [1] "float specular_ior" [1.6] "float specular_roughness" [0]
+        "float transmission_dispersion_scale" [1] "float transmission_dispersion_abbe_number" [12]
+PointsPolygons [3 3 4 4 4]
+        [0 1 2  5 4 3  0 3 4 1  1 4 5 2  2 5 3 0]
+        "P" [0.4095 -1 0.3199  -0.4818 -1 0.1947  0.0723 -1 -0.5146
+             0.4095 0 0.3199  -0.4818 0 0.1947  0.0723 0 -0.5146]
+AttributeEnd
+WorldEnd

@@ -735,9 +735,29 @@ const std::vector<Stage> & compositingStages() {
 const std::vector<Stage> & causticsStages() {
     static const std::vector<Stage> stages {
         Stage { .name = "caustics-ball",
-            .names = { { "/camera", "camera" }, { "/point", "light 1" }, { "/floor", "Polygon 1" }, { "/glass", "glass" }, { "/crystal", "crystal" },
-                { "/Looks/floor", "material" }, { "/Looks/glass", "material 2" }, { "/Looks/crystal", "material 3" }, { "/Looks/floor/surface", "floor" },
-                { "/Looks/glass/surface", "glass" }, { "/Looks/crystal/surface", "crystal" } } },
+            .names = { { "/camera", "camera" }, { "/point", "light 1" }, { "/sun", "light 2" }, { "/panel", "light panel" }, { "/floor", "Polygon 1" },
+                { "/glass", "glass" }, { "/crystal", "crystal" }, { "/Looks/floor", "material" }, { "/Looks/glass", "material 2" },
+                { "/Looks/crystal", "material 3" }, { "/Looks/floor/surface", "floor" }, { "/Looks/glass/surface", "glass" },
+                { "/Looks/crystal/surface", "crystal" } } },
+        Stage { .name = "caustics-pool",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sun", "light sun" }, { "/floor", "Polygon 1" }, { "/back", "Polygon 2" },
+                { "/front", "Polygon 3" }, { "/left", "Polygon 4" }, { "/right", "Polygon 5" }, { "/water", "water" }, { "/Looks/tiles", "material" },
+                { "/Looks/water", "material 2" }, { "/Looks/tiles/surface", "tiles" }, { "/Looks/water/surface", "water" } } },
+        Stage { .name = "caustics-prism",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/lamp", "light lamp" }, { "/floor", "Polygon 1" }, { "/wall", "Polygon 2" },
+                { "/prism", "prism" }, { "/Looks/floor", "material" }, { "/Looks/crystal", "material 2" }, { "/Looks/floor/surface", "floor" },
+                { "/Looks/crystal/surface", "crystal" } } },
+    };
+    return stages;
+}
+
+/** The guiding scenes. **/
+const std::vector<Stage> & guidingStages() {
+    static const std::vector<Stage> stages {
+        Stage { .name = "guiding-room",
+            .names = { { "/camera", "camera" }, { "/sun", "light 1" }, { "/floor", "Polygon 1" }, { "/back", "Polygon 2" }, { "/front", "Polygon 3" },
+                { "/left", "Polygon 4" }, { "/right", "Polygon 5" }, { "/ceilingLeft", "Polygon 6" }, { "/ceilingRight", "Polygon 7" },
+                { "/ceilingFront", "Polygon 8" }, { "/ceilingBack", "Polygon 9" }, { "/Looks/matte", "matte" }, { "/Looks/matte/surface", "matte" } } },
     };
     return stages;
 }
@@ -984,7 +1004,7 @@ const std::vector<Stage> & volumesStages() {
 
 /** Every stage of every case. **/
 std::vector<const std::vector<Stage> *> everyFamily() {
-    return { &causticsStages(), &compositingStages(), &materialsStages(), &pathsStages(), &raytraceStages(), &referenceStages(), &volumesStages() };
+    return { &causticsStages(), &compositingStages(), &guidingStages(), &materialsStages(), &pathsStages(), &raytraceStages(), &referenceStages(), &volumesStages() };
 }
 
 /**
@@ -1008,19 +1028,10 @@ BOOST_AUTO_TEST_CASE(moya_stages_every_stage_is_held_to_its_rib_file_test) {
 }
 
 /**
- * The compositing scenes in USD: render products of channels of the first hit by every combine,
- * light path expressions, light groups, Cryptomatte layers, a deep file, and a denoised beauty.
- * A stage's object IDs hash its prims' paths, so the case reads each ID as the RIB file names its
- * object.
- *
- * Fails before the change: the deep scene's card kept other hits in the stage than in the RIB
- * file. Whether a ray keeps a hit on a translucent surface was hashed from the instance's index
- * among every object its scene made, and the two scenes make their objects in different orders.
- **/
-/**
  * The caustics scenes in USD: guiding and manifold next event estimation turned on by the settings
- * prim, a caster marked, and a dispersive material. USD has no term for a caster, so the glass
- * says `primvars:moya:caster`.
+ * prim, casters marked, a sun of an angle, rippled water whose normals the mesh gives, and
+ * dispersive materials. USD has no term for a caster, so the glass and the water say
+ * `primvars:moya:caster`.
  *
  * Fails before the change: the RIB client read neither the options nor the caster, so only the
  * stage turned guiding and walks on and marked the glass. The delegate already read both, as it
@@ -1030,8 +1041,28 @@ BOOST_AUTO_TEST_CASE(moya_stages_the_caustics_scenes_agree_with_their_rib_files_
     holdEach(causticsStages());
 }
 
+/**
+ * The compositing scenes in USD: render products of channels of the first hit by every combine,
+ * light path expressions, light groups, Cryptomatte layers, a deep file, and a denoised beauty.
+ * A stage's object IDs hash its prims' paths, so the case reads each ID as the RIB file names its
+ * object.
+ *
+ * Fails before the change: the deep scene's card kept other hits in the stage than in the RIB
+ * file. Whether a ray keeps a hit on a translucent surface was hashed from the instance's index
+ * among every object its scene made, and the two scenes make their objects in different orders.
+ **/
 BOOST_AUTO_TEST_CASE(moya_stages_the_compositing_scenes_agree_with_their_rib_files_test) {
     holdEach(compositingStages());
+}
+
+/**
+ * The guiding scenes in USD: a closed room lit through a gap, guided by the settings prim.
+ *
+ * Passes before the change: the stage is a fixture the change adds, and the delegate has read
+ * everything it uses since earlier steps.
+ **/
+BOOST_AUTO_TEST_CASE(moya_stages_the_guiding_scenes_agree_with_their_rib_files_test) {
+    holdEach(guidingStages());
 }
 
 /**

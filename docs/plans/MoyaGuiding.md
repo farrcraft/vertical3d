@@ -207,7 +207,7 @@ listed as a number with no record, as the ADR index requires.
 | [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | done |
 | [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | done |
 | [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | done |
-| [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | open |
+| [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | done |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | open |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | — | 0297 | not needed |
 | [24](#step-24--the-documents) | The documents | `docs` | — | open |
@@ -1050,6 +1050,23 @@ new version as any edit does.
 
 **Tests:** each reference holds to its expected value, and the guided room to its unguided twin
 within the tolerance.
+
+**Done, on 2026-12-15.** No code changed. The references join the path scenes, so each is held
+to its committed render on the CPU and on the HIP device, compiled for CUDA, and fails with every
+light twice as bright.
+
+* **`caustics-ball`** now lights its glass ball and dispersive ball by a point, a rect and a
+  distant light, each from its own side, guided and walked.
+* **`caustics-pool`** is a pool of rippled water under a sun half a degree across and a sky. The
+  water is a caster whose mesh gives its normals, so a walk follows the ripples.
+* **`caustics-prism`** is an upright prism of dispersive glass. A small sphere light lies where
+  the prism bends the camera's middle ray at its least deviation, so the camera sees its light
+  split into colours.
+* **`guiding-room`** is a closed room lit by the sun through a gap in its ceiling, guided.
+  `moya_paths_references_the_guided_room_agrees_with_its_unguided_twin_test` holds it to the
+  same room with guiding off.
+* **Each is written in RIB and USD.** The new stages are held to their RIB files with the
+  others, and each RIB file's description and hit view are committed in `data/scenes/`.
 
 ### Step 22 — Speed
 

@@ -523,6 +523,12 @@ The moya suite renders scenes on the CPU and compares them with committed pictur
   RI's standard lights, mesh lights, lights that `Illuminate` links, and a light that
   `paths.ies` shapes. Each holds the beauty as `R`, `G` and `B` floats and the standard error of
   each pixel's luminance as `error`.
+- `guiding-room.exr` and `caustics-*.exr` are rendered the same way. The room is closed but for a
+  gap in its ceiling, and is guided. Its render is also held to its twin that is not guided,
+  within the same bounds as a committed render. The caustics scenes walk their light samples
+  through marked casters. One holds a glass ball and a dispersive ball on a floor under a point,
+  a rect and a distant light. One is a pool of rippled water under a sun. One is a dispersive
+  prism that splits a small light seen through it.
 - `materials-*.exr` are rendered the same way, from scenes whose every surface is OpenPBR's. One
   puts a sphere of each of OpenPBR's lobes in a white furnace. One holds a metal, a glass, a
   coated, a fuzzed and a thin-filmed sphere. The others hold a textured quad, a normal-mapped

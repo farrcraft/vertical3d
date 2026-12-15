@@ -1,0 +1,26 @@
+##RenderMan RIB-Structure 1.1
+##Scene A closed grey room lit by the sun through a gap in its ceiling, its paths guided towards the patch the sun lights
+version 3.03
+Format 64 48 1
+PixelSamples 12 12
+Projection "perspective" "fov" [60]
+Clipping 0.01 100
+Translate 0 -0.3 1.9
+Rotate -15 1 0 0
+Option "moya" "int guiding" [1]
+WorldBegin
+LightSource "distantlight" 1 "intensity" [30] "from" [0 0 0] "to" [0.3 -1 0.4]
+Color [0.6 0.6 0.6]
+Surface "matte"
+# the floor, then the back, front, left and right walls
+Polygon "P" [-2 -1 -2  2 -1 -2  2 -1 2  -2 -1 2]
+Polygon "P" [-2 -1 2  2 -1 2  2 2 2  -2 2 2]
+Polygon "P" [-2 -1 -2  -2 2 -2  2 2 -2  2 -1 -2]
+Polygon "P" [-2 -1 -2  -2 -1 2  -2 2 2  -2 2 -2]
+Polygon "P" [2 -1 -2  2 2 -2  2 2 2  2 -1 2]
+# the ceiling, in four pieces about a square gap 0.8 across
+Polygon "P" [-2 2 -2  -2 2 2  -0.4 2 2  -0.4 2 -2]
+Polygon "P" [0.4 2 -2  0.4 2 2  2 2 2  2 2 -2]
+Polygon "P" [-0.4 2 -2  -0.4 2 -0.4  0.4 2 -0.4  0.4 2 -2]
+Polygon "P" [-0.4 2 0.4  -0.4 2 2  0.4 2 2  0.4 2 0.4]
+WorldEnd

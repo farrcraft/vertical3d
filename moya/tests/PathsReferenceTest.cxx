@@ -113,6 +113,23 @@ BOOST_AUTO_TEST_CASE(moya_paths_references_every_scene_renders_as_committed_test
     references::pathsAsCommitted(device);
 }
 
+/**
+ * The guided room agrees with its twin that is not guided: every pixel, and the picture's mean,
+ * within kAllowed of their errors combined. It differs from the twin, since the field draws
+ * directions once it has learned light.
+ *
+ * Passes before the change: the room is a fixture the change adds, and moya has guided since
+ * earlier steps. Checked by giving a guided closure its own density in place of its mixture's,
+ * which puts a pixel 7.7 errors from the twin.
+ **/
+BOOST_AUTO_TEST_CASE(moya_paths_references_the_guided_room_agrees_with_its_unguided_twin_test) {
+    const film::Snapshot guided = rendered("guiding-room", {});
+    const film::Snapshot unguided = rendered("guiding-room", references::option("guiding", scene::Value::integer(0)));
+    BOOST_TEST(guided.values != unguided.values);
+    const std::string where = references::pathDiffers(guided, unguided);
+    BOOST_TEST(where.empty(), where);
+}
+
 // a light twice as bright fails the comparison in every scene, so the comparison sees a change of
 // light and not only a change of picture. RI's constant surface emits its colour, and is the only
 // light of a scene that has no other, so it is twice as bright too

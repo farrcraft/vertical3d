@@ -64,8 +64,9 @@ inline constexpr float kAllowed = 5.0F;
 std::function<void(scene::Scene &)> glassFromBeside(bool walks);
 
 /**
- * The scenes made for the path tracer, its materials and its volumes, and those written for RI's
- * own surfaces and lights. A committed render holds the beauty and each pixel's standard error.
+ * The scenes made for the path tracer, its guiding, its caustics, its materials and its volumes,
+ * and those written for RI's own surfaces and lights. A committed render holds the beauty and each
+ * pixel's standard error.
  **/
 const std::vector<std::string> & pathScenes();
 

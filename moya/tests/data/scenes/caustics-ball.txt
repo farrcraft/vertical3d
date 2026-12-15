@@ -9,6 +9,20 @@ camera "camera"
     screen float[0] =
     shutter float[2] = 0 0
     transform matrix = [1 0 0 0 0 0.939693 0.34202 0 0 -0.34202 0.939693 0 0 1.7101 -4.69846 1]
+distantLight "light 2"
+    angle float = 0
+    colorTemperature float = 6500
+    colour colour = (1, 1, 1)
+    enableColorTemperature integer = 0
+    exposure float = 0
+    includeRoot integer = 1
+    instances handle[0] =
+    intensity float = 1
+    lightGroup string = ""
+    normalize integer = 0
+    shadowIncludeRoot integer = 1
+    shadowInstances handle[0] =
+    transform matrix = [-0.514496 0 0.857493 0 0.61494 0.696932 0.368964 0 -0.597614 0.717137 -0.358569 0 0 0 0 1]
 instance "Polygon 1"
     camera integer = 1
     caster integer = 0
@@ -104,6 +118,28 @@ options "options"
     textureSearchPath string = ""
     transmissionDepth integer = 12
     volumeDepth integer = 4
+rectLight "light panel"
+    camera integer = 0
+    colorTemperature float = 6500
+    colour colour = (1, 1, 1)
+    coneAngle float = 90
+    coneSoftness float = 0
+    enableColorTemperature integer = 0
+    exposure float = 0
+    height float = 1
+    iesAngleScale float = 0
+    iesFile string = ""
+    iesNormalize integer = 0
+    includeRoot integer = 1
+    instances handle[0] =
+    intensity float = 30
+    lightGroup string = ""
+    normalize integer = 0
+    shadowIncludeRoot integer = 1
+    shadowInstances handle[0] =
+    texture string = ""
+    transform matrix = [0.4 0 -3.49691e-08 0 2.67879e-08 -0.257115 0.306418 0 2.24777e-08 0.306418 0.257115 0 0.5 2.5 2 1]
+    width float = 1
 shader "crystal"
     language string = "materialx"
     shader string = "ND_open_pbr_surface_surfaceshader"
@@ -152,5 +188,5 @@ sphereLight "light 1"
     radius float = 0
     shadowIncludeRoot integer = 1
     shadowInstances handle[0] =
-    transform matrix = [-1 0 0 0 0 1 0 0 0 0 -1 0 0.5 3 -0.5 1]
+    transform matrix = [-1 0 0 0 0 1 0 0 0 0 -1 0 2 1.2 -1 1]
     treatAsPoint integer = 0
