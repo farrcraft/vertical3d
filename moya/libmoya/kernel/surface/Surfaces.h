@@ -100,6 +100,9 @@ struct Surfaces {
     /** One when an instance's material encloses a medium. **/
     std::uint32_t media { 0 };
 
+    /** One when an instance is marked as a caster. **/
+    std::uint32_t casters { 0 };
+
     /** A time held to the shutter, as a traversal holds a ray's. **/
     MOYA_KERNEL float held(float time) const {
         if (!(time > open)) {
@@ -188,6 +191,17 @@ struct Surfaces {
             out = instance.material != kNoMaterial ? instance.material : out;
         }
         return placed != kGroup && placed < geometries.size && out < materials.size ? out : kNoMaterial;
+    }
+
+    /** Whether a hit lies on a marked caster: whether any instance of its chain is marked. **/
+    MOYA_KERNEL bool casts(const geometry::Hit & hit) const {
+        for (std::uint32_t level = 0; level < hit.depth && level < geometry::kInstanceDepth; ++level) {
+            const std::uint32_t id = hit.instances[level];
+            if (id < byId.size && byId[id] != geometry::kNoPrimitive && instances[byId[id]].caster != 0U) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

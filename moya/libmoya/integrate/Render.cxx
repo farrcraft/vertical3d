@@ -57,7 +57,10 @@ kernel::integrate::Settings settingsOf(const scene::Scene & scene) {
         .subsurfaceDepth = count(scene, "subsurfaceDepth"),
         .rouletteDepth = count(scene, "rouletteDepth"),
         .strategy = strategyNamed(scene::option(scene, "lightSampling").stringArray().front()),
-        .picking = scene::option(scene, "lightPicking").stringArray().front() == "power" ? kernel::integrate::Picking::Power : kernel::integrate::Picking::Tree };
+        .picking = scene::option(scene, "lightPicking").stringArray().front() == "power" ? kernel::integrate::Picking::Power : kernel::integrate::Picking::Tree,
+        .mnee = count(scene, "mnee") != 0U ? 1U : 0U,
+        .mneeInterfaces = count(scene, "mneeInterfaces"),
+        .mneeIterations = count(scene, "mneeIterations") };
 }
 
 std::uint64_t fingerprint(const scene::Scene & scene, const std::vector<film::Channel> & channels) {

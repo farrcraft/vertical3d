@@ -231,8 +231,14 @@ met where a ray that leaves the scene lies inside its cone. The options'
 - **A BSDF sample that meets a light gathers nothing of a light that does not light the shading
   point it left**, which the path keeps the set of linked lights of.
 - **A specular sample that meets a light gathers all of it**, whatever the strategy, since no
-  light sample could have drawn its direction. A light sample at a shading point of singular
-  closures alone gathers nothing, since they have no value for its direction.
+  light sample could have drawn its direction, unless a walk finds its chain of caustic casters.
+  A light sample at a shading point of singular closures alone gathers nothing, since they have
+  no value for its direction.
+- **With the options' `mnee` on, a light sample also walks through caustic casters** to the
+  light it drew. A specular path through casters that meets a light shares its light with that
+  walk, as [Lights.md](Lights.md#caustics-through-glass) says. The walk's light is gathered
+  after each closure's event, as a light sample's is, and is held to the same depth limits as a
+  BSDF sample through the same casters.
 - **`mis`**, the fallback, weighs the two by multiple importance sampling with the power
   heuristic, closure by closure. A light sample gathers each closure's part apart, weighed by the
   light's density against that closure's density for its direction. A BSDF sample that meets a

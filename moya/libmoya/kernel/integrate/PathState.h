@@ -10,6 +10,7 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/guide/Vertices.h>
+#include <moya/libmoya/kernel/integrate/manifold/Chained.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -59,6 +60,8 @@
  * - media are the closed surfaces the path is inside.
  * - passes counts the surfaces the path has passed by, and collisions the draws tracking through
  *   media has made.
+ * - chained is what the path keeps of the casters it has refracted through since it last
+ *   scattered from a surface, which multiple importance sampling weighs a manifold walk's light by.
  * - slot is the path's place among the paths a device holds at once, where a device that adds a
  *   pass's samples once their paths end keeps what the path records until then. The CPU adds each
  *   sample as its path ends, and leaves it zero.
@@ -92,7 +95,9 @@
     FIELD(std::uint32_t, expression)                           \
     FIELD(::v3d::moya::kernel::integrate::media::Media, media) \
     FIELD(std::uint32_t, passes)                               \
-    FIELD(std::uint32_t, collisions)                               FIELD(std::uint32_t, slot)
+    FIELD(std::uint32_t, collisions)                           \
+    FIELD(::v3d::moya::kernel::integrate::manifold::Chained, chained) \
+    FIELD(std::uint32_t, slot)
 
 namespace v3d::moya::kernel::integrate {
 

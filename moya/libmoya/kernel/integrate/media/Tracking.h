@@ -12,6 +12,7 @@
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/LightSamples.h>
+#include <moya/libmoya/kernel/integrate/manifold/Chained.h>
 #include <moya/libmoya/kernel/integrate/media/Collided.h>
 #include <moya/libmoya/kernel/integrate/media/Collisions.h>
 #include <moya/libmoya/kernel/integrate/media/Crossings.h>
@@ -218,6 +219,7 @@ MOYA_KERNEL Tracked scatterAt(const Paths<T, X> & paths, S & state, const volume
     MOYA_PATH(state, density) = drawn.density;
     MOYA_PATH(state, lightChances) = MOYA_PATH(state, chances);
     MOYA_PATH(state, specular) = walking ? 1U : 0U;
+    MOYA_PATH(state, chained).count = manifold::kBroken;
     MOYA_PATH(state, from) = point;
     MOYA_PATH(state, normal) = glm::vec3 { 0.0F };
     MOYA_PATH(state, featured) = 1U;

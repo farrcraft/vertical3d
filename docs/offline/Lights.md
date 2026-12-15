@@ -502,28 +502,53 @@ sends to the shading point from the point drawn.
 
 A shadow ray stops at glass, so a light seen through it reaches a surface only by a BSDF sample
 that meets the light. Manifold next event estimation (MNEE) finds that light from the light
-sample instead. It is off by default, and a render's option turns it on.
+sample instead. It is off by default. The options' `mnee` turns it on, `mneeInterfaces`, 4 by
+default, is the most refracting surfaces a walk crosses, and `mneeIterations`, 64 by default,
+the most Newton steps it tries. A walk crosses at most 8 surfaces, whatever the option asks.
 
-- **A surface marked as a caustic caster** is the only one MNEE walks through. A scene with no
-  marked caster renders as it would with MNEE off. Every light and every surface that is not
-  singular takes part.
-- **A shadow ray stopped by a caster starts a walk.** The walk seeds a chain of refractions on
-  the straight line from the shading point to the light sample. It moves the chain's points
-  across the casters by Newton's method until each refracts the light toward the next, through
-  at most four interfaces by default, a setting. The light it finds is weighed by the chain's
-  Fresnel transmission and its geometry.
-- **Only refraction is walked.** A reflected caustic is found by BSDF sampling alone.
+- **An instance whose `caster` is 1 is a caustic caster**, and so is each member of a group
+  whose instance is. MNEE walks only through casters. A scene with no caster renders the bytes it
+  renders with MNEE off.
+- **A receiver is a surface that is not a caster**, and its light sample of any light but a
+  volume light starts a walk. A point in a medium does not.
+- **A caster refracts through its first dielectric** that is not thin, does not walk a
+  subsurface, is not a coat and does not disperse. A caster without one stops the walk. A cut-out
+  caster carries the light its opacity lets through.
+- **The walk starts on the light sample's line.** It seeds a chain with every caster on the
+  straight line from the receiver to the point drawn on the light, or along the direction to a
+  light afar, and passes every other surface. It moves the chain's points across their surfaces
+  by Newton's method until each refracts the direction from the point before into the direction
+  to the point after. A step is kept where its points are found on their own surfaces and its
+  constraints shrink. It moves no point farther than a quarter of its distance from the point
+  before it, and is halved and tried again when it is not kept.
+- **A walk finds one chain**, the one its seed leads to. Where light reaches a receiver through
+  the casters along more than one chain, as past a ball's focus, a light that can be hit gives
+  the light of the others by BSDF sampling. A point light and a zero-angle distant light lose
+  it.
+- **The light a walk finds** is each closure's value towards the chain, times each caster's
+  Fresnel transmission, times the light's emission back along the chain. It is taken times how the
+  first direction's solid angle changes as the light's point moves. It is divided by the light's
+  chance and its density by the light's area. A point's intensity and a distant light's irradiance
+  are found by the walk alone.
+- **Media inside the glass** weigh each segment of the chain by its transmittance, tracked as a
+  shadow ray is tracked.
 - **The walk reads interpolated normals and their derivatives.** It ignores normal and bump
   maps, so they are absent from the caustic, and a coarse caster's facets show in it.
-- **A path through media inside the glass** is weighed by the transmittance of each segment of
-  the chain, tracked as a shadow ray is tracked.
-- **MNEE and BSDF sampling are weighed by MIS** for a light that can be hit. A BSDF path through
-  a caster that meets a light runs the walk from that light point. MNEE's density counts in its
-  weight only where that walk reaches the same chain, so the sum is unbiased.
+- **Only refraction is walked.** A reflected caustic is found by BSDF sampling alone.
+- **MNEE and BSDF sampling are weighed by MIS** for a light that can be hit. A path keeps the
+  receiver it last scattered from and each smooth caster it refracted through since. When it
+  meets a light, the walk from that light point runs again. Where it finds the path's chain, its
+  first caster within a thousandth of its distance from the receiver, the path's light is
+  weighed against the walk's density by the power heuristic. While light samples alone find
+  lights, a path whose chain the walk finds keeps none of its light.
 - **A point light and a zero-angle distant light** get their caustic from MNEE alone, since no
   path can meet them.
-- **A rough caster is walked as if smooth**, and each interface's BSDF is evaluated at the
-  solution, for lights that cannot be hit alone. Its caustic is an approximation. An area light's
-  caustic through a rough caster comes from BSDF sampling alone.
+- **A rough caster is walked as if smooth**, and each caster's BSDF is evaluated along the chain
+  it finds, for a point light and a zero-angle distant light alone. Its caustic is an
+  approximation. Once a receiver has walked, a light sample taken on a caster along the path's
+  chain sends nothing through the caster's refracting closure towards such a light, since the
+  walk holds that light. An area light's caustic through a rough caster comes from light samples
+  through its surface and from BSDF sampling.
+- **A GPU renders with MNEE off.**
 
 Background: ADR-0301

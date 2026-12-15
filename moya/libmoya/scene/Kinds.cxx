@@ -62,6 +62,13 @@ constexpr float kDeepTolerance = 0.001F;
 /** The samples a pixel holds when a guided render's field stops learning. **/
 constexpr int kGuidingLimit = 128;
 
+/**
+ * The most refracting interfaces a manifold walk crosses, and the most steps it takes. The steps
+ * are Cycles'.
+ **/
+constexpr int kMneeInterfaces = 4;
+constexpr int kMneeIterations = 64;
+
 /** The ranks a Cryptomatte layer keeps unless its channel asks for more. **/
 constexpr int kCryptomatteRanks = 6;
 
@@ -146,6 +153,9 @@ Kind options() {
             Declaration { .name = "lightPicking", .type = Type::String, .fallback = Value::string("tree"), .choices = { "tree", "power" } },
             Declaration { .name = "guiding", .type = Type::Integer, .fallback = Value::integer(0) },
             Declaration { .name = "guidingLimit", .type = Type::Integer, .fallback = Value::integer(kGuidingLimit) },
+            Declaration { .name = "mnee", .type = Type::Integer, .fallback = Value::integer(0) },
+            Declaration { .name = "mneeInterfaces", .type = Type::Integer, .fallback = Value::integer(kMneeInterfaces) },
+            Declaration { .name = "mneeIterations", .type = Type::Integer, .fallback = Value::integer(kMneeIterations) },
             Declaration { .name = "textureSearchPath", .type = Type::String, .fallback = Value::string("") },
             Declaration { .name = "shaderSearchPath", .type = Type::String, .fallback = Value::string("") },
             Declaration { .name = "background", .type = Type::Colour, .count = Declaration::kAny, .fallback = Value::colours({}) },
@@ -341,7 +351,8 @@ Kind instance(const Schema & schema) {
             Declaration { .name = "shadow", .type = Type::Integer, .fallback = Value::integer(1) },
             Declaration { .name = "indirect", .type = Type::Integer, .fallback = Value::integer(1) },
             Declaration { .name = "doubleSided", .type = Type::Integer, .fallback = Value::integer(0) },
-            Declaration { .name = "priority", .type = Type::Integer, .fallback = Value::integer(0) } } };
+            Declaration { .name = "priority", .type = Type::Integer, .fallback = Value::integer(0) },
+            Declaration { .name = "caster", .type = Type::Integer, .fallback = Value::integer(0) } } };
 }
 
 /**

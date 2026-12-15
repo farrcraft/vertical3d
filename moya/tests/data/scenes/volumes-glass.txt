@@ -51,6 +51,7 @@ domeLight "light sky"
     transform matrix = [0 -1 0 0 0 0 1 0 -1 0 0 0 0 0 0 1]
 instance "Polygon 1"
     camera integer = 1
+    caster integer = 0
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
@@ -61,6 +62,7 @@ instance "Polygon 1"
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 instance "Polygon 2"
     camera integer = 1
+    caster integer = 0
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
@@ -71,6 +73,7 @@ instance "Polygon 2"
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 instance "glass"
     camera integer = 1
+    caster integer = 0
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
@@ -81,6 +84,7 @@ instance "glass"
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 -0.15 0 1]
 instance "liquid"
     camera integer = 1
+    caster integer = 0
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
@@ -147,6 +151,9 @@ options "options"
     lightSampling string = "mis"
     maxDepth integer = 12
     minSamples integer = 16
+    mnee integer = 0
+    mneeInterfaces integer = 4
+    mneeIterations integer = 64
     noiseThreshold float = 0
     pixelAspect float = 1
     resolution integer[2] = 96 64

@@ -361,6 +361,43 @@ struct Bsdf {
         return out;
     }
 
+    /**
+     * What the singular closure at a place transmits for outgoing, in world space. It gives the
+     * direction it sends light through the surface along, and what it carries there with its weight
+     * and no cosine. It gives too the chance its sample takes that direction. A closure that
+     * reflects alone for outgoing, such as a dielectric past its critical angle, gives a chance of
+     * zero.
+     **/
+    MOYA_KERNEL Singular transmits(std::uint32_t place, const glm::vec3 & outgoing) const {
+        // the third number just below one, which picks the transmission wherever there is one
+        constexpr float kLast = 1.0F - (1.0F / 16777216.0F);
+        const Closure & closure = closures[place];
+        const surface::Frame own = frameOf(closure);
+        const glm::vec3 local = own.toLocal(outgoing);
+        Singular out = singular(closure, local, kLast);
+        if (!(out.direction.z * local.z < 0.0F)) {
+            out.chance = 0.0F;
+        }
+        out.direction = own.toWorld(out.direction);
+        out.value = closure.weight * out.value;
+        return out;
+    }
+
+    /**
+     * What a sample drawn from the closure at a place alone carries for two directions in world
+     * space. That is its projected value, with its weight, over its own density. The density takes
+     * no chance of picking the closure, and no guiding. Zero where it has no density for them.
+     **/
+    MOYA_KERNEL spectrum::SampledSpectrum carriedBy(std::uint32_t place, const glm::vec3 & outgoing, const glm::vec3 & incoming) const {
+        const Closure & closure = closures[place];
+        const Directions local = directionsIn(frameOf(closure), outgoing, incoming);
+        const float density = local.agree ? densityOf(closure, local.outgoing, local.incoming) : 0.0F;
+        if (closure.singular() || !(density > 0.0F)) {
+            return spectrum::SampledSpectrum(0.0F);
+        }
+        return closure.weight * valueOf(closure, local.outgoing, local.incoming) * (std::fabs(local.incoming.z) / density);
+    }
+
  private:
     /**
      * A closure's density for a direction: its own, or for a closure the field guides, the

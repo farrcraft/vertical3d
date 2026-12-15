@@ -11,6 +11,7 @@ camera "camera"
     transform matrix = [1 0 0 0 0 0.866025 0.5 0 0 -0.5 0.866025 0 0 2.5 -4.33013 1]
 instance "Polygon 1"
     camera integer = 1
+    caster integer = 0
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
@@ -21,6 +22,7 @@ instance "Polygon 1"
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 instance "Polygon 2"
     camera integer = 1
+    caster integer = 0
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
@@ -31,6 +33,7 @@ instance "Polygon 2"
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 instance "Polygon 3"
     camera integer = 1
+    caster integer = 0
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
@@ -41,6 +44,7 @@ instance "Polygon 3"
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 instance "Sphere 1"
     camera integer = 1
+    caster integer = 0
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
@@ -136,6 +140,9 @@ options "options"
     lightSampling string = "mis"
     maxDepth integer = 12
     minSamples integer = 16
+    mnee integer = 0
+    mneeInterfaces integer = 4
+    mneeIterations integer = 64
     noiseThreshold float = 0
     pixelAspect float = 1
     resolution integer[2] = 64 64

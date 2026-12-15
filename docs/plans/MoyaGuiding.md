@@ -202,7 +202,7 @@ listed as a number with no record, as the ADR index requires.
 | [13](#step-13--guided-volumes-on-the-cpu) | Guided volumes on the CPU | `moya/libmoya/kernel/integrate/media` | 0299 | done |
 | [14](#step-14--guiding-on-the-gpus) | Guiding on the GPUs | `moya/libmoya/device/gpu` | 0300 | done |
 | [15](#step-15--a-surfaces-derivatives) | A surface's derivatives | `moya/libmoya/kernel/surface` | 0301 | done |
-| [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | open |
+| [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | done |
 | [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | open |
 | [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | open |
 | [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | open |
@@ -916,6 +916,34 @@ normal faces.
 **Tests:** the caustic of a glass sphere from an area light agrees with the BSDF's caustic within
 the tolerance. A point light's caustic agrees with a small sphere light's at the limit.
 `volumes-glass.rib` renders its distant light's caustic. A scene with no marks gives its bytes.
+
+**Done, on 2026-12-14.** `manifold::caustic()` walks a receiver's light sample through the
+instances whose `caster` is 1, and the options `mnee`, `mneeInterfaces` (4) and
+`mneeIterations` (64) turn it on and hold it. A GPU renders with `mnee` off until step 17.
+
+* **The walk** seeds a chain on the light sample's line and solves the constraints' block
+  tridiagonal system by Newton's method. It keeps a step only where its constraints shrink, and
+  moves no point farther than a quarter of its distance from the point before it. With the first
+  of those alone, a walk of four interfaces through a ball of glass holding a ball of liquid of
+  index 1.6 converged two times in three, and with both, every time.
+* **A path keeps its chain** in the field `chained`: the receiver, the outside index at each
+  caster, and the density of the BSDF's samples. `walkedShare()` runs the receiver's walk again
+  when the path meets a light, and weighs its light by the power heuristic where the walk finds
+  its chain, its first caster within a thousandth of its reach. A tolerance of a hundredth left
+  the walk's caustic 2% dark, since it took a second chain near the first for the walk's.
+* **A rough caster** is walked for a point and a zero-angle distant light alone. A light sample
+  along a walked chain sends nothing through the caster towards such a light, so its light
+  counts once. A caster is not a receiver.
+* **The cases** are in `CausticsTest.cxx`. A sphere light's caustic by walks alone, and by walks
+  and the BSDF together, agrees with the BSDF's in the caustic's region. A point light's caustic
+  through a ball of index 1.1, which brings each receiver one chain, agrees with a small sphere
+  light's. Past a ball of index 1.5's focus they differ, since the walk finds one chain and only
+  the sphere light's BSDF samples find the other. `volumes-glass.rib` seen from beside the ball
+  shows its distant light's caustic. A scene with no caster gives its bytes, and a walked render
+  gives the same bytes on every thread count and instruction set.
+* **MNEE's open limits** are in [TODO.md](../TODO.md): one chain per walk, and no walk for a
+  dispersive caster, a volume light or a receiver in a medium. It also holds a pixel that `bsdf`
+  leaves black on frame 0 of the test's scene.
 
 ### Step 17 — MNEE on the GPUs
 

@@ -105,6 +105,10 @@ std::expected<std::uint32_t, v3d::type::Failure> Sampling::build(const scene::Sc
     frame_ = count(scene, "frame");
     sampler_.emplace(std::max(count(scene, "samples"), 1U), image_, 0, frame_, window_.origin);
     settings_ = settingsOf(scene);
+    // only the CPU walks a caustic's chain, and a GPU's render finds caustics by the BSDF alone
+    if (&device_.host() != &device_) {
+        settings_.mnee = 0U;
+    }
     threshold_ = scene::option(scene, "noiseThreshold").floatArray().front();
     least_ = count(scene, "minSamples");
     const std::vector<film::Channel> channels = channel::filmChannelsOf(scene);

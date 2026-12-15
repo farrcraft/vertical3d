@@ -6,7 +6,7 @@ v3d_test_parts(moya
 	PART scattering CASES moya_bsdf_* moya_burley_* moya_conductor_* moya_dielectric_* moya_flattened_* moya_fuzz_* moya_hair_* moya_layering_*
 		moya_schlick_* moya_thin_* moya_geometric_*
 	PART lights RENDERS CASES moya_lights_*
-	PART paths RENDERS CASES moya_paths_* moya_guiding_*
+	PART paths RENDERS CASES moya_paths_* moya_guiding_* moya_caustics_*
 	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
 		moya_deep_* moya_denoise_* moya_denoiser_* moya_denoisefeatures_* moya_firsthit_* moya_compositing_*
 	PART volumes RENDERS CASES moya_volume_* moya_media_* moya_subsurface_*
@@ -31,6 +31,7 @@ v3d_add_test(moya
 	"BlenderTest.cxx"
 	"BsdfTest.cxx"
 	"BurleyTest.cxx"
+	"CausticsTest.cxx"
 	"BuilderTest.cxx"
 	"ColourTest.cxx"
 	"ConeTest.cxx"

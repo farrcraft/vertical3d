@@ -255,6 +255,7 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
     }
     out.doubleSided = scene_.value(handle, "doubleSided").integerArray().front() != 0;
     out.priority = scene_.value(handle, "priority").integerArray().front();
+    out.caster = scene_.value(handle, "caster").integerArray().front() != 0;
     const std::optional<scene::Handle> named = scene_.target(handle, "material");
     if (named) {
         out.material = material(*named);

@@ -215,9 +215,25 @@ hyperboloid are met by a quadratic in the distance along the ray. Its constant t
 origin squared less the shape's radius squared, which cancels in float when the origin is far
 from the shape. A ray from 10 units away met a cone 5e-4 off its surface near its apex, where the
 radius is 0.025, so the normal there was 2% wrong. From 3 units away the same hits were within
-1e-5. MNEE's walk will read the normal and its derivatives at such a hit. Moving the ray's origin
+1e-5. MNEE's walk reads the normal and its derivatives at such a hit. Moving the ray's origin
 near the shape before the quadratic is solved, and refining the root once, would keep the error
 near float's own.
+
+[] **MNEE walks one chain, through plain glass, from a surface.** A walk finds the chain its seed
+leads to. Light can reach a receiver along more than one chain, as past a glass ball's focus, and
+then a point light's caustic holds only one of them, as does a zero-angle distant light's. Zeltner
+and others' specular manifold sampling finds the others by seeding again. A dispersive caster, a
+volume light and a receiver in a medium take no walk. A prism casts no caustic of a point light, a
+glowing medium casts none through glass, and fog behind glass is lit by BSDF samples alone.
+[Lights.md](offline/Lights.md#caustics-through-glass) states the rules as they stand.
+
+[] **A pixel can be black under `lightSampling` `bsdf` where its light is plain.** The scene is
+a glass ball of radius 0.5 and index 1.5 over a floor a unit below it. A sphere light of radius
+0.5 lies three units above it. The camera looks from (0, 1.5, -3.5), turned 32 degrees down, at
+32 by 32 pixels. Pixel (14, 10) holds no light in all 1024 samples of frame 0 under `bsdf`, where
+`mis` gives it 0.18 with an error of 0.007. Frame 64 gives it its light. The BSDF's draws for that
+pixel's paths are likely correlated across bounces on frame 0. Which dimensions are reused needs
+finding.
 
 [] **A render product's file is read at the first frame alone.** moya.exe renders a range of
 frames through one delegate, and the delegate does not read a settings prim's products again when

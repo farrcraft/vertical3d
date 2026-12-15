@@ -58,6 +58,9 @@ struct Instance {
     /** Its priority where the media of closed surfaces overlap. **/
     std::int32_t priority { 0 };
 
+    /** Whether it is marked as a caster, whose refracted caustics manifold walks find. **/
+    bool caster { false };
+
     /** Whether the instance's transformation moves over the shutter. **/
     bool moves() const {
         return keys.size() > 1;

@@ -89,6 +89,14 @@
 #include <moya/libmoya/kernel/integrate/FirstHit.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Inputs.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/LightSamples.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/manifold/Caustics.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/manifold/Chain.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/manifold/Chained.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/manifold/End.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/manifold/Origin.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/manifold/Row.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/manifold/Vertex.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/manifold/Walk.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Collided.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Collisions.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Crossing.h>  // IWYU pragma: keep
