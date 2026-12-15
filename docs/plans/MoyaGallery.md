@@ -61,7 +61,7 @@ The tree was read at `147080bc`.
 | | What | Where | State |
 |---|---|---|---|
 | [1](#step-1--size-samples-and-time) | Size, samples and time | this plan | done |
-| [2](#step-2--data-files-beside-a-scene) | Data files beside a scene | `scripts/pictures.ts` | |
+| [2](#step-2--data-files-beside-a-scene) | Data files beside a scene | `scripts/pictures.ts` | done |
 | [3](#step-3--a-sky-for-the-dome) | A sky for the dome | `docs/manual/moya/scenes/data` | |
 | [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | |
 | [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | |
@@ -172,6 +172,27 @@ Let a picture's scene read an image, an IES profile or an OpenVDB file committed
   the manual's scenes stand on their own.
 * Cases in `pictures.test.ts`: each data directory exists, and the text the script adds for it,
   as the shader search path is checked.
+* State: each rule, and what the script does for it.
+
+**Found, on 2026-12-15**, at `d857ef49`:
+
+* **A texture and a `lightColorMap`** are looked for through `scene::found()`. An absolute name
+  is read as it is. A relative one is looked for in each directory of
+  `Option "searchpath" "texture"` in order, or in moya's working directory with no search path.
+* **An `iesProfile`** becomes the light's `iesFile`, which `light::internal::Profiles::load()`
+  opens as named. A relative name is read from moya's working directory, with no search path.
+* **The file a `Volume "blobbydso:impl_openvdb"` names** is opened as named by
+  `volume::read()`, so a relative name is read from moya's working directory too.
+* **What the script does.** `pictures.ts` runs moya from moya's own directory, so a relative
+  name reaches none of the three. A `Render` takes `data`, a directory, and `withData()`
+  replaces each quoted string in the copy of the scene that is the bare name of a file in that
+  directory with the file's absolute path. One rule serves every kind, since each opens an
+  absolute name as given. A longer path, such as `data/paths.ies`, is kept.
+* **Checked by hand** in `out/build/x64-Release`: `paths-ies` and `volumes-smoke`, each naming
+  its file by its bare name, render with `paths.ies` and `blender_smoke.vdb` read and nothing
+  logged. Without the replacement, moya logs that neither file can be opened.
+* **For step 4.** The case that renders every manual scene replaces bare names by the same rule,
+  since no search path reaches an IES profile or an OpenVDB file.
 
 ### Step 3 — A sky for the dome
 
