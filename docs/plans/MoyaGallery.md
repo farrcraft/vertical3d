@@ -62,7 +62,7 @@ The tree was read at `147080bc`.
 |---|---|---|---|
 | [1](#step-1--size-samples-and-time) | Size, samples and time | this plan | done |
 | [2](#step-2--data-files-beside-a-scene) | Data files beside a scene | `scripts/pictures.ts` | done |
-| [3](#step-3--a-sky-for-the-dome) | A sky for the dome | `docs/manual/moya/scenes/data` | |
+| [3](#step-3--a-sky-for-the-dome) | A sky for the dome | `docs/manual/moya/scenes/data` | done |
 | [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | |
 | [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | |
 | [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | |
@@ -205,6 +205,35 @@ Commit an environment image for the dome light's picture, made by a script in th
   a horizon, unless step 1's numbers call for another size.
 * moya's `--maketexture` turns it into a tiled, mipmapped EXR, if the dome reads one faster.
 * State: the image's size and bytes, and how the generator is run.
+
+**Found, on 2026-12-15**, at `c59cb8da`:
+
+* **The image.** `docs/manual/moya/scenes/data/sky.exr` is 1024 by 512, RGB at half float with
+  ZIP compression, 373171 bytes. It is Blender's multiple scattering sky with its sun disc, the
+  sun 30 degrees above the horizon in the middle of the image. Below the horizon is the model's
+  dark ground.
+* **Its brightness.** At a strength of 1 the sun reaches about 1.6 million, which half float
+  cannot hold, so the sky is rendered at a strength of 1/32. The sun's brightest texel is then
+  46144, the sky beside the horizon about 0.45 and the zenith a blue of about 0.12. A dome of
+  intensity 1 gives a level floor an irradiance of about 2.3, four fifths of it from the sun, so
+  a white floor shows about 0.7.
+* **The generator.** `make_blender_sky.py` beside it renders the sky through an equirectangular
+  camera in Cycles, at 64 samples on the CPU, and is run by Blender 5.3 from the root of the tree,
+  as its header says. A render writes its date and its time into the EXR header, so the script
+  saves the pixels through a new image, and two runs write the same bytes.
+* **Its orientation in a scene.** The image's middle faces the dome's +z and its top the dome's
+  +y. In a RIB scene with +y up, the dome is placed under `Rotate -90 1 0 0`, inside a
+  `TransformBegin` block, since an `AttributeEnd` turns off a light made inside its block.
+* **No texture is made by hand.** A render makes the image into a tiled, mipmapped texture and
+  keeps it between renders, and a dome reads its texels directly, so `--maketexture` gains
+  nothing.
+* **Checked by hand** in `out/build/x64-Release`: a floor, a mirror sphere and a red sphere under
+  the dome alone, at 480 by 270 and 64 samples, render in 2.4 s with nothing logged. The sky
+  shows behind them with its horizon level, the sun casts sharp shadows across the floor, the
+  sky fills them with blue, and the mirror shows the sun. The mirror's reflection of the sun
+  sparkles on the floor at that count, which step 6's picture has to meet.
+* Testing.md names the generator among the Blender ones, and says a Blender generator may make a
+  data file of the manual.
 
 ### Step 4 — Every manual scene renders in a test
 
