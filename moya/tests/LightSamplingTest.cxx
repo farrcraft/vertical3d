@@ -215,6 +215,15 @@ BOOST_AUTO_TEST_CASE(moya_lightsampling_a_disk_light_samples_follow_their_densit
     holds(fitted(disk, stretched, placed(stretched, { 0.0F, 0.0F, -1.0F })), "stretched");
 }
 
+// a disk seen from near its plane is a cone too thin for its solid angle to keep its precision,
+// so it is sampled by area, and its points still follow their density
+BOOST_AUTO_TEST_CASE(moya_lightsampling_a_disk_seen_from_near_its_plane_follows_its_density_test) {
+    const light::Light disk = shaped(light::Shape::Disk, glm::vec2 { 1.0F, 0.0F });
+    const glm::mat4 place = slanted();
+    holds(fitted(disk, place, placed(place, { 3.0F, 0.5F, -0.01F })), "near its plane");
+    holds(fitted(disk, place, placed(place, { 4.0F, 0.0F, -0.03F })), "farther and near its plane");
+}
+
 // a sphere that stays round is sampled in the cone it subtends, a narrow one by its expansion,
 // and a stretched one by its area
 BOOST_AUTO_TEST_CASE(moya_lightsampling_a_sphere_light_samples_follow_their_density_test) {

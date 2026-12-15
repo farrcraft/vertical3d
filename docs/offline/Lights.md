@@ -483,7 +483,10 @@ sends to the shading point from the point drawn.
 - **Anything else is sampled uniformly by its area**, and its density converted to solid angle.
   That is a cylinder light, a point inside a sphere light, and a rect, disk or sphere that its
   transformation shears or stretches. A rect or disk that subtends less than `kSmallestSolidAngle`
-  is sampled by area too, since its solid angle loses precision there.
+  is sampled by area too, since its solid angle loses precision there. A disk whose cone's shorter
+  semi-axis is less than `kThinnestEllipse` of its longer, as it is from a point near the disk's
+  plane, is sampled by area as well. The elliptic integral then nearly cancels the azimuth it is
+  taken from, and the solid angle can be wrong by orders of magnitude.
 - **A rect or disk light draws nothing for a point behind its emitting face**, and its density
   there is zero.
 - **A mesh light's triangle is sampled uniformly in the solid angle it subtends**, by Arvo's

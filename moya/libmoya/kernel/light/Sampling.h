@@ -37,6 +37,8 @@ namespace v3d::moya::kernel::light {
  * sphere that stays round is the cone it subtends from outside it. Anything else is sampled
  * uniformly by its area, and its density converted to solid angle. A spherical rectangle or ellipse
  * below kSmallestSolidAngle is sampled by area too, since its solid angle loses precision there.
+ * An ellipse whose shorter semi-axis is less than kThinnestEllipse of its longer, as a disk seen
+ * from near its plane is, is sampled by area for the same reason.
  */
 
 /** How a light is sampled from a point. **/
@@ -49,6 +51,9 @@ enum class Method : std::uint8_t {
 
 /** The least solid angle a spherical rectangle or ellipse is sampled in, in steradians. **/
 inline constexpr float kSmallestSolidAngle = 1.0e-3F;
+
+/** The least ratio of a spherical ellipse's shorter semi-axis to its longer it is sampled in. **/
+inline constexpr float kThinnestEllipse = 0.05F;
 
 /** Below this sine squared of its half angle, a cone is sampled by its small-angle expansion. **/
 inline constexpr float kNarrowCone = 0.00068523F;
@@ -166,6 +171,11 @@ MOYA_KERNEL inline spherical::SphericalRectangle rectangleOf(const Light & light
 MOYA_KERNEL inline spherical::SphericalEllipse ellipseOf(const Light & light, const glm::mat4 & toWorld, const glm::vec3 & from) {
     const glm::mat3 map { toWorld };
     return spherical::SphericalEllipse::fromDisk(from, glm::vec3(toWorld[3]), glm::normalize(glm::cross(map[0], map[1])), light.size.x * glm::length(map[0]));
+}
+
+/** Whether a disk's cone is sampled as a spherical ellipse: one neither too small nor too thin. **/
+MOYA_KERNEL inline bool asEllipse(const spherical::SphericalEllipse & seen) {
+    return std::fmin(seen.first, seen.second) >= kThinnestEllipse * std::fmax(seen.first, seen.second) && seen.solidAngle() >= kSmallestSolidAngle;
 }
 
 /** One less the cosine of the half angle of the cone a sphere subtends, from the sine squared. **/
@@ -302,7 +312,7 @@ MOYA_KERNEL inline LightSample sample(const Light & light, const Pose & pose, co
         }
         case Method::Ellipse: {
             const spherical::SphericalEllipse seen = ellipseOf(light, pose.toWorld, from);
-            if (!(seen.solidAngle() >= kSmallestSolidAngle)) {
+            if (!asEllipse(seen)) {
                 break;
             }
             const glm::vec3 centre { pose.toWorld[3] };
@@ -347,9 +357,9 @@ MOYA_KERNEL inline float density(const Light & light, const Pose & pose, const g
             break;
         }
         case Method::Ellipse: {
-            const float solidAngle = ellipseOf(light, pose.toWorld, from).solidAngle();
-            if (solidAngle >= kSmallestSolidAngle) {
-                return 1.0F / solidAngle;
+            const spherical::SphericalEllipse seen = ellipseOf(light, pose.toWorld, from);
+            if (asEllipse(seen)) {
+                return 1.0F / seen.solidAngle();
             }
             break;
         }
