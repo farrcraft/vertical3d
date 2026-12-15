@@ -874,6 +874,16 @@ run on an NVIDIA GPU, since step 1 has chosen none.
 **The OSL reference renders joined this step on 2026-12-13**, when MoyaOsl closed. Their cases
 are code still to write, in the OSL suite, built with `V3D_MOYA_CUDA` on too.
 
+**Guiding, manifold walks and dispersion joined this step on 2026-12-15**, when MoyaGuiding
+closed. Their cases are written and compiled in the CUDA suite, and none has run. The caustic and
+guided references are among the path scenes held to their committed renders.
+`moya_cuda_paths_a_guided_render_agrees_with_the_cpus_test`,
+`moya_cuda_paths_a_guided_render_trains_the_cpus_field_test` and
+`moya_cuda_paths_a_walked_render_agrees_with_the_cpus_test` hold the GPU to the CPU.
+`moya_cuda_session_a_guided_walked_and_dispersed_session_edited_ends_where_a_fresh_render_does_test`
+holds a session's edits to a fresh render, and
+`moya_cuda_bench_a_short_pass_times_guiding_and_walks_on_the_gpu_test` the bench's rows.
+
 ### Step 16 — CI compiles the back end
 
 * **A Windows job and a Linux job build the CUDA back end** on runners with no GPU, with the

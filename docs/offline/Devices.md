@@ -240,6 +240,12 @@ named for a GPU, and names no vendor.
   every GPU.
 - **`v3dlib_moya_gpu` is the layer's headers that a back end's library and kernels share** with
   libmoya: the table and the stages. It is built whether or not any back end is.
+- **The layer runs guiding, manifold walks and dispersion as the CPU does**, from the same kernel
+  code. While the guiding field trains, `GpuWork` holds the points each path keeps in an array
+  by path, and counts them in the paths a wave can hold. Otherwise it holds none. A GPU renders
+  from its own copy of the guiding field, which the host uploads and reads back, as
+  [Guiding.md](Guiding.md#the-field-on-each-device) says. A manifold walk runs within the surface
+  stage, as [Integrator.md](Integrator.md#the-stages-on-a-gpu) says.
 - **A change to the layer is tested on every GPU back end**, not only on the one at hand.
 - **`Device::Denoising::Kind` names OIDN's device for each back end**: `Cpu`, `Hip` and `Cuda`.
 

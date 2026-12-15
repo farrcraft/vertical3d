@@ -82,6 +82,12 @@ A path bounces from surface to surface until it leaves the scene or reaches a li
   that survives counts for more, so the picture stays as bright on average.
 - A depth below zero is logged and not used.
 
+## Light that is hard to find
+
+Light focused by glass, and light that reaches a room through a small gap, stay grainy long after
+the rest of a picture is smooth. Caustics through marked glass and path guiding find such light
+with fewer samples ([Caustics.md](Caustics.md)).
+
 ## Denoising
 
 ```

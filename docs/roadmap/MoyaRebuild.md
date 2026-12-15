@@ -8,7 +8,7 @@ Before the rebuild, moya implemented RenderMan as it was before 2016: a reyes hi
 hider and an interpreted RenderMan Shading Language. Every current production renderer is a path
 tracer in which the integrator gathers light. The rebuild replaced moya's core with one, and kept
 the name, the executable and the editor's two ways of rendering. Sections 1 to 10 and 12 are
-done, and section 13 is done on the CPU.
+done. Section 13 is done on the CPU, and section 14 on the CPU and the HIP device.
 [The offline renderer](../offline/README.md) describes the code as it stands.
 
 ## Glossary
@@ -253,7 +253,12 @@ with section 11's cases.
 
 ### 14. Path guiding and caustics
 
-[MoyaGuiding](../plans/MoyaGuiding.md) is its plan.
+Done on the CPU and the HIP device, and compiled for CUDA but not yet run on an NVIDIA GPU.
+[MoyaGuiding](../plans/completed/MoyaGuiding.md) was its plan, and [Guiding.md](../offline/Guiding.md),
+[Lights.md](../offline/Lights.md#caustics-through-glass) and
+[Spectra.md](../offline/Spectra.md#dispersion) describe what it built.
+[MoyaOptix](../plans/MoyaOptix.md) runs its cases on the GPU, with section 11's. moya trains and
+samples its own field, in place of OpenPGL, which runs only on the CPU.
 
 - **Path guiding** through OpenPGL, on surfaces and in volumes.
 - **Manifold next event estimation**, for caustics seen through glass.

@@ -1,7 +1,7 @@
 # Moya Guiding — Path Guiding, Caustics and Dispersion
 
 Drafted 2026-12-13 against `3b21e096`. This plan takes up section 14 of
-[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, moya learns where light
+[the moya rebuild roadmap](../../roadmap/MoyaRebuild.md). When it closes, moya learns where light
 comes from while it renders, and samples directions from what it learned on surfaces and in
 volumes. A caustic cast through glass onto a diffuse surface is found by manifold next event
 estimation, from every kind of light, a point light included. A dielectric's index of refraction
@@ -11,20 +11,20 @@ these, the session takes edits to them, and every device gives one picture on ev
 The rebuild's decisions are ADR-0186 to ADR-0194, and the decisions of its plans are ADR-0195 to
 ADR-0296, all accepted. This plan follows six of them:
 
-* [ADR-0187](../adr/offline/0187-offline-moya-owns-its-algorithms-libraries-own-formats.md):
+* [ADR-0187](../../adr/offline/0187-offline-moya-owns-its-algorithms-libraries-own-formats.md):
   moya implements its own algorithms, and uses reference libraries for formats, OpenSubdiv and
   OIDN. The roadmap names Open PGL, which is an algorithm, so whose guiding moya runs is a record.
-* [ADR-0189](../adr/offline/0189-offline-light-is-carried-as-sampled-spectra.md): light is
+* [ADR-0189](../../adr/offline/0189-offline-light-is-carried-as-sampled-spectra.md): light is
   carried as four sampled wavelengths. A surface that refracts each wavelength its own way cannot
   send four wavelengths in one direction.
-* [ADR-0191](../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md) and
-  [ADR-0192](../adr/offline/0192-offline-path-stages-run-fused-on-the-cpu-queued-on-the-gpu.md):
+* [ADR-0191](../../adr/offline/0191-offline-one-c-kernel-source-for-every-device.md) and
+  [ADR-0192](../../adr/offline/0192-offline-path-stages-run-fused-on-the-cpu-queued-on-the-gpu.md):
   one kernel source for every device, its stages fused on the CPU and queued on a GPU. MNEE and
   dispersion are kernel code. Open PGL runs only on the CPU.
-* [ADR-0194](../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): samples
+* [ADR-0194](../../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md): samples
   are stateless, and each device gives one picture on every run. A field trained from earlier
   samples is state, so this record is the one guiding must meet.
-* [ADR-0244](../adr/offline/0244-offline-media-are-tracked-by-null-scattering-with-spectral-mis.md):
+* [ADR-0244](../../adr/offline/0244-offline-media-are-tracked-by-null-scattering-with-spectral-mis.md):
   media are tracked by null scattering with spectral MIS over the four wavelengths. A path whose
   wavelengths a dispersive surface splits changes what that MIS weighs.
 
@@ -210,7 +210,7 @@ listed as a number with no record, as the ADR index requires.
 | [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | done |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | done |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | — | 0297 | not needed |
-| [24](#step-24--the-documents) | The documents | `docs` | — | open |
+| [24](#step-24--the-documents) | The documents | `docs` | — | done |
 
 ## What blocks what
 
@@ -407,7 +407,7 @@ says only that GPU back ends are planned, and its changelog for 0.8.0 names none
 * Whether ADR-0187 is amended for it.
 
 **Decided, on 2026-12-13**, as
-[ADR-0297](../adr/offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md):
+[ADR-0297](../../adr/offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md):
 
 * **A field of moya's own**, trained on the host and sampled by kernel code on every device. Open
   PGL's field is the same on every run only for one width, build, compiler and version, and no
@@ -450,7 +450,7 @@ says only that GPU back ends are planned, and its changelog for 0.8.0 names none
 * Whether ADR-0194 is amended, and how.
 
 **Decided, on 2026-12-13**, as
-[ADR-0298](../adr/offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md),
+[ADR-0298](../../adr/offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md),
 which amends ADR-0194:
 
 * **Doubling iterations, then a freeze.** The field is updated when a pixel's sample count reaches
@@ -490,7 +490,7 @@ direction it takes.
 * Whether Russian roulette is guided, through the field's estimate of incoming light.
 
 **Decided, on 2026-12-13**, as
-[ADR-0299](../adr/offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md):
+[ADR-0299](../../adr/offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md):
 
 * **A one-sample mixture at one half.** A bounce takes the field's direction with half the share
   its guided closures hold of the BSDF's albedo. The density is the mixture of the field's and the
@@ -523,7 +523,7 @@ direction it takes.
 * Whether the field is uploaded once frozen, or after each update.
 
 **Decided, on 2026-12-13**, as
-[ADR-0300](../adr/offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md):
+[ADR-0300](../../adr/offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md):
 
 * **Every device trains in kernel code.** A training sample is added to the current tree's cells
   by 64-bit integer atomics, on the CPU and on each GPU, by one source. Copying samples back would
@@ -557,7 +557,7 @@ direction it takes.
 * How MNEE meets the nested media inside glass, and a path's absorption through it.
 
 **Decided, on 2026-12-13**, as
-[ADR-0301](../adr/offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md):
+[ADR-0301](../../adr/offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md):
 
 * **Hanika and others' MNEE**, one walk seeded on the line to NEE's light sample. Specular
   manifold sampling costs several walks a sample for solutions MIS with the BSDF already finds.
@@ -598,7 +598,7 @@ way.
   which has no dispersion parameter, and RI's built-in surfaces.
 
 **Decided, on 2026-12-13**, as
-[ADR-0302](../adr/offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md):
+[ADR-0302](../../adr/offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md):
 
 * **A smooth dispersive surface ends the secondary wavelengths**, as pbrt-v4 does, since each
   wavelength leaves along its own single direction.
@@ -783,7 +783,7 @@ Every instruction set gives the same bytes.
 light, and `Bsdf::sample()`, `part()` and `density()` mix it into each guided closure.
 
 * **The mixture is per closure**, as
-  [ADR-0303](../adr/offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md)
+  [ADR-0303](../../adr/offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md)
   amends record 4. A whole-BSDF density makes a sample carry every closure's light, which a depth
   limit by kind and an expression's label cannot split without a draw the bounce lacks. A guided
   closure takes the field's direction half the time, by its stretched draw, and its density is
@@ -903,7 +903,7 @@ normal faces.
   difference across each point on every quadric, a round point and a smoothed octahedron, each
   turned and stretched, where the surface curves no tighter than a ball of radius a quarter.
 * **A quadric met from far away is found imprecisely**, which the finite difference showed. It
-  is in [TODO.md](../TODO.md), since MNEE's walk will read the normal at such a hit.
+  is in [TODO.md](../../TODO.md), since MNEE's walk will read the normal at such a hit.
 
 ### Step 16 — Manifold next event estimation
 
@@ -941,7 +941,7 @@ instances whose `caster` is 1, and the options `mnee`, `mneeInterfaces` (4) and
   the sphere light's BSDF samples find the other. `volumes-glass.rib` seen from beside the ball
   shows its distant light's caustic. A scene with no caster gives its bytes, and a walked render
   gives the same bytes on every thread count and instruction set.
-* **MNEE's open limits** are in [TODO.md](../TODO.md): one chain per walk, and no walk for a
+* **MNEE's open limits** are in [TODO.md](../../TODO.md): one chain per walk, and no walk for a
   dispersive caster, a volume light or a receiver in a medium. It also holds a pixel that `bsdf`
   leaves black on frame 0 of the test's scene.
 
@@ -1109,3 +1109,47 @@ step 21's references run in the jobs that run moya's suite now.
 * **The roadmap's section 14** is done, or says what waits for an NVIDIA GPU.
 
 **Tests:** the change is documents alone, and adds no case.
+
+**Done, on 2026-12-15.**
+
+* **How guiding runs needed a page of its own**, `offline/Guiding.md`. It holds the field, when
+  it learns, what a path trains it with, and its copy on each device. Integrator.md keeps how a
+  bounce draws from the field. ADR-0297, ADR-0298 and ADR-0300 point at the new page, and
+  Interactive.md, Sampler.md and Scene.md link to it.
+* **Each page reads as a whole.** Devices.md says the GPU layer runs guiding, walks and
+  dispersion as the CPU does, and where it holds a guided path's points. Lights.md says a point's
+  and a zero-angle distant light's light through glass comes from a walk alone. Materials.md
+  says a dielectric's index varies by wavelength, and which OpenPBR inputs make it. The offline
+  README names guiding, MNEE and dispersion among what is built, and lists the caustics a walk
+  does not find. Three links that named Integrator.md and led to Volumes.md now name Volumes.md.
+* **The manual's new `Caustics.md`** says how to mark a caster and turn caustics on, how to make
+  glass disperse, and how to guide paths, from RIB and from USD. Its picture is rendered by
+  `scripts/pictures.ts` from `scenes/caustics.rib`, a glass ball's caustic under a point light
+  and a crystal's coloured shadow. Quality.md points at it.
+* **The roadmap's section 14 is done** on the CPU and the HIP device. The CUDA cases join
+  [MoyaOptix's step 15](../MoyaOptix.md#step-15--the-gpu-against-the-cpu).
+* **The tests:** the change is documents alone, and adds no case.
+
+## Outcome
+
+Closed on 2026-12-15. moya learns where light comes from while it renders, in an SD-tree it
+trains and samples itself on every device. A guided bounce draws from the field half the time
+it picks a guided closure, on surfaces and in media. The field learns in iterations that double
+and then freezes, so a picture is the same on every run, on any thread count, split into any
+passes, resumed from a checkpoint and after a session's edits. Manifold next event estimation
+walks a light sample through glass marked as a caster, so a point light and a zero-angle
+distant light cast caustics, and an area light's caustic is weighed against BSDF sampling by
+MIS. A dispersive dielectric refracts each wavelength by Cauchy's formula, and a smooth one ends
+the secondary wavelengths. RIB and USD name each setting, light path expressions report a walk's
+events, and four reference scenes hold the whole of it on the CPU and the HIP device.
+
+* **What turned out differently.** Open PGL was not used. Its field differs with the
+  processor's width, the build and the version, and it runs only on the CPU, so moya trains its
+  own field in kernel code, by integer atomics, on every device. ADR-0303 amended ADR-0299,
+  which mixed the field with the whole BSDF, so that a sample keeps one closure's value, kind
+  and label. CI, the Flatpak and the install needed no change. How guiding runs needed a page
+  of its own.
+* **What was left open.** Nothing has run on an NVIDIA GPU: the CUDA cases wait in
+  [MoyaOptix's step 15](../MoyaOptix.md#step-15--the-gpu-against-the-cpu). TODO.md holds three
+  findings: guiding barely lowers the guided room's error, a walk makes the caustic ball's sample
+  three times as costly, and a walk finds one chain through plain glass from a surface.

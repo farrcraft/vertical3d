@@ -47,6 +47,7 @@ Start with the tutorial if you have not used moya before.
 | [Osl.md](Osl.md) | How-to | Write a shader in OSL, compile it, and use it from RIB and USD |
 | [Lights.md](Lights.md) | How-to | Light a scene with RI's lights, area lights and RenderMan's lights |
 | [Displacement.md](Displacement.md) | How-to | Displace a subdivision surface with a MaterialX graph |
+| [Caustics.md](Caustics.md) | How-to | Render caustics through glass, glass that splits light into colours, and light that path guiding finds |
 | [Camera.md](Camera.md) | How-to | Place the camera, and add depth of field and motion blur |
 | [Curves.md](Curves.md) | How-to | Draw hair, grass and lines with curves |
 | [Textures.md](Textures.md) | How-to | Put an image on a surface |

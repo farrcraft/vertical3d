@@ -87,6 +87,8 @@ change.
   Its cone is measured from its -z axis, as a shaped light's is.
 - **RI's `pointlight` and `spotlight` are normalised points** of four times RI's `intensity`,
   so their radiant intensity is RI's, as [Rib.md](Rib.md#the-scene-client) says.
+- **A point's light through glass reaches a surface only by a manifold walk**, since no path can
+  meet the point, as [Caustics through glass](#caustics-through-glass) says.
 
 ## Distant lights
 
@@ -95,7 +97,8 @@ the cone of directions it comes from, held to [0, 360] degrees, and its half ang
 half turn. It has no cone of emission.
 
 - **A distant light of no angle** shines along one direction. Its emission is the irradiance it
-  gives a plane that faces it, with `normalize` or without.
+  gives a plane that faces it, with `normalize` or without. Its light through glass reaches a
+  surface only by a manifold walk, as a point's does.
 - **A distant light with an angle** emits a radiance over its cone. With `normalize`, the
   radiance is divided by pi sin^2 of the half angle, or pi (2 - sin^2) past a quarter turn, as
   UsdLux measures a distant light's size. Its emission is then the irradiance of a plane that
@@ -550,4 +553,4 @@ the most Newton steps it tries. A walk crosses at most 8 surfaces, whatever the 
   walk holds that light. An area light's caustic through a rough caster comes from light samples
   through its surface and from BSDF sampling.
 
-Background: ADR-0301
+Background: [ADR-0301](../adr/offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md)

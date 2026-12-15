@@ -29,7 +29,7 @@ order and gets the same value, so a picture is the same under any thread count.
 - **A guided path also reads the guiding field.** Its draws are still the sampler's, but the
   directions it takes from them depend on a field trained from earlier samples of every pixel.
   The field is updated only at fixed sample counts, so a picture is still the same under any
-  thread count. [Integrator.md](Integrator.md#path-guiding) says how the field trains.
+  thread count. [Guiding.md](Guiding.md) says how the field trains.
 
 Background: [ADR-0194](../adr/offline/0194-offline-stateless-samples-one-picture-per-device.md)
 

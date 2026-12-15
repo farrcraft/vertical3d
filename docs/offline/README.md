@@ -16,7 +16,7 @@ opens no window. Its test suites therefore run in CI on machines with no GPU.
 | [Scene.md](Scene.md) | Change the scene: its kinds, handles, samples over the shutter, primvars and versions |
 | [Kernel.md](Kernel.md) | Write kernel code, which every device compiles from one source |
 | [Devices.md](Devices.md) | Change how moya holds memory on a device and launches kernel code |
-| [Spectra.md](Spectra.md) | Change how moya carries light as wavelengths and turns it into colour |
+| [Spectra.md](Spectra.md) | Change how moya carries light as wavelengths and turns it into colour, and dispersion |
 | [Sampler.md](Sampler.md) | Change how moya draws the random numbers a path uses |
 | [Film.md](Film.md) | Change how moya places camera samples and adds them to a picture |
 | [Traversal.md](Traversal.md) | Change rays, hits, the camera's rays, the hierarchies and how a ray finds what it meets |
@@ -27,8 +27,9 @@ opens no window. Its test suites therefore run in CI on machines with no GPU.
 | [Textures.md](Textures.md) | Change the texture files moya reads, and the maker that writes them from images |
 | [Osl.md](Osl.md) | Change how moya finds, reads and runs shaders written in OSL, what they read of the scene, and their groups compiled for OptiX |
 | [Integrator.md](Integrator.md) | Change how moya builds paths, samples lights, stops a pixel and resumes a render |
+| [Guiding.md](Guiding.md) | Change the guiding field: what it is, when it learns, what a path trains it with, and its copy on each device |
 | [Interactive.md](Interactive.md) | Change the render session: edits between passes, what a build keeps, pictures while sampling and denoising them |
-| [Lights.md](Lights.md) | Change moya's lights, how a path meets and samples them, the light tree and linking |
+| [Lights.md](Lights.md) | Change moya's lights, how a path meets and samples them, the light tree, linking and caustics through glass |
 | [Volumes.md](Volumes.md) | Change media, how they nest, how a path tracks through them, grids, and a volume's light |
 | [Output.md](Output.md) | Change how moya writes its pictures to EXR and PNG files |
 | [Compositing.md](Compositing.md) | Change the channels, light groups, Cryptomatte layers and deep files moya writes beside the beauty |
@@ -75,6 +76,10 @@ opens no window. Its test suites therefore run in CI on machines with no GPU.
   memory. A **snapshot** is the picture the film holds, resolved into each pixel's means.
 - **Channel**: a value the film holds per pixel beside the beauty, such as a depth or the light
   of a light path expression. The **beauty** is the picture's colour.
+- **Guiding field**: what a guided render learns of where light arrives from, in earlier
+  samples, and draws directions from.
+- **Caustic caster**: an instance marked for manifold next event estimation (**MNEE**), which
+  finds the light a caster's glass refracts onto a surface from that surface's light sample.
 - **Output**: a file a render writes, with the channels it names.
 - **Raster space**: pixel coordinates, with the origin at the image's upper left.
 
@@ -190,6 +195,15 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   importance sampling. `moya` renders a RIB file through it. The CPU runs a path's stages
   fused, and a GPU runs each stage as a launch of its own over queues of paths, sorted by
   material. [Integrator.md](Integrator.md)
+- **Path guiding** learns where light arrives from while a render runs, in a field moya trains
+  and samples on every device, and draws some of a bounce's directions from it. The field
+  learns in iterations that double and then freezes, so a picture is the same on every run.
+  [Guiding.md](Guiding.md)
+- **Manifold next event estimation** finds the light that smooth glass marked as a caustic
+  caster refracts onto a surface, from every kind of light, a point light included.
+  [Lights.md](Lights.md#caustics-through-glass)
+- **A dispersive dielectric refracts each wavelength by its own index**, so glass splits white
+  light into colours. [Spectra.md](Spectra.md#dispersion)
 - **Every UsdLux light lights the scene.** A rect, disk, sphere or cylinder light is an instance
   in the world's hierarchy, which a path meets as it meets geometry. A point and a distant light
   have no shape. A mesh light makes a geometry emit. A dome light is the environment, and its
@@ -239,4 +253,7 @@ built:
   HIP device, which renders a material without its OSL, as [Osl.md](Osl.md) says.
 - Any request the reader does not recognise, such as `Orientation`, `ReadArchive`,
   `Patch` and `NuPatch`.
+- A caustic reflected rather than refracted, one through a dispersive caster, and one onto a
+  point in a medium, found by a manifold walk. A path that scatters finds each from a light it can
+  meet, as [Lights.md](Lights.md#caustics-through-glass) says.
 - Binary and gzipped RIB.

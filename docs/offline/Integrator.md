@@ -321,79 +321,10 @@ read, and how emission and a volume's light are sampled.
 
 ## Path guiding
 
-Path guiding learns where light arrives from while a render runs, and samples directions from
-what it learned. It is off by default, and the options' `guiding` turns it on.
+A guided render draws some of its directions from a field of where light arrived from in earlier
+samples. It is off by default, and the options' `guiding` turns it on. [Guiding.md](Guiding.md)
+says what the field is and when it learns. This section says how a bounce draws from it.
 
-- **The field is moya's own.** The host trains it, and kernel code samples it on every device,
-  from the same source. No library takes part.
-- **The field is an SD-tree.** A binary tree over space holds, in each leaf, a quadtree over the
-  sphere of directions. The same field serves surfaces and media.
-- **The tree over space halves a cube.** The cube has the centre of the bounds it is given, and
-  their longest side. The root halves it across x, and each half across the axis after its
-  parent's. A point outside the cube is in the leaf nearest it.
-- **A leaf splits by its count.** At an update, a leaf that took more than 12000 training samples
-  times the square root of the samples a pixel the iteration drew splits in half. Each half keeps
-  a copy of the leaf's quadtree and half its count, and splits again by the same rule.
-- **A quadtree divides the square of directions.** A direction maps to the unit square by the
-  cylinder's map, which keeps area: x is half of one more than its z, and y its angle about z over
-  a whole turn. Each leaf holds two quadtrees. Directions are drawn from the one the last iteration
-  trained, and training samples add to the other. A leaf that has learned no light does not guide.
-- **A quadtree follows the light.** At an update, the next training quadtree divides each quadrant
-  that held more than a hundredth of the leaf's light, down to a depth of 20. It leaves the rest
-  undivided, so a quadrant that lost its light is merged. A leaf quadrant that is divided shares
-  its light evenly among its quarters, which divide by the same rule. A leaf that has learned
-  nothing divides evenly, into 256 cells.
-- **A direction is drawn from the quadtree** node by node. Each node draws a column by the first
-  random number, then a quadrant within it by the second. Each is drawn in proportion to its light,
-  and its number is stretched over what it chose. The leaf quadrant's square is drawn evenly. The
-  density is the product of each chosen quadrant's share times four, over 4π.
-- **A render with guiding off** builds no field and records no training samples.
-- **The field trains in iterations that double.** It is updated when a pixel's sample count
-  reaches each power of two, 1, 2, 4 and on, from the samples of the iteration just ended alone.
-  It freezes after the last update at or below the options' `guidingLimit`, 128 samples by
-  default, and the render's later samples all use the frozen field. A limit of zero freezes it
-  before it learns anything. A pixel's first sample is unguided.
-- **A frozen field takes no training samples**, and the paths keep no points for it.
-- **A pass that crosses an update is split at it**, so every pixel's samples before the update
-  train the field before any sample after it is drawn. The same field results on any thread count
-  and however the samples are split into passes.
-- **Every sample stays in the picture**, at full weight, those drawn while training included.
-- **A path keeps the points it scatters from**, at each bounce whose sample is not specular and
-  does not enter a subsurface's medium, and at each scattering event in a medium but a walk's. It
-  keeps the point's leaf and the direction it leaves
-  along. It keeps the light it has gathered so far, and its throughput along the direction before
-  Russian roulette times the direction's density. It keeps its first 12 points, as many as the
-  bounces a path makes by default, and no more.
-- **A path trains the field when it ends**, with one training sample for each point it kept, in
-  that point's leaf and along its direction.
-- **A training sample's weight is the luminance of the light that arrived along its direction,
-  over the density that direction was drawn with.** At each wavelength, that is the light the path
-  gathered after it left the point over the throughput times density the point kept. A wavelength
-  with none of that throughput weighs nothing. The luminance is Y of the four wavelengths, or of
-  the colour in the RGB build. Dividing by the density makes a cell's sum estimate the light
-  arriving through it, however often guiding drew it. The tree adds each weight as a 64-bit
-  fixed-point integer, in units of 2^-20 and held to 2^28, so the same samples in any order give
-  the same tree. A weight that is not above zero adds nothing, and still counts as a sample.
-- **Every device trains by the same kernel code.** A training sample is added to the current
-  tree's cells by 64-bit integer atomics, on the CPU and on each GPU. Between iterations the host
-  reads the sums back, splits and refines the tree from them, and gives each device the flattened
-  tree for the next iteration. A GPU samples a guided direction as the CPU does.
-- **The host holds the field.** A GPU renders from its own copy of the field's arrays. The host
-  uploads it before a pass when its field has changed since: after an update, at a freeze, and
-  when a dropped pass puts back what the field had taken. After each pass, while the field
-  trains, the host reads the copy's sums and counts back into its own, before it updates the
-  field. A checkpoint therefore holds what a GPU's passes took.
-- **A GPU's guided picture agrees with the CPU's** within the tolerance of the reference renders,
-  and its field takes what the CPU's takes. They differ only where a triangle's hardware test
-  rounds a ray to the other side of an edge.
-- **A pixel that adaptive sampling stopped** adds no more training samples. The same pixels stop
-  on every run, so the field is the same.
-- **A coarse pass trains nothing**, since its samples never reach the film.
-- **A checkpoint holds the tree** as it stands after the checkpoint's last pass, with what it has
-  taken since its last update. A resumed render continues from it with the bytes of a render that
-  never stopped. A pass that a stop drops part way leaves the tree as it was before the pass.
-- **An edit that restarts a session resets the field**, which then trains again from nothing, so
-  the session ends with the bytes of a fresh render.
 - **A point is guided** where the render is guided and the leaf the point is in has learned
   light. Elsewhere every closure samples as it does unguided, with the same bytes.
 - **A bounce picks a closure as it does unguided**, by its albedo. A guided closure then takes the
@@ -421,8 +352,11 @@ what it learned. It is off by default, and the options' `guiding` turns it on.
   a light after it weighs by its density.
 - **Russian roulette is unchanged**, by throughput, as
   [Depth limits and Russian roulette](#depth-limits-and-russian-roulette) states.
+- **A guided path keeps the points it scatters from**, and trains the field with them when it
+  ends, as [Guiding.md](Guiding.md#training-samples) says.
 
-Background: ADR-0297, ADR-0298, ADR-0299, ADR-0300, ADR-0303
+Background: [ADR-0299](../adr/offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md),
+[ADR-0303](../adr/offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md)
 
 ## Walking a subsurface
 

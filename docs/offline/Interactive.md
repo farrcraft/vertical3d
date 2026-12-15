@@ -60,7 +60,7 @@ the last build left as it was.
   compiled no material. A session given its prototypes makes them once.
 - **The guiding field is made again at each version**, even one whose edits cannot change light.
   It trains again from nothing, so a guided session ends where a fresh render does, as
-  [Integrator.md](Integrator.md#path-guiding) says.
+  [Guiding.md](Guiding.md#when-the-field-learns) says.
 - **The pixel filter is kept unless the options changed.**
 - **The film keeps its storage** while its resolution and channels are the same, and is emptied.
   It is made again when either changes. `madeFilm()` says which the last build did.

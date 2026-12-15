@@ -24,7 +24,6 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 |---|---|---|
 | [CiWorkflows](CiWorkflows.md) | CI, testing, security | Workflows that fit their time limits and tell a pull request of a failure within an hour: the cache within its size, moya's suite made cheaper and split, jobs split across runners, checks chosen by event, required checks, and the workflows audited by a security linter |
 | [MeshAttributesAndExport](MeshAttributesAndExport.md) | Editor, brep, interchange | Production milestone 1: UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD by commands a script can run |
-| [MoyaGuiding](MoyaGuiding.md) | Offline rendering, build | Path guiding on surfaces and in volumes, caustics through glass by manifold next event estimation from every kind of light, and dispersion from an index that varies with wavelength, each named in RIB and USD and held to one picture on every run |
 | [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
 
 ## Completed plans
@@ -33,6 +32,7 @@ Newest first.
 
 | Plan | Area | Closed | What it delivered |
 |---|---|---|---|
+| [MoyaGuiding](completed/MoyaGuiding.md) | Offline rendering | 2026-12-15 | Path guiding by a field moya trains and samples on every device, on surfaces and in media, with one picture on every run; caustics through glass marked as casters by manifold next event estimation, from every kind of light; dispersion from an index that varies with wavelength; each named in RIB and USD, edited while rendering, held to references and timed |
 | [MoyaOsl](completed/MoyaOsl.md) | Offline rendering, build | 2026-12-13 | OSL in moya's materials: OSL built with LLVM from an overlay port, patterns beside MaterialX nodes in one network, closures as moya's BSDF with their light and media, textures through moya's cache, OSL named in RIB and USD and edited while rendering, the HIP device rendering without it, groups compiled for OptiX, and OSL held to MaterialX |
 | [EditorScripting](completed/EditorScripting.md) | Editor, script, moya | 2026-12-09 | Scenes a script can finish: a rotation order for each item, shared geometry in the document and in renders, commands to place an item by value and set a key's interpolation, a headless run, and batches in parallel |
 | [MoyaHydra](completed/MoyaHydra.md) | Offline rendering, build | 2026-12-07 | moya as a Hydra render delegate: OpenUSD's Hydra built without OpenGL, a USD stage's geometry, instances, materials, lights, volumes, cameras, motion and render settings read into moya's scene, edits taken while rendering, a USD file rendered from the command line, an add-on for Blender, and each USD scene held to its RIB file |

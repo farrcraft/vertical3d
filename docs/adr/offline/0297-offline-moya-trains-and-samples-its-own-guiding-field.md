@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-12-13
 **Tags**: offline, build, volumes
-**Documented in**: [offline/Integrator.md](../../offline/Integrator.md#path-guiding)
+**Documented in**: [offline/Guiding.md](../../offline/Guiding.md)
 
 ## Context
 

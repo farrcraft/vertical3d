@@ -52,6 +52,7 @@ export const PICTURES: readonly Picture[] = [
     { kind: 'render', image: `${MOYA}/images/stripes.png`, scene: `${MOYA}/scenes/stripes.rib`, shaders: `${MOYA}/scenes/shaders` },
     { kind: 'render', image: `${MOYA}/images/ripple.png`, scene: `${MOYA}/scenes/ripple.rib`, shaders: `${MOYA}/scenes/shaders` },
     { kind: 'render', image: `${MOYA}/images/focus.png`, scene: `${MOYA}/scenes/focus.rib` },
+    { kind: 'render', image: `${MOYA}/images/caustics.png`, scene: `${MOYA}/scenes/caustics.rib` },
     {
         kind: 'capture',
         image: `${EDITOR}/images/first-scene.png`,

@@ -1,0 +1,37 @@
+##RenderMan RIB-Structure 1.1
+##Scene Caustics from Caustics.md: a glass ball marked as a caster and a ball of dispersive crystal before a wall, under a point light
+version 3.03
+Format 320 240 1
+Display "caustics.png" "file" "rgb"
+PixelSamples 16 16
+Projection "perspective" "fov" [40]
+Clipping 0.1 100
+Rotate -24 1 0 0
+Translate 0 -2.2 5
+Option "moya" "int guiding" [1]
+Option "moya" "int mnee" [1]
+WorldBegin
+LightSource "pointlight" 2 "intensity" [14] "from" [-2 2 3]
+
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "floor" "color base_color" [0.8 0.8 0.75]
+Polygon "P" [-5 0 -5  5 0 -5  5 0 6  -5 0 6]
+Polygon "P" [-5 0 4.5  5 0 4.5  5 4 4.5  -5 4 4.5]
+AttributeEnd
+
+# the glass is a caster, so moya finds the light it focuses on the floor
+AttributeBegin
+Attribute "moya" "int caster" [1]
+Translate -0.8 0.6 0.5
+Bxdf "ND_open_pbr_surface_surfaceshader" "glass" "float transmission_weight" [1] "float specular_ior" [1.5] "float specular_roughness" [0]
+Sphere 0.6 -0.6 0.6 360
+AttributeEnd
+
+# the crystal splits white light into colours
+AttributeBegin
+Translate 0.9 0.5 0.2
+Bxdf "ND_open_pbr_surface_surfaceshader" "crystal" "float transmission_weight" [1] "float specular_ior" [1.6] "float specular_roughness" [0]
+    "float transmission_dispersion_scale" [1] "float transmission_dispersion_abbe_number" [20]
+Sphere 0.5 -0.5 0.5 360
+AttributeEnd
+WorldEnd

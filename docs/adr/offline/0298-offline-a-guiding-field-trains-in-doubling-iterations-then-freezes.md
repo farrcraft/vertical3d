@@ -4,7 +4,7 @@
 **Date**: 2026-12-13
 **Tags**: offline, testing
 **Amends**: [ADR-0194](0194-offline-stateless-samples-one-picture-per-device.md)
-**Documented in**: [offline/Integrator.md](../../offline/Integrator.md#path-guiding)
+**Documented in**: [offline/Guiding.md](../../offline/Guiding.md)
 
 ## Context
 
