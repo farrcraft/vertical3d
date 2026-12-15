@@ -160,9 +160,9 @@ threads do not meet.
   - **The bench cases** run `moya_bench`'s short pass and read the GPU's rows. Every scene the
     CPU is timed over has a row on the GPU. A counted render's rays a sample are within a
     hundredth of the CPU's, but for the textured room's, which are more, since a path that missed
-    a page traces its rays again. The painted room's edits and the mixed room, sorted and
-    unsorted, are timed on the GPU. The bodies are in `moya/tests/GpuBench.h`, which every GPU
-    suite runs.
+    a page traces its rays again. The painted room's edits, the mixed room, sorted and
+    unsorted, and the table of sampling are timed on the GPU. The bodies are in
+    `moya/tests/GpuBench.h`, which every GPU suite runs.
 - **The `moya_cuda` suite runs kernel code on an NVIDIA GPU** through the CUDA device, and is
   built only with `V3D_MOYA_CUDA` on. The CUDA library and the device's module are copied beside
   it. Its `main` opens a CUDA device before any case runs. Where none opens, because CUDA's driver

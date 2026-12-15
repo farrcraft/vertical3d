@@ -44,4 +44,11 @@ void aShortPassTimesOutputsAndEdits(const std::string & backend);
 /** The short pass times the painted room and the mixed room on the GPU, unsorted and sorted. **/
 void aShortPassTimesSorting(const std::string & backend);
 
+/**
+ * The short pass times the guided room and its unguided twin on the GPU, and the caustic ball
+ * walked and its twin with walks off. Each row has a time, a rate and an error against the GPU's
+ * converged picture, and the two of a scene differ in error, since each samples its own way.
+ **/
+void aShortPassTimesGuidingAndWalks(const std::string & backend);
+
 };  // namespace v3d::moya::tracing::cases

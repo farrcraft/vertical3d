@@ -86,6 +86,24 @@ Some may be nested classes, which the rule allows.
 
 Open work on moya. [offline/](offline/README.md) describes it.
 
+[] **Path guiding barely lowers the guided room's error.** `moya_bench`'s table of sampling
+renders a closed room lit by the sun through a gap in its ceiling, at 256 samples. Guided, with
+the field frozen at 128, its relative error is a hundredth below its unguided twin's at the same
+samples, and the same at equal time. The SD-tree's paper reports much lower error at equal time
+in scenes lit through small openings. Find whether the field learns the gap's light: read the
+field's leaves and quadtrees after training, and the share of the guided bounces that draw from
+the field. `moya/bench/Baseline.md` has the
+run to measure a change against.
+
+[] **A manifold walk makes a sample three times as costly in the caustic ball.**
+`moya_bench`'s table of sampling renders a glass ball marked as a caster under a small sphere
+light, at 256 samples. Walked, it has two fifths less error than its twin with walks off at the
+same samples. It takes three times as long, so at equal time its error is nearly twice its
+twin's. Profile a
+walked render to find where the time goes: the walks that fail, the Newton steps a walk takes, or
+the shadow rays that reach the ball. `moya/bench/Baseline.md` has the run to measure a change
+against.
+
 [] **moya's CPU traversal is several times slower than Embree's.** On a million
 triangles `moya_bench` traces 11 to 12.5 million rays a second. Embree's paper gives 38 to 59
 million on an older processor with half the cores. The build with spatial splits is five to

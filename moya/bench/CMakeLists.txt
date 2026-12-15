@@ -1,7 +1,7 @@
 # moya_bench times the new core's hierarchies over fixed scenes, and hdMoya over the same scenes
 # written as USD stages. Its numbers mean something only in a Release build. moya's suite runs one
 # short pass in every build, which keeps it working.
-add_executable(moya_bench "Bench.cxx" "Compiled.h" "Compiled.cxx" "Host.h" "Host.cxx" "Measured.h" "OslShaders.h" "Rays.h" "Rays.cxx" "Scenes.h" "Scenes.cxx" "Stages.h" "Stages.cxx")
+add_executable(moya_bench "Bench.cxx" "Compiled.h" "Compiled.cxx" "Host.h" "Host.cxx" "Measured.h" "OslShaders.h" "Rays.h" "Rays.cxx" "Sampled.h" "Sampled.cxx" "Scenes.h" "Scenes.cxx" "Stages.h" "Stages.cxx" "Timed.h" "Twin.h")
 
 # It reads the CPU device's node and instance records, and the kernel's rays and hits, to count
 # the hierarchies' bytes and the rays that met something. It logs what its renders report, and

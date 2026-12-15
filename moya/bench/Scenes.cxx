@@ -489,23 +489,6 @@ boost::shared_ptr<scene::Scene> room(float scale, std::uint32_t side, std::uint3
 }
 
 /**
- * A shader node of a language, materialx unless another is given, of a shader and its constant
- * inputs. A MaterialX node's shader is a node definition, and an OSL node's a source file.
- **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node's name, then its shader
-scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & shader, const std::vector<std::pair<std::string, scene::Value>> & inputs,
-    const std::string & language = "materialx") {
-    const scene::Handle out = scene.create("shader", name);
-    scene.set(out, "shader", scene::Value::string(shader));
-    scene.set(out, "language", scene::Value::string(language));
-    for (const auto & [input, value] : inputs) {
-        scene.declare(out, scene::Declaration { .name = input, .type = value.type(), .count = static_cast<std::uint32_t>(value.size()), .fallback = value });
-        scene.set(out, input, value);
-    }
-    return out;
-}
-
-/**
  * A connection, by a name of its own, from an output of a node to an input of another. An empty
  * output is the node's only one.
  **/
@@ -610,9 +593,23 @@ void writeFog(const std::string & path, std::int32_t cells) {
     file.close();
 }
 
-/** A closed ball of a radius, placed at a centre, with a material. **/
+};  // namespace
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node's name, then its shader
+scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & shader, const std::vector<std::pair<std::string, scene::Value>> & inputs,
+    const std::string & language) {
+    const scene::Handle out = scene.create("shader", name);
+    scene.set(out, "shader", scene::Value::string(shader));
+    scene.set(out, "language", scene::Value::string(language));
+    for (const auto & [input, value] : inputs) {
+        scene.declare(out, scene::Declaration { .name = input, .type = value.type(), .count = static_cast<std::uint32_t>(value.size()), .fallback = value });
+        scene.set(out, input, value);
+    }
+    return out;
+}
+
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the ball's name, then its material
-void ball(scene::Scene & scene, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material) {
+scene::Handle ball(scene::Scene & scene, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material) {
     const scene::Handle sphere = scene.create("sphere", name);
     scene.set(sphere, "radius", scene::Value::number(radius));
     scene.set(sphere, "zmin", scene::Value::number(-radius));
@@ -621,9 +618,8 @@ void ball(scene::Scene & scene, const std::string & name, float radius, const gl
     scene.set(instance, "prototype", scene::Value::handle(sphere));
     scene.set(instance, "transform", scene::Value::matrix(glm::translate(glm::mat4(1.0F), centre)));
     scene.set(instance, "material", scene::Value::handle(material));
+    return instance;
 }
-
-};  // namespace
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, then the side and samples
 boost::shared_ptr<scene::Scene> litRoom(float scale, std::uint32_t side, std::uint32_t samples) {

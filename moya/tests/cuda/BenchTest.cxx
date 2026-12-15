@@ -26,5 +26,9 @@ BOOST_AUTO_TEST_CASE(moya_cuda_bench_a_short_pass_times_sorting_on_the_gpu_test)
     cases::aShortPassTimesSorting("CUDA");
 }
 
+BOOST_AUTO_TEST_CASE(moya_cuda_bench_a_short_pass_times_guiding_and_walks_on_the_gpu_test) {
+    cases::aShortPassTimesGuidingAndWalks("CUDA");
+}
+
 };  // namespace
 };  // namespace v3d::moya::tracing::cuda

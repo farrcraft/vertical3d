@@ -6,10 +6,13 @@
 #pragma once
 
 #include <moya/bench/OslShaders.h>
+#include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Value.h>
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -43,6 +46,18 @@ struct Fixed {
  * A scale below 1 makes each scene that many times smaller, for a short pass.
  **/
 std::vector<Fixed> scenes(float scale);
+
+/**
+ * A shader node of a language, materialx unless another is given, of a shader and its constant
+ * inputs. A MaterialX node's shader is a node definition, and an OSL node's a source file.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node's name, then its shader
+scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & shader, const std::vector<std::pair<std::string, scene::Value>> & inputs,
+    const std::string & language = "materialx");
+
+/** A closed ball of a radius, placed at a centre, with a material. It gives its instance. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the ball's name, then its material
+scene::Handle ball(scene::Scene & scene, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material);
 
 /**
  * The lit scene the integrator is timed over: a room whose floor is the small triangles' rippled

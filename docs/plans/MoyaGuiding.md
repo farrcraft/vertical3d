@@ -208,7 +208,7 @@ listed as a number with no record, as the ADR index requires.
 | [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | done |
 | [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | done |
 | [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | done |
-| [22](#step-22--speed) | Speed | `moya/bench` | — | open |
+| [22](#step-22--speed) | Speed | `moya/bench` | — | done |
 | [23](#step-23--ci-the-flatpak-and-the-install) | CI, the Flatpak and the install | — | 0297 | not needed |
 | [24](#step-24--the-documents) | The documents | `docs` | — | open |
 
@@ -1075,6 +1075,25 @@ light twice as bright.
 * **Baseline.md** records the figures and the run.
 
 **Tests:** the bench's suite checks the new rows.
+
+**Done, on 2026-12-15.** `moya_bench` has a table of sampling, on the CPU at each instruction set
+and on each GPU. It times a guided room beside its unguided twin, and a glass ball marked as a
+caster under a small sphere light, walked, beside its twin with walks off. Each renders 128 by 128
+pixels at 256 samples, and each row gives the relative mean squared error against a converged
+picture of 16 times the samples from another frame's numbers. Samples a pixel are a power of two,
+so a render cannot be given its twin's time. A last column gives the error at the twin's time,
+taking it to fall as one over the time.
+
+* **Guiding costs nothing measurable and gains almost nothing here.** On the Ryzen 7 5800X a
+  guided sample takes as long as an unguided one, within the noise, and the guided room's error
+  is a hundredth below its twin's.
+* **A walk makes the caustic ball's sample three times as costly.** Walks cut its error by two
+  fifths at the same samples, so at equal time the walked error is nearly twice its twin's. A
+  sphere light is one a path can meet, so the twin finds the caustic too.
+* **The RX 6600 shows the same.** A guided sample costs a sixteenth more there, and a walked one
+  two and a half times an unwalked one.
+* **Both findings go to TODO.md**, each with what to read first. moya's suite and each GPU suite
+  check the short pass's rows, and that each scene's error differs from its twin's.
 
 ### Step 23 — CI, the Flatpak and the install
 

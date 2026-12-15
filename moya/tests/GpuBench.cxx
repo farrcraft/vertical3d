@@ -123,4 +123,21 @@ void aShortPassTimesSorting(const std::string & backend) {
     }
 }
 
+void aShortPassTimesGuidingAndWalks(const std::string & backend) {
+    BOOST_TEST_REQUIRE(shortPass().succeeded, shortPass().printed);
+    for (const char * scene : { "guided room", "caustic ball" }) {
+        const std::vector<std::vector<std::string>> rows = benched::rowsOf(shortPass().printed, scene, deviceOf(backend));
+        BOOST_TEST_REQUIRE(rows.size() == 2U, scene);
+        // the cells after the leading bar: scene, gpu, sampling, pixels, samples per pixel, the
+        // milliseconds, the samples a second, the error and the error at the twin's time
+        for (const std::vector<std::string> & cells : rows) {
+            BOOST_TEST_REQUIRE(cells.size() >= 10U, scene);
+            BOOST_TEST(std::stod(cells[6]) > 0.0, scene);
+            BOOST_TEST(std::stod(cells[7]) > 0.0, scene);
+            BOOST_TEST(std::stod(cells[8]) > 0.0, scene);
+        }
+        BOOST_TEST(rows[0][8] != rows[1][8], scene);
+    }
+}
+
 };  // namespace v3d::moya::tracing::cases

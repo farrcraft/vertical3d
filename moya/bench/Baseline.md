@@ -168,6 +168,53 @@ GPU in either room.
 | painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 2.214 | 2.200 | 99.4, 99.9, 98.6 |
 | mixed room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 0.640 | 0.640 | 100.0, 97.8, 101.0 |
 
+## Sampling
+
+Path guiding and manifold walks, each beside a twin with it off, run in the `x64-Release` build
+on the same machine with step 22 of the moya guiding plan, on top of `3f953b5d`. Each scene
+renders 128 by 128 pixels at 256 samples, and each time is the fastest of three renders over
+their passes, which hold the guiding field's updates. The error is the relative mean squared error
+of the luminance against a converged picture of 4096 samples, drawn from another frame's numbers.
+The last column takes the error to fall as one over the time, and gives it at the twin's time.
+The errors are the same on every run, and the times differ by up to a tenth. The lit room ran at
+1.253 Msamples/s at sse42 and 1.395 at avx2 in the same run.
+
+| sampled scene | isa | sampling | pixels | samples per pixel | ms | Msamples/s | relative error | relative error at the twin's time |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| guided room | sse42 | unguided | 16384 | 256 | 4373.7 | 0.959 | 4.846e-03 | 4.846e-03 |
+| guided room | sse42 | guided | 16384 | 256 | 4234.4 | 0.991 | 4.797e-03 | 4.645e-03 |
+| guided room | avx2 | unguided | 16384 | 256 | 3778.2 | 1.110 | 4.846e-03 | 4.846e-03 |
+| guided room | avx2 | guided | 16384 | 256 | 3975.7 | 1.055 | 4.797e-03 | 5.048e-03 |
+| caustic ball | sse42 | unwalked | 16384 | 256 | 3272.1 | 1.282 | 2.210e-01 | 2.210e-01 |
+| caustic ball | sse42 | walked | 16384 | 256 | 9507.6 | 0.441 | 1.349e-01 | 3.921e-01 |
+| caustic ball | avx2 | unwalked | 16384 | 256 | 3332.4 | 1.259 | 2.210e-01 | 2.210e-01 |
+| caustic ball | avx2 | walked | 16384 | 256 | 10428.6 | 0.402 | 1.349e-01 | 4.223e-01 |
+
+Guiding costs nothing measurable here: a guided sample takes as long as an unguided one, within
+the noise of the times. It also gains almost nothing: the guided room's error is a hundredth
+below its twin's at the same samples, and at the twin's time the two lie within the noise.
+
+Walks cut the caustic ball's error by two fifths at the same samples. A walked sample takes
+about three times as long, though, so at the twin's time the walked render's error is nearly
+twice its twin's. A sphere light is one a path can meet, so the twin finds the caustic too. The
+case walks are for, a point light's caustic, has no twin to compare, since without walks it is
+missing.
+
+The same table on the GPU, run in a Release build with the HIP back end on the same machine's
+AMD Radeon RX 6600, with ROCm 10.2. Its converged pictures are rendered on the GPU. The lit room
+ran at 2.034 Msamples/s on the GPU in the same run.
+
+| sampled scene | gpu | sampling | pixels | samples per pixel | ms | Msamples/s | relative error | relative error at the twin's time |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| guided room | HIP on AMD Radeon RX 6600, gfx10-3-generic | unguided | 16384 | 256 | 1738.7 | 2.412 | 4.846e-03 | 4.846e-03 |
+| guided room | HIP on AMD Radeon RX 6600, gfx10-3-generic | guided | 16384 | 256 | 1850.3 | 2.267 | 4.830e-03 | 5.140e-03 |
+| caustic ball | HIP on AMD Radeon RX 6600, gfx10-3-generic | unwalked | 16384 | 256 | 1903.5 | 2.203 | 2.211e-01 | 2.211e-01 |
+| caustic ball | HIP on AMD Radeon RX 6600, gfx10-3-generic | walked | 16384 | 256 | 5112.4 | 0.820 | 1.350e-01 | 3.626e-01 |
+
+The GPU renders each scene in about half the time the CPU takes at avx2, and its errors at the
+same samples lie within a hundredth of the CPU's. A guided sample costs about a sixteenth more
+than an unguided one, and a walked sample about two and a half times an unwalked one.
+
 ## The delegate over stages
 
 hdMoya, the Hydra render delegate, over the scenes written as USD stages, run in the

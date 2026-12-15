@@ -5,6 +5,7 @@
 
 #include <moya/tests/Benched.h>
 
+#include <array>
 #include <cstddef>
 #include <map>
 #include <string>
@@ -225,6 +226,35 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_the_delegate_over_stages_test
         if (cells[3] == "camera move") {
             BOOST_TEST(cells[5] == "nothing");
         }
+    }
+}
+
+// a short pass times the guided room beside its unguided twin, and the caustic ball walked beside
+// its twin with walks off, at the same samples. Each row has a time, a rate and an error against
+// the converged picture. The two of a scene differ in error, since each samples its own way, and
+// a twin's error at its own time is its error
+BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_guiding_and_walks_test) {
+    const Run & run = shortPass();
+    BOOST_TEST_REQUIRE(run.succeeded, run.printed);
+    for (const auto & [scene, off, on] : { std::array<const char *, 3> { "guided room", "unguided", "guided" },
+             std::array<const char *, 3> { "caustic ball", "unwalked", "walked" } }) {
+        const std::vector<std::vector<std::string>> rows = rowsOf(run.printed, scene);
+        BOOST_TEST_REQUIRE(rows.size() == 2U, scene);
+        // the cells after the leading bar: scene, isa, sampling, pixels, samples per pixel, the
+        // milliseconds, the samples a second, the error and the error at the twin's time
+        for (const std::vector<std::string> & cells : rows) {
+            BOOST_TEST_REQUIRE(cells.size() >= 10U, scene);
+            BOOST_TEST(std::stod(cells[4]) == 64.0, scene);
+            BOOST_TEST(std::stod(cells[5]) == 32.0, scene);
+            BOOST_TEST(std::stod(cells[6]) > 0.0, scene);
+            BOOST_TEST(std::stod(cells[7]) > 0.0, scene);
+            BOOST_TEST(std::stod(cells[8]) > 0.0, scene);
+            BOOST_TEST(std::stod(cells[9]) > 0.0, scene);
+        }
+        BOOST_TEST(rows[0][3] == off, scene);
+        BOOST_TEST(rows[1][3] == on, scene);
+        BOOST_TEST(rows[0][9] == rows[0][8], scene);
+        BOOST_TEST(rows[0][8] != rows[1][8], scene);
     }
 }
 

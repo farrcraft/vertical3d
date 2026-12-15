@@ -28,5 +28,9 @@ BOOST_AUTO_TEST_CASE(moya_hip_bench_a_short_pass_times_sorting_on_the_gpu_test) 
     cases::aShortPassTimesSorting("HIP");
 }
 
+BOOST_AUTO_TEST_CASE(moya_hip_bench_a_short_pass_times_guiding_and_walks_on_the_gpu_test) {
+    cases::aShortPassTimesGuidingAndWalks("HIP");
+}
+
 };  // namespace
 };  // namespace v3d::moya::tracing::hip

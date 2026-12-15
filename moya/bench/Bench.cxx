@@ -22,7 +22,9 @@
  * the run. Two more time hdMoya, the Hydra render delegate, over each scene written as a USD
  * stage. One gives the delegate's sync of each stage. The other gives its interactive render of
  * the painted room's stage after the same edits, made through USD. Beside each it gives the first
- * picture of a render session over the room, as the editor renders one. Built with a GPU back end,
+ * picture of a render session over the room, as the editor renders one. A table of sampling times
+ * a guided room beside its unguided twin, and a glass ball's caustic walked beside the same caustic
+ * with walks off, with the error of each against a converged picture. Built with a GPU back end,
  * it times the first GPU of each back end over the same scenes, in tables of its own. The GPU's
  * table of the integrator gives the shares of the time in each of its stages. A last table times
  * the painted room and a room of many materials, their paths shaded unsorted and then sorted by
@@ -35,6 +37,7 @@
 #include <moya/bench/Host.h>
 #include <moya/bench/Measured.h>
 #include <moya/bench/Rays.h>
+#include <moya/bench/Sampled.h>
 #include <moya/bench/Scenes.h>
 #include <moya/bench/Stages.h>
 #include <moya/libmoya/accel/Assembly.h>
@@ -813,9 +816,9 @@ std::vector<std::pair<std::string, Opened>> backends(device::CpuDevice & host) {
 
 /**
  * Prints one GPU's tables: each of the CPU's tables over the same scenes, then the painted room
- * and a room of many materials shaded unsorted and sorted. The GPU's table of the integrator gives
- * the shares of the time in its stages where the CPU's gives them in traversal and the rest, and
- * its first table has no column of bytes.
+ * and a room of many materials shaded unsorted and sorted, and the table of sampling. The GPU's
+ * table of the integrator gives the shares of the time in its stages where the CPU's gives them in
+ * traversal and the rest, and its first table has no column of bytes.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the sides, the samples, then the repeats
 void timed(device::gpu::GpuDevice & on, float scale, std::uint32_t side, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
@@ -845,6 +848,7 @@ void timed(device::gpu::GpuDevice & on, float scale, std::uint32_t side, std::ui
     std::cout << "|---|---|---:|---:|---:|\n";
     sorting(on, "painted room", *paintedRoom(scale, pixels, samples), pixels, samples, repeats);
     sorting(on, "mixed room", *mixedRoom(scale, pixels, samples), pixels, samples, repeats);
+    sampled(on, scale < 1.0F, repeats);
 }
 
 /**
@@ -954,6 +958,7 @@ int run(int argc, char * argv[]) {
         device::CpuDevice device(0, isa);
         interactive(device, device::isaName(isa), [scale, pixels, samples] { return paintedRoom(scale, pixels, samples); });
     }
+    sampled(isas, quick, repeats);
     stages(scale, pixels, samples, repeats);
     gpu(scale, side, pixels, samples, repeats);
     return EXIT_SUCCESS;

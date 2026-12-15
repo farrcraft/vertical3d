@@ -651,11 +651,12 @@ committed.
 `moya_bench` times moya's hierarchies over fixed scenes, as
 [Traversal.md](../offline/Traversal.md#speed) describes. The suite runs one short pass of it,
 `--quick` at SSE4.2, in every build and checks that each scene and each room are timed, so it
-keeps working. It checks that the Hydra delegate syncs each scene's stage, and that each edit to
-the painted room's stage rebuilds what the same edit rebuilds in a session. The OSL suite runs
-the same pass in a build with OSL, and checks that the OSL room and its twin in MaterialX are
-timed, and that each one's materials compile in a time. Each GPU suite runs
-the same pass where its GPU is present, and checks that GPU's tables, which a build with a GPU
+keeps working. It checks that each scene of the table of sampling differs in error from its twin
+with guiding or walks off. It checks that the Hydra delegate syncs each scene's stage, and that
+each edit to the painted room's stage rebuilds what the same edit rebuilds in a session. The OSL
+suite runs the same pass in a build with OSL, and checks that the OSL room and its twin in
+MaterialX are timed, and that each one's materials compile in a time. Each GPU suite runs the
+same pass where its GPU is present, and checks that GPU's tables, which a build with a GPU
 back end prints after the CPU's. It holds the rays a sample the
 GPU counts to the CPU's, since a sample makes the same choices on both. The textured room is
 the exception, since a path that misses a page of texture traces again. The benchmark's numbers mean

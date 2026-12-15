@@ -725,6 +725,23 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
     three, each let go outside its time. An OSL material's compilation builds its group and has
     LLVM compile it. For the OSL room it also gives the milliseconds each shader takes to compile
     from its source, as `oslc` compiles it.
+- **A table of sampling times path guiding and manifold walks**, each beside a twin that has it
+  off, at each instruction set. Each scene renders 128 by 128 pixels at 256 samples.
+  - The guided room is a closed grey room lit only by the sun through a square gap in its
+    ceiling, guided. Its twin is the same room unguided. Its samples run past the field's default
+    limit of 128, so the field freezes and the last half of the samples draw from it.
+  - The caustic ball is a smooth glass ball marked as a caster on a grey floor, under a small
+    sphere light. Its light samples walk through the glass. Its twin has walks off, and finds the
+    caustic only when a path from the floor refracts through the glass onto the light.
+  - A row gives the fastest of three renders' milliseconds, the samples a second, and the
+    relative mean squared error of the picture's luminance against a converged picture. That is
+    each pixel's squared difference over the square of the converged luminance plus 0.01,
+    averaged over the pixels. The converged picture is the scene with guiding or walks on, at 16
+    times the samples, drawn from another frame's numbers. It is rendered once, at the newest
+    instruction set timed, since every instruction set gives the same picture.
+  - Samples a pixel are a power of two, so a render cannot be given its twin's time. A last
+    column gives the error at the twin's time instead, the error times the render's time over
+    the twin's, taking the error to fall as one over the time.
 - **Two tables time hdMoya, the Hydra render delegate**, over the scenes written as USD stages in
   memory. The benchmark is a Hydra host of the delegate, which it loads through Plug from
   `hdMoya/` beside itself, as moya.exe does. A stage makes the scene the benchmark makes, object
@@ -752,11 +769,13 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
     shadow rays, and every other stage summed. The rest is the host's work between launches.
   - The third and fourth time the room with outputs and the painted room's edits, as the CPU's
     do.
-  - The last times the painted room and the mixed room with their paths shaded unsorted and
+  - The fifth times the painted room and the mixed room with their paths shaded unsorted and
     sorted by material.
+  - The last is the table of sampling, its converged pictures rendered on the GPU.
 - **`--quick` is a short pass**, the scenes 256 times smaller and 1024 rays of each kind traced
   once, and the rooms at 16 by 16 pixels and 4 samples. The textured room's image is then 64
-  texels to a side, and the fog's grid 8 voxels. moya's suite runs it in every build so
+  texels to a side, and the fog's grid 8 voxels. The table of sampling's scenes are then 8 by 8
+  pixels at 32 samples. moya's suite runs it in every build so
   the benchmark does not rot, and each GPU suite runs it where its GPU is present.
 - **`moya/bench/Baseline.md` holds a run** on one machine, so a later change is measured against
   it on the same machine. Two runs differ by up to a tenth in their rates.
