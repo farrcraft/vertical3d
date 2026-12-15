@@ -1,0 +1,68 @@
+##RenderMan RIB-Structure 1.1
+##Scene The gallery's materials: six OpenPBR spheres on a studio cove, under a large rect light, a strip light and a dim dome
+version 3.03
+Format 960 540 1
+Display "gallery-materials.png" "file" "rgb"
+PixelSamples 32 32
+PixelVariance 0.01
+Projection "perspective" "fov" [30]
+Clipping 0.1 100
+Rotate -9 1 0 0
+Translate 0 -0.6 6.5
+WorldBegin
+Light "PxrDomeLight" "fill" "float intensity" [0.1]
+# each rect light faces its +z. The large one faces down onto the spheres from above and in
+# front, and a strip on the left faces right, so the metals show both
+TransformBegin
+Translate 0 3 -2.5
+Rotate 60 1 0 0
+Scale 4 1.5 1
+Light "PxrRectLight" "softbox" "float intensity" [5]
+TransformEnd
+TransformBegin
+Translate -5 0.5 -1
+Rotate 70 0 1 0
+Scale 0.4 2 1
+Light "PxrRectLight" "strip" "float intensity" [4]
+TransformEnd
+# the floor curves up into a wall, so no edge shows behind the spheres
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "cove" "color base_color" [0.45 0.45 0.45] "float specular_roughness" [0.7]
+PointsPolygons [4 4 4 4 4 4 4 4 4 4]
+        [0 1 3 2  2 3 5 4  4 5 7 6  6 7 9 8  8 9 11 10  10 11 13 12  12 13 15 14  14 15 17 16  16 17 19 18  18 19 21 20]
+        "P" [-8 -1 -6  8 -1 -6  -8 -1 1.5  8 -1 1.5  -8 -0.9712 1.7926  8 -0.9712 1.7926  -8 -0.8858 2.074  8 -0.8858 2.074  -8 -0.7472 2.3334  8 -0.7472 2.3334  -8 -0.5607 2.5607  8 -0.5607 2.5607  -8 -0.3334 2.7472  8 -0.3334 2.7472  -8 -0.074 2.8858  8 -0.074 2.8858  -8 0.2074 2.9712  8 0.2074 2.9712  -8 0.5 3  8 0.5 3  -8 5 3  8 5 3]
+        "N" [0 1 0  0 1 0  0 1 0  0 1 0  0 0.9808 -0.1951  0 0.9808 -0.1951  0 0.9239 -0.3827  0 0.9239 -0.3827  0 0.8315 -0.5556  0 0.8315 -0.5556  0 0.7071 -0.7071  0 0.7071 -0.7071  0 0.5556 -0.8315  0 0.5556 -0.8315  0 0.3827 -0.9239  0 0.3827 -0.9239  0 0.1951 -0.9808  0 0.1951 -0.9808  0 0 -1  0 0 -1  0 0 -1  0 0 -1]
+AttributeEnd
+# from the left: diffuse with no specular layer, a smooth and a rough metal, a clear coat over
+# a red base, a fuzz layer over blue, and a thin film over a metal
+AttributeBegin
+Translate -2.5 -0.6 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "diffuse" "color base_color" [0.75 0.35 0.18] "float specular_weight" [0]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate -1.5 -0.6 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "chrome" "color base_color" [0.95 0.93 0.88] "float base_metalness" [1] "float specular_roughness" [0.03]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate -0.5 -0.6 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "copper" "color base_color" [0.95 0.64 0.54] "float base_metalness" [1] "float specular_roughness" [0.35]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate 0.5 -0.6 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "coated" "color base_color" [0.7 0.05 0.05] "float specular_roughness" [0.5] "float coat_weight" [1] "float coat_roughness" [0.02]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate 1.5 -0.6 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "velvet" "color base_color" [0.08 0.12 0.4] "float specular_weight" [0] "float fuzz_weight" [1] "color fuzz_color" [0.8 0.85 1] "float fuzz_roughness" [0.5]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+AttributeBegin
+Translate 2.5 -0.6 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "film" "color base_color" [0.55 0.5 0.45] "float base_metalness" [1] "float specular_roughness" [0.15] "float thin_film_weight" [1] "float thin_film_thickness" [0.35] "float thin_film_ior" [2.4]
+Sphere 0.4 -0.4 0.4 360
+AttributeEnd
+WorldEnd

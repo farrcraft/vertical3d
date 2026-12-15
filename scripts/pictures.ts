@@ -57,6 +57,8 @@ export const PICTURES: readonly Picture[] = [
     { kind: 'render', image: `${MOYA}/images/ripple.png`, scene: `${MOYA}/scenes/ripple.rib`, shaders: `${MOYA}/scenes/shaders` },
     { kind: 'render', image: `${MOYA}/images/focus.png`, scene: `${MOYA}/scenes/focus.rib` },
     { kind: 'render', image: `${MOYA}/images/caustics.png`, scene: `${MOYA}/scenes/caustics.rib` },
+    { kind: 'render', image: `${MOYA}/images/gallery-materials.png`, scene: `${MOYA}/scenes/gallery-materials.rib` },
+    { kind: 'render', image: `${MOYA}/images/gallery-glass.png`, scene: `${MOYA}/scenes/gallery-glass.rib` },
     {
         kind: 'capture',
         image: `${EDITOR}/images/first-scene.png`,

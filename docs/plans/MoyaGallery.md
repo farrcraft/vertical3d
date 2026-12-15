@@ -64,7 +64,7 @@ The tree was read at `147080bc`.
 | [2](#step-2--data-files-beside-a-scene) | Data files beside a scene | `scripts/pictures.ts` | done |
 | [3](#step-3--a-sky-for-the-dome) | A sky for the dome | `docs/manual/moya/scenes/data` | done |
 | [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | done |
-| [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | |
+| [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | done |
 | [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | |
 | [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | |
 | [8](#step-8--the-camera-and-displacement) | The camera and displacement | `docs/manual/moya/scenes` | |
@@ -276,9 +276,37 @@ Two pictures, each a scene under `docs/manual/moya/scenes/` and a `Render` in `p
 * **`gallery-materials.png`**: a row of spheres on a soft studio floor under a large rect light
   and a dim dome. Base diffuse, a smooth metal, a rough metal, a coat over red, sheen, and a
   thin film, each named in the caption. It links [Materials.md](../manual/moya/Materials.md).
-* **`gallery-glass.png`**: smooth glass marked as a caster, rough glass, tinted glass and a
-  dispersive crystal, with guiding and MNEE on, so each shows its caustic. It links
+* **`gallery-glass.png`**: three shapes of smooth glass, one of them tinted, each marked as a
+  caster, with guiding and MNEE on, so each shows its caustic. It links
   [Caustics.md](../manual/moya/Caustics.md).
+
+**Found, on 2026-12-15**, at `0c9d58bc`, in `out/build/x64-Release` on the CPU:
+
+* **`gallery-materials.png`** is six spheres on a studio cove. They are diffuse with no specular
+  layer, a smooth and a rough metal, a clear coat over red, fuzz over blue, and a thin film of
+  index 2.4 over a metal. A large rect light above and in front, a strip light on the left and
+  a dome of 0.1 light them. It takes 1024 samples a pixel with `PixelVariance 0.01`, 5.5 minutes
+  and 484 KB, and two runs write the same bytes.
+* **The sky is not used here.** Under `sky.exr` the metals reflect its sun onto the cove, which
+  sparkles at 1024 samples. A constant dome does not.
+* **A thin film shows little over a dark base**, since it colours only what the surface reflects.
+  Over a metal at index 2.4 it gives a clear tint, as on anodised titanium.
+* **Rough glass and a dispersive crystal were left out of `gallery-glass.png`.** Their light is
+  found only by chance, and sparkled at 1024 samples under every light tried: a sphere light of
+  radius 0.1, 0.3 and 0.6, and a rect light. The four spheres together took 10 minutes and
+  566 KB at radius 0.3. The crystal's colours stay in the manual's `caustics.png`.
+* **A caster sparkles where light reaches a point along more than one route**, which
+  Caustics.md states. A glass cube, whose light enters through its top and its back, showed no
+  patch, only sparkle. An upright cylinder sparkled under its line. The sparkle of a ball's
+  caustic grows with the size of its light: a point light gives a clean spot, and a sphere light
+  of radius 0.6 a sparkling one.
+* **Glass also reflects a light onto the floor**, which MNEE does not find, so any light with a
+  shape speckles the whole floor. A point light is never met by chance, so it leaves none.
+* **`gallery-glass.png`** is a ball squashed to a lens, a ball and a tinted ball, each a caster,
+  under a point light behind and above them and a dome of 0.1. It takes 1024 samples a pixel with
+  `PixelVariance 0.01`, 9.8 minutes and 476 KB, and two runs write the same bytes.
+* **For step 6.** `gallery-dome.png` puts metal and glass under the sky, and the sun they
+  reflect onto the floor sparkled here at 1024 samples.
 
 ### Step 6 — Lights
 
