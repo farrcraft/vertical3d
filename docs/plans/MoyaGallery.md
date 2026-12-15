@@ -63,7 +63,7 @@ The tree was read at `147080bc`.
 | [1](#step-1--size-samples-and-time) | Size, samples and time | this plan | done |
 | [2](#step-2--data-files-beside-a-scene) | Data files beside a scene | `scripts/pictures.ts` | done |
 | [3](#step-3--a-sky-for-the-dome) | A sky for the dome | `docs/manual/moya/scenes/data` | done |
-| [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | |
+| [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | done |
 | [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | |
 | [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | |
 | [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | |
@@ -247,6 +247,27 @@ fails a test rather than the next run of `pictures.ts`.
 * `failsfirst.ts`: the case fails when a manual scene names a request moya logs as not read.
 * Each of steps 5 to 8 adds its scenes to what this case renders by adding the files. The case
   needs no list.
+
+**Found, on 2026-12-15**, at `e66c1b80`:
+
+* **The case.** `moya_manual_every_scene_renders_test` in `moya/tests/ManualTest.cxx` finds every
+  `.rib` file under `docs/manual/moya/`, which the suite reads where it is through the definition
+  `V3D_MOYA_MANUAL`. It renders each in process on the CPU, through the scene client and the RIB
+  reader as moya does, at 64 by 36 and 4 samples a pixel. It writes each picture as PNG to the
+  temporary directory. A line logged at warning or above fails it, as does a frame that does not
+  render, a file that is not read or a picture not written.
+* **Its directories.** A scene's `shaders` directory and its `data` directory are the ones beside
+  it. The case puts the first on the shader search path, and replaces bare names of the second's
+  files by `pictures.ts`'s rule, so a scene renders here as `pictures.ts` renders it. No scene
+  names a data file yet.
+* **Its part.** The case is the `moya_manual` part, labelled `renders`. The five scenes take
+  about 5 s in Debug.
+* **Covers the base.** The scenes are in the base, so the case passes there. Its comment says how
+  it was checked. A request moya does not read, added to `focus.rib`, fails it. Taking the shaders
+  directory off the search path fails it too, since moya then logs that `stripes` and `ripple`
+  are RI's own shaders.
+* `Heard` takes the least level it collects, and gives every line it collected.
+* RunningAndTesting.md says what the part renders and what fails it.
 
 ### Step 5 — Materials and glass
 

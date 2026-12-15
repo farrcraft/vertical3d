@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <spdlog/common.h>
 #include <spdlog/sinks/ringbuffer_sink.h>
 #include <spdlog/spdlog.h>
 
@@ -18,15 +19,16 @@
 namespace v3d::moya::handling {
 
 /**
- * Collects the lines a logger writes while this object exists. It adds a ring buffer sink to
- * the logger and removes the sink when destroyed. A case reads the log output through it,
- * without reading the log file.
+ * Collects the lines a logger writes while this object exists, at the least level given and
+ * above. It adds a ring buffer sink to the logger and removes the sink when destroyed. A case
+ * reads the log output through it, without reading the log file.
  **/
 class Heard {
  public:
-    explicit Heard(std::shared_ptr<spdlog::logger> logger) :
+    explicit Heard(std::shared_ptr<spdlog::logger> logger, spdlog::level::level_enum least = spdlog::level::trace) :
         logger_(std::move(logger)),
         sink_(std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(64)) {
+        sink_->set_level(least);
         logger_->sinks().push_back(sink_);
     }
 
@@ -37,6 +39,11 @@ class Heard {
 
     Heard(const Heard &) = delete;
     Heard & operator=(const Heard &) = delete;
+
+    /** The lines logged so far, the oldest first. **/
+    std::vector<std::string> lines() const {
+        return sink_->last_formatted();
+    }
 
     /** How many lines logged so far hold the text. **/
     std::size_t times(const std::string & text) const {

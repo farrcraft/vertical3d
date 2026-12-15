@@ -92,6 +92,14 @@ threads do not meet.
   through the filter, the sampler and the spectrum table, and shown through the sRGB display. It
   has no `.rib`, since the chart has no geometry for a RIB file to describe. An RGB build draws
   no wavelengths, so its suite leaves this case and the EXR references out.
+- **Every RIB file of the moya manual renders in the `moya_manual` part.** Its case finds each
+  `.rib` file under `docs/manual/moya/` and reads it where it is in the tree, so it needs no list.
+  It puts the `shaders` directory beside a scene first on the shader search path. Where the scene
+  names a file of the `data` directory beside it by its bare name, the case names it by its
+  absolute path, as `scripts/pictures.ts` does. Each scene renders at 64 by 36 and 4 samples a pixel
+  on the CPU, and fails when a line is logged as a warning or an error, or no picture is written.
+  A request moya does not read, a shader it cannot find and a file it cannot open are each logged
+  as a warning.
 - **A failing case writes what it rendered to `data_out/`** beside the test executable. That is
   also how a reference is made again when a change is meant to alter the picture.
 - **The build mirrors `moya/tests/data/` beside the suite.** An edited, added or deleted

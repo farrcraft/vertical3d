@@ -18,7 +18,8 @@ v3d_test_parts(moya
 	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
 		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_guide_* moya_checkpoint_*
 	PART tools RENDERS CASES moya_bench_* moya_command_*
-	PART stages RENDERS CASES moya_stages_* moya_blender_*)
+	PART stages RENDERS CASES moya_stages_* moya_blender_*
+	PART manual RENDERS CASES moya_manual_*)
 
 # Moya is an offline renderer and links nothing from the realtime stack. Its suite needs
 # neither a window nor a device.
@@ -73,6 +74,7 @@ v3d_add_test(moya
 	"LightsKeptTest.cxx"
 	"LightsTest.cxx"
 	"LpeTest.cxx"
+	"ManualTest.cxx"
 	"MaterialCompileTest.cxx"
 	"MaterialLibraryTest.cxx"
 	"MaterialTreeTest.cxx"
@@ -141,6 +143,10 @@ target_compile_definitions(v3dtest_moya PRIVATE NANOVDB_USE_OPENVDB)
 # moya_bench, each by its path in the build tree, so both are built before the suite.
 add_dependencies(v3dtest_moya moya moya_bench)
 target_compile_definitions(v3dtest_moya PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>" V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
+
+# The manual's scenes are read where they are in the tree, so that a change to one is rendered
+# by the next run of the suite.
+target_compile_definitions(v3dtest_moya PRIVATE V3D_MOYA_MANUAL="${PROJECT_SOURCE_DIR}/docs/manual/moya")
 
 # A build that names Blender and builds moya's add-on for it runs Blender with the add-on, which
 # Blender loads from the build tree through BLENDER_USER_SCRIPTS.
