@@ -1,0 +1,121 @@
+#usda 1.0
+(
+    doc = "A glass ball that casts caustics and a ball of dispersive crystal on a floor under a point light, its paths guided and its light samples walked through the glass"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 16
+        int moya:guiding = 1
+        int moya:guidingLimit = 64
+        int moya:mnee = 1
+        int moya:mneeInterfaces = 2
+        int moya:mneeIterations = 32
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 48.52936
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    float xformOp:rotateX = 20
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+}
+
+# RI's point light is a sphere light of no radius, normalized, at four times its intensity
+def SphereLight "point"
+{
+    float inputs:intensity = 24
+    float inputs:radius = 0
+    bool inputs:normalize = 1
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0.5, 3, -0.5, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "floor"
+    {
+        token outputs:mtlx:surface.connect = </Looks/floor/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.6, 0.6, 0.6)
+            float inputs:specular_roughness = 0.8
+            token outputs:out
+        }
+    }
+    def Material "glass"
+    {
+        token outputs:mtlx:surface.connect = </Looks/glass/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            float inputs:transmission_weight = 1
+            float inputs:specular_ior = 1.5
+            float inputs:specular_roughness = 0
+            token outputs:out
+        }
+    }
+    # the crystal splits white light into colours
+    def Material "crystal"
+    {
+        token outputs:mtlx:surface.connect = </Looks/crystal/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            float inputs:transmission_weight = 1
+            float inputs:specular_ior = 1.6
+            float inputs:specular_roughness = 0
+            float inputs:transmission_dispersion_scale = 1
+            float inputs:transmission_dispersion_abbe_number = 20
+            token outputs:out
+        }
+    }
+}
+
+def Mesh "floor" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/floor>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-4, -1, -3), (4, -1, -3), (4, -1, 4), (-4, -1, 4)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+# the glass is a caster, so a light sample from the floor beneath it walks through it. UsdGeom
+# has no term for a caster, so it says primvars:moya:caster
+def Sphere "glass" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/glass>
+    int primvars:moya:caster = 1
+    double radius = 0.7
+    double3 xformOp:translate = (-0.7, -0.3, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+# the crystal is not a caster, since a walk stops at a dispersive surface
+def Sphere "crystal" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/crystal>
+    double radius = 0.5
+    double3 xformOp:translate = (0.8, -0.5, 0.3)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}

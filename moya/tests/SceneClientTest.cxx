@@ -454,6 +454,36 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_option_moya_names_the_device_test) {
     BOOST_TEST(other.warned());
 }
 
+// Option "moya" turns guiding and manifold next event estimation on and sets their counts. A
+// switch is on for any number but 0, and a count out of range is heard and changes nothing
+BOOST_AUTO_TEST_CASE(moya_sceneclient_guiding_and_walks_come_from_option_moya_test) {
+    const Read none("WorldBegin\nWorldEnd\n");
+    BOOST_TEST((none.value("options", "options", "guiding") == scene::Value::integer(0)));
+    BOOST_TEST((none.value("options", "options", "mnee") == scene::Value::integer(0)));
+
+    const Read on(
+        "Option \"moya\" \"int guiding\" [1] \"int guidingLimit\" [32] \"float mnee\" [2] \"int mneeInterfaces\" [2] \"int mneeIterations\" [16]\n"
+        "WorldBegin\nWorldEnd\n");
+    BOOST_TEST((on.value("options", "options", "guiding") == scene::Value::integer(1)));
+    BOOST_TEST((on.value("options", "options", "guidingLimit") == scene::Value::integer(32)));
+    BOOST_TEST((on.value("options", "options", "mnee") == scene::Value::integer(1)));
+    BOOST_TEST((on.value("options", "options", "mneeInterfaces") == scene::Value::integer(2)));
+    BOOST_TEST((on.value("options", "options", "mneeIterations") == scene::Value::integer(16)));
+    BOOST_TEST(!on.warned());
+
+    const Read off("Option \"moya\" \"int guiding\" [1] \"int mnee\" [1]\nOption \"moya\" \"int guiding\" [0] \"int mnee\" [0]\nWorldBegin\nWorldEnd\n");
+    BOOST_TEST((off.value("options", "options", "guiding") == scene::Value::integer(0)));
+    BOOST_TEST((off.value("options", "options", "mnee") == scene::Value::integer(0)));
+
+    const Read below("Option \"moya\" \"int mneeInterfaces\" [3]\nOption \"moya\" \"int mneeInterfaces\" [-1]\nWorldBegin\nWorldEnd\n");
+    BOOST_TEST((below.value("options", "options", "mneeInterfaces") == scene::Value::integer(3)));
+    BOOST_TEST(below.warned());
+
+    const Read beyond("Option \"moya\" \"float guidingLimit\" [1e12]\nWorldBegin\nWorldEnd\n");
+    BOOST_TEST((beyond.value("options", "options", "guidingLimit") == scene::Value::integer(128)));
+    BOOST_TEST(beyond.warned());
+}
+
 BOOST_AUTO_TEST_CASE(moya_sceneclient_options_moya_does_not_read_are_reported_test) {
     BOOST_TEST(!Read("Option \"searchpath\" \"string shader\" [\"shaders\"]\nWorldBegin\nWorldEnd\n").warned());
     BOOST_TEST(!Read("Option \"limits\" \"bucketsize\" [16 16] \"gridsize\" [256]\nWorldBegin\nWorldEnd\n").warned());

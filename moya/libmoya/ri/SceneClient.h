@@ -173,6 +173,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * `Option "trace" "maxdepth"` sets maxDepth, and a depth below zero or above what an integer
      * holds is logged, and changes nothing.
      * `Option "moya" "device"` sets device, `cpu` or `gpu`, and any other name is logged, and
+     * changes nothing. Its `"guiding"` and `"mnee"` set the options of those names, 1 for any
+     * number but 0. Its `"guidingLimit"`, `"mneeInterfaces"` and `"mneeIterations"` set the
+     * options of those names, and a count below zero or above what an integer holds is logged, and
      * changes nothing.
      *
      * The limits' `bucketsize` and `gridsize` are passed over. Any
@@ -262,6 +265,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * `"shade"`'s `"intersectpriority"` is the priority of the instances made after it in the
      * attribute block, with any fraction dropped. A priority beyond what an integer holds is
      * logged, and changes nothing.
+     *
+     * `"moya"`'s `"caster"` makes the instances made after it in the attribute block caustic
+     * casters, for any number but 0.
      *
      * `"trace"`'s `"bias"` is passed over, since a ray leaving a surface starts off it by the
      * core's own rule. `"light"`'s `"nsamples"` is passed over, since a path samples one light at

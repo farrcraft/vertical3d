@@ -731,6 +731,17 @@ const std::vector<Stage> & compositingStages() {
     return stages;
 }
 
+/** The caustics scenes. **/
+const std::vector<Stage> & causticsStages() {
+    static const std::vector<Stage> stages {
+        Stage { .name = "caustics-ball",
+            .names = { { "/camera", "camera" }, { "/point", "light 1" }, { "/floor", "Polygon 1" }, { "/glass", "glass" }, { "/crystal", "crystal" },
+                { "/Looks/floor", "material" }, { "/Looks/glass", "material 2" }, { "/Looks/crystal", "material 3" }, { "/Looks/floor/surface", "floor" },
+                { "/Looks/glass/surface", "glass" }, { "/Looks/crystal/surface", "crystal" } } },
+    };
+    return stages;
+}
+
 /** The materials scenes. **/
 const std::vector<Stage> & materialsStages() {
     static const std::string kResolved = "USD resolves an OSL shader's file against its layer, and RIB names the file as it is given";
@@ -973,7 +984,7 @@ const std::vector<Stage> & volumesStages() {
 
 /** Every stage of every case. **/
 std::vector<const std::vector<Stage> *> everyFamily() {
-    return { &compositingStages(), &materialsStages(), &pathsStages(), &raytraceStages(), &referenceStages(), &volumesStages() };
+    return { &causticsStages(), &compositingStages(), &materialsStages(), &pathsStages(), &raytraceStages(), &referenceStages(), &volumesStages() };
 }
 
 /**
@@ -1006,6 +1017,19 @@ BOOST_AUTO_TEST_CASE(moya_stages_every_stage_is_held_to_its_rib_file_test) {
  * file. Whether a ray keeps a hit on a translucent surface was hashed from the instance's index
  * among every object its scene made, and the two scenes make their objects in different orders.
  **/
+/**
+ * The caustics scenes in USD: guiding and manifold next event estimation turned on by the settings
+ * prim, a caster marked, and a dispersive material. USD has no term for a caster, so the glass
+ * says `primvars:moya:caster`.
+ *
+ * Fails before the change: the RIB client read neither the options nor the caster, so only the
+ * stage turned guiding and walks on and marked the glass. The delegate already read both, as it
+ * reads every setting and primvar in moya's namespace.
+ **/
+BOOST_AUTO_TEST_CASE(moya_stages_the_caustics_scenes_agree_with_their_rib_files_test) {
+    holdEach(causticsStages());
+}
+
 BOOST_AUTO_TEST_CASE(moya_stages_the_compositing_scenes_agree_with_their_rib_files_test) {
     holdEach(compositingStages());
 }

@@ -45,6 +45,9 @@ struct Attributes {
     /** Which medium fills the space where closed surfaces overlap, RenderMan's priority. **/
     std::int32_t priority { 0 };
 
+    /** Whether an instance is a caustic caster, which a manifold walk crosses. **/
+    bool caster { false };
+
     /** The Pattern and Bxdf requests in force, in the order they came. **/
     std::vector<shading::Network::Node> network{};
 

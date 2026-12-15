@@ -74,7 +74,9 @@ class Frame final {
      * the path before. `"limits"`'s `"texturememory"` sets the texture memory in kilobytes, and
      * `"trace"`'s `"maxdepth"` the paths' depth. A value out of range is logged, and changes
      * nothing. `"moya"`'s `"denoise"` and `"deepTolerance"` set the options of those names, and
-     * its `"device"` sets the device, `cpu` or `gpu`, logging any other once. `"limits"`'
+     * its `"device"` sets the device, `cpu` or `gpu`, logging any other once. Its `"guiding"` and
+     * `"mnee"` are 1 for any number but 0, and its `"guidingLimit"`, `"mneeInterfaces"` and
+     * `"mneeIterations"` are counts from 0, an out of range count logged. `"limits"`'
      * `"bucketsize"` and `"gridsize"` are passed over, and any other parameter is logged once.
      **/
     void option(const std::string & name, const v3d::rib::ParameterList & parameters);
@@ -115,6 +117,9 @@ class Frame final {
 
     /** Set each parameter a builder gives an object. **/
     void set(const scene::Handle & object, const scene::build::Parameters & parameters);
+
+    /** The parameters of `Option "moya"`, moya's own options. **/
+    void moyaOption(const v3d::rib::ParameterList & parameters);
 
     /** Set the background to a colour parameter, black when it is not given. **/
     void background(const v3d::rib::ParameterList & parameters, const std::string & colour);

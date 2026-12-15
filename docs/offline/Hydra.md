@@ -252,7 +252,8 @@ reads it.
   left out.
 - **A constant primvar in moya's namespace sets moya's parameter of its name**, one UsdGeom has
   no term for, as a light's inputs in that namespace do. `int primvars:moya:priority = 1` sets
-  the instance's `priority`, which decides which of two nested media a ray is in, and
+  the instance's `priority`, which decides which of two nested media a ray is in,
+  `int primvars:moya:caster = 1` makes the instance a caustic caster, and
   `string primvars:moya:profile = "flat"` makes curves ribbons that face the ray. It sets the
   parameter of the instance that places the prim, when an instance has one. Otherwise it sets the
   parameter of each object the prim makes whose kind has one, in place of what the prim's schema

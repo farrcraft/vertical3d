@@ -205,7 +205,7 @@ listed as a number with no record, as the ADR index requires.
 | [16](#step-16--manifold-next-event-estimation) | Manifold next event estimation | `moya/libmoya/kernel/integrate` | 0301 | done |
 | [17](#step-17--mnee-on-the-gpus) | MNEE on the GPUs | `moya/libmoya/device/gpu` | 0192, 0301 | done |
 | [18](#step-18--light-path-expressions-and-outputs) | Light path expressions and outputs | `moya/libmoya/kernel/lpe` | — | done |
-| [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | open |
+| [19](#step-19--rib-and-usd-name-the-settings) | RIB and USD name the settings | `moya/libmoya/ri`, `moya/hydra` | 0297, 0301 | done |
 | [20](#step-20--edits-while-rendering) | Edits while rendering | `moya/libmoya/integrate` | 0298 | open |
 | [21](#step-21--reference-renders) | Reference renders | `moya/tests` | 0194 | open |
 | [22](#step-22--speed) | Speed | `moya/bench` | — | open |
@@ -999,6 +999,25 @@ them.
 * **The marks MNEE needs** are named on a light and an object in RIB and in USD.
 
 **Tests:** a RIB file and its USD twin with guiding, MNEE and dispersion make the same scene.
+
+**Done, on 2026-12-14.** Neither record named a request, so RIB's are in moya's namespace, as
+`Option "moya" "device"` is and as the delegate's `moya:` settings and primvars are.
+
+* **RIB reads the options** as `Option "moya"`'s `"int guiding"`, `"int guidingLimit"`,
+  `"int mnee"`, `"int mneeInterfaces"` and `"int mneeIterations"`. A switch is 1 for any
+  number but 0, and a count out of range is logged and changes nothing.
+* **RIB marks a caster** by `Attribute "moya" "int caster" [1]`, which holds for the instances
+  after it in its attribute block, an object's instance where it is placed.
+* **The delegate needed no change.** It reads `int moya:guiding = 1` and the rest from the
+  settings prim, and `int primvars:moya:caster = 1` on a geometry prim, by the rules that read
+  every `moya:` setting and primvar. Dispersion is OpenPBR's two inputs, which both clients
+  already passed to the material.
+* **The cases** are `moya_sceneclient_guiding_and_walks_come_from_option_moya_test`,
+  `moya_sceneclient_a_caster_is_marked_by_attribute_moya_test`, and
+  `moya_stages_the_caustics_scenes_agree_with_their_rib_files_test`, which holds
+  `caustics-ball.usda` to `caustics-ball.rib`: a glass ball marked as a caster and a dispersive
+  ball under a point light, guided and walked. The scene has no committed render, which step 21
+  adds.
 
 ### Step 20 — Edits while rendering
 

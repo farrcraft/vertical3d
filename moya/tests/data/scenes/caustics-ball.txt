@@ -1,0 +1,156 @@
+camera "camera"
+    far float = 100
+    focalDistance float = 0
+    focalLength float = 0
+    fov float = 40
+    fstop float = inf
+    near float = 0.01
+    projection string = "perspective"
+    screen float[0] =
+    shutter float[2] = 0 0
+    transform matrix = [1 0 0 0 0 0.939693 0.34202 0 0 -0.34202 0.939693 0 0 1.7101 -4.69846 1]
+instance "Polygon 1"
+    camera integer = 1
+    caster integer = 0
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material"
+    priority integer = 0
+    prototype handle = mesh "Polygon 1"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
+instance "crystal"
+    camera integer = 1
+    caster integer = 0
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 3"
+    priority integer = 0
+    prototype handle = sphere "crystal"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0.8 -0.5 0.3 1]
+instance "glass"
+    camera integer = 1
+    caster integer = 1
+    doubleSided integer = 1
+    group handle = none
+    indirect integer = 1
+    material handle = material "material 2"
+    priority integer = 0
+    prototype handle = sphere "glass"
+    shadow integer = 1
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 -0.7 -0.3 0 1]
+material "material"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "floor"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 2"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "glass"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+material "material 3"
+    displacement handle = none
+    displacementOutput string = "out"
+    surface handle = shader "crystal"
+    surfaceOutput string = "out"
+    volume handle = none
+    volumeOutput string = "out"
+mesh "Polygon 1"
+    P point[4] = (-4, -1, -3) (4, -1, -3) (4, -1, 4) (-4, -1, 4)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
+options "options"
+    background colour[0] =
+    camera handle = camera "camera"
+    crop float[4] = 0 1 0 1
+    deepTolerance float = 0.001
+    denoise integer = 0
+    device string = "cpu"
+    dicingCamera handle = none
+    diffuseDepth integer = 4
+    edgeLength float = 1
+    filter string = "gaussian"
+    filterWidth float[2] = 2 2
+    frame integer = 0
+    frameAspect float = 0
+    glossyDepth integer = 4
+    guiding integer = 1
+    guidingLimit integer = 64
+    lightPicking string = "tree"
+    lightSampling string = "mis"
+    maxDepth integer = 12
+    minSamples integer = 16
+    mnee integer = 1
+    mneeInterfaces integer = 2
+    mneeIterations integer = 32
+    noiseThreshold float = 0
+    pixelAspect float = 1
+    resolution integer[2] = 64 48
+    rouletteDepth integer = 3
+    samples integer = 16
+    shaderSearchPath string = ""
+    specularDepth integer = 12
+    subsurfaceDepth integer = 256
+    textureDirectory string = ""
+    textureMemory integer = 1048576
+    textureSearchPath string = ""
+    transmissionDepth integer = 12
+    volumeDepth integer = 4
+shader "crystal"
+    language string = "materialx"
+    shader string = "ND_open_pbr_surface_surfaceshader"
+    specular_ior float = 1.6
+    specular_roughness float = 0
+    transmission_dispersion_abbe_number float = 20
+    transmission_dispersion_scale float = 1
+    transmission_weight float = 1
+shader "floor"
+    base_color colour = (0.6, 0.6, 0.6)
+    language string = "materialx"
+    shader string = "ND_open_pbr_surface_surfaceshader"
+    specular_roughness float = 0.8
+shader "glass"
+    language string = "materialx"
+    shader string = "ND_open_pbr_surface_surfaceshader"
+    specular_ior float = 1.5
+    specular_roughness float = 0
+    transmission_weight float = 1
+sphere "crystal"
+    radius float = 0.5
+    thetamax float = 360
+    zmax float = 0.5
+    zmin float = -0.5
+sphere "glass"
+    radius float = 0.7
+    thetamax float = 360
+    zmax float = 0.7
+    zmin float = -0.7
+sphereLight "light 1"
+    camera integer = 0
+    colorTemperature float = 6500
+    colour colour = (1, 1, 1)
+    coneAngle float = 90
+    coneSoftness float = 0
+    enableColorTemperature integer = 0
+    exposure float = 0
+    iesAngleScale float = 0
+    iesFile string = ""
+    iesNormalize integer = 0
+    includeRoot integer = 1
+    instances handle[0] =
+    intensity float = 24
+    lightGroup string = ""
+    normalize integer = 1
+    radius float = 0
+    shadowIncludeRoot integer = 1
+    shadowInstances handle[0] =
+    transform matrix = [-1 0 0 0 0 1 0 0 0 0 -1 0 0.5 3 -0.5 1]
+    treatAsPoint integer = 0

@@ -268,6 +268,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   medium fills the space where closed surfaces overlap. A priority beyond a RIB integer is
   logged and changes nothing. An instance of no priority is not given one, so it keeps the
   scene's 0.
+- **`Attribute "moya" "caster"` makes each later instance a caustic caster**, to the end of its
+  attribute block, for any number but 0. A 0 ends it. An object's instance takes the attribute
+  where it is placed. An instance that is not a caster is not given one, so it keeps the scene's
+  0.
 - **RI's `Interior`, `Exterior` and `Atmosphere` are not read.** A medium is the volume of the
   material inside a closed surface, so the reader reports each as a request it does not
   recognise.
@@ -339,7 +343,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **`Option "moya"` sets moya's own options.** Its `"int denoise"` of 1 writes the beauty
   denoised beside it, and its `"float deepTolerance"` sets how near two depths join in a deep
   file. Its `"string device"` sets the options' `device`, `cpu` or `gpu`. Any other device
-  is logged once, and changes nothing.
+  is logged once, and changes nothing. Its `"int guiding"` and `"int mnee"` set the options of
+  those names, 1 for any number but 0. Its `"int guidingLimit"`, `"int mneeInterfaces"` and
+  `"int mneeIterations"` set the options of those names, and a count below zero or above a RIB
+  integer is logged and changes nothing.
 - **`Option "searchpath" "texture"` sets the options' `textureSearchPath`**, and `"shader"` their
   `shaderSearchPath`, each `&` in either standing for the path before, as RI says. A shader's
   document on the shader search path defines it, as [Materials.md](Materials.md#ris-built-in-surfaces)

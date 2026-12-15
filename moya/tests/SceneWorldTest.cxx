@@ -688,6 +688,32 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_an_intersection_priority_is_the_instances_
     BOOST_TEST(read.heard("beyond what an integer holds"));
 }
 
+// Attribute "moya" "caster" makes each instance made after it in its block a caustic caster,
+// an object's placement included, and a later 0 ends it
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_caster_is_marked_by_attribute_moya_test) {
+    const Read read(world(
+        "ObjectBegin \"bead\"\n"
+        "Sphere 0.1 -0.1 0.1 360\n"
+        "ObjectEnd\n"
+        "AttributeBegin\n"
+        "Attribute \"moya\" \"int caster\" [1]\n"
+        "Attribute \"identifier\" \"name\" \"glass\"\n"
+        "Sphere 1 -1 1 360\n"
+        "Attribute \"identifier\" \"name\" \"beads\"\n"
+        "ObjectInstance \"bead\"\n"
+        "Attribute \"moya\" \"int caster\" [0]\n"
+        "Attribute \"identifier\" \"name\" \"frosted\"\n"
+        "Sphere 1 -1 1 360\n"
+        "AttributeEnd\n"
+        "Attribute \"identifier\" \"name\" \"floor\"\n"
+        "Sphere 1 -1 1 360\n"));
+    BOOST_TEST((read.value("instance", "glass", "caster") == scene::Value::integer(1)));
+    BOOST_TEST((read.value("instance", "beads", "caster") == scene::Value::integer(1)));
+    BOOST_TEST((read.value("instance", "frosted", "caster") == scene::Value::integer(0)));
+    BOOST_TEST((read.value("instance", "floor", "caster") == scene::Value::integer(0)));
+    BOOST_TEST(!read.heard("Attribute \"moya\""));
+}
+
 BOOST_AUTO_TEST_CASE(moya_sceneclient_a_primitive_outside_the_world_is_not_drawn_test) {
     const Read read(std::string("Sphere 1 -1 1 360\nWorldBegin\nWorldEnd\n"));
     BOOST_TEST(read.scene().objects("sphere").empty());
@@ -712,7 +738,7 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_every_test_scene_reads_as_committed_test) 
         BOOST_TEST(read.described() == expected, entry.path().filename().string());
         scenes++;
     }
-    BOOST_TEST(scenes == 46U);
+    BOOST_TEST(scenes == 47U);
 }
 
 /** Where an instance's transformation takes a point. **/

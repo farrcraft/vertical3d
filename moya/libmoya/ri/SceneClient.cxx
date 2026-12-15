@@ -333,7 +333,7 @@ v3d::rib::Accepted SceneClient::motionEnd() {
 v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "identifier", { "name" } },
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
-        { "shade", { "intersectpriority" } } };
+        { "shade", { "intersectpriority" } }, { "moya", { "caster" } } };
     const auto read = kRead.find(name);
     state_->warnings.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
@@ -352,6 +352,9 @@ v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::r
         } else {
             state_->current.priority = *priority;
         }
+    }
+    if (name == "moya" && parameters.has("caster")) {
+        state_->current.caster = parameters.number("caster", 0.0F) != 0.0F;
     }
     return {};
 }
@@ -456,6 +459,9 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
     scene_.set(placed, "doubleSided", scene::Value::integer(state_->current.twoSided ? 1 : 0));
     if (state_->current.priority != 0) {
         scene_.set(placed, "priority", scene::Value::integer(state_->current.priority));
+    }
+    if (state_->current.caster) {
+        scene_.set(placed, "caster", scene::Value::integer(1));
     }
     if (state_->current.group.valid()) {
         // an object's geometry takes the material in force where the object is placed

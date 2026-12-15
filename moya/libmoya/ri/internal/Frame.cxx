@@ -138,7 +138,8 @@ void Frame::pixelVariance(float variation) {
 
 void Frame::option(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "searchpath", { "texture", "shader" } },
-        { "moya", { "denoise", "deepTolerance", "device" } }, { "limits", { "texturememory", "bucketsize", "gridsize" } }, { "trace", { "maxdepth" } } };
+        { "moya", { "denoise", "deepTolerance", "device", "guiding", "guidingLimit", "mnee", "mneeInterfaces", "mneeIterations" } },
+        { "limits", { "texturememory", "bucketsize", "gridsize" } }, { "trace", { "maxdepth" } } };
     const auto read = kRead.find(name);
     warnings_->unread("Option", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
@@ -159,19 +160,8 @@ void Frame::option(const std::string & name, const v3d::rib::ParameterList & par
         shaderSearchPath_ = searchPath(parameters.string("shader"), shaderSearchPath_);
         scene_->set(options_, "shaderSearchPath", scene::Value::string(shaderSearchPath_));
     }
-    if (name == "moya" && parameters.has("denoise")) {
-        set(options_, scene::build::Picture { .denoise = parameters.number("denoise", 0.0F) != 0.0F }.parameters());
-    }
-    if (name == "moya" && parameters.has("device")) {
-        const std::string device = parameters.string("device");
-        if (device != "cpu" && device != "gpu") {
-            warnings_->once("device", "Option \"moya\" \"device\" has to be cpu or gpu, so it changes nothing");
-        } else {
-            set(options_, scene::build::Picture { .device = device }.parameters());
-        }
-    }
-    if (name == "moya" && parameters.has("deepTolerance")) {
-        scene_->set(options_, "deepTolerance", scene::Value::number(parameters.number("deepTolerance", 0.0F)));
+    if (name == "moya") {
+        moyaOption(parameters);
     }
     if (name == "limits" && parameters.has("texturememory")) {
         const std::optional<std::int32_t> kilobytes =
@@ -181,6 +171,40 @@ void Frame::option(const std::string & name, const v3d::rib::ParameterList & par
             return;
         }
         scene_->set(options_, "textureMemory", scene::Value::integer(*kilobytes));
+    }
+}
+
+void Frame::moyaOption(const v3d::rib::ParameterList & parameters) {
+    if (parameters.has("denoise")) {
+        set(options_, scene::build::Picture { .denoise = parameters.number("denoise", 0.0F) != 0.0F }.parameters());
+    }
+    if (parameters.has("device")) {
+        const std::string device = parameters.string("device");
+        if (device != "cpu" && device != "gpu") {
+            warnings_->once("device", "Option \"moya\" \"device\" has to be cpu or gpu, so it changes nothing");
+        } else {
+            set(options_, scene::build::Picture { .device = device }.parameters());
+        }
+    }
+    if (parameters.has("deepTolerance")) {
+        scene_->set(options_, "deepTolerance", scene::Value::number(parameters.number("deepTolerance", 0.0F)));
+    }
+    for (const char * named : { "guiding", "mnee" }) {
+        if (parameters.has(named)) {
+            scene_->set(options_, named, scene::Value::integer(parameters.number(named, 0.0F) != 0.0F ? 1 : 0));
+        }
+    }
+    for (const char * named : { "guidingLimit", "mneeInterfaces", "mneeIterations" }) {
+        if (!parameters.has(named)) {
+            continue;
+        }
+        const std::optional<std::int32_t> limit =
+            v3d::type::toInteger(parameters.number(named, 0.0F), { .minimum = 0, .maximum = v3d::rib::integerRange.maximum });
+        if (!limit) {
+            warnings_->once(named, std::string("Option \"moya\" \"") + named + "\" has to be from 0 to the most a RIB integer holds, so it changes nothing");
+        } else {
+            scene_->set(options_, named, scene::Value::integer(*limit));
+        }
     }
 }
 

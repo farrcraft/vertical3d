@@ -77,6 +77,11 @@ Options set up the picture and the camera. Put them before `WorldBegin`.
 | `Option "moya" "int denoise" [1]` | Denoises the picture after the last pass. See [Quality.md](Quality.md#denoising) |
 | `Option "moya" "string device" ["gpu"]` | Renders on the GPU, or on the CPU, the default, for `"cpu"`. A machine where no GPU opens renders on the CPU, and the log says why. moya's `--device` replaces it. See [CommandLine.md](CommandLine.md#options) |
 | `Option "moya" "float deepTolerance" [d]` | How near two depths lie, as a share of the first, to join in a deep file. Default 0.001 |
+| `Option "moya" "int guiding" [1]` | Guides the paths by where light was found in earlier samples. Default 0, off |
+| `Option "moya" "int guidingLimit" [n]` | The samples a pixel takes before guiding stops learning. Default 128 |
+| `Option "moya" "int mnee" [1]` | Finds caustics through the objects marked as casters, from every light a point light included. Default 0, off |
+| `Option "moya" "int mneeInterfaces" [n]` | The most casters' surfaces a caustic's light crosses. Default 4, and at most 8 |
+| `Option "moya" "int mneeIterations" [n]` | The most steps taken to find a caustic's light. Default 64 |
 | `Hider "name"` | Nothing. A name other than `"hidden"` or `"raytrace"` is logged |
 | `Format width height aspect` | The picture's size in pixels and the shape of a pixel. Default 320 240 1 |
 | `FrameAspectRatio ratio` | The frame's width divided by its height. It follows `Format` by default |
@@ -162,6 +167,7 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 | `Attribute "trace" "bias" [d]` | Nothing |
 | `Attribute "light" "integer nsamples" [n]` | Nothing |
 | `Attribute "shade" "int intersectpriority" [n]` | Which object's material fills the space where closed objects overlap, such as a liquid pushed into its glass. The higher wins. Default 0 |
+| `Attribute "moya" "int caster" [1]` | Marks the objects that follow as caustic casters, such as a glass or a pool's water, so that `Option "moya" "int mnee" [1]` finds the caustics they cast. Default 0 |
 
 - `Attribute` reads only the names in the table. Any other attribute is logged once by name.
 - A `Basis` name is `"bezier"`, `"b-spline"`, `"catmull-rom"`, `"hermite"` or `"power"`, or it is
