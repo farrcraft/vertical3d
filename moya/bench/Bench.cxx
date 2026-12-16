@@ -961,6 +961,9 @@ int run(int argc, char * argv[]) {
     sampled(isas, quick, repeats);
     stages(scale, pixels, samples, repeats);
     gpu(scale, side, pixels, samples, repeats);
+    // the tables are written out before the process exits. Under LeakSanitizer the leak report
+    // is written to stderr at exit before stdout's buffer is, and it would split a row in two
+    std::cout.flush();
     return EXIT_SUCCESS;
 }
 
