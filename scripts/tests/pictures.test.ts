@@ -1,12 +1,13 @@
 /**
  * Tests for scripts/pictures.ts, the script that renders the pictures the documents show.
  *
- * The tests check the list of pictures, and the search path and data paths a scene is given.
- * They render nothing. Run them with node --test "scripts/tests/*.test.ts".
+ * The tests check the list of pictures, that a page shows each render beside a link to its scene,
+ * and the search path and data paths a scene is given. They render nothing. Run them with
+ * node --test "scripts/tests/*.test.ts".
  */
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 
@@ -61,4 +62,38 @@ test('pictures names each data file by its path, and leaves every other string',
         `Light "PxrSphereLight" "lamp" "string iesProfile" ["${forward}/lamp.ies"]\nAttribute "user" "string note" ["data/lamp.ies"]\n`,
     );
     assert.equal(withData(scene, directory, []), scene);
+});
+
+/**
+ * The files each page under docs/ links to, from the root and without a fragment. Frozen records
+ * are left out.
+ */
+function pageLinks(): Set<string>[] {
+    const pages: Set<string>[] = [];
+    const docs = path.join(ROOT, 'docs');
+    for (const entry of readdirSync(docs, { recursive: true, encoding: 'utf8' })) {
+        const parts = entry.split(path.sep);
+        if (!entry.endsWith('.md') || parts.includes('completed')) {
+            continue;
+        }
+        const page = path.posix.join('docs', ...parts);
+        const links = new Set<string>();
+        for (const match of readFileSync(path.join(docs, entry), 'utf8').matchAll(/\]\((?<target>[^)\s#]+)(?:#[^)]*)?\)/g)) {
+            links.add(path.posix.normalize(path.posix.join(path.posix.dirname(page), match.groups?.target ?? '')));
+        }
+        pages.push(links);
+    }
+    return pages;
+}
+
+test('pictures shows each render on a page that links its scene', () => {
+    const pages = pageLinks();
+    for (const picture of PICTURES) {
+        if (picture.kind === 'render') {
+            assert.ok(
+                pages.some((links) => links.has(picture.image) && links.has(picture.scene)),
+                `no page under docs/ shows ${picture.image} and links ${picture.scene}`,
+            );
+        }
+    }
 });

@@ -43,6 +43,7 @@ Start with the tutorial if you have not used moya before.
 | Page | Type | Go to it to |
 |---|---|---|
 | [Tutorial.md](Tutorial.md) | Tutorial | Render a first scene, from the RIB file to the image |
+| [Gallery.md](Gallery.md) | Gallery | See what moya renders, and the scene each picture is rendered from |
 | [Materials.md](Materials.md) | How-to | Give a surface a material: RI's surfaces, a surface of your own in MaterialX, and RenderMan's `Bxdf` |
 | [Osl.md](Osl.md) | How-to | Write a shader in OSL, compile it, and use it from RIB and USD |
 | [Lights.md](Lights.md) | How-to | Light a scene with RI's lights, area lights and RenderMan's lights |

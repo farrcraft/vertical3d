@@ -68,7 +68,7 @@ The tree was read at `147080bc`.
 | [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | done |
 | [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | done |
 | [8](#step-8--the-camera-and-displacement) | The camera and displacement | `docs/manual/moya/scenes` | done |
-| [9](#step-9--the-gallery-page) | The gallery page | `docs/manual/moya` | |
+| [9](#step-9--the-gallery-page) | The gallery page | `docs/manual/moya` | done |
 | [10](#step-10--the-documents) | The documents | `docs` | |
 
 ## What blocks what
@@ -384,7 +384,8 @@ Three pictures.
   `make_blender_fire.py` in `docs/manual/moya/scenes/data/` simulate at a resolution of 96, with
   vorticity, and keep only the grids the scene reads. `smoke.vdb` is a plume of 24 frames,
   127 KB, and `fire.vdb` a fire of 15 frames, 326 KB, stopped before its flame reaches the top
-  of the domain. OpenVDB prints no version warning on reading either.
+  of the domain. Blender writes them at OpenVDB's format 225, as it wrote the test fixtures, so
+  OpenVDB prints its version warning on reading each, and moya does not log it.
 * **`gallery-volumes.png`** is the plume under a spot light, the fire glowing by `fire.mtlx`, and
   a spot light's beam through a ball of thin fog, on a dark floor. It takes 1024 samples a pixel,
   9.7 minutes and 573 KB. The fire's light reaches the floor only by chance, and leaves a faint
@@ -449,6 +450,23 @@ Gather the pictures on one page of the manual.
   manual.
 * A case in `pictures.test.ts`: each render's image is shown by a page under `docs/` that links
   its scene.
+
+**Found, on 2026-12-15**, at `8cef64b7`:
+
+* **`docs/manual/moya/Gallery.md`** shows the ten gallery pictures, each under a heading, with a
+  caption of what it shows and the features it uses. The line under each links its scene, names
+  the data files it reads, and links the page and section that explain it. The page is a type of
+  its own in the manual's table, after the tutorial, and `docs/SUMMARY.md` lists it after the
+  tutorial.
+* **How to render a scene.** Every file a gallery scene reads resolves from the folder moya runs
+  in, so the page says to run moya from `scenes/data`. Checked in `out/build/x64-Release` at 64 by
+  36: `gallery-dome`, `gallery-volumes`, `gallery-displacement` and `gallery-area-lights` render
+  from there with their files read.
+* **The case.** `pictures shows each render on a page that links its scene` in
+  `pictures.test.ts` reads the links of every page under `docs/`, leaving out frozen records, and
+  fails unless one page links both a render's image and its scene. `failsfirst.ts` reads only
+  Boost.Test cases, so it was checked by hand: without `Gallery.md` it fails on
+  `gallery-materials.png`. The Tutorial passes it through its link to `first.rib`.
 
 ### Step 10 — The documents
 

@@ -20,6 +20,7 @@
     - [Keys and mouse bindings](manual/editor/Bindings.md)
 - [The moya manual](manual/moya/README.md)
     - [Render a first scene](manual/moya/Tutorial.md)
+    - [Gallery](manual/moya/Gallery.md)
     - [How moya renders](manual/moya/HowMoyaRenders.md)
     - [Light a scene](manual/moya/Lights.md)
     - [Give a surface a material](manual/moya/Materials.md)
