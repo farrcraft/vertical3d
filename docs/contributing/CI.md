@@ -114,11 +114,11 @@ read only by runs on its own branch and on `main`.
 
 | What | Saved by | Key |
 |---|---|---|
-| vcpkg's packages for Windows | the Debug build of ctest's job, when its configure built a package | toolset, manifest, ports, run |
+| vcpkg's packages for Windows | the Debug build of ctest's job, when its configure built a package | toolset and cl.exe, manifest, ports, run |
 | vcpkg's packages for portable's jobs | the packages job, for each compiler, when it built a package | compiler, manifest, ports, image, run |
-| The packages the hip jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset or image, manifest, ports, run |
-| The packages the cuda jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset or image, manifest, ports, run |
-| vcpkg's packages for osl's jobs, in Release alone | the `windows-packages` job, when they changed | toolset, manifest, ports, run |
+| The packages the hip jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset and cl.exe, or image, manifest, ports, run |
+| The packages the cuda jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset and cl.exe, or image, manifest, ports, run |
+| vcpkg's packages for osl's jobs, in Release alone | the `windows-packages` job, when they changed | toolset and cl.exe, manifest, ports, run |
 | The Vulkan SDK, lavapipe and NSIS | ctest's job, after the first run that installs each | the version of each |
 | The Flatpak's modules | flatpak-builder | the manifest and the ports it builds |
 | The fuzz corpus | the scheduled run's `fuzz` job | run |
@@ -127,6 +127,11 @@ read only by runs on its own branch and on `main`.
   key's prefix, and a run that built anything saves a new one. The key cannot name everything
   vcpkg hashes into a package's ABI, such as the tools on the runner's image, so an exact key
   would keep serving packages the configure can no longer use.
+- **A Windows key names the compiler by its tools version and its cl.exe.** vcpkg hashes cl.exe
+  into every package's ABI, and an image update can replace cl.exe while the tools version stays
+  the same. The key therefore holds the first 12 hex digits of cl.exe's SHA-256 after the
+  version, and a runner whose cl.exe differs restores no entry rather than one whose every
+  package misses. Each image then keeps its own entry while runners on both are in use.
 - **A save deletes the entries it replaced.** [scripts/prunecache.ts](../../scripts/prunecache.ts)
   deletes every older entry under the prefix, and never fails the job, so the cache holds one set
   of packages for each build rather than every set an image update has left behind.

@@ -66,8 +66,8 @@ jobs:
             }
           }
 
-      # The toolset version keys the vcpkg cache, since vcpkg hashes the compiler into every
-      # package's ABI.
+      # The toolset version and a hash of its cl.exe key the vcpkg cache, since vcpkg hashes the
+      # compiler into every package's ABI. An image update can replace cl.exe and keep the version.
       - name: Locate the MSVC toolchain
         id: msvc
         shell: pwsh
@@ -79,7 +79,10 @@ jobs:
           Set-Content -Path "$env:RUNNER_TEMP\vcvars.bat" -Value $line -Encoding ascii
           $toolset = (Get-Content "$install\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
           if (-not $toolset) { throw "the toolchain at $install names no default tools version" }
-          "toolset=$toolset" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $cl = "$install\VC\Tools\MSVC\$toolset\bin\Hostx64\x64\cl.exe"
+          if (-not (Test-Path $cl)) { throw "the toolchain at $install has no $cl" }
+          $compiler = (Get-FileHash -Algorithm SHA256 $cl).Hash.Substring(0, 12).ToLowerInvariant()
+          "toolset=$toolset-$compiler" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       # The wheels install into a virtual environment, and the ROCm is a directory within it. The
       # devel wheel holds its files packed, and rocm-sdk unpacks them the first time it is asked
