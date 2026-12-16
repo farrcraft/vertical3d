@@ -10,6 +10,8 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Added
 
 - The editor shows which meshes share one shape: the outliner's row of a shared mesh and its
