@@ -266,7 +266,8 @@ samples its own field, in place of OpenPGL, which runs only on the CPU.
 
 ### 15. Showcase renders in the manual
 
-[MoyaGallery](../plans/MoyaGallery.md) is its plan.
+Done. [MoyaGallery](../plans/completed/MoyaGallery.md) was its plan, and the manual's
+[Gallery.md](../manual/moya/Gallery.md) shows its ten pictures.
 
 - **A gallery page in the moya manual** shows what moya renders, at a size and a sample count
   that show it well. Its pictures cover OpenPBR's lobes, glass, metal, a coat and thin film. They

@@ -1,7 +1,7 @@
 # Moya Gallery — Showcase Renders in the Manual
 
 Drafted 2026-12-15 against `147080bc`. This plan takes up section 15 of
-[the moya rebuild roadmap](../roadmap/MoyaRebuild.md). When it closes, the moya manual has a
+[the moya rebuild roadmap](../../roadmap/MoyaRebuild.md). When it closes, the moya manual has a
 gallery page that shows what moya renders. Its pictures cover OpenPBR's lobes, glass, metal, a
 coat and thin film; area, IES, dome and many lights; volumes, subsurface scattering and hair; and
 depth of field, motion blur and displacement. Each picture is rendered by `scripts/pictures.ts`
@@ -13,7 +13,7 @@ test that every scene in the manual still renders, and a page. A defect a scene 
 fixed in a commit of its own, with a case that fails first, before the picture is committed.
 
 No step needs a record. Every choice here is a file layout, a size or a picture's content, which
-[sdlc.md](../sdlc.md#2-decide) says are not ADRs.
+[sdlc.md](../../sdlc.md#2-decide) says are not ADRs.
 
 ## What the survey found
 
@@ -42,7 +42,7 @@ The tree was read at `147080bc`.
 * **A PNG holds the grainy picture alone.** The denoised beauty is written only to an EXR file,
   so a gallery picture is clean by its sample count, not by denoising.
 * **Glass is opaque to a shadow ray** unless it is marked as a caster and MNEE is on, as
-  [Caustics.md](../manual/moya/Caustics.md) says. A picture of glass that shows its light marks
+  [Caustics.md](../../manual/moya/Caustics.md) says. A picture of glass that shows its light marks
   it.
 * **The references already hold each subject at test size**: `materials-lobes`,
   `materials-surfaces`, `reference-glass`, `caustics-*`, `paths-ies`, `paths-standard`,
@@ -69,7 +69,7 @@ The tree was read at `147080bc`.
 | [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | done |
 | [8](#step-8--the-camera-and-displacement) | The camera and displacement | `docs/manual/moya/scenes` | done |
 | [9](#step-9--the-gallery-page) | The gallery page | `docs/manual/moya` | done |
-| [10](#step-10--the-documents) | The documents | `docs` | |
+| [10](#step-10--the-documents) | The documents | `docs` | done |
 
 ## What blocks what
 
@@ -278,10 +278,10 @@ Two pictures, each a scene under `docs/manual/moya/scenes/` and a `Render` in `p
 
 * **`gallery-materials.png`**: a row of spheres on a soft studio floor under a large rect light
   and a dim dome. Base diffuse, a smooth metal, a rough metal, a coat over red, sheen, and a
-  thin film, each named in the caption. It links [Materials.md](../manual/moya/Materials.md).
+  thin film, each named in the caption. It links [Materials.md](../../manual/moya/Materials.md).
 * **`gallery-glass.png`**: three shapes of smooth glass, one of them tinted, each marked as a
   caster, with guiding and MNEE on, so each shows its caustic. It links
-  [Caustics.md](../manual/moya/Caustics.md).
+  [Caustics.md](../../manual/moya/Caustics.md).
 
 **Found, on 2026-12-15**, at `0c9d58bc`, in `out/build/x64-Release` on the CPU:
 
@@ -317,12 +317,12 @@ Three pictures.
 
 * **`gallery-area-lights.png`**: a rect, a disk, a sphere and a cylinder light, each over an
   object, showing the soft shadow each casts, beside a wall lit through `paths.ies`. It links
-  [Lights.md](../manual/moya/Lights.md).
+  [Lights.md](../../manual/moya/Lights.md).
 * **`gallery-dome.png`**: metal, glass and diffuse objects lit by the sky of step 3 alone, which
-  the camera sees behind them. It links [Lights.md](../manual/moya/Lights.md).
+  the camera sees behind them. It links [Lights.md](../../manual/moya/Lights.md).
 * **`gallery-many-lights.png`**: a few hundred small coloured lights over a scene, sampled by the
   light tree, with the light count in the caption. It links
-  [Lights.md](../manual/moya/Lights.md) and [Quality.md](../manual/moya/Quality.md).
+  [Lights.md](../../manual/moya/Lights.md) and [Quality.md](../../manual/moya/Quality.md).
 
 **Found, on 2026-12-15**, at `a4ef11a1`, in `out/build/x64-Release` on the CPU:
 
@@ -370,11 +370,11 @@ Three pictures.
 Three pictures.
 
 * **`gallery-volumes.png`**: Blender's smoke and fire from OpenVDB files, and a beam of light
-  through fog. It links the volume requests in [Rib.md](../manual/moya/Rib.md).
+  through fog. It links the volume requests in [Rib.md](../../manual/moya/Rib.md).
 * **`gallery-subsurface.png`**: marble, skin and wax under a light behind them, so light shows
-  through their thin parts. It links [Materials.md](../manual/moya/Materials.md).
+  through their thin parts. It links [Materials.md](../../manual/moya/Materials.md).
 * **`gallery-hair.png`**: a lock of hair of each of three melanin concentrations under a key
-  light and a light behind them. It links [Curves.md](../manual/moya/Curves.md).
+  light and a light behind them. It links [Curves.md](../../manual/moya/Curves.md).
 
 **Found, on 2026-12-15**, at `2a77a408`, in `out/build/x64-Release` on the CPU:
 
@@ -411,10 +411,10 @@ Two pictures.
 
 * **`gallery-camera.png`**: a row of objects with one in focus and the rest blurred by depth of
   field, and a spinning object blurred by its motion over the shutter. It links
-  [Camera.md](../manual/moya/Camera.md).
+  [Camera.md](../../manual/moya/Camera.md).
 * **`gallery-displacement.png`**: a subdivision surface displaced by a MaterialX graph into a
   shape whose silhouette shows the displacement. It links
-  [Displacement.md](../manual/moya/Displacement.md).
+  [Displacement.md](../../manual/moya/Displacement.md).
 
 **Found, on 2026-12-15**, at `6a10cf6f`, in `out/build/x64-Release` on the CPU:
 
@@ -477,3 +477,44 @@ Check that the documents read as a whole, then close the plan.
 * Testing.md and RunningAndTesting.md describe the case of step 4.
 * The roadmap's section 15 is done, and links this plan where it moves.
 * This plan gets its Outcome and moves to `completed/`, and the plans README moves its row.
+
+**Found, on 2026-12-15**, at `fe29348c`:
+
+* **Conventions.md states the rules for moya's pictures**: a Release build renders them, a scene's
+  shaders and data are in the directories beside it, its data files are named by their bare
+  names, and each image is shown on a page that links its scene. It also states step 1's numbers
+  for a gallery picture. The header of `pictures.ts` says to render with
+  `--build out/build/x64-Release`.
+* **A Debug build and a Release build write the same bytes.** `first.png` and `focus.png` were
+  rendered in both and compared.
+* **Four of the manual's older pictures had drifted.** `first.png`, `stripes.png`, `ripple.png`
+  and `focus.png` came out of both builds other than as committed in November, with the same
+  look and a different grain, since moya's sampling has changed since. They are rendered again in
+  Release, and two runs write the same bytes. `caustics.png` was unchanged. Running `pictures.ts`
+  over the tree now changes no picture.
+* **Testing.md says what the `moya_manual` part holds**, beside the moya references, and links
+  RunningAndTesting.md, which already described it in full at step 4.
+* The roadmap's section 15 is done and links the gallery. `docs/SUMMARY.md` no longer lists the
+  plan, as it lists no completed plan.
+
+## Outcome
+
+Closed on 2026-12-15. The moya manual has a gallery of ten pictures at 960 by 540: OpenPBR's
+materials, glass with its caustics, area and IES lights, the sky on a dome, 285 small lights,
+smoke, fire and fog, marble, skin and wax, three locks of hair, depth of field with motion blur,
+and displacement. `pictures.ts` renders each from a RIB scene in the manual, and a scene names
+the images, IES profiles and OpenVDB files it reads by their bare names. Blender makes the sky,
+the smoke and the fire from generators beside them. A test renders every scene of the manual
+small, and another holds each picture to a page that links its scene.
+
+* **What turned out differently.** The budget grew to 15 minutes and 768 KB a picture, and 8 MB
+  for all of them. The sky lost its sun's disc, since moya cannot light glass and metal cleanly
+  through a dome's sun, and a scene gives the sun as a distant light. Rough glass and a
+  dispersive crystal were left out of the glass picture, since their light is found only by
+  chance. The test fixtures' smoke and fire were too coarse, so the manual has its own. Two
+  defects the scenes showed in moya were fixed with cases that fail first: a disk light seen from
+  near its plane lit what it could not reach, and a displacement bound in object space was
+  rounded short under a scale.
+* **What was left open.** Nothing. The fire's light leaves a faint grain on the floor of the
+  volumes picture at 1024 samples, which was accepted. OpenVDB prints a warning on reading each
+  file Blender writes, which moya does not log.

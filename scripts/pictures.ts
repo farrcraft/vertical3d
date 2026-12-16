@@ -12,8 +12,9 @@
  * given a script that builds the scene shown.
  *
  * The programs have to be built first, in out/build/x64-Debug or the build that --build names.
- * Each is run from its own directory, which moya needs to find its libraries. A capture opens the
- * app's window on the desktop for the seconds it runs.
+ * Each is run from its own directory, which moya needs to find its libraries. Render moya's
+ * pictures with --build out/build/x64-Release: a Debug build writes the same bytes, many times
+ * more slowly. A capture opens the app's window on the desktop for the seconds it runs.
  *
  * Usage: node scripts/pictures.ts [--build <dir>] [--only <image>]
  */

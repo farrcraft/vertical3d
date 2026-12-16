@@ -378,6 +378,17 @@ script fetches mdBook at a pinned version and checks it against a pinned SHA-256
   [api/engine/Lifecycle.md](../api/engine/Lifecycle.md#the-command-line) describes. A new picture
   is added to the script's list, so that one command makes every picture again after a change.
   No picture is taken from the screen.
+- **moya's pictures are rendered by a Release build**, with `--build out/build/x64-Release`. A
+  Debug build writes the same bytes, many times more slowly. A scene's own shaders are in the
+  `shaders` directory beside it. A file it reads, such as an image, an IES profile or an OpenVDB
+  file, is in the `data` directory beside it. The scene names it by its bare name, which the
+  script replaces with the file's absolute path. Each image a render writes is shown on a page that
+  links its scene, which `pictures.test.ts` checks.
+- **A gallery picture of moya is 960 by 540**, at the fewest samples a pixel that show no grain,
+  at most 1024. It renders in at most 15 minutes in Release on a desktop CPU of 16 threads, and
+  its PNG takes at most 768 KB. The pictures under `docs/manual/moya/images/` take at most 8 MB
+  together. A picture is committed only when it shows its subject with no fireflies and no grain
+  in a smooth area.
 - **The site is published from `main`.** [docs.yml](../../.github/workflows/docs.yml) builds it
   on each pull request, so a broken link fails the pull request. It builds and publishes it to
   GitHub Pages on each push to `main`, at https://farrcraft.github.io/vertical3d/. A branch is

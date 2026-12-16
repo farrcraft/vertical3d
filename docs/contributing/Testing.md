@@ -549,6 +549,12 @@ The moya suite renders scenes on the CPU and compares them with committed pictur
   define two RI surfaces of their names, which the scenes read from the shader search path, and
   `rippled.mtlx` holds a displacement.
 
+The scenes of the moya manual are held to rendering, not to a committed picture. The
+`moya_manual` part renders every RIB file under `docs/manual/moya/` small, with its shaders and
+data files, and fails on a line logged as a warning or an error.
+[RunningAndTesting.md](../offline/RunningAndTesting.md#building-and-testing) says how. The
+manual's pictures are made by `scripts/pictures.ts`, which no test runs.
+
 The chart is compared by `image::compare` at a tolerance of 1, which absorbs floating-point
 rounding differences between compilers. It reports the worst pixel and by how much. A failing
 case, or a case with no reference yet, writes what it rendered to `data_out/` beside the

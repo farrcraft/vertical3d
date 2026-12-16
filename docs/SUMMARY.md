@@ -447,7 +447,6 @@
   - [CI Workflows](plans/CiWorkflows.md)
   - [macOS and Homebrew](plans/MacosHomebrew.md)
   - [Mesh Attributes and Export](plans/MeshAttributesAndExport.md)
-  - [Moya Gallery](plans/MoyaGallery.md)
   - [Moya OptiX](plans/MoyaOptix.md)
 - [Roadmaps](roadmap/README.md)
   - [Moya Rebuild](roadmap/MoyaRebuild.md)
