@@ -59,8 +59,11 @@ stage_test() {
     # as the machine has cores. Run one at a time, they take longer than the job's limit. The
     # other suites run one at a time, since the device and window suites share one display and
     # one software driver. Both runs go ahead, so one report names every suite that failed.
+    # V3D_WHOLE_MOYA=0 leaves moya's suites out, for a compiler whose other job runs them.
     local failed=0
-    ctest --test-dir "$build" --output-on-failure -L '^moya' -j "$(nproc)" || failed=1
+    if [ "${V3D_WHOLE_MOYA:-1}" != 0 ]; then
+        ctest --test-dir "$build" --output-on-failure -L '^moya' -j "$(nproc)" || failed=1
+    fi
     # the window manager starts on the virtual display before the suites, and goes with it
     xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure -LE '^moya'" || failed=1
     return "$failed"

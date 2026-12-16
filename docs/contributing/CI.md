@@ -66,8 +66,8 @@ wait in the same way for a `linux-packages` job of their own, and osl's `windows
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
-| portable `whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 58 min | 90 |
-| portable `whole (clang)` | Ubuntu | The whole tree with Clang, and every suite | 72 min | 90 |
+| portable `whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
+| portable `whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
 | hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
 | hip `linux-packages` | Ubuntu | ROCm, and the packages of the `linux` job, built from source when the cache lacks them | — | 240 |
 | hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |

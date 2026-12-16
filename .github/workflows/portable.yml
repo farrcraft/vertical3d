@@ -193,7 +193,8 @@ jobs:
   # compiler the Flatpak builds with. scripts/portable/whole.sh does the build, in the same image
   # as the jobs above, and the build and the suites are a step each so each reports its time. Each
   # compiler has its own vcpkg packages, because vcpkg hashes the compiler into every package's
-  # ABI.
+  # ABI. The clang job runs moya's suites with Clang under both sanitizers, so the Clang build
+  # here leaves them out, and only the GCC build runs them.
   whole:
     needs: packages
     runs-on: ubuntu-26.04
@@ -205,7 +206,7 @@ jobs:
         include:
           - compiler: clang
             prefix: vcpkg-
-            environment: ""
+            environment: "-e V3D_WHOLE_MOYA=0"
           - compiler: gcc
             prefix: vcpkg-gcc-
             environment: "-e CC=gcc -e CXX=g++"

@@ -191,7 +191,8 @@ Windows and fail there. It has two jobs, each a matrix, which build in the same 
   screen. SDL plays sound into its dummy driver. GCC is the compiler the Flatpak builds with.
   The parts of moya's suite, the tests labelled `moya`, run as many at once as the runner has
   cores. They open no window, and one at a time they take longer than the job's limit. The other
-  suites then run one at a time on the virtual display.
+  suites then run one at a time on the virtual display. The Clang build leaves moya's suites out,
+  with `V3D_WHOLE_MOYA=0`, since the `clang` job runs them with Clang under the sanitizers.
 - **The `clang` job builds the libraries that need neither a window nor a device, and moya**,
   under `V3D_SANITIZE`, so their suites run under both sanitizers. See
   [Testing.md](Testing.md#sanitizers).
