@@ -205,7 +205,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **`Attribute "displacementbound"` bounds the subdivision surfaces after it** in its attribute
   block, as their `displacementBound`. Its `sphere` is taken into object space from the
   `coordinatesystem` it names, at the largest stretch of that space's axes, and a space no
-  request named is logged and taken as object space.
+  request named is logged and taken as object space. A `sphere` in object space, the default, is
+  kept exactly as given, so a displacement as long as the bound is within it.
 - **RenderMan's `Pattern` and `Bxdf` make a material of MaterialX and OSL nodes.** Each adds a
   node to the attribute state's network, and the network is saved and restored with the
   attribute state. A type MaterialX defines, such as `ND_image_color3`, makes a node of language

@@ -418,6 +418,16 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_a_displacement_bound_is_held_in_object_spa
     BOOST_TEST(read.value("subdivision", "SubdivisionMesh 3", "displacementBound").floatArray().front() == 0.0F);
 }
 
+// a bound in object space is the distance given, exactly, under any transformation, so a
+// displacement as long as the bound is within it
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_displacement_bound_in_object_space_is_kept_exactly_test) {
+    const std::string mesh = "SubdivisionMesh \"catmull-clark\" [4] [0 1 2 3] [] [] [] [] \"P\" [0 0 0 1 0 0 1 1 0 0 1 0]\n";
+    const Read read(world("Translate -1.5 -0.62 0\nScale 1.4 1 1.4\nAttribute \"displacementbound\" \"float sphere\" [0.08]\n" + mesh +
+        "Rotate 30 0 1 0\nScale 1.1 0.9 1.1\nAttribute \"displacementbound\" \"float sphere\" [0.3] \"string coordinatesystem\" [\"object\"]\n" + mesh));
+    BOOST_TEST(read.value("subdivision", "SubdivisionMesh 1", "displacementBound").floatArray().front() == 0.08F);
+    BOOST_TEST(read.value("subdivision", "SubdivisionMesh 2", "displacementBound").floatArray().front() == 0.3F);
+}
+
 /**
  * Each quadric's request becomes its kind's parameters, each from its own argument. The values
  * differ from each other and from each kind's defaults.

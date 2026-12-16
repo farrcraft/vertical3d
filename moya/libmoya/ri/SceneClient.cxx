@@ -370,6 +370,12 @@ void SceneClient::displacementBound(const v3d::rib::ParameterList & parameters) 
     // bound still holds the surface
     const std::vector<std::string> & named = parameters.strings("coordinatesystem");
     const std::string space = named.empty() ? std::string("object") : named.front();
+    // a bound in object space is kept as given, since a transformation times its inverse
+    // rounds, and a displacement as long as the bound would then pass it
+    if (space == "object") {
+        state_->current.displacementBound = radius;
+        return;
+    }
     const glm::mat4 & object = state_->transformations.current().matrices.front();
     std::optional<glm::mat4> toWorld = state_->transformations.toWorld(space);
     if (!toWorld) {
