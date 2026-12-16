@@ -189,6 +189,9 @@ Windows and fail there. It has two jobs, each a matrix, which build in the same 
   software Vulkan driver, with the validation layer on. The window suites open their windows on a
   virtual X display, Xvfb, with the Openbox window manager, which carries out a request to go full
   screen. SDL plays sound into its dummy driver. GCC is the compiler the Flatpak builds with.
+  The parts of moya's suite, the tests labelled `moya`, run as many at once as the runner has
+  cores. They open no window, and one at a time they take longer than the job's limit. The other
+  suites then run one at a time on the virtual display.
 - **The `clang` job builds the libraries that need neither a window nor a device, and moya**,
   under `V3D_SANITIZE`, so their suites run under both sanitizers. See
   [Testing.md](Testing.md#sanitizers).

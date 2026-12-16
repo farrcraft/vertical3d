@@ -55,8 +55,15 @@ stage_test() {
     export SDL_AUDIO_DRIVER=dummy
     export XDG_RUNTIME_DIR=/tmp/xdg-runtime
     mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+    # moya's suites render on the CPU and open no window, so ctest runs as many of them at once
+    # as the machine has cores. Run one at a time, they take longer than the job's limit. The
+    # other suites run one at a time, since the device and window suites share one display and
+    # one software driver. Both runs go ahead, so one report names every suite that failed.
+    local failed=0
+    ctest --test-dir "$build" --output-on-failure -L '^moya' -j "$(nproc)" || failed=1
     # the window manager starts on the virtual display before the suites, and goes with it
-    xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure"
+    xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure -LE '^moya'" || failed=1
+    return "$failed"
 }
 
 case "$stage" in
