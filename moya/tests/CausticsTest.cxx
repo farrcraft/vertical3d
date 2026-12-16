@@ -169,11 +169,6 @@ film::Estimate caustic(const film::Snapshot & picture) {
     return film::mean(picture, kCausticFrom, kCausticTo);
 }
 
-/** The mean luminance of a whole picture, with its standard error. **/
-film::Estimate whole(const film::Snapshot & picture) {
-    return film::mean(picture, glm::uvec2 { 0U }, glm::uvec2 { static_cast<std::uint32_t>(picture.resolution.x), static_cast<std::uint32_t>(picture.resolution.y) });
-}
-
 /** Whether two snapshots hold the same floats, bit for bit, and the same counts of samples. **/
 bool sameBytes(const film::Snapshot & one, const film::Snapshot & other) {
     return one.values.size() == other.values.size() && one.samples == other.samples &&
@@ -290,6 +285,11 @@ BOOST_AUTO_TEST_CASE(moya_caustics_a_walked_render_is_the_same_on_every_run_test
 }
 
 #ifndef MOYA_RGB
+
+/** The mean luminance of a whole picture, with its standard error. **/
+film::Estimate whole(const film::Snapshot & picture) {
+    return film::mean(picture, glm::uvec2 { 0U }, glm::uvec2 { static_cast<std::uint32_t>(picture.resolution.x), static_cast<std::uint32_t>(picture.resolution.y) });
+}
 
 // the zero-angle distant light of volumes-glass.rib casts a caustic through its glass and the
 // liquid inside it, which only walks find, so the floor under the ball is brighter with them
