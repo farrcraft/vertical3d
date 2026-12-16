@@ -19,13 +19,12 @@ def Scope "Render"
 def Camera "camera"
 {
     float focalLength = 50
-    float horizontalAperture = 76.98004
-    float verticalAperture = 57.73503
+    float horizontalAperture = 80
+    float verticalAperture = 60
     float2 clippingRange = (0.01, 100)
-    float xformOp:rotateX = 15
-    double3 xformOp:translate = (0, 0.3, -1.9)
+    double3 xformOp:translate = (0, 0.5, -1.875)
     float3 xformOp:scale = (1, 1, -1)
-    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
 }
 
 # RI's distant light shines toward (0.3, -1, 0.4)

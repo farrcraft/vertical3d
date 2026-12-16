@@ -755,9 +755,10 @@ const std::vector<Stage> & causticsStages() {
 const std::vector<Stage> & guidingStages() {
     static const std::vector<Stage> stages {
         Stage { .name = "guiding-room",
-            .names = { { "/camera", "camera" }, { "/sun", "light 1" }, { "/floor", "Polygon 1" }, { "/back", "Polygon 2" }, { "/front", "Polygon 3" },
-                { "/left", "Polygon 4" }, { "/right", "Polygon 5" }, { "/ceilingLeft", "Polygon 6" }, { "/ceilingRight", "Polygon 7" },
-                { "/ceilingFront", "Polygon 8" }, { "/ceilingBack", "Polygon 9" }, { "/Looks/matte", "matte" }, { "/Looks/matte/surface", "matte" } } },
+            .names = { { "/camera", "camera" }, { "/sun", "light 1" }, { "/back", "Polygon 1" }, { "/ceilingBack", "Polygon 2" },
+                { "/ceilingFront", "Polygon 3" }, { "/ceilingLeft", "Polygon 4" }, { "/ceilingRight", "Polygon 5" }, { "/floor", "Polygon 6" },
+                { "/front", "Polygon 7" }, { "/left", "Polygon 8" }, { "/right", "Polygon 9" }, { "/Looks/matte", "matte" },
+                { "/Looks/matte/surface", "matte" } } },
     };
     return stages;
 }
