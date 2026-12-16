@@ -125,7 +125,7 @@ the options before the record is drafted. Projects worth reading:
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-record-macos-as-a-release-platform) | The record: macOS as a release platform | `docs/adr` | **0304** | accepted |
-| [2](#step-2--the-record-the-portability-driver) | The record: the portability driver | `docs/adr` | **0305** | open |
+| [2](#step-2--the-record-the-portability-driver) | The record: the portability driver | `docs/adr` | **0305** | accepted |
 | [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0306** | open |
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0307** | open |
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | open |
@@ -180,9 +180,9 @@ Amends ADR-0166. ADR-0304 is accepted.
 
 * **The processors.** Apple Silicon alone. Apple's last macOS for Intel Macs is 26, Homebrew
   drops them in September 2027, and a universal binary ships an Intel half no runner tests.
-* **The oldest macOS.** The oldest version Apple still patches, macOS 14 today, rising when
-  Apple stops patching it. The tree's floating-point `std::to_chars` needs 13.4, so the code
-  sets no higher floor. Step 2's driver or a dependency may, and step 5 finds out.
+* **The oldest macOS.** The oldest version Apple still patches, rising when Apple stops
+  patching it. The tree's floating-point `std::to_chars` needs 13.4, so the code sets no higher
+  floor. Step 2's driver raises it to macOS 26, and step 5 finds out whether a dependency does.
 * **What moya renders on.** The CPU. A Metal device is section 16 of
   [the moya rebuild roadmap](../roadmap/MoyaRebuild.md).
 * **The shape** of what is installed depends on whether Homebrew installs a cask or a formula,
@@ -192,11 +192,19 @@ Amends ADR-0166. ADR-0304 is accepted.
 
 ### Step 2 — The record: the portability driver
 
-The apps need a Vulkan 1.3 driver over Metal. The record weighs MoltenVK, the established one,
-against KosmicKrisp, LunarG's driver over Metal in Mesa. It compares the version of Vulkan each
-conforms to, the features and extensions the renderer asks for, how each is packed into a
-bundle, and how each is updated. It says whether the bundle carries the Vulkan
-loader or links the driver directly.
+Amends ADR-0304. ADR-0305 is accepted.
+
+* **The driver.** KosmicKrisp alone. It conforms to Vulkan 1.4, Khronos recommends it and has
+  deprecated MoltenVK, and GPU-assisted validation and debug printf work on it. It is built on
+  Metal 4, so the release's floor is the later of the oldest patched macOS and macOS 26: 26
+  today, since Apple patches 27, 26 and 15. MoltenVK for macOS 15 alone was weighed and
+  rejected: two drivers to test for one version Apple stops patching in about a year.
+* **The loader.** Each bundle carries the Khronos loader and the driver, with the driver's
+  manifest pointing into `Contents/Frameworks`, so the apps load Vulkan as on the other
+  platforms and the validation layers work.
+
+[Device.md](../internals/realtime/Device.md#macos) and
+[Releasing.md](../contributing/Releasing.md#what-a-release-is) state the rule.
 
 ### Step 3 — The record: how Homebrew installs it
 

@@ -580,6 +580,7 @@ reported, so the table lists only tags in use.
 | [0259](project/0259-releases-a-release-build-restores-nothing-from-the-cache.md) | Releases: a release build restores nothing from the cache |
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 | [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
+| [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
 
 ### rendering
 
@@ -746,5 +747,6 @@ reported, so the table lists only tags in use.
 | ADR | Decision |
 |---|---|
 | [0002](rendering/0002-vulkan-require-version-1-3.md) | Vulkan: require version 1.3 |
+| [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
 
 <!-- end of generated -->

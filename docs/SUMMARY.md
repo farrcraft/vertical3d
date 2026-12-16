@@ -181,6 +181,7 @@
     - [ADR-0110: Memory: suballocate by default](adr/rendering/0110-memory-suballocate-by-default.md)
     - [ADR-0115: Rendering: cascaded shadows in a layered map](adr/rendering/0115-rendering-cascaded-shadows-in-a-layered-map.md)
     - [ADR-0155: Rendering: one device presents to every window](adr/rendering/0155-rendering-one-device-presents-to-every-window.md)
+    - [ADR-0305: Vulkan: KosmicKrisp is the driver on macOS](adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md)
     - [ADR-0036: Text: SDF glyphs through the quad shader](adr/text/0036-text-sdf-glyphs-through-the-quad-shader.md)
     - [ADR-0141: Text: OpenType shaping with HarfBuzz](adr/text/0141-text-opentype-shaping-with-harfbuzz.md)
     - [ADR-0142: Text: bidi and segmentation with ICU](adr/text/0142-text-bidi-and-segmentation-with-icu.md)

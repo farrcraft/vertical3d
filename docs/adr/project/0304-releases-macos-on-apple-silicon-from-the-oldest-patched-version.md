@@ -1,9 +1,10 @@
 # ADR-0304: Releases: macOS on Apple Silicon, from the oldest patched version
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-15
 **Tags**: releases, build
 **Amends**: [ADR-0166](0166-releases-a-windows-installer-and-a-flatpak-on-linux.md)
+**Amended by**: [ADR-0305](../rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md)
 **Documented in**: [Releasing.md](../../contributing/Releasing.md#what-a-release-is)
 
 ## Context
