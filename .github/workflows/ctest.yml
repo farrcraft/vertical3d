@@ -124,20 +124,177 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  test:
-    # The Release build of a cold run waits for its packages. Any other run skips that job, and a
-    # skipped job holds nothing up.
-    needs: release-packages
-    if: ${{ !cancelled() && needs.release-packages.result != 'failure' }}
+  # vcpkg's packages for the test jobs. This job builds them when the cache lacks them and saves
+  # them, and the test jobs wait for it and only restore. A cold install of every package takes
+  # longer than any test job's limit, so it runs in a job whose limit has room for it. The install
+  # asks for what the ci preset's configure asks for: the manifest's default features on the
+  # x64-windows triplet, so every archive's ABI is the one that configure computes. Both build
+  # types install the same packages, so one entry serves the three test jobs. A cold run restores
+  # nothing and saves nothing, and skips this job.
+  windows-packages:
+    if: ${{ !inputs.cold }}
     runs-on: windows-2025-vs2026
-    # A cold run restores nothing and builds every package from source, so it has the longest a
-    # hosted job may run
-    timeout-minutes: ${{ inputs.cold && 360 || matrix.timeout }}
+    timeout-minutes: 330
 
     # actions: write lets a save delete the cache entries it replaced
     permissions:
       contents: read
       actions: write
+
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\out\build\vcpkg-cache
+      VCPKG_INSTALLED: ${{ github.workspace }}\out\build\vcpkg_installed
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Defender holds a file while it scans it, as the test job says. A refused exclusion is a
+      # warning rather than a failure.
+      - name: Keep Defender out of the build directories
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:GITHUB_WORKSPACE, $env:RUNNER_TEMP)) {
+            try {
+              Add-MpPreference -ExclusionPath $path -ErrorAction Stop
+              Write-Host "excluded $path"
+            } catch {
+              Write-Warning "Defender refused an exclusion for ${path}: $($_.Exception.Message)"
+            }
+          }
+
+      # The toolset keys the cache, as the test job says.
+      - name: Locate the MSVC toolchain
+        id: msvc
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "no MSVC toolchain on this image" }
+          $line = 'call "' + $install + '\VC\Auxiliary\Build\vcvars64.bat"'
+          Set-Content -Path "$env:RUNNER_TEMP\vcvars.bat" -Value $line -Encoding ascii
+          $toolset = (Get-Content "$install\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
+          if (-not $toolset) { throw "the toolchain at $install names no default tools version" }
+          $cl = "$install\VC\Tools\MSVC\$toolset\bin\Hostx64\x64\cl.exe"
+          if (-not (Test-Path $cl)) { throw "the toolchain at $install has no $cl" }
+          $compiler = (Get-FileHash -Algorithm SHA256 $cl).Hash.Substring(0, 12).ToLowerInvariant()
+          "toolset=$toolset-$compiler" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # The key is the one the test job restores, and its comment says what the key names
+      - name: Restore the vcpkg binaries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-
+            vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
+
+      # The archives restored are listed, so that the step after the install can tell which ones
+      # it built. vcpkg refuses a cache directory that is not there.
+      - name: Make the vcpkg cache directory
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
+          # an array, so that an empty cache still writes the file
+          $restored = @(Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip | ForEach-Object { $_.BaseName })
+          Set-Content -Path "$env:RUNNER_TEMP\vcpkg-restored.txt" -Value $restored -Encoding ascii
+
+      # The baseline commit alone is checked out and bootstrapped, as the test job does.
+      - name: Check vcpkg out at the baseline
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          $root = Join-Path $env:RUNNER_TEMP "vcpkg"
+          git init --quiet $root
+          git -C $root fetch --quiet --depth 1 https://github.com/microsoft/vcpkg.git $baseline
+          if ($LASTEXITCODE -ne 0) { throw "could not fetch the vcpkg baseline $baseline" }
+          git -C $root checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "could not check out the vcpkg baseline $baseline" }
+          & (Join-Path $root "bootstrap-vcpkg.bat") -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg did not bootstrap" }
+          Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_INSTALLATION_ROOT=$root"
+
+      # The free space of each drive before the install, so that a run that fills the disk shows
+      # what it had.
+      - name: The disk before the install
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free GB'; e={[math]::Round($_.Free / 1GB, 1)}}, @{n='Used GB'; e={[math]::Round($_.Used / 1GB, 1)}}
+
+      # The step's limit is below the job's, so a cold install that runs out of time still leaves
+      # the steps after it time to save the packages it built. The next run builds only the rest.
+      - name: Install the packages
+        timeout-minutes: 300
+        # vcvars is a batch file, and each command checks its own exit
+        shell: cmd  # zizmor: ignore[misfeature]
+        run: |
+          call "%RUNNER_TEMP%\vcvars.bat" >nul
+          "%VCPKG_INSTALLATION_ROOT%\vcpkg.exe" install --triplet x64-windows --x-install-root="%VCPKG_INSTALLED%" --clean-buildtrees-after-build || exit /b 1
+
+      # An archive is named by its package's ABI hash, and the install's status file lists the
+      # hash of every package installed. An archive no installed package names is one the install
+      # could not use, and is deleted, so the cache holds one set of packages rather than every
+      # set an image update has left behind. Any archive left that was not restored was built by
+      # this install, and the cache is saved. An install that failed or ran out of time still
+      # saves what it built.
+      - name: Keep only the vcpkg binaries this install used
+        id: vcpkg-used
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $status = Join-Path $env:VCPKG_INSTALLED "vcpkg\status"
+          $used = @{}
+          if (Test-Path $status) {
+            foreach ($paragraph in ((Get-Content $status -Raw) -split "\r?\n\r?\n")) {
+              if ($paragraph -match "(?m)^Status: install ok installed" -and $paragraph -match "(?m)^Abi: ([0-9a-f]+)") {
+                $used[$Matches[1]] = $true
+              }
+            }
+          }
+          $restored = @{}
+          foreach ($name in (Get-Content "$env:RUNNER_TEMP\vcpkg-restored.txt")) { $restored[$name] = $true }
+          $removed = 0
+          $built = 0
+          foreach ($archive in (Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip)) {
+            if (-not $used.ContainsKey($archive.BaseName)) {
+              Remove-Item $archive.FullName
+              $removed++
+            } elseif (-not $restored.ContainsKey($archive.BaseName)) {
+              $built++
+            }
+          }
+          Write-Host "$($used.Count) packages installed, $built built here, $removed stale archives deleted"
+          "changed=$($built -gt 0)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Save the vcpkg binaries
+        if: ${{ !cancelled() && steps.vcpkg-used.outputs.changed == 'True' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
+
+      # A restore takes the newest entry its restore keys match, so the older ones on this ref are
+      # never read again. scripts/prunecache.ts deletes them, and never fails the job. The
+      # prefix holds the toolset, so while runners on two images build, each keeps its own.
+      - name: Delete the vcpkg binaries this save replaced
+        if: ${{ !cancelled() && steps.vcpkg-used.outputs.changed == 'True' }}
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PRUNED: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
+          SAVED: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
+        run: node scripts/prunecache.ts --prefix "$env:PRUNED" --saved "$env:SAVED"
+
+  test:
+    # A run waits for the windows-packages job, and the Release build of a cold run for its
+    # packages. Each run skips one of the two, and a skipped job holds nothing up.
+    needs: [release-packages, windows-packages]
+    if: ${{ !cancelled() && needs.release-packages.result != 'failure' && needs.windows-packages.result != 'failure' }}
+    runs-on: windows-2025-vs2026
+    # A cold run restores nothing and builds every package from source, so it has the longest a
+    # hosted job may run
+    timeout-minutes: ${{ inputs.cold && 360 || matrix.timeout }}
 
     # Each build type runs on a runner of its own, beside the other rather than after it. A
     # failure in one does not cancel the other, so a run reports both. The part "build" builds
@@ -400,8 +557,9 @@ jobs:
       # The key cannot hold everything vcpkg hashes into an ABI. The CMake, PowerShell and
       # vcpkg versions on the image are in it too, and an image update that changes one makes
       # every archive miss. The key therefore ends in the run id and never matches exactly. A
-      # restore takes the newest archive under the prefix, and a run whose configure built
-      # anything saves a new one.
+      # restore takes the newest archive under the prefix, and the windows-packages job saves a
+      # new one when its install built anything. A runner whose toolset differs from that job's
+      # restores nothing, and its configure builds every package.
       - name: Restore the vcpkg binaries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -411,15 +569,9 @@ jobs:
             vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-
             vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
 
-      # The archives restored are listed, so that the step after the configure can tell which
-      # ones it built.
       - name: Make the vcpkg cache directory
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
-          # an array, so that an empty cache still writes the file
-          $restored = @(Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip | ForEach-Object { $_.BaseName })
-          Set-Content -Path "$env:RUNNER_TEMP\vcpkg-restored.txt" -Value $restored -Encoding ascii
+        run: New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
 
       # A cold run's Release build takes the packages the release-packages job built, into the
       # binary cache, before the configure reads it. They were built for the toolset that job's
@@ -485,60 +637,6 @@ jobs:
           cmake --version || exit /b 1
           ninja --version || exit /b 1
           cmake --preset %PRESET% %RELEASE_OPTIONS% %OSL_OPTIONS% || exit /b 1
-
-      # An archive is named by its package's ABI hash, and the install's status file lists the
-      # hash of every package installed. An archive no installed package names is one the
-      # configure could not use, and is deleted, so the cache holds one set of packages rather
-      # than every set an image update has left behind. Any archive left that was not restored
-      # was built by this configure, and the cache is saved.
-      - name: Keep only the vcpkg binaries this install used
-        id: vcpkg-used
-        shell: pwsh
-        run: |
-          $status = Join-Path $env:BUILD_DIR "vcpkg_installed\vcpkg\status"
-          $used = @{}
-          foreach ($paragraph in ((Get-Content $status -Raw) -split "\r?\n\r?\n")) {
-            if ($paragraph -match "(?m)^Status: install ok installed" -and $paragraph -match "(?m)^Abi: ([0-9a-f]+)") {
-              $used[$Matches[1]] = $true
-            }
-          }
-          if ($used.Count -eq 0) { throw "$status names no installed package" }
-          $restored = @{}
-          foreach ($name in (Get-Content "$env:RUNNER_TEMP\vcpkg-restored.txt")) { $restored[$name] = $true }
-          $removed = 0
-          $built = 0
-          foreach ($archive in (Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip)) {
-            if (-not $used.ContainsKey($archive.BaseName)) {
-              Remove-Item $archive.FullName
-              $removed++
-            } elseif (-not $restored.ContainsKey($archive.BaseName)) {
-              $built++
-            }
-          }
-          Write-Host "$($used.Count) packages installed, $built built here, $removed stale archives deleted"
-          "changed=$($built -gt 0)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
-      # Saved here, not from a post step. A run whose build or tests fail still keeps the
-      # packages the configure just spent the time building. The two build types install the
-      # same packages, so the Debug build alone saves them, and the cache holds one copy.
-      - name: Save the vcpkg binaries
-        if: steps.vcpkg-used.outputs.changed == 'True' && matrix.preset == 'ci' && matrix.part == 'build' && !inputs.cold
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
-
-      # A restore takes the newest entry its restore keys match, so the older ones on this ref are
-      # never read again. scripts/prunecache.ts deletes them, and never fails the job. The
-      # prefix holds the toolset, so while runners on two images build, each keeps its own.
-      - name: Delete the vcpkg binaries this save replaced
-        if: steps.vcpkg-used.outputs.changed == 'True' && matrix.preset == 'ci' && matrix.part == 'build' && !inputs.cold
-        shell: pwsh
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PRUNED: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
-          SAVED: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
-        run: node scripts/prunecache.ts --prefix "$env:PRUNED" --saved "$env:SAVED"
 
       # A release shows a licence for everything it ships: every package in the install that
       # ships code has a copyright file, and every font has a licence. The check reads this job's

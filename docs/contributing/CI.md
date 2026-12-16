@@ -52,12 +52,13 @@ The times are from a pull request's run with the caches warm. A run that builds 
 from source takes longer, and each limit leaves room for one. A job that runs out of time is
 cancelled and saves nothing, so a limit with no room for that build would fail every run after a
 change to the cache's key. portable's packages job builds the packages for the rest of that
-workflow, which wait for it, so only its limit needs that room. The Linux jobs of hip and cuda
-wait in the same way for a `linux-packages` job of their own, and osl's `windows` job for its
-`windows-packages` job.
+workflow, which wait for it, so only its limit needs that room. ctest's test jobs wait in the
+same way for its `windows-packages` job, the Linux jobs of hip and cuda for a `linux-packages`
+job of their own, and osl's `windows` job for its `windows-packages` job.
 
 | Job | Runner | What it does | Time | Limit |
 |---|---|---|---|---|
+| ctest `windows-packages` | Windows | vcpkg's packages for the test jobs, built from source when the cache lacks them | — | 330 |
 | ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
 | ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
 | ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 45 |
@@ -114,7 +115,7 @@ read only by runs on its own branch and on `main`.
 
 | What | Saved by | Key |
 |---|---|---|
-| vcpkg's packages for Windows | the Debug build of ctest's job, when its configure built a package | toolset and cl.exe, manifest, ports, run |
+| vcpkg's packages for Windows | ctest's `windows-packages` job, when it built a package | toolset and cl.exe, manifest, ports, run |
 | vcpkg's packages for portable's jobs | the packages job, for each compiler, when it built a package | compiler, manifest, ports, image, run |
 | The packages the hip jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset and cl.exe, or image, manifest, ports, run |
 | The packages the cuda jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset and cl.exe, or image, manifest, ports, run |
@@ -140,12 +141,14 @@ read only by runs on its own branch and on `main`.
   deletes every entry on that pull request's merge ref and no other, so it never deletes what
   `main` saved. The closing run's own ref is `main` once the pull request is merged. Without it, the
   entries would stay until the cache evicted them a week later, while `main` saved its own.
-- **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
-  only what that build needs. portable's packages job does the same after an install that
-  succeeded, through `vcpkgdelta.ts keep`.
+- **ctest's `windows-packages` job deletes the packages its install did not use** before it saves,
+  so an entry holds only what the test jobs need. Its install has a limit below the job's, so an
+  install that runs out of time still saves what it built, and the next run builds only the rest.
+  portable's packages job deletes the same after an install that succeeded, through
+  `vcpkgdelta.ts keep`.
 - **A Linux packages job falls back to any entry for its compiler.** When no entry matches the
   manifest, ports and image, portable's packages job and hip's `linux-packages` job restore the
-  newest entry under their prefix, as ctest's job restores the newest for its toolset. vcpkg
+  newest entry under their prefix, as ctest's jobs restore the newest for their toolset. vcpkg
   names each archive by its own package's ABI, so after a change to one port only that package
   and those that depend on it are built again. The archives no package uses are not saved.
 - **Clang's packages take more than two hours from source.** OpenUSD alone took an hour and a
