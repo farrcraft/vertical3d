@@ -66,7 +66,7 @@ The tree was read at `147080bc`.
 | [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | done |
 | [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | done |
 | [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | done |
-| [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | |
+| [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | done |
 | [8](#step-8--the-camera-and-displacement) | The camera and displacement | `docs/manual/moya/scenes` | |
 | [9](#step-9--the-gallery-page) | The gallery page | `docs/manual/moya` | |
 | [10](#step-10--the-documents) | The documents | `docs` | |
@@ -375,6 +375,34 @@ Three pictures.
   through their thin parts. It links [Materials.md](../manual/moya/Materials.md).
 * **`gallery-hair.png`**: a lock of hair of each of three melanin concentrations under a key
   light and a light behind them. It links [Curves.md](../manual/moya/Curves.md).
+
+**Found, on 2026-12-15**, at `2a77a408`, in `out/build/x64-Release` on the CPU:
+
+* **The test fixtures' grids are too coarse for a gallery picture.** Blender simulated
+  `blender_smoke.vdb` and `blender_fire.vdb` at a resolution of 32. At 960 by 540, moya's
+  trilinear lookup showed the fire's voxels as steps along its edges. `make_blender_smoke.py` and
+  `make_blender_fire.py` in `docs/manual/moya/scenes/data/` simulate at a resolution of 96, with
+  vorticity, and keep only the grids the scene reads. `smoke.vdb` is a plume of 24 frames,
+  127 KB, and `fire.vdb` a fire of 15 frames, 326 KB, stopped before its flame reaches the top
+  of the domain. OpenVDB prints no version warning on reading either.
+* **`gallery-volumes.png`** is the plume under a spot light, the fire glowing by `fire.mtlx`, and
+  a spot light's beam through a ball of thin fog, on a dark floor. It takes 1024 samples a pixel,
+  9.7 minutes and 573 KB. The fire's light reaches the floor only by chance, and leaves a faint
+  grain there at 1024 samples.
+* **`gallery-subsurface.png`** is marble, skin and wax, each with a thinner part: a marble ball
+  and a slab, a head whose ears stand out from it on a body, and a thick and a slender candle. A
+  rect light directly behind the row faces the camera, which does not see it, so each thin part
+  glows. A rect light is sized by its transform; `width` and `height` are not its parameters. It
+  takes 1024 samples a pixel, 4.4 minutes and 457 KB.
+* **`gallery-hair.png`** is three locks of 400 hairs, fair, auburn and dark by their melanin.
+  Each is gathered at the top and drawn into clumps towards the tips. A rect key light and a
+  light behind them light the locks before a dark dome. A scratch script wrote the curves, and
+  the scene holds them, 210 KB of text. A wall behind the locks sparkled, since it took the key
+  through fair hair only by chance, so there is none. Tracing the curves costs the time, not the
+  paths through fair hair. At 256 samples a pixel the fair lock showed grain along its strands,
+  and 576 took 15.8 minutes. It takes 400 samples a pixel, 8.4 minutes and 398 KB.
+* **Each picture is written by `pictures.ts` in Release, and two runs write the same bytes.**
+  The `moya_manual` part renders the three scenes in Debug with nothing logged.
 
 ### Step 8 — The camera and displacement
 

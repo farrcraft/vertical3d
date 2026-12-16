@@ -68,6 +68,14 @@ export const PICTURES: readonly Picture[] = [
     { kind: 'render', image: `${MOYA}/images/gallery-dome.png`, scene: `${MOYA}/scenes/gallery-dome.rib`, data: `${MOYA}/scenes/data` },
     { kind: 'render', image: `${MOYA}/images/gallery-many-lights.png`, scene: `${MOYA}/scenes/gallery-many-lights.rib` },
     {
+        kind: 'render',
+        image: `${MOYA}/images/gallery-volumes.png`,
+        scene: `${MOYA}/scenes/gallery-volumes.rib`,
+        data: `${MOYA}/scenes/data`,
+    },
+    { kind: 'render', image: `${MOYA}/images/gallery-subsurface.png`, scene: `${MOYA}/scenes/gallery-subsurface.rib` },
+    { kind: 'render', image: `${MOYA}/images/gallery-hair.png`, scene: `${MOYA}/scenes/gallery-hair.rib` },
+    {
         kind: 'capture',
         image: `${EDITOR}/images/first-scene.png`,
         app: 'vertical3d/vertical3d',

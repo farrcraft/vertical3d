@@ -185,9 +185,11 @@ puff of smoke in Blender and keeps the grid Blender's own OpenVDB cache writes, 
 `make_blender_fire.py` does the same for a small fire, whose flame grid lights it.
 `make_blender_scene.py` makes a scene in Blender, saves it as `blender/scene.blend`, and writes it
 with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for Blender is held to.
-Each generator's header gives the command line. The moya manual's data files have one generator
-of the same kind: `docs/manual/moya/scenes/data/make_blender_sky.py` renders Blender's sky to
-`sky.exr`, the image a dome light reads in the manual's pictures.
+Each generator's header gives the command line. The moya manual's data files in
+`docs/manual/moya/scenes/data/` have generators of the same kind. `make_blender_sky.py` renders
+Blender's sky to `sky.exr`, the image a dome light reads in the manual's pictures.
+`make_blender_smoke.py` and `make_blender_fire.py` there simulate a plume of smoke and a fire
+finer than the test fixtures, and keep only the grids the volumes picture reads.
 
 **Python is allowed in two places only**, since Blender runs scripts only in Python. One is a
 generator that Blender runs to make a fixture or a data file of the manual. The other is moya's
