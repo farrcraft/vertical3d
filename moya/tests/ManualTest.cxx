@@ -108,9 +108,9 @@ std::string asRendered(const boost::filesystem::path & file) {
  * cannot find and a data file it cannot open. A change to moya that breaks a manual scene then
  * fails here, not when the manual's pictures are made again.
  *
- * Covers the base: 147080bc added the last manual scene before this case. Adding a request moya
- * does not read, FooBar 1, to focus.rib fails this case. Taking the shaders directory off the
- * search path fails it too, since moya then logs that stripes and ripple are RI's own shaders.
+ * Covers the base: a25e82a3 added the manual's scenes. Adding a request moya does not read,
+ * FooBar 1, to focus.rib fails this case. Taking the shaders directory off the search path fails
+ * it too, since moya then logs that stripes and ripple are RI's own shaders.
  **/
 BOOST_AUTO_TEST_CASE(moya_manual_every_scene_renders_test) {
     const std::vector<boost::filesystem::path> scenes = manualScenes();
