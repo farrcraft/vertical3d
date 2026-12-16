@@ -75,6 +75,13 @@ export const PICTURES: readonly Picture[] = [
     },
     { kind: 'render', image: `${MOYA}/images/gallery-subsurface.png`, scene: `${MOYA}/scenes/gallery-subsurface.rib` },
     { kind: 'render', image: `${MOYA}/images/gallery-hair.png`, scene: `${MOYA}/scenes/gallery-hair.rib` },
+    { kind: 'render', image: `${MOYA}/images/gallery-camera.png`, scene: `${MOYA}/scenes/gallery-camera.rib` },
+    {
+        kind: 'render',
+        image: `${MOYA}/images/gallery-displacement.png`,
+        scene: `${MOYA}/scenes/gallery-displacement.rib`,
+        data: `${MOYA}/scenes/data`,
+    },
     {
         kind: 'capture',
         image: `${EDITOR}/images/first-scene.png`,

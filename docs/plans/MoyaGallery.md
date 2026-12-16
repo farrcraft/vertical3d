@@ -67,7 +67,7 @@ The tree was read at `147080bc`.
 | [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | done |
 | [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | done |
 | [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | done |
-| [8](#step-8--the-camera-and-displacement) | The camera and displacement | `docs/manual/moya/scenes` | |
+| [8](#step-8--the-camera-and-displacement) | The camera and displacement | `docs/manual/moya/scenes` | done |
 | [9](#step-9--the-gallery-page) | The gallery page | `docs/manual/moya` | |
 | [10](#step-10--the-documents) | The documents | `docs` | |
 
@@ -414,6 +414,30 @@ Two pictures.
 * **`gallery-displacement.png`**: a subdivision surface displaced by a MaterialX graph into a
   shape whose silhouette shows the displacement. It links
   [Displacement.md](../manual/moya/Displacement.md).
+
+**Found, on 2026-12-15**, at `6a10cf6f`, in `out/build/x64-Release` on the CPU:
+
+* **A bound in object space came out a rounding short.** The scene client took a bound into
+  object space through the inverse of the object's transformation times that transformation.
+  Under `Scale 1.4 1 1.4` that held a bound of 0.08 a few ulps under it, so a displacement as
+  long as its bound, as Displacement.md says to set it, was logged as beyond it. `f8fed526`
+  keeps a bound in object space as given, with a case that fails first. moya's suite passes.
+* **`gallery-camera.png`** is five spheres in a row from near on the left to far in the middle,
+  on a checked cove, through a lens of radius 0.15 focused on the third. A pinwheel on a stick
+  stands on the plane of focus, its four blades turning 40 degrees while the shutter is open, so
+  its stick is sharp and its blades are smeared. The checks are a `Pattern` of
+  `ND_checkerboard_color3` reading the cove's `st`. A `vector2` input of a `Pattern` is typed
+  `float[2]` in RIB. It takes 1024 samples a pixel, 453 s and 504 KB.
+* **`gallery-displacement.png`** is a pumpkin of ten lobes, a column of eight flutes that turn
+  two fifths of a turn up it, and a rock of fractal noise. Each is a cube or a stack of boxes that
+  subdivision rounds. `displaced.mtlx` in `docs/manual/moya/scenes/data/` gives the three
+  materials. A sharp crease of `|sin|` was cut into steps by the triangles, a sawtooth along the
+  pumpkin's top and dots along the column's flutes, so each crease is rounded. The pumpkin's
+  lobes fade toward its stem from 0.4 off its axis, since they crowd together there. MaterialX
+  1.39's `atan2` takes `iny` and `inx`. It takes 1024 samples a pixel, 419 s and 484 KB.
+* **Each picture is written by `pictures.ts` in Release, and two runs write the same bytes.**
+  The `moya_manual` part renders both scenes in Debug with nothing logged. The pictures under
+  `docs/manual/moya/images/` take 4.9 MB together.
 
 ### Step 9 — The gallery page
 
