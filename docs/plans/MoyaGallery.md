@@ -65,7 +65,7 @@ The tree was read at `147080bc`.
 | [3](#step-3--a-sky-for-the-dome) | A sky for the dome | `docs/manual/moya/scenes/data` | done |
 | [4](#step-4--every-manual-scene-renders-in-a-test) | Every manual scene renders in a test | `moya/tests` | done |
 | [5](#step-5--materials-and-glass) | Materials and glass | `docs/manual/moya/scenes` | done |
-| [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | |
+| [6](#step-6--lights) | Lights | `docs/manual/moya/scenes` | done |
 | [7](#step-7--volumes-subsurface-and-hair) | Volumes, subsurface and hair | `docs/manual/moya/scenes` | |
 | [8](#step-8--the-camera-and-displacement) | The camera and displacement | `docs/manual/moya/scenes` | |
 | [9](#step-9--the-gallery-page) | The gallery page | `docs/manual/moya` | |
@@ -152,10 +152,11 @@ their copies of the scenes stay in the scratchpad.
   smooth areas.
 * **Time: at most 15 minutes in Release on this machine.** `volumes-smoke` and `caustics-ball` at
   1024 samples, 14.4 and 13.2 minutes, set it. The 10 minutes proposed hold neither at 1024.
-* **Bytes: at most 512 KB a PNG, and 8 MB for every picture under `docs/manual/moya/images/`.**
-  `volumes-smoke` at 64 samples, the grainiest render and the largest at 477 KB, set the first.
-  Thirteen gallery pictures at the most come to 6.5 MB, and the manual's five others to 0.5 MB.
-  The 1 MB and 12 MB proposed are twice what any render needed.
+* **Bytes: at most 768 KB a PNG, and 8 MB for every picture under `docs/manual/moya/images/`.**
+  `volumes-smoke` at 64 samples, the grainiest render and the largest at 477 KB, set the first
+  at 512 KB. Step 6 raised it: `gallery-area-lights.png` is clean to the eye at 1024 samples and
+  707 KB, since PNG cannot compress the noise of a level or two left across large smooth
+  gradients. The total is the limit that holds the manual's size.
 
 ### Step 2 — Data files beside a scene
 
@@ -234,6 +235,8 @@ Commit an environment image for the dome light's picture, made by a script in th
   sparkles on the floor at that count, which step 6's picture has to meet.
 * Testing.md names the generator among the Blender ones, and says a Blender generator may make a
   data file of the manual.
+* **Step 6 left the sun's disc out of the image**, and a scene gives the sun as a distant light,
+  as step 6 says. The sky alone gives a level floor an irradiance of about 0.4.
 
 ### Step 4 — Every manual scene renders in a test
 
@@ -320,6 +323,47 @@ Three pictures.
 * **`gallery-many-lights.png`**: a few hundred small coloured lights over a scene, sampled by the
   light tree, with the light count in the caption. It links
   [Lights.md](../manual/moya/Lights.md) and [Quality.md](../manual/moya/Quality.md).
+
+**Found, on 2026-12-15**, at `a4ef11a1`, in `out/build/x64-Release` on the CPU:
+
+* **A disk light lit what it could not reach.** Seen from within about a hundredth of its plane,
+  its spherical ellipse's in-plane semi-axis cancelled to zero and its solid angle came out as
+  2 pi. A back wall level with a disk light facing down showed a bright line, and points behind
+  it sparkled. `bb0cdfed` fixed it with a case that fails first: a cone whose shorter semi-axis
+  is under a twentieth of its longer is sampled by area. moya's suite passes, so no reference
+  moved past its tolerance.
+* **`gallery-area-lights.png`** is four posts, each under one of a rect, a disk, a sphere and a
+  cylinder light hung just above and behind it. Each light is turned a little towards the camera
+  and held to a cone of 50 degrees, so each post casts its own soft shadow inside its own pool.
+  Three lamps shaped by `paths.ies` and turned towards the back wall throw a scallop down it. The
+  camera looks level through a window moved down, so the posts stand upright. It takes 1024
+  samples a pixel, 281 s and 707 KB.
+* **A lamp close to a wall makes sparkle.** At 0.15 from the wall, the small bright patch it lit
+  was found by the floor only by chance. At 0.5 it is not.
+* **Shadows cross between neighbours.** Without cones, each post took a shadow from every light,
+  and its own did not read.
+* **At 16 samples a pixel the full scene showed an arch of light on the wall** that no light
+  alone or in a pair made, and that was gone at 64. It is a correlation of the sampler's pattern
+  at very low counts, and no picture renders at that count.
+* **The sky's sun could not light glass or metal cleanly.** The sun the metals reflected and the
+  glass refracted onto the floor sparkled at 1024 samples, with guiding, and under a sun 3
+  degrees across as under one of half a degree. MNEE does not follow a dome. `sky.exr` is now
+  made without the sun's disc. A scene gives the sun as a distant light of no angle instead, 30
+  degrees up where the turned image's middle faces, of intensity 4.69 and colour [1 0.82 0.583].
+  That is the disc's irradiance on a surface facing it, summed by Blender over the image with the
+  disc less the image without it. A path never meets that light, so a smooth
+  metal reflects none of it onto the floor, and MNEE finds what the glass refracts. A rough
+  metal still reflects it through the light samples it takes, so the metals are smooth.
+* **`gallery-dome.png`** is a diffuse, a gold and a chrome sphere and a ball of glass, a caster,
+  on a floor under the sky and its sun, the sky seen behind them to the horizon. It takes 1024
+  samples a pixel, 279 s and 321 KB.
+* **`gallery-many-lights.png`** is a grid of 285 small sphere lights 0.12 above a dark floor,
+  whose hue turns across each row, among three white spheres that each take the colours around
+  them. Lights that would lie inside a sphere are left out of the grid of 20 by 15. It takes 1024
+  samples a pixel, 177 s and 423 KB.
+* **Each picture is written by `pictures.ts` in Release, and two runs write the same bytes.**
+  The `moya_manual` part renders the three scenes in Debug with nothing logged.
+* `paths.ies` is copied into `docs/manual/moya/scenes/data/`.
 
 ### Step 7 — Volumes, subsurface and hair
 

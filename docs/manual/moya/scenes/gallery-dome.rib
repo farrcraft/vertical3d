@@ -1,0 +1,55 @@
+##RenderMan RIB-Structure 1.1
+##Scene The gallery's dome light: diffuse, metal and glass spheres on a floor, lit by a sky and its sun alone, the sky seen behind them and the sun a distant light
+version 3.03
+Format 960 540 1
+Display "gallery-dome.png" "file" "rgb"
+PixelSamples 32 32
+PixelVariance 0.01
+Projection "perspective" "fov" [30]
+Clipping 0.1 1000
+Rotate -6 1 0 0
+Translate 0 -0.4 7
+Option "moya" "int mnee" [1]
+WorldBegin
+# the sky's image is laid out with its top along the dome's +y, so the dome is turned to stand
+# it up. It is placed in a transformation block, since an attribute block would turn it off at
+# its end. The turn about y sets where the sun stands. The image holds the sky without its sun
+TransformBegin
+Rotate 150 0 1 0
+Rotate -90 1 0 0
+Light "PxrDomeLight" "sky" "float intensity" [1] "string lightColorMap" ["sky.exr"]
+TransformEnd
+# the sun, 30 degrees up where the turned image's middle faces, with the light its disc gave. A
+# path never meets a light of no angle, so a metal reflects no sparkle of it onto the floor, and
+# MNEE finds the light the glass refracts
+LightSource "distantlight" "sun" "from" [0.75 0.5 0.433] "to" [0 0 0] "intensity" [4.69] "lightcolor" [1 0.82 0.583]
+# a floor that reaches far enough to meet the sky at the horizon
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "ground" "color base_color" [0.5 0.5 0.5] "float specular_roughness" [0.8]
+Polygon "P" [-200 -1 -200  200 -1 -200  200 -1 200  -200 -1 200]
+AttributeEnd
+# from the left: a diffuse sphere, a gold and a chrome sphere, and a ball of glass, a caster. A
+# rough metal would reflect the sun onto the floor through the light samples it takes, so each
+# metal is smooth
+AttributeBegin
+Translate -2.1 -0.55 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "clay" "color base_color" [0.75 0.35 0.18] "float specular_weight" [0]
+Sphere 0.45 -0.45 0.45 360
+AttributeEnd
+AttributeBegin
+Translate -0.7 -0.55 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "gold" "color base_color" [1 0.78 0.34] "float base_metalness" [1] "float specular_roughness" [0]
+Sphere 0.45 -0.45 0.45 360
+AttributeEnd
+AttributeBegin
+Translate 0.7 -0.55 0
+Bxdf "ND_open_pbr_surface_surfaceshader" "chrome" "color base_color" [0.95 0.93 0.88] "float base_metalness" [1] "float specular_roughness" [0]
+Sphere 0.45 -0.45 0.45 360
+AttributeEnd
+AttributeBegin
+Translate 2.1 -0.55 0
+Attribute "moya" "int caster" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "glass" "float transmission_weight" [1] "float specular_ior" [1.5] "float specular_roughness" [0]
+Sphere 0.45 -0.45 0.45 360
+AttributeEnd
+WorldEnd

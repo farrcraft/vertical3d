@@ -1,0 +1,323 @@
+##RenderMan RIB-Structure 1.1
+##Scene The gallery's many lights: 285 small coloured sphere lights in a grid just above a dark floor, among three white spheres, each light drawn by the light tree
+version 3.03
+Format 960 540 1
+Display "gallery-many-lights.png" "file" "rgb"
+PixelSamples 32 32
+PixelVariance 0.01
+Projection "perspective" "fov" [34]
+Clipping 0.1 100
+Rotate -32 1 0 0
+Translate 0 -3.2 6.5
+WorldBegin
+# a grid of 20 by 15 small sphere lights, 0.12 above the floor, whose hue turns across each row
+# and a little from row to row. Those that would lie inside a sphere are left out. A light is
+# placed in a transformation block, since an attribute block would turn it off at its end. The
+# light tree draws, for each point, the lights near it
+TransformBegin Translate -4.5 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-0" "float intensity" [40] "color lightColor" [1 0.25 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-1" "float intensity" [40] "color lightColor" [1 0.475 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-2" "float intensity" [40] "color lightColor" [1 0.7 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-3" "float intensity" [40] "color lightColor" [1 0.925 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-4" "float intensity" [40] "color lightColor" [0.85 1 0.25] TransformEnd
+TransformBegin Translate -2.132 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-5" "float intensity" [40] "color lightColor" [0.625 1 0.25] TransformEnd
+TransformBegin Translate -1.658 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-6" "float intensity" [40] "color lightColor" [0.4 1 0.25] TransformEnd
+TransformBegin Translate -1.184 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-7" "float intensity" [40] "color lightColor" [0.25 1 0.325] TransformEnd
+TransformBegin Translate -0.711 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-8" "float intensity" [40] "color lightColor" [0.25 1 0.55] TransformEnd
+TransformBegin Translate -0.237 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-9" "float intensity" [40] "color lightColor" [0.25 1 0.775] TransformEnd
+TransformBegin Translate 0.237 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-10" "float intensity" [40] "color lightColor" [0.25 1 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-11" "float intensity" [40] "color lightColor" [0.25 0.775 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-12" "float intensity" [40] "color lightColor" [0.25 0.55 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-13" "float intensity" [40] "color lightColor" [0.25 0.325 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-14" "float intensity" [40] "color lightColor" [0.4 0.25 1] TransformEnd
+TransformBegin Translate 2.605 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-15" "float intensity" [40] "color lightColor" [0.625 0.25 1] TransformEnd
+TransformBegin Translate 3.079 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-16" "float intensity" [40] "color lightColor" [0.85 0.25 1] TransformEnd
+TransformBegin Translate 3.553 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-17" "float intensity" [40] "color lightColor" [1 0.25 0.925] TransformEnd
+TransformBegin Translate 4.026 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-18" "float intensity" [40] "color lightColor" [1 0.25 0.7] TransformEnd
+TransformBegin Translate 4.5 -0.88 -1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l0-19" "float intensity" [40] "color lightColor" [1 0.25 0.475] TransformEnd
+TransformBegin Translate -4.5 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-0" "float intensity" [40] "color lightColor" [1 0.325 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-1" "float intensity" [40] "color lightColor" [1 0.55 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-2" "float intensity" [40] "color lightColor" [1 0.775 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-3" "float intensity" [40] "color lightColor" [1 1 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-4" "float intensity" [40] "color lightColor" [0.775 1 0.25] TransformEnd
+TransformBegin Translate -2.132 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-5" "float intensity" [40] "color lightColor" [0.55 1 0.25] TransformEnd
+TransformBegin Translate -1.658 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-6" "float intensity" [40] "color lightColor" [0.325 1 0.25] TransformEnd
+TransformBegin Translate -1.184 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-7" "float intensity" [40] "color lightColor" [0.25 1 0.4] TransformEnd
+TransformBegin Translate -0.711 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-8" "float intensity" [40] "color lightColor" [0.25 1 0.625] TransformEnd
+TransformBegin Translate -0.237 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-9" "float intensity" [40] "color lightColor" [0.25 1 0.85] TransformEnd
+TransformBegin Translate 0.237 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-10" "float intensity" [40] "color lightColor" [0.25 0.925 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-11" "float intensity" [40] "color lightColor" [0.25 0.7 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-12" "float intensity" [40] "color lightColor" [0.25 0.475 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-13" "float intensity" [40] "color lightColor" [0.25 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-14" "float intensity" [40] "color lightColor" [0.475 0.25 1] TransformEnd
+TransformBegin Translate 2.605 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-15" "float intensity" [40] "color lightColor" [0.7 0.25 1] TransformEnd
+TransformBegin Translate 3.079 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-16" "float intensity" [40] "color lightColor" [0.925 0.25 1] TransformEnd
+TransformBegin Translate 3.553 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-17" "float intensity" [40] "color lightColor" [1 0.25 0.85] TransformEnd
+TransformBegin Translate 4.026 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-18" "float intensity" [40] "color lightColor" [1 0.25 0.625] TransformEnd
+TransformBegin Translate 4.5 -0.88 -1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l1-19" "float intensity" [40] "color lightColor" [1 0.25 0.4] TransformEnd
+TransformBegin Translate -4.5 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-0" "float intensity" [40] "color lightColor" [1 0.4 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-1" "float intensity" [40] "color lightColor" [1 0.625 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-2" "float intensity" [40] "color lightColor" [1 0.85 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-3" "float intensity" [40] "color lightColor" [0.925 1 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-4" "float intensity" [40] "color lightColor" [0.7 1 0.25] TransformEnd
+TransformBegin Translate -2.132 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-5" "float intensity" [40] "color lightColor" [0.475 1 0.25] TransformEnd
+TransformBegin Translate -1.658 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-6" "float intensity" [40] "color lightColor" [0.25 1 0.25] TransformEnd
+TransformBegin Translate -1.184 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-7" "float intensity" [40] "color lightColor" [0.25 1 0.475] TransformEnd
+TransformBegin Translate -0.711 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-8" "float intensity" [40] "color lightColor" [0.25 1 0.7] TransformEnd
+TransformBegin Translate -0.237 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-9" "float intensity" [40] "color lightColor" [0.25 1 0.925] TransformEnd
+TransformBegin Translate 0.237 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-10" "float intensity" [40] "color lightColor" [0.25 0.85 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-11" "float intensity" [40] "color lightColor" [0.25 0.625 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-12" "float intensity" [40] "color lightColor" [0.25 0.4 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-13" "float intensity" [40] "color lightColor" [0.325 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-14" "float intensity" [40] "color lightColor" [0.55 0.25 1] TransformEnd
+TransformBegin Translate 2.605 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-15" "float intensity" [40] "color lightColor" [0.775 0.25 1] TransformEnd
+TransformBegin Translate 3.079 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-16" "float intensity" [40] "color lightColor" [1 0.25 1] TransformEnd
+TransformBegin Translate 3.553 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-17" "float intensity" [40] "color lightColor" [1 0.25 0.775] TransformEnd
+TransformBegin Translate 4.026 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-18" "float intensity" [40] "color lightColor" [1 0.25 0.55] TransformEnd
+TransformBegin Translate 4.5 -0.88 -0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l2-19" "float intensity" [40] "color lightColor" [1 0.25 0.325] TransformEnd
+TransformBegin Translate -4.5 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-0" "float intensity" [40] "color lightColor" [1 0.475 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-1" "float intensity" [40] "color lightColor" [1 0.7 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-2" "float intensity" [40] "color lightColor" [1 0.925 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-3" "float intensity" [40] "color lightColor" [0.85 1 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-4" "float intensity" [40] "color lightColor" [0.625 1 0.25] TransformEnd
+TransformBegin Translate -2.132 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-5" "float intensity" [40] "color lightColor" [0.4 1 0.25] TransformEnd
+TransformBegin Translate -1.658 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-6" "float intensity" [40] "color lightColor" [0.25 1 0.325] TransformEnd
+TransformBegin Translate -1.184 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-7" "float intensity" [40] "color lightColor" [0.25 1 0.55] TransformEnd
+TransformBegin Translate -0.711 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-8" "float intensity" [40] "color lightColor" [0.25 1 0.775] TransformEnd
+TransformBegin Translate -0.237 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-9" "float intensity" [40] "color lightColor" [0.25 1 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-10" "float intensity" [40] "color lightColor" [0.25 0.775 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-11" "float intensity" [40] "color lightColor" [0.25 0.55 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-12" "float intensity" [40] "color lightColor" [0.25 0.325 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-13" "float intensity" [40] "color lightColor" [0.4 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-14" "float intensity" [40] "color lightColor" [0.625 0.25 1] TransformEnd
+TransformBegin Translate 2.605 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-15" "float intensity" [40] "color lightColor" [0.85 0.25 1] TransformEnd
+TransformBegin Translate 3.079 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-16" "float intensity" [40] "color lightColor" [1 0.25 0.925] TransformEnd
+TransformBegin Translate 3.553 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-17" "float intensity" [40] "color lightColor" [1 0.25 0.7] TransformEnd
+TransformBegin Translate 4.026 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-18" "float intensity" [40] "color lightColor" [1 0.25 0.475] TransformEnd
+TransformBegin Translate 4.5 -0.88 -0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l3-19" "float intensity" [40] "color lightColor" [1 0.25 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-0" "float intensity" [40] "color lightColor" [1 0.55 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-1" "float intensity" [40] "color lightColor" [1 0.775 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-2" "float intensity" [40] "color lightColor" [1 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-3" "float intensity" [40] "color lightColor" [0.775 1 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-4" "float intensity" [40] "color lightColor" [0.55 1 0.25] TransformEnd
+TransformBegin Translate -2.132 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-5" "float intensity" [40] "color lightColor" [0.325 1 0.25] TransformEnd
+TransformBegin Translate -1.658 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-6" "float intensity" [40] "color lightColor" [0.25 1 0.4] TransformEnd
+TransformBegin Translate -1.184 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-7" "float intensity" [40] "color lightColor" [0.25 1 0.625] TransformEnd
+TransformBegin Translate -0.711 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-8" "float intensity" [40] "color lightColor" [0.25 1 0.85] TransformEnd
+TransformBegin Translate -0.237 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-9" "float intensity" [40] "color lightColor" [0.25 0.925 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-10" "float intensity" [40] "color lightColor" [0.25 0.7 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-11" "float intensity" [40] "color lightColor" [0.25 0.475 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-12" "float intensity" [40] "color lightColor" [0.25 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-13" "float intensity" [40] "color lightColor" [0.475 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-14" "float intensity" [40] "color lightColor" [0.7 0.25 1] TransformEnd
+TransformBegin Translate 2.605 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-15" "float intensity" [40] "color lightColor" [0.925 0.25 1] TransformEnd
+TransformBegin Translate 3.079 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-16" "float intensity" [40] "color lightColor" [1 0.25 0.85] TransformEnd
+TransformBegin Translate 3.553 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-17" "float intensity" [40] "color lightColor" [1 0.25 0.625] TransformEnd
+TransformBegin Translate 4.026 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-18" "float intensity" [40] "color lightColor" [1 0.25 0.4] TransformEnd
+TransformBegin Translate 4.5 -0.88 0.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l4-19" "float intensity" [40] "color lightColor" [1 0.325 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-0" "float intensity" [40] "color lightColor" [1 0.625 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-1" "float intensity" [40] "color lightColor" [1 0.85 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-2" "float intensity" [40] "color lightColor" [0.925 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-3" "float intensity" [40] "color lightColor" [0.7 1 0.25] TransformEnd
+TransformBegin Translate -1.658 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-6" "float intensity" [40] "color lightColor" [0.25 1 0.475] TransformEnd
+TransformBegin Translate -1.184 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-7" "float intensity" [40] "color lightColor" [0.25 1 0.7] TransformEnd
+TransformBegin Translate -0.711 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-8" "float intensity" [40] "color lightColor" [0.25 1 0.925] TransformEnd
+TransformBegin Translate -0.237 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-9" "float intensity" [40] "color lightColor" [0.25 0.85 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-10" "float intensity" [40] "color lightColor" [0.25 0.625 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-11" "float intensity" [40] "color lightColor" [0.25 0.4 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-12" "float intensity" [40] "color lightColor" [0.325 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-13" "float intensity" [40] "color lightColor" [0.55 0.25 1] TransformEnd
+TransformBegin Translate 3.079 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-16" "float intensity" [40] "color lightColor" [1 0.25 0.775] TransformEnd
+TransformBegin Translate 3.553 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-17" "float intensity" [40] "color lightColor" [1 0.25 0.55] TransformEnd
+TransformBegin Translate 4.026 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-18" "float intensity" [40] "color lightColor" [1 0.25 0.325] TransformEnd
+TransformBegin Translate 4.5 -0.88 0.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l5-19" "float intensity" [40] "color lightColor" [1 0.4 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-0" "float intensity" [40] "color lightColor" [1 0.7 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-1" "float intensity" [40] "color lightColor" [1 0.925 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-2" "float intensity" [40] "color lightColor" [0.85 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-3" "float intensity" [40] "color lightColor" [0.625 1 0.25] TransformEnd
+TransformBegin Translate -1.658 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-6" "float intensity" [40] "color lightColor" [0.25 1 0.55] TransformEnd
+TransformBegin Translate -1.184 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-7" "float intensity" [40] "color lightColor" [0.25 1 0.775] TransformEnd
+TransformBegin Translate -0.711 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-8" "float intensity" [40] "color lightColor" [0.25 1 1] TransformEnd
+TransformBegin Translate -0.237 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-9" "float intensity" [40] "color lightColor" [0.25 0.775 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-10" "float intensity" [40] "color lightColor" [0.25 0.55 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-11" "float intensity" [40] "color lightColor" [0.25 0.325 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-12" "float intensity" [40] "color lightColor" [0.4 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-13" "float intensity" [40] "color lightColor" [0.625 0.25 1] TransformEnd
+TransformBegin Translate 3.079 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-16" "float intensity" [40] "color lightColor" [1 0.25 0.7] TransformEnd
+TransformBegin Translate 3.553 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-17" "float intensity" [40] "color lightColor" [1 0.25 0.475] TransformEnd
+TransformBegin Translate 4.026 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-18" "float intensity" [40] "color lightColor" [1 0.25 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 1.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l6-19" "float intensity" [40] "color lightColor" [1 0.475 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-0" "float intensity" [40] "color lightColor" [1 0.775 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-1" "float intensity" [40] "color lightColor" [1 1 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-2" "float intensity" [40] "color lightColor" [0.775 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-3" "float intensity" [40] "color lightColor" [0.55 1 0.25] TransformEnd
+TransformBegin Translate -2.132 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-5" "float intensity" [40] "color lightColor" [0.25 1 0.4] TransformEnd
+TransformBegin Translate -1.658 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-6" "float intensity" [40] "color lightColor" [0.25 1 0.625] TransformEnd
+TransformBegin Translate -1.184 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-7" "float intensity" [40] "color lightColor" [0.25 1 0.85] TransformEnd
+TransformBegin Translate -0.711 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-8" "float intensity" [40] "color lightColor" [0.25 0.925 1] TransformEnd
+TransformBegin Translate -0.237 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-9" "float intensity" [40] "color lightColor" [0.25 0.7 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-10" "float intensity" [40] "color lightColor" [0.25 0.475 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-11" "float intensity" [40] "color lightColor" [0.25 0.25 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-12" "float intensity" [40] "color lightColor" [0.475 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-13" "float intensity" [40] "color lightColor" [0.7 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-14" "float intensity" [40] "color lightColor" [0.925 0.25 1] TransformEnd
+TransformBegin Translate 2.605 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-15" "float intensity" [40] "color lightColor" [1 0.25 0.85] TransformEnd
+TransformBegin Translate 3.079 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-16" "float intensity" [40] "color lightColor" [1 0.25 0.625] TransformEnd
+TransformBegin Translate 3.553 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-17" "float intensity" [40] "color lightColor" [1 0.25 0.4] TransformEnd
+TransformBegin Translate 4.026 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-18" "float intensity" [40] "color lightColor" [1 0.325 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 1.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l7-19" "float intensity" [40] "color lightColor" [1 0.55 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-0" "float intensity" [40] "color lightColor" [1 0.85 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-1" "float intensity" [40] "color lightColor" [0.925 1 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-2" "float intensity" [40] "color lightColor" [0.7 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-3" "float intensity" [40] "color lightColor" [0.475 1 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-4" "float intensity" [40] "color lightColor" [0.25 1 0.25] TransformEnd
+TransformBegin Translate -2.132 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-5" "float intensity" [40] "color lightColor" [0.25 1 0.475] TransformEnd
+TransformBegin Translate -1.658 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-6" "float intensity" [40] "color lightColor" [0.25 1 0.7] TransformEnd
+TransformBegin Translate -1.184 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-7" "float intensity" [40] "color lightColor" [0.25 1 0.925] TransformEnd
+TransformBegin Translate -0.711 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-8" "float intensity" [40] "color lightColor" [0.25 0.85 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-11" "float intensity" [40] "color lightColor" [0.325 0.25 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-12" "float intensity" [40] "color lightColor" [0.55 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-13" "float intensity" [40] "color lightColor" [0.775 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-14" "float intensity" [40] "color lightColor" [1 0.25 1] TransformEnd
+TransformBegin Translate 2.605 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-15" "float intensity" [40] "color lightColor" [1 0.25 0.775] TransformEnd
+TransformBegin Translate 3.079 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-16" "float intensity" [40] "color lightColor" [1 0.25 0.55] TransformEnd
+TransformBegin Translate 3.553 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-17" "float intensity" [40] "color lightColor" [1 0.25 0.325] TransformEnd
+TransformBegin Translate 4.026 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-18" "float intensity" [40] "color lightColor" [1 0.4 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 1.929 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l8-19" "float intensity" [40] "color lightColor" [1 0.625 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-0" "float intensity" [40] "color lightColor" [1 0.925 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-1" "float intensity" [40] "color lightColor" [0.85 1 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-2" "float intensity" [40] "color lightColor" [0.625 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-3" "float intensity" [40] "color lightColor" [0.4 1 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-4" "float intensity" [40] "color lightColor" [0.25 1 0.325] TransformEnd
+TransformBegin Translate -2.132 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-5" "float intensity" [40] "color lightColor" [0.25 1 0.55] TransformEnd
+TransformBegin Translate -1.658 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-6" "float intensity" [40] "color lightColor" [0.25 1 0.775] TransformEnd
+TransformBegin Translate -1.184 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-7" "float intensity" [40] "color lightColor" [0.25 1 1] TransformEnd
+TransformBegin Translate -0.711 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-8" "float intensity" [40] "color lightColor" [0.25 0.775 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-11" "float intensity" [40] "color lightColor" [0.4 0.25 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-12" "float intensity" [40] "color lightColor" [0.625 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-13" "float intensity" [40] "color lightColor" [0.85 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-14" "float intensity" [40] "color lightColor" [1 0.25 0.925] TransformEnd
+TransformBegin Translate 2.605 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-15" "float intensity" [40] "color lightColor" [1 0.25 0.7] TransformEnd
+TransformBegin Translate 3.079 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-16" "float intensity" [40] "color lightColor" [1 0.25 0.475] TransformEnd
+TransformBegin Translate 3.553 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-17" "float intensity" [40] "color lightColor" [1 0.25 0.25] TransformEnd
+TransformBegin Translate 4.026 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-18" "float intensity" [40] "color lightColor" [1 0.475 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 2.357 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l9-19" "float intensity" [40] "color lightColor" [1 0.7 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-0" "float intensity" [40] "color lightColor" [1 1 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-1" "float intensity" [40] "color lightColor" [0.775 1 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-2" "float intensity" [40] "color lightColor" [0.55 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-3" "float intensity" [40] "color lightColor" [0.325 1 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-4" "float intensity" [40] "color lightColor" [0.25 1 0.4] TransformEnd
+TransformBegin Translate -2.132 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-5" "float intensity" [40] "color lightColor" [0.25 1 0.625] TransformEnd
+TransformBegin Translate -1.658 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-6" "float intensity" [40] "color lightColor" [0.25 1 0.85] TransformEnd
+TransformBegin Translate -1.184 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-7" "float intensity" [40] "color lightColor" [0.25 0.925 1] TransformEnd
+TransformBegin Translate -0.711 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-8" "float intensity" [40] "color lightColor" [0.25 0.7 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-11" "float intensity" [40] "color lightColor" [0.475 0.25 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-12" "float intensity" [40] "color lightColor" [0.7 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-13" "float intensity" [40] "color lightColor" [0.925 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-14" "float intensity" [40] "color lightColor" [1 0.25 0.85] TransformEnd
+TransformBegin Translate 2.605 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-15" "float intensity" [40] "color lightColor" [1 0.25 0.625] TransformEnd
+TransformBegin Translate 3.079 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-16" "float intensity" [40] "color lightColor" [1 0.25 0.4] TransformEnd
+TransformBegin Translate 3.553 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-17" "float intensity" [40] "color lightColor" [1 0.325 0.25] TransformEnd
+TransformBegin Translate 4.026 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-18" "float intensity" [40] "color lightColor" [1 0.55 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 2.786 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l10-19" "float intensity" [40] "color lightColor" [1 0.775 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-0" "float intensity" [40] "color lightColor" [0.925 1 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-1" "float intensity" [40] "color lightColor" [0.7 1 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-2" "float intensity" [40] "color lightColor" [0.475 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-3" "float intensity" [40] "color lightColor" [0.25 1 0.25] TransformEnd
+TransformBegin Translate -2.605 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-4" "float intensity" [40] "color lightColor" [0.25 1 0.475] TransformEnd
+TransformBegin Translate -2.132 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-5" "float intensity" [40] "color lightColor" [0.25 1 0.7] TransformEnd
+TransformBegin Translate -1.658 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-6" "float intensity" [40] "color lightColor" [0.25 1 0.925] TransformEnd
+TransformBegin Translate -1.184 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-7" "float intensity" [40] "color lightColor" [0.25 0.85 1] TransformEnd
+TransformBegin Translate -0.711 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-8" "float intensity" [40] "color lightColor" [0.25 0.625 1] TransformEnd
+TransformBegin Translate -0.237 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-9" "float intensity" [40] "color lightColor" [0.25 0.4 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-10" "float intensity" [40] "color lightColor" [0.325 0.25 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-11" "float intensity" [40] "color lightColor" [0.55 0.25 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-12" "float intensity" [40] "color lightColor" [0.775 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-13" "float intensity" [40] "color lightColor" [1 0.25 1] TransformEnd
+TransformBegin Translate 2.132 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-14" "float intensity" [40] "color lightColor" [1 0.25 0.775] TransformEnd
+TransformBegin Translate 2.605 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-15" "float intensity" [40] "color lightColor" [1 0.25 0.55] TransformEnd
+TransformBegin Translate 3.079 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-16" "float intensity" [40] "color lightColor" [1 0.25 0.325] TransformEnd
+TransformBegin Translate 3.553 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-17" "float intensity" [40] "color lightColor" [1 0.4 0.25] TransformEnd
+TransformBegin Translate 4.026 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-18" "float intensity" [40] "color lightColor" [1 0.625 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 3.214 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l11-19" "float intensity" [40] "color lightColor" [1 0.85 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-0" "float intensity" [40] "color lightColor" [0.85 1 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-1" "float intensity" [40] "color lightColor" [0.625 1 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-2" "float intensity" [40] "color lightColor" [0.4 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-3" "float intensity" [40] "color lightColor" [0.25 1 0.325] TransformEnd
+TransformBegin Translate -2.605 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-4" "float intensity" [40] "color lightColor" [0.25 1 0.55] TransformEnd
+TransformBegin Translate -2.132 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-5" "float intensity" [40] "color lightColor" [0.25 1 0.775] TransformEnd
+TransformBegin Translate -1.658 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-6" "float intensity" [40] "color lightColor" [0.25 1 1] TransformEnd
+TransformBegin Translate -1.184 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-7" "float intensity" [40] "color lightColor" [0.25 0.775 1] TransformEnd
+TransformBegin Translate -0.711 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-8" "float intensity" [40] "color lightColor" [0.25 0.55 1] TransformEnd
+TransformBegin Translate -0.237 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-9" "float intensity" [40] "color lightColor" [0.25 0.325 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-10" "float intensity" [40] "color lightColor" [0.4 0.25 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-11" "float intensity" [40] "color lightColor" [0.625 0.25 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-12" "float intensity" [40] "color lightColor" [0.85 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-13" "float intensity" [40] "color lightColor" [1 0.25 0.925] TransformEnd
+TransformBegin Translate 2.132 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-14" "float intensity" [40] "color lightColor" [1 0.25 0.7] TransformEnd
+TransformBegin Translate 2.605 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-15" "float intensity" [40] "color lightColor" [1 0.25 0.475] TransformEnd
+TransformBegin Translate 3.079 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-16" "float intensity" [40] "color lightColor" [1 0.25 0.25] TransformEnd
+TransformBegin Translate 3.553 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-17" "float intensity" [40] "color lightColor" [1 0.475 0.25] TransformEnd
+TransformBegin Translate 4.026 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-18" "float intensity" [40] "color lightColor" [1 0.7 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 3.643 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l12-19" "float intensity" [40] "color lightColor" [1 0.925 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-0" "float intensity" [40] "color lightColor" [0.775 1 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-1" "float intensity" [40] "color lightColor" [0.55 1 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-2" "float intensity" [40] "color lightColor" [0.325 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-3" "float intensity" [40] "color lightColor" [0.25 1 0.4] TransformEnd
+TransformBegin Translate -2.605 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-4" "float intensity" [40] "color lightColor" [0.25 1 0.625] TransformEnd
+TransformBegin Translate -2.132 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-5" "float intensity" [40] "color lightColor" [0.25 1 0.85] TransformEnd
+TransformBegin Translate -1.658 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-6" "float intensity" [40] "color lightColor" [0.25 0.925 1] TransformEnd
+TransformBegin Translate -1.184 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-7" "float intensity" [40] "color lightColor" [0.25 0.7 1] TransformEnd
+TransformBegin Translate -0.711 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-8" "float intensity" [40] "color lightColor" [0.25 0.475 1] TransformEnd
+TransformBegin Translate -0.237 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-9" "float intensity" [40] "color lightColor" [0.25 0.25 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-10" "float intensity" [40] "color lightColor" [0.475 0.25 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-11" "float intensity" [40] "color lightColor" [0.7 0.25 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-12" "float intensity" [40] "color lightColor" [0.925 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-13" "float intensity" [40] "color lightColor" [1 0.25 0.85] TransformEnd
+TransformBegin Translate 2.132 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-14" "float intensity" [40] "color lightColor" [1 0.25 0.625] TransformEnd
+TransformBegin Translate 2.605 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-15" "float intensity" [40] "color lightColor" [1 0.25 0.4] TransformEnd
+TransformBegin Translate 3.079 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-16" "float intensity" [40] "color lightColor" [1 0.325 0.25] TransformEnd
+TransformBegin Translate 3.553 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-17" "float intensity" [40] "color lightColor" [1 0.55 0.25] TransformEnd
+TransformBegin Translate 4.026 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-18" "float intensity" [40] "color lightColor" [1 0.775 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 4.071 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l13-19" "float intensity" [40] "color lightColor" [1 1 0.25] TransformEnd
+TransformBegin Translate -4.5 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-0" "float intensity" [40] "color lightColor" [0.7 1 0.25] TransformEnd
+TransformBegin Translate -4.026 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-1" "float intensity" [40] "color lightColor" [0.475 1 0.25] TransformEnd
+TransformBegin Translate -3.553 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-2" "float intensity" [40] "color lightColor" [0.25 1 0.25] TransformEnd
+TransformBegin Translate -3.079 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-3" "float intensity" [40] "color lightColor" [0.25 1 0.475] TransformEnd
+TransformBegin Translate -2.605 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-4" "float intensity" [40] "color lightColor" [0.25 1 0.7] TransformEnd
+TransformBegin Translate -2.132 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-5" "float intensity" [40] "color lightColor" [0.25 1 0.925] TransformEnd
+TransformBegin Translate -1.658 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-6" "float intensity" [40] "color lightColor" [0.25 0.85 1] TransformEnd
+TransformBegin Translate -1.184 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-7" "float intensity" [40] "color lightColor" [0.25 0.625 1] TransformEnd
+TransformBegin Translate -0.711 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-8" "float intensity" [40] "color lightColor" [0.25 0.4 1] TransformEnd
+TransformBegin Translate -0.237 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-9" "float intensity" [40] "color lightColor" [0.325 0.25 1] TransformEnd
+TransformBegin Translate 0.237 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-10" "float intensity" [40] "color lightColor" [0.55 0.25 1] TransformEnd
+TransformBegin Translate 0.711 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-11" "float intensity" [40] "color lightColor" [0.775 0.25 1] TransformEnd
+TransformBegin Translate 1.184 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-12" "float intensity" [40] "color lightColor" [1 0.25 1] TransformEnd
+TransformBegin Translate 1.658 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-13" "float intensity" [40] "color lightColor" [1 0.25 0.775] TransformEnd
+TransformBegin Translate 2.132 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-14" "float intensity" [40] "color lightColor" [1 0.25 0.55] TransformEnd
+TransformBegin Translate 2.605 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-15" "float intensity" [40] "color lightColor" [1 0.25 0.325] TransformEnd
+TransformBegin Translate 3.079 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-16" "float intensity" [40] "color lightColor" [1 0.4 0.25] TransformEnd
+TransformBegin Translate 3.553 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-17" "float intensity" [40] "color lightColor" [1 0.625 0.25] TransformEnd
+TransformBegin Translate 4.026 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-18" "float intensity" [40] "color lightColor" [1 0.85 0.25] TransformEnd
+TransformBegin Translate 4.5 -0.88 4.5 Scale 0.04 0.04 0.04 Light "PxrSphereLight" "l14-19" "float intensity" [40] "color lightColor" [0.925 1 0.25] TransformEnd
+# a dark floor, so each light's spot stands apart
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "floor" "color base_color" [0.35 0.35 0.35] "float specular_weight" [0]
+Polygon "P" [-20 -1 -20  20 -1 -20  20 -1 20  -20 -1 20]
+AttributeEnd
+# white spheres among the lights, each lit by the colours around it
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "white" "color base_color" [0.8 0.8 0.8] "float specular_roughness" [0.4]
+AttributeBegin
+Translate -2.5 -0.5 1
+Sphere 0.5 -0.5 0.5 360
+AttributeEnd
+AttributeBegin
+Translate 0 -0.4 2.2
+Sphere 0.6 -0.6 0.6 360
+AttributeEnd
+AttributeBegin
+Translate 2.4 -0.5 0.8
+Sphere 0.5 -0.5 0.5 360
+AttributeEnd
+AttributeEnd
+WorldEnd

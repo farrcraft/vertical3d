@@ -1,5 +1,5 @@
-"""Generate sky.exr: a clear sky with its sun, rendered from Blender's procedural sky, for a dome
-light in the manual's pictures. The sky is Blender's own model, so the image carries no licence of
+"""Generate sky.exr: a clear sky without its sun's disc, rendered from Blender's procedural sky,
+for a dome light in the manual's pictures. The sky is Blender's own model, so the image carries no licence of
 a photograph.
 
   Sky     Blender's multiple scattering sky, its sun 30 degrees above the horizon
@@ -8,10 +8,14 @@ a photograph.
 The middle of the image faces the sun, and its top is straight up. In a dome light's own space,
 the sun is towards +z and up is +y. Below the horizon is the dark ground the model gives.
 
-Blender's sky at a strength of 1 puts the sun at about 1.6 million, past the largest half float,
-so the sky is rendered at a strength of 1/32. The sun's brightest texel is then about 46000, and
-the sky beside the horizon about 0.45. A dome light of intensity 1 gives a level floor an
-irradiance of about 2.3, four fifths of it from the sun, so a white floor shows about 0.7.
+The sun's disc is left out, since a path meets a disc half a degree across only by chance, and
+the sun a mirror or glass sends onto a floor then sparkles. A scene gives the sun as a distant
+light of no angle instead, 30 degrees up towards the image's middle, of intensity 4.69 and colour
+[1 0.82 0.583]. That is the irradiance the disc gives a surface facing it, at the same strength.
+
+The sky is rendered at a strength of 1/32, at which the disc's brightest texel was about 46000,
+within half float. The sky beside the horizon is about 0.45. A dome light of intensity 1 gives a
+level floor an irradiance of about 0.4, and the sun about 1.9 more.
 
 Run with Blender 5.3 from the root of the tree:
   blender --background --factory-startup --python docs/manual/moya/scenes/data/make_blender_sky.py
@@ -45,7 +49,7 @@ scene.world = world
 nodes = world.node_tree.nodes
 sky = nodes.new("ShaderNodeTexSky")
 sky.sky_type = "MULTIPLE_SCATTERING"
-sky.sun_disc = True
+sky.sun_disc = False
 sky.sun_elevation = math.radians(SUN_ELEVATION)
 sky.sun_rotation = 0.0
 background = nodes["Background"]

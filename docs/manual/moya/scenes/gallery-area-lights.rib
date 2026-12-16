@@ -1,0 +1,102 @@
+##RenderMan RIB-Structure 1.1
+##Scene The gallery's area lights: a post under each of a rect, a disk, a sphere and a cylinder light, each casting its own soft shadow, before a wall washed by three lamps shaped by an IES profile
+version 3.03
+Format 960 540 1
+Display "gallery-area-lights.png" "file" "rgb"
+PixelSamples 32 32
+PixelVariance 0.002
+Projection "perspective" "fov" [24]
+# the camera looks level, so the posts stand upright, and the window is moved down to the floor
+ScreenWindow -1.7778 1.7778 -2.44 -0.44
+Clipping 0.1 100
+Translate 0 -2.6 10.5
+WorldBegin
+Light "PxrDomeLight" "fill" "float intensity" [0.05]
+# each light faces its +z, turned to face down and a little towards the camera. A light is placed
+# in a transformation block, since an attribute block would turn it off at its end. Each hangs
+# just above and behind its post, so the post's shadow falls towards the camera, and its cone
+# keeps its light to the floor around its own post
+TransformBegin
+Translate -3 0.3 0.5
+Rotate 115 1 0 0
+Scale 0.6 0.6 0.6
+Light "PxrRectLight" "rect" "float intensity" [24] "float coneAngle" [50] "float coneSoftness" [0.4]
+TransformEnd
+TransformBegin
+Translate -1 0.3 0.5
+Rotate 115 1 0 0
+Scale 0.6 0.6 0.6
+Light "PxrDiskLight" "disk" "float intensity" [24] "float coneAngle" [50] "float coneSoftness" [0.4]
+TransformEnd
+TransformBegin
+Translate 1 0.3 0.5
+Rotate 115 1 0 0
+Scale 0.3 0.3 0.3
+Light "PxrSphereLight" "sphere" "float intensity" [24] "float coneAngle" [50] "float coneSoftness" [0.4]
+TransformEnd
+TransformBegin
+Translate 3 0.3 0.5
+Rotate 115 1 0 0
+Scale 0.8 0.2 0.2
+Light "PxrCylinderLight" "cylinder" "float intensity" [24] "float coneAngle" [50] "float coneSoftness" [0.4]
+TransformEnd
+# three small lamps before the back wall, each shaped by the profile and turned towards the wall,
+# throw a scallop of light down it. A lamp nearer the wall makes a small bright patch, which the
+# floor then finds only by chance, as a sparkle
+TransformBegin
+Translate -2 1.2 1.5
+Rotate 60 1 0 0
+Scale 0.05 0.05 0.05
+Light "PxrSphereLight" "wash-left" "float intensity" [3] "string iesProfile" ["paths.ies"]
+TransformEnd
+TransformBegin
+Translate 0 1.2 1.5
+Rotate 60 1 0 0
+Scale 0.05 0.05 0.05
+Light "PxrSphereLight" "wash-middle" "float intensity" [3] "string iesProfile" ["paths.ies"]
+TransformEnd
+TransformBegin
+Translate 2 1.2 1.5
+Rotate 60 1 0 0
+Scale 0.05 0.05 0.05
+Light "PxrSphereLight" "wash-right" "float intensity" [3] "string iesProfile" ["paths.ies"]
+TransformEnd
+# the floor and the back wall
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "room" "color base_color" [0.6 0.6 0.6] "float specular_weight" [0]
+Polygon "P" [-10 -1 -6  10 -1 -6  10 -1 2  -10 -1 2]
+Polygon "P" [-10 -1 2  10 -1 2  10 6 2  -10 6 2]
+AttributeEnd
+# a post under each light: a cylinder stood upright, with a cap
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "post" "color base_color" [0.75 0.35 0.18] "float specular_roughness" [0.5]
+AttributeBegin
+Translate -3 -1 0
+Rotate -90 1 0 0
+Cylinder 0.2 0 0.8 360
+Translate 0 0 0.8
+Disk 0 0.2 360
+AttributeEnd
+AttributeBegin
+Translate -1 -1 0
+Rotate -90 1 0 0
+Cylinder 0.2 0 0.8 360
+Translate 0 0 0.8
+Disk 0 0.2 360
+AttributeEnd
+AttributeBegin
+Translate 1 -1 0
+Rotate -90 1 0 0
+Cylinder 0.2 0 0.8 360
+Translate 0 0 0.8
+Disk 0 0.2 360
+AttributeEnd
+AttributeBegin
+Translate 3 -1 0
+Rotate -90 1 0 0
+Cylinder 0.2 0 0.8 360
+Translate 0 0 0.8
+Disk 0 0.2 360
+AttributeEnd
+AttributeEnd
+WorldEnd
