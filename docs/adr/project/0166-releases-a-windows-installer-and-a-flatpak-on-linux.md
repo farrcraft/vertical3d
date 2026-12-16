@@ -3,7 +3,7 @@
 **Status**: amended
 **Date**: 2026-11-03
 **Tags**: releases
-**Amended by**: [ADR-0183](0183-releases-the-flatpak-ships-only-as-a-release-bundle.md)
+**Amended by**: [ADR-0183](0183-releases-the-flatpak-ships-only-as-a-release-bundle.md), [ADR-0304](0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md)
 **Documented in**: [Releasing.md](../../contributing/Releasing.md#what-a-release-is)
 
 ## Context

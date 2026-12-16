@@ -279,13 +279,28 @@ samples its own field, in place of OpenPGL, which runs only on the CPU.
   can start from it.
 - **The page is in the docs site's summary**, and the manual's README links it.
 
+### 16. The Metal back end
+
+Not started. moya renders on the CPU on a Mac, since neither HIP nor CUDA runs there.
+
+- Metal builds the kernel subset for Apple's GPUs, and Metal's ray tracing traverses boxes and
+  triangles.
+- moya's own code intersects curves, points and quadrics, through Metal's custom primitives.
+- Each stage runs over the GPU layer's queues of paths, with the schedule, the slots and the
+  pool of texture pages that the HIP and OptiX back ends share.
+- The texture cache and memory are shared with the CPU, since an Apple GPU has no memory of its
+  own.
+- OIDN denoises on the GPU.
+- Tests compare its pictures with the CPU's within a statistical tolerance.
+
 ## The order
 
 Section 1 comes first. Sections 2 and 3 build on it and can run beside each other. Section 4
 needs both, and section 5 needs section 4. Section 6 needs the film and the integrator. Section 7
 follows sections 2 to 6. Sections 8 to 14 build on that core in any order, but section 11 shares
 its device layer with section 10, and section 13's OptiX half needs section 11. Section 15 shows
-what sections 1 to 9 built, so it needs nothing that is not done.
+what sections 1 to 9 built, so it needs nothing that is not done. Section 16 shares its device
+layer with sections 10 and 11, and needs a build of moya on macOS.
 
 ## Sources
 

@@ -22,13 +22,17 @@ built from one commit, and ship together.
   Foundation accepts the project, and then signed through it.
 - **Linux** gets a Flatpak, [described below](#the-flatpak). It is attached to the GitHub
   release, and is not published on Flathub.
-- **macOS** is not a release platform.
+- **macOS** is a release platform for Apple Silicon alone, not Intel Macs. A release runs on
+  the oldest version of macOS that Apple still patches, which is macOS 14 today. When Apple
+  stops patching that version, the next release's floor rises to the next one. moya renders
+  on the CPU there. No release has a macOS file yet.
 - **The api is not shipped as a binary.** A release's tag gives a project that uses the api a
   named commit to pin, as [UsingTheApi.md](../api/UsingTheApi.md#keeping-up-with-the-tree)
   says.
 
 Background: [ADR-0165](../adr/project/0165-releases-the-apps-ship-as-one-versioned-product.md),
 [ADR-0166](../adr/project/0166-releases-a-windows-installer-and-a-flatpak-on-linux.md),
+[ADR-0304](../adr/project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md),
 [ADR-0180](../adr/project/0180-releases-signpath-foundation-signs-the-windows-release.md)
 
 ## The version
