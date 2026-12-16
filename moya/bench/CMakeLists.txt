@@ -15,6 +15,7 @@ target_link_libraries(moya_bench PRIVATE v3dlib_log v3dlib_type v3dlib_moya v3dl
 # through arch, and drives hd's render index, render pass and buffer, framed through cameraUtil.
 target_link_libraries(moya_bench PRIVATE arch cameraUtil gf hd hdsi plug sdf tf usd usdGeom usdImaging usdLux usdRender usdShade vt)
 target_compile_definitions(moya_bench PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
+target_compile_options(moya_bench PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
 
 # It traces through the CPU device, which loads its libraries from beside the executable.
 v3d_moya_cpu_libraries(moya_bench)

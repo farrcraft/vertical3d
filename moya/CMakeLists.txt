@@ -28,6 +28,7 @@ target_link_libraries(moya
 	arch cameraUtil gf hd hdsi plug sdf tf usd usdGeom usdImaging usdRender vt
 )
 target_compile_definitions(moya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
+target_compile_options(moya PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
 
 # moya loads hdMoya from hdMoya/ beside itself, and OpenUSD's plugins from beside itself too.
 v3d_moya_hydra_plugin(moya)

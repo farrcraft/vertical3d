@@ -45,6 +45,13 @@ set(V3D_MOYA_HYDRA_DEFINITIONS _SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPR
 set(V3D_MOYA_HYDRA_DEFINITIONS ${V3D_MOYA_HYDRA_DEFINITIONS} PARENT_SCOPE)
 target_compile_definitions(hdMoya PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 
+# OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
+# a build that treats warnings as errors. The warning is OpenUSD's, so it is off for every source
+# that includes Hydra's headers.
+set(V3D_MOYA_HYDRA_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-deprecated>")
+set(V3D_MOYA_HYDRA_OPTIONS ${V3D_MOYA_HYDRA_OPTIONS} PARENT_SCOPE)
+target_compile_options(hdMoya PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
+
 # PUBLIC: the delegate's headers name libmoya's scene, session and colour, the log, api/type's
 # Failure and glm's vectors. They derive from Hydra's renderer plugin, render delegate, render pass
 # and render buffer, in hd. Nothing links the module, so PUBLIC says only what its headers name.
@@ -61,12 +68,6 @@ target_link_libraries(hdMoya PRIVATE cameraUtil hdsi js plug pxOsd sdf Boost::fi
 # position independent.
 if(NOT WIN32)
 	v3d_position_independent(hdMoya)
-endif()
-
-# OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
-# a build that treats warnings as errors. The warning is OpenUSD's, so it is off for the module.
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-	target_compile_options(hdMoya PRIVATE "-Wno-deprecated")
 endif()
 
 # The plugInfo.json beside the module, naming it by its file's name on this platform.

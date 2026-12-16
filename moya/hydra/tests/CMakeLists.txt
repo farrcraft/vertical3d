@@ -12,6 +12,7 @@ v3d_add_test(moya_hydra
 # Boost.System's error codes.
 target_link_libraries(v3dtest_moya_hydra PRIVATE arch cameraUtil gf hd hdsi plug sdf tf usd usdImaging vt TBB::tbb Boost::filesystem Boost::headers)
 target_compile_definitions(v3dtest_moya_hydra PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
+target_compile_options(v3dtest_moya_hydra PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
 
 # The suite loads hdMoya from beside itself, and OpenUSD's plugins, the CPU device's libraries and
 # MaterialX's standard libraries from beside itself too, as moya does.
