@@ -2,13 +2,13 @@ camera "camera"
     far float = 100
     focalDistance float = 0
     focalLength float = 0
-    fov float = 60
+    fov float = 90
     fstop float = inf
     near float = 0.01
     projection string = "perspective"
-    screen float[0] =
+    screen float[4] = -0.8 0.8 -0.6 0.6
     shutter float[2] = 0 0
-    transform matrix = [1 0 0 0 0 0.965926 0.258819 0 0 -0.258819 0.965926 0 0 0.781534 -1.75761 1]
+    transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0.5 -1.875 1]
 distantLight "light 1"
     angle float = 0
     colorTemperature float = 6500
@@ -130,39 +130,39 @@ material "matte"
     volume handle = none
     volumeOutput string = "out"
 mesh "Polygon 1"
-    P point[4] = (-2, -1, -2) (2, -1, -2) (2, -1, 2) (-2, -1, 2)
-    indices integer[4] = 0 1 2 3
-    vertices integer[1] = 4
-mesh "Polygon 2"
     P point[4] = (-2, -1, 2) (2, -1, 2) (2, 2, 2) (-2, 2, 2)
     indices integer[4] = 0 1 2 3
     vertices integer[1] = 4
+mesh "Polygon 2"
+    P point[4] = (-0.4, 2, 0.4) (-0.4, 2, 2) (0.4, 2, 2) (0.4, 2, 0.4)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
 mesh "Polygon 3"
-    P point[4] = (-2, -1, -2) (-2, 2, -2) (2, 2, -2) (2, -1, -2)
-    indices integer[4] = 0 1 2 3
-    vertices integer[1] = 4
-mesh "Polygon 4"
-    P point[4] = (-2, -1, -2) (-2, -1, 2) (-2, 2, 2) (-2, 2, -2)
-    indices integer[4] = 0 1 2 3
-    vertices integer[1] = 4
-mesh "Polygon 5"
-    P point[4] = (2, -1, -2) (2, 2, -2) (2, 2, 2) (2, -1, 2)
-    indices integer[4] = 0 1 2 3
-    vertices integer[1] = 4
-mesh "Polygon 6"
-    P point[4] = (-2, 2, -2) (-2, 2, 2) (-0.4, 2, 2) (-0.4, 2, -2)
-    indices integer[4] = 0 1 2 3
-    vertices integer[1] = 4
-mesh "Polygon 7"
-    P point[4] = (0.4, 2, -2) (0.4, 2, 2) (2, 2, 2) (2, 2, -2)
-    indices integer[4] = 0 1 2 3
-    vertices integer[1] = 4
-mesh "Polygon 8"
     P point[4] = (-0.4, 2, -2) (-0.4, 2, -0.4) (0.4, 2, -0.4) (0.4, 2, -2)
     indices integer[4] = 0 1 2 3
     vertices integer[1] = 4
+mesh "Polygon 4"
+    P point[4] = (-2, 2, -2) (-2, 2, 2) (-0.4, 2, 2) (-0.4, 2, -2)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
+mesh "Polygon 5"
+    P point[4] = (0.4, 2, -2) (0.4, 2, 2) (2, 2, 2) (2, 2, -2)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
+mesh "Polygon 6"
+    P point[4] = (-2, -1, -2) (2, -1, -2) (2, -1, 2) (-2, -1, 2)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
+mesh "Polygon 7"
+    P point[4] = (-2, -1, -2) (-2, 2, -2) (2, 2, -2) (2, -1, -2)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
+mesh "Polygon 8"
+    P point[4] = (-2, -1, -2) (-2, -1, 2) (-2, 2, 2) (-2, 2, -2)
+    indices integer[4] = 0 1 2 3
+    vertices integer[1] = 4
 mesh "Polygon 9"
-    P point[4] = (-0.4, 2, 0.4) (-0.4, 2, 2) (0.4, 2, 2) (0.4, 2, 0.4)
+    P point[4] = (2, -1, -2) (2, 2, -2) (2, 2, 2) (2, -1, 2)
     indices integer[4] = 0 1 2 3
     vertices integer[1] = 4
 options "options"
