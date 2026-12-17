@@ -532,7 +532,12 @@ Background: [ADR-0054](../adr/project/0054-testing-golden-images-hold-only-spec-
 ### moya references
 
 The moya suite renders scenes on the CPU and compares them with committed pictures in
-`moya/tests/data/`:
+`moya/tests/data/`. A scene's name begins with its group, such as `caustics-` or `paths-`, and its
+files are in the directory of that group, so `caustics-ball.rib` is in `data/caustics/`. A file
+that scenes of more than one group read is in a directory named for its kind: `images/` holds the
+pictures they show, and `materialx/` the MaterialX documents of RI's surfaces. `blender/` holds
+what Blender made, and the scripts that make it. `osl/` holds the OSL shaders beside the OSL
+scenes.
 
 - `foundation-chart.png` is rendered by moya, from code alone, and only in a spectral
   build.
@@ -658,7 +663,7 @@ chance, so a case over every pixel allows more than one over a region's mean.
 - **The fixtures are mirrored beside the suite when it builds.** A changed `.rib` file is copied
   at the next build, and the suite tests that copy.
 
-Each `.rib` file also has what moya makes of it committed in `moya/tests/data/scenes/`:
+Each `.rib` file also has what moya makes of it committed in the `scenes/` directory beside it:
 
 - `<scene>.txt` is the scene's description, as `moya --scene` prints it. The suite reads every
   file through the scene client and compares the two exactly.
@@ -671,8 +676,8 @@ Each `.rib` file also has what moya makes of it committed in `moya/tests/data/sc
   channel, in every scene, but on an edge of either view.
 
 Write both files again with `moya --scene` and `moya --hits`, from `moya/tests/` with `--file
-data/<scene>.rib`, when moya changes what a scene makes on purpose. A material scene
-names its MaterialX documents from there, so read from anywhere else it loses its networks.
+data/<group>/<scene>.rib`, when moya changes what a scene makes on purpose. A material scene
+names its MaterialX documents and pictures from there, so read from anywhere else it loses them.
 `--scene` writes to standard output, so its line endings are made LF before the file is
 committed.
 

@@ -252,7 +252,7 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_documents_file_keeps_its_colour_space
 // a document's material with a displacement shader gives the material that displacement, in
 // place of the attribute state's Displacement, and one without keeps it
 BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_gives_its_displacement_test) {
-    const Read displaced("Displacement \"bumpy\"\nBxdf \"materialx\" \"rough\" \"string file\" [\"data/materials-patterns.mtlx\"] \"string material\" [\"rough\"]\n"
+    const Read displaced("Displacement \"bumpy\"\nBxdf \"materialx\" \"rough\" \"string file\" [\"data/materials/materials-patterns.mtlx\"] \"string material\" [\"rough\"]\n"
                          "Sphere 1 -1 1 360\n");
     const std::vector<scene::Handle> instances = displaced.scene().objects("instance");
     BOOST_TEST_REQUIRE(instances.size() == 1U);
@@ -262,7 +262,7 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_document_gives_its_displacement_test)
     BOOST_TEST(displaced.text(displacement, "shader") == "ND_displacement_float");
     BOOST_TEST(displaced.feeding(displacement, "displacement").has_value());
 
-    const Read kept("Displacement \"bumpy\"\nBxdf \"materialx\" \"bumped\" \"string file\" [\"data/materials-patterns.mtlx\"] \"string material\" [\"bumped\"]\n"
+    const Read kept("Displacement \"bumpy\"\nBxdf \"materialx\" \"bumped\" \"string file\" [\"data/materials/materials-patterns.mtlx\"] \"string material\" [\"bumped\"]\n"
                     "Sphere 1 -1 1 360\n");
     const scene::Handle held = kept.scene().value(kept.scene().objects("instance").front(), "material").handleArray().front();
     const scene::Handle ri = kept.scene().value(held, "displacement").handleArray().front();

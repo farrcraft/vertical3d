@@ -231,9 +231,10 @@ if(V3D_MOYA_HIP)
 	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
 		Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_hip_libraries(v3dtest_moya_hip)
-	# the cases that choose the device run moya.exe, which loads the HIP library beside itself, and
-	# the benchmark's cases run moya_bench, which times the GPU after the CPU
-	add_dependencies(v3dtest_moya_hip moya moya_bench)
+	# the cases that choose the device run moya.exe, which loads the HIP library beside itself. The
+	# benchmark's cases run moya_bench, which times the GPU after the CPU. The reference cases
+	# render the fixtures that moya's suite copies into the directory both suites are built in
+	add_dependencies(v3dtest_moya_hip moya moya_bench v3dtest_moya_fixtures_data)
 	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>" V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
 	# the cases that compare the GPU's traversal with the CPU's trace on the CPU too
 	v3d_moya_cpu_libraries(v3dtest_moya_hip)
@@ -291,9 +292,10 @@ if(V3D_MOYA_CUDA)
 	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_rib
 		v3dlib_type Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
-	# the cases that choose the device run moya.exe, which loads the CUDA library beside itself, and
-	# the benchmark's cases run moya_bench, which times the GPU after the CPU
-	add_dependencies(v3dtest_moya_cuda moya moya_bench)
+	# the cases that choose the device run moya.exe, which loads the CUDA library beside itself. The
+	# benchmark's cases run moya_bench, which times the GPU after the CPU. The reference cases
+	# render the fixtures that moya's suite copies into the directory both suites are built in
+	add_dependencies(v3dtest_moya_cuda moya moya_bench v3dtest_moya_fixtures_data)
 	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_EXECUTABLE="$<TARGET_FILE:moya>" V3D_MOYA_BENCH_EXECUTABLE="$<TARGET_FILE:moya_bench>")
 	# host work runs on the CPU device, which loads its libraries from beside the executable
 	v3d_moya_cpu_libraries(v3dtest_moya_cuda)

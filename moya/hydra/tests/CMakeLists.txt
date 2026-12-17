@@ -35,7 +35,7 @@ v3d_moya_materialx_libraries(v3dtest_moya_hydra)
 # beside it too.
 if(V3D_MOYA_OSL)
 	v3d_moya_osl_library(v3dtest_moya_hydra)
-	target_compile_definitions(v3dtest_moya_hydra PRIVATE V3D_MOYA_OSL V3D_MOYA_HYDRA_MATERIALS_OSL="${CMAKE_CURRENT_SOURCE_DIR}/../../tests/data/materials-osl.usda")
+	target_compile_definitions(v3dtest_moya_hydra PRIVATE V3D_MOYA_OSL V3D_MOYA_HYDRA_MATERIALS_OSL="${CMAKE_CURRENT_SOURCE_DIR}/../../tests/data/materials/materials-osl.usda")
 endif()
 if(V3D_MOYA_HIP)
 	v3d_moya_hip_libraries(v3dtest_moya_hydra)

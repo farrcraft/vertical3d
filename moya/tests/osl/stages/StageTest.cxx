@@ -18,8 +18,8 @@ using v3d::moya::tracing::osl::rendered;
 // a stage whose materials name OSL shaders by their files renders through moya.exe as its RIB file
 // does: a pattern of bands that feeds OpenPBR's base colour, and a surface written in OSL
 BOOST_AUTO_TEST_CASE(moya_osl_a_stage_renders_as_its_rib_file_test) {
-    const Picture usd = rendered("data/materials-osl.usda");
-    const Picture rib = rendered("data/materials-osl.rib");
+    const Picture usd = rendered("data/materials/materials-osl.usda");
+    const Picture rib = rendered("data/materials/materials-osl.rib");
     // the two draw the same samples, so the pictures differ only where the camera's mirror rounds
     BOOST_TEST(apart(usd, rib) < 1.0e-4F);
 

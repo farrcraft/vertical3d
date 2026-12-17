@@ -90,7 +90,7 @@ std::string replaced(const std::string & text, const std::string & part, const s
 BOOST_AUTO_TEST_CASE(moya_osl_the_hip_device_gives_each_groups_defaults_test, *boost::unit_test::precondition(hipOpens)) {
     std::string scene;
     {
-        std::ifstream stream("data/materials-osl.rib", std::ios::binary);
+        std::ifstream stream("data/materials/materials-osl.rib", std::ios::binary);
         scene.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
     }
     // the pattern's colour output defaults to black, and a surface MaterialX does not define is
@@ -104,9 +104,9 @@ BOOST_AUTO_TEST_CASE(moya_osl_the_hip_device_gives_each_groups_defaults_test, *b
         stream << twin;
     }
 
-    const Picture hip = rendered("data/materials-osl.rib", kOnHip);
+    const Picture hip = rendered("data/materials/materials-osl.rib", kOnHip);
     const Picture defaults = rendered(written.string(), kOnHip);
-    const Picture cpu = rendered("data/materials-osl.rib", "--device cpu");
+    const Picture cpu = rendered("data/materials/materials-osl.rib", "--device cpu");
     boost::system::error_code ignored;
     boost::filesystem::remove(written, ignored);
 

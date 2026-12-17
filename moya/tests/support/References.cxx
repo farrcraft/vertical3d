@@ -49,7 +49,9 @@
 #include <tuple>
 #include <vector>
 
+#include <boost/filesystem/directory.hpp>
 #include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
@@ -321,6 +323,31 @@ void eachScene(device::Device & device, const std::vector<std::string> & scenes,
 
 #endif
 
+std::string directoryOf(const std::string & name) {
+    return "data/" + name.substr(0, name.find('-'));
+}
+
+std::string fileOf(const std::string & name, const std::string & extension) {
+    return directoryOf(name) + "/" + name + extension;
+}
+
+std::vector<boost::filesystem::path> scenesWith(const std::string & extension) {
+    std::vector<boost::filesystem::path> out;
+    for (const boost::filesystem::directory_entry & group : boost::filesystem::directory_iterator("data")) {
+        if (!boost::filesystem::is_directory(group.path())) {
+            continue;
+        }
+        for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator(group.path())) {
+            const boost::filesystem::path & file = entry.path();
+            if (file.extension() == extension && boost::filesystem::path(directoryOf(file.stem().string())).filename() == group.path().filename()) {
+                out.push_back(file);
+            }
+        }
+    }
+    std::ranges::sort(out);
+    return out;
+}
+
 film::Snapshot rendered(device::Device & on, const std::string & name, const std::function<void(scene::Scene &)> & change, integrate::Trails * trails) {
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
     scene::Scene scene(scene::kinds());
@@ -336,7 +363,7 @@ film::Snapshot rendered(device::Device & on, const std::string & name, const std
         out = integrate::render(on, scene, logger, colour::Config(), {}, nullptr, trails).value();
     });
     v3d::rib::Reader reader(logger);
-    const std::expected<void, v3d::type::Failure> read = reader.read("data/" + name + ".rib", &client);
+    const std::expected<void, v3d::type::Failure> read = reader.read(fileOf(name, ".rib"), &client);
     BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
     return out;
 }
@@ -360,7 +387,7 @@ film::State checkpointed(device::Device & on, const std::string & name, const in
         out = *held;
     });
     v3d::rib::Reader reader(logger);
-    const std::expected<void, v3d::type::Failure> read = reader.read("data/" + name + ".rib", &client);
+    const std::expected<void, v3d::type::Failure> read = reader.read(fileOf(name, ".rib"), &client);
     BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
     return out;
 }
@@ -445,7 +472,7 @@ const std::vector<std::string> & compositingScenes() {
 }
 
 film::Snapshot committed(const std::string & name) {
-    return pictureIn("data/" + name + ".exr");
+    return pictureIn(fileOf(name, ".exr"));
 }
 
 film::Snapshot pictureIn(const std::string & path) {
@@ -476,7 +503,7 @@ float apart(const film::Snapshot & picture, const film::Snapshot & reference) {
 
 std::string compositingDiffers(const std::string & name, const film::Snapshot & snapshot) {
     const Picture got = picture(snapshot);
-    return differs(got, readCompositing("data/" + name + ".exr", got));
+    return differs(got, readCompositing(fileOf(name, ".exr"), got));
 }
 
 std::string compositingDiffers(const film::Snapshot & snapshot, const film::Snapshot & reference) {
@@ -506,7 +533,7 @@ void keepPaths(const std::string & name, const film::Snapshot & picture) {
 void pathsAsCommitted(device::Device & device, const std::vector<std::string> & scenes, const Known & known) {
     eachScene(device, scenes, known, [&](const std::string & name) -> std::string {
         const film::Snapshot picture = rendered(device, name);
-        const std::string where = boost::filesystem::exists("data/" + name + ".exr") ? pathDiffers(picture, committed(name)) : "no committed render; data_out/ holds this one";
+        const std::string where = boost::filesystem::exists(fileOf(name, ".exr")) ? pathDiffers(picture, committed(name)) : "no committed render; data_out/ holds this one";
         if (!where.empty()) {
             keepPaths(keptName(device, name), picture);
         }
@@ -521,7 +548,7 @@ void pathsAsCommitted(device::Device & device, const Known & known) {
 void compositingAsCommitted(device::Device & device, const Known & known) {
     eachScene(device, compositingScenes(), known, [&](const std::string & name) -> std::string {
         const Picture got = picture(rendered(device, name));
-        const std::string reference = "data/" + name + ".exr";
+        const std::string reference = fileOf(name, ".exr");
         const std::string where = boost::filesystem::exists(reference) ? differs(got, readCompositing(reference, got)) : "no committed render; data_out/ holds this one";
         if (!where.empty()) {
             boost::filesystem::create_directories("data_out");

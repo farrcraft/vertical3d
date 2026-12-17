@@ -425,7 +425,7 @@ BOOST_AUTO_TEST_CASE(moya_volume_a_sphere_of_fog_lets_through_its_closed_form_te
 // up through the middle of the puff, the picture lets through e to the minus the density that
 // OpenVDB's own trilinear sampler gives along that line
 BOOST_AUTO_TEST_CASE(moya_volume_a_grid_blender_wrote_renders_its_density_test) {
-    const std::string path = "data/blender_smoke.vdb";
+    const std::string path = "data/blender/blender_smoke.vdb";
     openvdb::initialize();
     openvdb::io::File file(path);
     file.open();

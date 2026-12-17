@@ -24,7 +24,7 @@ test('dirsize counts every source under a tests directory, but not its data', ()
     assert.equal(counted('moya/tests/renders/lights/ShapedLightsTest.cxx'), true);
     assert.equal(counted('scripts/tests/dirsize.test.ts'), true);
     assert.equal(counted('api/asset/tests/data/make_model_fixture.ts'), true);
-    assert.equal(counted('moya/tests/data/caustics-ball.rib'), false);
+    assert.equal(counted('moya/tests/data/caustics/caustics-ball.rib'), false);
     assert.equal(counted('api/render/tests/CMakeLists.txt'), false);
     assert.equal(counted('vendor/x/tests/noise.cpp'), false);
 });

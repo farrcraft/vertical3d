@@ -262,7 +262,7 @@ BOOST_AUTO_TEST_CASE(moya_command_line_a_point_instancer_and_its_rib_file_agree_
 // a USD material of an image feeding OpenPBR's base colour, and a RIB file's Pattern and Bxdf of
 // the same, make the same shaders, the material's surface and the connection between them
 BOOST_AUTO_TEST_CASE(moya_command_line_a_material_and_its_rib_file_agree_test) {
-    const std::string image = boost::filesystem::canonical("data/blocks.png").generic_string();
+    const std::string image = boost::filesystem::canonical("data/images/blocks.png").generic_string();
     const boost::filesystem::path stage = stageOf("material_usd", R"(def Mesh "wall" (
     prepend apiSchemas = ["MaterialBindingAPI"]
 ) {
@@ -401,7 +401,7 @@ def Mesh "b" {
 // a USD volume of two OpenVDB fields and a RIB file's volume of the same grids make the same
 // volume, fields and instance. RIB names a field by its grid, and USD by its prim's path
 BOOST_AUTO_TEST_CASE(moya_command_line_a_volume_and_its_rib_file_agree_test) {
-    const std::string grids = boost::filesystem::canonical("data/blender_fire.vdb").generic_string();
+    const std::string grids = boost::filesystem::canonical("data/blender/blender_fire.vdb").generic_string();
     const boost::filesystem::path stage = stageOf("volume_usd", R"(def Volume "fire" {
     double3 xformOp:translate = (1, 2, 3)
     uniform token[] xformOpOrder = ["xformOp:translate"]

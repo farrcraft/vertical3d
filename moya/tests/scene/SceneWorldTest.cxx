@@ -15,6 +15,7 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/tests/support/Heard.h>
+#include <moya/tests/support/References.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -621,14 +622,14 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_a_new_world_replaces_the_one_before_test) 
 BOOST_AUTO_TEST_CASE(moya_sceneclient_an_openvdb_volume_reads_its_grids_test) {
     const Read read(world(
         "Attribute \"identifier\" \"name\" \"smoke\"\n"
-        "Volume \"blobbydso:impl_openvdb\" [-1 1 -1 1 -1 1] [0 0 0] \"constant string[2] blobbydso:stringargs\" [\"data/blender_smoke.vdb\" \"density:fogvolume\"]"
+        "Volume \"blobbydso:impl_openvdb\" [-1 1 -1 1 -1 1] [0 0 0] \"constant string[2] blobbydso:stringargs\" [\"data/blender/blender_smoke.vdb\" \"density:fogvolume\"]"
         " \"varying float density\" [] \"varying float temperature\" [] \"varying color Cd\" []\n"));
     const scene::Handle volume = read.handle("volume", "smoke");
     BOOST_TEST((read.value("volume", "smoke", "fieldNames") == scene::Value::strings({ "density", "temperature" })));
     const std::vector<scene::Handle> & fields = read.value("volume", "smoke", "fields").handleArray();
     BOOST_TEST_REQUIRE(fields.size() == 2U);
     for (std::size_t i = 0; i < fields.size(); ++i) {
-        BOOST_TEST((read.scene().value(fields[i], "filePath") == scene::Value::string("data/blender_smoke.vdb")));
+        BOOST_TEST((read.scene().value(fields[i], "filePath") == scene::Value::string("data/blender/blender_smoke.vdb")));
         BOOST_TEST((read.scene().value(fields[i], "fieldName") == scene::Value::string(i == 0 ? "density" : "temperature")));
     }
     BOOST_TEST(read.scene().primvars(volume).empty());
@@ -735,16 +736,13 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_a_primitive_outside_the_world_is_not_drawn
  **/
 BOOST_AUTO_TEST_CASE(moya_sceneclient_every_test_scene_reads_as_committed_test) {
     unsigned int scenes = 0;
-    for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator("data")) {
-        if (entry.path().extension() != ".rib") {
-            continue;
-        }
-        const boost::filesystem::path committed = boost::filesystem::path("data") / "scenes" / (entry.path().stem().string() + ".txt");
+    for (const boost::filesystem::path & file : v3d::moya::tracing::references::scenesWith(".rib")) {
+        const boost::filesystem::path committed = file.parent_path() / "scenes" / (file.stem().string() + ".txt");
         std::ifstream stream(committed.string(), std::ios::binary);
         BOOST_REQUIRE_MESSAGE(stream.is_open(), committed.string() + " is missing");
         const std::string expected((std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
-        const Read read(entry.path());
-        BOOST_TEST(read.described() == expected, entry.path().filename().string());
+        const Read read(file);
+        BOOST_TEST(read.described() == expected, file.filename().string());
         scenes++;
     }
     BOOST_TEST(scenes == 50U);
@@ -763,7 +761,7 @@ bool near(const glm::vec3 & left, const glm::vec3 & right) {
 // the unit cube of the RenderMan Interface specification's example: one polygon at z = +0.5,
 // turned by the rotations before each copy into the faces the specification names
 BOOST_AUTO_TEST_CASE(moya_sceneclient_rotations_build_the_specifications_cube_test) {
-    const Read read(boost::filesystem::path("data") / "spec-cube.rib");
+    const Read read(boost::filesystem::path(v3d::moya::tracing::references::fileOf("spec-cube", ".rib")));
     const glm::vec3 far { 0.0F, 0.0F, 0.5F };
     BOOST_TEST(near(placed(read, "unitcube", far), far));
     BOOST_TEST(near(placed(read, "unitcube 2", far), glm::vec3(0.5F, 0.0F, 0.0F)));

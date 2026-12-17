@@ -4,6 +4,7 @@
  */
 
 #include <moya/tests/stages/Stages.h>
+#include <moya/tests/support/References.h>
 
 #include <set>
 #include <string>
@@ -30,7 +31,7 @@ std::vector<const std::vector<Stage> *> everyFamily() {
 }
 
 /**
- * Every USD file in the suite's data is a stage of a case below, so that none goes unchecked.
+ * Every USD scene in the suite's data is a stage of a case below, so that none goes unchecked.
  *
  * Passes before the change: the stages are new fixtures, and the case holds that each is checked.
  **/
@@ -39,13 +40,11 @@ BOOST_AUTO_TEST_CASE(moya_stages_every_stage_is_held_to_its_rib_file_test) {
     for (const std::vector<Stage> * family : everyFamily()) {
         for (const Stage & stage : *family) {
             BOOST_TEST(held.insert(stage.name).second, stage.name << " is held twice");
-            BOOST_TEST(boost::filesystem::exists("data/" + stage.name + ".rib"), stage.name << " has no RIB file");
+            BOOST_TEST(boost::filesystem::exists(v3d::moya::tracing::references::fileOf(stage.name, ".rib")), stage.name << " has no RIB file");
         }
     }
-    for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator("data")) {
-        if (entry.path().extension() == ".usda") {
-            BOOST_TEST(held.contains(entry.path().stem().string()), entry.path().filename().string() << " is held to nothing");
-        }
+    for (const boost::filesystem::path & file : v3d::moya::tracing::references::scenesWith(".usda")) {
+        BOOST_TEST(held.contains(file.stem().string()), file.filename().string() << " is held to nothing");
     }
 }
 

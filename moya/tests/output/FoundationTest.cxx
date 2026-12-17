@@ -83,7 +83,7 @@ constexpr std::uint32_t kSamples = 64;
 
 // an RGB build renders no reference chart
 #ifndef MOYA_RGB
-constexpr const char * kReference = "data/foundation-chart.png";
+constexpr const char * kReference = "data/images/foundation-chart.png";
 constexpr const char * kRendered = "data_out/foundation-chart.png";
 #endif
 

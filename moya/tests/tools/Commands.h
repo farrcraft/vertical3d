@@ -18,7 +18,7 @@
 namespace v3d::moya::tracing::commands {
 
 /** The scene every case reads, from the suite's data. **/
-inline constexpr const char * kScene = "--file data/raytrace-spheres.rib";
+inline constexpr const char * kScene = "--file data/raytrace/raytrace-spheres.rib";
 
 /**
  * Runs moya as moya() does, and gives what the run added to the log, v3d.log in the suite's

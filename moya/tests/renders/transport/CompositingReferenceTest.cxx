@@ -56,7 +56,7 @@ BOOST_AUTO_TEST_CASE(moya_compositing_references_a_brighter_light_fails_the_comp
     v3d::moya::device::CpuDevice device;
     for (const std::string & name : references::compositingScenes()) {
         BOOST_TEST_CONTEXT(name) {
-            BOOST_TEST_REQUIRE(boost::filesystem::exists("data/" + name + ".exr"));
+            BOOST_TEST_REQUIRE(boost::filesystem::exists(references::fileOf(name, ".exr")));
             const film::Snapshot brighter = references::rendered(device, name, [](scene::Scene & made) {
                 for (const char * kind : kLightKinds) {
                     for (const scene::Handle & light : made.objects(kind)) {

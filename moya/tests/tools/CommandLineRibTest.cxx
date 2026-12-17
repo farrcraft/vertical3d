@@ -27,7 +27,7 @@ using v3d::moya::tracing::runs::Run;
 
 /** The command line's scene with displays before it, in the system's temporary directory. **/
 boost::filesystem::path sceneDisplaying(const std::string & displays) {
-    std::ifstream original("data/raytrace-spheres.rib", std::ios::binary);
+    std::ifstream original("data/raytrace/raytrace-spheres.rib", std::ios::binary);
     const std::string body((std::istreambuf_iterator<char>(original)), std::istreambuf_iterator<char>());
     const boost::filesystem::path made = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_displays.rib";
     std::ofstream written(made.string(), std::ios::binary);
@@ -134,7 +134,7 @@ BOOST_AUTO_TEST_CASE(moya_command_line_writes_the_picture_test) {
     const Run run = moya(std::string(kScene) + " --output \"" + written.string() + "\"");
     BOOST_TEST(run.succeeded, run.printed);
     BOOST_TEST((boost::filesystem::exists(written) && boost::filesystem::file_size(written) > 0U));
-    BOOST_TEST(run.printed.find("Rendering scene file: data/raytrace-spheres.rib") != std::string::npos, run.printed);
+    BOOST_TEST(run.printed.find("Rendering scene file: data/raytrace/raytrace-spheres.rib") != std::string::npos, run.printed);
     boost::filesystem::remove(written, ignored);
 }
 
@@ -269,12 +269,12 @@ BOOST_AUTO_TEST_CASE(moya_command_line_maketexture_makes_a_texture_test) {
     const boost::filesystem::path made = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_texture.tx";
     boost::system::error_code ignored;
     boost::filesystem::remove(made, ignored);
-    const Run run = moya("--maketexture data/blocks.png \"" + made.string() + "\" --swrap periodic --twrap clamp --filter gaussian --swidth 2 --twidth 2");
+    const Run run = moya("--maketexture data/images/blocks.png \"" + made.string() + "\" --swrap periodic --twrap clamp --filter gaussian --swidth 2 --twidth 2");
     BOOST_TEST(run.succeeded, run.printed);
     BOOST_TEST((boost::filesystem::exists(made) && boost::filesystem::file_size(made) > 0U));
     boost::filesystem::remove(made, ignored);
 
-    const Run absent = moya("--maketexture data/absent.png \"" + made.string() + "\"");
+    const Run absent = moya("--maketexture data/images/absent.png \"" + made.string() + "\"");
     BOOST_TEST(!absent.succeeded);
     BOOST_TEST(absent.printed.find("error making the texture - ") != std::string::npos, absent.printed);
 }

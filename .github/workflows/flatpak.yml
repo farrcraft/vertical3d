@@ -70,7 +70,7 @@ jobs:
           rendered="$PWD/osl-rendered"
           mkdir -p "$rendered"
           chmod a+rwx "$rendered"
-          flatpak build --filesystem="$PWD" --build-dir="$PWD/moya/tests" flatpak_app moya --file data/osl-surfaces.rib --output "$rendered/osl-surfaces.exr" --silent
+          flatpak build --filesystem="$PWD" --build-dir="$PWD/moya/tests" flatpak_app moya --file data/osl/osl-surfaces.rib --output "$rendered/osl-surfaces.exr" --silent
           test -s "$rendered/osl-surfaces.exr" || { echo "moya, given OSL shaders, wrote no picture"; exit 1; }
 
       - name: Name the bundle for the release

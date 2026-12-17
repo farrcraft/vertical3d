@@ -95,7 +95,7 @@ The owner chose, on 2026-12-16:
 | [2](#step-2--moyas-suite-in-directories) | moya's suite in directories | `moya/tests` | done |
 | [3](#step-3--moyas-long-files) | moya's long files | `moya/tests`, `moya/hydra/tests` | done |
 | [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | done |
-| [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | open |
+| [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | done |
 | [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | open |
 | [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | open |
 | [8](#step-8--the-other-directories-and-files) | The other directories and files | `vertical3d/tests`, `scripts/tests`, `api/*/tests` | open |
@@ -214,6 +214,18 @@ suite skips before listing on a machine with no NVIDIA GPU.
 * `moya/tests/data` splits into one directory for each prefix its files carry. A file with no
   group moves into a directory named for its kind.
 * Every case, generator and document that names a moved file names its new path.
+
+**Done.** Each scene's files are in the directory of its group, its name up to the first hyphen:
+`caustics/`, `compositing/`, `guiding/`, `materials/`, `osl/`, `paths/`, `raytrace/`,
+`reference/`, `spec/`, `textured/` and `volumes/`. Each holds the scenes' committed descriptions
+and hit views in `scenes/`. The files that scenes of more than one group read are in `images/`
+and `materialx/`, and what Blender made is in `blender/` with its generators. Files keep their
+names. `References.h` holds the rule, as `directoryOf()` and `fileOf()`, and `scenesWith()`
+finds every scene file, so the cases that read every scene walk the group directories. The RIB
+files name their documents and search paths from `moya/tests`, and the stages name theirs
+relative to the stage. `moya_hip` and `moya_cuda` now depend on the copy of the fixtures, as
+`moya_osl` does, so building either alone refreshes them. The suite lists the same cases as
+before.
 
 ### Step 6 — The ui suite
 

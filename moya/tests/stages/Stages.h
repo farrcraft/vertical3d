@@ -13,8 +13,8 @@
 namespace v3d::moya::tracing::stages {
 
 /**
- * A reference scene written in USD, as data/<name>.usda beside data/<name>.rib, and how the scene
- * each makes differs.
+ * A reference scene written in USD, as <name>.usda beside <name>.rib in its directory of data/, and
+ * how the scene each makes differs.
  **/
 struct Stage {
     std::string name;

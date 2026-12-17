@@ -2,7 +2,7 @@
 # BLENDER_VERSION names, and renders a scene through it in that release of Blender. The add-on's
 # module, hdMoya built a second time, compiles against Blender's OpenUSD, TBB and Python, so the
 # job holds the delegate's sources to an OpenUSD of another namespace and another build. The
-# case renders data/blender-scene.blend in Blender with the add-on, and holds the picture to
+# case renders data/blender/scene.blend in Blender with the add-on, and holds the picture to
 # moya.exe's render of the same scene exported to USD. The delegate's suite runs too.
 #
 # Blender's libraries come from Blender's lib-windows_x64 repository at the release's tag, through

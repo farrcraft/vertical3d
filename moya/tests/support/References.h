@@ -18,13 +18,31 @@
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
+
 /**
- * The reference scenes, each a RIB file in data/ with its committed render beside it, and the cases
- * that hold a device's renders of them to those renders. The committed renders are the CPU's, by a
- * spectral build. Each case runs on the device it is given, so that every device is held to the
- * same pictures.
+ * The reference scenes, each a RIB file in a directory of data/ with its committed render beside
+ * it, and the cases that hold a device's renders of them to those renders. The committed renders
+ * are the CPU's, by a spectral build. Each case runs on the device it is given, so that every
+ * device is held to the same pictures.
  **/
 namespace v3d::moya::tracing::references {
+
+/**
+ * The directory of data/ that holds a scene's files, named for the scene's group: its name up to
+ * the first hyphen, so that caustics-ball is in data/caustics. The directory's scenes/ holds the
+ * scene's committed description and hit view.
+ **/
+std::string directoryOf(const std::string & name);
+
+/** A scene's file in its directory of data/, by the scene's name and an extension such as .rib. **/
+std::string fileOf(const std::string & name, const std::string & extension);
+
+/**
+ * Every scene file of data/ with an extension, in order of their paths. A scene file is one in the
+ * directory of its group, so a file a scene reads, such as blender/scene.usda, is not one.
+ **/
+std::vector<boost::filesystem::path> scenesWith(const std::string & extension);
 
 /**
  * A RIB file of data/ read through the scene client and rendered on a device. A change, when one is

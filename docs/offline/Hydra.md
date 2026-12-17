@@ -823,11 +823,11 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   the device `--device`, the settings prim and `--gpu` ask for. They resume a stage from its
   checkpoint to the same picture, fail on a checkpoint that cannot be read, and write a stage's
   hit view.
-- **The reference scenes are written in USD too**, as `moya/tests/data/<scene>.usda` beside each
-  `.rib` file, and a case for each group of scenes in `moya/tests/stages` holds each to its RIB
-  file. moya.exe describes both, and the two descriptions agree but for the differences each case
-  lists with its reason. A case maps each prim's path to the name the RIB client gives the same
-  object, or the object of a kind, as `meshLight "/glow"`, where a mesh light shares its mesh's
+- **The reference scenes are written in USD too**, as `<scene>.usda` beside each `.rib` file in
+  `moya/tests/data/<group>/`, and a case for each group of scenes in `moya/tests/stages` holds each
+  to its RIB file. moya.exe describes both, and the two descriptions agree but for the differences
+  each case lists with its reason. A case maps each prim's path to the name the RIB client gives the
+  same object, or the object of a kind, as `meshLight "/glow"`, where a mesh light shares its mesh's
   path. A stage of a path scene renders through moya.exe, and its picture lies within the bounds
   `References.h` holds a RIB render to. The bound is taken against the RIB file's render on the CPU,
   which draws the same samples. It draws them only while the stage makes its instances in the RIB

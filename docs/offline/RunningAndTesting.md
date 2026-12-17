@@ -94,7 +94,9 @@ threads do not meet.
   and the programs a GPU suite launches in `support/programs/`. `moya_osl`'s cases that run OSL on
   a GPU device are in `device/`, and its shaders in `shaders/`.
 - **The moya suite renders against committed EXRs** in `moya/tests/data/`, each the path
-  tracer's render of the `.rib` beside it, compared within five standard errors. The cases that
+  tracer's render of the `.rib` beside it, compared within five standard errors. A scene's files
+  are in the directory of its group, its name up to the first hyphen, so `caustics-ball` is in
+  `data/caustics/`. The cases that
   compare them are in `moya/tests/support/References.h`, and each takes the device it renders on, so
   the `moya_hip` suite holds the GPU to the same files.
 - **The scenes of OSL shaders are held by the `moya_osl` suite**, since only a build with OSL
@@ -120,7 +122,7 @@ threads do not meet.
   also how a reference is made again when a change is meant to alter the picture.
 - **The build mirrors `moya/tests/data/` beside the suite.** An edited, added or deleted
   `.rib`, `.usda`, `.mtlx` or `.exr` is copied or removed at the next build of `v3dtest_moya`.
-  The cases that read every scene in the directory then see the tree's scenes and no others.
+  The cases that read every scene in its directories then see the tree's scenes and no others.
 - **The `moya_hip` suite runs kernel code on an AMD GPU** through the HIP device, and is built
   only with `V3D_MOYA_HIP` on. The HIP library and the device's code objects are copied beside
   it. Its `main` opens a HIP device before any case runs. Where none opens, because the runtime

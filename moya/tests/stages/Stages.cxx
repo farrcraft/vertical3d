@@ -315,9 +315,9 @@ std::map<std::string, std::string> differencesOf(const Objects & usd, const Obje
  * @return the stage's objects, named as the RIB scene names them
  **/
 Objects describedAlike(const Stage & stage) {
-    const Run usd = moya("--file data/" + stage.name + ".usda --scene");
+    const Run usd = moya("--file " + references::fileOf(stage.name, ".usda") + " --scene");
     BOOST_TEST_REQUIRE(usd.succeeded, usd.printed);
-    const Run rib = moya("--file data/" + stage.name + ".rib --scene");
+    const Run rib = moya("--file " + references::fileOf(stage.name, ".rib") + " --scene");
     BOOST_TEST_REQUIRE(rib.succeeded, rib.printed);
     Objects ours = objectsOf(renamed(usd.printed, stage.names));
     Objects theirs = objectsOf(rib.printed);
@@ -347,7 +347,7 @@ void renderedAlike(const Stage & stage) {
     const boost::filesystem::path picture = boost::filesystem::temp_directory_path() / ("v3d_moya_stage_" + stage.name + ".exr");
     boost::system::error_code ignored;
     boost::filesystem::remove(picture, ignored);
-    const Run run = moya("--file data/" + stage.name + ".usda --output \"" + picture.string() + "\"");
+    const Run run = moya("--file " + references::fileOf(stage.name, ".usda") + " --output \"" + picture.string() + "\"");
     BOOST_TEST_REQUIRE(run.succeeded, run.printed);
     const film::Snapshot rendered = references::pictureIn(picture.string());
     v3d::moya::device::CpuDevice cpu;
@@ -609,7 +609,7 @@ void writtenAlike(const Stage & stage, const Objects & described) {
         }
     }
     BOOST_TEST_REQUIRE(!products.empty());
-    const Run run = moya("--file data/" + stage.name + ".usda");
+    const Run run = moya("--file " + references::fileOf(stage.name, ".usda"));
     BOOST_TEST_REQUIRE(run.succeeded, run.printed);
     v3d::moya::device::CpuDevice cpu;
     const film::Snapshot reference = references::rendered(cpu, stage.name);

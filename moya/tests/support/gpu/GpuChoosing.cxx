@@ -43,6 +43,9 @@ namespace {
 /** The scene each device renders, from the suite's data, which names no output of its own. **/
 const char * const kScene = "reference-glass";
 
+/** The RIB file of the scene each device renders. **/
+const char * const kFile = "data/reference/reference-glass.rib";
+
 /** An index no machine's back end has a GPU of. **/
 const char * const kMissing = "64";
 
@@ -89,7 +92,7 @@ void written(device::Device & on, const boost::filesystem::path & file) {
         BOOST_REQUIRE(output::write(outputs.front(), *rendered, config, logger).has_value());
     });
     v3d::rib::Reader reader(logger);
-    const std::expected<void, v3d::type::Failure> read = reader.read("data/" + std::string(kScene) + ".rib", &client);
+    const std::expected<void, v3d::type::Failure> read = reader.read(std::string(kFile), &client);
     BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
 }
 
@@ -147,11 +150,11 @@ void moyaRendersOnEachDevice(device::gpu::GpuDevice & gpu, const std::string & b
     const boost::filesystem::path option = directory / (stem + ".rib");
     {
         std::ofstream scene(option.string(), std::ios::binary);
-        scene << "Option \"moya\" \"string device\" [\"gpu\"]\n" << bytesOf("data/" + std::string(kScene) + ".rib");
+        scene << "Option \"moya\" \"string device\" [\"gpu\"]\n" << bytesOf(std::string(kFile));
     }
     const boost::filesystem::path made = directory / (stem + "_made.exr");
     const std::string chosen = " --gpu " + backend;
-    const std::string file = "--file data/" + std::string(kScene) + ".rib";
+    const std::string file = "--file " + std::string(kFile);
     const std::string optioned = "--file \"" + option.string() + "\"";
     for (const Asked & asked : { Asked { "--device cpu", "CPU", expectedCpu }, Asked { "--device gpu" + chosen, named, expectedGpu } }) {
         BOOST_TEST_CONTEXT(asked.arguments) {
@@ -182,7 +185,7 @@ void moyaRendersOnEachDevice(device::gpu::GpuDevice & gpu, const std::string & b
 void moyaRendersOnTheCpuWhenTheChosenGpuIsMissing(const std::string & backend) {
     const boost::filesystem::path made = boost::filesystem::temp_directory_path() / ("v3d_moya_" + backend + "_choosing_missing.exr");
     bool succeeded = false;
-    const std::string log = logged("--file data/" + std::string(kScene) + ".rib --silent --width 8 --height 8 --device gpu --gpu " + backend + ":" + kMissing +
+    const std::string log = logged("--file " + std::string(kFile) + " --silent --width 8 --height 8 --device gpu --gpu " + backend + ":" + kMissing +
         " --output \"" + made.string() + "\"", &succeeded);
     BOOST_TEST(succeeded);
     BOOST_TEST(log.find("no GPU could be opened, so the CPU renders") != std::string::npos, log);

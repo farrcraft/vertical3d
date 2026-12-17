@@ -12,6 +12,7 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/view/Hits.h>
 #include <moya/libmoya/view/Tracing.h>
+#include <moya/tests/support/References.h>
 
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfFrameBuffer.h>
@@ -146,16 +147,9 @@ bool sameDepth(float got, float want) {
     return std::fabs(got - want) <= 1.0e-4F * std::max(1.0F, std::fabs(want));
 }
 
-/** The scene files the suite renders, by their names without the extension. **/
+/** The RIB files of the scenes the suite renders. **/
 std::vector<boost::filesystem::path> sceneFiles() {
-    std::vector<boost::filesystem::path> out;
-    for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator("data")) {
-        if (entry.path().extension() == ".rib") {
-            out.push_back(entry.path());
-        }
-    }
-    std::ranges::sort(out);
-    return out;
+    return v3d::moya::tracing::references::scenesWith(".rib");
 }
 
 /**
@@ -173,7 +167,7 @@ BOOST_AUTO_TEST_CASE(moya_scenehits_every_scene_traces_as_committed_test) {
         const std::string name = file.stem().string();
         const FromFile read(file);
         const Picture got = pictureOf(view::hits(device, read.scene(), read.logger()).value());
-        const Picture want = readHits(boost::filesystem::path("data") / "scenes" / (name + ".exr"));
+        const Picture want = readHits(file.parent_path() / "scenes" / (name + ".exr"));
         BOOST_REQUIRE_EQUAL(got.width, want.width);
         BOOST_REQUIRE_EQUAL(got.height, want.height);
         std::size_t apart = 0;
