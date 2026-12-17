@@ -148,6 +148,7 @@ reported, so the table lists only tags in use.
 | [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
 | [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
 | [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
+| [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
 
 ### camera
 
@@ -168,6 +169,7 @@ reported, so the table lists only tags in use.
 | [0259](project/0259-releases-a-release-build-restores-nothing-from-the-cache.md) | Releases: a release build restores nothing from the cache |
 | [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
 | [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
+| [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
 
 ### code
 

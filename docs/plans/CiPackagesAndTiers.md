@@ -66,10 +66,10 @@ itself.
 |---|---|---|
 | 0306 | Where vcpkg's packages are built and kept | [1](#step-1--the-records) |
 | 0307 | What a pull request runs, and what waits for a label | [1](#step-1--the-records) |
-| new | What a package's ABI takes from the compiler | [2](#step-2--the-record-the-compiler-in-the-abi) |
+| 0308 | What a package's ABI takes from the compiler | [2](#step-2--the-record-the-compiler-in-the-abi) |
 
-The owner chose ADR-0306 and ADR-0307 on 2026-12-16 from the options their records list. Step 2
-researches its question and the owner chooses before its record is drafted.
+The owner chose ADR-0306 and ADR-0307 on 2026-12-16 from the options their records list, and
+ADR-0308 on the same day from the options step 2 weighed.
 
 ---
 
@@ -78,7 +78,7 @@ researches its question and the owner chooses before its record is drafted.
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-records) | The records | `docs/adr` | **0306**, **0307** | done |
-| [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | new | open |
+| [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | **0308** | done |
 | [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | open |
 | [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | open |
 | [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | open |
@@ -149,8 +149,15 @@ by one cl.exe may be linked by another of the same version.
 The record also settles how Linux's compilers are named, since the portable image pins its
 compilers, and the hip and cuda jobs use the runner's.
 
+**Done.** ADR-0308 turns compiler tracking off in the repository's own triplets and names the
+compiler's full version in each, the MSVC tools version on Windows and the version each compiler
+reports on Linux. No package in the feed is built with `/GL` or link-time optimisation. Step 3
+adds the triplets, and step 10 states the rule in CI.md and Build.md.
+
 ### Step 3 — The package workflow
 
+* **The repository gains its own triplets**, per ADR-0308: each overlays vcpkg's, turns compiler
+  tracking off and names the compiler's version. Every job and preset builds through them.
 * **`packages.yml` builds every set of packages a job reads**, and pushes each to the feed.
   * Windows with the default features and each GPU back end's.
   * Windows in Release alone, for OSL.

@@ -445,6 +445,7 @@
     - [ADR-0304: Releases: macOS on Apple Silicon, from the oldest patched version](adr/project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md)
     - [ADR-0306: CI: vcpkg packages come from a NuGet feed](adr/project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md)
     - [ADR-0307: CI: a pull request runs the long checks on a label](adr/project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md)
+    - [ADR-0308: Build: vcpkg packages are keyed by compiler version](adr/project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md)
 - [Plans](plans/README.md)
   - [CI Packages and Tiers](plans/CiPackagesAndTiers.md)
   - [macOS and Homebrew](plans/MacosHomebrew.md)
