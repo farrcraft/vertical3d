@@ -21,6 +21,11 @@ env:
   # belongs to
   V3D_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
   V3D_FEED_USER: ${{ github.repository_owner }}
+  # vcpkg puts the versions of CMake and PowerShell it runs into every package's ABI. On Windows it
+  # would take the runner's own when they are newer than its pinned ones, so a new runner image
+  # would leave every package in the feed unread. This makes it always download the versions the
+  # baseline's vcpkg pins, as a developer's vcpkg does.
+  VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
   # The ROCm whose clang compiles the kernels. Dependencies.md names the same version.
   ROCM_VERSION: "10.2.0"
   ROCM_INDEX: https://stable.repo.amd.com/rocm/whl-next/

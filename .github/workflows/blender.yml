@@ -23,6 +23,11 @@ env:
   # belongs to
   V3D_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
   V3D_FEED_USER: ${{ github.repository_owner }}
+  # vcpkg puts the versions of CMake and PowerShell it runs into every package's ABI. On Windows it
+  # would take the runner's own when they are newer than its pinned ones, so a new runner image
+  # would leave every package in the feed unread. This makes it always download the versions the
+  # baseline's vcpkg pins, as a developer's vcpkg does.
+  VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
   # The Blender release the add-on is built for, its libraries' tag, and the directory of its
   # Python under python/. Dependencies.md names the same release.
   BLENDER_VERSION: "5.3.0"

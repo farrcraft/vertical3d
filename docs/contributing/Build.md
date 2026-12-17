@@ -104,12 +104,14 @@ CI keeps the packages it builds in a NuGet feed on the repository's GitHub Packa
 new machine downloads what CI built rather than building it. Every read needs a token, even
 though the repository is public.
 
-**A package is found only when its ABI matches the one CI built.** Two things decide that here:
+**A package is found only when its ABI matches the one CI built.** Three things decide that here:
 
 - **`vendor/vcpkg` is checked out at the manifest's `builtin-baseline`**, the commit CI checks out
   and bootstraps. A newer clone has other helper scripts, and every ABI differs.
 - **The developer prompt's `VCToolsVersion` is the runner image's.** The tree's triplets put the
   MSVC tools version in every ABI, as [Dependencies.md](Dependencies.md#the-triplets) describes.
+- **`VCPKG_FORCE_DOWNLOADED_BINARIES` is set**, as CI sets it. vcpkg then runs the CMake and
+  PowerShell its release pins, whose versions are in every ABI, rather than newer installed ones.
 
 A package whose ABI the feed lacks is built from source, as it would be without the feed. The
 configure does not fail.
@@ -132,6 +134,7 @@ To set it up once:
 
    ```
    setx VCPKG_BINARY_SOURCES "default,readwrite;nuget,https://nuget.pkg.github.com/farrcraft/index.json,read"
+   setx VCPKG_FORCE_DOWNLOADED_BINARIES 1
    ```
 
    Open a new prompt, so the variable is set, and configure as usual.

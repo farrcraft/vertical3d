@@ -118,6 +118,12 @@ tracking off and put the version into the ABI instead:
 With the variable unset, the triplet leaves tracking on, and vcpkg hashes the compiler's binary as
 its own triplet does. The packages are then correct, but none of them matches a package CI built.
 
+**A package's ABI also names the CMake and PowerShell that vcpkg runs.** vcpkg pins a version of
+each, and the baseline's commit fixes which. On Windows it takes an installed copy instead when
+the installed one is newer, so a runner image or a developer's machine with a newer CMake or
+PowerShell gets other ABIs. Every Windows CI job sets `VCPKG_FORCE_DOWNLOADED_BINARIES`, so vcpkg
+always downloads its pinned versions. In the portable image vcpkg already runs its own.
+
 **No package is built with `/GL` or link-time optimisation.** MSVC keeps binary compatibility
 within a tools version except for objects built with `/GL`, which only the linker of the same
 version can read. A port that turns either on breaks the rule above without any error, so review

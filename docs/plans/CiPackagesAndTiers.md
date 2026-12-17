@@ -337,6 +337,14 @@ verification CI Workflows left open.
   waits for packages.yml. ADR-0306 names all three pages, and ADR-0307 and ADR-0308 already named
   theirs.
 * **Left to do:** each job's time once the jobs read the feed, and what the Actions cache still
-  holds after step 7. Build.md's steps are checked by reading the feed here once packages.yml has
-  filled it: this machine's `vendor/vcpkg` is at the baseline and its tools version is 14.52.37025,
-  the runner image's.
+  holds after step 7. Build.md's steps are checked again here once packages.yml has run with
+  `VCPKG_FORCE_DOWNLOADED_BINARIES`.
+* **Found by reading the feed from here, 2026-12-17.** A fresh install of zlib through the tree's
+  triplets, reading the feed alone, restored nothing. Every ABI entry of vcpkg-cmake-config
+  matched CI's package, the triplet and `VCToolsVersion` among them, but for CMake and
+  PowerShell. CI's had 4.5.0 and 7.6.10, the runner's own, and this machine had vcpkg's pinned
+  4.4.4 and 7.6.9. vcpkg on Windows takes an installed tool that is newer than its pin, so every
+  new runner image with a newer CMake or PowerShell would have split the feed. Every Windows job
+  now sets `VCPKG_FORCE_DOWNLOADED_BINARIES`, and Dependencies.md and Build.md state it. The
+  portable image's packages already named vcpkg's CMake 4.4.4. The Windows packages of the first
+  run, pushed before the change, are never read, and step 5's prune deletes them.
