@@ -79,9 +79,9 @@ ADR-0308 on the same day from the options step 2 weighed.
 |---|---|---|---|---|
 | [1](#step-1--the-records) | The records | `docs/adr` | **0306**, **0307** | done |
 | [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | **0308** | done |
-| [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | written, not yet run |
-| [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | written, not yet run |
-| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | written, not yet run |
+| [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | done |
+| [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | core checks done; long checks wait for 6 |
+| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | written; deletion waits for main |
 | [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | written, not yet run |
 | [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open |
 | [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | open |
@@ -188,9 +188,28 @@ actionlint and the review gates pass.
 * **Push with step 4.** The triplets change every package's ABI, so until the jobs read the feed
   they find nothing in the Actions cache and build every package from source. The commit that
   carries this step is pushed together with step 4's, which is written.
-* **Left to verify:** the first run from an empty feed, each job's time, and a second run that
-  pushes nothing. The first run is also the first check that a job's own token can push to the
-  feed, and step 4's first run that another workflow's token can read from it.
+* **Verified on pull request 36, 2026-12-17.** Run 49967232402, on `f190b4ad`, built every set
+  with `VCPKG_FORCE_DOWNLOADED_BINARIES` and pushed it with the job's own token. Run 50104769331,
+  on `12aad694`, restored every package of every set from the feed and built nothing, in 18
+  minutes.
+
+  | Job | Cold | From the feed |
+  |---|---|---|
+  | windows | 99 min | 2 min |
+  | windows-osl | 169 min | 4 min |
+  | windows-gpu (hip) | 49 min | 3 min |
+  | windows-gpu (cuda) | 5 min | 2 min |
+  | linux (clang) | 71 min | 10 min |
+  | linux (gcc) | 68 min | 6 min |
+  | linux-gpu (hip) | 36 min | 8 min |
+  | linux-gpu (cuda) | 10 min | 8 min |
+
+* **It runs on every push of this pull request.** A pull request's `paths` filter reads the whole
+  pull request's diff, and pull request 36 carries the triplets and the workflow. Each push here
+  takes 22 jobs. Once it merges, a pull request runs packages.yml only if it changes one of the
+  paths.
+
+**Done.**
 
 ### Step 4 — The jobs read the feed
 
@@ -227,12 +246,29 @@ job's time recorded beside its time before the plan.
   rewrite is step 10's.
 * **Checked locally.** actionlint, zizmor, the review gates, the script tests, oxlint and oxfmt
   pass.
-* **Left to verify, on the first run after packages.yml's:** that another workflow's token reads
-  the feed, each job's time, and that every set a job asks for is in the feed. build.sh's stages
-  and the blender job ask for moya's features without the defaults, which packages.yml never
-  installs on its own. Their packages are found only if each has the same features, and so the
-  same ABI, in the default install or a GPU back end's. A miss names the package, and packages.yml
-  then gains that set.
+* **The core checks are verified, 2026-12-17.** On run 50104769369 and 50104769238, on
+  `12aad694`, every job of ctest and portable restored every package from the feed with
+  `--only-binarycaching`, through another workflow's token, and passed. That includes build.sh's
+  stages, which ask for moya's features without the defaults. The slowest core check, ctest's
+  Debug build, ended 51 minutes after the push.
+
+  | Job | Before, 2026-12-13 and 16 | From the feed |
+  |---|---|---|
+  | ctest `build` (Debug) | 44 min | 51 min |
+  | ctest `beside` | 34 min | 28 min |
+  | ctest `ci-release` | 42 min | 43 min |
+  | portable `rgb` | 34 min | 27 min |
+  | portable `moya` | 32 min | 35 min |
+  | portable `libraries` | 11 min | 10 min |
+  | portable `fuzz` | 6 min | 7 min |
+  | portable `packages` (2) | 4 and 7 min | deleted |
+
+  The times before are of the last runs that passed, which restored a warm Actions cache. A job's
+  time no longer depends on whether that cache holds its packages.
+* **Left to verify:** the long checks, hip, cuda, osl, blender and whole, on step 6's first run
+  with the label. The blender job asks for moya's features without the defaults, and its
+  packages are found only if each has the same features, and so the same ABI, in a set
+  packages.yml installs. A miss names the package, and packages.yml then gains that set.
 
 ### Step 5 — The feed kept within bounds
 
@@ -258,11 +294,15 @@ nothing.
   a warning.
 * **Checked locally.** The script's tests pass, with zizmor, actionlint, the type check, oxlint and
   oxfmt.
-* **Left to verify:** three things, before the first run that deletes. vcpkg's versions in the
-  feed end in `-vcpkg` and the ABI, as the script reads them. The job's token can delete a version
-  its workflow pushed. A run with `--dry-run` lists only versions no set uses. Reading the feed
-  from here needs the `read:packages` scope on the gh login. The feed's size and the packages near
-  the cap wait for a month of runs.
+* **Checked against the feed, 2026-12-17.** The feed holds 372 packages, one for each port and
+  triplet. A version is named for the port's version, `-vcpkg` and the ABI, as the script reads
+  it: zlib_x64-windows holds `1.3.2-vcpkg1663e541…` and `1.3.2-vcpkgc8b91d06…`. A dry run here
+  over run 50104769331's records read all eight sets. The ABIs of zlib's current versions are in
+  the records, and those of the Windows versions pushed before `VCPKG_FORCE_DOWNLOADED_BINARIES`
+  are in none, so those are what the prune deletes. They were less than a day old, so the dry run
+  listed nothing.
+* **Left to verify:** that the job's token can delete a version its workflow pushed, on the first
+  run of `prune` on main. The feed's size and the packages near the cap wait for a month of runs.
 ### Step 6 — The long checks on a label
 
 * **The core checks run on every push of a pull request**: review gates, cpplint, docs, CodeQL,
@@ -291,9 +331,11 @@ ones.
   their workflow.
 * **CI.md, Build.md, Dependencies.md and Releasing.md** state when each runs.
 * **Checked locally.** zizmor and actionlint pass.
-* **Left to do:** create the label in the repository, then verify on pull request 36 that a push
-  without it runs only the core checks and that adding it starts the long ones. ADR-0307 also
-  names a release. A release still calls only ctest.yml and flatpak.yml, and its tag is on a
+* **The label exists** in the repository, created on 2026-12-17.
+* **A push without the label runs only the core checks.** On `12aad694` every job of long.yml was
+  skipped.
+* **Left to do:** verify on pull request 36 that adding the label starts the long ones. ADR-0307
+  also names a release. A release still calls only ctest.yml and flatpak.yml, and its tag is on a
   commit whose push to main ran the long checks.
 
 ### Step 7 — The Actions cache within its size
