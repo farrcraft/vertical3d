@@ -1,0 +1,213 @@
+# Test Layout — Tests Held to the Tree's Size Rules
+
+Drafted 2026-12-16 against `f190b4ad`. When this plan closes, a directory under `tests/` holds at
+most 15 sources and a test file holds at most 1000 lines, as everywhere else in the tree. Each
+suite's sources sit in subdirectories that mirror the directories they test, as the editor's suite
+already does. Fixture directories are split by the group their files already name.
+`scripts/dirsize.ts` and `scripts/filelength.ts` check tests as they check the rest of the tree.
+
+No record governs the plan. The size rules are conventions, stated in
+[Conventions.md](../contributing/Conventions.md#directories), and this plan removes their exemption
+for tests.
+
+---
+
+## What the survey found
+
+The tree was read at `f190b4ad`.
+
+**The rules exempt tests.**
+
+* `dirsize.ts` counts headers outside `tests/`, at most 15 to a directory. A test directory holds
+  few headers, so counting headers would catch none of the flat ones below.
+* `filelength.ts` skips any file under `tests/`. Conventions.md gives the reason that a test's
+  cases are independent of each other.
+* The 100-line limit on a function already applies to tests, through clang-tidy.
+
+**Directories over 15 sources** (`.cpp`, `.cxx`, `.h`, `.ts`):
+
+| Directory | Sources | Lines | Mirrors |
+|---|---|---|---|
+| `moya/tests` | 125 | 40k | `moya/libmoya`, about 80 directories |
+| `api/ui/tests` | 45 | 16k | `component`, `immediate`, `input`, `loader`, `paint`, `shell`, `style` |
+| `api/render/tests/device` | 36 | 9.7k | `render/realtime` and its `vulkan/` directories |
+| `scripts/tests` | 29 | | `scripts`, `failsfirst`, `lib`, `linkrule`, `prose` |
+| `api/render/tests` | 24 | 4.8k | `render/realtime` |
+| `moya/tests/cuda` | 21 | 1.2k | `device/cuda`, `osl/library/cuda` |
+| `moya/tests/osl` | 20 | 4.9k | `osl`, `kernel/osl` |
+| `vertical3d/tests/control` | 19 | 5k | `vertical3d/src/control`, `control/chrome` |
+| `moya/tests/hip` | 18 | 1k | `device/hip` |
+
+`moya/tests` also holds 20 helper headers and their sources, such as `Tracing.h`, `Sessions.h`
+and `References.h`, which cases in many directories share.
+
+**Test files over 1000 lines:**
+
+| File | Lines |
+|---|---|
+| `moya/hydra/tests/DelegateTest.cxx` | 2557 |
+| `moya/tests/LightsTest.cxx` | 1931 |
+| `moya/tests/CommandLineTest.cxx` | 1472 |
+| `api/render/tests/device/LitSceneTest.cpp` | 1306 |
+| `api/rib/tests/ReaderTest.cxx` | 1266 |
+| `api/engine/tests/EngineTest.cpp` | 1261 |
+| `vertical3d/tests/store/SceneTest.cxx` | 1222 |
+| `moya/tests/StagesTest.cxx` | 1132 |
+| `api/ui/tests/MenuBarTest.cpp` | 1026 |
+
+Another 14 are between 700 and 1000 lines, and are left alone.
+
+**Fixture directories:**
+
+* `moya/tests/data` holds 160 files in one directory: RIB, EXR and USD scenes and their
+  references, MaterialX documents, VDB grids and Blender's generators. Their names carry their
+  group as a prefix, such as `caustics-`, `compositing-` and `guiding-`. `data/scenes/` holds
+  another 100.
+* `api/asset/tests/data` holds 31 files: glTF fixtures and the generators that write them.
+* 21 files outside the test sources name a fixture's path: the generators, `Testing.md`,
+  `RunningAndTesting.md`, `Hydra.md`, `moya/hydra/tests/CMakeLists.txt` and one gate test.
+
+**What moving a source touches.** A suite lists its sources by path in its `tests/CMakeLists.txt`.
+moya's ctest parts select cases by name, not by file, so a moved case stays in its part. A helper
+header that moves takes a new include guard, which cpplint checks.
+
+---
+
+## Decisions
+
+The owner chose, on 2026-12-16:
+
+* **Both size rules apply to tests, and the gates check them.**
+* **A test directory counts its sources**, at most 15, with the same `COHESIVE` list for a
+  directory whose files are one family.
+* **A suite's subdirectories mirror the source tree**, as the editor's suite does. A case that
+  renders whole scenes rather than one directory's code goes in a directory named for what it
+  checks.
+* **Fixture directories are split too**, though no gate counts them.
+
+---
+
+## The steps
+
+| | What | Where | State |
+|---|---|---|---|
+| [1](#step-1--the-gates-check-tests) | The gates check tests | `scripts`, `docs/contributing` | open |
+| [2](#step-2--moyas-suite-in-directories) | moya's suite in directories | `moya/tests` | open |
+| [3](#step-3--moyas-long-files) | moya's long files | `moya/tests`, `moya/hydra/tests` | open |
+| [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | open |
+| [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | open |
+| [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | open |
+| [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | open |
+| [8](#step-8--the-other-directories-and-files) | The other directories and files | `vertical3d/tests`, `scripts/tests`, `api/*/tests` | open |
+| [9](#step-9--the-asset-fixtures) | The asset fixtures | `api/asset/tests/data` | open |
+| [10](#step-10--the-exemption-list-empty) | The exemption list empty | `scripts`, `docs` | open |
+
+## What blocks what
+
+```
+1 Gates ──┬──> 2 moya dirs ──> 3 moya long files
+          ├──> 4 moya GPU and OSL
+          ├──> 5 moya fixtures
+          ├──> 6 ui              ──> 10 List empty
+          ├──> 7 render
+          ├──> 8 the others
+          └──> 9 asset fixtures
+```
+
+Step 1 comes first, so that no directory or file grows while the others are moved. Step 3 follows
+step 2, because a long file is split into the directory step 2 gives it. Steps 2 and 4 to 9 touch
+different suites and can land in any order. Step 10 closes the plan once every step has emptied
+its entries.
+
+## How every step is verified
+
+* **The same cases run.** Before a step, each suite it touches lists its cases with
+  `--list_content`. After the step, the list is the same. A split file changes where a case is
+  written, never its name or its suite.
+* **The suites pass.** Each suite the step touches is built by name and run through ctest, and
+  then the whole tree is built.
+* **The gates.** `dirsize.ts` and `filelength.ts` report nothing, and the step removes its own
+  entries from the list step 1 adds. Both scripts report a listed entry that is back within its
+  limit, so an entry cannot outlive its fix.
+* **The analysis builds.** The verify build compiles each moved file, because a move can change
+  which header a file reaches first.
+
+---
+
+### Step 1 — The gates check tests
+
+* `dirsize.ts` counts the sources of a directory under `tests/`, and its headers elsewhere, at
+  most 15 either way.
+* `filelength.ts` checks test files.
+* A list in each script names the directories and files over the limit today, each with the step
+  that fixes it. A listed entry is not reported, and one back within its limit is. Each script's
+  tests cover both.
+* Conventions.md states both rules with no exemption for tests, and Testing.md states where a
+  suite's sources go.
+
+### Step 2 — moya's suite in directories
+
+* Each case file moves to the directory under `moya/tests` that mirrors the `moya/libmoya`
+  directory it tests: `kernel/bsdf/`, `film/`, `scene/`, `accel/` and so on.
+* A file that renders whole scenes through the integrator, such as `LightsTest`, `PathsTest` and
+  `CausticsTest`, goes in a directory named for what it checks. A file is placed by what its
+  cases check, not by the header it includes most. 44 of the case files include
+  `libmoya/scene` most, because they build a scene to render, and most of them belong here.
+  The directories follow the ctest parts that already group them: lights, paths, transport,
+  volumes and materials.
+* The helper headers and their sources move to one directory of their own, and take new include
+  guards.
+* `RunningAndTesting.md` says where moya's cases go.
+
+### Step 3 — moya's long files
+
+* `LightsTest.cxx`, `CommandLineTest.cxx` and `StagesTest.cxx` split by the kind of case each
+  holds, into files in the directory step 2 gave them.
+* `moya/hydra/tests/DelegateTest.cxx` splits by what the delegate reads: geometry, materials,
+  lights, cameras, settings and edits.
+* Each case keeps its name, so it stays in its ctest part.
+
+### Step 4 — moya's GPU and OSL suites
+
+* `moya/tests/cuda`, `moya/tests/hip` and `moya/tests/osl` split into subdirectories, as step 2
+  does for the main suite. The HIP and CUDA builds compile each moved file, and the OSL builds run
+  `moya_osl`.
+
+### Step 5 — moya's fixtures
+
+* `moya/tests/data` splits into one directory for each prefix its files carry. A file with no
+  group moves into a directory named for its kind.
+* Every case, generator and document that names a moved file names its new path.
+
+### Step 6 — The ui suite
+
+* `api/ui/tests` mirrors `api/ui`: `component/`, `immediate/`, `input/`, `paint/`, `shell/` and
+  `style/`.
+* `MenuBarTest.cpp` splits by what it checks.
+
+### Step 7 — The render suites
+
+* `api/render/tests` and `api/render/tests/device` mirror `api/render/realtime`. The window suite
+  stays as it is, at 9 sources.
+* `LitSceneTest.cpp` splits by what it checks.
+* The device suite's helpers, such as `Headless.cpp`, `Reference.cpp` and `Shapes.cpp`, move to a
+  directory of their own. The ui and editor device suites compile `Headless.cpp` too, and name
+  its new path.
+
+### Step 8 — The other directories and files
+
+* `vertical3d/tests/control` mirrors `control/` and `control/chrome/`.
+* `scripts/tests` mirrors `scripts/`, and `npm run typecheck` and the script tests find the moved
+  files.
+* `api/rib/tests/ReaderTest.cxx`, `api/engine/tests/EngineTest.cpp` and
+  `vertical3d/tests/store/SceneTest.cxx` split by what they check.
+
+### Step 9 — The asset fixtures
+
+* `api/asset/tests/data` splits its glTF fixtures from their generators, and groups the fixtures
+  by what each checks. `asset_media`, which copies the same directory, reads the new paths.
+
+### Step 10 — The exemption list empty
+
+* Both scripts' lists are empty, and are deleted.
+* The plan moves to `completed/`.

@@ -26,6 +26,7 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 | [MacosHomebrew](MacosHomebrew.md) | Releases, build, CI, realtime rendering, moya | A release for macOS on Apple Silicon installed with `brew install`: every app built and tested on a macOS runner, rendering on a Vulkan portability driver, moya's CPU device on arm64, app bundles, the release workflow's macOS file, and a Homebrew package that moves with each release |
 | [MeshAttributesAndExport](MeshAttributesAndExport.md) | Editor, brep, interchange | Production milestone 1: UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD by commands a script can run |
 | [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
+| [TestLayout](TestLayout.md) | Tests, review gates | Tests held to the tree's size rules: each suite's sources in subdirectories that mirror what they test, no test file over 1000 lines, fixtures split by group, and the gates checking tests as they check the rest |
 
 ## Completed plans
 
