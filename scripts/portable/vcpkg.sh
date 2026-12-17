@@ -2,7 +2,7 @@
 # Checks vcpkg out at the manifest's baseline under /work, for the scripts beside this one to
 # source. It sets vcpkg to the checkout, VCPKG_DEFAULT_BINARY_CACHE to the binary cache, and
 # V3D_COMPILER_VERSION to the compilers' versions, and points vcpkg at the package feed when one is
-# named.
+# named. vcpkg_options holds the options each configure passes on to vcpkg.
 #
 # vcpkg resolves the baseline in vcpkg.json against the checkout that runs the install, so the
 # checkout is the baseline commit itself. With no version overrides, that commit holds every
@@ -31,6 +31,10 @@ export V3D_COMPILER_VERSION
 # account that reads it. With it set, vcpkg reads the feed and nothing else, and writes to it as
 # well when V3D_FEED_ACCESS is readwrite. nuget.exe runs under Mono, and keeps the credentials in
 # the user's NuGet configuration, where it matches them to the feed by its address.
+#
+# A feed that is only read is the only place packages come from: vcpkg builds none, so a package
+# the feed lacks stops the configure at once and names itself.
+vcpkg_options=()
 if [ -n "${V3D_FEED:-}" ]; then
     access="${V3D_FEED_ACCESS:-read}"
     nuget=$("$vcpkg/vcpkg" fetch nuget | tail -n 1)
@@ -39,6 +43,8 @@ if [ -n "${V3D_FEED:-}" ]; then
         -UserName "$V3D_FEED_USER" -Password "$V3D_FEED_TOKEN" -NonInteractive > /dev/null
     if [ "$access" = readwrite ]; then
         mono "$nuget" setapikey "$V3D_FEED_TOKEN" -Source "$V3D_FEED" -NonInteractive > /dev/null
+    else
+        vcpkg_options=(-DVCPKG_INSTALL_OPTIONS=--only-binarycaching)
     fi
     export VCPKG_BINARY_SOURCES="clear;nuget,$V3D_FEED,$access;nugettimeout,3600"
 fi

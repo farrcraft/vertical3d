@@ -28,14 +28,19 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 330
 
-    # actions: write lets a save delete the corpus entries it replaced
+    # actions: write lets a save delete the corpus entries it replaced, and packages: read lets
+    # vcpkg read the feed
     permissions:
       contents: read
       actions: write
+      packages: read
 
     env:
       WORK_DIR: ${{ github.workspace }}/out/build/portable
-      VCPKG_CACHE: ${{ github.workspace }}/out/build/portable/vcpkg-cache
+      # The feed vcpkg's packages come from, which packages.yml fills, and the account its token
+      # belongs to
+      V3D_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+      V3D_FEED_USER: ${{ github.repository_owner }}
       # three targets for 90 minutes each, inside the job's limit
       FUZZ_SECONDS: "5400"
 
@@ -47,15 +52,6 @@ jobs:
       - name: Build the image
         run: docker build -t v3d-portable scripts/portable
 
-      # The packages the portable job's clang stages saved. The fuzz job saves none of its own.
-      - name: Restore the vcpkg binaries
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VCPKG_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
-          restore-keys: |
-            vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
-
       # The newest corpus. Its key ends in the run id and never matches exactly, so a restore
       # takes the newest entry under the prefix.
       - name: Restore the corpus
@@ -65,10 +61,13 @@ jobs:
           key: fuzz-corpus-${{ github.run_id }}
           restore-keys: fuzz-corpus-
 
+      # The packages are Clang's from the feed, as portable.yml's clang jobs read them
       - name: Fuzz
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$VCPKG_CACHE"
-          docker run --rm -e FUZZ_SECONDS -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable fuzz
+          docker run --rm -e FUZZ_SECONDS -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable fuzz
 
       # Saved whether or not a target failed, since what the batch found is kept either way
       - name: Save the corpus
@@ -95,8 +94,8 @@ jobs:
           if-no-files-found: ignore
 
   # The tree as a release builds it, through the workflows a release calls, with every package
-  # built from source and every tool fetched from its release. actions: write is what ctest.yml's
-  # job asks for, and a cold run deletes nothing with it.
+  # built from source and every tool fetched from its release. packages: read is what ctest.yml's
+  # test job asks for, to read vcpkg's feed, and a cold run reads nothing from it.
   test:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
     uses: ./.github/workflows/ctest.yml
@@ -105,7 +104,7 @@ jobs:
       cold: true
     permissions:
       contents: read
-      actions: write
+      packages: read
 
   flatpak:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'

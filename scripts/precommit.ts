@@ -10,8 +10,7 @@
  * together they take as long as the slowest, so leaving one out would save nothing.
  *
  * The scripts left out need a build, the network or a pull request, or a workflow runs them on
- * its cache: failsfirst.ts, notices.ts, commentsonly.ts, docs.ts, pictures.ts, prunecache.ts and
- * vcpkgdelta.ts.
+ * its cache: failsfirst.ts, notices.ts, commentsonly.ts, docs.ts, pictures.ts and prunecache.ts.
  *
  * Usage: node scripts/precommit.ts
  *
@@ -63,7 +62,6 @@ export const NOT_COMMIT_GATES = [
     'pictures.ts',
     'precommit.ts',
     'prunecache.ts',
-    'vcpkgdelta.ts',
 ];
 
 export interface Outcome {

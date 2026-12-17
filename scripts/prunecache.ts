@@ -2,15 +2,13 @@
  * Delete the cache entries a save has replaced, so that the repository's cache stays within its
  * size.
  *
- * A workflow saves its vcpkg archives under a key that ends in the run's id, so each run that
- * builds something stores a whole new copy. A restore takes the newest entry its restore keys
+ * A workflow saves an entry, such as the fuzz corpus, under a key that ends in the run's id, so
+ * each run that saves stores a whole new copy. A restore takes the newest entry its restore keys
  * match. Once a run has saved, no older entry on the same ref is read again, whether its restore
- * keys match it or no longer do. After a save, this deletes
- * every entry on the run's ref whose key starts with a prefix, but those this run saved. Entries
- * of other refs are left alone, so a pull request never deletes what main saved.
- *
- * The prefix is the runner's system, and the compiler's toolset where the key names it. An entry
- * of another toolset is not under it, so while runners on two images build, each keeps its own.
+ * keys match it or no longer do. After a save, this deletes every entry on the run's ref whose key
+ * starts with a prefix, but those this run saved. Entries of other refs are left alone, so a pull
+ * request never deletes what main saved. The prefix names what an entry holds, so an entry of
+ * another kind is never under it.
  *
  * When a pull request closes, no run reads its entries again. With --closed, this deletes every
  * entry on the pull request's merge ref, which its number names. The closing run's own ref is no

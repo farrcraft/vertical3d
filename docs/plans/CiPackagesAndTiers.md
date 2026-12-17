@@ -80,7 +80,7 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [1](#step-1--the-records) | The records | `docs/adr` | **0306**, **0307** | done |
 | [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | **0308** | done |
 | [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | written, not yet run |
-| [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | open |
+| [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | written, not yet run |
 | [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | open |
 | [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | open |
 | [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open |
@@ -187,7 +187,7 @@ actionlint and the review gates pass.
   `/etc/ssl/certs`.
 * **Push with step 4.** The triplets change every package's ABI, so until the jobs read the feed
   they find nothing in the Actions cache and build every package from source. The commit that
-  carries this step is pushed together with step 4's.
+  carries this step is pushed together with step 4's, which is written.
 * **Left to verify:** the first run from an empty feed, each job's time, and a second run that
   pushes nothing. The first run is also the first check that a job's own token can push to the
   feed, and step 4's first run that another workflow's token can read from it.
@@ -205,6 +205,34 @@ actionlint and the review gates pass.
 
 **Tests:** a run in which every job's configure restores every package from the feed, with each
 job's time recorded beside its time before the plan.
+
+**State, 2026-12-16.** Written, and not yet run. It is pushed together with step 3.
+
+* **The packages jobs are gone**: ctest's `windows-packages`, osl's `windows-packages`, portable's
+  `packages`, and the `linux-packages` jobs of hip and cuda, with every restore, save and prune of
+  vcpkg's entries. `scripts/vcpkgdelta.ts` and its tests are deleted. The scheduled `fuzz` job
+  reads the feed in place of portable's entry.
+* **Each job that builds the tree reads the feed**, with `packages: read`. On Windows a step after
+  the vcpkg checkout adds the feed to nuget.exe, sets `VCPKG_BINARY_SOURCES` to read it alone,
+  and sets `V3D_VCPKG_OPTIONS`, which the configure passes. In the portable image `vcpkg.sh` sets
+  `vcpkg_options` when the feed is only read, and every configure in `build.sh` and `whole.sh`
+  passes it.
+* **A cold run reads no feed.** ctest's feed step is skipped when `cold` is set, so a release
+  and the scheduled build still build every package. release.yml and scheduled.yml give the
+  called jobs `packages: read`, which a called job's permissions cannot exceed, in place of the
+  `actions: write` the deleted job needed.
+* **The Windows jobs no longer hash cl.exe.** ctest's `release-packages` output and the Release
+  build's warning compare the tools version alone. The triplets put only that version in the ABI.
+* **CI.md states the feed** in its cache section and lists packages.yml's jobs. The rest of its
+  rewrite is step 10's.
+* **Checked locally.** actionlint, zizmor, the review gates, the script tests, oxlint and oxfmt
+  pass.
+* **Left to verify, on the first run after packages.yml's:** that another workflow's token reads
+  the feed, each job's time, and that every set a job asks for is in the feed. build.sh's stages
+  and the blender job ask for moya's features without the defaults, which packages.yml never
+  installs on its own. Their packages are found only if each has the same features, and so the
+  same ABI, in the default install or a GPU back end's. A miss names the package, and packages.yml
+  then gains that set.
 
 ### Step 5 — The feed kept within bounds
 

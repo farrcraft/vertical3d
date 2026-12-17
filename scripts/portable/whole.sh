@@ -34,7 +34,8 @@ configure() {
         -DCMAKE_BUILD_TYPE=Debug \
         -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
         -DV3D_BUILD_APPS=ON \
-        -DV3D_BUILD_TESTS=ON
+        -DV3D_BUILD_TESTS=ON \
+        "${vcpkg_options[@]}"
 }
 
 stage_packages() {
