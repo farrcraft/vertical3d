@@ -8,20 +8,10 @@
 # download in seconds, so a cache entry would save nothing.
 name: cuda
 
-# push is filtered to the default branch and pull_request is not. A branch in this repository
-# fires both events, so an unfiltered "on: [push, pull_request]" runs every job twice for the
-# whole life of a pull request.
-# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+# It is one of the long checks, which long.yml calls and the scheduled run calls. The caller
+# decides when it runs and which run it cancels.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
-
-concurrency:
-  group: cuda-${{ github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 permissions:
   contents: read

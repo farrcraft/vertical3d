@@ -1,26 +1,14 @@
 # Builds the Flatpak from flatpak/com.farrcraft.Vertical3D.yml, as Flathub builds it: from source,
-# on the Freedesktop runtime, with no network once the sources are fetched. It runs on every pull
-# request that changes more than documents, because the Flatpak links other versions of its
-# libraries than the rest of CI does, and this is where those versions are tested. The bundle it
-# makes is kept with the run. release.yml calls it for a release's tag, with nothing restored
-# from the cache, and publishes the bundle with the release.
+# on the Freedesktop runtime, with no network once the sources are fetched. The Flatpak links other
+# versions of its libraries than the rest of CI does, and this is where those versions are tested.
+# The bundle it makes is kept with the run. It is one of the long checks, which long.yml calls.
+# release.yml calls it for a release's tag, and the scheduled run each Monday, with nothing
+# restored from the cache, and a release publishes the bundle.
 name: flatpak
 
-# push is filtered to the default branch and pull_request is not, for the reason cpplint.yml
-# gives.
-# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+# The caller decides when it runs and which run it cancels
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
   workflow_call:
-
-# A called run's group names the workflow that called it, as ctest.yml's does
-concurrency:
-  group: flatpak-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read

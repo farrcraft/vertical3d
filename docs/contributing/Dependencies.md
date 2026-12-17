@@ -663,8 +663,8 @@ The package is installed at the next configure. Then:
    kept identical to the root one.
 5. Add it to the Flatpak, from the runtime or as a module, as
    [The Flatpak's packages](#the-flatpaks-packages) describes. If the runtime supplies it, check
-   that `find_package` finds the runtime's install. flatpak.yml builds the Flatpak on every pull
-   request, so a package it cannot find fails there.
+   that `find_package` finds the runtime's install. flatpak.yml builds the Flatpak on a pull
+   request with the label `long-checks`, so a package it cannot find fails there. Add the label.
 
 ### Adding a boost library
 

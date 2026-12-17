@@ -177,10 +177,13 @@ Background: [ADR-0272](../adr/project/0272-build-debug-builds-compile-optimised.
 ### Building off MSVC
 
 The whole tree, every api library and every app, builds and passes its suites on Linux with
-Clang and with GCC. [.github/workflows/portable.yml](../../.github/workflows/portable.yml) checks
-that on every pull request that changes more than documents, so a change can pass every gate on
-Windows and fail there. It has two jobs, each a matrix, which build in the same Ubuntu 26.04 image,
-[scripts/portable/Dockerfile](../../scripts/portable/Dockerfile).
+Clang and with GCC. Two workflows check that, so a change can pass every gate on Windows and fail
+there. [.github/workflows/portable.yml](../../.github/workflows/portable.yml) runs the `clang`
+job on every pull request that changes more than documents.
+[.github/workflows/whole.yml](../../.github/workflows/whole.yml) runs the `whole` job, one of the
+long checks, on a pull request with the label `long-checks` and on every push to `main`, as
+[CI.md](CI.md#what-runs-when) describes. Each job is a matrix, and both build in the same Ubuntu
+26.04 image, [scripts/portable/Dockerfile](../../scripts/portable/Dockerfile).
 
 - **The `whole` job builds the whole tree, once with Clang and once with GCC.**
   [scripts/portable/whole.sh](../../scripts/portable/whole.sh) configures, builds and runs every

@@ -82,7 +82,7 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | written, not yet run |
 | [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | written, not yet run |
 | [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | open |
-| [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | open |
+| [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | written, not yet run |
 | [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open |
 | [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | open |
 | [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
@@ -254,6 +254,27 @@ job's time recorded beside its time before the plan.
 
 **Tests:** a push without the label runs only the core checks, and adding the label starts the long
 ones.
+
+**State, 2026-12-16.** Written, and not yet run. The label is `long-checks`.
+
+* **long.yml calls the long checks**, each with the same condition: a push to main, or a pull
+  request that carries the label, unless the event is another label added to it. hip.yml,
+  cuda.yml, osl.yml, blender.yml and flatpak.yml run only when called, and portable.yml's `whole`
+  job moves to whole.yml, called the same way. The condition is in one file rather than six, and
+  portable's clang stages are not run again when the label is added.
+* **A run that checks nothing cancels nothing.** long.yml's concurrency group ends in the run's id
+  when the run checks nothing, so another label added does not cancel a run of the long checks.
+* **Monday's scheduled run and a run by hand call the long checks too**, with the packages from
+  the feed, and the issue a failure opens names each one's result.
+* **A push without the label takes 14 jobs.** packages.yml adds eight when the push changes what
+  a package is built from, which is more than 20, though its GPU jobs wait for the others in
+  their workflow.
+* **CI.md, Build.md, Dependencies.md and Releasing.md** state when each runs.
+* **Checked locally.** zizmor and actionlint pass.
+* **Left to do:** create the label in the repository, then verify on pull request 36 that a push
+  without it runs only the core checks and that adding it starts the long ones. ADR-0307 also
+  names a release. A release still calls only ctest.yml and flatpak.yml, and its tag is on a
+  commit whose push to main ran the long checks.
 
 ### Step 7 — The Actions cache within its size
 

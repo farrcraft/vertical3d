@@ -1,8 +1,8 @@
 # The checks too long for a pull request, on a schedule. Each fuzz target is fuzzed in a long
 # batch, from the corpus the last batch kept. Once a week the tree is also built and tested as a
 # release builds it, with nothing restored from the cache, so a dependency that stops building
-# from source is found before a release is. A run that fails opens an issue, since no pull
-# request is there to show it.
+# from source is found before a release is. The long checks that long.yml runs on main run then
+# too. A run that fails opens an issue, since no pull request is there to show it.
 #
 # Monday's run fuzzes and builds, and Thursday's only fuzzes. GitHub evicts a cache entry nobody
 # has read for seven days, so the corpus is read twice a week. A run started by hand does both.
@@ -111,11 +111,48 @@ jobs:
     uses: ./.github/workflows/flatpak.yml
     cache-mode: none
 
+  # The other long checks, as a push to main runs them, with vcpkg's packages from the feed. They
+  # build no package, so they are no test of building one from source.
+  hip:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/hip.yml
+    permissions:
+      contents: read
+      packages: read
+
+  cuda:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/cuda.yml
+    permissions:
+      contents: read
+      packages: read
+
+  osl:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/osl.yml
+    permissions:
+      contents: read
+      packages: read
+
+  blender:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/blender.yml
+    permissions:
+      contents: read
+      packages: read
+
+  whole:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/whole.yml
+    permissions:
+      contents: read
+      packages: read
+
   # One open issue holds every failure until it is closed: a run that fails while one is open
   # comments on it. It names the run and each job's result, and gives each input a fuzz target
   # failed on, in base64.
   report:
-    needs: [fuzz, test, flatpak]
+    needs: [fuzz, test, flatpak, hip, cuda, osl, blender, whole]
     if: ${{ failure() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -135,6 +172,11 @@ jobs:
           FUZZ: ${{ needs.fuzz.result }}
           TEST: ${{ needs.test.result }}
           FLATPAK: ${{ needs.flatpak.result }}
+          HIP: ${{ needs.hip.result }}
+          CUDA: ${{ needs.cuda.result }}
+          OSL: ${{ needs.osl.result }}
+          BLENDER: ${{ needs.blender.result }}
+          WHOLE: ${{ needs.whole.result }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="The scheduled run failed"
@@ -146,6 +188,11 @@ jobs:
             echo "| fuzz | $FUZZ |"
             echo "| test | $TEST |"
             echo "| flatpak | $FLATPAK |"
+            echo "| hip | $HIP |"
+            echo "| cuda | $CUDA |"
+            echo "| osl | $OSL |"
+            echo "| blender | $BLENDER |"
+            echo "| whole | $WHOLE |"
             if [ -d crashes ]; then
               for input in crashes/*; do
                 [ -f "$input" ] || continue

@@ -98,8 +98,8 @@ A fix lands on `main` first, through a pull request, as any change does.
 
 [release.yml](../../.github/workflows/release.yml) runs on a pushed `v*` tag. It calls
 [ctest.yml](../../.github/workflows/ctest.yml) and
-[flatpak.yml](../../.github/workflows/flatpak.yml), which build and test as they do on a pull
-request, with these steps added:
+[flatpak.yml](../../.github/workflows/flatpak.yml), which build and test as they do on a push to
+`main`, with these steps added:
 
 1. It checks that the tag is `vX.Y.Z` or `vX.Y.Z-rc.N`, that `X.Y.Z` is the number `project()`
    holds, and that the changelog has a section for it.
@@ -218,8 +218,9 @@ Its app ID is `com.farrcraft.Vertical3D`.
 is what software centres show. It holds a `<release>` for each version, so a release adds one in
 its first step, beside the changelog's heading.
 
-flatpak.yml builds the Flatpak on every pull request that changes more than documents, and keeps
-the bundle with the run. To build it locally, run flatpak-builder in Flathub's image under Docker:
+flatpak.yml builds the Flatpak on a pull request with the label `long-checks` and on every push to
+`main`, and keeps the bundle with the run. To build it locally, run flatpak-builder in Flathub's
+image under Docker:
 
 ```
 docker run --rm --privileged -v C:\code\vertical3d:/src:ro -v v3d-flatpak:/work ^

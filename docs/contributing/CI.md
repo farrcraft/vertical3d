@@ -13,20 +13,32 @@ section links to.
 
 ## What runs when
 
-**Every check runs on every pull request that changes more than documents, and again on each
-push to `main`.** A check that grows too long is made faster or split across runners. It is never
-moved off pull requests, so a pull request that passes has passed everything CI checks.
+**A pull request runs the core checks on every push, and the long checks only while it carries
+the label `long-checks`.** A push to `main` runs both, and so does Monday's scheduled run.
+
+- **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
+  Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
+  with brief fuzzing. A push of a pull request without the label takes 14 jobs, which fit the 20
+  that run at once. packages.yml adds eight when the push changes what a package is built from.
+- **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
+  whole-tree Linux builds. [long.yml](../../.github/workflows/long.yml) runs them, by calling
+  hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no event of
+  their own. They take 9 more jobs.
+- **Add the label to a pull request that changes what a long check reads**: a GPU back end, the
+  add-on or the Hydra delegate, OSL, the Flatpak's manifest, or code only the Linux apps build.
+  Adding the label starts the long checks, and each later push runs them again. Removing it stops
+  them from the next push. Another label added starts nothing.
+- **A defect a long check finds after the merge is fixed on `main`.** The push's run names the
+  merge that caused it.
 
 | Workflow | Pull request | Push to `main` | Tag `v*` | Schedule | By hand |
 |---|---|---|---|---|---|
 | [packages.yml](../../.github/workflows/packages.yml) | when it changes what a package is built from | the same | | daily | yes |
 | [ctest.yml](../../.github/workflows/ctest.yml) | yes | yes | through release.yml | through scheduled.yml | |
 | [portable.yml](../../.github/workflows/portable.yml) | yes | yes | | | |
-| [hip.yml](../../.github/workflows/hip.yml) | yes | yes | | | |
-| [cuda.yml](../../.github/workflows/cuda.yml) | yes | yes | | | |
-| [osl.yml](../../.github/workflows/osl.yml) | yes | yes | | | |
-| [blender.yml](../../.github/workflows/blender.yml) | yes | yes | | | |
-| [flatpak.yml](../../.github/workflows/flatpak.yml) | yes | yes | through release.yml | through scheduled.yml | |
+| [long.yml](../../.github/workflows/long.yml) | with the label | yes | | | |
+| [hip.yml](../../.github/workflows/hip.yml), [cuda.yml](../../.github/workflows/cuda.yml), [osl.yml](../../.github/workflows/osl.yml), [blender.yml](../../.github/workflows/blender.yml), [whole.yml](../../.github/workflows/whole.yml) | through long.yml | through long.yml | | through scheduled.yml | |
+| [flatpak.yml](../../.github/workflows/flatpak.yml) | through long.yml | through long.yml | through release.yml | through scheduled.yml | |
 | [cpplint.yml](../../.github/workflows/cpplint.yml) | yes | yes | | | |
 | [codeql.yml](../../.github/workflows/codeql.yml) | yes | yes | | Monday | |
 | [review-gates.yml](../../.github/workflows/review-gates.yml) | every change | every change | | | |
@@ -40,8 +52,9 @@ moved off pull requests, so a pull request that passes has passed everything CI 
 - **A push to a branch with no pull request runs nothing.** A branch in this repository fires
   both a push and a pull request, so each workflow filters pushes to `main`. Open a pull request
   to run CI on a branch.
-- **A push that supersedes an earlier one cancels its run** in the long workflows: ctest,
-  portable, hip, cuda, osl, blender, flatpak and codeql. A run called by another workflow is grouped
+- **A push that supersedes an earlier one cancels its run** in ctest, portable, long and codeql.
+  A run of long.yml that checks nothing, on a pull request without the label or for another label
+  added, is grouped on its own and cancels nothing. A run called by another workflow is grouped
   under its caller's name, so a push to `main` never cancels the scheduled run. A release, a
   scheduled run and a run of packages.yml are never cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
@@ -68,15 +81,15 @@ each has six hours, the longest a hosted job may run.
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
-| portable `whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
-| portable `whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
-| hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
-| hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
-| blender `windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
-| cuda `windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
-| cuda `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
-| osl `windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 25 min | 120 |
-| flatpak `build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
+| long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
+| long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
+| long `hip / windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
+| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
+| long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
+| long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
+| long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
+| long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 25 min | 120 |
+| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
 
@@ -185,7 +198,8 @@ Thursday, and can be started by hand once it is on `main`.
   twice a week. [Testing.md](Testing.md#fuzz-targets) describes the targets.
 - **Monday's run, and a run by hand, also build and test as a release does**: ctest.yml and
   flatpak.yml with nothing restored from the cache. A package that stops building from source is
-  then found before a release is.
+  then found before a release is. The other long checks run too, with the packages from the feed,
+  as a push to `main` runs them.
 - **A run that fails opens an issue**, "The scheduled run failed", or comments on it while it is
   open. The issue names each job's result, and holds each input a fuzz target failed on, in
   base64.
@@ -244,6 +258,6 @@ publish.
 **CodeQL reads the workflows too**, with its queries for GitHub Actions, as
 [Linting.md](Linting.md#codeql) describes.
 
-Background: [ADR-0257](../adr/project/0257-ci-every-check-runs-on-every-pull-request.md),
+Background: [ADR-0307](../adr/project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md),
 [ADR-0258](../adr/project/0258-ci-workflows-are-audited-by-zizmor-and-actionlint.md),
 [ADR-0259](../adr/project/0259-releases-a-release-build-restores-nothing-from-the-cache.md)

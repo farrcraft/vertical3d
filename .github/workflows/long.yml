@@ -1,0 +1,71 @@
+# The long checks: the GPU back ends, the Blender add-on, OSL, the Flatpak and the whole-tree Linux
+# builds. Each is a workflow of its own, which this one calls. A pull request runs them only while
+# it carries the label long-checks: adding the label starts them, and each later push runs them
+# again. A push to main runs them every time. The core checks run in their own workflows on every
+# push of a pull request, with or without the label.
+name: long
+
+# push is filtered to the default branch and pull_request is not, for the reason cpplint.yml
+# gives. labeled is added to the pull request's default types, so adding the label starts a run.
+# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths-ignore: ['docs/**', '**/*.md']
+
+# A push that supersedes an earlier one cancels its run. A run that checks nothing, on a pull
+# request without the label or for another label added to it, takes a group of its own, so it
+# never cancels a run that checks.
+concurrency:
+  group: long-${{ github.ref }}-${{ github.event_name == 'pull_request' && !(contains(github.event.pull_request.labels.*.name, 'long-checks') && (github.event.action != 'labeled' || github.event.label.name == 'long-checks')) && github.run_id || 'checks' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# Each job runs on a push to main, and on a pull request that carries the label, except when the
+# event is another label added to it. The condition is the same on every job. A job that calls a
+# workflow cannot grant it more than its own permissions, so each that reads vcpkg's feed grants
+# packages: read.
+jobs:
+  hip:
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'long-checks') && (github.event.action != 'labeled' || github.event.label.name == 'long-checks'))
+    uses: ./.github/workflows/hip.yml
+    permissions:
+      contents: read
+      packages: read
+
+  cuda:
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'long-checks') && (github.event.action != 'labeled' || github.event.label.name == 'long-checks'))
+    uses: ./.github/workflows/cuda.yml
+    permissions:
+      contents: read
+      packages: read
+
+  osl:
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'long-checks') && (github.event.action != 'labeled' || github.event.label.name == 'long-checks'))
+    uses: ./.github/workflows/osl.yml
+    permissions:
+      contents: read
+      packages: read
+
+  blender:
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'long-checks') && (github.event.action != 'labeled' || github.event.label.name == 'long-checks'))
+    uses: ./.github/workflows/blender.yml
+    permissions:
+      contents: read
+      packages: read
+
+  whole:
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'long-checks') && (github.event.action != 'labeled' || github.event.label.name == 'long-checks'))
+    uses: ./.github/workflows/whole.yml
+    permissions:
+      contents: read
+      packages: read
+
+  flatpak:
+    if: github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'long-checks') && (github.event.action != 'labeled' || github.event.label.name == 'long-checks'))
+    uses: ./.github/workflows/flatpak.yml
