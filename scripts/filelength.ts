@@ -28,11 +28,7 @@ export const LIMIT = 1000;
  * leaves this list when it is split, and the check reports one that is listed after it is within
  * the limit. Nothing is added here: a new file is split before it grows past the limit.
  */
-export const UNSPLIT: ReadonlyMap<string, string> = new Map([
-    ['api/engine/tests/EngineTest.cpp', 'start-up and configuration, the bindings and held keys, and the loop and its captures'],
-    ['api/rib/tests/ReaderTest.cxx', 'the kinds of request read, and the malformed input refused'],
-    ['vertical3d/tests/store/SceneTest.cxx', 'what the store writes and reads, and the failures it reports'],
-]);
+export const UNSPLIT: ReadonlyMap<string, string> = new Map([]);
 
 /** Whether a path is checked: C++ or TypeScript, and not third-party code. */
 export function checked(file: string): boolean {

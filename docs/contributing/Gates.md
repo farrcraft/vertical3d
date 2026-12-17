@@ -173,7 +173,7 @@ The gates support one environment:
 | `scripts/lib/lexer.ts` | The C++ lexer: the code, comments and literals of a C++ file |
 | `scripts/lib/script.ts` | The comments and literals of a TypeScript file |
 | `scripts/lib/entry.ts` | Whether a gate runs, and the version of Node it needs |
-| `scripts/tests/` | One test file for each gate and for each module of `lib/` |
+| `scripts/tests/` | One test file for each gate and for each module of `lib/`, in a directory by what it tests: `lib/` for the modules of `lib/` and `gates.test.ts`, `docs/` for the documentation site and its pictures, `tree/` for the gates that read the tree, and `changes/` for those that read a change. The tests of the scripts that are neither, such as `precommit.ts`, are at the top. |
 | `scripts/vcvars.cmd` | Entering the developer environment, for `build.cmd`, `test.cmd` and `failsfirst.ts` |
 
 The gates are held to the tree's rules. They are type-checked, no file is over 1000 lines, and
@@ -189,9 +189,10 @@ they use only Node's own modules when they run.
 3. **Keep the checking pure.** Export functions that take text and return findings, and read
    the tree only in `main`. Use `tracked()`, `changeSince()` and the paths in `lib/tree.ts`
    instead of running git or listing directories again.
-4. **Test every rule** in `scripts/tests/<name>.test.ts`, with a case that reports and one that
-   does not. Break each rule by hand and check that a test fails. `gates.test.ts` starts every
-   gate as a process without being told about a new one.
+4. **Test every rule** in `scripts/tests/tree/<name>.test.ts`, or `changes/` for a gate that reads
+   a change, with a case that reports and one that does not. Break each rule by hand and check
+   that a test fails. `lib/gates.test.ts` starts every gate as a process without being told
+   about a new one.
 5. **Add a step** to [review-gates.yml](../../.github/workflows/review-gates.yml), with
    `if: ${{ !cancelled() }}`, its file to the list of gates a commit runs in
    [precommit.ts](../../scripts/precommit.ts), and a row to the table above.

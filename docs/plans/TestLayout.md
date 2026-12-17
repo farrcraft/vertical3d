@@ -98,7 +98,7 @@ The owner chose, on 2026-12-16:
 | [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | done |
 | [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | done |
 | [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | done |
-| [8](#step-8--the-other-directories-and-files) | The other directories and files | `vertical3d/tests`, `scripts/tests`, `api/*/tests` | open |
+| [8](#step-8--the-other-directories-and-files) | The other directories and files | `vertical3d/tests`, `scripts/tests`, `api/*/tests` | done |
 | [9](#step-9--the-asset-fixtures) | The asset fixtures | `api/asset/tests/data` | open |
 | [10](#step-10--the-exemption-list-empty) | The exemption list empty | `scripts`, `docs` | open |
 
@@ -268,6 +268,23 @@ share in `Stage.h`. Both suites list the same cases as before.
   files.
 * `api/rib/tests/ReaderTest.cxx`, `api/engine/tests/EngineTest.cpp` and
   `vertical3d/tests/store/SceneTest.cxx` split by what they check.
+
+**Done.** `vertical3d/tests/control` keeps the cases of `control/`, and those of
+`control/chrome/` are in `control/chrome/`. `scripts/` holds 23 scripts at its top, so
+`scripts/tests` cannot mirror it alone. Its tests of `lib/` and `gates.test.ts` are in
+`lib/`, and those of the documentation site and its pictures in `docs/`. The gates' tests are
+split by what a gate reads, as Gates.md's table says: `tree/` for the gates that read the tree,
+`changes/` for those that read a change. A gate with modules of its own, such as `linkrule`,
+`prose` and `failsfirst`, goes with the others that read what it reads. The tests of
+`notices.ts`, `precommit.ts` and the two CI prune scripts stay at the top. `npm test` and CI
+run `scripts/tests/**/*.test.ts`, and Gates.md says where a gate's test goes.
+`ReaderTest.cxx` is four files: the read itself, its errors and refusals; the camera and
+sampling; geometry; and shading, lights, transforms and motion. The handler more than one uses
+is in `Handlers.h`. `EngineTest.cpp` is four files in `api/engine/tests/engine/`: start-up,
+bindings and held keys, the events offered, and the loop with its captures. The app they drive
+is in `Engines.h`. `SceneTest.cxx` is four files: round trips, writing only the changes, the
+failures reported, and reading earlier versions, with what they share in `Scenes.h`. Each suite
+lists the same cases as before. Both `UNSPLIT` lists are empty.
 
 ### Step 9 — The asset fixtures
 

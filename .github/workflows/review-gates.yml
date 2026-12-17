@@ -67,7 +67,7 @@ jobs:
     # even when an earlier one failed, so every gate reports
     - name: Gate tests
       if: ${{ !cancelled() }}
-      run: node --test "scripts/tests/*.test.ts"
+      run: node --test "scripts/tests/**/*.test.ts"
     - name: Link rule
       if: ${{ !cancelled() }}
       run: node scripts/linkrule.ts

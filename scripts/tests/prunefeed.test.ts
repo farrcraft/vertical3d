@@ -1,7 +1,7 @@
 /**
  * Tests for scripts/prunefeed.ts, which deletes the versions in vcpkg's feed that no set uses.
  *
- * Run them with node --test "scripts/tests/*.test.ts".
+ * Run them with npm test.
  */
 
 import assert from 'node:assert/strict';

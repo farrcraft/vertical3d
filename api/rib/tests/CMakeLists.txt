@@ -5,6 +5,9 @@ v3d_add_test(rib
 	"LexerTest.cxx"
 	"DeclarationsTest.cxx"
 	"ReaderTest.cxx"
+	"ReaderCameraTest.cxx"
+	"ReaderGeometryTest.cxx"
+	"ReaderShadingTest.cxx"
 	"WriterTest.cxx")
 
 target_link_libraries(v3dtest_rib PRIVATE v3dlib_rib v3dlib_log v3dlib_type glm::glm)

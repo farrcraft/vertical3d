@@ -1,7 +1,7 @@
 /**
  * Tests for scripts/prunecache.ts, which deletes the cache entries a save has replaced.
  *
- * Run them with node --test "scripts/tests/*.test.ts".
+ * Run them with npm test.
  */
 
 import assert from 'node:assert/strict';

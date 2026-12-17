@@ -39,10 +39,7 @@ export const COHESIVE: ReadonlyMap<string, string> = new Map([
  * move to. A directory leaves this list when it is split, and the check reports one that is listed
  * after it is within the limit. Nothing is added here: a new directory is split before it grows.
  */
-export const UNSPLIT: ReadonlyMap<string, string> = new Map([
-    ['scripts/tests', 'subdirectories that mirror scripts'],
-    ['vertical3d/tests/control', 'subdirectories that mirror vertical3d/src/control'],
-]);
+export const UNSPLIT: ReadonlyMap<string, string> = new Map([]);
 
 export type Rule = 'over-limit' | 'stale-listing';
 

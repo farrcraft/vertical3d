@@ -1,7 +1,7 @@
 /**
  * Tests for scripts/notices.ts, the check that everything a release ships has a licence to show.
  *
- * Run them with node --test "scripts/tests/*.test.ts".
+ * Run them with npm test.
  */
 
 import assert from 'node:assert/strict';
