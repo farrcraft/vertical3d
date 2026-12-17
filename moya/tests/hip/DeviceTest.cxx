@@ -6,7 +6,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
-#include <moya/tests/GpuCases.h>
+#include <moya/tests/support/gpu/GpuCases.h>
 
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>

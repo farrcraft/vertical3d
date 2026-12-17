@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/tests/GpuBench.h>
+#include <moya/tests/support/gpu/GpuBench.h>
 
 #include <boost/test/unit_test.hpp>
 

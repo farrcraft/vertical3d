@@ -11,8 +11,7 @@
 #include <moya/libmoya/device/gpu/stages/Entry.h>
 #include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/kernel/Launch.h>
-
-#include <moya/tests/Launches.h>
+#include <moya/tests/support/gpu/programs/Launches.h>
 
 /** Counts each pixel once each time it runs. **/
 extern "C" __global__ void moya_count(const v3d::moya::tracing::launches::Counts * params, v3d::moya::device::gpu::Region region) {

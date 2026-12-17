@@ -581,7 +581,7 @@ distance within a tolerance, since the two round apart.
 [Traversal.md](../offline/Traversal.md#the-brute-force-traversal) states how it places the scene.
 
 A BSDF's samples are checked against its density by chi-squared, through `densityFit()` in
-`moya/tests/Scattering.h`, which every lobe's case calls.
+`moya/tests/support/Scattering.h`, which every lobe's case calls.
 
 - **The sphere about the shading normal is cut into bins even in the polar angle and the turn**,
   40 by 80, so a narrow lobe falls across many. Each bin expects the BSDF's density integrated

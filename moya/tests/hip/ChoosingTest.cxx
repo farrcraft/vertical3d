@@ -4,7 +4,7 @@
  */
 
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/tests/GpuChoosing.h>
+#include <moya/tests/support/gpu/GpuChoosing.h>
 
 #include <boost/test/unit_test.hpp>
 

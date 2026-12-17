@@ -12,7 +12,7 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
-#include <moya/tests/GpuTracing.h>
+#include <moya/tests/support/gpu/GpuTracing.h>
 
 #include <cstdint>
 #include <vector>

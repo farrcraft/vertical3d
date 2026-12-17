@@ -147,7 +147,7 @@ implementations turn clockwise, and so does every renderer built on them, so moy
 
 ## How the patterns are checked
 
-`moya_program_noises_give_what_materialx_gives_in_osl_test` in `moya/tests/ProgramTest.cxx`
+`moya_program_noises_give_what_materialx_gives_in_osl_test` in `moya/tests/material/ProgramTest.cxx`
 compares every noise with the values Open Shading Language gives for MaterialX's OSL
 implementation, at eight points. The points lie near the origin, far from it, below zero and on a
 lattice point. Each value agrees within 10⁻⁵.

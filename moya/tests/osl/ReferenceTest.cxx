@@ -8,6 +8,7 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/tests/support/References.h>
 
 #include <cmath>
 #include <cstddef>
@@ -15,8 +16,6 @@
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
-
-#include "../References.h"
 
 /**
  * An RGB build carries no wavelengths, so its pictures are not the committed ones, which are

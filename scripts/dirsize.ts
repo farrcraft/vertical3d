@@ -43,7 +43,6 @@ export const UNSPLIT: ReadonlyMap<string, string> = new Map([
     ['api/render/tests', 'subdirectories that mirror api/render/realtime'],
     ['api/render/tests/device', 'subdirectories that mirror api/render/realtime and its vulkan directories, and one for the helpers'],
     ['api/ui/tests', 'subdirectories that mirror api/ui'],
-    ['moya/tests', 'subdirectories that mirror moya/libmoya, one for each kind of rendered case, and one for the helpers'],
     ['moya/tests/cuda', 'subdirectories that mirror moya/libmoya/device/cuda and the OSL library'],
     ['moya/tests/hip', 'subdirectories that mirror moya/libmoya/device/hip'],
     ['moya/tests/osl', 'subdirectories that mirror moya/libmoya/osl and kernel/osl'],

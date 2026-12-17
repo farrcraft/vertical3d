@@ -13,7 +13,7 @@
 #include <moya/libmoya/kernel/Launch.h>
 #include <moya/libmoya/kernel/texture/Lookup.h>
 #include <moya/libmoya/kernel/texture/Pages.h>
-#include <moya/tests/Lookups.h>
+#include <moya/tests/support/gpu/programs/Lookups.h>
 
 #include <cstdint>
 

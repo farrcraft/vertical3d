@@ -18,6 +18,7 @@
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/tests/support/Tracing.h>
 
 #include <algorithm>
 #include <cmath>
@@ -33,8 +34,6 @@
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
-
-#include "../Tracing.h"
 
 namespace v3d::moya::tracing {
 namespace {

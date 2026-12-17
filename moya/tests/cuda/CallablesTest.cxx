@@ -11,7 +11,7 @@
 #include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/device/gpu/CudaDevice.h>
 #include <moya/libmoya/kernel/Launch.h>
-#include <moya/tests/Launches.h>
+#include <moya/tests/support/gpu/programs/Launches.h>
 
 #include <cstdint>
 #include <expected>

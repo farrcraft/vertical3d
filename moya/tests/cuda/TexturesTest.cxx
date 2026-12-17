@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/tests/GpuLookups.h>
+#include <moya/tests/support/gpu/GpuLookups.h>
 
 #include <boost/test/unit_test.hpp>
 

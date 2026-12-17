@@ -6,7 +6,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/device/gpu/CudaDevice.h>
-#include <moya/tests/GpuCases.h>
+#include <moya/tests/support/gpu/GpuCases.h>
 
 #include <cstdint>
 #include <stdexcept>

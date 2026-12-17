@@ -10,7 +10,7 @@
 #include <moya/libmoya/device/gpu/stages/Entry.h>
 #include <moya/libmoya/device/gpu/stages/Vendor.h>
 #include <moya/libmoya/kernel/Launch.h>
-#include <moya/tests/Values.h>
+#include <moya/tests/support/gpu/programs/Values.h>
 
 /** The values of each case. **/
 MOYA_CUDA_PROGRAM(moya_values) {

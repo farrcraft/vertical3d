@@ -657,9 +657,9 @@ and OptiX from the driver, and links neither.
 * **`Denoising::Kind` gains `Cuda`**, as ADR-0275 says. The denoiser falls back to copies on the
   CPU where OIDN has no CUDA device, which is so until step 14.
 * **The bodies of the HIP suite's device and values cases are shared**, in
-  `moya/tests/GpuCases.h`, and each suite declares its own cases over them. The CUDA suite adds a
-  launch of a missing program and the device's name. `Launches.h`, the programs the launch cases
-  run, moved to `moya/tests/` beside `Values.h`.
+  `moya/tests/support/gpu/GpuCases.h`, and each suite declares its own cases over them. The CUDA
+  suite adds a launch of a missing program and the device's name. `Launches.h`, the programs the
+  launch cases run, moved to `moya/tests/` beside `Values.h`.
 * **Here, the suite builds and skips** with the driver's reason, and moya's suite holds a CUDA
   library that does not load to its reason. The HIP suite passes on the RX 6600 with the shared
   bodies. The CUDA suite's 14 cases have not run on an NVIDIA GPU, since step 1 has chosen none.
@@ -692,8 +692,8 @@ hit view and traced rays through them.
   step 13 sets it from the session. Only fast updating refits a mesh.
 * **`transformAt()` is `compose(keyAt())`**, so an SRT key is moya's own key at its time. The
   CPU's results are the same bytes.
-* **The HIP suite's tracing cases are shared**, in `moya/tests/GpuTracing.h`, and both suites
-  declare them over their own device, filter program and counts. The CUDA suite allows 80 of
+* **The HIP suite's tracing cases are shared**, in `moya/tests/support/gpu/GpuTracing.h`, and both
+  suites declare them over their own device, filter program and counts. The CUDA suite allows 80 of
   8000 rays of the moving case to disagree, since OptiX interpolates a rotation linearly between
   keys. It adds a case that refits a mesh while building for updates.
 * **Here, the CUDA suite builds and skips** with the driver's reason, and the module of programs
@@ -717,10 +717,10 @@ end. `GpuTextures` reaches the GPU only through the table, whose `available()` t
 already gives. The pages are read by `stages::Textures`, which the device's module already
 compiles. [Devices.md](../offline/Devices.md#the-cuda-device) says so.
 
-* **The texture cases are shared**, in `moya/tests/GpuLookups.h`, and both suites declare them
-  over their own device and lookup program. `Lookups.h`, the program's parameters, moved to
-  `moya/tests/` beside `Values.h`. The CUDA suite's program is `cuda/LookupsKernel.cxx`, and
-  compiles to OptiX-IR with every warning an error.
+* **The texture cases are shared**, in `moya/tests/support/gpu/GpuLookups.h`, and both suites
+  declare them over their own device and lookup program. `Lookups.h`, the program's parameters,
+  moved to `moya/tests/` beside `Values.h`. The CUDA suite's program is `cuda/LookupsKernel.cxx`,
+  and compiles to OptiX-IR with every warning an error.
 * **A sample that reads more pages than the pool holds** is a pass's case, so it runs in step 11.
   The lookup cases hold a pool far smaller than its texture, and a run whose requests do not fit.
 * **Here, the CUDA suite builds and skips** with the driver's reason. The HIP suite's two texture
@@ -749,8 +749,8 @@ of a stage, as `HipWork` does. [Devices.md](../offline/Devices.md#the-cuda-devic
 * **Each stage has a counted twin**, whose name ends in `_counted`, over `cuda::Counted`. It adds
   each ray to its count in an atomic add of its own, since OptiX's programs make no warp votes.
   The device's module grows from 8.8 MB to 13.4 MB.
-* **The HIP suite's pass cases are shared**, in `moya/tests/GpuPaths.h`, and the CUDA suite
-  declares them with the path scenes held to their committed renders. The sort case is among
+* **The HIP suite's pass cases are shared**, in `moya/tests/support/gpu/GpuPaths.h`, and the CUDA
+  suite declares them with the path scenes held to their committed renders. The sort case is among
   them, since the sort is the layer's and runs on the CUDA device already.
 * **A stop part way through a pass is a session's case**, since a pass that stops is dropped
   and only a session resumes it. It moves to step 13 with the HIP suite's session cases.
@@ -774,9 +774,10 @@ still sampling and the sort to the GPU layer, and step 11 compiled every stage t
 the device's module. The library needed no change.
 [Devices.md](../offline/Devices.md#the-cuda-device) says so.
 
-* **The record cases are shared**, in `moya/tests/GpuRecords.h`, and the CUDA suite declares them
-  with the compositing scenes held to their committed renders. A record is the same on every
-  run, a trail holds the CPU's events, and an adaptive render stops the same pixels on every run.
+* **The record cases are shared**, in `moya/tests/support/gpu/GpuRecords.h`, and the CUDA suite
+  declares them with the compositing scenes held to their committed renders. A record is the same on
+  every run, a trail holds the CPU's events, and an adaptive render stops the same pixels on every
+  run.
 * **The sort case moved in step 11**, with the pass cases, since the sort runs in every pass.
 * **Here, the CUDA suite builds and skips** with the driver's reason. The HIP suite's record cases
   pass on the RX 6600 with the shared bodies. The CUDA suite's have not run on an NVIDIA GPU.
@@ -809,11 +810,11 @@ suites take the choice from it.
   for tracing. The CPU and the HIP device ignore it.
 * **A build with both back ends copies both libraries** beside moya.exe, the editor and the
   editor's suite.
-* **The choosing cases are shared**, in `moya/tests/GpuChoosing.h`, with a case of an index past
-  the machine's GPUs, in the suite and through moya.exe. moya's suite checks the names
-  `gpuNamed()` reads and the reasons a chosen GPU does not open, a back end the build lacks
-  among them. The CUDA suite declares the session cases but the four that denoise, which move
-  to step 14 with OIDN's CUDA device.
+* **The choosing cases are shared**, in `moya/tests/support/gpu/GpuChoosing.h`, with a case of an
+  index past the machine's GPUs, in the suite and through moya.exe. moya's suite checks the names
+  `gpuNamed()` reads and the reasons a chosen GPU does not open, a back end the build lacks among
+  them. The CUDA suite declares the session cases but the four that denoise, which move to step 14
+  with OIDN's CUDA device.
 * **Here, the CUDA suite builds and skips** with the driver's reason, and moya.exe in the CUDA
   tree renders on the CPU, saying why. The HIP suite's choosing and session cases pass on the
   RX 6600. The CUDA suite's have not run on an NVIDIA GPU.
@@ -845,7 +846,7 @@ was the device itself. [Devices.md](../offline/Devices.md#the-cuda-device) and
 * **The port installs `OpenImageDenoiseCuda.cmake`**, which names the module.
   `V3D_MOYA_CUDA` stops the configure when it is missing, and `v3d_moya_cuda_libraries` copies
   the module beside moya.exe, the editor and the suites.
-* **The CUDA suite declares the denoiser cases** of `moya/tests/Denoising.h` and the four
+* **The CUDA suite declares the denoiser cases** of `moya/tests/support/Denoising.h` and the four
   session cases that denoise, as the HIP suite does.
 * **Here, the CUDA suite builds and skips** with the driver's reason, and every other suite of
   `out/build/cuda`, whose OIDN is `oidn[cuda]` in a root of its own, passes. The CUDA suite's
@@ -947,9 +948,9 @@ say so.
   HIP GPU is timed" with the reason, and a build with neither says it has no GPU back end.
 * **The time from an edit to a picture** is the GPU's interactive table, which the CUDA device
   now prints as the HIP device does. A session on it builds OptiX's structures for updating.
-* **The bench cases are shared**, in `moya/tests/GpuBench.h`, and the CUDA suite declares them
-  with `CUDA` as the HIP suite does with `HIP`. Each reads only its own back end's rows, and
-  checks that its own back end's GPU was timed.
+* **The bench cases are shared**, in `moya/tests/support/gpu/GpuBench.h`, and the CUDA suite
+  declares them with `CUDA` as the HIP suite does with `HIP`. Each reads only its own back end's
+  rows, and checks that its own back end's GPU was timed.
 * **Here, the CUDA suite builds and skips** with the driver's reason, and `moya_bench --gpu` in
   the CUDA tree prints that no CUDA GPU is timed and why. The HIP suite's bench cases pass on the
   RX 6600 with the shared bodies. `Baseline.md` has no CUDA figures, since they need an NVIDIA

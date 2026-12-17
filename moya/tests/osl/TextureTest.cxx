@@ -34,6 +34,7 @@
 #include <moya/libmoya/texture/Request.h>
 #include <moya/libmoya/texture/Shape.h>
 #include <moya/libmoya/texture/Textures.h>
+#include <moya/tests/support/Tracing.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfFrameBuffer.h>
 #include <OpenEXR/ImfHeader.h>
@@ -61,8 +62,6 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
-
-#include "../Tracing.h"
 
 namespace v3d::moya::tracing {
 namespace {

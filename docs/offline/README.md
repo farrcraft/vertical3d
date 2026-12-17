@@ -232,7 +232,7 @@ A picture is the same on one thread and on every thread, since a pixel's samples
 order by the one work item that owns it. A GPU's picture is the same on every run, since each
 path writes a slot of its own and the slots are added in order. It agrees with the CPU's within
 the comparison the committed renders are held to. `FoundationTest.cxx` renders a colour chart
-through all of it. `moya/tests/References.h` holds every lit scene, material scene and scene
+through all of it. `moya/tests/support/References.h` holds every lit scene, material scene and scene
 written for RI's surfaces to its committed render, and every scene of outputs to its own, on
 whichever device it is given.
 

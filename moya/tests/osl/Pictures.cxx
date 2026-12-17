@@ -5,6 +5,8 @@
 
 #include "Pictures.h"
 
+#include <moya/tests/support/Runs.h>
+
 #include <Imath/ImathBox.h>
 #include <OpenEXR/ImfFrameBuffer.h>
 #include <OpenEXR/ImfHeader.h>
@@ -24,8 +26,6 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
-
-#include "../Runs.h"
 
 namespace v3d::moya::tracing::osl {
 

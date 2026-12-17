@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/tests/Benched.h>
+#include <moya/tests/support/Benched.h>
 
 #include <string>
 #include <vector>

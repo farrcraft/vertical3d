@@ -34,12 +34,12 @@ export const UNSPLIT: ReadonlyMap<string, string> = new Map([
     ['api/rib/tests/ReaderTest.cxx', 'the kinds of request read, and the malformed input refused'],
     ['api/ui/tests/MenuBarTest.cpp', 'the pointer, the keyboard, and how the bar is drawn'],
     ['moya/hydra/tests/DelegateTest.cxx', 'what the delegate reads: geometry, motion, materials, lights, volumes, cameras and settings'],
-    ['moya/tests/CommandLineTest.cxx', 'the options refused, a render of RIB, and a render of a USD stage against its RIB file'],
     [
-        'moya/tests/LightsTest.cxx',
+        'moya/tests/renders/lights/LightsTest.cxx',
         'the kind of light: shaped lights, mesh lights and emission, domes, the light tree, links and IES profiles',
     ],
-    ['moya/tests/StagesTest.cxx', 'the group of scenes each case holds to their RIB files, and the helpers that compare them'],
+    ['moya/tests/stages/StagesTest.cxx', 'the group of scenes each case holds to their RIB files, and the helpers that compare them'],
+    ['moya/tests/tools/CommandLineTest.cxx', 'the options refused, a render of RIB, and a render of a USD stage against its RIB file'],
     ['vertical3d/tests/store/SceneTest.cxx', 'what the store writes and reads, and the failures it reports'],
 ]);
 

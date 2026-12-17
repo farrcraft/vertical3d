@@ -11,8 +11,7 @@
 #include <moya/libmoya/device/gpu/stages/Entry.h>
 #include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/kernel/Launch.h>
-
-#include <moya/tests/Values.h>
+#include <moya/tests/support/gpu/programs/Values.h>
 
 /** The values of each case. **/
 extern "C" __global__ void moya_values(const v3d::moya::tracing::values::ValuesParams * params, v3d::moya::device::gpu::Region region) {

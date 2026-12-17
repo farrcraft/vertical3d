@@ -92,7 +92,7 @@ The owner chose, on 2026-12-16:
 | | What | Where | State |
 |---|---|---|---|
 | [1](#step-1--the-gates-check-tests) | The gates check tests | `scripts`, `docs/contributing` | done |
-| [2](#step-2--moyas-suite-in-directories) | moya's suite in directories | `moya/tests` | open |
+| [2](#step-2--moyas-suite-in-directories) | moya's suite in directories | `moya/tests` | done |
 | [3](#step-3--moyas-long-files) | moya's long files | `moya/tests`, `moya/hydra/tests` | open |
 | [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | open |
 | [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | open |
@@ -162,6 +162,17 @@ removes its own entries. Both gates are clean over the tree, and Gates.md states
 * The helper headers and their sources move to one directory of their own, and take new include
   guards.
 * `RunningAndTesting.md` says where moya's cases go.
+
+**Done.** `TestMain.cxx` alone stays at the top of `moya/tests`. 21 directories mirror
+`moya/libmoya`, the kernel's split by its own subdirectories. The files that render whole scenes
+are in `renders/`, under `lights/`, `paths/`, `transport/` and `volumes/`. The two materials
+files that render are in `material/` with the rest, since a `materials/` beside it would split
+one subject by name alone. The cases that run moya and `moya_bench` are in `tools/`, the stages'
+in `stages/` and the manual's in `manual/`. The helpers are in `support/`, those of the GPU
+suites in `support/gpu/`, and the programs those launch in `support/gpu/programs/`. Each is
+included by its path from the root, in the block of moya's own headers, where cpplint reads it as
+in order. The helpers keep `#pragma once`, so none needed a new include guard. The suite lists
+the same cases as before.
 
 ### Step 3 — moya's long files
 

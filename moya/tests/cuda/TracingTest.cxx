@@ -17,8 +17,8 @@
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
-#include <moya/tests/GpuTracing.h>
-#include <moya/tests/Tracing.h>
+#include <moya/tests/support/gpu/GpuTracing.h>
+#include <moya/tests/support/Tracing.h>
 
 #include <cstddef>
 #include <cstdint>
