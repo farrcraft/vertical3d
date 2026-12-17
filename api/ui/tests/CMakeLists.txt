@@ -78,7 +78,7 @@ v3d_add_test(ui_device
 	"device/TestMain.cpp"
 	"device/ScriptTextTest.cpp"
 
-	"../../render/tests/device/Headless.cpp")
+	"../../render/tests/device/support/Headless.cpp")
 
 target_link_libraries(v3dtest_ui_device PRIVATE
 	v3dlib_ui

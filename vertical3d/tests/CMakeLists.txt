@@ -144,7 +144,7 @@ v3d_add_test(vertical3d_device
 	"device/RenderedViewTest.cxx"
 	"device/ShadedPassTest.cxx"
 
-	"../../api/render/tests/device/Headless.cpp")
+	"../../api/render/tests/device/support/Headless.cpp")
 
 target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_editor

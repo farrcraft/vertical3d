@@ -15,7 +15,7 @@
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/resource/Textures.h>
 #include <api/render/realtime/canvas/Canvas.h>
-#include <api/render/tests/device/Headless.h>
+#include <api/render/tests/device/support/Headless.h>
 #include <api/ui/paint/GlyphPages.h>
 #include <api/ui/paint/TextRenderer.h>
 

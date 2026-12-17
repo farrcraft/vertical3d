@@ -430,7 +430,7 @@ back with `vulkan::frame::Capture`. Every case asserts two things:
   image (see [Reference images](#reference-images)). The rest check chosen pixels or values by
   hand.
 
-A case builds a `v3d::test::Headless` from `device/Headless.h`: an instance, a device and a
+A case builds a `v3d::test::Headless` from `device/support/Headless.h`: an instance, a device and a
 context of its own. For a frame whose every pass names its own target, `draw(frame, target,
 &capture)` records the frame, copies the target's colour or depth into the capture, submits, and
 waits. `picture(frame, target, path)` does the same, writes the colour to a png, and returns it

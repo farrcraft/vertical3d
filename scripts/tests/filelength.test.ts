@@ -13,7 +13,7 @@ test('filelength checks C++ and TypeScript, tests included, but not vendored fil
     assert.equal(checked('vertical3d/src/Controller.cxx'), true);
     assert.equal(checked('api/ui/Immediate.h'), true);
     assert.equal(checked('api/ui/paint/ComponentRenderer.cpp'), true);
-    assert.equal(checked('api/render/tests/device/LitSceneTest.cpp'), true);
+    assert.equal(checked('api/render/tests/device/lighting/LitSceneTest.cpp'), true);
     assert.equal(checked('vertical3d/tests/store/SceneTest.cxx'), true);
     assert.equal(checked('vendor/x/src/noise.cpp'), false);
     assert.equal(checked('scripts/filelength.ts'), true);

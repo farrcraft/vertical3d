@@ -40,8 +40,6 @@ export const COHESIVE: ReadonlyMap<string, string> = new Map([
  * after it is within the limit. Nothing is added here: a new directory is split before it grows.
  */
 export const UNSPLIT: ReadonlyMap<string, string> = new Map([
-    ['api/render/tests', 'subdirectories that mirror api/render/realtime'],
-    ['api/render/tests/device', 'subdirectories that mirror api/render/realtime and its vulkan directories, and one for the helpers'],
     ['scripts/tests', 'subdirectories that mirror scripts'],
     ['vertical3d/tests/control', 'subdirectories that mirror vertical3d/src/control'],
 ]);

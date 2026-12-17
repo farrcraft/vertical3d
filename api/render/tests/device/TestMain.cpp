@@ -10,11 +10,11 @@
 #define BOOST_TEST_MODULE v3dlib_render_device
 #define BOOST_TEST_NO_MAIN
 #endif
+#include <api/render/tests/device/support/Headless.h>
+
 #include <cstdlib>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Headless.h"
 
 /**
  * A suite that needs a device, and says so rather than passing when there is not one.

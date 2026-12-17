@@ -97,7 +97,7 @@ The owner chose, on 2026-12-16:
 | [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | done |
 | [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | done |
 | [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | done |
-| [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | open |
+| [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | done |
 | [8](#step-8--the-other-directories-and-files) | The other directories and files | `vertical3d/tests`, `scripts/tests`, `api/*/tests` | open |
 | [9](#step-9--the-asset-fixtures) | The asset fixtures | `api/asset/tests/data` | open |
 | [10](#step-10--the-exemption-list-empty) | The exemption list empty | `scripts`, `docs` | open |
@@ -250,6 +250,16 @@ drawn, the pointer, the keyboard, and the menus and items it holds, with the fix
 * The device suite's helpers, such as `Headless.cpp`, `Reference.cpp` and `Shapes.cpp`, move to a
   directory of their own. The ui and editor device suites compile `Headless.cpp` too, and name
   its new path.
+
+**Done.** `TestMain.cpp` stays at the top of each suite. The other cases of `render` are in
+`canvas/`, `entity/`, `frame/`, `lighting/`, `renderer/` and `resource/`, and in `vulkan/device/`,
+`vulkan/frame/` and `vulkan/pipeline/`, each by what its cases check. `render_device`'s are in
+`frame/`, `lighting/`, `renderer/`, `resource/` and four `vulkan/` directories under `device/`,
+`vulkan/memory/` among them. Its helpers are in
+`device/support/`, each included by its path from the root, and the ui's and the editor's device
+suites name `Headless`'s new path. `LitSceneTest.cpp` is four files in `device/lighting/`: the
+lit pass, its shadows, the world quads and effects drawn in it, and `LitScene`, with what they
+share in `Stage.h`. Both suites list the same cases as before.
 
 ### Step 8 — The other directories and files
 
