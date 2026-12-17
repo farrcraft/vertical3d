@@ -26,7 +26,6 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 | [MacosHomebrew](MacosHomebrew.md) | Releases, build, CI, realtime rendering, moya | A release for macOS on Apple Silicon installed with `brew install`: every app built and tested on a macOS runner, rendering on a Vulkan portability driver, moya's CPU device on arm64, app bundles, the release workflow's macOS file, and a Homebrew package that moves with each release |
 | [MeshAttributesAndExport](MeshAttributesAndExport.md) | Editor, brep, interchange | Production milestone 1: UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD by commands a script can run |
 | [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
-| [TestLayout](TestLayout.md) | Tests, review gates | Tests held to the tree's size rules: each suite's sources in subdirectories that mirror what they test, no test file over 1000 lines, fixtures split by group, and the gates checking tests as they check the rest |
 
 ## Completed plans
 
@@ -34,6 +33,7 @@ Newest first.
 
 | Plan | Area | Closed | What it delivered |
 |---|---|---|---|
+| [TestLayout](completed/TestLayout.md) | Tests, review gates | 2026-12-17 | Tests held to the tree's size rules: each suite's sources in subdirectories that mirror what they test, no test file over 1000 lines, fixtures split by group, and the gates checking tests as they check the rest with no exemption |
 | [CiWorkflows](completed/CiWorkflows.md) | CI, testing, security | 2026-12-16 | moya's suite made cheaper and split, the Linux and Windows jobs split across runners, the workflows audited by zizmor and actionlint, a release that restores nothing from the cache, a scheduled run that fuzzes and builds as a release does, and CI.md; its open steps moved to CiPackagesAndTiers |
 | [MoyaGallery](completed/MoyaGallery.md) | Offline rendering, documents | 2026-12-15 | A gallery page in the moya manual of ten pictures: materials, glass, lights, volumes, subsurface scattering, hair, the camera and displacement, each rendered by `pictures.ts` from a scene in the manual with the data files it reads, and every manual scene held to rendering by a test
 | [MoyaGuiding](completed/MoyaGuiding.md) | Offline rendering | 2026-12-15 | Path guiding by a field moya trains and samples on every device, on surfaces and in media, with one picture on every run; caustics through glass marked as casters by manifold next event estimation, from every kind of light; dispersion from an index that varies with wavelength; each named in RIB and USD, edited while rendering, held to references and timed |

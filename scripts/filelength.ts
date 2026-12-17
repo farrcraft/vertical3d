@@ -1,14 +1,12 @@
 /**
  * Check that no C++ or TypeScript file is longer than the limit in
- * docs/contributing/Conventions.md, under "Size", unless UNSPLIT lists it.
+ * docs/contributing/Conventions.md, under "Size".
  *
  * The script reads every tracked .h, .cpp, .cxx and .ts file but the vendored ones, tests included.
  * A line is a line of the file, whatever it holds, so comments and blank lines count. It reports:
  *
- *   too-long       a file with more lines than LIMIT that UNSPLIT does not list. Split it into
- *                  classes or modules with one job each, or a test into files by what they check.
- *   stale-listing  a file UNSPLIT lists that is within the limit or gone, so the listing no longer
- *                  says anything.
+ *   too-long  a file with more lines than LIMIT. Split it into classes or modules with one job
+ *             each, or a test into files by what its cases check.
  *
  * Usage: node scripts/filelength.ts
  */
@@ -22,13 +20,6 @@ import { ROOT, isThirdParty } from './lib/tree.ts';
 
 /** The most lines a file may have. */
 export const LIMIT = 1000;
-
-/**
- * The test files over LIMIT that are still to be split, each with what its cases split by. A file
- * leaves this list when it is split, and the check reports one that is listed after it is within
- * the limit. Nothing is added here: a new file is split before it grows past the limit.
- */
-export const UNSPLIT: ReadonlyMap<string, string> = new Map([]);
 
 /** Whether a path is checked: C++ or TypeScript, and not third-party code. */
 export function checked(file: string): boolean {
@@ -44,23 +35,12 @@ export function lineCount(text: string): number {
     return text.endsWith('\n') ? breaks : breaks + 1;
 }
 
-/** The findings for the line counts of files, against a limit and the files listed over it. */
-export function check(lengths: ReadonlyMap<string, number>, limit: number, listed: ReadonlyMap<string, string>): Finding[] {
+/** The findings for the line counts of files, against a limit. */
+export function check(lengths: ReadonlyMap<string, number>, limit: number): Finding[] {
     const findings: Finding[] = [];
     for (const [file, lines] of [...lengths].toSorted(([a], [b]) => a.localeCompare(b))) {
-        if (lines > limit && !listed.has(file)) {
+        if (lines > limit) {
             findings.push({ path: file, line: null, rule: 'too-long', message: `${lines} lines, over the limit of ${limit}` });
-        }
-    }
-    for (const file of [...listed.keys()].toSorted()) {
-        const lines = lengths.get(file) ?? 0;
-        if (lines <= limit) {
-            findings.push({
-                path: file,
-                line: null,
-                rule: 'stale-listing',
-                message: `listed as over the limit, but has ${lines} lines, within the limit of ${limit}`,
-            });
         }
     }
     return findings;
@@ -74,7 +54,7 @@ function main(): number {
         lengths.set(file, lineCount(readFileSync(path.join(ROOT, file), 'utf8')));
     }
     return report(
-        check(lengths, LIMIT, UNSPLIT),
+        check(lengths, LIMIT),
         'breaks "Size" in docs/contributing/Conventions.md. Split each file into classes with one job each, or a test file into files by what its cases check.',
     );
 }

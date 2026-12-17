@@ -7,7 +7,7 @@ already does. Fixture directories are split by the group their files already nam
 `scripts/dirsize.ts` and `scripts/filelength.ts` check tests as they check the rest of the tree.
 
 No record governs the plan. The size rules are conventions, stated in
-[Conventions.md](../contributing/Conventions.md#directories), and this plan removes their exemption
+[Conventions.md](../../contributing/Conventions.md#directories), and this plan removes their exemption
 for tests.
 
 ---
@@ -100,7 +100,7 @@ The owner chose, on 2026-12-16:
 | [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | done |
 | [8](#step-8--the-other-directories-and-files) | The other directories and files | `vertical3d/tests`, `scripts/tests`, `api/*/tests` | done |
 | [9](#step-9--the-asset-fixtures) | The asset fixtures | `api/asset/tests/data` | done |
-| [10](#step-10--the-exemption-list-empty) | The exemption list empty | `scripts`, `docs` | open |
+| [10](#step-10--the-exemption-list-empty) | The exemption list empty | `scripts`, `docs` | done |
 
 ## What blocks what
 
@@ -305,3 +305,28 @@ fixtures and generators are. Each suite lists the same cases as before.
 
 * Both scripts' lists are empty, and are deleted.
 * The plan moves to `completed/`.
+
+**Done.** `UNSPLIT` is gone from both scripts. `dirsize.ts` lists only `COHESIVE`, and still
+reports a listed directory back within the limit. `filelength.ts` lists nothing, so it has no
+stale listing to report and its check takes no list. The scripts' tests drop the cases of the
+lists. Conventions.md and Gates.md state both rules with no list of files still to be split.
+
+---
+
+## Outcome
+
+Closed on 2026-12-17, with every step done.
+
+* **Delivered.** `dirsize.ts` counts the sources of a directory under `tests/` and
+  `filelength.ts` checks test files, with no exemption. Every suite's sources sit in
+  subdirectories that mirror what they test, with helpers in `support/` and scenes rendered whole
+  in directories named for what they check. The nine test files over 1000 lines are split by what
+  their cases check. moya's and the asset suite's fixtures are split by group, and the asset
+  generators sit outside the copied fixtures. Every suite lists the same cases as before.
+* **What turned out differently.** `scripts/tests` cannot mirror `scripts/`, which holds 23
+  scripts at its top, so the gates' tests are split by what a gate reads: the tree or a change.
+  moya's two materials files that render stay in `material/` rather than a `materials/` beside
+  it. The helpers kept `#pragma once`, so none needed a new include guard. `moya_hip` and
+  `moya_cuda` now depend on the copy of the fixtures.
+* **Left open.** Nothing. The 14 test files between 700 and 1000 lines were left alone, as the
+  survey chose.

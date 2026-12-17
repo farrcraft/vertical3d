@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { COHESIVE, UNSPLIT, check, counted, fileCounts } from '../../dirsize.ts';
+import { check, counted, fileCounts } from '../../dirsize.ts';
 
 test('dirsize counts headers outside tests, but not sources or vendored files', () => {
     assert.equal(counted('api/font/face/Face.h'), true);
@@ -69,12 +69,5 @@ test('dirsize reports a listed directory within the limit, or gone, as stale', (
             ['api/a', 'stale-listing'],
             ['api/gone', 'stale-listing'],
         ],
-    );
-});
-
-test('dirsize lists no directory as both cohesive and unsplit', () => {
-    assert.deepEqual(
-        [...UNSPLIT.keys()].filter((directory) => COHESIVE.has(directory)),
-        [],
     );
 });

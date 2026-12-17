@@ -1,6 +1,6 @@
 /**
  * Check that no directory of C++ code or tests holds more files than the limit in
- * docs/contributing/Conventions.md, under "Directories", unless COHESIVE or UNSPLIT lists it.
+ * docs/contributing/Conventions.md, under "Directories", unless COHESIVE lists it.
  *
  * The script counts the tracked files directly in each directory, not in its subdirectories, and
  * leaves out the vendored ones. Outside a tests directory it counts headers, because each class
@@ -8,10 +8,10 @@
  * (.h, .cpp, .cxx and .ts), because a test file is a unit of its own and needs no header. It
  * reports:
  *
- *   over-limit     a directory with more files than LIMIT that neither list names. Split it by
- *                  purpose, or list it in COHESIVE with the family its files belong to.
- *   stale-listing  a directory a list names that is within the limit or holds no counted files, so
- *                  the listing no longer says anything.
+ *   over-limit     a directory with more files than LIMIT that COHESIVE does not list. Split it
+ *                  by purpose, or list it in COHESIVE with the family its files belong to.
+ *   stale-listing  a directory COHESIVE lists that is within the limit or holds no counted files,
+ *                  so the listing no longer says anything.
  *
  * Usage: node scripts/dirsize.ts
  */
@@ -33,13 +33,6 @@ export const COHESIVE: ReadonlyMap<string, string> = new Map([
     ['api/ui/component', 'the widgets, one header per widget, and the parts and types they share'],
     ['vertical3d/src/command', 'the editor commands, one header per command family'],
 ]);
-
-/**
- * The test directories over LIMIT that are still to be split, each with the directories its files
- * move to. A directory leaves this list when it is split, and the check reports one that is listed
- * after it is within the limit. Nothing is added here: a new directory is split before it grows.
- */
-export const UNSPLIT: ReadonlyMap<string, string> = new Map([]);
 
 export type Rule = 'over-limit' | 'stale-listing';
 
@@ -101,8 +94,7 @@ export function check(counts: ReadonlyMap<string, number>, limit: number, listed
 function main(): number {
     // the check takes no arguments, so an option meant for it is refused rather than ignored
     options('usage: node scripts/dirsize.ts', {});
-    const listed = new Map([...COHESIVE, ...UNSPLIT]);
-    const findings = check(fileCounts(tracked('*.h', '*.cpp', '*.cxx', '*.ts')), LIMIT, listed).map(({ directory, rule, message }) => ({
+    const findings = check(fileCounts(tracked('*.h', '*.cpp', '*.cxx', '*.ts')), LIMIT, COHESIVE).map(({ directory, rule, message }) => ({
         path: directory,
         line: null,
         rule,

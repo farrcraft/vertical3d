@@ -178,8 +178,7 @@ Background: [ADR-0137](../adr/project/0137-code-only-stateless-helpers-are-file-
   subdirectories that mirror the directories they test, as
   [Testing.md](Testing.md#how-the-suites-are-organised) describes.
 - `scripts/dirsize.ts` reports a directory over the limit that is not listed, and a listed
-  directory that is back within the limit. Its `UNSPLIT` list names the test directories still
-  to be split. A directory leaves it when it is split, and none is added.
+  directory that is back within the limit.
 - A namespace follows its directory. A class in a subdirectory drops the subdirectory's name
   from its own name: `pipeline::Builder`, not `pipeline::PipelineBuilder`. When the subdirectory
   name is the class's noun, the class keeps it: `device::Device`.
@@ -193,9 +192,7 @@ Background: [ADR-0137](../adr/project/0137-code-only-stateless-helpers-are-file-
 - **A C++ or TypeScript file is at most 1000 lines.** A longer file is a class or a module
   doing several jobs. Split it into classes or modules with one job each, rather than spreading
   one class's definitions over several files. A longer test file checks several things, so split
-  it into files by what its cases check. `scripts/filelength.ts` reports a longer file. Its
-  `UNSPLIT` list names the test files still to be split. A file leaves it when it is split, and
-  none is added.
+  it into files by what its cases check. `scripts/filelength.ts` reports a longer file.
 - An app does not register every command in one place, because that place then holds every
   job the commands do. Each part of the app has a class that registers that part's commands.
 

@@ -40,32 +40,10 @@ test('filelength allows a file of exactly the limit', () => {
 });
 
 test('filelength allows a file of the limit, and reports one over it', () => {
-    assert.deepEqual(check(new Map([['api/a.cpp', 3]]), 3, new Map()), []);
-    const findings = check(new Map([['api/a.cpp', 4]]), 3, new Map());
+    assert.deepEqual(check(new Map([['api/a.cpp', 3]]), 3), []);
+    const findings = check(new Map([['api/a.cpp', 4]]), 3);
     assert.deepEqual(
         findings.map((f) => [f.path, f.rule, f.message]),
         [['api/a.cpp', 'too-long', '4 lines, over the limit of 3']],
-    );
-});
-
-test('filelength allows a listed file over the limit', () => {
-    assert.deepEqual(check(new Map([['api/tests/aTest.cpp', 9]]), 3, new Map([['api/tests/aTest.cpp', 'by what it checks']])), []);
-});
-
-test('filelength reports a listed file within the limit, or gone, as stale', () => {
-    const findings = check(
-        new Map([['api/tests/aTest.cpp', 3]]),
-        3,
-        new Map([
-            ['api/tests/aTest.cpp', 'by what it checks'],
-            ['api/tests/goneTest.cpp', 'by what it checks'],
-        ]),
-    );
-    assert.deepEqual(
-        findings.map((f) => [f.path, f.rule]),
-        [
-            ['api/tests/aTest.cpp', 'stale-listing'],
-            ['api/tests/goneTest.cpp', 'stale-listing'],
-        ],
     );
 });
