@@ -88,6 +88,35 @@ uses. Include `<boost/system/error_code.hpp>` and `<boost/system/system_error.hp
 
 There is no OpenGL, and no package for it.
 
+### The triplets
+
+vcpkg's packages are built through the tree's own triplets in [triplets/](../../triplets/), which
+both `vcpkg-configuration.json` files name in `overlay-triplets`. They replace vcpkg's
+`x64-windows`, `x64-windows-release` and `x64-linux` triplets, and set the same options.
+
+**A package's ABI names the compiler by its version, not by a hash of its binary.** By default
+vcpkg hashes the compiler's binary into every package's ABI, so a runner image that rebuilds
+`cl.exe` under the same tools version leaves every package unread. The tree's triplets turn that
+tracking off and put the version into the ABI instead:
+
+- **On Windows, the MSVC tools version** that `VCToolsVersion` names. A developer prompt and
+  vcvars set it. The triplet also pins vcpkg's toolset to it, so the version in the ABI is the
+  version that builds.
+- **On Linux, the version each compiler reports**: the first line of `CC --version` and of
+  `CXX --version`, joined by `; `, in `V3D_COMPILER_VERSION`. The portable image's
+  `scripts/portable/vcpkg.sh` sets it. The triplet runs both compilers and stops the install when
+  the value names others.
+
+With the variable unset, the triplet leaves tracking on, and vcpkg hashes the compiler's binary as
+its own triplet does. The packages are then correct, but none of them matches a package CI built.
+
+**No package is built with `/GL` or link-time optimisation.** MSVC keeps binary compatibility
+within a tools version except for objects built with `/GL`, which only the linker of the same
+version can read. A port that turns either on breaks the rule above without any error, so review
+holds it.
+
+Background: [ADR-0308](../adr/project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md)
+
 ### The ICU overlay port
 
 ICU's data holds every locale's formats, collations and conversions, and is about 30 MB. The

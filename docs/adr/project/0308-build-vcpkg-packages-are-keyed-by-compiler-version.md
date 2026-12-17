@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-12-16
 **Tags**: build, ci
-**Documented in**: [CI.md](../../contributing/CI.md#the-caches)
+**Documented in**: [Dependencies.md](../../contributing/Dependencies.md#the-triplets)
 
 ## Context
 

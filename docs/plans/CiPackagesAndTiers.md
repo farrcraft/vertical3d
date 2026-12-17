@@ -79,7 +79,7 @@ ADR-0308 on the same day from the options step 2 weighed.
 |---|---|---|---|---|
 | [1](#step-1--the-records) | The records | `docs/adr` | **0306**, **0307** | done |
 | [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | **0308** | done |
-| [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | open |
+| [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | written, not yet run |
 | [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | open |
 | [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | open |
 | [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | open |
@@ -168,10 +168,29 @@ adds the triplets, and step 10 states the rule in CI.md and Build.md.
 * **A push never cancels it**, so a cold build finishes and its packages are kept.
 * **Each set is a job of its own** with six hours, so osl's LLVM build does not hold the rest.
 * **It is the only job with `packages: write`.**
-* **Linux runs nuget.exe under mono.** The portable image gains mono, and the hip and cuda jobs
-  install it.
+* **Linux runs nuget.exe under mono.** The portable image gains mono. The hip and cuda jobs
+  install their packages in the same image.
 
 **Tests:** a run from an empty feed pushes every package, and a second run pushes nothing.
+
+**State, 2026-12-16.** Written and committed, and not yet run. The triplets, `packages.yml`, mono in
+the portable image and the feed's setup in `scripts/portable/vcpkg.sh` are in place, and zizmor,
+actionlint and the review gates pass.
+
+* **Checked locally.** On Windows, `VCToolsVersion` reaches the ABI, and a pin to a tools version
+  that is not installed stops the install, so the pin is honoured. In the portable image,
+  `V3D_COMPILER_VERSION` reaches the ABI, an unset value leaves compiler tracking on, and a value
+  CC and CXX do not report stops the install. nuget.exe runs under Ubuntu 26.04's mono and
+  installs a package from nuget.org.
+* **Ubuntu 26.04 has no `mono-complete`.** `mono-runtime` alone cannot load nuget.exe, which
+  needs `mono-devel`'s assemblies. Mono's certificate store is empty, so the image links it to
+  `/etc/ssl/certs`.
+* **Push with step 4.** The triplets change every package's ABI, so until the jobs read the feed
+  they find nothing in the Actions cache and build every package from source. The commit that
+  carries this step is pushed together with step 4's.
+* **Left to verify:** the first run from an empty feed, each job's time, and a second run that
+  pushes nothing. The first run is also the first check that a job's own token can push to the
+  feed, and step 4's first run that another workflow's token can read from it.
 
 ### Step 4 — The jobs read the feed
 
