@@ -76,6 +76,20 @@ as that suite does, and CI fails it on a skip, as it does that suite.
 `ctest -N` lists every suite. The test sources are the record of what each suite checks. A change
 with a testable CPU-side part is expected to add test cases.
 
+Within a suite, the sources follow the tree's size rules
+([Conventions.md](Conventions.md#directories)):
+
+- **A test file sits in the subdirectory that mirrors the directory it tests.** A case of
+  `vertical3d/src/scene/` is in `vertical3d/tests/scene/`. A suite's `TestMain` stays at the top
+  of its `tests/` directory.
+- **A file that checks a whole program rather than one directory** goes in a subdirectory named
+  for what it checks, such as the scenes a renderer draws.
+- **Helpers that several directories share** go in a subdirectory of their own.
+- **A directory holds at most 15 sources, and a file at most 1000 lines.** A longer test file is
+  split into files by what its cases check. A case keeps its name when its file moves or splits.
+- **Fixtures** are grouped into subdirectories of the suite's data directory by what they are
+  for. No gate counts them.
+
 ### What has no automated test
 
 These have no automated test:

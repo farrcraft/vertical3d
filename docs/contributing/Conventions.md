@@ -167,14 +167,19 @@ Background: [ADR-0137](../adr/project/0137-code-only-stateless-helpers-are-file-
   `paint/`, `input/`, `shell/` and `style/` because those are separate jobs. `api/font` is split
   into `face/`, `text/`, `glyph/` and `texture/` for the same reason. `api/grid` has thirteen
   headers that all implement one concept, so it stays one directory.
-- **A directory holds at most 15 headers, not counting those under `tests/`.** A directory past
-  that size almost always does several jobs, so split it by them. The exception is a directory
-  whose headers all belong to one family that is used together, such as `api/rib/requests`,
-  which holds one header for the arguments of each RIB request. List
-  such a directory in `COHESIVE` in `scripts/dirsize.ts`, with the family it holds. Headers are
-  counted rather than sources, because each class has one header and may have no source of its
-  own. `scripts/dirsize.ts` reports a directory over the limit that is not listed, and a listed
-  directory that is back within the limit.
+- **A directory holds at most 15 headers.** A directory past that size almost always does
+  several jobs, so split it by them. The exception is a directory whose headers all belong to one
+  family that is used together, such as `api/rib/requests`, which holds one header for the
+  arguments of each RIB request. List such a directory in `COHESIVE` in `scripts/dirsize.ts`,
+  with the family it holds. Headers are counted rather than sources, because each class has one
+  header and may have no source of its own.
+- **A directory under `tests/` holds at most 15 sources**: `.h`, `.cpp`, `.cxx` and `.ts` files.
+  Sources are counted there because a test file needs no header. A suite's sources sit in
+  subdirectories that mirror the directories they test, as
+  [Testing.md](Testing.md#how-the-suites-are-organised) describes.
+- `scripts/dirsize.ts` reports a directory over the limit that is not listed, and a listed
+  directory that is back within the limit. Its `UNSPLIT` list names the test directories still
+  to be split. A directory leaves it when it is split, and none is added.
 - A namespace follows its directory. A class in a subdirectory drops the subdirectory's name
   from its own name: `pipeline::Builder`, not `pipeline::PipelineBuilder`. When the subdirectory
   name is the class's noun, the class keeps it: `device::Device`.
@@ -185,10 +190,12 @@ Background: [ADR-0137](../adr/project/0137-code-only-stateless-helpers-are-file-
   name. Give each step a function of its own, named for what it does. clang-tidy's
   `readability-function-size` reports a longer C++ function, and oxlint's
   `max-lines-per-function` a longer TypeScript one.
-- **A C++ or TypeScript file is at most 1000 lines, unless it is a test.** A longer file is a
-  class or a module doing several jobs. Split it into classes or modules with one job each,
-  rather than spreading one class's definitions over several files. `scripts/filelength.ts`
-  reports a longer file. A test file is exempt, because its cases are independent of each other.
+- **A C++ or TypeScript file is at most 1000 lines.** A longer file is a class or a module
+  doing several jobs. Split it into classes or modules with one job each, rather than spreading
+  one class's definitions over several files. A longer test file checks several things, so split
+  it into files by what its cases check. `scripts/filelength.ts` reports a longer file. Its
+  `UNSPLIT` list names the test files still to be split. A file leaves it when it is split, and
+  none is added.
 - An app does not register every command in one place, because that place then holds every
   job the commands do. Each part of the app has a class that registers that part's commands.
 

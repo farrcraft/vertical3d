@@ -91,7 +91,7 @@ The owner chose, on 2026-12-16:
 
 | | What | Where | State |
 |---|---|---|---|
-| [1](#step-1--the-gates-check-tests) | The gates check tests | `scripts`, `docs/contributing` | open |
+| [1](#step-1--the-gates-check-tests) | The gates check tests | `scripts`, `docs/contributing` | done |
 | [2](#step-2--moyas-suite-in-directories) | moya's suite in directories | `moya/tests` | open |
 | [3](#step-3--moyas-long-files) | moya's long files | `moya/tests`, `moya/hydra/tests` | open |
 | [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | open |
@@ -139,11 +139,15 @@ its entries.
 * `dirsize.ts` counts the sources of a directory under `tests/`, and its headers elsewhere, at
   most 15 either way.
 * `filelength.ts` checks test files.
-* A list in each script names the directories and files over the limit today, each with the step
-  that fixes it. A listed entry is not reported, and one back within its limit is. Each script's
+* A list in each script names the directories and files over the limit today, each with how it
+  splits. A listed entry is not reported, and one back within its limit is. Each script's
   tests cover both.
 * Conventions.md states both rules with no exemption for tests, and Testing.md states where a
   suite's sources go.
+
+**Done.** Each script holds a list named `UNSPLIT`. `dirsize.ts`'s lists the nine directories of
+the survey, and `filelength.ts`'s the nine files, each with what it splits by. A later step
+removes its own entries. Both gates are clean over the tree, and Gates.md states both checks.
 
 ### Step 2 — moya's suite in directories
 
