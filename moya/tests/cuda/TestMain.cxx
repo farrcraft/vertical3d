@@ -10,14 +10,14 @@
 #define BOOST_TEST_MODULE v3dlib_moya_cuda
 #define BOOST_TEST_NO_MAIN
 #endif
+#include <moya/tests/cuda/support/Cuda.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Cuda.h"
 
 /**
  * A suite that needs a CUDA device, and says so rather than passing when there is none.

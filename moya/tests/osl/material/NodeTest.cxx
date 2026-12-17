@@ -24,6 +24,7 @@
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/tests/osl/support/Generated.h>
 
 #include <MaterialXCore/Definition.h>
 #include <MaterialXGenOsl/OslShaderGenerator.h>
@@ -41,8 +42,6 @@
 
 #include <boost/test/unit_test.hpp>
 #include <glm/vec3.hpp>
-
-#include "Generated.h"
 
 namespace {
 

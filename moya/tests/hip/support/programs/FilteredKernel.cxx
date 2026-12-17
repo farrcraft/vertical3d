@@ -12,10 +12,9 @@
 #include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/device/hip/Tracing.h>
 #include <moya/libmoya/kernel/Launch.h>
+#include <moya/tests/hip/support/programs/Filtered.h>
 
 #include <cstdint>
-
-#include "Filtered.h"
 
 /** Traces each ray, one to a pixel along x, through HIP RT with a filter that refuses hits. **/
 extern "C" __global__ void moya_filtered(const v3d::moya::tracing::hip::Filtered * params, v3d::moya::device::gpu::Region region) {

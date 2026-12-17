@@ -94,7 +94,7 @@ The owner chose, on 2026-12-16:
 | [1](#step-1--the-gates-check-tests) | The gates check tests | `scripts`, `docs/contributing` | done |
 | [2](#step-2--moyas-suite-in-directories) | moya's suite in directories | `moya/tests` | done |
 | [3](#step-3--moyas-long-files) | moya's long files | `moya/tests`, `moya/hydra/tests` | done |
-| [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | open |
+| [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | done |
 | [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | open |
 | [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | open |
 | [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | open |
@@ -197,6 +197,17 @@ settings, edits, and the plugin and its lifetime, with the host the cases drive 
 * `moya/tests/cuda`, `moya/tests/hip` and `moya/tests/osl` split into subdirectories, as step 2
   does for the main suite. The HIP and CUDA builds compile each moved file, and the OSL builds run
   `moya_osl`.
+
+**Done.** Each suite keeps `TestMain.cxx` at the top of its directory, beside the cases that
+check its own part of `moya/libmoya`: `device/hip`, `device/cuda` or `osl`. The other cases
+are in the directories of moya's suite that mirror what they check, such as `denoise/`,
+`scene/` and `material/`. The scenes rendered are in `renders/`, the bench's cases in `tools/`
+and the stage's in `stages/`. Each suite's helpers are in `support/`, and the programs
+a GPU suite launches, with `Filtered.h`, in `support/programs/`. `moya_osl`'s cases that run OSL
+on a GPU device are in `device/`, and its shaders in `shaders/`. Each helper is included by its
+path from the root. RunningAndTesting.md says where a case of each suite goes. moya_hip and
+moya_osl list the same cases as before; moya_cuda's cases are the same by their names, since the
+suite skips before listing on a machine with no NVIDIA GPU.
 
 ### Step 5 — moya's fixtures
 

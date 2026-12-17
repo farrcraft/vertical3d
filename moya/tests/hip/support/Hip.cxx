@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include "Hip.h"
+#include <moya/tests/hip/support/Hip.h>
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>

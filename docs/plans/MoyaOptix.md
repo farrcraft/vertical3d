@@ -620,9 +620,9 @@ stops with nvcc's reason, which it gave here before MSVC was given `/GR-`.
 * **A thread finds its place through `launched()`** in `Vendor.h`, OptiX's launch index on CUDA.
   A program reads its parameters and region from `moya_launch`, a `cuda::Launch` that holds the
   region's four parts, since CUDA allows a constant variable no constructor.
-* **The values case's program compiles**, from `moya/tests/cuda/ValuesKernel.cxx`, with the HIP
-  suite's `Values.h` moved to `moya/tests/` for both. A function it reaches with
-  `MOYA_KERNEL` taken off fails the build.
+* **The values case's program compiles**, from
+  `moya/tests/cuda/support/programs/ValuesKernel.cxx`, with the HIP suite's `Values.h` moved to
+  `moya/tests/` for both. A function it reaches with `MOYA_KERNEL` taken off fails the build.
 * **The suite itself and the values case move to step 8.** Launching a program needs the CUDA
   device, so a case written now could only skip.
 * **The local build is `out/build/cuda`**, moya alone with the back end on, borrowing x64-Debug's
@@ -719,8 +719,8 @@ compiles. [Devices.md](../offline/Devices.md#the-cuda-device) says so.
 
 * **The texture cases are shared**, in `moya/tests/support/gpu/GpuLookups.h`, and both suites
   declare them over their own device and lookup program. `Lookups.h`, the program's parameters,
-  moved to `moya/tests/` beside `Values.h`. The CUDA suite's program is `cuda/LookupsKernel.cxx`,
-  and compiles to OptiX-IR with every warning an error.
+  moved to `moya/tests/` beside `Values.h`. The CUDA suite's program is
+  `cuda/support/programs/LookupsKernel.cxx`, and compiles to OptiX-IR with every warning an error.
 * **A sample that reads more pages than the pool holds** is a pass's case, so it runs in step 11.
   The lookup cases hold a pool far smaller than its texture, and a run whose requests do not fit.
 * **Here, the CUDA suite builds and skips** with the driver's reason. The HIP suite's two texture
@@ -936,7 +936,7 @@ say so.
   and `moya/bench/Baseline.md` records its figures beside theirs, naming the GPU.
 * **The time from an edit to a picture** is measured on the CUDA device.
 
-**Tests:** the CUDA suite runs the bench's short pass, as `hip/BenchTest.cxx` does.
+**Tests:** the CUDA suite runs the bench's short pass, as `hip/tools/BenchTest.cxx` does.
 
 **Compiled, on 2026-12-04; its cases and figures wait for a GPU.**
 [Traversal.md](../offline/Traversal.md#speed) and

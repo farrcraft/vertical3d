@@ -4,12 +4,11 @@
  */
 
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/tests/cuda/support/Cuda.h>
 #include <moya/tests/support/References.h>
 #include <moya/tests/support/gpu/GpuRecords.h>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Cuda.h"
 
 namespace v3d::moya::tracing::cuda {
 namespace {

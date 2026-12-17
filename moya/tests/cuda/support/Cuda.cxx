@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include "Cuda.h"
+#include <moya/tests/cuda/support/Cuda.h>
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>

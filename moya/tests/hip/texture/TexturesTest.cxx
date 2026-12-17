@@ -3,11 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <moya/tests/hip/support/Hip.h>
 #include <moya/tests/support/gpu/GpuLookups.h>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Hip.h"
 
 namespace v3d::moya::tracing::hip {
 namespace {

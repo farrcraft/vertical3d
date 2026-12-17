@@ -85,6 +85,14 @@ threads do not meet.
   the stages' in `stages/`, and the manual's in `manual/`. The helpers that several directories
   share are in `support/`, those every GPU suite shares in `support/gpu/`, and the programs those
   launch in `support/gpu/programs/`.
+- **The `moya_hip`, `moya_cuda` and `moya_osl` suites are laid out the same way**, each in its own
+  directory: `hip/`, `cuda/` and `osl/`. The top of the directory holds `TestMain.cxx` and the
+  cases that check its own part of `moya/libmoya`: `device/hip`, `device/cuda` or `osl`. A case
+  that checks another directory is in the directory that mirrors it, as in moya's suite, so the
+  denoiser's cases are in `denoise/` and the session's in `scene/`. The scenes each suite renders
+  are in `renders/`, and the bench's cases in `tools/`. The suite's own helpers are in `support/`,
+  and the programs a GPU suite launches in `support/programs/`. `moya_osl`'s cases that run OSL on
+  a GPU device are in `device/`, and its shaders in `shaders/`.
 - **The moya suite renders against committed EXRs** in `moya/tests/data/`, each the path
   tracer's render of the `.rib` beside it, compared within five standard errors. The cases that
   compare them are in `moya/tests/support/References.h`, and each takes the device it renders on, so

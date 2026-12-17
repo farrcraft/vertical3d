@@ -10,14 +10,14 @@
 #define BOOST_TEST_MODULE v3dlib_moya_hip
 #define BOOST_TEST_NO_MAIN
 #endif
+#include <moya/tests/hip/support/Hip.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Hip.h"
 
 /**
  * A suite that needs a HIP device, and says so rather than passing when there is none.

@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include "Pictures.h"
+#include <moya/tests/osl/support/Pictures.h>
 
 #include <moya/tests/support/Runs.h>
 

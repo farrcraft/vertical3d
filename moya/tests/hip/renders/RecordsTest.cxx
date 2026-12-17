@@ -3,9 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/tests/hip/Hip.h>
-
 #include <moya/libmoya/device/CpuDevice.h>
+#include <moya/tests/hip/support/Hip.h>
 #include <moya/tests/support/References.h>
 #include <moya/tests/support/gpu/GpuRecords.h>
 

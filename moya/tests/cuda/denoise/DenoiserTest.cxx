@@ -5,11 +5,10 @@
 
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/gpu/CudaDevice.h>
+#include <moya/tests/cuda/support/Cuda.h>
 #include <moya/tests/support/Denoising.h>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Cuda.h"
 
 namespace v3d::moya::tracing::cuda {
 namespace {

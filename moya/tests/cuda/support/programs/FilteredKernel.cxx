@@ -11,10 +11,9 @@
 #include <moya/libmoya/device/gpu/stages/Entry.h>
 #include <moya/libmoya/device/gpu/stages/Vendor.h>
 #include <moya/libmoya/kernel/Launch.h>
+#include <moya/tests/cuda/support/programs/Filtered.h>
 
 #include <cstdint>
-
-#include "Filtered.h"
 
 MOYA_CUDA_TRACING(v3d::moya::tracing::cuda::RefusingTraversal)
 

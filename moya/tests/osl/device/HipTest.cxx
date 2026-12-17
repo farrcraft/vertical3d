@@ -14,6 +14,7 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/tests/osl/support/Pictures.h>
 #include <moya/tests/support/Heard.h>
 #include <moya/tests/support/Staged.h>
 
@@ -31,8 +32,6 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
-
-#include "Pictures.h"
 
 namespace {
 

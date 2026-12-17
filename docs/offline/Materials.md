@@ -392,12 +392,12 @@ and renders every pixel within 10⁻⁴ of the scene, as
 [RunningAndTesting.md](RunningAndTesting.md#building-and-testing) says.
 
 In a build with OSL, `moya_osl_openpbr_written_in_osl_renders_as_its_document_test` in
-`moya/tests/osl/SurfaceTest.cxx` renders a sphere of OpenPBR as MaterialX's OSL generator writes
-it, a whole surface of closures, beside OpenPBR's document. Each channel's mean agrees within 0.5%
-but where MaterialX's graph differs from moya's OpenPBR, which the case bounds or checks still
-differs. Under a coat, the graph
-darkens the base by an albedo it estimates from the base colour. Its subsurface has no surface of
-its own, so the walk enters by a diffuse lobe rather than OpenPBR's dielectric. Its glass is
+`moya/tests/osl/material/SurfaceTest.cxx` renders a sphere of OpenPBR as MaterialX's OSL
+generator writes it, a whole surface of closures, beside OpenPBR's document. Each channel's mean
+agrees within 0.5% but where MaterialX's graph differs from moya's OpenPBR, which the case bounds
+or checks still differs. Under a coat, the graph darkens the base by an albedo it estimates from
+the base colour. Its subsurface has no surface of its own, so the walk enters by a diffuse lobe
+rather than OpenPBR's dielectric. Its glass is
 darker, since MaterialX's `dielectric_bsdf` that transmits alone takes its own Fresnel factor
 from what it transmits, and the reflection layered over it takes its albedo too.
 

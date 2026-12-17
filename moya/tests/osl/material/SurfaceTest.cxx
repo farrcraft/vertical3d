@@ -13,6 +13,7 @@
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/tests/osl/support/Generated.h>
 #include <moya/tests/support/Tracing.h>
 
 #include <MaterialXCore/Definition.h>
@@ -28,8 +29,6 @@
 
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
-
-#include "Generated.h"
 
 namespace v3d::moya::tracing {
 namespace {

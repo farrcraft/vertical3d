@@ -5,11 +5,10 @@
 
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
+#include <moya/tests/hip/support/Hip.h>
 #include <moya/tests/support/Denoising.h>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Hip.h"
 
 namespace v3d::moya::tracing::hip {
 namespace {

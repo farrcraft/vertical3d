@@ -187,11 +187,11 @@ v3d_moya_materialx_libraries(v3dtest_moya)
 if(V3D_MOYA_HIP)
 	v3d_add_test(moya_hip
 		"hip/TestMain.cxx"
-		"hip/BenchTest.cxx"
+		"hip/tools/BenchTest.cxx"
 		"support/gpu/GpuBench.h" "support/gpu/GpuBench.cxx"
 		"hip/ChoosingTest.cxx"
-		"hip/Filtered.h"
-		"hip/Hip.h" "hip/Hip.cxx"
+		"hip/support/programs/Filtered.h"
+		"hip/support/Hip.h" "hip/support/Hip.cxx"
 		"support/gpu/GpuCases.h" "support/gpu/GpuCases.cxx"
 		"support/gpu/GpuChoosing.h" "support/gpu/GpuChoosing.cxx"
 		"support/gpu/GpuLookups.h" "support/gpu/GpuLookups.cxx"
@@ -205,19 +205,19 @@ if(V3D_MOYA_HIP)
 		"support/Benched.h" "support/Benched.cxx"
 		"support/Denoising.h" "support/Denoising.cxx"
 		"support/Sessions.h" "support/Sessions.cxx"
-		"hip/DenoiserTest.cxx"
+		"hip/denoise/DenoiserTest.cxx"
 		"hip/DeviceTest.cxx"
-		"hip/PathsTest.cxx"
-		"hip/RecordsTest.cxx"
-		"hip/SessionTest.cxx"
+		"hip/renders/PathsTest.cxx"
+		"hip/renders/RecordsTest.cxx"
+		"hip/scene/SessionTest.cxx"
 		"support/References.h" "support/References.cxx"
-		"hip/TexturesTest.cxx"
+		"hip/texture/TexturesTest.cxx"
 		"hip/TracingTest.cxx"
 		"hip/ValuesTest.cxx")
-	v3d_moya_hip_kernels(moya_hip_values "${CMAKE_CURRENT_SOURCE_DIR}/hip/ValuesKernel.cxx" values)
-	v3d_moya_hip_kernels(moya_hip_launches "${CMAKE_CURRENT_SOURCE_DIR}/hip/LaunchesKernel.cxx" launches)
-	v3d_moya_hip_kernels(moya_hip_filtered "${CMAKE_CURRENT_SOURCE_DIR}/hip/FilteredKernel.cxx" filtered HIPRT)
-	v3d_moya_hip_kernels(moya_hip_lookups "${CMAKE_CURRENT_SOURCE_DIR}/hip/LookupsKernel.cxx" lookups)
+	v3d_moya_hip_kernels(moya_hip_values "${CMAKE_CURRENT_SOURCE_DIR}/hip/support/programs/ValuesKernel.cxx" values)
+	v3d_moya_hip_kernels(moya_hip_launches "${CMAKE_CURRENT_SOURCE_DIR}/hip/support/programs/LaunchesKernel.cxx" launches)
+	v3d_moya_hip_kernels(moya_hip_filtered "${CMAKE_CURRENT_SOURCE_DIR}/hip/support/programs/FilteredKernel.cxx" filtered HIPRT)
+	v3d_moya_hip_kernels(moya_hip_lookups "${CMAKE_CURRENT_SOURCE_DIR}/hip/support/programs/LookupsKernel.cxx" lookups)
 	add_custom_target(v3dtest_moya_hip_kernels DEPENDS ${values} ${launches} ${filtered} ${lookups})
 	# the filter cases' kernel links HIP RT's device code, which the HIP device's kernels build
 	add_dependencies(v3dtest_moya_hip_kernels moya_hip_kernels)
@@ -248,13 +248,13 @@ endif()
 if(V3D_MOYA_CUDA)
 	v3d_add_test(moya_cuda
 		"cuda/TestMain.cxx"
-		"cuda/BenchTest.cxx"
+		"cuda/tools/BenchTest.cxx"
 		"cuda/ChoosingTest.cxx"
-		"cuda/Cuda.h" "cuda/Cuda.cxx"
-		"cuda/Filtered.h"
+		"cuda/support/Cuda.h" "cuda/support/Cuda.cxx"
+		"cuda/support/programs/Filtered.h"
 		"support/Benched.h" "support/Benched.cxx"
 		"support/Denoising.h" "support/Denoising.cxx"
-		"cuda/DenoiserTest.cxx"
+		"cuda/denoise/DenoiserTest.cxx"
 		"support/gpu/GpuBench.h" "support/gpu/GpuBench.cxx"
 		"support/gpu/GpuCases.h" "support/gpu/GpuCases.cxx"
 		"support/gpu/GpuChoosing.h" "support/gpu/GpuChoosing.cxx"
@@ -269,19 +269,19 @@ if(V3D_MOYA_CUDA)
 		"support/Sessions.h" "support/Sessions.cxx"
 		"cuda/CallablesTest.cxx"
 		"cuda/DeviceTest.cxx"
-		"cuda/PathsTest.cxx"
-		"cuda/RecordsTest.cxx"
-		"cuda/SessionTest.cxx"
+		"cuda/renders/PathsTest.cxx"
+		"cuda/renders/RecordsTest.cxx"
+		"cuda/scene/SessionTest.cxx"
 		"support/References.h" "support/References.cxx"
-		"cuda/TexturesTest.cxx"
+		"cuda/texture/TexturesTest.cxx"
 		"cuda/TracingTest.cxx"
 		"cuda/ValuesTest.cxx")
-	v3d_moya_cuda_programs(moya_cuda_values "${CMAKE_CURRENT_SOURCE_DIR}/cuda/ValuesKernel.cxx" values)
-	v3d_moya_cuda_programs(moya_cuda_launches "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LaunchesKernel.cxx" launches)
-	v3d_moya_cuda_programs(moya_cuda_filtered "${CMAKE_CURRENT_SOURCE_DIR}/cuda/FilteredKernel.cxx" filtered)
-	v3d_moya_cuda_programs(moya_cuda_lookups "${CMAKE_CURRENT_SOURCE_DIR}/cuda/LookupsKernel.cxx" lookups)
-	v3d_moya_cuda_ptx(moya_cuda_callables "${CMAKE_CURRENT_SOURCE_DIR}/cuda/CallablesKernel.cxx" callables)
-	v3d_moya_cuda_ptx(moya_cuda_one "${CMAKE_CURRENT_SOURCE_DIR}/cuda/OneKernel.cxx" one)
+	v3d_moya_cuda_programs(moya_cuda_values "${CMAKE_CURRENT_SOURCE_DIR}/cuda/support/programs/ValuesKernel.cxx" values)
+	v3d_moya_cuda_programs(moya_cuda_launches "${CMAKE_CURRENT_SOURCE_DIR}/cuda/support/programs/LaunchesKernel.cxx" launches)
+	v3d_moya_cuda_programs(moya_cuda_filtered "${CMAKE_CURRENT_SOURCE_DIR}/cuda/support/programs/FilteredKernel.cxx" filtered)
+	v3d_moya_cuda_programs(moya_cuda_lookups "${CMAKE_CURRENT_SOURCE_DIR}/cuda/support/programs/LookupsKernel.cxx" lookups)
+	v3d_moya_cuda_ptx(moya_cuda_callables "${CMAKE_CURRENT_SOURCE_DIR}/cuda/support/programs/CallablesKernel.cxx" callables)
+	v3d_moya_cuda_ptx(moya_cuda_one "${CMAKE_CURRENT_SOURCE_DIR}/cuda/support/programs/OneKernel.cxx" one)
 	add_custom_target(v3dtest_moya_cuda_programs DEPENDS ${values} ${launches} ${filtered} ${lookups} ${callables} ${one})
 	add_dependencies(v3dtest_moya_cuda v3dtest_moya_cuda_programs)
 	target_compile_definitions(v3dtest_moya_cuda PRIVATE V3D_MOYA_CUDA_VALUES="${values}" V3D_MOYA_CUDA_LAUNCHES="${launches}"
@@ -305,52 +305,52 @@ endif()
 if(V3D_MOYA_OSL)
 	v3d_add_test(moya_osl
 		"osl/TestMain.cxx"
-		"osl/BenchTest.cxx"
+		"osl/tools/BenchTest.cxx"
 		"osl/ClosureTest.cxx"
-		"osl/EditTest.cxx"
-		"osl/Generated.h" "osl/Generated.cxx"
-		"osl/NodeTest.cxx"
-		"osl/PatternTest.cxx"
-		"osl/ReferenceTest.cxx"
-		"osl/Pictures.h" "osl/Pictures.cxx"
-		"osl/RibTest.cxx"
+		"osl/scene/EditTest.cxx"
+		"osl/support/Generated.h" "osl/support/Generated.cxx"
+		"osl/material/NodeTest.cxx"
+		"osl/material/PatternTest.cxx"
+		"osl/renders/ReferenceTest.cxx"
+		"osl/support/Pictures.h" "osl/support/Pictures.cxx"
+		"osl/renders/RibTest.cxx"
 		"osl/ServicesTest.cxx"
 		"osl/ShaderReadTest.cxx"
 		"osl/ShadingSystemTest.cxx"
-		"osl/StageTest.cxx"
-		"osl/SurfaceTest.cxx"
-		"osl/TextureTest.cxx"
+		"osl/stages/StageTest.cxx"
+		"osl/material/SurfaceTest.cxx"
+		"osl/texture/TextureTest.cxx"
 		"support/Benched.h" "support/Benched.cxx"
 		"support/References.h" "support/References.cxx"
 		"support/Runs.h" "support/Runs.cxx")
-	v3d_moya_osl_compile(v3dtest_moya_osl_constant "${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl" constant)
-	v3d_moya_osl_compile(v3dtest_moya_osl_kinds "${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl" kinds)
-	v3d_moya_osl_compile(v3dtest_moya_osl_globals "${CMAKE_CURRENT_SOURCE_DIR}/osl/globals.osl" globals)
-	v3d_moya_osl_compile(v3dtest_moya_osl_attributes "${CMAKE_CURRENT_SOURCE_DIR}/osl/attributes.osl" attributes)
-	v3d_moya_osl_compile(v3dtest_moya_osl_traced "${CMAKE_CURRENT_SOURCE_DIR}/osl/traced.osl" traced)
-	v3d_moya_osl_compile(v3dtest_moya_osl_ramp "${CMAKE_CURRENT_SOURCE_DIR}/osl/ramp.osl" ramp)
-	v3d_moya_osl_compile(v3dtest_moya_osl_tint "${CMAKE_CURRENT_SOURCE_DIR}/osl/tint.osl" tint)
-	v3d_moya_osl_compile(v3dtest_moya_osl_scaled "${CMAKE_CURRENT_SOURCE_DIR}/osl/scaled.osl" scaled)
-	v3d_moya_osl_compile(v3dtest_moya_osl_dirt "${CMAKE_CURRENT_SOURCE_DIR}/osl/dirt.osl" dirt)
-	v3d_moya_osl_compile(v3dtest_moya_osl_textured "${CMAKE_CURRENT_SOURCE_DIR}/osl/textured.osl" textured)
-	v3d_moya_osl_compile(v3dtest_moya_osl_sized "${CMAKE_CURRENT_SOURCE_DIR}/osl/sized.osl" sized)
-	v3d_moya_osl_compile(v3dtest_moya_osl_painted "${CMAKE_CURRENT_SOURCE_DIR}/osl/painted.osl" painted)
-	v3d_moya_osl_compile(v3dtest_moya_osl_closures "${CMAKE_CURRENT_SOURCE_DIR}/osl/closures.osl" closures)
-	v3d_moya_osl_compile(v3dtest_moya_osl_layered "${CMAKE_CURRENT_SOURCE_DIR}/osl/layered.osl" layered)
-	v3d_moya_osl_compile(v3dtest_moya_osl_cycles "${CMAKE_CURRENT_SOURCE_DIR}/osl/cycles.osl" cycles)
-	v3d_moya_osl_compile(v3dtest_moya_osl_swell "${CMAKE_CURRENT_SOURCE_DIR}/osl/swell.osl" swell)
-	v3d_moya_osl_compile(v3dtest_moya_osl_holdout "${CMAKE_CURRENT_SOURCE_DIR}/osl/holdout.osl" holdout)
-	v3d_moya_osl_compile(v3dtest_moya_osl_glowing "${CMAKE_CURRENT_SOURCE_DIR}/osl/glowing.osl" glowing)
-	v3d_moya_osl_compile(v3dtest_moya_osl_murky "${CMAKE_CURRENT_SOURCE_DIR}/osl/murky.osl" murky)
-	v3d_moya_osl_compile(v3dtest_moya_osl_messages "${CMAKE_CURRENT_SOURCE_DIR}/osl/messages.osl" messages)
+	v3d_moya_osl_compile(v3dtest_moya_osl_constant "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/constant.osl" constant)
+	v3d_moya_osl_compile(v3dtest_moya_osl_kinds "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/kinds.osl" kinds)
+	v3d_moya_osl_compile(v3dtest_moya_osl_globals "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/globals.osl" globals)
+	v3d_moya_osl_compile(v3dtest_moya_osl_attributes "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/attributes.osl" attributes)
+	v3d_moya_osl_compile(v3dtest_moya_osl_traced "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/traced.osl" traced)
+	v3d_moya_osl_compile(v3dtest_moya_osl_ramp "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/ramp.osl" ramp)
+	v3d_moya_osl_compile(v3dtest_moya_osl_tint "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/tint.osl" tint)
+	v3d_moya_osl_compile(v3dtest_moya_osl_scaled "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/scaled.osl" scaled)
+	v3d_moya_osl_compile(v3dtest_moya_osl_dirt "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/dirt.osl" dirt)
+	v3d_moya_osl_compile(v3dtest_moya_osl_textured "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/textured.osl" textured)
+	v3d_moya_osl_compile(v3dtest_moya_osl_sized "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/sized.osl" sized)
+	v3d_moya_osl_compile(v3dtest_moya_osl_painted "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/painted.osl" painted)
+	v3d_moya_osl_compile(v3dtest_moya_osl_closures "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/closures.osl" closures)
+	v3d_moya_osl_compile(v3dtest_moya_osl_layered "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/layered.osl" layered)
+	v3d_moya_osl_compile(v3dtest_moya_osl_cycles "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/cycles.osl" cycles)
+	v3d_moya_osl_compile(v3dtest_moya_osl_swell "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/swell.osl" swell)
+	v3d_moya_osl_compile(v3dtest_moya_osl_holdout "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/holdout.osl" holdout)
+	v3d_moya_osl_compile(v3dtest_moya_osl_glowing "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/glowing.osl" glowing)
+	v3d_moya_osl_compile(v3dtest_moya_osl_murky "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/murky.osl" murky)
+	v3d_moya_osl_compile(v3dtest_moya_osl_messages "${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/messages.osl" messages)
 	add_dependencies(v3dtest_moya_osl v3dtest_moya_osl_constant v3dtest_moya_osl_kinds v3dtest_moya_osl_globals v3dtest_moya_osl_attributes
 		v3dtest_moya_osl_traced v3dtest_moya_osl_ramp v3dtest_moya_osl_tint v3dtest_moya_osl_scaled v3dtest_moya_osl_dirt v3dtest_moya_osl_textured
 		v3dtest_moya_osl_sized v3dtest_moya_osl_painted v3dtest_moya_osl_closures v3dtest_moya_osl_layered v3dtest_moya_osl_cycles
 		v3dtest_moya_osl_swell v3dtest_moya_osl_holdout v3dtest_moya_osl_glowing v3dtest_moya_osl_murky
 		v3dtest_moya_osl_messages)
 	target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_OSL_CONSTANT="${constant}"
-		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/constant.osl"
-		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/kinds.osl"
+		V3D_MOYA_OSL_CONSTANT_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/constant.osl"
+		V3D_MOYA_OSL_KINDS="${kinds}" V3D_MOYA_OSL_KINDS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/osl/shaders/kinds.osl"
 		V3D_MOYA_OSL_GLOBALS="${globals}" V3D_MOYA_OSL_ATTRIBUTES="${attributes}" V3D_MOYA_OSL_TRACED="${traced}"
 		V3D_MOYA_OSL_RAMP="${ramp}" V3D_MOYA_OSL_TINT="${tint}" V3D_MOYA_OSL_SCALED="${scaled}" V3D_MOYA_OSL_DIRT="${dirt}"
 		V3D_MOYA_OSL_TEXTURED="${textured}" V3D_MOYA_OSL_SIZED="${sized}" V3D_MOYA_OSL_PAINTED="${painted}"
@@ -382,13 +382,13 @@ if(V3D_MOYA_OSL)
 	# with the HIP back end on too, a case renders an OSL scene on the HIP device through
 	# moya.exe, and asks first whether the HIP library beside the suite opens a device
 	if(V3D_MOYA_HIP)
-		target_sources(v3dtest_moya_osl PRIVATE "osl/HipTest.cxx")
+		target_sources(v3dtest_moya_osl PRIVATE "osl/device/HipTest.cxx")
 		v3d_moya_hip_libraries(v3dtest_moya_osl)
 	endif()
 	# with the CUDA back end on too, OSL is built with OptiX, and cases compile groups to PTX and
 	# assemble it with the toolkit's ptxas, which needs no GPU
 	if(V3D_MOYA_CUDA)
-		target_sources(v3dtest_moya_osl PRIVATE "osl/OptixTest.cxx")
+		target_sources(v3dtest_moya_osl PRIVATE "osl/device/OptixTest.cxx")
 		get_filename_component(ptxas_directory "${V3D_CUDA_NVCC}" DIRECTORY)
 		target_compile_definitions(v3dtest_moya_osl PRIVATE V3D_MOYA_PTXAS="${ptxas_directory}/ptxas${CMAKE_EXECUTABLE_SUFFIX}")
 	endif()
