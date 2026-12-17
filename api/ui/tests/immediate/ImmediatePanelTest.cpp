@@ -8,6 +8,7 @@
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/paint/Text.h>
+#include <api/ui/tests/support/Layer.h>
 
 #include <algorithm>
 #include <optional>
@@ -17,8 +18,6 @@
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
-
-#include "Layer.h"
 
 namespace v3d::ui::layer {
 namespace {

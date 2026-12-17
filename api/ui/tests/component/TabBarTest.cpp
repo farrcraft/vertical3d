@@ -17,7 +17,7 @@
 #include <api/ui/component/TabPage.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/paint/Text.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <algorithm>
 #include <string>

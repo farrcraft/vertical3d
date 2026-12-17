@@ -14,7 +14,7 @@
 #include <api/ui/component/Type.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/paint/Dressing.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <algorithm>
 #include <cstddef>

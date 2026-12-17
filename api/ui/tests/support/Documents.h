@@ -12,7 +12,7 @@
 #include <api/ui/Image.h>
 #include <api/ui/Interface.h>
 #include <api/ui/paint/ComponentRenderer.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <expected>
 #include <map>

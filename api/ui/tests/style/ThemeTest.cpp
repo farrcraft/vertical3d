@@ -14,6 +14,7 @@
 #include <api/ui/style/property/Color.h>
 #include <api/ui/style/property/Image.h>
 #include <api/ui/style/property/Number.h>
+#include <api/ui/tests/support/Documents.h>
 
 #include <cstddef>
 #include <string>
@@ -24,8 +25,6 @@
 #include <boost/json/parse.hpp>
 #include <boost/make_shared.hpp>
 #include <glm/vec4.hpp>
-
-#include "Documents.h"
 
 namespace v3d::ui::documents {
 namespace {

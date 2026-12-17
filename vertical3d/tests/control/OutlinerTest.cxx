@@ -8,7 +8,7 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>

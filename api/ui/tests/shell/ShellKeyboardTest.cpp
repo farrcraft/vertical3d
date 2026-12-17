@@ -15,7 +15,7 @@
 #include <api/ui/component/Panel.h>
 #include <api/ui/component/TextBox.h>
 #include <api/ui/shell/Keyboard.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <SDL3/SDL.h>
 

@@ -16,7 +16,7 @@
 #include <api/ui/input/Cursor.h>
 #include <api/ui/input/Keys.h>
 #include <api/ui/paint/ComponentRenderer.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -333,8 +333,8 @@ BOOST_AUTO_TEST_CASE(a_loaded_box_asks_for_the_press_and_the_keyboard) {
 
 /**
  * A selection is the run between the anchor and the caret, and nothing is selected exactly
- * when the two are in the same place. There is no third piece of state, so a
- * selection cannot point into text that has been retyped.
+ * when the two are in the same place. There is no third piece of state, so a selection cannot
+ * point into text that has been retyped.
  **/
 BOOST_AUTO_TEST_CASE(a_selection_is_the_run_between_the_anchor_and_the_caret) {
     const boost::shared_ptr<v3d::ui::component::TextBox> field = box("abcde");

@@ -29,7 +29,7 @@
 #include <api/ui/style/property/Number.h>
 #include <api/ui/paint/Type.h>
 #include <api/ui/paint/TextRenderer.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <algorithm>
 #include <cstddef>

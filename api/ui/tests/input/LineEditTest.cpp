@@ -6,7 +6,7 @@
 #include <api/font/text/Bidi.h>
 #include <api/ui/input/LineEdit.h>
 #include <api/ui/paint/Type.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <string>
 

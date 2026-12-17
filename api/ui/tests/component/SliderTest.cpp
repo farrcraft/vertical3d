@@ -19,7 +19,7 @@
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/style/Resolver.h>
 #include <api/ui/paint/Type.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <algorithm>
 #include <cstddef>

@@ -5,13 +5,12 @@
 
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
+#include <api/ui/tests/support/Layer.h>
 
 #include <string>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Layer.h"
 
 namespace v3d::ui::layer {
 namespace {

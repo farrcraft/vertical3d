@@ -14,7 +14,7 @@
 #include <api/ui/paint/Text.h>
 #include <api/ui/paint/TextRenderer.h>
 #include <api/ui/paint/Type.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <cmath>
 #include <cstddef>

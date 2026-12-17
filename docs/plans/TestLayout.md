@@ -96,7 +96,7 @@ The owner chose, on 2026-12-16:
 | [3](#step-3--moyas-long-files) | moya's long files | `moya/tests`, `moya/hydra/tests` | done |
 | [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | done |
 | [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | done |
-| [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | open |
+| [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | done |
 | [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | open |
 | [8](#step-8--the-other-directories-and-files) | The other directories and files | `vertical3d/tests`, `scripts/tests`, `api/*/tests` | open |
 | [9](#step-9--the-asset-fixtures) | The asset fixtures | `api/asset/tests/data` | open |
@@ -232,6 +232,15 @@ before.
 * `api/ui/tests` mirrors `api/ui`: `component/`, `immediate/`, `input/`, `paint/`, `shell/` and
   `style/`.
 * `MenuBarTest.cpp` splits by what it checks.
+
+**Done.** `TestMain.cpp` stays at the top of `api/ui/tests`, beside the cases of `api/ui`'s own
+files: the arranger, layout, transitions, images, focus, held components and keyboard driving.
+The rest are in `component/`, `immediate/`, `input/`, `loader/`, `paint/`, `shell/` and
+`style/`, each by what its cases check. `Typeset.h`, `Documents.h` and `Layer.h` are in
+`support/`, each included by its path from the root, and the editor's suite names
+`Typeset.h`'s new path. `MenuBarTest.cpp` is four files in `component/menu/`: how the bar is
+drawn, the pointer, the keyboard, and the menus and items it holds, with the fixture they share in
+`Bars.h`. The suite lists the same cases as before.
 
 ### Step 7 — The render suites
 

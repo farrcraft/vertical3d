@@ -175,8 +175,9 @@ copy their `tests/data/` to `data/`. Some copy something else:
 - `asset_media` copies the asset suite's `api/asset/tests/data/` to `data/`.
 - `render_device` copies `api/render/tests/device/data/` to `data/`.
 - `ui` and `vertical3d` copy `api/ui/tests/fonts/` to `fonts/`: a monospaced face at which
-  `api/ui/tests/Typeset.h` sets every character ten pixels wide, and a face that sets Hebrew.
-  The helper's renderer tells a test each line it draws, through `TextRenderer::trace()`.
+  `api/ui/tests/support/Typeset.h` sets every character ten pixels wide, and a face that sets
+  Hebrew. The helper's renderer tells a test each line it draws, through
+  `TextRenderer::trace()`.
 - `font` copies `api/font/tests/fonts/` to `fonts/`, and `ui` copies it into its `fonts/` too.
 - `shell` copies `api/shell/tests/fixtures/` to `fixtures/`, and the shared `data/ui/` into the
   game fixture's `data/ui/`.

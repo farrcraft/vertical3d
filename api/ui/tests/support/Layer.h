@@ -7,7 +7,7 @@
 
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <algorithm>
 #include <functional>

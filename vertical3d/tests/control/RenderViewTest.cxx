@@ -9,7 +9,7 @@
 #include <api/render/realtime/resource/Handle.h>
 #include <api/type/camera/Profile.h>
 #include <api/ui/Immediate.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/render/Delegate.h>
 #include <vertical3d/src/scene/RenderSettings.h>

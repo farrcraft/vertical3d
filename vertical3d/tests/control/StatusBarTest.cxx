@@ -8,7 +8,7 @@
 #include <api/brep/Primitives.h>
 #include <api/log/Logger.h>
 #include <api/ui/paint/Type.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 #include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/document/Counted.h>

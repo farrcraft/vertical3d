@@ -5,6 +5,7 @@
 
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
+#include <api/ui/tests/support/Layer.h>
 
 #include <algorithm>
 #include <string>
@@ -13,8 +14,6 @@
 #include <boost/test/unit_test.hpp>
 
 #include <entt/signal/sigh.hpp>
-
-#include "Layer.h"
 
 namespace v3d::ui::layer {
 namespace {

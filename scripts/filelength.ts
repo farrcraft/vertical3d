@@ -32,7 +32,6 @@ export const UNSPLIT: ReadonlyMap<string, string> = new Map([
     ['api/engine/tests/EngineTest.cpp', 'start-up and configuration, the bindings and held keys, and the loop and its captures'],
     ['api/render/tests/device/LitSceneTest.cpp', 'the lit pass, its shadows, and its world quads and effects'],
     ['api/rib/tests/ReaderTest.cxx', 'the kinds of request read, and the malformed input refused'],
-    ['api/ui/tests/MenuBarTest.cpp', 'the pointer, the keyboard, and how the bar is drawn'],
     ['vertical3d/tests/store/SceneTest.cxx', 'what the store writes and reads, and the failures it reports'],
 ]);
 

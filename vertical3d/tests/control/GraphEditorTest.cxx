@@ -8,7 +8,7 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/document/Document.h>

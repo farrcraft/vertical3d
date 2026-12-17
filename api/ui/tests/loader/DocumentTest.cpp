@@ -18,6 +18,7 @@
 #include <api/ui/component/menu/Menu.h>
 #include <api/ui/paint/ComponentRenderer.h>
 #include <api/ui/style/Theme.h>
+#include <api/ui/tests/support/Documents.h>
 
 #include <cstddef>
 #include <expected>
@@ -31,8 +32,6 @@
 #include <boost/test/unit_test.hpp>
 
 #include <boost/make_shared.hpp>
-
-#include "Documents.h"
 
 namespace v3d::ui::documents {
 namespace {

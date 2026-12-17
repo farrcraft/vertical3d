@@ -9,7 +9,7 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/paint/Dressing.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/control/TimelineEditor.h>
 #include <vertical3d/src/document/Document.h>
