@@ -147,6 +147,7 @@ reported, so the table lists only tags in use.
 | [0293](offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md) | Offline: OSL is built with its operations as bitcode |
 | [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
 | [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
+| [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
 
 ### camera
 
@@ -165,6 +166,8 @@ reported, so the table lists only tags in use.
 | [0257](project/0257-ci-every-check-runs-on-every-pull-request.md) | CI: every check runs on every pull request |
 | [0258](project/0258-ci-workflows-are-audited-by-zizmor-and-actionlint.md) | CI: workflows are audited by zizmor and actionlint |
 | [0259](project/0259-releases-a-release-build-restores-nothing-from-the-cache.md) | Releases: a release build restores nothing from the cache |
+| [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
+| [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
 
 ### code
 
@@ -609,6 +612,7 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0083](project/0083-review-a-changeset-answers-for-what-it-introduces.md) | Review: a changeset answers for what it introduces |
 | [0257](project/0257-ci-every-check-runs-on-every-pull-request.md) | CI: every check runs on every pull request |
+| [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
 
 ### shaders
 
@@ -660,6 +664,7 @@ reported, so the table lists only tags in use.
 | [0257](project/0257-ci-every-check-runs-on-every-pull-request.md) | CI: every check runs on every pull request |
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 | [0298](offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md) | Offline: a guiding field trains in doubling iterations, then freezes |
+| [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
 
 ### text
 

@@ -513,3 +513,24 @@ it.
 
 The step is done once the cold build's time is known from the first scheduled run, and CI.md
 states it.
+
+---
+
+## Outcome
+
+Closed on 2026-12-16, with steps 4, 8, 10 and 11 open, which
+[CI Packages and Tiers](../CiPackagesAndTiers.md) takes over.
+
+* **Delivered.** moya's suite cheaper and split into parts ctest runs at once, the Linux and
+  Windows jobs split across runners, the workflows audited by zizmor and actionlint, a release that
+  restores nothing from the cache, a scheduled run that fuzzes and builds as a release does, and
+  CI.md.
+* **What turned out differently.** Step 1's record kept every check on every pull request.
+  The jobs fit their limits with warm caches, but the packages were still built inside the jobs
+  that test the tree. A new cache key, from a runner image that rebuilt cl.exe, left the jobs of
+  several workflows building the same packages at once, and none could wait for another's. On pull
+  request 36 the long workflows were cancelled on most of nine pushes in two days. The goal of a
+  pull request that learns of a failure within an hour was not met. ADR-0307 supersedes ADR-0257,
+  and ADR-0306 moves the packages to a feed that one workflow fills.
+* **Left open.** The cache within its size, the scheduled run verified on main, the required
+  checks, and the documents, each a step of the new plan.

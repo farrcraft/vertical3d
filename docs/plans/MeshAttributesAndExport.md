@@ -186,13 +186,13 @@ needs step 12. Step 15 runs both writers. Step 16 builds the robot with everythi
 
 ## Working beside the open plans
 
-[MoyaOptix](MoyaOptix.md) and [CiWorkflows](CiWorkflows.md) are open.
+[MoyaOptix](MoyaOptix.md) and [CiPackagesAndTiers](CiPackagesAndTiers.md) are open.
 Neither changes `api/brep`, `api/interchange` or the editor's source.
 
 * **This plan changes nothing in `moya/`.** moya already takes primvars from the scene interface,
   from RIB and from Hydra. Step 17 adds a test case in moya's suite and a committed render.
 * **The new suites' cases run in the jobs that run their suites now.** A case that needs OpenUSD
-  goes in `v3dtest_interchange_usd`, which CiWorkflows places with the other OpenUSD suites.
+  goes in `v3dtest_interchange_usd`, which runs with the other OpenUSD suites.
 * **This plan takes ADR-0294 to ADR-0296.** A plan drafted after it numbers from 0297.
 * **This plan takes geometry version 2** of the scene document, and a schema version only if
   step 6 needs a table.

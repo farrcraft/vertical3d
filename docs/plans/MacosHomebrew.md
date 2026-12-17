@@ -18,8 +18,9 @@ The plan follows three records and amends two:
   ship as one versioned product, so the macOS release holds every app of the same version.
 * [ADR-0178](../adr/project/0178-releases-a-tag-on-main-starts-a-release.md): a tag on main starts
   a release, and the macOS build is one more job of it.
-* ADR-0257 and ADR-0259, from the open [CI Workflows](CiWorkflows.md) plan, decide what runs on
-  each event and what a release may restore from the cache. A macOS job follows both.
+* ADR-0307 and ADR-0259 decide what runs on each event and what a release may restore from the
+  cache, and ADR-0306 where the packages come from. A macOS job follows all three, and the open
+  [CI Packages and Tiers](CiPackagesAndTiers.md) plan carries them out.
 
 ---
 
@@ -232,7 +233,7 @@ release the other platforms get.
 
 Amends ADR-0107. The record decides what builds and tests on a macOS runner: the platform-free
 libraries, the whole tree, the device tests if the runner offers Metal, the bundle. It says on
-which events each runs, fitting ADR-0257's table, and what the macOS job may restore from the
+which events each runs, fitting ADR-0307's tiers, and what the macOS job may restore from the
 cache, fitting ADR-0259. It weighs the standard runner against a larger one, which a public
 repository pays for.
 

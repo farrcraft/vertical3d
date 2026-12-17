@@ -1,0 +1,234 @@
+# CI Packages and Tiers — Packages From a Feed, Long Checks on a Label
+
+Drafted 2026-12-16 against `f702e160`. When this plan closes, no pull request's run builds a vcpkg
+package, and a push of a pull request runs only the core checks unless it carries the label for
+the long ones. A pull request learns of a failure in about an hour whatever state the packages
+are in, and a new runner image costs one background build rather than a day of cancelled runs.
+
+The repository is public and owned by a user, on GitHub's Free plan. Every step fits that plan:
+
+* **Runners.** 20 jobs run at once. A job runs for at most 6 hours. A Windows or Linux runner has 4
+  cores, 16 GB of memory and 14 GB of disk.
+* **The Actions cache.** 10 GB, an entry dropped after 7 days unread, and a pull request's entries
+  read only by that pull request. Paying for more is not an option.
+* **GitHub Packages.** Free for a public repository. A NuGet package is capped at about 2.1 GB,
+  and every read needs a token, which a job's own token provides.
+* **No merge queue.** A merge queue needs a repository owned by an organisation.
+
+The plan follows two new records and the records they leave in force:
+
+* **ADR-0306**: vcpkg's packages come from a NuGet feed on GitHub Packages, which one workflow
+  fills and every other job only reads.
+* **ADR-0307**: a pull request runs the core checks, and the long ones on a label. It supersedes
+  ADR-0257.
+* [ADR-0259](../adr/project/0259-releases-a-release-build-restores-nothing-from-the-cache.md): a
+  release builds every dependency from source, and reads neither the cache nor the feed.
+* [ADR-0258](../adr/project/0258-ci-workflows-are-audited-by-zizmor-and-actionlint.md): zizmor
+  and actionlint audit every workflow, the new ones included.
+
+It takes over the open steps of [CI Workflows](completed/CiWorkflows.md): the cache within its
+size, the scheduled run verified on main, the required checks and the documents.
+
+---
+
+## What the survey found
+
+Measured on pull request 36 from 2026-12-15 to 2026-12-16, nine pushes of `feat/moya-rebuild-pt-2`.
+
+**Only the short workflows passed reliably.** The review gates, cpplint, the documentation and
+CodeQL passed on all nine. ctest was cancelled seven times and failed once. portable was cancelled
+seven times, blender six, hip six and osl five. Seven of the week's commits changed CI.
+
+**The packages are built inside the jobs that test the tree.** ctest, osl and portable's two
+compilers each have a packages job, hip and cuda a Linux one, and the Windows jobs of hip, cuda and
+blender build whatever they cannot restore. A cold build takes two to four hours. A job can wait
+only for a job in its own workflow. On a cold key, the Windows jobs of blender, cuda and hip ran out
+their 90 or 120 minutes building what ctest's packages job was building beside them.
+
+**The compiler's hash splits the packages during an image rollout.** vcpkg hashes cl.exe into each
+package's ABI, and the cache key names its hash. Runner images 20261207.335 and 20261213.340 carry
+the same tools version, 14.52.37025, with different cl.exe files, and on 2026-12-17 both took jobs.
+ctest's packages job saved the 120 packages on the older image. The Debug job landed on the same
+image, restored all 120 and passed. The `beside` job landed on the newer one, found no entry, and
+ran out its 45 minutes building them.
+
+**A push cancels the run before it.** A push that fixes one job cancels the package builds of every
+other workflow, so a cold cache is never filled while a branch is being fixed.
+
+**A push takes about thirty jobs**, more than the 20 that run at once, so a push queues behind
+itself.
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0306 | Where vcpkg's packages are built and kept | [1](#step-1--the-records) |
+| 0307 | What a pull request runs, and what waits for a label | [1](#step-1--the-records) |
+| new | What a package's ABI takes from the compiler | [2](#step-2--the-record-the-compiler-in-the-abi) |
+
+The owner chose ADR-0306 and ADR-0307 on 2026-12-16 from the options their records list. Step 2
+researches its question and the owner chooses before its record is drafted.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--the-records) | The records | `docs/adr` | **0306**, **0307** | done |
+| [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | new | open |
+| [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | open |
+| [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | open |
+| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | open |
+| [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | open |
+| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open |
+| [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | open |
+| [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
+| [10](#step-10--the-documents) | The documents | `docs` | — | open |
+
+## What blocks what
+
+```
+1 ADRs ──┬──> 3 Package workflow ──> 4 Jobs read the feed ──┬──> 5 Feed bounds
+2 ADR  ──┘                                                  ├──> 7 Actions cache
+1 ADRs ───────────────────────────> 6 Label ────────────────┼──> 8 Scheduled ──> 9 Required
+                                                            │
+                                                  (all) ──> 10 Documents
+```
+
+Steps 1 and 2 depend on nothing. The package workflow needs both records, since step 2 decides the
+triplets it builds. The jobs cannot read the feed until it holds their packages. The label can land
+beside steps 3 and 4, since it moves jobs rather than their packages. The feed's bounds and the
+Actions cache are measured once the jobs read the feed. The scheduled run is verified on main,
+after the merge. The required checks name the core checks step 6 leaves on a pull request.
+
+## How every step is verified
+
+* **A run on a pull request.** A step that changes a workflow is verified by the run of the pull
+  request that carries it. Its jobs pass, and each job's time is recorded in its state note.
+* **The long checks are verified with the label.** A step that changes a long check runs on a pull
+  request that carries the label.
+* **A cold feed is shown once.** Step 3 is verified by a run that starts from a feed with none of
+  the packages, and step 4 by a run after it in which every package comes from the feed.
+* **Nothing is checked less without a record saying so.** Each suite, build and gate that ran on a
+  pull request before the plan runs afterwards, on the event ADR-0307 names.
+* **The audit.** Every workflow is clean at zizmor and actionlint.
+
+---
+
+### Step 1 — The records
+
+* **ADR-0306** keeps vcpkg's packages in a NuGet feed on GitHub Packages. One workflow builds and
+  pushes them, and every other job reads the feed and fails at once when a package is missing.
+* **ADR-0307** runs the core checks on every push of a pull request, and the long ones on a label,
+  on main, on the schedule and before a release. It supersedes ADR-0257, and amends ADR-0174.
+
+**Done.** The owner accepted both records on 2026-12-16.
+
+### Step 2 — The record: the compiler in the ABI
+
+**The question.** What a package's ABI hash takes from the compiler. vcpkg hashes cl.exe by default,
+so an image that rebuilds cl.exe under the same tools version needs every package built again, and
+during a rollout both images' packages are needed at once. The feed keeps both side by side, so
+the question is how often the package workflow rebuilds everything, and whether a package built
+by one cl.exe may be linked by another of the same version.
+
+**The options to weigh:**
+
+* **The default: cl.exe's hash.** Nothing is assumed about compatibility. Each new cl.exe is a full
+  build, and a rollout needs the package workflow to run on each image.
+* **The tools version alone**, through `VCPKG_DISABLE_COMPILER_TRACKING` in the repository's own
+  triplets, with the tools version named in each triplet so a new version still changes the
+  hash. vcpkg's documentation advises against turning tracking off. MSVC keeps binary
+  compatibility across a tools version, so the risk is a cl.exe that changed codegen under one.
+* **The tools version and the image's release**, named in the triplet. A rollout still splits the
+  packages, but the hash names what changed.
+
+The record also settles how Linux's compilers are named, since the portable image pins its
+compilers, and the hip and cuda jobs use the runner's.
+
+### Step 3 — The package workflow
+
+* **`packages.yml` builds every set of packages a job reads**, and pushes each to the feed.
+  * Windows with the default features and each GPU back end's.
+  * Windows in Release alone, for OSL.
+  * Linux for each compiler of the portable image, and for the hip and cuda jobs.
+* **It runs** on a pull request that changes `vcpkg.json`, `vcpkg-configuration.json`, `ports/`, a
+  triplet or the workflow itself, on a push to main, on a schedule that finds a new runner image,
+  and by hand.
+* **A push never cancels it**, so a cold build finishes and its packages are kept.
+* **Each set is a job of its own** with six hours, so osl's LLVM build does not hold the rest.
+* **It is the only job with `packages: write`.**
+* **Linux runs nuget.exe under mono.** The portable image gains mono, and the hip and cuda jobs
+  install it.
+
+**Tests:** a run from an empty feed pushes every package, and a second run pushes nothing.
+
+### Step 4 — The jobs read the feed
+
+* **Every job that builds the tree reads the feed alone**, through `VCPKG_BINARY_SOURCES` with
+  `read` access, and installs with `--only-binarycaching`, so a missing package fails the configure
+  in minutes and names itself.
+* **The packages jobs of ctest, osl, portable, hip and cuda are deleted**, with their Actions cache
+  entries for vcpkg, and `scripts/vcpkgdelta.ts`, whose base and delta the feed replaces.
+* **`prunecache.ts` keeps the entries it still prunes**: the fuzz corpus and the tools.
+* **A pull request that changes the manifest** waits for its package run, then its other runs are
+  started again by hand.
+
+**Tests:** a run in which every job's configure restores every package from the feed, with each
+job's time recorded beside its time before the plan.
+
+### Step 5 — The feed kept within bounds
+
+* **The versions no manifest reads are deleted**, by a scheduled job through the Packages API, after
+  they have gone unread for a set time.
+* **The feed's size is measured** after a month of runs.
+* **The packages near the size cap are listed**, LLVM's Release archive first.
+
+**Tests:** a version the manifest no longer names is deleted, and one it names is not.
+
+### Step 6 — The long checks on a label
+
+* **The core checks run on every push of a pull request**: review gates, cpplint, docs, CodeQL,
+  ctest's three test jobs, and the clang stages of portable.
+* **The long checks run on a pull request with the label**: hip, cuda, osl, blender, the Flatpak and
+  portable's `whole` jobs. Adding the label starts them, and each later push runs them again.
+* **Every check runs on a push to main** and on the scheduled run.
+* **A push of a pull request takes 20 jobs or fewer** without the label.
+
+**Tests:** a push without the label runs only the core checks, and adding the label starts the long
+ones.
+
+### Step 7 — The Actions cache within its size
+
+* **The cache holds only the Flatpak's modules, the tools and the fuzz corpus** once the jobs read
+  the feed.
+* **Its size is recorded** after a week of runs, with the hit rate of each restore.
+
+**Tests:** the cache's size after a week of runs, against its 10 GB.
+
+### Step 8 — The scheduled run on main
+
+`scheduled.yml` fuzzes in long batches and builds as a release does. The step carries the
+verification CI Workflows left open.
+
+* **A run by hand on main passes**, and a run that crashes a fuzz target opens its issue.
+* **The cold build's time is recorded**, since it is the time a release takes.
+
+### Step 9 — Required checks
+
+* **Branch protection on main names the core checks** that must pass before a merge.
+
+**Tests:** a pull request with a failing core check cannot merge.
+
+### Step 10 — The documents
+
+* **[CI.md](../contributing/CI.md)** states what runs on each event, the label, the feed and who
+  writes it, each job's time and limit, and what the Actions cache still holds.
+* **[Build.md](../contributing/Build.md)** says how a developer reads the feed, so a cold install
+  on a new machine restores what CI built.
+* **[Dependencies.md](../contributing/Dependencies.md)** says that a change to the manifest or a
+  port runs the package workflow before its other checks can pass.
+* **Each record's `Documented in` line** names the page that states its rule.
