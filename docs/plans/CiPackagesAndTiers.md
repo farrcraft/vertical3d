@@ -86,7 +86,7 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open |
 | [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | open |
 | [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
-| [10](#step-10--the-documents) | The documents | `docs` | — | open |
+| [10](#step-10--the-documents) | The documents | `docs` | — | in part |
 
 ## What blocks what
 
@@ -307,3 +307,16 @@ verification CI Workflows left open.
 * **[Dependencies.md](../contributing/Dependencies.md)** says that a change to the manifest or a
   port runs the package workflow before its other checks can pass.
 * **Each record's `Documented in` line** names the page that states its rule.
+
+**State, 2026-12-16.** In part.
+
+* **Done.** CI.md states what runs on each event, the label, and the feed and who writes it.
+  Build.md's "Packages from CI's feed" says how a developer reads the feed with a token that has
+  `read:packages`. A package is found only with `vendor/vcpkg` at the baseline and the runner
+  image's tools version. Dependencies.md says a change to what a package is built from
+  waits for packages.yml. ADR-0306 names all three pages, and ADR-0307 and ADR-0308 already named
+  theirs.
+* **Left to do:** each job's time once the jobs read the feed, and what the Actions cache still
+  holds after step 7. Build.md's steps are checked by reading the feed here once packages.yml has
+  filled it: this machine's `vendor/vcpkg` is at the baseline and its tools version is 14.52.37025,
+  the runner image's.

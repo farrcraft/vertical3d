@@ -20,6 +20,14 @@ packages, as described in [UsingTheApi.md](../api/UsingTheApi.md#2-the-vcpkg-man
 
 vcpkg installs these in manifest mode, from [vcpkg.json](../../vcpkg.json), during the first
 configure. [Build.md](Build.md#traps) says where they go, and why that directory is kept.
+[Build.md](Build.md#packages-from-cis-feed) says how to read the packages CI built instead.
+
+**A change to what a package is built from waits for CI's package build.** That is the manifest,
+its baseline, `vcpkg-configuration.json`, a port in [ports/](../../ports/), a triplet in
+[triplets/](../../triplets/) or the portable image. CI's jobs read the packages from a feed and
+build none, so until packages.yml has built and pushed the new packages, every other workflow's
+configure fails on the first one missing. Once packages.yml passes, run the failed workflows again.
+[CI.md](CI.md#the-caches) says how the feed is filled.
 
 SDL3, SDL3_mixer, Vulkan, the Vulkan loader on Linux and vulkan-memory-allocator are in the
 manifest's `platform` feature, which is a default feature, so a configure installs them unless

@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-12-16
 **Tags**: ci, build
-**Documented in**: [CI.md](../../contributing/CI.md#the-caches)
+**Documented in**: [CI.md](../../contributing/CI.md#the-caches), [Build.md](../../contributing/Build.md#packages-from-cis-feed), [Dependencies.md](../../contributing/Dependencies.md#packages-from-vcpkg)
 
 ## Context
 

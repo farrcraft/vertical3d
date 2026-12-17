@@ -97,6 +97,48 @@ scripts\test.cmd -R input                 # ctest, with any arguments passed thr
 
 Every target in the tree compiles and links.
 
+### Packages from CI's feed
+
+CI keeps the packages it builds in a NuGet feed on the repository's GitHub Packages, as
+[CI.md](CI.md#the-caches) describes. A configure can read them from there, so a cold install on a
+new machine downloads what CI built rather than building it. Every read needs a token, even
+though the repository is public.
+
+**A package is found only when its ABI matches the one CI built.** Two things decide that here:
+
+- **`vendor/vcpkg` is checked out at the manifest's `builtin-baseline`**, the commit CI checks out
+  and bootstraps. A newer clone has other helper scripts, and every ABI differs.
+- **The developer prompt's `VCToolsVersion` is the runner image's.** The tree's triplets put the
+  MSVC tools version in every ABI, as [Dependencies.md](Dependencies.md#the-triplets) describes.
+
+A package whose ABI the feed lacks is built from source, as it would be without the feed. The
+configure does not fail.
+
+To set it up once:
+
+1. Make a classic personal access token on GitHub with only the `read:packages` scope. GitHub
+   Packages' NuGet registry does not accept a fine-grained token.
+2. Give it to nuget.exe, which vcpkg fetches. From PowerShell at the repository root:
+
+   ```
+   $nuget = (.\vendor\vcpkg\vcpkg.exe fetch nuget | Select-Object -Last 1).Trim()
+   & $nuget sources add -Name v3d-feed -Source https://nuget.pkg.github.com/farrcraft/index.json `
+     -UserName <your GitHub login> -Password <the token> -StorePasswordInClearText
+   ```
+
+   nuget.exe keeps the token in clear text in `%APPDATA%\NuGet\NuGet.Config`, and matches it to
+   the feed by its address.
+3. Point vcpkg at the feed for reading, after its own archives:
+
+   ```
+   setx VCPKG_BINARY_SOURCES "default,readwrite;nuget,https://nuget.pkg.github.com/farrcraft/index.json,read"
+   ```
+
+   Open a new prompt, so the variable is set, and configure as usual.
+
+vcpkg's own archives stay first, so a package already built here is never downloaded. Only
+packages.yml writes the feed: the token reads it and nothing more.
+
 ### What to build while working
 
 While a change is in progress, build the targets it is tested through by name: the suite of the
