@@ -17,7 +17,7 @@ the exporter has to put the scale above the root joint.
 Blender is z up and glTF y up; the exporter converts, so the strip comes out standing along +y.
 
 Run with Blender 5.2 from the root of the tree:
-  blender --background --factory-startup --python api/asset/tests/data/make_blender_fixture.py
+  blender --background --factory-startup --python api/asset/tests/generators/make_blender_fixture.py
 """
 
 import math
@@ -25,7 +25,7 @@ import pathlib
 
 import bpy
 
-OUT = pathlib.Path(__file__).resolve().parent / "blender_strip.glb"
+OUT = pathlib.Path(__file__).resolve().parent.parent / "data" / "skins" / "blender_strip.glb"
 
 ROWS = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0]
 COLUMNS = [-1.0, 1.0]

@@ -35,7 +35,7 @@ BOOST_AUTO_TEST_CASE(media_registered_by_extension_test) {
     auto picture = assets->load("pixel.png").value_or(nullptr);
     BOOST_TEST(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::media::kind::Image>(picture)));
 
-    auto model = assets->load("two_surfaces.glb").value_or(nullptr);
+    auto model = assets->load("models/two_surfaces.glb").value_or(nullptr);
     BOOST_TEST(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::media::kind::Model>(model)));
 
     auto images = assets->resolveLoader<v3d::asset::media::kind::Image>();
@@ -82,7 +82,7 @@ BOOST_AUTO_TEST_CASE(media_unregistered_manager_loads_only_documents_test) {
     v3d::asset::Manager plain("data", logger);
 
     BOOST_TEST(!plain.load("pixel.png"));
-    BOOST_TEST(!plain.load("two_surfaces.glb"));
+    BOOST_TEST(!plain.load("models/two_surfaces.glb"));
     BOOST_TEST(plain.load("document.json").has_value());
 }
 

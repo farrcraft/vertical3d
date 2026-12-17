@@ -85,12 +85,12 @@ export function bounds(vectors: number[][]): { min: unknown[]; max: unknown[] } 
     };
 }
 
-/** The directory the fixtures are written to, which is this file's own. */
-export const HERE = import.meta.dirname;
+/** The fixture directory, api/asset/tests/data. A fixture is named by its path there. */
+export const DATA = join(import.meta.dirname, '..', 'data');
 
 /** Write a file into the fixture directory and return its path. */
 function save(name: string, data: Buffer | string): string {
-    const path = join(HERE, name);
+    const path = join(DATA, name);
     writeFileSync(path, data);
     return path;
 }

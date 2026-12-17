@@ -10,7 +10,7 @@
 // compared against what the png reader makes of the same file.
 //
 // Run from the root of the tree:
-//   node api/asset/tests/data/make_embedded_fixture.ts
+//   node api/asset/tests/generators/make_embedded_fixture.ts
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,9 +18,9 @@ import { join } from 'node:path';
 import {
     ARRAY_BUFFER,
     ASSET,
+    DATA,
     ELEMENT_ARRAY_BUFFER,
     FLOAT,
-    HERE,
     UNSIGNED_SHORT,
     Writer,
     bounds,
@@ -48,7 +48,7 @@ const position = writer.accessor(f32(...TRIANGLE.flat()), FLOAT, 3, 'VEC3', ARRA
 const normal = writer.accessor(f32(...TRIANGLE.flatMap(() => NORMAL)), FLOAT, 3, 'VEC3', ARRAY_BUFFER);
 const uv = writer.accessor(f32(...UVS.flat()), FLOAT, 3, 'VEC2', ARRAY_BUFFER);
 const indices = writer.accessor(u16(0, 1, 2), UNSIGNED_SHORT, 3, 'SCALAR', ELEMENT_ARRAY_BUFFER);
-const image = writer.view(readFileSync(join(HERE, 'pixel.png')));
+const image = writer.view(readFileSync(join(DATA, 'pixel.png')));
 
 writer.glb(
     {
@@ -80,5 +80,5 @@ writer.glb(
         textures: [{ source: 0 }],
         images: [{ bufferView: image, mimeType: 'image/png' }],
     },
-    'embedded_texture.glb',
+    'models/embedded_texture.glb',
 );

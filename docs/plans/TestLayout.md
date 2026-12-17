@@ -99,7 +99,7 @@ The owner chose, on 2026-12-16:
 | [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | done |
 | [7](#step-7--the-render-suites) | The render suites | `api/render/tests` | done |
 | [8](#step-8--the-other-directories-and-files) | The other directories and files | `vertical3d/tests`, `scripts/tests`, `api/*/tests` | done |
-| [9](#step-9--the-asset-fixtures) | The asset fixtures | `api/asset/tests/data` | open |
+| [9](#step-9--the-asset-fixtures) | The asset fixtures | `api/asset/tests/data` | done |
 | [10](#step-10--the-exemption-list-empty) | The exemption list empty | `scripts`, `docs` | open |
 
 ## What blocks what
@@ -290,6 +290,16 @@ lists the same cases as before. Both `UNSPLIT` lists are empty.
 
 * `api/asset/tests/data` splits its glTF fixtures from their generators, and groups the fixtures
   by what each checks. `asset_media`, which copies the same directory, reads the new paths.
+
+**Done.** `data/` keeps the documents and the picture the asset suite's own cases read, with the
+manifests in `manifest/`. The glTF fixtures are in `models/`, for the models the loader reads
+whole, `skins/`, for the skinned and animated strips, and `flawed/`, for the files it refuses or
+reads with a note. Files keep their names, and a case names a fixture by its path from `data/`.
+The generators are in `api/asset/tests/generators/`, outside the copied directory, and rewrite
+the committed fixtures byte for byte. `asset_media`, `render` and `render_device` name the new
+paths. A model in `models/` resolves the albedo it names beside it, so the note the mesh
+registry gives for `three_primitives.glb` names `models/albedo.png`. Testing.md says where the
+fixtures and generators are. Each suite lists the same cases as before.
 
 ### Step 10 — The exemption list empty
 

@@ -38,7 +38,7 @@
 //   Joints are unsigned bytes and weights normalised unsigned bytes. No tip.
 //
 // Run from the root of the tree:
-//   node api/asset/tests/data/make_skin_fixture.ts
+//   node api/asset/tests/generators/make_skin_fixture.ts
 
 import { Buffer } from 'node:buffer';
 
@@ -244,7 +244,7 @@ function plain(): void {
             animations: animations(writer),
             materials: MATERIALS,
         },
-        'bending_strip.glb',
+        'skins/bending_strip.glb',
     );
 }
 
@@ -270,7 +270,7 @@ function shuffled(): void {
             skins,
             materials: MATERIALS.slice(0, 1),
         },
-        'bending_strip_shuffled.glb',
+        'skins/bending_strip_shuffled.glb',
     );
 }
 

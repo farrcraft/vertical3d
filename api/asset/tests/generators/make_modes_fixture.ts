@@ -23,12 +23,12 @@
 // Both are .gltf rather than .glb, and carry their buffer as a data uri, so each is one file.
 //
 // Run from the root of the tree:
-//   node api/asset/tests/data/make_modes_fixture.ts
+//   node api/asset/tests/generators/make_modes_fixture.ts
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { ARRAY_BUFFER, ASSET, FLOAT, HERE, Writer, bounds, f32 } from './gltf_writer.ts';
+import { ARRAY_BUFFER, ASSET, DATA, FLOAT, Writer, bounds, f32 } from './gltf_writer.ts';
 
 const POINTS = 0;
 const LINES = 1;
@@ -75,7 +75,7 @@ function modes(): void {
             textures: [{ source: 0 }],
             images: [{ uri: 'my%20texture.png' }],
         },
-        'primitive_modes.gltf',
+        'models/primitive_modes.gltf',
     );
 }
 
@@ -86,7 +86,7 @@ function dataUri(): void {
         [1, 0, 0],
         [0, 1, 0],
     ]);
-    const pixel = readFileSync(join(HERE, 'pixel.png'));
+    const pixel = readFileSync(join(DATA, 'pixel.png'));
     writer.gltf(
         {
             asset: ASSET,
@@ -99,7 +99,7 @@ function dataUri(): void {
             // no mimeType, because the uri states the type
             images: [{ uri: `data:image/png;base64,${pixel.toString('base64')}` }],
         },
-        'data_uri_texture.gltf',
+        'models/data_uri_texture.gltf',
     );
 }
 

@@ -16,7 +16,7 @@
 // here decodes one, and a fixture that shipped an image would be testing the png reader instead.
 //
 // Run from the root of the tree:
-//   node api/asset/tests/data/make_model_fixture.ts
+//   node api/asset/tests/generators/make_model_fixture.ts
 
 import {
     ARRAY_BUFFER,
@@ -94,5 +94,5 @@ writer.glb(
         textures: [{ source: 0 }],
         images: [{ uri: 'albedo.png' }],
     },
-    'three_primitives.glb',
+    'models/three_primitives.glb',
 );

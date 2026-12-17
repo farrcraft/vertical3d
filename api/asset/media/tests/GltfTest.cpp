@@ -35,25 +35,25 @@
 namespace {
 
 // three primitives, the third of them not indexed and all three sharing one material -
-// api/asset/tests/data/make_model_fixture.ts generates it and says why it is shaped that way
-const char* const FIXTURE = "three_primitives.glb";
+// api/asset/tests/generators/make_model_fixture.ts generates it and says why it is shaped that way
+const char* const FIXTURE = "models/three_primitives.glb";
 
 // one triangle whose base colour texture is a bufferView holding pixel.png, which is the
-// case the named-texture fixture cannot cover - api/asset/tests/data/make_embedded_fixture.ts
-const char* const EMBEDDED = "embedded_texture.glb";
+// case the named-texture fixture cannot cover - api/asset/tests/generators/make_embedded_fixture.ts
+const char* const EMBEDDED = "models/embedded_texture.glb";
 
 // two meshes under a turned parent, with three primitives over two materials -
-// api/asset/tests/data/make_parts_fixture.ts, which also writes the same file with no scene
-const char* const PARTS = "two_surfaces.glb";
-const char* const SCENELESS = "two_surfaces_no_scene.glb";
+// api/asset/tests/generators/make_parts_fixture.ts, which also writes the same file with no scene
+const char* const PARTS = "models/two_surfaces.glb";
+const char* const SCENELESS = "models/two_surfaces_no_scene.glb";
 
 // a strip bound to a chain of three joints, and the same skin listed child first -
-// api/asset/tests/data/make_skin_fixture.ts
-const char* const SKINNED = "bending_strip.glb";
-const char* const SHUFFLED = "bending_strip_shuffled.glb";
+// api/asset/tests/generators/make_skin_fixture.ts
+const char* const SKINNED = "skins/bending_strip.glb";
+const char* const SHUFFLED = "skins/bending_strip_shuffled.glb";
 
-// the strip built and exported by Blender - api/asset/tests/data/make_blender_fixture.py
-const char* const BLENDER = "blender_strip.glb";
+// the strip built and exported by Blender - api/asset/tests/generators/make_blender_fixture.py
+const char* const BLENDER = "skins/blender_strip.glb";
 
 /**
  * The strip's skeleton, which both skin fixtures share once read: root, middle and top in a
@@ -273,7 +273,7 @@ BOOST_AUTO_TEST_CASE(gltf_a_file_that_is_not_gltf_is_no_asset_test) {
  * the end of its buffer.
  **/
 BOOST_AUTO_TEST_CASE(gltf_an_accessor_past_its_buffer_view_is_no_asset_test) {
-    BOOST_CHECK_EQUAL(static_cast<bool>(load("accessor_overrun.gltf")), false);
+    BOOST_CHECK_EQUAL(static_cast<bool>(load("flawed/accessor_overrun.gltf")), false);
 }
 
 /**
@@ -281,7 +281,7 @@ BOOST_AUTO_TEST_CASE(gltf_an_accessor_past_its_buffer_view_is_no_asset_test) {
  * joints and one matrix, so the file is refused rather than read past the end of the accessor.
  **/
 BOOST_AUTO_TEST_CASE(gltf_fewer_inverse_binds_than_joints_is_no_asset_test) {
-    BOOST_CHECK_EQUAL(static_cast<bool>(load("inverse_bind_overrun.gltf")), false);
+    BOOST_CHECK_EQUAL(static_cast<bool>(load("flawed/inverse_bind_overrun.gltf")), false);
 }
 
 /**
@@ -289,7 +289,7 @@ BOOST_AUTO_TEST_CASE(gltf_fewer_inverse_binds_than_joints_is_no_asset_test) {
  * the file is refused.
  **/
 BOOST_AUTO_TEST_CASE(gltf_an_inverse_bind_that_is_not_a_matrix_is_no_asset_test) {
-    BOOST_CHECK_EQUAL(static_cast<bool>(load("inverse_bind_not_matrices.gltf")), false);
+    BOOST_CHECK_EQUAL(static_cast<bool>(load("flawed/inverse_bind_not_matrices.gltf")), false);
 }
 
 BOOST_AUTO_TEST_CASE(gltf_resolves_by_extension_test) {
@@ -599,10 +599,10 @@ BOOST_AUTO_TEST_CASE(gltf_a_blender_clip_bends_the_rig_test) {
  * A triangle strip and a triangle fan become triangle lists, wound as glTF winds them, and a
  * primitive of lines or points is left out. Every triangle of the fixture faces +z, so a strip
  * that did not swap every other triangle shows up as one facing the other way.
- * api/asset/tests/data/make_modes_fixture.ts generates it.
+ * api/asset/tests/generators/make_modes_fixture.ts generates it.
  **/
 BOOST_AUTO_TEST_CASE(gltf_strips_and_fans_become_lists_test) {
-    const boost::shared_ptr<v3d::model::Model> model = load("primitive_modes.gltf");
+    const boost::shared_ptr<v3d::model::Model> model = load("models/primitive_modes.gltf");
     BOOST_REQUIRE(model);
 
     BOOST_REQUIRE_EQUAL(model->indices().size(), 12U);
@@ -624,7 +624,7 @@ BOOST_AUTO_TEST_CASE(gltf_strips_and_fans_become_lists_test) {
  * An image inlined as a data uri needs no mimeType, because the uri states its type.
  **/
 BOOST_AUTO_TEST_CASE(gltf_a_data_uri_states_its_own_type_test) {
-    const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset("data_uri_texture.gltf");
+    const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset("models/data_uri_texture.gltf");
     BOOST_REQUIRE(asset);
     const boost::shared_ptr<v3d::image::Image> embedded = asset->baseColourImage(0);
     BOOST_REQUIRE(embedded);
@@ -642,7 +642,7 @@ BOOST_AUTO_TEST_CASE(gltf_a_data_uri_states_its_own_type_test) {
  * joint, and half to joint 0, so it is wholly joint 0's.
  **/
 BOOST_AUTO_TEST_CASE(gltf_a_joint_outside_the_skin_is_dropped_test) {
-    const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset("joint_outside_skin.gltf");
+    const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset("flawed/joint_outside_skin.gltf");
     BOOST_REQUIRE(asset);
     const v3d::model::Model & model = *asset->model();
     BOOST_REQUIRE_EQUAL(model.influences().size(), 3U);
@@ -657,7 +657,7 @@ BOOST_AUTO_TEST_CASE(gltf_a_joint_outside_the_skin_is_dropped_test) {
  * with no texture, and notes which texture it left out and why.
  **/
 BOOST_AUTO_TEST_CASE(gltf_an_image_with_no_bytes_is_noted_test) {
-    const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset("image_without_source.gltf");
+    const boost::shared_ptr<v3d::asset::media::kind::Model> asset = loadAsset("flawed/image_without_source.gltf");
     BOOST_REQUIRE(asset);
     BOOST_CHECK(!asset->baseColourImage(0));
     BOOST_REQUIRE_EQUAL(asset->notes().size(), 1U);
@@ -672,7 +672,7 @@ BOOST_AUTO_TEST_CASE(gltf_an_image_with_no_bytes_is_noted_test) {
  * read onto asset::readFile, which this case cannot tell apart from cgltf's own.
  **/
 BOOST_AUTO_TEST_CASE(gltf_reads_an_external_buffer_test) {
-    const boost::shared_ptr<v3d::model::Model> model = load("external_buffer.gltf");
+    const boost::shared_ptr<v3d::model::Model> model = load("models/external_buffer.gltf");
     BOOST_REQUIRE(model);
     BOOST_REQUIRE_EQUAL(model->vertices().size(), 3U);
     BOOST_CHECK(model->vertices()[1].position == glm::vec3(1.0F, 0.0F, 0.0F));

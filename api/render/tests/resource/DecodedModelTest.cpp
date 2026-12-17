@@ -38,11 +38,11 @@ boost::shared_ptr<v3d::asset::Manager> root(const std::string& name, bool withAl
     const boost::filesystem::path directory = boost::filesystem::path("data_out") / name;
     boost::filesystem::remove_all(directory);
     boost::filesystem::create_directories(directory / "models");
-    boost::filesystem::copy_file(boost::filesystem::path(V3D_ASSET_FIXTURES) / "three_primitives.glb",
+    boost::filesystem::copy_file(boost::filesystem::path(V3D_ASSET_FIXTURES) / "models" / "three_primitives.glb",
         directory / "models" / "three_primitives.glb");
-    boost::filesystem::copy_file(boost::filesystem::path(V3D_ASSET_FIXTURES) / "embedded_texture.glb",
+    boost::filesystem::copy_file(boost::filesystem::path(V3D_ASSET_FIXTURES) / "models" / "embedded_texture.glb",
         directory / "embedded_texture.glb");
-    boost::filesystem::copy_file(boost::filesystem::path(V3D_ASSET_FIXTURES) / "image_without_source.gltf",
+    boost::filesystem::copy_file(boost::filesystem::path(V3D_ASSET_FIXTURES) / "flawed" / "image_without_source.gltf",
         directory / "image_without_source.gltf");
     if (withAlbedo) {
         const boost::shared_ptr<v3d::image::Image> pixel = boost::make_shared<v3d::image::Image>(glm::uvec2(2, 2), 24);

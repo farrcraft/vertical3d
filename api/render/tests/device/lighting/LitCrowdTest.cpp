@@ -62,7 +62,7 @@ const uint32_t width = 256;
 const uint32_t height = 256;
 
 // a strip bound to three joints, two units wide and three long, with a bend among its clips
-const char* const STRIP = "bending_strip.glb";
+const char* const STRIP = "skins/bending_strip.glb";
 
 /**
  * A strip laid on its back at a position on x, a quarter turn about x taking its length along

@@ -22,7 +22,7 @@
 // The second file is the first with no scene, which a loader reads by walking every root.
 //
 // Run from the root of the tree:
-//   node api/asset/tests/data/make_parts_fixture.ts
+//   node api/asset/tests/generators/make_parts_fixture.ts
 
 import {
     ARRAY_BUFFER,
@@ -90,9 +90,9 @@ const document: Record<string, unknown> = {
     images: [{ uri: 'red.png' }],
 };
 
-writer.glb(document, 'two_surfaces.glb');
+writer.glb(document, 'models/two_surfaces.glb');
 
 const sceneless = { ...document };
 delete sceneless.scene;
 delete sceneless.scenes;
-writer.glb(sceneless, 'two_surfaces_no_scene.glb');
+writer.glb(sceneless, 'models/two_surfaces_no_scene.glb');

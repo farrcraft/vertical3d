@@ -64,8 +64,8 @@ const uint32_t width = 128;
 const uint32_t height = 128;
 
 // a strip bound to three joints, with a bend among its clips, made by
-// api/asset/tests/data/make_skin_fixture.ts
-const char* const STRIP = "bending_strip.glb";
+// api/asset/tests/generators/make_skin_fixture.ts
+const char* const STRIP = "skins/bending_strip.glb";
 
 boost::shared_ptr<v3d::asset::Manager> assets(const v3d::test::Headless& headless) {
     boost::shared_ptr<v3d::asset::Manager> manager =
@@ -297,7 +297,7 @@ BOOST_AUTO_TEST_CASE(an_exported_rig_is_drawn_mid_clip) {
         RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
     MeshRegistry meshes(headless.logger, headless.context, assets(headless));
     Lit lit = makeLit(&headless, target, VK_FORMAT_UNDEFINED);
-    const MeshHandle rig = meshes.load("blender_strip.glb").value().handle;
+    const MeshHandle rig = meshes.load("skins/blender_strip.glb").value().handle;
     const std::optional<uint32_t> bend = meshes.clip(rig, "bend");
     BOOST_REQUIRE(bend);
     const float duration = meshes.resolve(rig)->skin->clips[*bend].duration;

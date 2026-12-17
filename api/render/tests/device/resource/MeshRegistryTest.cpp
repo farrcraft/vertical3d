@@ -206,8 +206,8 @@ BOOST_AUTO_TEST_CASE(a_path_loaded_twice_is_one_upload) {
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
 
-    const MeshHandle first = meshes->load("three_primitives.glb").value().handle;
-    const MeshHandle second = meshes->load("three_primitives.glb").value().handle;
+    const MeshHandle first = meshes->load("models/three_primitives.glb").value().handle;
+    const MeshHandle second = meshes->load("models/three_primitives.glb").value().handle;
 
     BOOST_CHECK(first == second);
     BOOST_CHECK_EQUAL(meshes->count(), 1U);
@@ -228,12 +228,12 @@ BOOST_AUTO_TEST_CASE(an_albedo_drawn_white_is_in_the_notes) {
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
 
-    const std::expected<MeshRegistry::Loaded, v3d::type::Failure> first = meshes->load("three_primitives.glb");
+    const std::expected<MeshRegistry::Loaded, v3d::type::Failure> first = meshes->load("models/three_primitives.glb");
     BOOST_REQUIRE(first);
     BOOST_REQUIRE_EQUAL(first->notes.size(), 1U);
-    BOOST_CHECK(first->notes[0].starts_with("The albedo albedo.png is drawn white: "));
+    BOOST_CHECK(first->notes[0].starts_with("The albedo models/albedo.png is drawn white: "));
 
-    const std::expected<MeshRegistry::Loaded, v3d::type::Failure> again = meshes->load("three_primitives.glb");
+    const std::expected<MeshRegistry::Loaded, v3d::type::Failure> again = meshes->load("models/three_primitives.glb");
     BOOST_REQUIRE(again);
     BOOST_CHECK(again->notes.empty());
     BOOST_CHECK(headless.silent());
@@ -260,7 +260,7 @@ BOOST_AUTO_TEST_CASE(an_embedded_albedo_is_uploaded) {
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
 
-    const MeshRegistry::Entry* entry = meshes->resolve(meshes->load("embedded_texture.glb").value().handle);
+    const MeshRegistry::Entry* entry = meshes->resolve(meshes->load("models/embedded_texture.glb").value().handle);
     BOOST_REQUIRE(entry != nullptr);
     BOOST_REQUIRE_EQUAL(entry->parts.size(), 1U);
     const boost::shared_ptr<v3d::render::realtime::resource::Textures> textures = headless.context->textures();
@@ -333,7 +333,7 @@ BOOST_AUTO_TEST_CASE(a_file_in_parts_is_an_entry_in_parts) {
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
 
-    const MeshRegistry::Entry* entry = meshes->resolve(meshes->load("two_surfaces.glb").value().handle);
+    const MeshRegistry::Entry* entry = meshes->resolve(meshes->load("models/two_surfaces.glb").value().handle);
     BOOST_REQUIRE(entry != nullptr);
     BOOST_REQUIRE_EQUAL(entry->parts.size(), 2U);
     BOOST_CHECK_EQUAL(entry->parts[0].firstIndex, 0U);
@@ -398,13 +398,13 @@ BOOST_AUTO_TEST_CASE(a_decoded_model_is_uploaded_once) {
     v3d::asset::media::registerLoaders(*assets, headless.logger);
     MeshRegistry meshes(headless.logger, headless.context, assets);
 
-    const v3d::render::realtime::resource::DecodedModel decoded = v3d::render::realtime::resource::decodeModel(*assets, "embedded_texture.glb").value();
+    const v3d::render::realtime::resource::DecodedModel decoded = v3d::render::realtime::resource::decodeModel(*assets, "models/embedded_texture.glb").value();
     const MeshHandle first = meshes.add(decoded);
     const MeshHandle second = meshes.add(decoded);
 
     BOOST_CHECK(first == second);
     BOOST_CHECK_EQUAL(meshes.count(), 1U);
-    BOOST_CHECK(meshes.load("embedded_texture.glb").value().handle == first);
+    BOOST_CHECK(meshes.load("models/embedded_texture.glb").value().handle == first);
     const MeshRegistry::Entry* entry = meshes.resolve(first);
     BOOST_REQUIRE(entry != nullptr);
     BOOST_REQUIRE(!entry->parts.empty());
@@ -681,14 +681,14 @@ BOOST_AUTO_TEST_CASE(a_requested_mesh_resolves_once_polled) {
     Worker worker;
     const boost::shared_ptr<MeshRegistry> meshes = requesting(&headless, &worker);
 
-    const MeshHandle handle = meshes->request("embedded_texture.glb");
+    const MeshHandle handle = meshes->request("models/embedded_texture.glb");
 
     BOOST_CHECK(handle.valid());
     BOOST_CHECK(meshes->resolve(handle) == nullptr);
     BOOST_CHECK(meshes->pending(handle));
     BOOST_CHECK_EQUAL(meshes->count(), 0U);
     BOOST_CHECK_EQUAL(meshes->pending(), 1U);
-    BOOST_CHECK(meshes->request("embedded_texture.glb") == handle);
+    BOOST_CHECK(meshes->request("models/embedded_texture.glb") == handle);
 
     BOOST_REQUIRE(drain(&worker));
     BOOST_CHECK_EQUAL(meshes->poll(), 1U);
@@ -700,7 +700,7 @@ BOOST_AUTO_TEST_CASE(a_requested_mesh_resolves_once_polled) {
     BOOST_CHECK(!meshes->pending(handle));
     BOOST_CHECK_EQUAL(meshes->count(), 1U);
     BOOST_CHECK_EQUAL(meshes->pending(), 0U);
-    BOOST_CHECK(meshes->load("embedded_texture.glb").value().handle == handle);
+    BOOST_CHECK(meshes->load("models/embedded_texture.glb").value().handle == handle);
     BOOST_CHECK(headless.silent());
 }
 
@@ -713,8 +713,8 @@ BOOST_AUTO_TEST_CASE(loading_a_requested_path_completes_it_at_once) {
     Worker worker;
     const boost::shared_ptr<MeshRegistry> meshes = requesting(&headless, &worker);
 
-    const MeshHandle requested = meshes->request("three_primitives.glb");
-    const MeshHandle loaded = meshes->load("three_primitives.glb").value().handle;
+    const MeshHandle requested = meshes->request("models/three_primitives.glb");
+    const MeshHandle loaded = meshes->load("models/three_primitives.glb").value().handle;
 
     BOOST_CHECK(loaded == requested);
     BOOST_CHECK(meshes->resolve(loaded) != nullptr);
@@ -736,7 +736,7 @@ BOOST_AUTO_TEST_CASE(a_released_request_uploads_nothing) {
     Worker worker;
     const boost::shared_ptr<MeshRegistry> meshes = requesting(&headless, &worker);
 
-    const MeshHandle handle = meshes->request("three_primitives.glb");
+    const MeshHandle handle = meshes->request("models/three_primitives.glb");
     BOOST_CHECK(meshes->release(handle));
     BOOST_CHECK(!meshes->pending(handle));
     BOOST_CHECK_EQUAL(meshes->pending(), 0U);
@@ -746,7 +746,7 @@ BOOST_AUTO_TEST_CASE(a_released_request_uploads_nothing) {
     BOOST_CHECK(meshes->resolve(handle) == nullptr);
     BOOST_CHECK_EQUAL(meshes->count(), 0U);
 
-    const MeshHandle again = meshes->request("three_primitives.glb");
+    const MeshHandle again = meshes->request("models/three_primitives.glb");
     BOOST_CHECK(again != handle);
     BOOST_CHECK(meshes->pending(again));
     BOOST_CHECK(headless.silent());
@@ -795,7 +795,7 @@ BOOST_AUTO_TEST_CASE(a_request_that_decodes_and_does_not_upload_resolves_to_noth
     const std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> heard = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(16);
     headless.logger->get()->sinks().push_back(heard);
 
-    const MeshHandle handle = meshes->request("two_surfaces.glb");
+    const MeshHandle handle = meshes->request("models/two_surfaces.glb");
     BOOST_REQUIRE(drain(&worker));
     BOOST_CHECK_EQUAL(meshes->poll(), 0U);
     headless.logger->get()->sinks().pop_back();
@@ -842,8 +842,8 @@ BOOST_AUTO_TEST_CASE(a_poll_stops_at_its_budget) {
     Worker worker;
     const boost::shared_ptr<MeshRegistry> meshes = requesting(&headless, &worker);
 
-    const MeshHandle first = meshes->request("three_primitives.glb");
-    const MeshHandle second = meshes->request("two_surfaces.glb");
+    const MeshHandle first = meshes->request("models/three_primitives.glb");
+    const MeshHandle second = meshes->request("models/two_surfaces.glb");
     BOOST_REQUIRE(drain(&worker));
 
     BOOST_CHECK_EQUAL(meshes->poll(0), 1U);
@@ -862,7 +862,7 @@ BOOST_AUTO_TEST_CASE(a_registry_without_a_worker_refuses_a_request) {
     v3d::test::Headless headless(colourFormat, width, height);
     const boost::shared_ptr<MeshRegistry> meshes = registry(&headless);
 
-    BOOST_CHECK_THROW(meshes->request("three_primitives.glb"), std::logic_error);
+    BOOST_CHECK_THROW(meshes->request("models/three_primitives.glb"), std::logic_error);
     BOOST_CHECK_EQUAL(meshes->count(), 0U);
     BOOST_CHECK_EQUAL(meshes->pending(), 0U);
 }
@@ -876,8 +876,8 @@ BOOST_AUTO_TEST_CASE(a_registry_destroyed_before_its_requests_finish) {
     Worker worker;
     boost::shared_ptr<MeshRegistry> meshes = requesting(&headless, &worker);
 
-    meshes->request("three_primitives.glb");
-    meshes->request("two_surfaces.glb");
+    meshes->request("models/three_primitives.glb");
+    meshes->request("models/two_surfaces.glb");
     meshes.reset();
 
     BOOST_CHECK(drain(&worker));

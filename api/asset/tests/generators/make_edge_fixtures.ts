@@ -16,7 +16,7 @@
 //   which the skin does not have, and half to joint 0. Vertices 1 and 2 are wholly joint 0's.
 //
 // Run from the root of the tree:
-//   node api/asset/tests/data/make_edge_fixtures.ts
+//   node api/asset/tests/generators/make_edge_fixtures.ts
 
 import { ARRAY_BUFFER, ASSET, FLOAT, UNSIGNED_SHORT, Writer, bounds, f32, u16 } from './gltf_writer.ts';
 
@@ -42,8 +42,8 @@ function externalBuffer(): void {
             nodes: [{ mesh: 0 }],
             meshes: [{ primitives: [{ attributes: { POSITION: position } }] }],
         },
-        'external_buffer.gltf',
-        'external buffer.bin',
+        'models/external_buffer.gltf',
+        'models/external buffer.bin',
         'external%20buffer.bin',
     );
 }
@@ -62,7 +62,7 @@ function imageWithoutSource(): void {
             textures: [{ source: 0 }],
             images: [{ mimeType: 'image/png' }],
         },
-        'image_without_source.gltf',
+        'flawed/image_without_source.gltf',
     );
 }
 
@@ -81,7 +81,7 @@ function jointOutsideSkin(): void {
             meshes: [{ primitives: [{ attributes: { POSITION: position, JOINTS_0: joints, WEIGHTS_0: weights } }] }],
             skins: [{ joints: [1], inverseBindMatrices: identity }],
         },
-        'joint_outside_skin.gltf',
+        'flawed/joint_outside_skin.gltf',
     );
 }
 

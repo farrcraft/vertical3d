@@ -19,7 +19,7 @@ test('filelength checks C++ and TypeScript, tests included, but not vendored fil
     assert.equal(checked('scripts/filelength.ts'), true);
     assert.equal(checked('scripts/failsfirst/build.ts'), true);
     assert.equal(checked('scripts/tests/changes/prose.test.ts'), true);
-    assert.equal(checked('api/asset/tests/data/gltf_writer.ts'), true);
+    assert.equal(checked('api/asset/tests/generators/gltf_writer.ts'), true);
     assert.equal(checked('vendor/x/tests/noise.cpp'), false);
     assert.equal(checked('scripts/build.cmd'), false);
     assert.equal(checked('docs/README.md'), false);
