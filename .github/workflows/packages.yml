@@ -144,6 +144,17 @@ jobs:
           echo MSVC tools version %VCToolsVersion%
           "%VCPKG_INSTALLATION_ROOT%\vcpkg.exe" install --triplet x64-windows --x-install-root="%RUNNER_TEMP%\vcpkg_installed" --clean-buildtrees-after-build || exit /b 1
 
+      # vcpkg's record of what the install holds, each package with its ABI, which the prune job
+      # reads to know which versions in the feed are in use
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-windows
+          path: |
+            ${{ runner.temp }}/vcpkg_installed/vcpkg/status
+            ${{ runner.temp }}/vcpkg_installed/vcpkg/updates/
+          if-no-files-found: error
+          retention-days: 1
+
   # moya's packages with each GPU back end's feature, the packages the windows jobs of hip.yml and
   # cuda.yml read. All but OIDN's device and the back end's own library are the windows job's, so
   # this waits for it and downloads them, even when it failed, since it pushed what it built.
@@ -271,6 +282,17 @@ jobs:
           echo MSVC tools version %VCToolsVersion%
           "%VCPKG_INSTALLATION_ROOT%\vcpkg.exe" install --triplet x64-windows --x-no-default-features --x-feature=moya --x-feature=%FEATURE% --x-install-root="%RUNNER_TEMP%\vcpkg_installed" --clean-buildtrees-after-build || exit /b 1
 
+      # vcpkg's record of what the install holds, each package with its ABI, which the prune job
+      # reads to know which versions in the feed are in use
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-windows-${{ matrix.feature }}
+          path: |
+            ${{ runner.temp }}/vcpkg_installed/vcpkg/status
+            ${{ runner.temp }}/vcpkg_installed/vcpkg/updates/
+          if-no-files-found: error
+          retention-days: 1
+
   # moya's packages with OSL, in Release alone through x64-windows-release, the packages osl.yml's
   # job reads and the only ones on that triplet. LLVM is among them, and alone takes about two
   # hours from source, so they have a job of their own.
@@ -353,6 +375,17 @@ jobs:
           echo MSVC tools version %VCToolsVersion%
           "%VCPKG_INSTALLATION_ROOT%\vcpkg.exe" install --triplet x64-windows-release --host-triplet x64-windows-release --x-no-default-features --x-feature=moya --x-feature=osl --x-install-root="%RUNNER_TEMP%\vcpkg_installed" --clean-buildtrees-after-build || exit /b 1
 
+      # vcpkg's record of what the install holds, each package with its ABI, which the prune job
+      # reads to know which versions in the feed are in use
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-windows-osl
+          path: |
+            ${{ runner.temp }}/vcpkg_installed/vcpkg/status
+            ${{ runner.temp }}/vcpkg_installed/vcpkg/updates/
+          if-no-files-found: error
+          retention-days: 1
+
   # The manifest's default features on x64-linux, in the portable image, for each of its
   # compilers: the packages of portable.yml's jobs, and with Clang the base of the GPU back ends'.
   # scripts/portable/vcpkg.sh points vcpkg at the feed inside the container.
@@ -403,6 +436,16 @@ jobs:
           docker run --rm "${environment[@]}" -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN -e V3D_FEED_ACCESS -e VCPKG_NUGET_REPOSITORY \
             -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-whole packages
 
+      # vcpkg's record of what the install holds, as the windows job keeps it
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-linux-${{ matrix.compiler }}
+          path: |
+            ${{ env.WORK_DIR }}/**/vcpkg_installed/vcpkg/status
+            ${{ env.WORK_DIR }}/**/vcpkg_installed/vcpkg/updates/
+          if-no-files-found: error
+          retention-days: 1
+
   # moya's packages with each GPU back end's feature, built with Clang in the portable image: the
   # packages the linux jobs of hip.yml and cuda.yml read. build.sh's hip-packages and
   # cuda-packages stages install the toolkit and the packages. All but OIDN's device and the back
@@ -447,3 +490,50 @@ jobs:
           docker run --rm -e ROCM_VERSION -e ROCM_INDEX -e CUDA_RELEASE -e CUDA_COMPONENTS \
             -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN -e V3D_FEED_ACCESS -e VCPKG_NUGET_REPOSITORY \
             -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable "$FEATURE-packages"
+
+      # vcpkg's record of what the install holds, as the windows job keeps it
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-linux-${{ matrix.feature }}
+          path: |
+            ${{ env.WORK_DIR }}/**/vcpkg_installed/vcpkg/status
+            ${{ env.WORK_DIR }}/**/vcpkg_installed/vcpkg/updates/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Deletes the versions in the feed that no set above used, once they are older than 14 days, so
+  # a branch that changes the manifest and a runner image still being rolled out keep theirs. It
+  # runs on main's daily run and a run by hand, and only when every set installed, since a set
+  # that failed left no record of what it uses. scripts/prunefeed.ts says how a version is known
+  # to be in use.
+  prune:
+    needs: [windows, windows-gpu, windows-osl, linux, linux-gpu]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+
+    # packages: write lets the token delete a version from the feed
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: installed-*
+          path: ${{ runner.temp }}/installed
+
+      - name: Delete the versions no set uses
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          INSTALLED: ${{ runner.temp }}/installed
+        run: node scripts/prunefeed.ts --used "$INSTALLED" --days 14

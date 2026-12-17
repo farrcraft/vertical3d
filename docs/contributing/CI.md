@@ -129,9 +129,16 @@ holds the rest of what a job would otherwise build or download on every run.
   each GPU back end's, and moya's with OSL's in Release alone. On Linux, in the portable image,
   they are the default features with Clang and with GCC, and moya's with each GPU back end's with
   Clang. A package the feed already holds is downloaded rather than built, so a run that changes
-  nothing builds nothing. Its job is the only one with `packages: write`. A pull request from a
+  nothing builds nothing. Its jobs are the only ones with `packages: write`. A pull request from a
   fork cannot write to the feed and runs none of its jobs, and the push to `main` that merges it
   builds what it changed.
+- **packages.yml deletes the versions no set uses.** Each of its jobs keeps vcpkg's record of what
+  it installed, in which every package carries its ABI, and a version in the feed names its ABI.
+  Its `prune` job runs on `main`'s daily run and a run by hand, once every set has installed.
+  It deletes each version whose ABI no set holds and that is more than 14 days old, through
+  [scripts/prunefeed.ts](../../scripts/prunefeed.ts). A branch that changes the manifest, and a
+  runner image still being rolled out, keep their packages for those 14 days. GitHub's Packages API
+  does not say when a version was last read, so the rule cannot be the time since a read.
 - **Every other job reads the feed and builds no package.** Its configure installs with
   `--only-binarycaching`, so a package the feed lacks stops the configure within minutes and
   names itself. Its token reads the feed through `packages: read`. On Windows a step points

@@ -81,7 +81,7 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | **0308** | done |
 | [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | written, not yet run |
 | [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | written, not yet run |
-| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | open |
+| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | written, not yet run |
 | [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | written, not yet run |
 | [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open |
 | [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | open |
@@ -236,13 +236,33 @@ job's time recorded beside its time before the plan.
 
 ### Step 5 — The feed kept within bounds
 
-* **The versions no manifest reads are deleted**, by a scheduled job through the Packages API, after
-  they have gone unread for a set time.
+* **The versions no current set uses are deleted**, by a scheduled job through the Packages API,
+  once they are older than a grace period. GitHub's Packages API gives a version's creation and
+  update but not its last download, so "unread for a set time" cannot be measured. Each set's
+  install records the ABI of every package it holds, and a version names its ABI.
 * **The feed's size is measured** after a month of runs.
 * **The packages near the size cap are listed**, LLVM's Release archive first.
 
 **Tests:** a version the manifest no longer names is deleted, and one it names is not.
 
+**State, 2026-12-16.** Written, and not yet run. The owner chose on 2026-12-16 to keep what the
+current sets use, over keeping the newest versions of each package, deleting by age, and pruning
+nothing.
+
+* **Each job of packages.yml keeps vcpkg's record of its install** as an artifact for a day: the
+  status file and the updates after it, in which every installed package carries its ABI.
+* **packages.yml's `prune` job deletes the rest.** It runs on main's daily run and a run by hand,
+  once every set has installed, and runs `scripts/prunefeed.ts`. That deletes each version whose
+  ABI no set holds and that is older than 14 days, and a package whose every version goes. A
+  record that holds no package stops it before anything is deleted. A deletion GitHub refuses is
+  a warning.
+* **Checked locally.** The script's tests pass, with zizmor, actionlint, the type check, oxlint and
+  oxfmt.
+* **Left to verify:** three things, before the first run that deletes. vcpkg's versions in the
+  feed end in `-vcpkg` and the ABI, as the script reads them. The job's token can delete a version
+  its workflow pushed. A run with `--dry-run` lists only versions no set uses. Reading the feed
+  from here needs the `read:packages` scope on the gh login. The feed's size and the packages near
+  the cap wait for a month of runs.
 ### Step 6 — The long checks on a label
 
 * **The core checks run on every push of a pull request**: review gates, cpplint, docs, CodeQL,
