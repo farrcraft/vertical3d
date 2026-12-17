@@ -2,7 +2,16 @@
 # scene index, a render index and a render pass. It needs neither a window nor a GPU.
 v3d_add_test(moya_hydra
 	"TestMain.cxx"
-	"DelegateTest.cxx")
+	"Hosted.h" "Hosted.cxx"
+	"CamerasTest.cxx"
+	"EditsTest.cxx"
+	"GeometryTest.cxx"
+	"LightsTest.cxx"
+	"MaterialsTest.cxx"
+	"MotionTest.cxx"
+	"PluginTest.cxx"
+	"SettingsTest.cxx"
+	"VolumesTest.cxx")
 
 # PRIVATE: the suite is a Hydra host. It makes a stage through usd and sdf, and its scene index
 # through usdImaging, under hdsi's scene globals. It registers the module through plug and finds

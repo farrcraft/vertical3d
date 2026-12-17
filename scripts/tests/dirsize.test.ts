@@ -21,7 +21,7 @@ test('dirsize counts headers outside tests, but not sources or vendored files', 
 test('dirsize counts every source under a tests directory, but not its data', () => {
     assert.equal(counted('api/render/tests/device/Fixture.h'), true);
     assert.equal(counted('api/render/tests/device/LitSceneTest.cpp'), true);
-    assert.equal(counted('moya/tests/renders/lights/LightsTest.cxx'), true);
+    assert.equal(counted('moya/tests/renders/lights/ShapedLightsTest.cxx'), true);
     assert.equal(counted('scripts/tests/dirsize.test.ts'), true);
     assert.equal(counted('api/asset/tests/data/make_model_fixture.ts'), true);
     assert.equal(counted('moya/tests/data/caustics-ball.rib'), false);

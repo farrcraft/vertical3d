@@ -93,7 +93,7 @@ The owner chose, on 2026-12-16:
 |---|---|---|---|
 | [1](#step-1--the-gates-check-tests) | The gates check tests | `scripts`, `docs/contributing` | done |
 | [2](#step-2--moyas-suite-in-directories) | moya's suite in directories | `moya/tests` | done |
-| [3](#step-3--moyas-long-files) | moya's long files | `moya/tests`, `moya/hydra/tests` | open |
+| [3](#step-3--moyas-long-files) | moya's long files | `moya/tests`, `moya/hydra/tests` | done |
 | [4](#step-4--moyas-gpu-and-osl-suites) | moya's GPU and OSL suites | `moya/tests/cuda`, `hip`, `osl` | open |
 | [5](#step-5--moyas-fixtures) | moya's fixtures | `moya/tests/data` | open |
 | [6](#step-6--the-ui-suite) | The ui suite | `api/ui/tests` | open |
@@ -181,6 +181,16 @@ the same cases as before.
 * `moya/hydra/tests/DelegateTest.cxx` splits by what the delegate reads: geometry, materials,
   lights, cameras, settings and edits.
 * Each case keeps its name, so it stays in its ctest part.
+
+**Done.** `LightsTest.cxx` is six files in `renders/lights/`, by the kind of light: shaped lights,
+mesh lights and emission, domes, the light tree, links, and IES profiles. What more than one of
+them uses is in `Lighting.h`. `CommandLineTest.cxx` is four files in `tools/`: the options
+refused, a render of RIB, a render of a USD stage, and a stage's description held to its RIB
+file's, with the helpers they share in `Commands.h`. `StagesTest.cxx` is four files by the groups
+of scenes they hold and one case over every group, with the comparison in `Stages.cxx`.
+`DelegateTest.cxx` is nine files: geometry, motion, materials, lights, volumes, cameras,
+settings, edits, and the plugin and its lifetime, with the host the cases drive in `Hosted.h`.
+`Hydra.md` says which file a delegate case goes in. Both suites list the same cases as before.
 
 ### Step 4 — moya's GPU and OSL suites
 

@@ -631,20 +631,20 @@ chance, so a case over every pixel allows more than one over a region's mean.
   every channel lie within five of the beauty's errors. Each Cryptomatte ID matches bit for bit,
   each manifest exactly, and each pixel's count of deep samples exactly. A second case renders
   each with every light twice as bright, and checks that the comparison fails it.
-- **A reference scene written in USD is held to its RIB file**, in `StagesTest.cxx`. The
-  `.usda` beside a `.rib` file makes the same scene, by moya.exe's descriptions, but for the
-  differences its case lists with their reasons. A path scene's stage renders through moya.exe
-  within the same bounds of its RIB file's render on the CPU, made by the case, which draws the
-  same samples. A guided scene's stage gives the very floats its RIB file gives, and makes its
-  objects in the same order, so its render matches the RIB render's bit for bit. One ray that
-  goes another way changes what the field learns, and with it every sample after, so two renders
-  that differ in a last bit differ across the picture on another compiler's mathematics. A camera
-  and a light given as a matrix or a screen window read the same on both sides, where an angle or
-  an aim is rounded differently. The committed render is not the bound, because moya.exe's EXR
-  holds no errors and the reference cases already hold the RIB render to it. A render that
-  differs is left in `data_out/` as `<scene>-usd.exr`. Every `.usda` in the directory belongs to
-  a case.
-  [Hydra.md](../offline/Hydra.md#testing) says how a stage says what a RIB file says.
+- **A reference scene written in USD is held to its RIB file**, by one case for each group of scenes
+  in `moya/tests/stages`, with the comparison in `Stages.cxx`. The `.usda` beside a `.rib` file
+  makes the same scene, by moya.exe's descriptions, but for the differences its case lists with
+  their reasons. A path scene's stage renders through moya.exe within the same bounds of its RIB
+  file's render on the CPU, made by the case, which draws the same samples. A guided scene's stage
+  gives the very floats its RIB file gives, and makes its objects in the same order, so its render
+  matches the RIB render's bit for bit. One ray that goes another way changes what the field learns,
+  and with it every sample after, so two renders that differ in a last bit differ across the picture
+  on another compiler's mathematics. A camera and a light given as a matrix or a screen window read
+  the same on both sides, where an angle or an aim is rounded differently. The committed render is
+  not the bound, because moya.exe's EXR holds no errors and the reference cases already hold the RIB
+  render to it. A render that differs is left in `data_out/` as `<scene>-usd.exr`. Every `.usda` in
+  the directory belongs to a case. [Hydra.md](../offline/Hydra.md#testing) says how a stage says
+  what a RIB file says.
 - **Channels that split every path one way are checked to add up to the beauty**, in
   `LightPathsTest.cxx`. The first bounce's lobes sum to the beauty within float rounding, and
   the light groups, the lights of no group and the emitting objects sum to it too. A group's

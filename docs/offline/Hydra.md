@@ -764,6 +764,16 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   index over an in-memory stage's scene index with a render pass, as an application with no
   `hdx` tasks does. It calls `ApplyPendingUpdates()` on the stage's scene index, `Sync()` on the
   pass, then `SyncAll()`, then `Execute()`, until the pass converges.
+- **A case goes in the file for what the delegate reads.** The files are in
+  `moya/hydra/tests/`. `CamerasTest.cxx` holds cameras, the pass's framing and the options a
+  settings prim gives. `GeometryTest.cxx` holds meshes, curves, points, implicit surfaces and
+  instancers. `MotionTest.cxx` holds what is sampled over the shutter. `MaterialsTest.cxx` holds
+  material networks and `moya:materialSpace`. `LightsTest.cxx` holds lights and their links, and
+  `VolumesTest.cxx` volumes and their fields. `SettingsTest.cxx` holds render products, vars,
+  bound AOVs and the settings that change the beauty. `EditsTest.cxx` holds edits made while
+  rendering and the device setting. `PluginTest.cxx` holds finding the plugin and the
+  delegate's lifetime. `Hosted.h` holds the host the cases drive and the readers of a
+  description.
 - **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
   once. It compares the objects of the description with the ones it expects. The described cases
   cover each prim type the walk reads. They describe cameras, settings prims with their products
@@ -814,25 +824,24 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   checkpoint to the same picture, fail on a checkpoint that cannot be read, and write a stage's
   hit view.
 - **The reference scenes are written in USD too**, as `moya/tests/data/<scene>.usda` beside each
-  `.rib` file, and `StagesTest.cxx` in `v3dtest_moya` holds each to its RIB file. moya.exe
-  describes both, and the two descriptions agree but for the differences each case lists with its
-  reason. A case maps each prim's path to the name the RIB client gives the same object, or the
-  object of a kind, as `meshLight "/glow"`, where a mesh light shares its mesh's path. A stage of
-  a path scene renders through moya.exe, and its picture lies within the bounds `References.h`
-  holds a RIB render to. The bound is taken against the RIB file's render on the CPU, which draws
-  the same samples. It draws them only while the stage makes its instances in the RIB file's
-  order. Whether a ray keeps a hit on a translucent surface is hashed from the place among the
-  world's instances of the instance it met. Hydra makes prims in the order of their paths, so a
-  stage names a translucent prim's path to sort where RIB makes the object. A stage of a
-  compositing scene writes its products through moya.exe in floats, and the case reads them back
-  channel by channel, with each Cryptomatte manifest and each pixel's deep samples. They lie
-  within the bounds a compositing render is held to its committed one. The raw `instance` is an
-  instance's index among every object its scene made, and Hydra makes them in an order of its
-  own. The case holds that the stage's indices map one to one onto the RIB render's. A Cryptomatte
-  ID hashes its object's name, so the case names each ID as the RIB file names its object, and
-  puts a pixel's ranks in moya's order again. Every reference scene is written: the compositing,
-  materials, paths, raytrace, reference and volume scenes, the specification's cube and the
-  textured quad.
+  `.rib` file, and a case for each group of scenes in `moya/tests/stages` holds each to its RIB
+  file. moya.exe describes both, and the two descriptions agree but for the differences each case
+  lists with its reason. A case maps each prim's path to the name the RIB client gives the same
+  object, or the object of a kind, as `meshLight "/glow"`, where a mesh light shares its mesh's
+  path. A stage of a path scene renders through moya.exe, and its picture lies within the bounds
+  `References.h` holds a RIB render to. The bound is taken against the RIB file's render on the CPU,
+  which draws the same samples. It draws them only while the stage makes its instances in the RIB
+  file's order. Whether a ray keeps a hit on a translucent surface is hashed from the place among
+  the world's instances of the instance it met. Hydra makes prims in the order of their paths, so a
+  stage names a translucent prim's path to sort where RIB makes the object. A stage of a compositing
+  scene writes its products through moya.exe in floats, and the case reads them back channel by
+  channel, with each Cryptomatte manifest and each pixel's deep samples. They lie within the bounds
+  a compositing render is held to its committed one. The raw `instance` is an instance's index among
+  every object its scene made, and Hydra makes them in an order of its own. The case holds that the
+  stage's indices map one to one onto the RIB render's. A Cryptomatte ID hashes its object's name,
+  so the case names each ID as the RIB file names its object, and puts a pixel's ranks in moya's
+  order again. Every reference scene is written: the compositing, materials, paths, raytrace,
+  reference and volume scenes, the specification's cube and the textured quad.
 - **A stage says what a RIB file says in USD's terms.** An RI surface is a shader whose `info:id`
   is moya's MaterialX definition of it, as `ND_ri_matte_surfaceshader`. RI's default surface,
   `defaultsurface`, has no definition of its own and is `matte`. RI's point light is a sphere
