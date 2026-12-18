@@ -15,7 +15,8 @@ namespace v3d::moya::device::cpu {
  * texture lookups, tracking through media, the volumes' grid lookups, the hair model and the
  * whole pixel. A program's time holds the time of the lookups it makes, and tracking's the time
  * of the grid lookups and programs it makes.
- * Each time is in the processor's time-stamp ticks, so only a ratio of two of them means
+ * Each time is in the ticks of the processor's own counter: the time-stamp counter on x86-64,
+ * and the virtual counter on arm64. Their rates differ, so only a ratio of two times means
  * anything.
  **/
 struct Tally {

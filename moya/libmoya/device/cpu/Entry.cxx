@@ -4,8 +4,9 @@
  */
 
 // The source of each of the CPU's libraries, compiled once for each instruction set with
-// MOYA_CPU_SSE42, MOYA_CPU_AVX2 or MOYA_CPU_AVX512 defined. It defines the traversal and exports
-// the table of entry points, which instantiate the kernel functions for this instruction set.
+// MOYA_CPU_SSE42, MOYA_CPU_AVX2, MOYA_CPU_AVX512 or MOYA_CPU_NEON defined. It defines the
+// traversal and exports the table of entry points, which instantiate the kernel functions for
+// this instruction set.
 
 #include <moya/libmoya/device/cpu/Instance.h>
 #include <moya/libmoya/device/cpu/Isa.h>
@@ -44,10 +45,12 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+#ifndef MOYA_CPU_NEON
 #ifdef _MSC_VER
 #include <intrin.h>
 #else
 #include <x86intrin.h>
+#endif
 #endif
 
 #ifdef _WIN32
@@ -56,7 +59,9 @@
 #define MOYA_CPU_EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
-#ifdef MOYA_CPU_AVX512
+#ifdef MOYA_CPU_NEON
+#define MOYA_CPU_ISA ::v3d::moya::device::cpu::Isa::Neon
+#elifdef MOYA_CPU_AVX512
 #define MOYA_CPU_ISA ::v3d::moya::device::cpu::Isa::Avx512
 #elifdef MOYA_CPU_AVX2
 #define MOYA_CPU_ISA ::v3d::moya::device::cpu::Isa::Avx2
@@ -78,6 +83,20 @@ using Entered = std::uint64_t;
 
 /** The filter that counts every surface a ray meets. **/
 constexpr kernel::geometry::EveryHit kEveryHit {};
+
+/**
+ * The processor's tick counter, which a profiled render times its work by: the time-stamp counter
+ * on x86-64, and the virtual counter on arm64.
+ **/
+std::uint64_t counter() {
+#ifdef MOYA_CPU_NEON
+    std::uint64_t value = 0;
+    asm volatile("mrs %0, cntvct_el0" : "=r"(value));
+    return value;
+#else
+    return __rdtsc();
+#endif
+}
 
 /** The nearest surface a ray meets through a hierarchy, with every surface solid. **/
 kernel::geometry::Hit nearestOf(const Traversal & traversal, const kernel::geometry::Ray & ray) {
@@ -346,9 +365,9 @@ void profiledPaths(const ProfileParams & params, kernel::Item item) {
     const kernel::integrate::Paths<Profiled, ProfiledTextures> paths { static_cast<const kernel::integrate::PathInputs &>(from),
         Profiled { .traversal = from.traversal, .tally = &tally },
         ProfiledTextures { .catalog = from.textures.catalog, .textures = from.textures, .tally = &tally } };
-    const std::uint64_t start = __rdtsc();
+    const std::uint64_t start = counter();
     kernel::integrate::paths(paths, item);
-    tally.whole += __rdtsc() - start;
+    tally.whole += counter() - start;
 }
 
 };  // namespace
@@ -383,28 +402,28 @@ bool Traversal::any(const kernel::geometry::Ray & ray, F & filter) const {
 
 template <typename F>
 kernel::geometry::Hit Profiled::nearest(const kernel::geometry::Ray & ray, F & filter) const {
-    const std::uint64_t start = __rdtsc();
+    const std::uint64_t start = counter();
     const kernel::geometry::Hit out = traversal.nearest(ray, filter);
-    tally->traversing += __rdtsc() - start;
+    tally->traversing += counter() - start;
     ++tally->nearest;
     return out;
 }
 
 template <typename F>
 bool Profiled::any(const kernel::geometry::Ray & ray, F & filter) const {
-    const std::uint64_t start = __rdtsc();
+    const std::uint64_t start = counter();
     const bool out = traversal.any(ray, filter);
-    tally->traversing += __rdtsc() - start;
+    tally->traversing += counter() - start;
     ++tally->any;
     return out;
 }
 
 std::uint64_t ProfiledTextures::started() {
-    return __rdtsc();
+    return counter();
 }
 
 void ProfiledTextures::finished(kernel::texture::Work work, std::uint64_t mark) const {
-    const std::uint64_t ticks = __rdtsc() - mark;
+    const std::uint64_t ticks = counter() - mark;
     switch (work) {
         case kernel::texture::Work::Program:
             tally->programs += ticks;

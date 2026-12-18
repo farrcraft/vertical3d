@@ -19,8 +19,9 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 
 - **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
   Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
-  with brief fuzzing. A push of a pull request without the label takes 14 jobs, which fit the 20
-  that run at once. packages.yml adds ten when the push changes what a package is built from.
+  with brief fuzzing. portable runs moya's stage on an arm64 runner too. A push of a pull request
+  without the label takes 15 jobs, which fit the 20 that run at once. packages.yml adds eleven
+  when the push changes what a package is built from.
 - **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
   whole-tree Linux builds. [long.yml](../../.github/workflows/long.yml) runs them, by calling
   hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no event of
@@ -75,6 +76,7 @@ each has six hours, the longest a hosted job may run.
 | packages `windows-osl` | Windows | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
 | packages `linux (clang)`, `linux (gcc)` | Ubuntu | The manifest's default features, in the portable image, with each compiler | — | 360 |
 | packages `linux-gpu (hip)`, `linux-gpu (cuda)` | Ubuntu | moya's packages with each GPU back end's, with Clang | — | 360 |
+| packages `linux-arm64` | Ubuntu on arm64 | moya's packages on `arm64-linux`, with Clang | — | 360 |
 | packages `macos (default)` | macOS | The manifest's default features on `arm64-osx` | — | 360 |
 | packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
 | ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
@@ -84,6 +86,7 @@ each has six hours, the longest a hosted job may run.
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
+| portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | — | 75 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
 | long `hip / windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |

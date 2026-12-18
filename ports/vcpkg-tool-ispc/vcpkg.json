@@ -1,9 +1,9 @@
 {
   "name": "vcpkg-tool-ispc",
   "version": "1.32.0",
-  "port-version": 1,
+  "port-version": 2,
   "description": "The Intel Implicit SPMD Program Compiler, as its release builds it, for ports that compile ISPC kernels",
   "homepage": "https://ispc.github.io",
   "license": "BSD-3-Clause",
-  "supports": "native & ((x64 & (windows | linux)) | (arm64 & osx))"
+  "supports": "native & ((x64 & (windows | linux)) | (arm64 & (linux | osx)))"
 }

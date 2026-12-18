@@ -48,7 +48,7 @@ inline constexpr const char * kModuleEntry = "moya_cpu_module";
  **/
 struct Module {
     std::uint32_t version { 0 };
-    Isa isa { Isa::Sse42 };
+    Isa isa { kOldestIsa };
     kernel::Function<HitParams> hits { nullptr };
     kernel::Function<TraceParams> trace { nullptr };
     kernel::Function<PathParams> paths { nullptr };

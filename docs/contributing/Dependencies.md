@@ -100,8 +100,8 @@ There is no OpenGL, and no package for it.
 
 vcpkg's packages are built through the tree's own triplets in [triplets/](../../triplets/), which
 both `vcpkg-configuration.json` files name in `overlay-triplets`. They replace vcpkg's
-`x64-windows`, `x64-windows-release`, `x64-linux`, `arm64-osx` and `arm64-osx-release`
-triplets, and set the same options.
+`x64-windows`, `x64-windows-release`, `x64-linux`, `arm64-linux`, `arm64-osx` and
+`arm64-osx-release` triplets, and set the same options.
 
 **A package's ABI names the compiler by its version, not by a hash of its binary.** By default
 vcpkg hashes the compiler's binary into every package's ABI, so a runner image that rebuilds
@@ -259,14 +259,15 @@ vcpkg's registry holds no port for OIDN or for ISPC, the compiler OIDN's CPU dev
 for.
 
 - [ports/vcpkg-tool-ispc/](../../ports/vcpkg-tool-ispc/) installs ISPC's own release for Windows
-  or Linux on x64, and for macOS on arm64, as vcpkg's other tool ports install a tool's release.
-  ISPC builds with its own LLVM, which no port provides. The port keeps the release's `bin`,
-  `include` and `lib` folders under `tools/vcpkg-tool-ispc`, since the compiler finds its
-  standard headers and, on Linux, its libraries beside its own folder.
+  on x64, for Linux on x64 and arm64, and for macOS on arm64, as vcpkg's other tool ports
+  install a tool's release. ISPC builds with its own LLVM, which no port provides. The port keeps
+  the release's `bin`, `include` and `lib` folders under `tools/vcpkg-tool-ispc`, since the
+  compiler finds its standard headers and, on Linux, its libraries beside its own folder.
 - [ports/oidn/](../../ports/oidn/) builds OIDN from its release's source archive, which holds the
   trained weights that GitHub's archive of a tag leaves out. It builds the CPU device alone and
-  the RT filter's weights, against the tree's oneTBB, with ISPC from the tool port. On Apple
-  Silicon, ISPC compiles the CPU device for NEON. OIDN's Metal device is not built.
+  the RT filter's weights, against the tree's oneTBB, with ISPC from the tool port. On arm64,
+  Linux and Apple Silicon alike, ISPC compiles the CPU device for NEON. OIDN's Metal device is
+  not built.
 - **OIDN is built static.** A shared OIDN loads its CPU device from a module beside its own
   library while running, a file an executable's imports do not name, so vcpkg would not copy it
   beside moya. A static OIDN links the device in.

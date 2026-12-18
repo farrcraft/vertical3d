@@ -310,7 +310,7 @@ std::string fixed(double value, int places) {
 /** The instruction sets to time: the one named, or every one the processor runs. **/
 std::vector<cpu::Isa> isasOf(const std::string & named) {
     std::vector<cpu::Isa> out;
-    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2, cpu::Isa::Avx512 }) {
+    for (const cpu::Isa isa : cpu::kIsas) {
         if (isa <= device::newestIsa() && (named.empty() || named == device::isaName(isa))) {
             out.push_back(isa);
         }

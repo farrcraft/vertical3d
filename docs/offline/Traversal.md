@@ -491,6 +491,9 @@ made, as `view::trace()` traces them through one `assemble()` builds.
 
 `device::cpu::Traversal` traverses the hierarchies from the world's root, testing a node's eight
 children at once: as one AVX register for AVX2 and AVX-512, and as two SSE registers for SSE4.2.
+On arm64 the box test is written without intrinsics, and the compiler vectorises it with Advanced
+SIMD. Each of its maximums and minimums keeps its second operand when the comparison fails, as the
+x86 instructions do, so every instruction set reaches the same children at the same distances.
 
 - **A ray's time is held to the shutter.** A moving node stands at that time as a still one, each
   child's box interpolated, and a child whose range does not hold the time left empty. A moving

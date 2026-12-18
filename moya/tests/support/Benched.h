@@ -27,6 +27,12 @@ struct Run {
 Run bench(const std::string & executable, const std::string & arguments);
 
 /**
+ * The name of this architecture's oldest instruction set, as moya_bench's tables name it. Every
+ * processor of the architecture runs it, so a short pass asks for it.
+ **/
+std::string oldestIsa();
+
+/**
  * The cells of each row of a table that starts with a scene's name, followed by a device's name
  * that starts with the one given, split at the bars. The first cell is the empty one before the
  * leading bar, so the scene's name is the second and the device's the third.

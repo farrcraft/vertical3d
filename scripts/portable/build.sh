@@ -11,12 +11,16 @@
 #   fuzz        the fuzz targets, built alone and each one fuzzed
 #   hip         moya's HIP back end, built and its suite run, with no GPU
 #   cuda        moya's CUDA back end, built and its suite run, with no GPU
+#   moya-packages
+#               the vcpkg packages of the moya stage, installed by configuring, with nothing
+#               built
 #   hip-packages, cuda-packages
 #               the toolkit and the vcpkg packages of the hip or cuda stage, installed by
 #               configuring, with nothing built
 #
 # With no argument every stage but those of the GPU back ends runs, one after another. hip.yml runs
-# the hip stages, cuda.yml the cuda stages, and portable.yml the others.
+# the hip stages, cuda.yml the cuda stages, and portable.yml the others. On arm64, portable.yml runs
+# the moya stage alone, and packages.yml installs its packages with the moya-packages stage.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
 # vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
@@ -68,15 +72,24 @@ stage_libraries() {
     ctest --test-dir "$work/build" --output-on-failure -j "$(nproc)"
 }
 
-# Builds everything under moya/ and runs moya's suite. The configure adds the api libraries moya
-# links, whose own suites the libraries stage runs.
+# Configures a build directory for moya, which installs its vcpkg packages. The configure adds the
+# api libraries moya links, whose own suites the libraries stage runs.
+#
+# @param 1 the build directory
+# @param ... the options that set the build apart
+configure_moya() {
+    local build="$1"
+    shift
+    configure "$build" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" "$@"
+}
+
+# Builds everything under moya/ and runs moya's suite.
 #
 # @param 1 the build directory
 # @param ... the options that set the build apart
 build_moya() {
     local build="$1"
-    shift
-    configure "$build" -DV3D_BUILD_MOYA=ON "-DV3D_LIBRARIES=log" "$@"
+    configure_moya "$@"
     cmake --build "$build" --target moya/all
     ctest --test-dir "$build/moya" --output-on-failure -j "$(nproc)"
 }
@@ -213,6 +226,7 @@ stage_cuda() {
 
 case "$stage" in
     libraries | moya | rgb | fuzz | hip | cuda) "stage_$stage" ;;
+    moya-packages) configure_moya "$work/moya" ;;
     hip-packages) configure_hip ;;
     cuda-packages) configure_cuda ;;
     all)
@@ -222,7 +236,7 @@ case "$stage" in
         stage_fuzz
         ;;
     *)
-        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip, cuda, hip-packages, cuda-packages or nothing" >&2
+        echo "Unknown stage $stage: give libraries, moya, rgb, fuzz, hip, cuda, moya-packages, hip-packages, cuda-packages or nothing" >&2
         exit 2
         ;;
 esac

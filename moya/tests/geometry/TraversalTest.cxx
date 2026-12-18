@@ -155,8 +155,8 @@ BOOST_AUTO_TEST_CASE(moya_traversal_a_ray_from_inside_a_closed_box_hits_it_test)
 // a device asked for a newer instruction set than the processor runs takes the processor's, and
 // each library it loads is the one it asked for
 BOOST_AUTO_TEST_CASE(moya_traversal_a_device_takes_the_older_of_its_and_the_processors_test) {
-    BOOST_TEST((CpuDevice(0, cpu::Isa::Avx512).isa() == v3d::moya::device::newestIsa()));
-    BOOST_TEST((CpuDevice(0, cpu::Isa::Sse42).isa() == cpu::Isa::Sse42));
+    BOOST_TEST((CpuDevice(0, cpu::kNewestIsa).isa() == v3d::moya::device::newestIsa()));
+    BOOST_TEST((CpuDevice(0, cpu::kOldestIsa).isa() == cpu::kOldestIsa));
     for (const cpu::Isa isa : runnable()) {
         CpuDevice device(0, isa);
         BOOST_TEST_REQUIRE(device.module().has_value(), v3d::moya::device::isaName(isa));
@@ -168,22 +168,22 @@ BOOST_AUTO_TEST_CASE(moya_traversal_a_device_takes_the_older_of_its_and_the_proc
 /**
  * A library whose table names another instruction set than the one asked for is refused, and the
  * failure names the file and the instruction set. An instruction set past the last is named as
- * SSE4.2 is, so its library is the SSE4.2 one, whose table names SSE4.2.
+ * the oldest is, so its library is the oldest one, whose table names the oldest.
  **/
 BOOST_AUTO_TEST_CASE(moya_traversal_a_library_for_another_instruction_set_is_refused_test) {
-    const auto unknown = static_cast<cpu::Isa>(static_cast<std::uint8_t>(cpu::Isa::Avx512) + 1U);
-    BOOST_TEST(v3d::moya::device::isaName(unknown) == "sse42");
+    const auto unknown = static_cast<cpu::Isa>(static_cast<std::uint8_t>(cpu::kNewestIsa) + 1U);
+    BOOST_TEST(v3d::moya::device::isaName(unknown) == v3d::moya::device::isaName(cpu::kOldestIsa));
     const auto refused = v3d::moya::device::CpuLibrary::open(unknown);
     BOOST_TEST_REQUIRE(!refused.has_value());
-    BOOST_TEST(refused.error().reason.find(v3d::moya::device::CpuLibrary::path(cpu::Isa::Sse42)) != std::string::npos, refused.error().reason);
-    BOOST_TEST(refused.error().reason.find("is not the sse42 library") != std::string::npos, refused.error().reason);
-    BOOST_TEST(v3d::moya::device::CpuLibrary::open(cpu::Isa::Sse42).has_value());
+    BOOST_TEST(refused.error().reason.find(v3d::moya::device::CpuLibrary::path(cpu::kOldestIsa)) != std::string::npos, refused.error().reason);
+    BOOST_TEST(refused.error().reason.find("is not the " + v3d::moya::device::isaName(cpu::kOldestIsa) + " library") != std::string::npos, refused.error().reason);
+    BOOST_TEST(v3d::moya::device::CpuLibrary::open(cpu::kOldestIsa).has_value());
 }
 
 // a library that is not there is refused with the platform's reason, and the failure names the file
 BOOST_AUTO_TEST_CASE(moya_traversal_a_library_that_is_not_there_is_refused_test) {
-    const boost::filesystem::path absent = boost::filesystem::path(v3d::moya::device::CpuLibrary::path(cpu::Isa::Sse42)).parent_path() / "moya_cpu_absent.dll";
-    const auto refused = v3d::moya::device::CpuLibrary::open(cpu::Isa::Sse42, absent);
+    const boost::filesystem::path absent = boost::filesystem::path(v3d::moya::device::CpuLibrary::path(cpu::kOldestIsa)).parent_path() / "moya_cpu_absent.dll";
+    const auto refused = v3d::moya::device::CpuLibrary::open(cpu::kOldestIsa, absent);
     BOOST_TEST_REQUIRE(!refused.has_value());
     BOOST_TEST(refused.error().reason.find(absent.string() + " cannot be loaded: ") != std::string::npos, refused.error().reason);
     BOOST_TEST(!refused.error().reason.ends_with(": "), refused.error().reason);
@@ -191,13 +191,13 @@ BOOST_AUTO_TEST_CASE(moya_traversal_a_library_that_is_not_there_is_refused_test)
 
 // a library moved to another object stays loaded, and the object it left holds nothing to unload
 BOOST_AUTO_TEST_CASE(moya_traversal_a_library_moves_with_its_object_test) {
-    auto opened = v3d::moya::device::CpuLibrary::open(cpu::Isa::Sse42);
+    auto opened = v3d::moya::device::CpuLibrary::open(cpu::kOldestIsa);
     BOOST_TEST_REQUIRE(opened.has_value());
     v3d::moya::device::CpuLibrary moved = std::move(*opened);
-    opened = v3d::moya::device::CpuLibrary::open(cpu::Isa::Sse42);
+    opened = v3d::moya::device::CpuLibrary::open(cpu::kOldestIsa);
     BOOST_TEST_REQUIRE(opened.has_value());
     moved = std::move(*opened);
-    BOOST_TEST((moved.module().isa == cpu::Isa::Sse42));
+    BOOST_TEST((moved.module().isa == cpu::kOldestIsa));
     BOOST_TEST(moved.module().trace != nullptr);
 }
 

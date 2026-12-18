@@ -10,6 +10,11 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+### Added
+
+- moya's CPU device builds and renders on arm64, with one library for Advanced SIMD in place of
+  the three for x86-64. It renders the same picture as on x86-64.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

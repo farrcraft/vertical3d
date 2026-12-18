@@ -25,13 +25,13 @@ std::vector<std::string> rowOf(const benched::Run & run, const std::string & sce
 // groups the OSL room's programs run. Each room's materials compile in a time, and so do the OSL
 // room's shaders, from their sources
 BOOST_AUTO_TEST_CASE(moya_osl_bench_times_the_osl_room_beside_its_twin_test) {
-    const benched::Run run = benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa sse42");
+    const benched::Run run = benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa " + benched::oldestIsa());
     BOOST_TEST_REQUIRE(run.succeeded, run.printed);
     for (const char * scene : { "OSL room", "OSL room in MaterialX" }) {
         // the cells after the leading bar: scene, isa, primitives, pixels, samples per pixel,
         // samples and rays a second, rays per sample, and the shares in traversal, programs and
         // texture lookups
-        const std::vector<std::string> cells = rowOf(run, scene, "sse42");
+        const std::vector<std::string> cells = rowOf(run, scene, benched::oldestIsa());
         BOOST_TEST_REQUIRE(cells.size() >= 12U, scene);
         BOOST_TEST(std::stod(cells[6]) > 0.0, scene);
         BOOST_TEST(std::stod(cells[7]) > std::stod(cells[6]), scene);

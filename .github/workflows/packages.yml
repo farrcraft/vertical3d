@@ -2,9 +2,9 @@
 # which every other job reads them. This is the only workflow that writes to the feed. It builds
 # each set of packages a job reads. On Windows those are the manifest's default features, each GPU
 # back end's, and OSL's in Release alone. On Linux, in the portable image, they are the default
-# features for each of its compilers, and each GPU back end's with Clang. On macOS they are the
-# default features, and OSL's in Release alone. A package the feed already holds is downloaded
-# rather than built, so a run that changes nothing builds nothing.
+# features for each of its compilers, each GPU back end's with Clang, and moya's with Clang on
+# arm64. On macOS they are the default features, and OSL's in Release alone. A package the feed
+# already holds is downloaded rather than built, so a run that changes nothing builds nothing.
 #
 # vcpkg names each package by its ABI, which the repository's triplets in triplets/ compute from
 # the compiler's version rather than its binary. A new tools version or compiler therefore needs
@@ -507,6 +507,45 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # moya's packages on arm64-linux, built with Clang in the portable image: the packages portable's
+  # arm64 job reads. build.sh's moya-packages stage installs them.
+  linux-arm64:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 360
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      WORK_DIR: ${{ github.workspace }}/out/build/portable
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t v3d-portable scripts/portable
+
+      - name: Install the packages
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN -e V3D_FEED_ACCESS -e VCPKG_NUGET_REPOSITORY \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable moya-packages
+
+      # vcpkg's record of what the install holds, as the windows job keeps it
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-linux-arm64
+          path: |
+            ${{ env.WORK_DIR }}/**/vcpkg_installed/vcpkg/status
+            ${{ env.WORK_DIR }}/**/vcpkg_installed/vcpkg/updates/
+          if-no-files-found: error
+          retention-days: 1
+
   # The manifest's default features on arm64-osx, the packages the macOS jobs read, and moya's with
   # OSL in Release alone through arm64-osx-release, as windows-osl builds them. The macOS runner
   # has 3 cores, so each set has a job of its own.
@@ -593,7 +632,7 @@ jobs:
   # that failed left no record of what it uses. scripts/prunefeed.ts says how a version is known
   # to be in use.
   prune:
-    needs: [windows, windows-gpu, windows-osl, linux, linux-gpu, macos]
+    needs: [windows, windows-gpu, windows-osl, linux, linux-gpu, linux-arm64, macos]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-26.04
     timeout-minutes: 30

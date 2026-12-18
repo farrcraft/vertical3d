@@ -17,13 +17,16 @@
 namespace v3d::moya::device {
 
 /**
- * The newest instruction set this processor and its operating system run: AVX-512 with its
- * foundation, double and quad word, byte and word, and vector length extensions, or AVX2 with
- * FMA, BMI1 and BMI2, or SSE4.2.
+ * The newest instruction set this processor and its operating system run. On x86-64 it is
+ * AVX-512 with its foundation, double and quad word, byte and word, and vector length extensions,
+ * or AVX2 with FMA, BMI1 and BMI2, or SSE4.2. On arm64 it is always Advanced SIMD.
  **/
 cpu::Isa newestIsa();
 
-/** The instruction set's name, as its library is named after it: sse42, avx2 or avx512. **/
+/**
+ * The instruction set's name, as its library is named after it: sse42, avx2 or avx512 on x86-64,
+ * and neon on arm64. A value past the last is named as the oldest is.
+ **/
 std::string isaName(cpu::Isa isa);
 
 /**

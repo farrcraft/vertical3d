@@ -11,9 +11,9 @@
  * The cases that check the GPU's tables in moya_bench's short pass, which every GPU back end's
  * suite runs for its own back end. Each names the back end as moya_bench does, `CUDA` or `HIP`,
  * and its devices' names start with that name and " on ". The short pass is run once, by the
- * first case that asks for it, at SSE4.2, and times the CPU and then the first GPU of each back
- * end the build has. Each function is the body of a case that each suite declares under its own
- * name, and checks with Boost.Test as a case does.
+ * first case that asks for it, at the oldest instruction set, and times the CPU and then the
+ * first GPU of each back end the build has. Each function is the body of a case that each
+ * suite declares under its own name, and checks with Boost.Test as a case does.
  **/
 namespace v3d::moya::tracing::cases {
 

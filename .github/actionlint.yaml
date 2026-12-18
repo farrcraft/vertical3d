@@ -5,6 +5,7 @@ self-hosted-runner:
   # comes off this list once a release of actionlint lists it.
   labels:
     - ubuntu-26.04
+    - ubuntu-26.04-arm
 paths:
   # GitHub's cache-mode, which a release and the scheduled build set to none on each job that
   # calls a workflow, is missing from actionlint's schema

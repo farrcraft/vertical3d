@@ -131,7 +131,7 @@ the options before the record is drafted. Projects worth reading:
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | in progress |
 | [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | open |
-| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | open |
+| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | in progress |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | open |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | open |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | open |
@@ -290,6 +290,31 @@ features only on x86-64. On arm64 the device has one kernel library, built from 
 faster. The libraries' extension follows the platform. The step checks the arm64 kernels against
 the x86 ones with moya's statistical oracle, on GitHub's arm64 Linux runner, which costs a public
 repository nothing.
+
+**State, 2026-12-17.** Written, and not yet run on an arm64 runner.
+
+* **The instruction sets.** `cpu::Isa` holds each architecture's own sets: SSE4.2, AVX2 and
+  AVX-512 on x86-64, and `Neon` alone on arm64. `cpu::kIsas`, `kOldestIsa` and `kNewestIsa`
+  name them, and the tests, the bench and the device's default use those in place of SSE4.2 and
+  AVX-512. On arm64, `newestIsa()` reads no feature and gives `Neon`. The CMake property
+  `V3D_MOYA_CPU_ISAS` lists the libraries to build, copy and install, `neon` on arm64.
+* **The box test.** The arm64 library builds `Boxes.h`'s new branch without intrinsics. Each
+  maximum and minimum keeps its second operand as SSE's does. Over two million random nodes, with
+  zero and negative-zero directions, origins on planes and empty children, it gives the same mask
+  and bit-identical distances as the SSE4.2 and AVX2 branches. Its arm64 build gives the same
+  results under qemu, and Clang vectorises it to four-wide Advanced SIMD. A profiled render
+  reads the virtual counter on arm64 in place of `rdtsc`.
+* **The extension.** The CPU libraries and `moya_osl` are loaded as `.dylib` on macOS.
+* **CI.** portable.yml's `arm64` job runs build.sh's moya stage on `ubuntu-26.04-arm`, as a
+  core check. packages.yml's `linux-arm64` job builds moya's packages on the new `arm64-linux`
+  triplet through build.sh's `moya-packages` stage. ISPC's port installs its Linux arm64
+  release, and OIDN supports Linux on arm64.
+* **Checked locally.** Both arm64 sources compile with Clang 20 for `aarch64-linux-gnu` at
+  `-Wall -Wextra -Werror`. moya and its bench build on Windows, its 14 suites pass, and the
+  verify tree is clean.
+* **Left.** A run of both arm64 jobs, with their times recorded here and moya's suite passing
+  against the x86-64 references. moya_bench on the arm64 runner, timing this branch against one
+  written with NEON intrinsics, with the faster kept.
 
 ### Step 8 — The whole tree on macOS
 

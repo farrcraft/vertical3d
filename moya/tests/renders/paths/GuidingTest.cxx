@@ -204,7 +204,7 @@ void buildRoom(scene::Scene & scene, const Room & room) {
 }
 
 /** The room's picture, by an instruction set at most. **/
-film::Snapshot roomOf(const Room & room, cpu::Isa newest = cpu::Isa::Avx512) {
+film::Snapshot roomOf(const Room & room, cpu::Isa newest = cpu::kNewestIsa) {
     scene::Scene scene(scene::kinds());
     buildRoom(scene, room);
     CpuDevice device(0, newest);
@@ -421,7 +421,7 @@ BOOST_AUTO_TEST_CASE(moya_guiding_a_room_lit_through_a_gap_has_less_error_guided
     const film::Snapshot guidedRoom = roomOf({ .guiding = true });
     BOOST_TEST(film::furthest(guidedRoom, plain).sigmas < 6.0F);
     BOOST_TEST(meanError(guidedRoom) < 0.9F * meanError(plain), "guided " << meanError(guidedRoom) << " against " << meanError(plain));
-    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2 }) {
+    for (const cpu::Isa isa : older()) {
         BOOST_TEST(roomOf({ .guiding = true }, isa).values == guidedRoom.values, boost::test_tools::per_element());
     }
 }
@@ -436,7 +436,7 @@ BOOST_AUTO_TEST_CASE(moya_guiding_a_fog_lit_through_a_gap_has_less_error_guided_
     const film::Snapshot guidedFog = roomOf({ .guiding = true, .fog = true });
     BOOST_TEST(film::furthest(guidedFog, plain).sigmas < 6.0F);
     BOOST_TEST(meanError(guidedFog) < 0.9F * meanError(plain), "guided " << meanError(guidedFog) << " against " << meanError(plain));
-    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2 }) {
+    for (const cpu::Isa isa : older()) {
         BOOST_TEST(roomOf({ .guiding = true, .fog = true }, isa).values == guidedFog.values, boost::test_tools::per_element());
     }
 }
