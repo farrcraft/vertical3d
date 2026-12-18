@@ -27,6 +27,7 @@
 #include "Visitor.h"
 
 #include <boost/shared_ptr.hpp>
+#include <glm/ext/quaternion_float.hpp>
 
 namespace v3d::editor::scene {
 
@@ -176,6 +177,15 @@ class Scene final {
     bool curve(unsigned int id, const std::string& path, const v3d::animation::Curve& curve);
 
     /**
+     * Give an item a rotation order, and the rotation it holds in that order. A rotation with no
+     * edit pending stays without one, so a keyed rotation still shows its curves. A pending one
+     * stays pending.
+     *
+     * @return false, changing nothing, when the item is not in the scene
+     **/
+    bool order(unsigned int id, item::Item::Order order, const glm::quat& rotation);
+
+    /**
      * @return every frame any of the items has a key on, rising, each once
      **/
     std::vector<float> keyedFrames(const Items& items) const;
@@ -191,6 +201,14 @@ class Scene final {
      **/
     const Timeline& timeline() const noexcept;
     void timeline(const Timeline& timeline) noexcept;
+
+    /**
+     * The interpolation a new key takes, where a key is set on a frame its curve has no key on.
+     * It is the user's setting rather than the document's: a saved document does not hold it,
+     * clear() keeps it, and no reader of the scene's revision sees it change.
+     **/
+    v3d::animation::Curve::Interpolation keying() const noexcept;
+    void keying(v3d::animation::Curve::Interpolation interpolation) noexcept;
 
     /**
      * How the document's pictures are rendered.
@@ -241,6 +259,12 @@ class Scene final {
      *         of that id is another kind
      **/
     boost::shared_ptr<item::Mesh> mesh(unsigned int id) const;
+
+    /**
+     * @return every mesh item that shows a geometry, in insertion order. Geometry two or more
+     *         items show is shared, and an edit of it changes each of them
+     **/
+    Meshes sharing(const v3d::brep::BRep* geometry) const;
 
     /**
      * @return every selected item, of every kind, in insertion order
@@ -414,6 +438,7 @@ class Scene final {
     // each item's values when the frame was last set or the item was added, by document id
     std::unordered_map<std::int64_t, std::map<std::string, float>> settled_;
     Timeline timeline_;
+    v3d::animation::Curve::Interpolation keying_ = v3d::animation::Curve::Interpolation::Bezier;
     RenderSettings renderSettings_;
     Length length_ = Length::Metre;
     std::int64_t nextDocumentId_ = 1;

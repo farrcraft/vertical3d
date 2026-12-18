@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/cuda/Gpu.h>
 #include <moya/libmoya/device/cuda/Structures.h>
 #include <moya/libmoya/device/cuda/StructuresInput.h>
@@ -35,7 +36,7 @@ namespace v3d::moya::device::gpu {
 class CudaDevice final : public GpuDevice {
  public:
     /**
-     * The device on the first GPU, through the CUDA library beside the running executable.
+     * The device on the first GPU, through the CUDA library in moya's run-time directory.
      *
      * @param host the CPU that runs host work, which outlives the device
      * @return the device, or why there is none, as internal::GpuLibrary::open() says
@@ -49,8 +50,8 @@ class CudaDevice final : public GpuDevice {
     [[nodiscard]] static std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> open(CpuDevice & host, const boost::filesystem::path & library,
         std::uint32_t index = 0);
 
-    /** The CUDA library beside the running executable, which open() loads. **/
-    static boost::filesystem::path besideExecutable();
+    /** The CUDA library in moya's run-time directory, which open() loads. **/
+    static boost::filesystem::path inRuntimeDirectory();
 
     std::string name() const override;
 
@@ -97,6 +98,14 @@ class CudaDevice final : public GpuDevice {
      * @throws std::runtime_error when OptiX does not build them
      **/
     boost::shared_ptr<cuda::Structures> build(const cuda::StructuresInput & input, cuda::Structures * earlier);
+
+    /**
+     * Gives every pipeline of the device's programs the callables of an input, in place of those
+     * it held, as cuda::Gpu::callables() says.
+     *
+     * @return nothing, or why the callables were not made, which leaves them as they were
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> callables(const cuda::CallablesInput & input);
 
  private:
     CudaDevice(CpuDevice & host, const boost::shared_ptr<internal::GpuLibrary> & library);

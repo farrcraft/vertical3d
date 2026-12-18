@@ -40,6 +40,12 @@ struct Instance {
      * innermost instance in its chain whose priority is not zero.
      **/
     std::int32_t priority { 0 };
+
+    /**
+     * One when it is marked as a caster: a manifold walk crosses the refracting surfaces it
+     * places, and those of every instance below it.
+     **/
+    std::uint32_t caster { 0 };
 };
 
 };  // namespace v3d::moya::kernel::surface

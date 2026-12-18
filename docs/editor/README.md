@@ -17,7 +17,7 @@ notices over the same canvas.
 | [Scene.md](Scene.md) | Work with meshes, the scene items that hold them, and the viewports that show the scene |
 | [PickingAndManipulators.md](PickingAndManipulators.md) | Change how clicks select things, and how handles move them |
 | [CommandsAndUndo.md](CommandsAndUndo.md) | Add a command, or make a change undoable |
-| [Scripting.md](Scripting.md) | Let a script run a command, or change what the console lists |
+| [Scripting.md](Scripting.md) | Let a script run a command, place an item by value, run with no window, or change what the console lists |
 | [Animation.md](Animation.md) | Key item properties, and play them back with the Animate menu |
 | [Rendering.md](Rendering.md) | Render the scene with moya, into the render view or as a batch of frames |
 | [Files.md](Files.md) | Change the project layout, the scene document format, importing, or the RIB export |
@@ -29,6 +29,9 @@ editor reads its data from the `data/` directory beside the executable, as
 [Assets.md](../api/Assets.md#the-asset-manager) describes, and its log is where
 [api/engine/README.md](../api/engine/README.md#logging) says.
 [contributing/Build.md](../contributing/Build.md) covers the build.
+
+The `vertical3d-headless` target builds the editor as a console program beside it, which runs a
+script with no window, as [Scripting.md](Scripting.md#the-headless-run) describes.
 
 The default bindings are in `vertical3d/data/mappings.json`. The user manual lists them in
 [Bindings.md](../manual/editor/Bindings.md), and every menu in [Menus.md](../manual/editor/Menus.md).
@@ -66,7 +69,9 @@ a higher one is in the wrong place.
 | `src/Controller.*` | The app: building the parts and wiring them together, the ui that shows them, the routing of input, and the command search | any |
 | `src/Windows.*` | The windows the editor opens beside its own: opening, keeping, reopening and closing them, and which one the keyboard is in | any |
 | `src/Renderer.*` | Builds each frame's passes from the viewports and the ui | any |
+| `src/HeadlessRun.*` | The headless run: opens its project, runs its script, waits for the batch and prints the journal | any |
 | `src/main.cxx` | `main`, which calls `v3d::engine::run<Controller>` | `Controller.h` |
+| `src/headless.cxx` | `main` of the headless program, which runs the controller with no window | `Controller.h` |
 
 Beside the sources:
 
@@ -76,8 +81,8 @@ Beside the sources:
 | `data/` | Config documents: bindings, ui, window, camera profiles, layout |
 | `tests/` | The `vertical3d` Boost.Test suite, with one directory for each `src/` subdirectory, and the `vertical3d_device` suite |
 
-Every source but `main.cxx` builds into the `v3dlib_editor` library, which the executable and
-both editor suites link.
+Every source but `main.cxx` and `headless.cxx` builds into the `v3dlib_editor` library, which
+both executables and both editor suites link.
 
 Each directory under `src/` is a namespace under `v3d::editor`: `src/scene` is
 `v3d::editor::scene`, and `src/store/internal` is `v3d::editor::store::internal`. The files

@@ -1,0 +1,133 @@
+#usda 1.0
+(
+    doc = "A subdivision cube displaced by its material's fractal noise, on a grey floor under a rect light and a dim dome"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 64)
+        int moya:samples = 64
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 36.39702
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    float xformOp:rotateX = 20
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+}
+
+# RenderMan's dome has its pole on +z, where UsdLux's has it on +y
+def DomeLight "sky"
+{
+    float inputs:intensity = 0.25
+    matrix4d xformOp:transform = ( (0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# turned to face down onto the floor from above and in front. A RenderMan light faces +z, and is
+# mirrored through its origin to face UsdLux's -z
+def RectLight "rect"
+{
+    float inputs:intensity = 6
+    double3 xformOp:translate = (0, 1.5, -1)
+    float xformOp:rotateX = 70
+    float3 xformOp:scale = (-1, -1, -1)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
+}
+
+def Scope "Looks"
+{
+    def Material "floor"
+    {
+        token outputs:mtlx:surface.connect = </Looks/floor/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.5, 0.5, 0.5)
+            float inputs:specular_roughness = 0.6
+            token outputs:out
+        }
+    }
+    # a height of three octaves of fractal noise, scaled by a quarter
+    def Material "rough"
+    {
+        token outputs:mtlx:surface.connect = </Looks/rough/stone.outputs:out>
+        token outputs:mtlx:displacement.connect = </Looks/rough/raise.outputs:out>
+        def Shader "where"
+        {
+            uniform token info:id = "ND_position_vector3"
+            float3 outputs:out
+        }
+        def Shader "finer"
+        {
+            uniform token info:id = "ND_multiply_vector3FA"
+            float3 inputs:in1.connect = </Looks/rough/where.outputs:out>
+            float inputs:in2 = 3
+            float3 outputs:out
+        }
+        def Shader "ridged"
+        {
+            uniform token info:id = "ND_fractal3d_float"
+            int inputs:octaves = 3
+            float3 inputs:position.connect = </Looks/rough/finer.outputs:out>
+            float outputs:out
+        }
+        def Shader "raise"
+        {
+            uniform token info:id = "ND_displacement_float"
+            float inputs:displacement.connect = </Looks/rough/ridged.outputs:out>
+            float inputs:scale = 0.25
+            token outputs:out
+        }
+        def Shader "stone"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.7, 0.65, 0.6)
+            float inputs:specular_roughness = 0.5
+            token outputs:out
+        }
+    }
+}
+
+def Mesh "floor" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/floor>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-2, -1, -2), (2, -1, -2), (2, -1, 2), (-2, -1, 2)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+def Mesh "cube" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/rough>
+    uniform token subdivisionScheme = "catmullClark"
+    uniform token interpolateBoundary = "none"
+    uniform bool doubleSided = 1
+    float primvars:moya:displacementBound = 0.3 (
+        interpolation = "constant"
+    )
+    point3f[] points = [(-0.5, -0.5, -0.5), (0.5, -0.5, -0.5), (-0.5, 0.5, -0.5), (0.5, 0.5, -0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5), (-0.5, 0.5, 0.5), (0.5, 0.5, 0.5)]
+    int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+    int[] faceVertexIndices = [0, 1, 3, 2, 2, 3, 7, 6, 6, 7, 5, 4, 4, 5, 1, 0, 1, 5, 7, 3, 4, 0, 2, 6]
+    double3 xformOp:translate = (0, -0.25, 0)
+    float xformOp:rotateY = 30
+    float3 xformOp:scale = (1.2, 1.2, 1.2)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateY", "xformOp:scale"]
+}

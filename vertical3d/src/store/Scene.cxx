@@ -10,10 +10,12 @@
 #include <api/database/Database.h>
 #include <api/database/Statement.h>
 #include <api/database/Transaction.h>
+#include <api/brep/BRep.h>
 #include <api/log/Logger.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -47,6 +49,9 @@
 #include "Bytes.h"
 #include "Codec.h"
 #include "Cursor.h"
+#include "MeshCodec.h"
+#include "Payload.h"
+#include "Records.h"
 
 #include <boost/filesystem.hpp>
 #include <boost/json.hpp>
@@ -95,6 +100,27 @@ const char* const MIGRATE_FROM_4 =
 "ALTER TABLE items ADD COLUMN renders INTEGER NOT NULL DEFAULT 1 CHECK (renders IN (0, 1));";
 
 /**
+ * What takes a document's tables from version 5 to version 6: the geometry a mesh refers to, and
+ * its blobs. A mesh from an older document keeps its geometry in its own row until it is written
+ * again.
+ **/
+const char* const MIGRATE_FROM_5 =
+"CREATE TABLE geometry ("
+"  id INTEGER PRIMARY KEY,"
+"  type_version INTEGER NOT NULL) STRICT;"
+"CREATE TABLE geometry_buffers ("
+"  geometry INTEGER NOT NULL REFERENCES geometry(id) ON DELETE CASCADE,"
+"  role TEXT NOT NULL,"
+"  count INTEGER NOT NULL CHECK (count >= 0),"
+"  data BLOB NOT NULL,"
+"  PRIMARY KEY (geometry, role)) STRICT;";
+
+/**
+ * The first version of the tables that holds geometry as a record of its own.
+ **/
+constexpr std::int32_t GEOMETRY_TABLES = 6;
+
+/**
  * The size of one key of a curve: its frame, value, in slope and out slope, then its
  * interpolation and whether it is automatic, a byte each, and two bytes of padding.
  **/
@@ -121,16 +147,14 @@ std::optional<std::int64_t> reference(std::int64_t id) {
 }
 
 /**
- * Whether a row's kind is at the version this build writes.
- *
- * An older version is taken forward here one step at a time. Every kind is at its first
- * version, so a version below it is not one any build wrote, and is refused.
+ * Whether this build reads a row at a version: one from 1 to the version it writes. A version
+ * below 1 is not one any build wrote.
  **/
 std::expected<void, v3d::type::Failure> current(const std::string& kind, std::int64_t version, std::int64_t latest) {
     if (version > latest) {
         return v3d::type::fail("its " + kind + " was written by a later build");
     }
-    if (version < latest) {
+    if (version < 1) {
         return v3d::type::fail("its " + kind + " has no version this build can read");
     }
     return {};
@@ -176,21 +200,40 @@ bool migrate(v3d::database::Database* database, std::int32_t version) {
     }
     return (version > 1 || database->execute(MIGRATE_FROM_1)) && (version > 2 || database->execute(MIGRATE_FROM_2)) &&
         (version > 3 || database->execute(MIGRATE_FROM_3)) && (version > 4 || database->execute(MIGRATE_FROM_4)) &&
-        database->userVersion(Scene::SCHEMA_VERSION);
+        (version >= GEOMETRY_TABLES || database->execute(MIGRATE_FROM_5)) && database->userVersion(Scene::SCHEMA_VERSION);
 }
 
 /**
  * The item one row of the items table describes, without its id or its placement. The blobs
- * it read are added to read.
+ * it read are added to read, and its id to loaded's older ones when its kind's version is
+ * earlier than this build writes.
  **/
 Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version, const boost::json::object& payload,
-    v3d::database::Statement* buffers, std::size_t* read) {
+    v3d::database::Statement* buffers, std::size_t* read, internal::Loaded* loaded) {
     const Codec* codec = codecNamed(kind);
     if (codec == nullptr) {
         return v3d::type::fail("its kind, " + kind + ", is not one this build reads");
     }
     if (auto known = current(kind, version, codec->version()); !known) {
         return std::unexpected(std::move(known.error()));
+    }
+    if (version < codec->version()) {
+        loaded->older.insert(id);
+    }
+    // from version 2 every kind's payload holds the rotation order, and an item from before it
+    // turns in the order a new item takes
+    boost::json::object fields = payload;
+    std::optional<scene::item::Item::Order> order = scene::item::Item::Order::XYZ;
+    if (version >= 2) {
+        auto* const found = fields.find("order");
+        if (found == fields.end()) {
+            return v3d::type::fail("its payload has no order");
+        }
+        order = scene::item::orderNamed(word(found->value()));
+        if (!order) {
+            return v3d::type::fail("its order is not one of the six");
+        }
+        fields.erase(found);
     }
     Blobs blobs;
     if (codec->buffered()) {
@@ -206,14 +249,18 @@ Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version,
         }
     }
     *read += blobs.size();
-    return codec->read(payload, blobs);
+    Decoded decoded = codec->read(version, fields, blobs, loaded->records);
+    if (decoded) {
+        (*decoded)->order(*order);
+    }
+    return decoded;
 }
 
 /**
  * The item a row of the items table describes, whole.
  **/
 Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement* buffers, std::int64_t* parent,
-    std::size_t* read) {
+    std::size_t* read, internal::Loaded* loaded) {
     Columns row(rows);
     const std::int64_t id = row.integer();
     const std::string kind = row.text();
@@ -236,7 +283,7 @@ Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement*
     if (error || !parsed.is_object()) {
         return v3d::type::fail("its payload is not an object");
     }
-    Decoded decoded = readKind(id, kind, version, parsed.as_object(), buffers, read);
+    Decoded decoded = readKind(id, kind, version, parsed.as_object(), buffers, read, loaded);
     if (!decoded) {
         return decoded;
     }
@@ -275,6 +322,72 @@ bool trees(const internal::Loaded& loaded) {
 }
 
 /**
+ * Every geometry a document holds, into loaded's records. A document from before geometry was a
+ * record of its own holds none.
+ **/
+std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded) {
+    if (version < GEOMETRY_TABLES) {
+        return {};
+    }
+    v3d::database::Statement rows = database->prepare("SELECT id, type_version FROM geometry ORDER BY id");
+    v3d::database::Statement buffers = database->prepare("SELECT role, count, data FROM geometry_buffers WHERE geometry = ?1");
+    if (!rows.valid() || !buffers.valid()) {
+        return v3d::type::fail(database->error());
+    }
+    std::size_t read = 0;
+    v3d::database::Statement::Step step = rows.step();
+    for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
+        const std::int64_t id = rows.integer(0);
+        const auto failed = [id](const std::string& reason) {
+            return v3d::type::fail("geometry " + std::to_string(id) + ": " + reason);
+        };
+        if (auto known = current("geometry", rows.integer(1), Scene::GEOMETRY_VERSION); !known) {
+            return failed(known.error().reason);
+        }
+        if (!buffers.reset() || !buffers.bindInteger(1, id)) {
+            return v3d::type::fail(buffers.error());
+        }
+        Blobs blobs;
+        while (buffers.step() == v3d::database::Statement::Step::Row) {
+            Columns row(buffers);
+            const std::string role = row.text();
+            const std::int64_t count = row.integer();
+            const std::span<const std::byte> data = row.blob();
+            blobs[role] = Blob{ .count = count, .data = std::vector<std::byte>(data.begin(), data.end()) };
+        }
+        read += blobs.size();
+        const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>();
+        if (auto decoded = MeshCodec::decode(blobs, geometry.get()); !decoded) {
+            return failed(decoded.error().reason);
+        }
+        loaded->records.geometry(id, geometry);
+    }
+    if (step == v3d::database::Statement::Step::Failed) {
+        return v3d::type::fail(rows.error());
+    }
+    // a blob no geometry read is data this build does not read
+    v3d::database::Statement count = database->prepare("SELECT count(*) FROM geometry_buffers");
+    if (count.step() != v3d::database::Statement::Step::Row || static_cast<std::size_t>(count.integer(0)) != read) {
+        return v3d::type::fail("it holds blobs that belong to no geometry");
+    }
+    return {};
+}
+
+/**
+ * Whether every geometry the document holds is one a mesh item refers to.
+ **/
+bool referred(const internal::Loaded& loaded) {
+    std::set<const v3d::brep::BRep*> shown;
+    for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
+        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
+        if (mesh && loaded.records.idOf(*mesh->geometry()) != 0) {
+            shown.insert(mesh->geometry().get());
+        }
+    }
+    return shown.size() == loaded.records.geometries();
+}
+
+/**
  * Every item a document holds, with its parent, and the next id.
  **/
 std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded) {
@@ -297,7 +410,7 @@ std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, 
     v3d::database::Statement::Step step = rows.step();
     for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
         std::int64_t above = 0;
-        const Decoded decoded = readItem(rows, &buffers, &above, &blobs);
+        const Decoded decoded = readItem(rows, &buffers, &above, &blobs, loaded);
         if (!decoded) {
             return v3d::type::fail("item " + std::to_string(rows.integer(0)) + ": " + decoded.error().reason);
         }
@@ -313,6 +426,9 @@ std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, 
     }
     if (!trees(*loaded)) {
         return v3d::type::fail("its parents do not form a set of trees");
+    }
+    if (!referred(*loaded)) {
+        return v3d::type::fail("it holds geometry no mesh refers to");
     }
 
     // a blob no item's codec read is data this build does not read
@@ -492,9 +608,12 @@ std::expected<void, v3d::type::Failure> loadSettings(v3d::database::Database* da
 /**
  * Write one item's row, and its blobs.
  **/
-bool storeItem(internal::Inserts* inserts, const boost::shared_ptr<scene::item::Item>& item, std::int64_t position, std::int64_t parent) {
+bool storeItem(internal::Inserts* inserts, const Records& records, const boost::shared_ptr<scene::item::Item>& item, std::int64_t position,
+    std::int64_t parent) {
     const Codec& codec = codecOf(item->kind());
-    const std::string payload = boost::json::serialize(codec.payload(*item));
+    boost::json::object fields = codec.payload(*item, records);
+    fields["order"] = std::string(scene::item::name(item->order()));
+    const std::string payload = boost::json::serialize(fields);
     const glm::vec3 translation = item->translation();
     const glm::quat rotation = item->rotation();
     const glm::vec3 scale = item->scale();
@@ -512,17 +631,75 @@ bool storeItem(internal::Inserts* inserts, const boost::shared_ptr<scene::item::
 }
 
 /**
- * Write the scene's changes since the items saved, or every item when nothing is saved, and the
- * next id. A deleted row takes its blobs with it.
+ * Write each geometry the scene's mesh items show that is new or has changed since the
+ * geometries saved, and delete each saved one no item shows any more. A geometry the document
+ * holds keeps its id, and a new one takes an id above every id saved.
+ *
+ * @param records set to every geometry the document will hold, by id
+ * @param after the geometries as the document will hold them once this commits
+ **/
+bool storeGeometry(internal::Writes* writes, const scene::Scene& scene, const Scene::SavedGeometries& saved, Records* records,
+    Scene::SavedGeometries* after, Scene::Written* written) {
+    std::map<const v3d::brep::BRep*, std::int64_t> held;
+    std::int64_t next = 1;
+    for (const auto& [id, kept] : saved) {
+        if (const boost::shared_ptr<v3d::brep::BRep> geometry = kept.geometry.lock()) {
+            held[geometry.get()] = id;
+        }
+        next = std::max(next, id + 1);
+    }
+    for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
+        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
+        if (!mesh || records->idOf(*mesh->geometry()) != 0) {
+            continue;
+        }
+        const boost::shared_ptr<v3d::brep::BRep>& geometry = mesh->geometry();
+        const auto found = held.find(geometry.get());
+        const bool known = found != held.end();
+        const std::int64_t id = known ? found->second : next++;
+        records->geometry(id, geometry);
+        (*after)[id] = Scene::SavedGeometry{ .geometry = geometry, .changes = geometry->changes() };
+        if (known && saved.at(id).changes == geometry->changes()) {
+            continue;
+        }
+        // a deleted geometry's row takes its blobs with it
+        const bool ran = (!known || Binder(&writes->removeGeometry).integer(id).run()) &&
+            Binder(&writes->inserts.geometry).integer(id).integer(Scene::GEOMETRY_VERSION).run() &&
+            std::ranges::all_of(MeshCodec::encode(*geometry), [&](const Buffer& buffer) {
+                return Binder(&writes->inserts.geometryBuffer).integer(id).text(buffer.role)
+                    .integer(static_cast<std::int64_t>(buffer.count)).blob(buffer.data).run();
+            });
+        if (!ran) {
+            return false;
+        }
+        written->geometries++;
+    }
+    return std::ranges::all_of(saved, [&](const std::pair<const std::int64_t, Scene::SavedGeometry>& kept) {
+        if (after->contains(kept.first)) {
+            return true;
+        }
+        written->geometries++;
+        return Binder(&writes->removeGeometry).integer(kept.first).run();
+    });
+}
+
+/**
+ * Write the scene's changes since the items saved, or every item when nothing is saved, the
+ * geometry its mesh items show, and the next id. A deleted row takes its blobs with it.
  *
  * @param saved the items as the document holds them, which a whole write has emptied
  * @param after the items as the document will hold them once this commits
  **/
 std::expected<void, v3d::type::Failure> store(v3d::database::Database* database, const scene::Scene& scene,
-    const std::map<std::int64_t, Scene::Saved>& saved, std::map<std::int64_t, Scene::Saved>* after, Scene::Written* written) {
+    const std::map<std::int64_t, Scene::Saved>& saved, std::map<std::int64_t, Scene::Saved>* after,
+    const Scene::SavedGeometries& savedGeometry, Scene::SavedGeometries* afterGeometry, Scene::Written* written) {
     internal::Writes writes(database);
     if (!writes.valid()) {
         return v3d::type::fail(database->error());
+    }
+    Records records;
+    if (!storeGeometry(&writes, scene, savedGeometry, &records, afterGeometry, written)) {
+        return v3d::type::fail(writes.error());
     }
 
     std::int64_t position = 0;
@@ -539,7 +716,7 @@ std::expected<void, v3d::type::Failure> store(v3d::database::Database* database,
                 written->moved++;
             }
         } else {
-            ran = (!known || Binder(&writes.remove).integer(id).run()) && storeItem(&writes.inserts, item, position, parent);
+            ran = (!known || Binder(&writes.remove).integer(id).run()) && storeItem(&writes.inserts, records, item, position, parent);
             written->rows++;
         }
         if (!ran) {
@@ -643,6 +820,7 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     internal::Loaded loaded;
     std::int32_t version = 0;
     const std::expected<void, v3d::type::Failure> understood = header(&database, nullptr, &version)
+        .and_then([&]() { return loadGeometry(&database, version, &loaded); })
         .and_then([&]() { return load(&database, version, &loaded); })
         .and_then([&]() { return loadAnimation(&database, version, &loaded); })
         .and_then([&]() { return loadSettings(&database, &loaded); });
@@ -677,15 +855,24 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     scene->frame(loaded.timeline.frame);
 
     // the document holds what was just read, so the next write to it starts from here. A renamed
-    // item's row holds its old name, so it is held as no item, and the next write rewrites it
+    // item's row holds its old name. A row at an earlier version of its kind is not in the form
+    // this build writes. Each is held as no item, so the next write rewrites it
     path_ = path;
     saved_.clear();
     std::int64_t position = 0;
     for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
         const auto above = loaded.parents.find(item->documentId());
-        const boost::weak_ptr<scene::item::Item> held = renamed.contains(item->documentId()) ? boost::weak_ptr<scene::item::Item>() : item;
+        const bool stale = renamed.contains(item->documentId()) || loaded.older.contains(item->documentId());
+        const boost::weak_ptr<scene::item::Item> held = stale ? boost::weak_ptr<scene::item::Item>() : item;
         saved_[item->documentId()] = Saved{ .item = held, .revision = item->revision(), .position = position++,
             .parent = above == loaded.parents.end() ? 0 : above->second };
+    }
+    geometries_.clear();
+    for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
+        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
+        if (const std::int64_t id = mesh ? loaded.records.idOf(*mesh->geometry()) : 0; id != 0) {
+            geometries_[id] = SavedGeometry{ .geometry = mesh->geometry(), .changes = mesh->geometry()->changes() };
+        }
     }
     logger_->get()->info("read {} items from {}", scene->count(), path);
     return {};
@@ -701,6 +888,7 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
     Written what;
     std::map<std::int64_t, Saved> after;
     SavedCurves animated;
+    SavedGeometries geometry;
     {
         v3d::database::Database database;
         bool fresh = false;
@@ -712,6 +900,7 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
             // Anything else, a document another store wrote included, is written whole
             what.whole = fresh || !existed || path != path_;
             const std::map<std::int64_t, Saved> none;
+            const SavedGeometries noGeometry;
             v3d::database::Transaction transaction(&database);
             // a step the database runs gives its reason in the database's error
             const auto ran = [&database](bool done) -> std::expected<void, v3d::type::Failure> {
@@ -720,8 +909,11 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
             written = ran(transaction.active() &&
                     (fresh ? database.execute(SCHEMA) && database.applicationId(APPLICATION_ID) &&
                         database.userVersion(SCHEMA_VERSION) : migrate(&database, version)) &&
-                    (!what.whole || database.execute("DELETE FROM curves; DELETE FROM buffers; DELETE FROM items; DELETE FROM meta;")))
-                .and_then([&]() { return store(&database, scene, what.whole ? none : saved_, &after, &what); })
+                    (!what.whole || database.execute("DELETE FROM curves; DELETE FROM buffers; DELETE FROM items; DELETE FROM meta; "
+                        "DELETE FROM geometry_buffers; DELETE FROM geometry;")))
+                .and_then([&]() {
+                    return store(&database, scene, what.whole ? none : saved_, &after, what.whole ? noGeometry : geometries_, &geometry, &what);
+                })
                 .and_then([&]() { return storeAnimation(&database, scene, what.whole ? SavedCurves() : curves_, &animated, &what); })
                 .and_then([&]() { return ran(transaction.commit()); });
         }
@@ -736,11 +928,13 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
         path_.clear();
         saved_.clear();
         curves_.clear();
+        geometries_.clear();
         return v3d::type::fail("Cannot write the scene " + path + ": " + written.error().reason);
     }
     path_ = path;
     saved_ = std::move(after);
     curves_ = std::move(animated);
+    geometries_ = std::move(geometry);
     written_ = what;
     logger_->get()->info("wrote {} of {} items to {}", what.rows, scene.count(), path);
     return {};

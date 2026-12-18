@@ -69,7 +69,7 @@ Options set up the picture and the camera. Put them before `WorldBegin`.
 |---|---|
 | `version 3.03` | Nothing |
 | `Declare "name" "class type"` | Gives a parameter name a type for the rest of the file |
-| `Option "searchpath" "shader" ["dirs"]` | Sets the directories searched for MaterialX documents that define surfaces and displacements. See [Materials.md](Materials.md#1-tell-moya-where-the-documents-are) |
+| `Option "searchpath" "shader" ["dirs"]` | Sets the directories searched for MaterialX documents that define surfaces and displacements, and for OSL shaders. See [Materials.md](Materials.md#1-tell-moya-where-the-documents-are) |
 | `Option "searchpath" "texture" ["dirs"]` | Sets the directories searched for images. See [Textures.md](Textures.md#where-moya-looks-for-the-image) |
 | `Option "limits" "texturememory" [kilobytes]` | The most memory the texture tiles of a render take. Default 1 GiB |
 | `Option "limits" "bucketsize" [w h] "gridsize" [n]` | Nothing |
@@ -77,6 +77,11 @@ Options set up the picture and the camera. Put them before `WorldBegin`.
 | `Option "moya" "int denoise" [1]` | Denoises the picture after the last pass. See [Quality.md](Quality.md#denoising) |
 | `Option "moya" "string device" ["gpu"]` | Renders on the GPU, or on the CPU, the default, for `"cpu"`. A machine where no GPU opens renders on the CPU, and the log says why. moya's `--device` replaces it. See [CommandLine.md](CommandLine.md#options) |
 | `Option "moya" "float deepTolerance" [d]` | How near two depths lie, as a share of the first, to join in a deep file. Default 0.001 |
+| `Option "moya" "int guiding" [1]` | Guides the paths by where light was found in earlier samples. Default 0, off |
+| `Option "moya" "int guidingLimit" [n]` | The samples a pixel takes before guiding stops learning. Default 128 |
+| `Option "moya" "int mnee" [1]` | Finds caustics through the objects marked as casters, from every light a point light included. Default 0, off |
+| `Option "moya" "int mneeInterfaces" [n]` | The most casters' surfaces a caustic's light crosses. Default 4, and at most 8 |
+| `Option "moya" "int mneeIterations" [n]` | The most steps taken to find a caustic's light. Default 64 |
 | `Hider "name"` | Nothing. A name other than `"hidden"` or `"raytrace"` is logged |
 | `Format width height aspect` | The picture's size in pixels and the shape of a pixel. Default 320 240 1 |
 | `FrameAspectRatio ratio` | The frame's width divided by its height. It follows `Format` by default |
@@ -162,6 +167,7 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 | `Attribute "trace" "bias" [d]` | Nothing |
 | `Attribute "light" "integer nsamples" [n]` | Nothing |
 | `Attribute "shade" "int intersectpriority" [n]` | Which object's material fills the space where closed objects overlap, such as a liquid pushed into its glass. The higher wins. Default 0 |
+| `Attribute "moya" "int caster" [1]` | Marks the objects that follow as caustic casters, such as a glass or a pool's water, so that `Option "moya" "int mnee" [1]` finds the caustics they cast. Default 0 |
 
 - `Attribute` reads only the names in the table. Any other attribute is logged once by name.
 - A `Basis` name is `"bezier"`, `"b-spline"`, `"catmull-rom"`, `"hermite"` or `"power"`, or it is
@@ -174,8 +180,8 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 |---|---|
 | `Surface "name" params` | The material of the objects that follow. Default `matte`. See [Materials.md](Materials.md) |
 | `Displacement "name" params` | The displacement of the subdivision surfaces that follow. See [Displacement.md](Displacement.md) |
-| `Pattern "type" handle params` | A MaterialX node of the material, such as `ND_constant_color3` |
-| `Bxdf "type" handle params` | The surface node of the material, such as `ND_open_pbr_surface_surfaceshader` or a hair's `ND_chiang_hair_bsdf`, or `materialx` with a `file` and a `material` to read one from a document. A volume's node, such as `ND_anisotropic_vdf` or `ND_volume`, is the medium inside the object instead, and a surface's and a volume's `Bxdf` together give one material both. See [Materials.md](Materials.md#rendermans-bxdf-and-pattern) |
+| `Pattern "type" handle params` | A MaterialX node of the material, such as `ND_constant_color3`, or an OSL shader on the shader search path, such as `marble` for `marble.oso`. See [Osl.md](Osl.md#3-use-it-from-rib) |
+| `Bxdf "type" handle params` | The surface node of the material, such as `ND_open_pbr_surface_surfaceshader` or a hair's `ND_chiang_hair_bsdf`, or `materialx` with a `file` and a `material` to read one from a document, or an OSL surface on the shader search path. A volume's node, such as `ND_anisotropic_vdf` or `ND_volume`, is the medium inside the object instead, and a surface's and a volume's `Bxdf` together give one material both. See [Materials.md](Materials.md#rendermans-bxdf-and-pattern) |
 | `LightSource "name" handle params` | Creates one of RI's lights and switches it on. See [Lights.md](Lights.md) |
 | `AreaLightSource "arealight" handle params` | Makes the polygons, meshes and subdivision surfaces after it in the same block glow |
 | `Light "name" handle params` | Creates one of RenderMan's lights, such as `PxrRectLight`, and switches it on |

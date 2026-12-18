@@ -74,8 +74,8 @@ Value Value::floats(const std::vector<float> & values) {
     return Value(Type::Float, values);
 }
 
-Value Value::strings(const std::vector<std::string> & values) {
-    return Value(Type::String, values);
+Value Value::strings(const std::vector<std::string> & values, const std::string & space) {
+    return Value(Type::String, values, space);
 }
 
 Value Value::triples(Type type, const std::vector<glm::vec3> & values, const std::string & space) {
@@ -130,8 +130,8 @@ Value Value::number(float value) {
     return floats({ value });
 }
 
-Value Value::string(const std::string & value) {
-    return strings({ value });
+Value Value::string(const std::string & value, const std::string & space) {
+    return strings({ value }, space);
 }
 
 Value Value::colour(const glm::vec3 & value, const std::string & space) {

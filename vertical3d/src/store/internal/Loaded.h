@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/animation/Curve.h>
+#include <vertical3d/src/store/Records.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
@@ -13,6 +14,7 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -36,6 +38,10 @@ struct Loaded {
     // each child's parent, both by document id
     std::map<std::int64_t, std::int64_t> parents;
     std::int64_t next = 1;
+    // the geometries the document holds
+    Records records;
+    // the document ids of the items whose rows are at an earlier version of their kind
+    std::set<std::int64_t> older;
 };
 
 };  // namespace v3d::editor::store::internal

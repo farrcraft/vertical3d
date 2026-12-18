@@ -12,7 +12,8 @@ namespace v3d::moya::scene::build {
 
 Parameters Curves::parameters() const {
     Parameters made { { "P", points }, { "vertices", Value::integers(vertices) }, { "type", Value::string(cubic ? "cubic" : "linear") },
-        { "wrap", Value::string(periodic ? "periodic" : "nonperiodic") }, { "basis", Value::string(basis) } };
+        { "wrap", Value::string(periodic ? "periodic" : "nonperiodic") }, { "basis", Value::string(basis) },
+        { "profile", Value::string(round ? "round" : "flat") } };
     if (!widths.empty()) {
         made.emplace_back("width", Value::floats(widths));
     }

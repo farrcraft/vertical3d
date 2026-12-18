@@ -1,0 +1,20 @@
+{
+    "Plugins": [
+        {
+            "Info": {
+                "Types": {
+                    "v3d::moya::hydra::RendererPlugin": {
+                        "bases": ["HdRendererPlugin"],
+                        "displayName": "moya",
+                        "priority": 0
+                    }
+                }
+            },
+            "LibraryPath": "$<TARGET_FILE_NAME:hdMoya>",
+            "Name": "hdMoya",
+            "ResourcePath": ".",
+            "Root": ".",
+            "Type": "library"
+        }
+    ]
+}

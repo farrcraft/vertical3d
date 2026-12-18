@@ -15,6 +15,7 @@
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/program/Instruction.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/surface/Derivatives.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
 #include <moya/libmoya/kernel/surface/Footprint.h>
 #include <moya/libmoya/kernel/surface/Geometry.h>
@@ -99,6 +100,9 @@ struct Surfaces {
     /** One when an instance's material encloses a medium. **/
     std::uint32_t media { 0 };
 
+    /** One when an instance is marked as a caster. **/
+    std::uint32_t casters { 0 };
+
     /** A time held to the shutter, as a traversal holds a ray's. **/
     MOYA_KERNEL float held(float time) const {
         if (!(time > open)) {
@@ -159,6 +163,14 @@ struct Surfaces {
     }
 
     /**
+     * An instance's place among the instances, by its index in the scene. An index no instance
+     * has is its own place.
+     **/
+    MOYA_KERNEL std::uint32_t placeOf(std::uint32_t id) const {
+        return id < byId.size && byId[id] != geometry::kNoPrimitive ? byId[id] : id;
+    }
+
+    /**
      * The material a hit's shading point takes, as at() gives it, read from the hit's chain alone:
      * that of the innermost instance that names one, or kNoMaterial. A hit that found nothing, or
      * whose chain or geometry the surfaces do not hold, gives kNoMaterial.
@@ -181,8 +193,20 @@ struct Surfaces {
         return placed != kGroup && placed < geometries.size && out < materials.size ? out : kNoMaterial;
     }
 
+    /** Whether a hit lies on a marked caster: whether any instance of its chain is marked. **/
+    MOYA_KERNEL bool casts(const geometry::Hit & hit) const {
+        for (std::uint32_t level = 0; level < hit.depth && level < geometry::kInstanceDepth; ++level) {
+            const std::uint32_t id = hit.instances[level];
+            if (id < byId.size && byId[id] != geometry::kNoPrimitive && instances[byId[id]].caster != 0U) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
-     * A hit as a shading point, as its surface stood at the hit's time held to the shutter. A hit
+     * A hit as a shading point, as its surface stood at the hit's time held to the shutter, with
+     * the ray's direction, its kind and the innermost instance of the hit's chain. A hit
      * that found nothing, or names an instance or a geometry the surfaces do not hold, gives a
      * point that found nothing. A curve's point holds the direction its centre line runs at the
      * hit, from the segment's derivative there, and its frame's tangent follows it. It holds too
@@ -264,6 +288,9 @@ struct Surfaces {
         out.primitive = hit.primitive;
         out.toWorld = toWorld;
         out.time = time;
+        out.incident = glm::dot(ray.direction, ray.direction) > 0.0F ? glm::normalize(ray.direction) : ray.direction;
+        out.instance = hit.depth > 0U && hit.depth <= geometry::kInstanceDepth ? hit.instances[hit.depth - 1U] : geometry::kNoPrimitive;
+        out.ray = ray.kind;
         return out;
     }
 
@@ -443,6 +470,102 @@ struct Surfaces {
         const bool facing = glm::dot(sum, point.geometric) >= 0.0F;
         const float mean = bending / 2.0F;
         return facing == point.front ? mean : -mean;
+    }
+
+    /**
+     * How a shading point's position and shading normal change as it moves across its surface, as
+     * Derivatives says, and false for a point that found nothing or lies on a curve or a flat
+     * point. A triangle's shading normal turns as the normals at its corners are interpolated,
+     * and is constant on a triangle without them. A quadric's and a round point's turns as its
+     * shape's does.
+     **/
+    MOYA_KERNEL bool derivatives(const ShadingPoint & point, Derivatives & out) const {
+        if (!point.found()) {
+            return false;
+        }
+        const Geometry & shape = geometries[point.geometry];
+        const Frame plane = Frame::around(point.geometric);
+        out = Derivatives {};
+        out.alongU = plane.tangent;
+        out.alongV = plane.bitangent;
+        const glm::mat3 turn { point.toWorld };
+        const glm::mat3 toLocal = glm::inverse(turn);
+        // a normal moves by the inverse transpose of the transformation to the world
+        const glm::mat3 normalTurn = glm::transpose(toLocal);
+        // the normal before it is made of unit length, and how it changes along each direction
+        glm::vec3 normal { 0.0F };
+        glm::vec3 changeU { 0.0F };
+        glm::vec3 changeV { 0.0F };
+        switch (shape.form) {
+            case geometry::primitive::Form::Triangles: {
+                const Primvar * found = primvar(point.geometry, kNormal);
+                if (found == nullptr || found->components != 3U || found->perPrimitive != 3U) {
+                    return true;
+                }
+                glm::vec3 corner[3];
+                corners(point.geometry, point.primitive, point.time, corner);
+                glm::vec3 given[3];
+                for (std::uint32_t at = 0; at < 3U; ++at) {
+                    const std::uint32_t from = found->first + (((point.primitive * 3U) + at) * 3U);
+                    given[at] = glm::vec3 { values[from], values[from + 1U], values[from + 2U] };
+                    normal += given[at] * point.weights[static_cast<glm::length_t>(at)];
+                }
+                normal = normalTurn * normal;
+                const glm::vec3 edge1 = turn * (corner[1] - corner[0]);
+                const glm::vec3 edge2 = turn * (corner[2] - corner[0]);
+                const float e11 = glm::dot(edge1, edge1);
+                const float e12 = glm::dot(edge1, edge2);
+                const float e22 = glm::dot(edge2, edge2);
+                const float determinant = (e11 * e22) - (e12 * e12);
+                if (!(std::fabs(determinant) > kLeastTangent)) {
+                    return true;
+                }
+                // the corners' weights move by each direction's sum of the two edges
+                const auto change = [&](const glm::vec3 & direction) {
+                    const float onFirst = glm::dot(direction, edge1);
+                    const float onSecond = glm::dot(direction, edge2);
+                    const float first = ((onFirst * e22) - (onSecond * e12)) / determinant;
+                    const float second = ((onSecond * e11) - (onFirst * e12)) / determinant;
+                    return normalTurn * (((given[1] - given[0]) * first) + ((given[2] - given[0]) * second));
+                };
+                changeU = change(out.alongU);
+                changeV = change(out.alongV);
+                break;
+            }
+            case geometry::primitive::Form::Quadric: {
+                const geometry::primitive::Quadric quadric = geometry::primitive::sampledQuadric(shape.quadric, quadrics.data, times.data, point.time);
+                const glm::vec3 local = glm::vec3(glm::inverse(point.toWorld) * glm::vec4(point.position, 1.0F));
+                const glm::mat3 bend = geometry::primitive::quadricNormalChange(quadric, local);
+                normal = normalTurn * geometry::primitive::quadricNormal(quadric, local);
+                changeU = normalTurn * (bend * (toLocal * out.alongU));
+                changeV = normalTurn * (bend * (toLocal * out.alongV));
+                break;
+            }
+            case geometry::primitive::Form::RoundPoints: {
+                const glm::vec3 local = glm::vec3(glm::inverse(point.toWorld) * glm::vec4(point.position, 1.0F));
+                normal = normalTurn * (local - geometry::sampleAt(shape.points, points.data, times.data, point.primitive, point.time));
+                changeU = normalTurn * (toLocal * out.alongU);
+                changeV = normalTurn * (toLocal * out.alongV);
+                break;
+            }
+            case geometry::primitive::Form::FlatPoints:
+            case geometry::primitive::Form::RoundLinearCurves:
+            case geometry::primitive::Form::FlatLinearCurves:
+            case geometry::primitive::Form::RoundCubicCurves:
+            case geometry::primitive::Form::FlatCubicCurves:
+                return false;
+        }
+        const float length = glm::length(normal);
+        if (!(length > 0.0F)) {
+            return true;
+        }
+        // the shading normal is this one of unit length, turned to the geometric normal's side;
+        // its change is the part of the unnormalised one's that does not lengthen it
+        const float side = glm::dot(normal, point.shading) < 0.0F ? -1.0F : 1.0F;
+        const glm::vec3 & shading = point.shading;
+        out.normalU = (changeU - (shading * glm::dot(shading, changeU))) * (side / length);
+        out.normalV = (changeV - (shading * glm::dot(shading, changeV))) * (side / length);
+        return true;
     }
 
     /**

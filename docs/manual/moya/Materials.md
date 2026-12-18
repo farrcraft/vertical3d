@@ -6,7 +6,7 @@ transmission. A scene names a material in one of three ways:
 
 - `Surface` with one of RI's surfaces, such as `matte` or `plastic`. moya defines these.
 - `Surface` with a name of your own, defined in a MaterialX document on the shader search path.
-- RenderMan's `Bxdf` and `Pattern`, which name MaterialX nodes directly.
+- RenderMan's `Bxdf` and `Pattern`, which name MaterialX nodes or OSL shaders directly.
 
 A material belongs to the geometry that follows it, until the attribute block ends or another
 material is named. A surface with no material is `matte`, in white unless `Color` gives another
@@ -243,3 +243,9 @@ Bxdf "materialx" "painted" "string file" ["C:/renders/painted.mtlx"] "string mat
   [Displacement.md](Displacement.md) describes.
 - A document moya cannot read, or one without the material, is reported. The surface is then the
   one `Surface` names.
+
+### An OSL shader in a network
+
+A `Pattern` or a `Bxdf` can name a shader written in Open Shading Language in place of a MaterialX
+node, as in `Pattern "mottled" "m1"`, and a USD material can hold one too.
+[Osl.md](Osl.md) says how to write, compile and use one.

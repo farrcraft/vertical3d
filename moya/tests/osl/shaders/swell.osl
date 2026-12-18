@@ -1,0 +1,6 @@
+// A displacement that moves P along N by its distance from the origin times amount, which the OSL
+// suite holds to a MaterialX displacement of the same height.
+displacement swell(float amount = 0.25)
+{
+    P += N * (amount * length(P));
+}

@@ -122,6 +122,58 @@ BOOST_AUTO_TEST_CASE(logger_open_moves_the_log_test) {
 }
 
 /**
+ * Logs that write one file at once each add every line to its end, and none overwrites another's
+ * line, as several processes that share a log do. Each Logger made after open() holds its own
+ * handle on the file, as a process does.
+ **/
+BOOST_AUTO_TEST_CASE(logger_logs_sharing_a_file_lose_no_line_test) {
+    const std::string path = "logger_shared_test.log";
+    std::remove(path.c_str());
+    constexpr std::size_t kWriters = 4;
+    constexpr std::size_t kLines = 2000;
+
+    {
+        std::vector<v3d::log::Logger> loggers;
+        loggers.reserve(kWriters);
+        for (std::size_t writer = 0; writer < kWriters; writer++) {
+            BOOST_REQUIRE(v3d::log::Logger::open(path));
+            loggers.emplace_back();
+        }
+        std::latch start(static_cast<std::ptrdiff_t>(kWriters));
+        std::vector<std::thread> threads;
+        threads.reserve(kWriters);
+        for (std::size_t writer = 0; writer < kWriters; writer++) {
+            threads.emplace_back([&loggers, &start, writer] {
+                start.arrive_and_wait();
+                for (std::size_t line = 0; line < kLines; line++) {
+                    loggers[writer].get()->info("writer {} line {}", writer, line);
+                }
+            });
+        }
+        for (std::thread& thread : threads) {
+            thread.join();
+        }
+        // restore the default log, so that the test's file is closed once the loggers end
+        v3d::log::Logger::open("v3d.log");
+    }
+
+    std::size_t lines = 0;
+    std::size_t whole = 0;
+    {
+        std::ifstream file(path);
+        for (std::string line; std::getline(file, line);) {
+            lines++;
+            if (line.find("[info] writer ") != std::string::npos) {
+                whole++;
+            }
+        }
+    }
+    BOOST_CHECK_EQUAL(lines, kWriters * kLines);
+    BOOST_CHECK_EQUAL(whole, kWriters * kLines);
+    BOOST_CHECK_EQUAL(std::remove(path.c_str()), 0);
+}
+
+/**
  * A path that cannot be opened does not throw. The log goes to stderr instead, so an app in a
  * directory it cannot write to still starts.
  **/

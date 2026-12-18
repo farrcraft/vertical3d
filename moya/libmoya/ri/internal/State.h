@@ -65,6 +65,9 @@ struct State {
     /** The groups ObjectBegin made, by handle. **/
     std::map<std::string, scene::Handle> objects{};
 
+    /** The coordinate systems the world named, by name. **/
+    std::map<std::string, scene::Handle> spaces{};
+
     /** Takes the later poses of a deforming primitive. **/
     primitives::Deforming deformations;
 };

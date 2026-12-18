@@ -42,7 +42,7 @@ class CpuWork final : public Work {
 
     /** @throws std::logic_error as Work says, or for a brute-force traversal **/
     bool paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
-        const std::function<bool()> & stop) override;
+        const OslGroups & groups, const std::function<bool()> & stop) override;
 
     void hits(glm::uvec2 size, const HitInputs & inputs, const Traversal & traversal) override;
 

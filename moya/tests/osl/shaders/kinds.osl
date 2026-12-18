@@ -1,0 +1,14 @@
+// A shader of a parameter of each type OSL's query reads, which the OSL suite reads.
+shader kinds(float f = 0.5,
+             int i = 3,
+             string s = "name",
+             color c = color(0.1, 0.2, 0.3),
+             point p = point(1, 2, 3),
+             matrix m = 2,
+             float a[3] = { 1, 2, 3 },
+             float any[] = { 4 },
+             output color Cout = 0,
+             output closure color Cl = 0)
+{
+    Cout = c * f;
+}

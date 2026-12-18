@@ -17,8 +17,9 @@
 namespace v3d::moya::film {
 
 /**
- * A film's pixels exactly as its device holds them, unresolved, and which pixels have stopped. A
- * film restored from it continues as the film it was taken from would have.
+ * A film's pixels exactly as its device holds them, unresolved, which pixels have stopped, and
+ * what a render keeps beside them. A film restored from it continues as the film it was taken from
+ * would have.
  **/
 struct State {
     glm::uvec2 resolution { 0 };
@@ -49,6 +50,12 @@ struct State {
 
     /** Every pixel's deep list, row by row from the top left, or none without a deep file. **/
     std::vector<std::vector<DeepPoint>> deep;
+
+    /**
+     * The guiding field as 32-bit words, as guide::Field::words() gives them, or none for a render
+     * that is not guided.
+     **/
+    std::vector<std::uint32_t> guide;
 };
 
 };  // namespace v3d::moya::film

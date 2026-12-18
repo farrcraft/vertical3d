@@ -1,0 +1,173 @@
+# Builds moya's add-on for Blender against the prebuilt libraries of the Blender release that
+# BLENDER_VERSION names, and renders a scene through it in that release of Blender. The add-on's
+# module, hdMoya built a second time, compiles against Blender's OpenUSD, TBB and Python, so the
+# job holds the delegate's sources to an OpenUSD of another namespace and another build. The
+# case renders data/blender/scene.blend in Blender with the add-on, and holds the picture to
+# moya.exe's render of the same scene exported to USD. The delegate's suite runs too.
+#
+# Blender's libraries come from Blender's lib-windows_x64 repository at the release's tag, through
+# Git LFS, and only usd/, tbb/ and python/'s include/ and libs/ are checked out: about 614 MB.
+# Blender itself comes from download.blender.org. Neither is cached.
+name: blender
+
+# It is one of the long checks, which long.yml calls and the scheduled run calls. The caller
+# decides when it runs and which run it cancels.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # The feed vcpkg's packages come from, which packages.yml fills, and the account its token
+  # belongs to
+  V3D_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+  V3D_FEED_USER: ${{ github.repository_owner }}
+  # vcpkg puts the versions of CMake and PowerShell it runs into every package's ABI. On Windows it
+  # would take the runner's own when they are newer than its pinned ones, so a new runner image
+  # would leave every package in the feed unread. This makes it always download the versions the
+  # baseline's vcpkg pins, as a developer's vcpkg does.
+  VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
+  # The Blender release the add-on is built for, its libraries' tag, and the directory of its
+  # Python under python/. Dependencies.md names the same release.
+  BLENDER_VERSION: "5.3.0"
+  BLENDER_SERIES: "5.3"
+  BLENDER_PYTHON: "313"
+
+jobs:
+  windows:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+
+    # packages: read lets vcpkg read the feed
+    permissions:
+      contents: read
+      packages: read
+
+    env:
+      PRESET: ci-blender
+      BUILD_DIR: out/build/ci-blender
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Defender holds a file while it scans it, and a link that reopens its output fails then,
+      # as ctest.yml says. A refused exclusion is a warning rather than a failure.
+      - name: Keep Defender out of the build directories
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:GITHUB_WORKSPACE, $env:RUNNER_TEMP)) {
+            try {
+              Add-MpPreference -ExclusionPath $path -ErrorAction Stop
+              Write-Host "excluded $path"
+            } catch {
+              Write-Warning "Defender refused an exclusion for ${path}: $($_.Exception.Message)"
+            }
+          }
+
+      - name: Locate the MSVC toolchain
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "no MSVC toolchain on this image" }
+          $line = 'call "' + $install + '\VC\Auxiliary\Build\vcvars64.bat"'
+          Set-Content -Path "$env:RUNNER_TEMP\vcvars.bat" -Value $line -Encoding ascii
+
+      # The baseline commit alone is checked out and bootstrapped, as ctest.yml does.
+      - name: Check vcpkg out at the baseline
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          $root = Join-Path $env:RUNNER_TEMP "vcpkg"
+          git init --quiet $root
+          git -C $root fetch --quiet --depth 1 https://github.com/microsoft/vcpkg.git $baseline
+          if ($LASTEXITCODE -ne 0) { throw "could not fetch the vcpkg baseline $baseline" }
+          git -C $root checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "could not check out the vcpkg baseline $baseline" }
+          & (Join-Path $root "bootstrap-vcpkg.bat") -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg did not bootstrap" }
+          Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_INSTALLATION_ROOT=$root"
+
+      # The packages are moya's, which packages.yml's windows job pushes to the feed with the rest
+      # of the tree's. They come from the feed alone, and the configure builds none: a package the
+      # feed lacks stops it at once and names itself.
+      - name: Point vcpkg at the feed
+        shell: pwsh
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
+        run: |
+          $nuget = (& "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" fetch nuget | Select-Object -Last 1).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $nuget)) { throw "vcpkg could not fetch nuget.exe" }
+          & $nuget sources add -Name v3d-feed -Source $env:V3D_FEED -StorePasswordInClearText -UserName $env:V3D_FEED_USER -Password $env:V3D_FEED_TOKEN -NonInteractive | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "nuget.exe could not add the feed" }
+          Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_BINARY_SOURCES=clear;nuget,$env:V3D_FEED,read;nugettimeout,3600"
+          Add-Content -Path $env:GITHUB_ENV -Value "V3D_VCPKG_OPTIONS=-DVCPKG_INSTALL_OPTIONS=--only-binarycaching"
+
+      # A clone with no blobs and no checkout, then a sparse checkout of the directories the build
+      # reads, whose files Git LFS fetches. The rest of the repository, several gigabytes, is
+      # never fetched.
+      - name: Fetch Blender's libraries
+        shell: pwsh
+        run: |
+          $libraries = Join-Path $env:RUNNER_TEMP "blender-lib"
+          git lfs install --skip-repo
+          if ($LASTEXITCODE -ne 0) { throw "Git LFS is not on this image" }
+          git clone --quiet --filter=blob:none --no-checkout --depth 1 --branch "v$env:BLENDER_VERSION" https://projects.blender.org/blender/lib-windows_x64.git $libraries
+          if ($LASTEXITCODE -ne 0) { throw "could not clone Blender's libraries at v$env:BLENDER_VERSION" }
+          git -C $libraries sparse-checkout set --no-cone /usd/ /tbb/ "/python/$env:BLENDER_PYTHON/include/" "/python/$env:BLENDER_PYTHON/libs/"
+          if ($LASTEXITCODE -ne 0) { throw "could not set the sparse checkout" }
+          git -C $libraries checkout --quiet "v$env:BLENDER_VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "could not check out Blender's libraries" }
+          if (-not (Test-Path "$libraries\usd\lib\usd_ms.dll")) { throw "Blender's libraries hold no usd_ms.dll - LFS fetched pointers, or the layout has changed" }
+          Add-Content -Path $env:GITHUB_ENV -Value "V3D_BLENDER_LIBRARIES=$($libraries -replace '\\', '/')"
+
+      - name: Install Blender
+        shell: pwsh
+        run: |
+          $name = "blender-$env:BLENDER_VERSION-windows-x64"
+          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+          Invoke-WebRequest -Uri "https://download.blender.org/release/Blender$env:BLENDER_SERIES/$name.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP
+          $blender = Join-Path $env:RUNNER_TEMP "$name\blender.exe"
+          if (-not (Test-Path $blender)) { throw "the archive holds no $name\blender.exe" }
+          Add-Content -Path $env:GITHUB_ENV -Value "V3D_BLENDER=$($blender -replace '\\', '/')"
+
+      - name: Configure
+        # vcvars is a batch file, and each command checks its own exit
+        shell: cmd  # zizmor: ignore[misfeature]
+        run: |
+          call "%RUNNER_TEMP%\vcvars.bat" >nul
+          cmake --preset %PRESET% %V3D_VCPKG_OPTIONS% || exit /b 1
+
+      - name: Build
+        # vcvars is a batch file, and each command checks its own exit
+        shell: cmd  # zizmor: ignore[misfeature]
+        run: |
+          call "%RUNNER_TEMP%\vcvars.bat" >nul
+          cmake --build "%BUILD_DIR%" --target moya_blender v3dtest_moya v3dtest_moya_hydra || exit /b 1
+
+      # Each suite runs from its own directory, as ctest runs it.
+      - name: The delegate's suite, and Blender rendering through the add-on
+        shell: pwsh
+        run: |
+          $hydra = (Resolve-Path "$env:BUILD_DIR\moya\hydra\tests").Path
+          Push-Location $hydra
+          & "$hydra\v3dtest_moya_hydra.exe"
+          $exit = $LASTEXITCODE
+          Pop-Location
+          if ($exit -ne 0) { throw "the delegate's suite exited $exit" }
+          $tests = (Resolve-Path "$env:BUILD_DIR\moya\tests").Path
+          Push-Location $tests
+          & "$tests\v3dtest_moya.exe" "--run_test=moya_blender_*"
+          $exit = $LASTEXITCODE
+          Pop-Location
+          if ($exit -ne 0) { throw "the Blender case exited $exit" }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moya-blender
+          path: ${{ env.BUILD_DIR }}/moya/hydra/moya_blender.zip
+          if-no-files-found: error

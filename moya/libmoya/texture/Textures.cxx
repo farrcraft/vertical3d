@@ -20,6 +20,7 @@
 #include <moya/libmoya/texture/Maker.h>
 #include <moya/libmoya/texture/Options.h>
 #include <moya/libmoya/texture/Request.h>
+#include <moya/libmoya/texture/Shape.h>
 #include <OpenEXR/ImfChromaticities.h>
 #include <OpenEXR/ImfHeader.h>
 #include <OpenEXR/ImfStandardAttributes.h>
@@ -140,6 +141,26 @@ std::uint64_t nextStamp() {
 }
 
 };  // namespace
+
+std::optional<Shape> shapeOf(const Request & request, const Options & options) {
+    const std::size_t token = request.file.find(kUdim);
+    if (token == std::string::npos) {
+        const std::optional<std::string> path = scene::found(request.file, options.searchPath);
+        if (!path) {
+            return std::nullopt;
+        }
+        const std::expected<Shape, v3d::type::Failure> shape = texture::shapeOf(*path, !request.colour);
+        return shape ? std::optional<Shape>(*shape) : std::nullopt;
+    }
+    for (std::uint32_t tile = kFirstUdim; tile < kFirstUdim + (kUdimColumns * kUdimRows); ++tile) {
+        std::string file = request.file;
+        file.replace(token, std::string(kUdim).size(), std::to_string(tile));
+        if (scene::found(file, options.searchPath)) {
+            return Shape {};
+        }
+    }
+    return std::nullopt;
+}
 
 Textures::Textures(device::Device & device, const std::vector<Request> & images, const Options & options, const colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) :

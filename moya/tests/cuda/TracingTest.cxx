@@ -17,8 +17,10 @@
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
-#include <moya/tests/GpuTracing.h>
-#include <moya/tests/Tracing.h>
+#include <moya/tests/cuda/support/Cuda.h>
+#include <moya/tests/cuda/support/programs/Filtered.h>
+#include <moya/tests/support/gpu/GpuTracing.h>
+#include <moya/tests/support/Tracing.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -30,9 +32,6 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
-
-#include "Cuda.h"
-#include "Filtered.h"
 
 namespace v3d::moya::tracing::cuda {
 namespace {

@@ -24,6 +24,9 @@ inline constexpr std::uint32_t kUncovered = 0xFFFFFFFFU;
  * A camera ray that collides in a medium before any surface covers that medium there, and
  * collided is one. Its depth is the collision's. Its object, asset and material are the volume's,
  * or those of the closed surface that encloses the medium.
+ *
+ * held is the share of the sample a holdout at its surface cut from its coverage, one less the
+ * coverage it gave the beauty's alpha.
  **/
 struct Covered {
     std::uint32_t object { kUncovered };
@@ -35,6 +38,7 @@ struct Covered {
     float green { 0.0F };
     float blue { 0.0F };
     std::uint32_t collided { 0 };
+    float held { 0.0F };
 };
 
 };  // namespace v3d::moya::kernel::integrate

@@ -231,6 +231,7 @@ v3d::rib::Accepted SceneClient::worldBegin() {
     state_->made.clear();
     state_->lights.clear();
     state_->objects.clear();
+    state_->spaces.clear();
     state_->current.lights.clear();
     internal::shading::Materials::reshade(&state_->current);
     state_->worldAttributes = state_->attributes.size();
@@ -332,7 +333,7 @@ v3d::rib::Accepted SceneClient::motionEnd() {
 v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "identifier", { "name" } },
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
-        { "shade", { "intersectpriority" } } };
+        { "shade", { "intersectpriority" } }, { "moya", { "caster" } } };
     const auto read = kRead.find(name);
     state_->warnings.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
@@ -352,6 +353,9 @@ v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::r
             state_->current.priority = *priority;
         }
     }
+    if (name == "moya" && parameters.has("caster")) {
+        state_->current.caster = parameters.number("caster", 0.0F) != 0.0F;
+    }
     return {};
 }
 
@@ -366,6 +370,12 @@ void SceneClient::displacementBound(const v3d::rib::ParameterList & parameters) 
     // bound still holds the surface
     const std::vector<std::string> & named = parameters.strings("coordinatesystem");
     const std::string space = named.empty() ? std::string("object") : named.front();
+    // a bound in object space is kept as given, since a transformation times its inverse
+    // rounds, and a displacement as long as the bound would then pass it
+    if (space == "object") {
+        state_->current.displacementBound = radius;
+        return;
+    }
     const glm::mat4 & object = state_->transformations.current().matrices.front();
     std::optional<glm::mat4> toWorld = state_->transformations.toWorld(space);
     if (!toWorld) {
@@ -456,11 +466,14 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
     if (state_->current.priority != 0) {
         scene_.set(placed, "priority", scene::Value::integer(state_->current.priority));
     }
+    if (state_->current.caster) {
+        scene_.set(placed, "caster", scene::Value::integer(1));
+    }
     if (state_->current.group.valid()) {
         // an object's geometry takes the material in force where the object is placed
         scene_.set(placed, "group", scene::Value::handle(state_->current.group));
     } else {
-        scene_.set(placed, "material", scene::Value::handle(state_->materials.material(state_->current)));
+        scene_.set(placed, "material", scene::Value::handle(state_->materials.material(state_->current, state_->frame.shaderSearchPath())));
     }
     if (lit) {
         state_->lights.lit(placed, state_->current.lights);
@@ -470,6 +483,13 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
 
 v3d::rib::Accepted SceneClient::coordinateSystem(const std::string & space) {
     state_->transformations.name(space);
+    if (state_->world && !space.empty()) {
+        auto held = state_->spaces.find(space);
+        if (held == state_->spaces.end()) {
+            held = state_->spaces.emplace(space, state_->made.make("coordinateSystem", space)).first;
+        }
+        state_->transformations.current().set(&scene_, held->second, "transform", logger_);
+    }
     return {};
 }
 
@@ -522,23 +542,23 @@ v3d::rib::Accepted SceneClient::surface(const std::string & name, const v3d::rib
 }
 
 v3d::rib::Accepted SceneClient::pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
-    if (request.type.empty()) {
-        return {};
-    }
-    const internal::shading::Network::Node node { .request = request, .parameters = parameters, .bxdf = false };
-    if (v3d::rib::Accepted taken = internal::shading::Network::admits(scene_.schema(), node); !taken) {
-        return taken;
-    }
-    state_->current.network.push_back(node);
-    internal::shading::Materials::reshade(&state_->current);
-    return {};
+    return shadingNode(request, parameters, false);
 }
 
 v3d::rib::Accepted SceneClient::bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) {
+    return shadingNode(request, parameters, true);
+}
+
+v3d::rib::Accepted SceneClient::shadingNode(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters, bool bxdf) {
     if (request.type.empty()) {
         return {};
     }
-    const internal::shading::Network::Node node { .request = request, .parameters = parameters, .bxdf = true };
+    if (request.type == "PxrOSL") {
+        state_->warnings.once("PxrOSL",
+            "PxrOSL is RenderMan's older way to name an OSL shader, which moya does not read, so its node is left out. Name the shader as the type, as Pattern \"marble\" does");
+        return {};
+    }
+    const internal::shading::Network::Node node { .request = request, .parameters = parameters, .bxdf = bxdf };
     if (v3d::rib::Accepted taken = internal::shading::Network::admits(scene_.schema(), node); !taken) {
         return taken;
     }

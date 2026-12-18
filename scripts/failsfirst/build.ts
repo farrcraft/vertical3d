@@ -25,6 +25,27 @@ import {
 import { runLogged, tail } from './environment.ts';
 import { type Case, type Drop, type Env, FAILS_TO_BUILD, NOT_RUN } from './types.ts';
 
+// The definitions that give the worktree build the main build's choice of what to build: the apps,
+// moya, the api libraries and moya's options, such as OSL and the GPU back ends. A build of moya
+// alone, or one with OSL, then builds the same suites against the packages it installed. The
+// toolkits a GPU back end compiles with are carried too. Each package the main build installed
+// into its own directory apart from vcpkg's is carried as well, as a HIP or CUDA build installs
+// HIP RT, OIDN and OptiX. Settings of how to build, such as the analysers and the sanitizers, are
+// not carried.
+export function selectionOf(cache: Map<string, string>, mainBuild: string): string[] {
+    const own = mainBuild.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase() + '/';
+    const vcpkg = own + 'vcpkg_installed/';
+    const selection: string[] = [];
+    for (const [name, value] of cache) {
+        const at = value.replaceAll('\\', '/').toLowerCase();
+        const installed = /^[A-Za-z]\w*_DIR$/.test(name) && at.startsWith(own) && !at.startsWith(vcpkg);
+        if (/^V3D_(BUILD_APPS|BUILD_MOYA|LIBRARIES|MOYA_[A-Z]+|HIP_PATH|CUDA_PATH)$/.test(name) || installed) {
+            selection.push(`-D${name}=${value}`);
+        }
+    }
+    return selection;
+}
+
 // Configures the worktree. A source the configure cannot find is dropped from each head list that
 // names it and resolves to a file the worktree lacks, and the configure runs again. A list in
 // another directory that spells the name the same way names a different file, and keeps it. The
@@ -72,6 +93,7 @@ export function configure(
             command.push(`-D${name}=${value}`);
         }
     }
+    command.push(...selectionOf(cache, mainBuild));
     // a build kept from an earlier run is configured as if new, so no value cached for another
     // head survives. Its objects and ninja's log stay, and an edge whose command is unchanged
     // and whose inputs are older than its outputs does not run again

@@ -1,0 +1,7 @@
+# OpenUSD makes its static data, such as Hydra's token tables HdAovTokens and HdPrimTypeTokens,
+# through TfStaticData, which allocates the data on first use and never frees it, by design. The
+# analyzer follows that allocation into every function that reads a token, and reports it there
+# as a leak. Hydra's tokens are read throughout the delegate, so the check is off in this
+# directory. Every other check applies here as it does in the rest of the tree.
+InheritParentConfig: true
+Checks: '-clang-analyzer-cplusplus.NewDeleteLeaks'

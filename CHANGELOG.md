@@ -10,21 +10,54 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Added
 
+- The editor shows which meshes share one shape: the outliner's row of a shared mesh and its
+  Mesh tab in the properties editor say how many items share it. Edit > Make Unique, and the
+  tab's button, give a mesh a copy of its own, and `edit.make_unique()` does the same from a
+  script.
+- An item's rotation order is chosen from the Order list under its rotation in the properties
+  editor, which keeps its angles. `edit.rotation_order()` does the same from a script, and with
+  `keep_pose: true` keeps the item where it is and keys its rotation again in the new order.
+- `transform.place()` sets items' translation, rotation and scale from a script, as one change
+  that auto key keys. The values are in each item's parent's space, or with `space: "scene"` in
+  the scene's, and a rotation turns in each item's own order.
+- A key's interpolation, step, linear or Bezier, is chosen from the graph editor's Interpolation
+  list for the chosen key, and `timeline.interpolation()` sets it on keys from a script.
+  `timeline.new_key_interpolation()` sets the interpolation Set Key and auto key give new keys,
+  which the editor keeps in the user's settings. New keys are Bezier until it is set.
 - moya's path tracer lights a scene by RI's standard and area lights, and by RenderMan's
   `PxrRectLight`, `PxrDiskLight`, `PxrSphereLight`, `PxrCylinderLight`, `PxrDistantLight`,
   `PxrDomeLight` and `PxrMeshLight` through the `Light` request, with cones and IES profiles.
   `Illuminate` links a light to the objects it lights.
 - `PixelVariance` stops each pixel of a render once its noise falls below it.
+- `project.import_scene({ file })` imports a glTF file or a USD stage from a script, as File >
+  Import does, reading a relative file from the project's directory. A new example script,
+  `pillars.ts`, imports a mesh two items share, places them, turns one on linear keys in an
+  order of its own, saves, and renders the frames.
+- Batch Render renders several frames at once, each moya.exe on its share of the machine's
+  threads, and the caption shows how many are rendering. `render.batch_processes()` sets how
+  many, which the editor keeps in the user's settings, and `vertical3d-headless --processes`
+  sets it for one run. A batch on the GPU renders one frame at a time.
+- `moya --threads <count>` renders on at most that many threads, and gives the same picture on
+  any count. Without it moya takes every thread oneTBB gives it.
+- The Windows release's moya and the Flatpak's are built with OSL. moya renders OSL shaders on
+  the CPU, compiling a `.osl` file itself, and ships `oslc` and `oslinfo` beside it with OSL's
+  standard headers.
 - `moya --checkpoint <file>` writes a checkpoint after each pass, or at most once in the
   seconds `--checkpoint-interval` gives. `--resume` continues a stopped render from it, and gives
   the same picture as a render that never stopped.
 - A render shades each surface by its material. RenderMan's `Pattern` and `Bxdf`
   name MaterialX nodes in RIB, and a `Bxdf` of type `materialx` reads a material from a
-  MaterialX document. OpenPBR Surface, Standard Surface, UsdPreviewSurface and glTF PBR render,
+  MaterialX document. When moya is built with OSL, they name OSL shaders on the shader search
+  path too. OpenPBR Surface, Standard Surface, UsdPreviewSurface and glTF PBR render,
   with MaterialX's pattern, image, normal map and bump nodes, and a material's displacement and
-  opacity.
+  opacity. A MaterialX `surface` node over BSDF nodes renders with its emission, opacity and thin
+  wall, and its glass encloses the medium a `layer` over a VDF gives it. An emission that varies
+  over a surface, such as one a texture gives, lights the scene from where it is bright. A medium
+  that varies is the one the surface gives where a path enters it.
 - RIB's `Sides` is read. A material that emits, such as RI's `constant`,
   emits from both faces of a two-sided surface, which RI's default is.
 - `moya --maketexture` and RIB's `MakeTexture` make a tiled, mipmapped EXR texture from an
@@ -32,22 +65,73 @@ that section to its version, and the section becomes the release's notes.
   RIB's texture search path.
 - A render writes outputs for compositing. `DisplayChannel` names a channel of a light
   path expression after `lpe:`, or of a value at the first hit such as `z`, `P` or `Nn`. A
-  light's `lightGroup` gives an expression a group of lights to name. `PxrCryptomatte` writes
+  light's `lightGroup` gives an expression a group of lights to name, and an OSL closure's
+  `label` the light that closure scatters. `PxrCryptomatte` writes
   Cryptomatte layers of objects and materials, and a `Display` of the type `deepexr` writes a deep
   EXR file. The beauty carries alpha.
 - `moya --denoise`, and `Option "moya" "int denoise" [1]`, denoise the beauty through
   OIDN and write it beside the noisy one. A `DisplayChannel` whose `denoise` is 1 is denoised too.
 - An RI `Displacement` reads `<name>.mtlx` on the shader search path, as a `Surface` does, and
   displaces a subdivision surface by the graph it defines.
+- moya is a Hydra render delegate, `hdMoya`, which a USD application built against the same
+  OpenUSD loads through Plug. It renders the beauty into the buffers a render pass binds to
+  `color`, and the channel each other AOV names into its buffer, `depth` in clip space, and
+  pauses, resumes, stops and restarts. It reads a stage's cameras, its render settings prim
+  and its meshes, subdivided by their scheme with their creases, corners and holes, with their
+  primvars. It reads basis curves of each basis and wrap, pinned ones included, as tubes or as
+  ribbons when they have normals, and points as spheres. Spheres, cones and cylinders are moya's
+  quadrics, a cone and a cylinder closed by disks, and cubes, capsules and planes are meshes.
+  Point instancers and native instances place their prototypes, and instancers nest. Geometry is
+  placed by its visibility and purpose, and shaded by its bound material: a MaterialX network,
+  or UsdPreviewSurface's with its textures, and its displacement. Each UsdLux light, a dome turned
+  by its pole axis and a mesh light light it, linked and shadow-linked by their collections. A
+  light's `moya:` inputs, such as `inputs:moya:camera`, set what UsdLux has no term for, and a
+  geometry prim's `moya:` primvars, such as `primvars:moya:priority`, what UsdGeom has none
+  for. A shader names an RI surface by its definition, a document's on `moya:shaderSearchPath`
+  included. When moya is built with OSL, a shader whose `info:osl:sourceAsset` names an OSL file
+  is that OSL shader, a pattern or the material's surface. Only the CPU runs OSL: on a GPU each
+  OSL shader gives its outputs' defaults, and the log and the render stat `moya:withoutOsl`
+  name each material that lost its OSL.
+  A volume reads the OpenVDB fields its bindings name, with its material's medium.
+  Transforms, points, widths and instances move over the shutter, by their samples and their
+  velocities. Render products are outputs, and their vars channels of raw values, primvars and
+  light path expressions, Cryptomatte layers among them. An interactive render shows its beauty
+  denoised, and `moya --denoise` takes a USD file. It renders on the device the settings prim's
+  `moya:device` or the host's settings name, the CPU where no GPU opens, and an edit to the stage
+  rebuilds only what it touched.
+- A MaterialX connection from a vector to a colour of as many floats, or from a colour to such a
+  vector, is converted, as USD connects them, where it was left out and reported.
+- A MaterialX document's `filename` input keeps its colour space, its own or its document's, so
+  a texture of `raw` data is read as data.
+- `moya --file shot.usda` renders a USD file through `hdMoya`. `--settings` and `--camera` name the
+  render settings prim and the camera, and `--frame`, `--frame-count` and `--frame-inc` a range
+  of frames, each written to a file with its frame number. The settings prim's data window crops
+  the picture, its pixel aspect and conform policy fit the camera to it, and its `moya:` settings,
+  such as `moya:samples`, set moya's options. `--device`, `--gpu`, `--checkpoint`,
+  `--checkpoint-interval`, `--resume` and `--hits` take a USD file as they take a RIB file.
+- The Windows installer, the install tree and the Flatpak ship `hdMoya` in `hdMoya/` beside moya,
+  with every library of OpenUSD's, so an installed moya renders a USD file. moya's demo scene
+  `raytrace-scene.usda` is the stage of `raytrace-scene.rib`.
+- moya renders in Blender 5.3 on Windows, through an add-on, `moya_blender.zip`, that adds it as
+  a render engine. The final render and the viewport render through `hdMoya`, built against
+  Blender's own OpenUSD, and Blender's Z, Normal, Position, UV and Vector passes are moya's
+  channels. `hdMoya` looks through the camera a host's render pass names. `moya:samples` sets the
+  samples, and `moya:bufferSpace` the space a float buffer's beauty is written in.
+  `moya:materialSpace` sets the space of a material's colour that names none.
 
 ### Changed
 
+- A saved project keeps which meshes share one shape, and each item's rotation order. A project
+  an earlier build saved opens as before, and the first save brings it up to date, after which an
+  earlier build refuses to open it.
 - `moya` renders a RIB file by path tracing, in place of the reyes and ray-trace hiders, and
   writes every file the scene's `Display` requests name, a `.png` or an EXR file. `--output`
   has to end in `.exr` or `.png`. A scene that names no `Display` writes its beauty to an EXR
   file named after the scene. `Hider`, `ShadingRate` and `Option "limits"` change nothing.
 - `moya --width` without `--height`, or a side outside 1 to 65536, is refused, where the scene's
   `Format` was used.
+- Importing a USD stage logs each material it leaves out, and the import's message counts them
+  with the other things left out.
 - RIB is the api library `rib`, in `api/rib` and the namespace `v3d::rib`, where it was part of
   `render_offline` in `v3d::render::offline::rib`. A project links `v3d::rib`. A pixel filter's
   name and limits are `rib::Filter` and its neighbours, and its weight is moya's.
@@ -67,6 +151,9 @@ that section to its version, and the section becomes the release's notes.
 
 ### Fixed
 
+- Processes that write one `v3d.log` at once, such as the moya renders of the editor's batch, no
+  longer overwrite each other's lines. A `debug` line is written as it is logged too, so a process
+  that is ended keeps it.
 - The API reference describes each namespace, where it showed the copyright notice.
 - diorama no longer ends when its window is restored from minimised, or when vsync is toggled.
 - A lit scene's object added in a frame that wrote no scene is refused, rather than added to an
@@ -77,6 +164,8 @@ that section to its version, and the section becomes the release's notes.
 - The editor's startup script runs after the offer to recover an autosave is answered, so
   Recover no longer replaces what the script did.
 - moya's adaptive sampling stops pixels in a profiled render, as it does in one that is not.
+- moya's noise on a translucent surface no longer changes with the other objects a scene makes,
+  such as its outputs and channels, so a USD stage and a RIB file of one scene render alike.
 - A glossy, specular or transmitted bounce in moya past the diffuse depth limit is lit by light
   samples, where it came out too dark.
 - The far side of a cut-out sphere, quadric or curve in moya is seen, and casts its shadow,
@@ -85,6 +174,12 @@ that section to its version, and the section becomes the release's notes.
   outside, so a surface under water reflects as much as it should.
 - A dome light in moya scaled differently along each axis, or sheared, lights the scene alike
   by every sampling strategy.
+- A MaterialX node in moya given a value outside its function's domain gives what MaterialX's
+  OSL gives, where it gave an infinity or a NaN that spoiled the pixel. A division by zero gives
+  zero, the square root of a negative gives zero, and arc sine and arc cosine hold their value
+  to [-1, 1].
+- An OSL shader's `blackbody()`, `luminance()` and `transformc()` in moya give and read colours
+  in ACEScg, the space moya renders in, where they took them as Rec. 709.
 - A click in the editor picks the nearer of a mesh and a light, camera or group glyph under it,
   where a glyph in front of a mesh could lose to it.
 - A view of the editor picks nothing it does not draw: a kind it hides, a curve's handles or the

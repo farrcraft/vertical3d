@@ -32,7 +32,7 @@ namespace v3d::moya::device::gpu {
 class HipDevice final : public GpuDevice {
  public:
     /**
-     * The device on the first GPU, through the HIP library beside the running executable.
+     * The device on the first GPU, through the HIP library in moya's run-time directory.
      *
      * @param host the CPU that runs host work, which outlives the device
      * @return the device, or why there is none, as internal::GpuLibrary::open() says
@@ -46,8 +46,8 @@ class HipDevice final : public GpuDevice {
     [[nodiscard]] static std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> open(CpuDevice & host, const boost::filesystem::path & library,
         std::uint32_t index = 0);
 
-    /** The HIP library beside the running executable, which open() loads. **/
-    static boost::filesystem::path besideExecutable();
+    /** The HIP library in moya's run-time directory, which open() loads. **/
+    static boost::filesystem::path inRuntimeDirectory();
 
     std::string name() const override;
 

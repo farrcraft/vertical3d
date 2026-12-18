@@ -10,6 +10,7 @@
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/film/PixelFilter.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
+#include <moya/libmoya/kernel/guide/Field.h>
 #include <moya/libmoya/kernel/integrate/Covered.h>
 #include <moya/libmoya/kernel/integrate/Expressions.h>
 #include <moya/libmoya/kernel/integrate/FirstHit.h>
@@ -42,6 +43,10 @@ namespace v3d::moya::kernel::integrate {
  * samples to their pixels once their paths end. It is one row, a pixel of the film's layout for
  * each path's slot. It is empty on a device that adds each sample as its path ends, whose paths
  * record into the film itself.
+ *
+ * guide is the field that guides the pass's paths, which they train as they end while it
+ * trains(). Its tree over space is empty when the render is not guided. Once it is frozen, or
+ * when the render is not guided, the paths keep nothing for it.
  **/
 struct PathInputs {
     film::Pixels pixels;
@@ -63,6 +68,7 @@ struct PathInputs {
     Expressions expressions;
     Array<Covered> covered;
     film::Pixels slots;
+    guide::Field guide;
 };
 
 };  // namespace v3d::moya::kernel::integrate

@@ -12,9 +12,11 @@
 #include <optix_types.h>
 
 #include <api/type/Failure.h>
+#include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/cuda/Launch.h>
 #include <moya/libmoya/device/cuda/Structures.h>
 #include <moya/libmoya/device/cuda/StructuresInput.h>
+#include <moya/libmoya/device/cuda/internal/Callables.h>
 #include <moya/libmoya/device/cuda/internal/Current.h>
 #include <moya/libmoya/device/cuda/internal/Driver.h>
 #include <moya/libmoya/device/cuda/internal/DriverStructures.h>
@@ -134,11 +136,13 @@ std::expected<void, v3d::type::Failure> DriverGpu::open() {
     if (const OptixResult result = optixDeviceContextCreate(context_, &options, &optix_); result != OPTIX_SUCCESS) {
         return optixFailed(name + " does not trace through OptiX: OptiX's context was not made", result);
     }
+    callables_ = std::make_unique<Callables>(optix_);
     if (const CUresult result = driver_.allocate(&launched_, sizeof(Launch)); result != CUDA_SUCCESS) {
         return driver_.failed("allocating the launch on the GPU", result);
     }
     std::vector<std::string> paths;
     paths.push_back((self().parent_path() / V3D_MOYA_CUDA_MODULE).string());
+    const std::lock_guard lock(launching_);
     const std::expected<gpu::Code *, v3d::type::Failure> kernels = loadFirst(paths);
     if (!kernels) {
         return v3d::type::fail(name + " runs none of the CUDA device's programs: " + kernels.error().reason);
@@ -151,6 +155,7 @@ DriverGpu::~DriverGpu() {
     {
         const Current current(driver_, context_);
         unload(kernels_);
+        callables_.reset();
         // nothing can be done about memory or a context the driver or OptiX will not give back
         if (launched_ != 0) {
             static_cast<void>(driver_.free(launched_));
@@ -231,6 +236,7 @@ std::expected<void, v3d::type::Failure> DriverGpu::download(void * to, const voi
 }
 
 std::expected<gpu::Code *, v3d::type::Failure> DriverGpu::load(const std::vector<std::string> & paths) {
+    const std::lock_guard lock(launching_);
     const Current current(driver_, context_);
     if (const std::expected<void, v3d::type::Failure> made = current.made(); !made) {
         return std::unexpected(made.error());
@@ -241,8 +247,9 @@ std::expected<gpu::Code *, v3d::type::Failure> DriverGpu::load(const std::vector
 std::expected<gpu::Code *, v3d::type::Failure> DriverGpu::loadFirst(const std::vector<std::string> & paths) {
     std::string reasons;
     for (const std::string & candidate : paths) {
-        std::expected<std::unique_ptr<Programs>, v3d::type::Failure> programs = Programs::load(driver_, optix_, candidate);
+        std::expected<std::unique_ptr<Programs>, v3d::type::Failure> programs = Programs::load(driver_, optix_, *callables_, candidate);
         if (programs) {
+            programs_.insert(programs->get());
             return new gpu::Code { .module = programs->release(), .path = candidate };  // NOLINT(cppcoreguidelines-owning-memory)
         }
         reasons += "; " + programs.error().reason;
@@ -252,7 +259,9 @@ std::expected<gpu::Code *, v3d::type::Failure> DriverGpu::loadFirst(const std::v
 
 void DriverGpu::unload(gpu::Code * code) noexcept {
     if (code != nullptr) {
+        const std::lock_guard lock(launching_);
         const Current current(driver_, context_);
+        programs_.erase(static_cast<Programs *>(code->module));
         delete static_cast<Programs *>(code->module);  // NOLINT(cppcoreguidelines-owning-memory)
         delete code;  // NOLINT(cppcoreguidelines-owning-memory)
     }
@@ -297,6 +306,19 @@ std::expected<Structures *, v3d::type::Failure> DriverGpu::build(const Structure
     // the GPU's launch lock keeps a build from refitting a mesh a launch is tracing
     const std::lock_guard lock(launching_);
     return DriverStructures::build(driver_, context_, optix_, input, dynamic_cast<DriverStructures *>(earlier));
+}
+
+std::expected<void, v3d::type::Failure> DriverGpu::callables(const CallablesInput & input) {
+    const std::lock_guard lock(launching_);
+    const Current current(driver_, context_);
+    if (const std::expected<void, v3d::type::Failure> made = current.made(); !made) {
+        return made;
+    }
+    // no pipeline may link the callables while they change, and each is made again as it launches
+    for (Programs * programs : programs_) {
+        programs->forget();
+    }
+    return callables_->make(input);
 }
 
 boost::filesystem::path DriverGpu::self() {

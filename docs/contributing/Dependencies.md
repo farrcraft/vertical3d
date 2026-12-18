@@ -20,6 +20,14 @@ packages, as described in [UsingTheApi.md](../api/UsingTheApi.md#2-the-vcpkg-man
 
 vcpkg installs these in manifest mode, from [vcpkg.json](../../vcpkg.json), during the first
 configure. [Build.md](Build.md#traps) says where they go, and why that directory is kept.
+[Build.md](Build.md#packages-from-cis-feed) says how to read the packages CI built instead.
+
+**A change to what a package is built from waits for CI's package build.** That is the manifest,
+its baseline, `vcpkg-configuration.json`, a port in [ports/](../../ports/), a triplet in
+[triplets/](../../triplets/) or the portable image. CI's jobs read the packages from a feed and
+build none, so until packages.yml has built and pushed the new packages, every other workflow's
+configure fails on the first one missing. Once packages.yml passes, run the failed workflows again.
+[CI.md](CI.md#the-caches) says how the feed is filled.
 
 SDL3, SDL3_mixer, Vulkan, the Vulkan loader on Linux and vulkan-memory-allocator are in the
 manifest's `platform` feature, which is a default feature, so a configure installs them unless
@@ -27,14 +35,17 @@ it is given `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`. Only a build of the libra
 neither a window nor a device leaves it out, as the Linux CI job does. A new port that only the
 window, the device or the audio needs goes in that feature.
 
-OpenUSD is in the manifest's `usd` feature, also a default one, for the same reason: only
-`v3dlib_interchange_usd` uses it, and it is the largest package in the tree. Its first install
-builds TBB and OpenUSD from source, which takes a long time.
+OpenUSD is in the manifest's `usd` feature, also a default one, for the same reason: of the api
+libraries only `v3dlib_interchange_usd` uses it, and it is the largest package in the tree. Its
+first install builds TBB and OpenUSD from source, which takes a long time. That feature builds
+OpenUSD without its imaging. The `moya` feature asks for `usd[imaging]`, so a build of moya installs
+OpenUSD with Hydra, and a cold install of the port takes about 33 minutes against 15. moya.exe,
+its Hydra render delegate and the delegate's suite take OpenUSD through that feature.
 
 What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
-Imath, OpenColorIO, OpenSubdiv, MaterialX, OIDN and OpenVDB. No api library
-uses it, so a consumer of the api leaves it out, and `cmake/v3dDependencies.cmake` looks for it
-only when moya is built. A build of the api libraries with moya, as the Linux clang job is,
+Imath, OpenColorIO, OpenSubdiv, MaterialX, OIDN, OpenVDB, and OpenUSD with its imaging. No api
+library uses it, so a consumer of the api leaves it out, and `cmake/v3dDependencies.cmake` looks
+for it only when moya is built. A build of the api libraries with moya, as the Linux clang job is,
 names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 
 | Port | Notes |
@@ -50,12 +61,15 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | icu | `v3dlib_font` finds grapheme clusters, words and line breaks through it. It comes from the tree's [overlay port](#the-icu-overlay-port), not vcpkg's own. It is the `ICU::uc` and `ICU::data` targets of `find_package(ICU COMPONENTS uc data)`, linked PRIVATE because no public header includes it |
 | libjpeg-turbo | |
 | libpng | |
+| llvm | LLVM with Clang's libraries, its tools, and the x86 and NVPTX targets, in the `osl` feature, which `V3D_MOYA_OSL` asks for. **The manifest names it with `default-features: false` itself**, since a port's own dependency does not turn LLVM's default features off, and they add lld, libxml2, zstd and the bindings. vcpkg builds it static, and OSL links it into its own DLLs, so nothing in the tree links it. The Flatpak takes LLVM from the SDK's `llvm23` extension, which is shared, and carries its `libLLVM` and `libclang-cpp`, since the runtime has no LLVM |
 | materialx | MaterialX, in the `moya` feature, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
 | nanosvg | `v3dlib_image` rasterises SVG through it, as the `NanoSVG::nanosvg` and `NanoSVG::nanosvgrast` targets of the `NanoSVG` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
 | oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it static. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
 | opencolorio | OpenColorIO, in the `moya` feature. moya converts between colour spaces through it. It is the `OpenColorIO::OpenColorIO` target. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
 | opensubdiv | OpenSubdiv, in the `moya` feature, with none of its features, so it has no OpenGL or GPU backend. moya evaluates subdivision surfaces through it. vcpkg builds it static on Windows, and it is linked as the `OpenSubdiv::osdCPU_static` target on every platform, PRIVATE because only the subdivision surface's source includes it. Its scheme headers use `M_PI`, so that source is compiled with `_USE_MATH_DEFINES` on MSVC. The Flatpak builds it as a module |
 | openexr | OpenEXR, in the `moya` feature. moya writes its pictures through it. It is the `OpenEXR::OpenEXR` target. It brings libdeflate and OpenJPH, which the Flatpak builds as modules, and zstd, which it takes from the runtime |
+| openimageio | OpenImageIO, in the `osl` feature, with none of its features. OSL's shading system is made with one of its texture systems, and `moya_osl` links it as the `OpenImageIO::OpenImageIO` target. It is OSL's dependency alone: moya reads no image through it. The Flatpak builds it as a module, with each optional format it would find turned off by name |
+| openshadinglanguage | Open Shading Language, in the `osl` feature. It comes from the tree's [overlay port](#the-osl-overlay-port). `moya_osl` links it as the `OSL::oslexec`, `OSL::oslcomp` and `OSL::oslquery` targets of the `OSL` config package, and nothing else in the tree does. moya runs `oslc` and `oslinfo` from the `OSL::oslc` and `OSL::oslinfo` executables the package names, and finds the standard headers in `share/OSL/shaders` below the prefix that holds OSL's headers, which is where vcpkg and OSL's own install both put them. It brings pugixml and robin-map. The Flatpak builds OSL, pugixml and robin-map as modules, OSL with the port's options and patch |
 | openvdb | OpenVDB 12, in the `moya` feature, with NanoVDB. moya reads grids through OpenVDB and converts them to NanoVDB, whose headers kernel code reads them through. It comes from the tree's [overlay port](#the-openvdb-overlay-port), which builds NanoVDB without CUDA. It is the `OpenVDB::openvdb` and `OpenVDB::nanovdb` targets of `find_package(OpenVDB COMPONENTS openvdb nanovdb)`. OpenVDB installs a find module and no package configuration, so the search is in module mode. vcpkg's wrapper puts that module on the module path, and any other install, such as the Flatpak's, is found through the module it installs under `lib/cmake/OpenVDB`. A source that includes NanoVDB's headers is compiled with `/Zc:__cplusplus` on MSVC, since NanoVDB chooses its type traits by `__cplusplus`, and switches off C4702 around them, which MSVC reports from them once inlined. It brings Blosc and boost's iostreams, which the Flatpak builds as modules |
 | optix | NVIDIA's OptiX headers, in the `cuda` feature, which `V3D_MOYA_CUDA` asks for. moya's CUDA back end compiles its programs and its library against them. It comes from the tree's [overlay port](#the-optix-overlay-port), which builds nothing. It is the `optix::headers` target of the `optix` config package, which also gives their directory as `optix_INCLUDE_DIR` |
 | quickjs-ng | `v3dlib_script` runs scripts on it, as the `qjs` target of the `qjs` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
@@ -63,9 +77,9 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | sdl3-mixer | `v3dlib_audio` plays sound through it. It needs SDL 3.4.0 or newer |
 | spdlog | |
 | sqlite3 | `v3dlib_database` reaches it, as the `unofficial::sqlite3::sqlite3` target of the `unofficial-sqlite3` config package. It is linked PRIVATE because no public header includes it. Its JSON functions are built in |
-| tbb | oneTBB, in the `moya` feature. moya's CPU device schedules its work on it, through the `TBB::tbb` target, linked PRIVATE by `v3dlib_moya` because only the device's source includes it. OpenUSD needs it too, and the Flatpak builds it as a module for both |
+| tbb | oneTBB, in the `moya` feature. moya's CPU device schedules its work on it, through the `TBB::tbb` target, linked PRIVATE by `v3dlib_moya` because only the device's source includes it. moya.exe also links it, to limit its threads to `--threads`. OpenUSD needs it too, and the Flatpak builds it as a module for both |
 | thorvg | `v3dlib_font` reads the SVG glyphs of colour fonts through it. It comes from the tree's [overlay port](#the-thorvg-overlay-port), not vcpkg's own. The port installs pkg-config files and no CMake config, so `v3d_find_packages` finds its header and library by name and makes the `thorvg::thorvg` target, linked PRIVATE because no public header includes it. vcpkg builds it as a DLL |
-| usd | OpenUSD, without its imaging. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom` and `usdLux` targets, linked PRIVATE because no public header includes it |
+| usd | OpenUSD. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom`, `usdLux` and `usdShade` targets, linked PRIVATE because no public header includes it. The `usd` feature builds it without its imaging. The `moya` feature builds it with Hydra and no OpenGL, Metal or Vulkan, and `cmake/v3dDependencies.cmake` fails the configure of a build of moya whose OpenUSD has no `hd`, `hdsi` or `usdImaging`. A release installs every library of OpenUSD's with its plugins, since Plug loads them by name. The Flatpak builds it as a module, with Hydra and no OpenGL or Vulkan |
 | vcpkg-tool-ispc | The ISPC compiler, a host tool OIDN's port compiles its CPU device with. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), and nothing ships it |
 | vulkan | |
 | vulkan-loader | Linux only. On Windows the loader comes with the GPU driver. **It must have its `wayland`, `xcb` and `xlib` features.** Without them the loader has no surface for a window, and no app can present |
@@ -81,6 +95,41 @@ uses. Include `<boost/system/error_code.hpp>` and `<boost/system/system_error.hp
 `boost::system::error_code` and is the example to copy.
 
 There is no OpenGL, and no package for it.
+
+### The triplets
+
+vcpkg's packages are built through the tree's own triplets in [triplets/](../../triplets/), which
+both `vcpkg-configuration.json` files name in `overlay-triplets`. They replace vcpkg's
+`x64-windows`, `x64-windows-release` and `x64-linux` triplets, and set the same options.
+
+**A package's ABI names the compiler by its version, not by a hash of its binary.** By default
+vcpkg hashes the compiler's binary into every package's ABI, so a runner image that rebuilds
+`cl.exe` under the same tools version leaves every package unread. The tree's triplets turn that
+tracking off and put the version into the ABI instead:
+
+- **On Windows, the MSVC tools version** that `VCToolsVersion` names. A developer prompt and
+  vcvars set it. The triplet also pins vcpkg's toolset to it, so the version in the ABI is the
+  version that builds.
+- **On Linux, the version each compiler reports**: the first line of `CC --version` and of
+  `CXX --version`, joined by `; `, in `V3D_COMPILER_VERSION`. The portable image's
+  `scripts/portable/vcpkg.sh` sets it. The triplet runs both compilers and stops the install when
+  the value names others.
+
+With the variable unset, the triplet leaves tracking on, and vcpkg hashes the compiler's binary as
+its own triplet does. The packages are then correct, but none of them matches a package CI built.
+
+**A package's ABI also names the CMake and PowerShell that vcpkg runs.** vcpkg pins a version of
+each, and the baseline's commit fixes which. On Windows it takes an installed copy instead when
+the installed one is newer, so a runner image or a developer's machine with a newer CMake or
+PowerShell gets other ABIs. Every Windows CI job sets `VCPKG_FORCE_DOWNLOADED_BINARIES`, so vcpkg
+always downloads its pinned versions. In the portable image vcpkg already runs its own.
+
+**No package is built with `/GL` or link-time optimisation.** MSVC keeps binary compatibility
+within a tools version except for objects built with `/GL`, which only the linker of the same
+version can read. A port that turns either on breaks the rule above without any error, so review
+holds it.
+
+Background: [ADR-0308](../adr/project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md)
 
 ### The ICU overlay port
 
@@ -117,19 +166,37 @@ replace. AddressSanitizer then reports a mismatch on every allocation, and a rep
 
 ### The OpenUSD overlay port
 
-OpenUSD's `schemaRegistry.h` holds maps whose values own a `unique_ptr` to
-`UsdPrimDefinition`, a type the header only declares, and looks them up in inline functions.
+The port in [ports/usd/](../../ports/usd/) is vcpkg's own, from the baseline commit, with two
+changes.
+
+**Hydra without OpenGL.** vcpkg's `imaging` feature builds OpenGL, and its `vulkan` feature builds
+Storm's Vulkan back end, which needs OpenGL too. Nothing in the tree draws through OpenUSD, and
+moya's render delegate needs only Hydra.
+
+- `imaging` asks for OpenSubdiv with no features, and not for `opengl`. The portfile sets
+  `PXR_ENABLE_GL_SUPPORT`, `PXR_ENABLE_METAL_SUPPORT` and `PXR_ENABLE_VULKAN_SUPPORT` off.
+  OpenUSD then builds no GPU support at all: it skips Storm, `hdx`, `usdImagingGL`,
+  `usdAppUtils` and usdrecord, and builds `hd`, `hdsi`, `usdImaging` and the rest of Hydra.
+  The Flatpak's OpenUSD module sets the same options.
+- The `vulkan` feature is deleted, with its hunks of `003-fix-dep.patch` and the portfile's removal
+  of `vk_mem_alloc`.
+- When the baseline moves OpenUSD to a new version and the new port is copied over `ports/usd/`,
+  make these changes to it again.
+
+**A header Clang cannot build.** OpenUSD's `schemaRegistry.h` holds maps whose values own a
+`unique_ptr` to `UsdPrimDefinition`, a type the header only declares, and looks them up in
+inline functions.
 libstdc++ 15 checks whether such a map's value can be default-constructed, which needs the
 complete type. Clang then fails on any file that includes the header, so the Linux build with
 Clang cannot build the editor's USD reader. MSVC and GCC accept it.
 
-- The port in [ports/usd/](../../ports/usd/) is vcpkg's own, from the baseline commit, with one
-  patch added. [fix-schema-registry-incomplete-type.patch](../../ports/usd/fix-schema-registry-incomplete-type.patch)
+- One patch is added to vcpkg's.
+  [fix-schema-registry-incomplete-type.patch](../../ports/usd/fix-schema-registry-incomplete-type.patch)
   moves the three lookups out of the class body into `schemaRegistry.cpp`, as OpenUSD's open
   pull request #4212 does for its development branch.
-- When the baseline moves OpenUSD to a new version, copy the new port over `ports/usd/`, add the
-  patch to its `PATCHES` again, and remake it if the header has changed. Drop the port once
-  OpenUSD's release holds the fix.
+- When the baseline moves OpenUSD to a new version, add the patch to the new port's `PATCHES`
+  again, and remake it if the header has changed. Drop the patch once OpenUSD's release holds the
+  fix.
 
 ### The OpenVDB overlay port
 
@@ -252,6 +319,87 @@ from NVIDIA's `NVIDIA/optix-dev` repository, at the commit of a release tag.
 
 Background: [ADR-0274](../adr/offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md)
 
+### The OSL overlay port
+
+vcpkg's registry holds no port for Open Shading Language. [ports/openshadinglanguage/](../../ports/openshadinglanguage/)
+builds it from the archive of a release tag, over vcpkg's LLVM and OpenImageIO.
+
+- **The package is in the manifest's `osl` feature**, which the top-level CMakeLists.txt asks
+  for when `V3D_MOYA_OSL` is on. It is off by default. A build without it installs no LLVM, and
+  builds and links nothing of OSL's.
+- **LLVM is the largest package in the tree.** A cold install of the feature builds LLVM for
+  about two hours on Windows, with a build tree of about 141 GB, and installs about 23 GB. Its
+  archive in the binary cache is about 3.9 GB. A machine short of space gives vcpkg's build
+  trees, packages and downloads to another disk through `VCPKG_INSTALL_OPTIONS`, as
+  [Build.md](Build.md#configure-and-build) shows.
+- **OSL links LLVM into its own DLLs.** vcpkg builds LLVM static, so `oslexec` and `oslcomp`
+  hold all of it, with Clang's libraries, which `oslc` preprocesses with. Nothing else links
+  LLVM, and a release ships OSL's DLLs alone.
+- **OSL is built without a texture system of its own**, with `OSL_NO_DEFAULT_TEXTURESYSTEM`.
+  `moya_osl` makes each shading system with one of OpenImageIO's.
+- **The port builds no tests, plugins, Python bindings, osltoy or documents.** It installs the
+  shading system's libraries, `oslc` and `oslinfo` among vcpkg's tools, and the standard headers
+  and example shaders under `share/OSL/shaders`.
+- **Flex and Bison** come from `vcpkg_find_acquire_program`, which downloads winflexbison on
+  Windows and takes the system's elsewhere. A Linux machine that builds the port needs `flex`
+  and `bison` installed.
+- **OSL's operations are compiled to LLVM bitcode in every build**, with `USE_LLVM_BITCODE`, on
+  every platform. OSL inlines them into each group it compiles, for the CPU as for OptiX, so the
+  CPU's OSL is the same build in every tree. The bitcode is compiled by LLVM's own `clang++`,
+  `llvm-as` and `llvm-link`, which the port names among vcpkg's tools. OSL embeds it in its
+  libraries with scripts of its own, run by a Python that `vcpkg_find_acquire_program` gives the
+  port.
+- **The port's `optix` feature** builds OSL's OptiX support, which compiles a group to PTX, with
+  nvcc from the toolkit at `V3D_CUDA_PATH`, passed to the port untracked as OIDN's CUDA device
+  takes it. The manifest's `osl-cuda` feature asks for it, and the top-level CMakeLists.txt asks
+  for that when `V3D_MOYA_OSL` and `V3D_MOYA_CUDA` are both on.
+- **The port's `batched` feature** builds batched execution, as modules for 8 points with AVX2
+  and 16 with AVX-512 that the shading system loads while running. No manifest feature asks for
+  it.
+
+The port carries these changes to OSL's build:
+
+- **Each configuration is given its own `llvm-config`**, the Release one under `tools/llvm` and
+  the Debug one under `debug/tools/llvm`. OSL finds LLVM's libraries through it, and a Debug
+  build that finds the Release one links Release LLVM and fails on `_ITERATOR_DEBUG_LEVEL`.
+- **The standard shaders are compiled in Release alone.** `oslc` compiles them while OSL
+  builds, and runs only with vcpkg's `bin` on its path, which vcpkg gives a Release build. The
+  shaders are the same in either configuration.
+- **`OSLConfig.cmake` finds its prefix two directories above itself**, where vcpkg moves it, not
+  the three OSL computes for `lib/cmake/OSL`.
+- **A patch gives the optimiser's services the shading system's texture system.** OSL's
+  `RuntimeOptimizer` holds services of its own made with none. Built without a default texture
+  system, a Release OSL prints "RendererServices was not passed a working TextureSystem" for
+  every group it optimises, and a Debug OSL stops there.
+- **OSL parses its bitcode whole**, with `OSL_FORCE_BITCODE_PARSE`. Read lazily, OSL erases what
+  a group does not use and then reads the rest, and LLVM 23's reader then gives a GUID to a value
+  at the address of one erased. A Debug LLVM stops on its assertion there.
+- **OSL's choice of Python bindings is pybind11.** With Python found, OSL otherwise picks
+  nanobind, and then requires Python's development files for bindings the port does not build.
+- **The port names the robin-map vcpkg installs**, and turns off OSL's download of its own, and
+  its search for partio and Qt.
+
+To update OSL, change the port's `version-string` and the archive's hash, which vcpkg prints
+when it does not match. Then check each change above against the new release:
+
+- whether `FindLLVM.cmake` still takes `LLVM_CONFIG`, and the LLVM versions OSL accepts, which
+  bound the LLVM a new baseline may bring;
+- whether the shaders still need `oslc` to run while building;
+- whether `Config.cmake.in` still computes its prefix three directories up;
+- whether `RuntimeOptimizer` still makes its `RendererServices` with no texture system, and
+  whether the patch still applies;
+- what `OSL_USE_OPTIX` needs on Windows, and whether it still needs `USE_LLVM_BITCODE`;
+- whether a Debug build still stops in LLVM's reader without `OSL_FORCE_BITCODE_PARSE`, and
+  whether `OSL_llvm_macros.cmake` and `cuda_macros.cmake` still look for LLVM's tools by the
+  variables the port sets;
+- the options the port turns off, against OSL's top-level `CMakeLists.txt`.
+
+Change the Flatpak's module to the same archive, and check its options against the port's. Then
+build moya's OSL suite, `v3dtest_moya_osl`, in a tree with `V3D_MOYA_OSL` on.
+
+Background: [ADR-0284](../adr/offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md),
+[ADR-0293](../adr/offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md)
+
 ## The Vulkan SDK
 
 The [Vulkan SDK](https://vulkan.lunarg.com/) is installed separately, not through vcpkg. Its
@@ -335,6 +483,36 @@ build.sh's `cuda` stage does. They name the same release and components in `CUDA
 **nvcc accepts only the host compilers its release names.** On Windows that is MSVC, and an
 update of Visual Studio can bring an MSVC that nvcc does not yet accept. The configure compiles a
 probe with nvcc, and stops with nvcc's reason when it fails.
+
+## Blender's libraries
+
+moya's add-on for Blender builds its module against the libraries a Blender release ships, so
+that it loads in that release. It is needed only with `V3D_BLENDER_LIBRARIES` set, and only on
+Windows.
+
+**The release is Blender 5.3.0.** Its OpenUSD is 26.08, built as one library, `usd_ms`, in the
+namespace `pxrBlender_v26_08__pxrReserved__`, with Python. Its TBB is 2022.3, its MaterialX
+1.39.4 and its OpenVDB 13.0, where the tree's are TBB 2023.2, MaterialX 1.39.5 and OpenVDB 12.0.
+Blender's own libraries load from its `blender.shared` directory.
+
+**The libraries are Blender's `lib-windows_x64` repository at the release's tag**, `v5.3.0`, whose
+files are served through Git LFS. The build reads `usd/`, `tbb/`, and `python/313/`'s `include/`
+and `libs/`, about 614 MB. Fetch only those:
+
+```
+git clone --filter=blob:none --no-checkout --depth 1 --branch v5.3.0 https://projects.blender.org/blender/lib-windows_x64.git <directory>
+git -C <directory> sparse-checkout set --no-cone /usd/ /tbb/ /python/313/include/ /python/313/libs/
+git -C <directory> checkout v5.3.0
+```
+
+From Git Bash, set `MSYS_NO_PATHCONV=1` first, since it turns each pattern into a Windows path.
+Configure with `-DV3D_BLENDER_LIBRARIES=<directory>`, or with the `blender` preset and the
+environment variable of that name. The suite's Blender case also needs the release's Blender, as
+`V3D_BLENDER`. [blender.yml](../../.github/workflows/blender.yml) fetches both on each run, and
+names the release in `BLENDER_VERSION`, which moves with the release above.
+
+**A new release is a new build of the add-on.** Its OpenUSD's namespace names its version, and
+the module links its Python, so a module built for one release loads in no other.
 
 ## FMOD Studio
 
@@ -499,8 +677,8 @@ The package is installed at the next configure. Then:
    kept identical to the root one.
 5. Add it to the Flatpak, from the runtime or as a module, as
    [The Flatpak's packages](#the-flatpaks-packages) describes. If the runtime supplies it, check
-   that `find_package` finds the runtime's install. flatpak.yml builds the Flatpak on every pull
-   request, so a package it cannot find fails there.
+   that `find_package` finds the runtime's install. flatpak.yml builds the Flatpak on a pull
+   request with the label `long-checks`, so a package it cannot find fails there. Add the label.
 
 ### Adding a boost library
 

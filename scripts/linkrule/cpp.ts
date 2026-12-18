@@ -28,6 +28,8 @@ const PACKAGE_HEADERS: Array<[string, RegExp]> = [
     ['OpenColorIO::OpenColorIO', /^OpenColorIO\//],
     ['MaterialXCore', /^MaterialXCore\//],
     ['MaterialXFormat', /^MaterialXFormat\//],
+    ['MaterialXGenShader', /^MaterialXGenShader\//],
+    ['MaterialXGenOsl', /^MaterialXGenOsl\//],
     ['OpenImageDenoise', /^OpenImageDenoise\//],
     ['OpenVDB::openvdb', /^openvdb\//],
     ['OpenVDB::nanovdb', /^nanovdb\//],
@@ -101,7 +103,15 @@ export function usesIn(text: string, namespaces: Map<string, Set<string>>): Arra
     return uses;
 }
 
+// OpenUSD installs each of its modules' headers under pxr/<group>/<module>/, and exports each
+// module as a target of the module's name: pxr/imaging/hd/ is hd, and pxr/usd/usdGeom/ is usdGeom.
+const OPENUSD_HEADERS = /^pxr\/(?:base|exec|imaging|usd|usdImaging|usdValidation)\/(\w+)\//;
+
 export function packageOf(include: string): string | null {
+    const module = OPENUSD_HEADERS.exec(include)?.[1];
+    if (module !== undefined) {
+        return module;
+    }
     for (const [target, pattern] of PACKAGE_HEADERS) {
         if (pattern.test(include)) {
             return target;

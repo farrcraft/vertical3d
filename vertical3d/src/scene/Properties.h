@@ -26,9 +26,10 @@ namespace v3d::editor::scene {
  * The numbers of an item that a curve can drive, each named by a path.
  *
  * Every kind has translation.x, .y and .z, rotation.x, .y and .z, and scale.x, .y and .z. A
- * rotation is three Euler angles in degrees, turned about x first, then y, then z. A camera adds
- * lens.fov, lens.extent, lens.near and lens.far. A light adds emission.intensity, emission.red,
- * emission.green, emission.blue, emission.cone and emission.delta.
+ * rotation is three Euler angles in degrees, each about its own axis, turned in the item's
+ * order. A camera adds lens.fov, lens.extent, lens.near and lens.far. A light adds
+ * emission.intensity, emission.red, emission.green, emission.blue, emission.cone and
+ * emission.delta.
  *
  * @return the paths of one kind, in that order
  **/
@@ -42,6 +43,9 @@ bool declares(item::Item::Kind kind, const std::string& path);
 /**
  * The values of one item that a curve can drive: its placement, and a camera's lens or a
  * light's emission. A kind that has no lens or no emission leaves that one at its default.
+ *
+ * order is the item's rotation order, which no curve drives. values() and posed() read and set
+ * the rotation's angles in it.
  **/
 struct Pose {
     /**
@@ -61,6 +65,7 @@ struct Pose {
     };
 
     v3d::type::Transform placement;
+    item::Item::Order order = item::Item::Order::XYZ;
     item::Camera::Lens lens;
     item::Light::Emission emission;
 };
@@ -104,14 +109,19 @@ std::set<std::string> changed(const std::map<std::string, float>& first, const s
 Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>& values);
 
 /**
- * The rotation of three Euler angles in degrees, turned about x, then y, then z.
+ * The rotation of three Euler angles in degrees, one about each of x, y and z, turned in an
+ * order.
  **/
-glm::quat fromEuler(const glm::vec3& degrees);
+glm::quat fromEuler(const glm::vec3& degrees, item::Item::Order order);
 
 /**
- * The Euler angles of a rotation, in degrees, of the two sets of angles that give it and every
- * whole turn of each angle, the set closest to near.
+ * The Euler angles of a rotation in an order, in degrees, of the two sets of angles that give it
+ * and every whole turn of each angle, the set closest to near.
+ *
+ * A turn of a quarter about the order's middle axis locks it: the first and last axes then turn
+ * about the same line, and any split of the turn between them gives the rotation. The angle
+ * about the last axis is then taken as 0.
  **/
-glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near);
+glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near, item::Item::Order order);
 
 };  // namespace v3d::editor::scene

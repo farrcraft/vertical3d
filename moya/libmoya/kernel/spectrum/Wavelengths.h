@@ -12,6 +12,12 @@
 namespace v3d::moya::kernel::spectrum {
 
 /**
+ * The wavelength in nanometres an RGB build reads for each of ACEScg's channels, where kernel code
+ * needs one: one near the middle of what each primary carries.
+ **/
+inline constexpr float kRgbWavelengths[3] = { 630.0F, 532.0F, 465.0F };
+
+/**
  * The wavelengths one path carries, and the density each was drawn with.
  *
  * The first is the hero wavelength, drawn from visiblePdf. The others are drawn at the same point
@@ -43,6 +49,15 @@ struct SampledWavelengths {
         }
 #endif
         return out;
+    }
+
+    /** The wavelength at a place, in nanometres, or an RGB build's for that channel. **/
+    MOYA_KERNEL float at(int index) const {
+#ifdef MOYA_RGB
+        return kRgbWavelengths[index];
+#else
+        return lambda[index];
+#endif
     }
 
     /** The density of each wavelength, as a spectrum, to divide a path's estimate by. **/

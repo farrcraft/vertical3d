@@ -6,7 +6,8 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/gpu/Code.h>
 #include <moya/libmoya/device/gpu/CudaDevice.h>
-#include <moya/tests/GpuCases.h>
+#include <moya/tests/cuda/support/Cuda.h>
+#include <moya/tests/support/gpu/GpuCases.h>
 
 #include <cstdint>
 #include <stdexcept>
@@ -15,8 +16,6 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
-
-#include "Cuda.h"
 
 namespace v3d::moya::tracing::cuda {
 namespace {

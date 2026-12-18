@@ -40,17 +40,21 @@ declare namespace create.poly {
 declare namespace edit {
     function hide(args?: { items?: string[] }): void;
     function isolate(args?: { items?: string[] }): void;
+    function make_unique(args?: { items?: string[] }): void;
     function redo(): void;
+    function rotation_order(args?: { items?: string[]; order?: string; keep_pose?: boolean }): void;
     function show_all(): void;
     function undo(): void;
 }
 
 declare namespace project {
+    function import_scene(args?: { file?: string }): void;
     function save(): void;
 }
 
 declare namespace render {
     function batch(args?: { translation?: [number, number, number]; rotation?: [number, number, number]; fov?: number; extent?: number; near?: number; far?: number; orthographic?: boolean }): void;
+    function batch_processes(args?: { count?: number }): void;
     function settings(): void;
     function stop(): void;
     function view(): void;
@@ -71,6 +75,8 @@ declare namespace select.mask {
 declare namespace timeline {
     function auto_key(args?: { on?: boolean }): void;
     function delete_keys(args?: { keys?: string[] }): void;
+    function interpolation(args?: { interpolation?: string; items?: string[]; path?: string; frame?: number }): void;
+    function new_key_interpolation(args?: { interpolation?: string }): void;
     function set(args?: { items?: string[]; frame?: number }): void;
 }
 
@@ -89,6 +95,7 @@ declare namespace timeline.playback {
 }
 
 declare namespace transform {
+    function place(args?: { items?: string[]; translation?: [number, number, number]; rotation?: [number, number, number]; scale?: [number, number, number]; space?: string }): void;
     function rotate(): void;
     function scale(): void;
     function select(): void;

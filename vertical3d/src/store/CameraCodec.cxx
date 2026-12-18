@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "Codec.h"
+#include "Records.h"
 #include "Payload.h"
 
 #include <boost/json.hpp>
@@ -46,7 +47,7 @@ std::int64_t CameraCodec::version() const noexcept {
 
 /**
  **/
-boost::json::object CameraCodec::payload(const scene::item::Item& item) const {
+boost::json::object CameraCodec::payload(const scene::item::Item& item, const Records& /*records*/) const {
     const scene::item::Camera::Lens& lens = static_cast<const scene::item::Camera&>(item).lens();
     boost::json::object payload;
     payload["projection"] = lens.projection == scene::item::Camera::Projection::Orthographic ? "orthographic" : "perspective";
@@ -56,7 +57,8 @@ boost::json::object CameraCodec::payload(const scene::item::Item& item) const {
 
 /**
  **/
-Decoded CameraCodec::read(const boost::json::object& payload, const Blobs& /*blobs*/) const {
+Decoded CameraCodec::read(std::int64_t /*version*/, const boost::json::object& payload, const Blobs& /*blobs*/,
+    const Records& /*records*/) const {
     std::vector<std::string> keys = numberFields(kind());
     keys.insert(keys.begin(), "projection");
     if (auto fields = exactly(payload, keys); !fields) {

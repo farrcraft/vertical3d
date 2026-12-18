@@ -1,0 +1,181 @@
+#usda 1.0
+(
+    doc = "Surfaces written in OSL closures: a gold, a glass, a glazed, a sheened and a Schlick sphere on a Burley floor, under a rect light and a dim dome"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (96, 64)
+        int moya:samples = 64
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 54.59553
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    float xformOp:rotateX = 20
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+}
+
+# RenderMan's dome has its pole on +z, where UsdLux's has it on +y
+def DomeLight "sky"
+{
+    float inputs:intensity = 0.25
+    matrix4d xformOp:transform = ( (0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# turned to face down onto the floor from above and in front. A RenderMan light faces +z, and is
+# mirrored through its origin to face UsdLux's -z
+def RectLight "rect"
+{
+    float inputs:intensity = 6
+    double3 xformOp:translate = (0, 1.5, -1)
+    float xformOp:rotateX = 70
+    float3 xformOp:scale = (-1.5, -1, -1)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateX", "xformOp:scale"]
+}
+
+
+# each surface is written in OSL, named by its file, which USD resolves beside this layer, in the
+# universal render context
+def Scope "Looks"
+{
+    def Material "floor"
+    {
+        token outputs:surface.connect = </Looks/floor/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @matte.osl@
+            float inputs:roughness = 0.5
+            token outputs:out
+        }
+    }
+    def Material "gold"
+    {
+        token outputs:surface.connect = </Looks/gold/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @gilded.osl@
+            float inputs:roughness = 0.3
+            token outputs:out
+        }
+    }
+    def Material "glass"
+    {
+        token outputs:surface.connect = </Looks/glass/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @glassy.osl@
+            token outputs:out
+        }
+    }
+    def Material "glazed"
+    {
+        token outputs:surface.connect = </Looks/glazed/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @glazed.osl@
+            float inputs:roughness = 0.2
+            token outputs:out
+        }
+    }
+    def Material "sheened"
+    {
+        token outputs:surface.connect = </Looks/sheened/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @sheened.osl@
+            float inputs:sheen_roughness = 0.5
+            token outputs:out
+        }
+    }
+    def Material "schlick"
+    {
+        token outputs:surface.connect = </Looks/schlick/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @schlick.osl@
+            float inputs:roughness = 0.4
+            token outputs:out
+        }
+    }
+}
+
+def Mesh "floor" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/floor>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-3, -1, -2), (3, -1, -2), (3, -1, 2), (-3, -1, 2)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+def Sphere "gold" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/gold>
+    double radius = 0.4
+    double3 xformOp:translate = (-1.6, -0.6, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Sphere "glass" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/glass>
+    double radius = 0.4
+    double3 xformOp:translate = (-0.8, -0.6, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Sphere "glazed" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/glazed>
+    double radius = 0.4
+    double3 xformOp:translate = (0, -0.6, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Sphere "sheened" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/sheened>
+    double radius = 0.4
+    double3 xformOp:translate = (0.8, -0.6, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Sphere "schlick" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/schlick>
+    double radius = 0.4
+    double3 xformOp:translate = (1.6, -0.6, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}

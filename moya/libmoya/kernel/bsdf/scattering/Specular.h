@@ -10,11 +10,11 @@
 #include <moya/libmoya/kernel/bsdf/Drawn.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Compensation.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Conductor.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Mirror.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
-#include <moya/libmoya/kernel/bsdf/scattering/ThinFilm.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/ThinFilm.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Singular.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -90,7 +90,7 @@ struct Specular {
 
     /** Its Fresnel factor at a cosine, at each wavelength, with its film mixed in. **/
     MOYA_KERNEL static spectrum::SampledSpectrum fresnel(const Closure & closure, float cosine, const spectrum::SampledWavelengths & wavelengths) {
-        const spectrum::SampledSpectrum bare(Fresnel::reflected(cosine, index(closure)));
+        const spectrum::SampledSpectrum bare(reflectance::Fresnel::reflected(cosine, index(closure)));
         if (!closure.filmed()) {
             return bare;
         }

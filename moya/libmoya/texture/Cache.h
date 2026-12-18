@@ -74,6 +74,12 @@ class Cache final {
     }
 
     /**
+     * How many channels a texture's file holds that it reads, by its number, and zero for a number
+     * no open texture holds.
+     **/
+    std::uint32_t channels(std::uint32_t texture) const;
+
+    /**
      * Writes one texel's four channels to out, loading its tile when the cache does not hold it.
      * A texel that cannot be read is zero, and its file is named among failures().
      *

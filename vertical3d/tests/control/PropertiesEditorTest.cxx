@@ -8,14 +8,17 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Immediate.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
+#include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/control/PropertiesEditor.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
 
@@ -491,6 +494,48 @@ BOOST_FIXTURE_TEST_CASE(a_new_parent_is_one_change, Panel) {
 }
 
 /**
+ * The rotation's order is a list beside its angles. A choice from it gives the item the order as
+ * one of the document's operations, which keeps its angles, and undo takes it back.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_rotation_order_is_chosen_from_a_list, Panel) {
+    const glm::vec3 angles(30.0F, 40.0F, 50.0F);
+    cube->rotation(v3d::editor::scene::fromEuler(angles, v3d::editor::scene::item::Item::Order::XYZ));
+    cube->selected(true);
+    frame({});
+    BOOST_CHECK(wrote("XYZ"));
+    const std::optional<glm::vec2> rotation = at("Rotation");
+    const std::optional<glm::vec2> combo = at("Order");
+    BOOST_REQUIRE(rotation);
+    BOOST_REQUIRE(combo);
+    BOOST_CHECK_GT(combo.value_or(glm::vec2(0.0F)).y, rotation.value_or(glm::vec2(0.0F)).y);
+    frame(input(*combo, false, false, false));
+    frame(input(*combo, true, true, false));
+    frame(input(*combo, false, false, true));
+    frame({});
+    const std::optional<glm::vec2> choice = at("ZXY");
+    BOOST_REQUIRE(choice);
+    frame(input(*choice, false, false, false));
+    frame(input(*choice, true, true, false));
+    frame(input(*choice, false, false, true));
+    frame({});
+    BOOST_CHECK(cube->order() == v3d::editor::scene::item::Item::Order::ZXY);
+    const glm::vec3 kept = v3d::editor::scene::eulerNear(cube->rotation(), glm::vec3(0.0F), v3d::editor::scene::item::Item::Order::ZXY);
+    BOOST_CHECK_CLOSE(kept.x, angles.x, 0.01F);
+    BOOST_CHECK_CLOSE(kept.y, angles.y, 0.01F);
+    BOOST_CHECK_CLOSE(kept.z, angles.z, 0.01F);
+    BOOST_CHECK(wrote("ZXY"));
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_REQUIRE_EQUAL(reported.size(), 1U);
+    BOOST_REQUIRE(reported.back().has_value());
+    BOOST_CHECK_EQUAL(reported.back()->message, "gave 1 item the rotation order ZXY, keeping the angles");
+
+    const boost::shared_ptr<v3d::editor::command::Command> undone = history->undo();
+    BOOST_CHECK_EQUAL(undone->name(), "rotation order");
+    undone->undo();
+    BOOST_CHECK(cube->order() == v3d::editor::scene::item::Item::Order::XYZ);
+}
+
+/**
  * The Shown in renders check takes the item out of renders as one of the document's operations,
  * which says so, and leaves it in the views.
  **/
@@ -512,6 +557,43 @@ BOOST_FIXTURE_TEST_CASE(shown_in_renders_is_one_change, Panel) {
     BOOST_CHECK_EQUAL(undone->name(), "shown in renders");
     undone->undo();
     BOOST_CHECK(cube->shown().renders);
+}
+
+/**
+ * A mesh whose geometry another item shows says how many items share it on its Mesh tab, and
+ * Make Unique there gives it a copy of its own as one change.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_shared_mesh_is_made_unique_from_its_tab, Panel) {
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> twin = boost::make_shared<v3d::editor::scene::item::Mesh>(cube->geometry());
+    scene->add(twin);
+    cube->selected(true);
+    const auto tab = [this]() {
+        frame({});
+        frame({});
+        const std::optional<glm::vec2> mesh = at("Mesh");
+        BOOST_REQUIRE(mesh);
+        frame(input(*mesh, false, false, false));
+        frame(input(*mesh, true, true, false));
+        frame(input(*mesh, false, false, true));
+        frame({});
+    };
+    tab();
+    BOOST_CHECK(wrote("Vertices 8"));
+    BOOST_CHECK(wrote("Shared by 2 items"));
+    const std::optional<glm::vec2> button = at("Make Unique");
+    BOOST_REQUIRE(button);
+    frame(input(*button, false, false, false));
+    frame(input(*button, true, true, false));
+    frame(input(*button, false, false, true));
+    BOOST_CHECK(cube->geometry() != twin->geometry());
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_REQUIRE_EQUAL(reported.size(), 1U);
+    BOOST_CHECK(reported.back().has_value());
+
+    frame({});
+    BOOST_CHECK(wrote("Vertices 8"));
+    BOOST_CHECK(!wrote("Shared by 2 items"));
+    BOOST_CHECK(!wrote("Make Unique"));
 }
 
 /**

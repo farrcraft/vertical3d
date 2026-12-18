@@ -8,6 +8,7 @@
 #include <api/brep/BuildOptions.h>
 #include <api/brep/Built.h>
 #include <api/brep/Polygons.h>
+#include <api/brep/Vertex.h>
 #include <api/animation/Curve.h>
 #include <vertical3d/src/scene/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -591,12 +592,12 @@ BOOST_AUTO_TEST_CASE(scene_pending_rotation_test) {
 
     // a turn about x changes the angles the rotation reads as, so the whole rotation is
     // pending, the keyed angle about z with it
-    const glm::quat turned = v3d::editor::scene::fromEuler(glm::vec3(30.0F, 0.0F, 0.0F));
+    const glm::quat turned = v3d::editor::scene::fromEuler(glm::vec3(30.0F, 0.0F, 0.0F), v3d::editor::scene::item::Item::Order::XYZ);
     mesh->rotation(turned);
     BOOST_CHECK(scene.evaluate().pose(*mesh).placement.rotation == turned);
     scene.frame(11);
     const glm::quat keyed = scene.evaluate().pose(*mesh).placement.rotation;
-    BOOST_CHECK_SMALL(std::abs(glm::dot(keyed, v3d::editor::scene::fromEuler(glm::vec3(30.0F, 0.0F, 90.0F)))) - 1.0F, 0.0001F);
+    BOOST_CHECK_SMALL(std::abs(glm::dot(keyed, v3d::editor::scene::fromEuler(glm::vec3(30.0F, 0.0F, 90.0F), v3d::editor::scene::item::Item::Order::XYZ))) - 1.0F, 0.0001F);
 }
 
 BOOST_AUTO_TEST_CASE(scene_timeline_test) {
@@ -741,6 +742,65 @@ BOOST_AUTO_TEST_CASE(scene_add_twice_test) {
     BOOST_CHECK(scene.remove(id));
     BOOST_CHECK(!scene.item(id));
     BOOST_CHECK_EQUAL(scene.count(), 0U);
+}
+
+/**
+ * Two mesh items share a geometry by showing the same one, and the scene lists each item that
+ * shows it, in its order. An edit of the geometry moves the revision of both.
+ **/
+BOOST_AUTO_TEST_CASE(scene_shared_geometry_test) {
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::brep::BRep> shared = boost::make_shared<v3d::brep::BRep>();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> first = boost::make_shared<v3d::editor::scene::item::Mesh>(shared);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> other = emptyMesh();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> second = boost::make_shared<v3d::editor::scene::item::Mesh>(shared);
+    scene.add(first);
+    scene.add(other);
+    scene.add(second);
+
+    BOOST_CHECK(scene.sharing(shared.get()) == (v3d::editor::scene::Meshes{ first, second }));
+    BOOST_CHECK(scene.sharing(other->geometry().get()) == (v3d::editor::scene::Meshes{ other }));
+    BOOST_CHECK(scene.sharing(nullptr).empty());
+
+    const std::uint64_t firstBefore = first->revision();
+    const std::uint64_t secondBefore = second->revision();
+    shared->addVertex(v3d::brep::Vertex());
+    BOOST_CHECK_GT(first->revision(), firstBefore);
+    BOOST_CHECK_GT(second->revision(), secondBefore);
+
+    // taken out of the scene, an item shares with none of it
+    scene.remove(second->id());
+    BOOST_CHECK(scene.sharing(shared.get()) == (v3d::editor::scene::Meshes{ first }));
+}
+
+/**
+ * A mesh item given other geometry shows it, and its revision moves up, though the geometry it
+ * takes has changed fewer times than the one it lets go.
+ **/
+BOOST_AUTO_TEST_CASE(scene_mesh_takes_geometry_test) {
+    const boost::shared_ptr<v3d::brep::BRep> worked = boost::make_shared<v3d::brep::BRep>();
+    for (int added = 0; added < 5; added++) {
+        worked->addVertex(v3d::brep::Vertex());
+    }
+    const boost::shared_ptr<v3d::brep::BRep> fresh = boost::make_shared<v3d::brep::BRep>();
+    v3d::editor::scene::item::Mesh mesh(worked);
+
+    std::uint64_t before = mesh.revision();
+    mesh.geometry(fresh);
+    BOOST_CHECK(mesh.geometry() == fresh);
+    BOOST_CHECK_GT(mesh.revision(), before);
+
+    before = mesh.revision();
+    mesh.geometry(worked);
+    BOOST_CHECK_GT(mesh.revision(), before);
+    before = mesh.revision();
+    mesh.geometry(fresh);
+    BOOST_CHECK_GT(mesh.revision(), before);
+
+    // an empty pointer is an empty mesh
+    mesh.geometry(boost::shared_ptr<v3d::brep::BRep>());
+    BOOST_REQUIRE(mesh.geometry());
+    BOOST_CHECK_EQUAL(mesh.geometry()->vertexCount(), 0U);
 }
 
 };  // namespace

@@ -3,7 +3,7 @@
 **Status**: amended
 **Date**: 2026-11-04
 **Tags**: testing, ci, offline
-**Amended by**: ADR-0257
+**Amended by**: ADR-0257, ADR-0307
 **Documented in**: [Testing.md](../../contributing/Testing.md#fuzz-targets), [CI.md](../../contributing/CI.md#the-scheduled-run)
 
 ## Context

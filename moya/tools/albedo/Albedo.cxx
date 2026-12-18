@@ -24,7 +24,7 @@
 // Usage: moya_albedo <output.cxx>
 
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
-#include <moya/libmoya/kernel/bsdf/scattering/Fresnel.h>
+#include <moya/libmoya/kernel/bsdf/reflectance/Fresnel.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Ggx.h>
 #include <tbb/blocked_range.h>
 #include <tbb/parallel_for.h>
@@ -119,7 +119,7 @@ double directional(float cosine, float roughness) {
 double dielectric(float cosine, float roughness, float eta, bool alone) {
     const bsdf::scattering::Ggx ggx = ggxAt(roughness);
     if (bsdf::scattering::Ggx::smooth(ggx.alpha)) {
-        return alone ? static_cast<double>(bsdf::scattering::Fresnel::reflected(std::max(cosine, kLeastCosine), eta)) : 1.0;
+        return alone ? static_cast<double>(bsdf::reflectance::Fresnel::reflected(std::max(cosine, kLeastCosine), eta)) : 1.0;
     }
     const glm::vec3 outgoing = outgoingAt(cosine);
     const float masking = ggx.masking(outgoing);
@@ -128,13 +128,13 @@ double dielectric(float cosine, float roughness, float eta, bool alone) {
         for (std::size_t column = 0; column < kDielectricSide; ++column) {
             const glm::vec3 normal = ggx.sampleVisible(outgoing, cell(row, column, kDielectricSide));
             const float facing = glm::dot(outgoing, normal);
-            const float reflected = bsdf::scattering::Fresnel::reflected(facing, eta);
+            const float reflected = bsdf::reflectance::Fresnel::reflected(facing, eta);
             const glm::vec3 mirrored = (2.0F * facing * normal) - outgoing;
             if (mirrored.z > 0.0F) {
                 sum += static_cast<double>(reflected * ggx.shadowing(outgoing, mirrored) / masking);
             }
             glm::vec3 bent { 0.0F };
-            if (!alone && reflected < 1.0F && bsdf::scattering::Fresnel::refract(outgoing, normal, eta, bent) && bent.z < 0.0F) {
+            if (!alone && reflected < 1.0F && bsdf::reflectance::Fresnel::refract(outgoing, normal, eta, bent) && bent.z < 0.0F) {
                 sum += static_cast<double>((1.0F - reflected) * ggx.shadowing(outgoing, bent) / masking);
             }
         }
@@ -253,8 +253,8 @@ int run(const char * path) {
     std::vector<double> slab;
     for (std::size_t point = 0; point < kIors; ++point) {
         const float eta = iorAt(point);
-        transmitted.push_back(overCosine([eta](float cosine) { return 1.0F - bsdf::scattering::Fresnel::reflected(cosine, eta); }));
-        slab.push_back(overCosine([eta](float cosine) { return bsdf::scattering::Fresnel::slab(cosine, eta); }));
+        transmitted.push_back(overCosine([eta](float cosine) { return 1.0F - bsdf::reflectance::Fresnel::reflected(cosine, eta); }));
+        slab.push_back(overCosine([eta](float cosine) { return bsdf::reflectance::Fresnel::slab(cosine, eta); }));
     }
     const std::vector<double> average = averages(reflection);
     std::cout << "moya_albedo: " << reflection.size() << " points of reflection and " << (2 * entering.size())

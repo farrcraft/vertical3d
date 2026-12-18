@@ -18,6 +18,10 @@ A path's state is what one stage hands the next. Its fields are declared once, i
   GPU layer's `gpu::stages::Path` holds a reference to a path's element of each array, so the same
   stage reads either layout.
 - **A field is added to the list**, and every layout gains it.
+- **The points a guided path keeps are outside the list.** The CPU's `PathState` holds them as a
+  member, and a GPU's wave holds them in an array by path, which is empty while the field does not
+  train. Stage code reaches them through `verticesOf(state)`, which each layout defines, so a
+  render whose field does not train gives a GPU's paths no larger state.
 - **A shadow ray has a state of its own**, declared the same way as `MOYA_SHADOW_FIELDS` in
   `kernel/integrate/shadow/State.h`, and reached through the same `MOYA_PATH`. A light sample makes
   it, as [Lights](#lights) says. It holds the shadow ray and the media it starts in. It holds
@@ -31,7 +35,9 @@ count of bounces in all and of each kind, a scattering event in a medium being a
 Its subsurfaceBounces count the events of its walks below surfaces. The count of bounces in all
 holds them too, and no other depth limit counts them.
 Its chances are the densities with which it would have been tracked through media at each of its
-wavelengths, as [tracking through a medium](Volumes.md#tracking-through-a-medium) says. Its
+wavelengths, as [tracking through a medium](Volumes.md#tracking-through-a-medium) says. A
+dispersive surface rescales them by its wavelengths' densities, as
+[Spectra.md](Spectra.md#dispersion) says. Its
 lightChances are those with which a shadow ray would have tracked it through volumes, as
 [tracking through volumes](Volumes.md#tracking-through-volumes) says. Last, it holds the
 last BSDF or phase function sample's density and whether it was specular, and the point it was
@@ -113,7 +119,8 @@ and a ray generation program of OptiX's pipeline on CUDA. Both run the GPU layer
 
 - **A pass runs in waves.** A wave is a block of the pixels still sampling, in the order the film's
   pixels run, times the pass's samples. A pixel adaptive sampling has stopped has no path in any
-  wave. The number of paths in flight is sized from the device's free memory, and capped.
+  wave. The number of paths in flight is sized from the device's free memory, and capped. While
+  the guiding field trains, the points each path keeps count in its size.
 - **Each path writes what it adds into a slot of its own**, with its records. Accumulate is a
   final kernel that adds each pixel's slots to the film in index order. The film's sums are then
   taken in the CPU's order, and the picture is the same on every run. A path's state is its
@@ -143,6 +150,13 @@ and a ray generation program of OptiX's pipeline on CUDA. Both run the GPU layer
 - **A path that records its pixel's trail traces its shadow rays at once**, as the CPU does, so the
   light a light sample gathers is recorded before the bounce the path goes on by. Only a pixel's
   sample zero records a trail.
+- **A guided path keeps the light its shadow rays gather in the points it kept after them.** While
+  the field trains, the wave holds, beside each shadow ray, how many points its path had kept when
+  it took the light sample. The shadow stage adds the ray's light to what each point kept after
+  that had gathered, since on the CPU the light reached the path before those points were kept.
+  A path generated again keeps its points from none.
+- **Accumulate trains the field** from each path's points, while the field trains, once every
+  shadow ray of the wave has added its light.
 - **A queue is a count and a list of paths**, which a stage appends to by an atomic. The order of a
   queue never reaches the picture, since each path writes only its own slot.
 - **Paths waiting to be shaded are sorted by material**, so that neighbouring threads shade the
@@ -157,6 +171,9 @@ and a ray generation program of OptiX's pipeline on CUDA. Both run the GPU layer
   neighbours'. On an RX 6600 that was slower than one run, at runs of 16384 and of 65536 paths.
 - **Tracking through a medium and a walk below a surface** each run as a loop within their own
   kernel. A path goes back to the queues between bounces.
+- **A manifold walk runs within the surface stage**, as the CPU runs it within a bounce. The
+  stage traces the walk's rays through the traversal, and adds the light it finds to its path at
+  once, so a GPU gathers a caustic in the CPU's order.
 - **A stop is asked between waves.** A pass that stops is dropped whole, as on the CPU.
 
 Background: [ADR-0267](../adr/offline/0267-offline-a-gpu-adds-each-sample-from-its-own-slot-in-order.md)
@@ -217,8 +234,15 @@ met where a ray that leaves the scene lies inside its cone. The options'
 - **A BSDF sample that meets a light gathers nothing of a light that does not light the shading
   point it left**, which the path keeps the set of linked lights of.
 - **A specular sample that meets a light gathers all of it**, whatever the strategy, since no
-  light sample could have drawn its direction. A light sample at a shading point of singular
-  closures alone gathers nothing, since they have no value for its direction.
+  light sample could have drawn its direction, unless a walk finds its chain of caustic casters.
+  A light sample at a shading point of singular closures alone gathers nothing, since they have
+  no value for its direction.
+- **With the options' `mnee` on, a light sample also walks through caustic casters** to the
+  light it drew. A specular path through casters that meets a light shares its light with that
+  walk, as [Lights.md](Lights.md#caustics-through-glass) says. The walk's light is gathered
+  after each closure's event and a transmission at each caster, as
+  [Compositing.md](Compositing.md#the-events-of-a-path) says. It is held to the same depth
+  limits as a BSDF sample through the same casters.
 - **`mis`**, the fallback, weighs the two by multiple importance sampling with the power
   heuristic, closure by closure. A light sample gathers each closure's part apart, weighed by the
   light's density against that closure's density for its direction. A BSDF sample that meets a
@@ -232,6 +256,10 @@ met where a ray that leaves the scene lies inside its cone. The options'
 - **A camera ray that meets a light's shape gathers all of it**, whatever the strategy, since
   nothing else samples the light for it. A camera ray sees no distant light, and sees what a mesh
   light emits only while its `camera` is 1.
+- **A mesh light whose emission is shaded is shaded where it is met.** A BSDF sample or a camera
+  ray that meets it gathers the BSDF's emission at the hit. A light sample gathers the emission
+  its material gives at the point it draws, towards the shading point, as
+  [Lights.md](Lights.md#mesh-lights) says.
 - **A mesh light's triangle is part of its density.** A light sample of a mesh light, and a BSDF
   sample that meets one, are weighed by the chance of the light, times the chance of the
   triangle, times the point's density on the triangle.
@@ -264,13 +292,15 @@ passes any number of them in one traversal, with no limit on how many.
   holds a constant one. A surface whose material is not cut out is opaque.
   `opacity::opacityAt()` gives it.
 - **A camera or an indirect ray keeps a hit with a chance of its opacity**, and passes through
-  it otherwise. `opacity::Keeping` decides by a number hashed from the bounce's own draw, the
-  primitive and its chain of instances, and the place on the primitive for any but a triangle.
-  Each surface along a ray takes a number apart from the others, the near and far sides of one
-  primitive too, and the picture is the same on every run. A ray meets a triangle once, and a
-  GPU's hardware rounds a triangle's place apart from the CPU's test, so leaving it out gives each
-  device the same decisions. A kept hit is shaded in full, so on average the surface shows in the
-  share its opacity gives.
+  it otherwise. `opacity::Keeping` decides by a number hashed from the bounce's own draw and
+  the primitive. It hashes too the place among the world's instances of each instance of the
+  primitive's chain, and the place on the primitive for any but a triangle. Each surface along a
+  ray takes a number apart from the others, the near and far sides of one primitive too, and the
+  picture is the same on every run. An instance's place counts only the instances before it, so
+  the decisions do not change with the other objects a scene makes, such as its channels and
+  outputs. A ray meets a triangle once, and a GPU's hardware rounds a triangle's place apart from
+  the CPU's test, so leaving it out gives each device the same decisions. A kept hit is shaded
+  in full, so on average the surface shows in the share its opacity gives.
 - **A shadow ray carries one minus the opacity of each surface it meets.** `opacity::Passing`
   multiplies them, and stops the traversal once nothing passes. A sphere's near and far sides are
   two surfaces, with media in the scene or without. The light sample gathers what passes, so a
@@ -288,6 +318,45 @@ wavelengths. It may scatter or be absorbed there, and gathers what they emit.
 [Volumes.md](Volumes.md) states the rules. It says which medium a path is in where surfaces
 nest, and how the path is tracked through a medium and through volumes. It says how a grid is
 read, and how emission and a volume's light are sampled.
+
+## Path guiding
+
+A guided render draws some of its directions from a field of where light arrived from in earlier
+samples. It is off by default, and the options' `guiding` turns it on. [Guiding.md](Guiding.md)
+says what the field is and when it learns. This section says how a bounce draws from it.
+
+- **A point is guided** where the render is guided and the leaf the point is in has learned
+  light. Elsewhere every closure samples as it does unguided, with the same bytes.
+- **A bounce picks a closure as it does unguided**, by its albedo. A guided closure then takes the
+  field's direction half the time, and its own lobe's otherwise. The field is chosen with half the
+  share of the BSDF's albedo the guided closures hold. A BSDF with no guided closure is not guided.
+- **The guided closures** are those that are not singular and spread wider than a GGX alpha of
+  0.05: the diffuse ones, and the glossy ones rougher than that, a hair's by its roughness. A
+  dispersive dielectric and a dielectric that walks are never guided.
+- **A guided closure's density is its mixture's**: the mean of the field's density and its own,
+  times its chance of being picked. A sample's value, kind of bounce and label are the closure's
+  own, whichever drew the direction, and a direction the field draws takes the kind the closure
+  makes between the two directions. A direction the field draws that the closure sends no light
+  along is no sample, and the path ends there.
+- **MIS weighs each guided closure by its mixture.** A light sample weighs each closure's light
+  against that closure's mixture, and a BSDF sample that meets a light weighs by the sample's.
+- **A guided bounce takes no draw of its own.** The closure's draw picks the closure, and is then
+  rescaled to choose the field or the lobe, and rescaled again for the direction. The direction's
+  other draw serves whichever is chosen.
+- **In a medium, the phase function is guided** at a point the field guides, but on a walk below
+  a surface. It takes the field's direction half the time, and its own otherwise. The scatter
+  choice's draw chooses, and is rescaled to pick the phase function's lobe. The direction's draw
+  serves either. The density is the mean of the field's and the phase function's, and the value
+  the phase function's. A direction the field draws that the phase function sends no light along
+  is no sample. The light sample at the point weighs by the same mean, and a direction that meets
+  a light after it weighs by its density.
+- **Russian roulette is unchanged**, by throughput, as
+  [Depth limits and Russian roulette](#depth-limits-and-russian-roulette) states.
+- **A guided path keeps the points it scatters from**, and trains the field with them when it
+  ends, as [Guiding.md](Guiding.md#training-samples) says.
+
+Background: [ADR-0299](../adr/offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md),
+[ADR-0303](../adr/offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md)
 
 ## Walking a subsurface
 
@@ -307,7 +376,9 @@ says, with these differences.
   so the lobe gives it back, and a white walk keeps a furnace's light. Its light sample is taken
   as at any diffuse bounce, and its sample leaves the surface as a transmission, which counts
   against the depth limits as any bounce does. The light that enters still passes the
-  subsurface's dielectric, so the walk is not reciprocal.
+  subsurface's dielectric, so the walk is not reciprocal. Below a flattened or closured
+  material's subsurface node, `bsdf::Flattened::walk()` gives the lobe a weight of one, since
+  that walk entered by a diffuse lobe, which bends no light.
 - **Each scattering event of the walk counts against `subsurfaceDepth`**, and against no other
   limit. A walk at its limit is absorbed.
 
@@ -385,7 +456,9 @@ leaves the scene meeting nothing covers its sample by one less the mean of its t
 its wavelengths. Tracking weighs that throughput by what each wavelength passed, so the expected
 alpha is one less the mean transmittance along the ray, and a grey fog over nothing composites
 over a plate. A camera ray that passes a cut-out surface or a medium's boundary covers nothing
-there.
+there. A holdout the camera ray meets cuts its share from the coverage, weighed by the mean of
+the throughput that reached it, so a matte leaves its share of the pixel clear. A holdout met
+after a bounce cuts only the colour, as its weight does.
 
 Background: [ADR-0251](../adr/offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md)
 
@@ -531,7 +604,9 @@ and over scenes of fog, subsurface and hair, as [Traversal.md](Traversal.md#spee
 also times a session over a painted room, the lit room with a material on its walls. It gives each
 build's `lastBuild()` from nothing and after a camera move, an instance move, a material change and
 a light change, and the time from each edit to its first picture. A camera move that makes
-anything again but the film's sampling fails the run. Built with a GPU back end, it times each
+anything again but the film's sampling fails the run. It times a guided room beside its unguided
+twin, and a glass ball's caustic walked beside the same ball with walks off, each against a
+converged picture. Built with a GPU back end, it times each
 of those on the GPU too, and the painted room and a mixed room sorted by material and unsorted.
 The mixed room has 64 balls on its floor, each of a material of its own, of seven kinds of
 OpenPBR's lobes.

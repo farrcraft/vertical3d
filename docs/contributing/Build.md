@@ -34,8 +34,12 @@ configured with. Each preset builds into `out/build/<preset name>`:
 | `ci-release` | `ci`, in Release | the Windows CI job's Release build |
 | `ci-hip` | `ci`, with moya alone and `V3D_MOYA_HIP=ON` | the Windows half of the hip CI job |
 | `ci-cuda` | `ci`, with moya alone and `V3D_MOYA_CUDA=ON` | the Windows half of the cuda CI job |
+| `blender` | `x64-Release`, with moya alone and Blender's libraries and executable from the environment | moya's add-on for Blender ([Hydra.md](../offline/Hydra.md#blender)) |
+| `ci-blender` | `ci`, in Release, with moya alone and Blender's libraries and executable from the environment | the blender CI job |
 
-Every preset but `x64-Release` and `ci-release` is Debug. Every one uses the `x64-windows`
+Every preset but `x64-Release`, `ci-release`, `blender` and `ci-blender` is Debug. `blender` and
+`ci-blender` set `V3D_BLENDER_LIBRARIES` and `V3D_BLENDER` from the environment variables of
+those names. Every one uses the `x64-windows`
 triplet, which holds the Debug and the Release libraries, and generates for Ninja.
 `x64-Release` installs its packages into `x64-Debug`'s `vcpkg_installed` rather than a second
 copy. Every preset but the three `ci` ones uses the vcpkg in `vendor/vcpkg`. The `ci` presets
@@ -59,6 +63,22 @@ long that takes and why that directory must be kept.
 An option given on the command line after `--preset`, such as `-DV3D_WARNINGS_AS_ERRORS=OFF`,
 overrides the preset. It stays in that directory's cache until it is named again.
 
+A tree with `V3D_MOYA_OSL` on builds LLVM, which needs about 141 GB of build tree and installs
+about 23 GB ([Dependencies.md](Dependencies.md#the-osl-overlay-port)). On a machine short of space,
+configure such a tree on another disk, and give vcpkg's build trees, packages and downloads to that
+disk too. This configures moya alone, with OSL, under `E:\v3d-osl`:
+
+```
+cmake -S . -B E:\v3d-osl\build -G Ninja ^
+  -DCMAKE_TOOLCHAIN_FILE=vendor\vcpkg\scripts\buildsystems\vcpkg.cmake ^
+  -DVCPKG_TARGET_TRIPLET=x64-windows -DCMAKE_BUILD_TYPE=Debug ^
+  -DV3D_BUILD_APPS=OFF -DV3D_BUILD_MOYA=ON -DV3D_LIBRARIES=log -DV3D_MOYA_OSL=ON ^
+  -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON -DVCPKG_MANIFEST_FEATURES=moya ^
+  "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=E:/v3d-osl/buildtrees;--x-packages-root=E:/v3d-osl/packages;--downloads-root=E:/v3d-osl/downloads;--clean-buildtrees-after-build"
+```
+
+vcpkg's archives still go to its binary cache, wherever that is.
+
 `ninja`, `cmake` and `ctest` are on the PATH only inside a developer environment. Two scripts
 enter one for you:
 
@@ -77,6 +97,51 @@ scripts\test.cmd -R input                 # ctest, with any arguments passed thr
 
 Every target in the tree compiles and links.
 
+### Packages from CI's feed
+
+CI keeps the packages it builds in a NuGet feed on the repository's GitHub Packages, as
+[CI.md](CI.md#the-caches) describes. A configure can read them from there, so a cold install on a
+new machine downloads what CI built rather than building it. Every read needs a token, even
+though the repository is public.
+
+**A package is found only when its ABI matches the one CI built.** Three things decide that here:
+
+- **`vendor/vcpkg` is checked out at the manifest's `builtin-baseline`**, the commit CI checks out
+  and bootstraps. A newer clone has other helper scripts, and every ABI differs.
+- **The developer prompt's `VCToolsVersion` is the runner image's.** The tree's triplets put the
+  MSVC tools version in every ABI, as [Dependencies.md](Dependencies.md#the-triplets) describes.
+- **`VCPKG_FORCE_DOWNLOADED_BINARIES` is set**, as CI sets it. vcpkg then runs the CMake and
+  PowerShell its release pins, whose versions are in every ABI, rather than newer installed ones.
+
+A package whose ABI the feed lacks is built from source, as it would be without the feed. The
+configure does not fail.
+
+To set it up once:
+
+1. Make a classic personal access token on GitHub with only the `read:packages` scope. GitHub
+   Packages' NuGet registry does not accept a fine-grained token.
+2. Give it to nuget.exe, which vcpkg fetches. From PowerShell at the repository root:
+
+   ```
+   $nuget = (.\vendor\vcpkg\vcpkg.exe fetch nuget | Select-Object -Last 1).Trim()
+   & $nuget sources add -Name v3d-feed -Source https://nuget.pkg.github.com/farrcraft/index.json `
+     -UserName <your GitHub login> -Password <the token> -StorePasswordInClearText
+   ```
+
+   nuget.exe keeps the token in clear text in `%APPDATA%\NuGet\NuGet.Config`, and matches it to
+   the feed by its address.
+3. Point vcpkg at the feed for reading, after its own archives:
+
+   ```
+   setx VCPKG_BINARY_SOURCES "default,readwrite;nuget,https://nuget.pkg.github.com/farrcraft/index.json,read"
+   setx VCPKG_FORCE_DOWNLOADED_BINARIES 1
+   ```
+
+   Open a new prompt, so the variable is set, and configure as usual.
+
+vcpkg's own archives stay first, so a package already built here is never downloaded. Only
+packages.yml writes the feed: the token reads it and nothing more.
+
 ### What to build while working
 
 While a change is in progress, build the targets it is tested through by name: the suite of the
@@ -88,6 +153,11 @@ A build of the whole tree rebuilds everything that depends on a changed file. Af
 a header in `api/`, that is most of the apps and suites. Building only the suite skips them until
 the commit. A change inside moya gains little from this, because moya's suite is most of what
 depends on it.
+
+A change to hdMoya, moya's Hydra render delegate, is tested through `v3dtest_moya_hydra`, which
+builds the module and copies it beside the suite. moya's suite holds the cases that render a USD
+file through moya.exe, so build `v3dtest_moya` too. The add-on for Blender builds only where
+`V3D_BLENDER_LIBRARIES` names Blender's libraries, as the `blender` preset sets it.
 
 Background: [ADR-0172](../adr/project/0172-build-each-build-directory-is-a-cmake-preset.md)
 
@@ -152,10 +222,13 @@ Background: [ADR-0272](../adr/project/0272-build-debug-builds-compile-optimised.
 ### Building off MSVC
 
 The whole tree, every api library and every app, builds and passes its suites on Linux with
-Clang and with GCC. [.github/workflows/portable.yml](../../.github/workflows/portable.yml) checks
-that on every pull request that changes more than documents, so a change can pass every gate on
-Windows and fail there. It has two jobs, each a matrix, which build in the same Ubuntu 26.04 image,
-[scripts/portable/Dockerfile](../../scripts/portable/Dockerfile).
+Clang and with GCC. Two workflows check that, so a change can pass every gate on Windows and fail
+there. [.github/workflows/portable.yml](../../.github/workflows/portable.yml) runs the `clang`
+job on every pull request that changes more than documents.
+[.github/workflows/whole.yml](../../.github/workflows/whole.yml) runs the `whole` job, one of the
+long checks, on a pull request with the label `long-checks` and on every push to `main`, as
+[CI.md](CI.md#what-runs-when) describes. Each job is a matrix, and both build in the same Ubuntu
+26.04 image, [scripts/portable/Dockerfile](../../scripts/portable/Dockerfile).
 
 - **The `whole` job builds the whole tree, once with Clang and once with GCC.**
   [scripts/portable/whole.sh](../../scripts/portable/whole.sh) configures, builds and runs every
@@ -164,6 +237,10 @@ Windows and fail there. It has two jobs, each a matrix, which build in the same 
   software Vulkan driver, with the validation layer on. The window suites open their windows on a
   virtual X display, Xvfb, with the Openbox window manager, which carries out a request to go full
   screen. SDL plays sound into its dummy driver. GCC is the compiler the Flatpak builds with.
+  The parts of moya's suite, the tests labelled `moya`, run as many at once as the runner has
+  cores. They open no window, and one at a time they take longer than the job's limit. The other
+  suites then run one at a time on the virtual display. The Clang build leaves moya's suites out,
+  with `V3D_WHOLE_MOYA=0`, since the `clang` job runs them with Clang under the sanitizers.
 - **The `clang` job builds the libraries that need neither a window nor a device, and moya**,
   under `V3D_SANITIZE`, so their suites run under both sanitizers. See
   [Testing.md](Testing.md#sanitizers).
@@ -244,6 +321,9 @@ than an imported target, so it never appears in a link line.
 | `V3D_MOYA_RGB` | `OFF` | moya's colour as three ACEScg channels rather than four wavelengths. See [Spectra.md](../offline/Spectra.md#the-rgb-build) |
 | `V3D_MOYA_HIP` | `OFF` | moya's HIP back end, which needs ROCm at `V3D_HIP_PATH`. See [Devices.md](../offline/Devices.md#the-hip-back-end) |
 | `V3D_MOYA_CUDA` | `OFF` | moya's CUDA back end, which needs the CUDA toolkit at `V3D_CUDA_PATH`. See [Devices.md](../offline/Devices.md#the-cuda-back-end) |
+| `V3D_MOYA_OSL` | `OFF` | moya's support for shaders written in Open Shading Language, which installs OSL, LLVM and OpenImageIO through the manifest's `osl` feature. With `V3D_MOYA_CUDA` on too, it asks for the `osl-cuda` feature, which builds OSL's OptiX support. See [Dependencies.md](Dependencies.md#the-osl-overlay-port) |
+| `V3D_BLENDER_LIBRARIES` | empty | A checkout of Blender's prebuilt libraries for Windows, which moya's add-on for Blender is built against. Release only. See [Dependencies.md](Dependencies.md#blenders-libraries) |
+| `V3D_BLENDER` | empty | Blender's executable, which moya's suite renders through with the add-on. See [Hydra.md](../offline/Hydra.md#testing) |
 | `V3D_RELEASE` | `OFF` | A release build, whose version is the bare number. See [api/engine/README.md](../api/engine/README.md#the-version) |
 | `V3D_WARNINGS_AS_ERRORS` | top level | `/WX`, and whether an analyser finding stops the build |
 | `V3D_DYNAMIC_DEBUGGING` | `OFF` | MSVC's dynamic debugging, which `x64-Debug` turns on. See [Compiler settings](#compiler-settings) |
@@ -274,6 +354,7 @@ guard has to cover the whole file.
 | `v3d_add_shared_data(<target>)` | Copies the root [data/](../../data) directory into `data/` beside the executable |
 | `v3d_add_app_data(<target>)` | Copies `<app>/data` into `data/<executable>/` beside the executable, and installs it there. See [The install tree](#the-install-tree) |
 | `v3d_install_app(<target> <name>)` | Installs an app's executable into the install root, gives it a version resource, and names its Start menu entry. See [The install tree](#the-install-tree) |
+| `v3d_position_independent(<target>)` | Compiles every static library of the tree's that a shared library or a module links, directly or not, position independent, which Linux needs to link them into it. vcpkg's packages already are |
 | `v3d_add_app_icon(<target> <svg>)` | On Windows, draws the SVG into an `.ico` with `appicon` and embeds it as the executable's icon. See [App icons](#app-icons) |
 | `v3d_add_test(<lib> <sources>)` | Builds `v3dtest_<lib>` and registers it with ctest. See [Testing.md](Testing.md#writing-a-test) |
 | `v3d_test_parts(<lib> PART <name> [RENDERS] CASES <pattern>... [PART ...])` | Declares, before `v3d_add_test`, the parts a suite runs as, each a ctest entry `<lib>_<name>`, and the entry `<lib>_parts` that checks each case is in one. See [Testing.md](Testing.md#writing-a-test) |
@@ -334,8 +415,15 @@ A release ships the install tree. `cmake --install out/build/x64-Release` writes
 - `data/`, with the shared data and each app's own data in `data/<executable>/`, as the build
   lays it out;
 - one copy of each DLL the apps load, and the MSVC runtime from `InstallRequiredSystemLibraries`;
-- OpenUSD's plugins in `usd/`, beside its DLLs, where it looks for them;
+- OpenUSD's plugins in `usd/`, beside its DLLs, where it looks for them, and every library of
+  OpenUSD's that they name;
+- hdMoya, moya's Hydra render delegate, with its `plugInfo.json` in `hdMoya/`, where moya
+  registers it with Plug;
 - MaterialX's standard libraries in `materialx/`, beside moya, where it reads them;
+- with `V3D_MOYA_OSL` on, `moya_osl` beside moya, which moya loads while running, OSL's standard
+  headers in `osl/`, where moya finds `stdosl.h` to compile a shader's source, and in a Release
+  install `oslc` and `oslinfo`. A build copies `moya_osl` and the headers beside moya and its suites
+  the same way;
 - `NOTICES.txt`, which [scripts/notices.ts](../../scripts/notices.ts) writes as the tree is
   installed. Installing needs Node on the `PATH` for it.
 
@@ -346,12 +434,18 @@ The rules are in [cmake/v3dInstall.cmake](../../cmake/v3dInstall.cmake):
 - **The DLLs are found from the installed apps**, by
   [cmake/v3dInstallDependencies.cmake](../../cmake/v3dInstallDependencies.cmake), once every app
   is in place. In the build, vcpkg copies each DLL beside every app that loads it. Beside the
-  installed apps there is none, so each DLL resolves to vcpkg's own copy.
+  installed apps there is none, so each DLL resolves to vcpkg's own copy. A module in a
+  directory of its own, such as hdMoya, loads its DLLs from beside the apps, so they are found
+  from it too. They are found from moya's own libraries beside the apps too, such as `moya_osl`.
+- **Every library of OpenUSD's is installed with its plugins.** Plug loads a library when a plugin
+  it holds is asked for. usdImaging loads each of its scene index plugins when a stage's scene
+  index is made, so the libraries the apps link are not all it needs.
 - **The system's DLLs and the Vulkan loader are left out.** The loader comes with the GPU
   driver. A DLL the apps load that vcpkg does not hold stops the install.
 - The engine finds `data/` beside its executable, and the editor finds moya beside itself, so an
   app runs from the install as it does from the build. CI installs the Release build and runs
-  every app from the install with `--capture`.
+  every app from the install with `--capture`, and moya renders a RIB file and a USD file from
+  it.
 
 ### The installer
 
@@ -365,18 +459,21 @@ the version `ctest.yml` pins.
 - **Each windowed app gets a Start menu entry**, named by the second argument of its
   `v3d_install_app`. moya and imagetool are run from a console, and get none.
 - **It registers no file types.**
+- **It ships hdMoya** in `hdMoya/`, as the install tree holds it.
 - **Each app carries a version resource**, which `v3d_install_app` writes and Windows shows in
   the file's properties: its name, and the release's version as the configure knew it.
 
-CI builds the installer on every run, installs it silently, checks the editor's Start menu entry,
-and checks the uninstaller removes every app.
+CI builds the installer on every run, installs it silently, checks the editor's Start menu entry
+and that hdMoya and its `plugInfo.json` are installed, and checks the uninstaller removes every
+app.
 
 ### On Linux
 
 The install tree follows the install prefix's own layout. The Flatpak installs it into `/app`. It
 holds:
 
-- every app's executable in `lib/vertical3d/`, with `data/` beside it, laid out as on Windows;
+- every app's executable in `lib/vertical3d/`, with `data/` and `hdMoya/` beside it, and with
+  `V3D_MOYA_OSL` on, `moya_osl`, `oslc`, `oslinfo` and `osl/`, laid out as on Windows;
 - a relative link to each executable in `bin/`, so the apps are on the `PATH`.
 
 An app run through its link resolves it to the executable, so it reads `data/` from

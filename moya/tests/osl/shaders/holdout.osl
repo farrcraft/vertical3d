@@ -1,0 +1,6 @@
+// A surface that holds out a share of itself, the rest Lambert's reflection of an albedo, which
+// the OSL suite checks against the pixel's colour and alpha.
+surface holdout_share(float share = 0.5, color albedo = color(0.8, 0.5, 0.3))
+{
+    Ci = share * holdout() + (1 - share) * albedo * diffuse(N);
+}

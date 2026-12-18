@@ -1,0 +1,17 @@
+// A shader that traces from its point along +z and reads what the ray met, which the OSL suite
+// checks against the scene.
+shader traced(output int hit = 0,
+              output int reported = -1,
+              output float distance = -1,
+              output point where = 0,
+              output normal facing = 0,
+              output int named = 0)
+{
+    hit = trace(P, vector(0, 0, 1));
+    getmessage("trace", "hit", reported);
+    getmessage("trace", "hitdist", distance);
+    getmessage("trace", "P", where);
+    getmessage("trace", "N", facing);
+    string name = "";
+    named = getmessage("trace", "geom:name", name) && name == "wall";
+}

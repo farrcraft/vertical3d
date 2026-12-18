@@ -1,0 +1,57 @@
+#usda 1.0
+(
+    doc = "A triangle asymmetric about both axes, said in USD"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 64
+        string moya:filter = "box"
+        float2 moya:filterWidth = (1, 1)
+        color3f[] moya:background = [(0.15, 0.25, 0.45)]
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there. An
+# orthographic aperture is in tenths of a unit, so the screen is 2.67 units across and 2 down
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (0.001, 100)
+    double3 xformOp:translate = (0, 0, -1)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+}
+
+def Scope "Looks"
+{
+    def Material "constant"
+    {
+        token outputs:mtlx:surface.connect = </Looks/constant/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_constant_surfaceshader"
+            color3f inputs:Cs = (0.9, 0.2, 0.2)
+            token outputs:out
+        }
+    }
+}
+
+def Mesh "triangle" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/constant>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.8, -0.6, 2), (0.8, -0.6, 2), (0, 0.7, 2)]
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+}

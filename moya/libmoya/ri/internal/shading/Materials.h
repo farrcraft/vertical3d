@@ -36,8 +36,11 @@ class Materials final {
     /**
      * The state's material, made the first time a geometry asks for it and kept in the state's
      * slot, which the states that share the slot then share.
+     *
+     * @param shaderSearchPath the shader search path the requests have set, on which a network's
+     *        OSL shaders are found
      **/
-    scene::Handle material(const Attributes & state);
+    scene::Handle material(const Attributes & state, const std::string & shaderSearchPath);
 
     /**
      * Give a state a material slot of its own, whose material is made when a geometry next needs

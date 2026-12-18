@@ -173,6 +173,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * `Option "trace" "maxdepth"` sets maxDepth, and a depth below zero or above what an integer
      * holds is logged, and changes nothing.
      * `Option "moya" "device"` sets device, `cpu` or `gpu`, and any other name is logged, and
+     * changes nothing. Its `"guiding"` and `"mnee"` set the options of those names, 1 for any
+     * number but 0. Its `"guidingLimit"`, `"mneeInterfaces"` and `"mneeIterations"` set the
+     * options of those names, and a count below zero or above what an integer holds is logged, and
      * changes nothing.
      *
      * The limits' `bucketsize` and `gridsize` are passed over. Any
@@ -263,6 +266,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * attribute block, with any fraction dropped. A priority beyond what an integer holds is
      * logged, and changes nothing.
      *
+     * `"moya"`'s `"caster"` makes the instances made after it in the attribute block caustic
+     * casters, for any number but 0.
+     *
      * `"trace"`'s `"bias"` is passed over, since a ray leaving a surface starts off it by the
      * core's own rule. `"light"`'s `"nsamples"` is passed over, since a path samples one light at
      * each bounce. Any other parameter is logged once by its attribute and name, and changes
@@ -273,6 +279,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
     /**
      * A space a scene names, or `"world"` and `"camera"`. Another of RI's own spaces is logged
      * and changes nothing.
+     *
+     * A space named inside the world is also a `coordinateSystem` of the scene by its name, with
+     * the current transformation, which a shader reads. A name given again moves the one it made.
      **/
     [[nodiscard]] v3d::rib::Accepted coordinateSystem(const std::string & space) override;
     [[nodiscard]] v3d::rib::Accepted coordSysTransform(const std::string & space) override;
@@ -284,6 +293,10 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
     /** The basis a cubic curve takes. A basis RI does not name is logged, and Bezier is used. **/
     [[nodiscard]] v3d::rib::Accepted basis(const v3d::rib::requests::Basis & request) override;
     [[nodiscard]] v3d::rib::Accepted surface(const std::string & name, const v3d::rib::ParameterList & parameters) override;
+    /**
+     * A node of the attribute state's network, of the MaterialX definition or the OSL shader its
+     * type names. RenderMan's older `PxrOSL` is logged once, and adds nothing.
+     **/
     [[nodiscard]] v3d::rib::Accepted pattern(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
     [[nodiscard]] v3d::rib::Accepted bxdf(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters) override;
     [[nodiscard]] v3d::rib::Accepted displacement(const std::string & name, const v3d::rib::ParameterList & parameters) override;
@@ -328,6 +341,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * is logged.
      **/
     void displacementBound(const v3d::rib::ParameterList & parameters);
+
+    /** Add a Pattern's or a Bxdf's node to the attribute state's network, as pattern() says. **/
+    v3d::rib::Accepted shadingNode(const v3d::rib::requests::ShadingNode & request, const v3d::rib::ParameterList & parameters, bool bxdf);
 
     /** A name for a new object of a kind: the attribute state's, or the request's and a count. **/
     std::string nameFor(const std::string & kind, const std::string & request);

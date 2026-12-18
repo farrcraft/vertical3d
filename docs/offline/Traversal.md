@@ -469,7 +469,8 @@ what the last update made.
   when the shader search path changed. It compiles it again too when the primvars the materials
   before it read are not those it was compiled after, so a kept material is numbered as a gather
   of no cache numbers it. A camera's or an option's edit compiles nothing. `compiled()` names the
-  materials the last gather compiled, by the scene's index.
+  materials the last gather compiled, by the scene's index. A material compiled again reads its
+  OSL shaders' files again and makes its OSL groups again. A kept material keeps its groups.
 - **A geometry's hierarchy is built again only when its geometry was made again.** Its nodes
   count from its own first node and its leaves name its own primitives, so the same nodes are
   placed wherever its geometry lands.
@@ -709,6 +710,53 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
     OpenPBR surface walks a subsurface below it.
   - The hair lock is 16384 round cubic b-spline strands hanging from a band, under a distant key
     light from above and a dim dome, seen from the side.
+- **Built with OSL, two tables time the lit room in OSL beside its twin in MaterialX.** A build
+  without OSL says that it times no OSL room.
+  - The OSL room's floor is OpenPBR. One OSL pattern gives its base colour, two colours mixed by
+    a noise of the position, and its specular roughness, which follows the same noise. Its walls
+    are an OSL surface of closures, a rough dielectric's reflection layered over Oren-Nayar's
+    diffuse. The twin computes the same in MaterialX's nodes: the noise, the mix and the
+    roughness in standard nodes, and the walls as MaterialX's `surface` over a `layer` of the
+    same two BSDFs. The benchmark writes the two shaders' sources where the system keeps
+    temporary files, compiles each to an `.oso` beside it, and the room reads the `.oso` files.
+  - The first table times the integrator over each room as the second table does, at each
+    instruction set. A program's share holds the OSL groups it runs.
+  - The second gives the milliseconds each room's two materials take to compile, the fastest of
+    three, each let go outside its time. An OSL material's compilation builds its group and has
+    LLVM compile it. For the OSL room it also gives the milliseconds each shader takes to compile
+    from its source, as `oslc` compiles it.
+- **A table of sampling times path guiding and manifold walks**, each beside a twin that has it
+  off, at each instruction set. Each scene renders 128 by 128 pixels at 256 samples.
+  - The guided room is a closed grey room lit only by the sun through a square gap in its
+    ceiling, guided. Its twin is the same room unguided. Its samples run past the field's default
+    limit of 128, so the field freezes and the last half of the samples draw from it.
+  - The caustic ball is a smooth glass ball marked as a caster on a grey floor, under a small
+    sphere light. Its light samples walk through the glass. Its twin has walks off, and finds the
+    caustic only when a path from the floor refracts through the glass onto the light.
+  - A row gives the fastest of three renders' milliseconds, the samples a second, and the
+    relative mean squared error of the picture's luminance against a converged picture. That is
+    each pixel's squared difference over the square of the converged luminance plus 0.01,
+    averaged over the pixels. The converged picture is the scene with guiding or walks on, at 16
+    times the samples, drawn from another frame's numbers. It is rendered once, at the newest
+    instruction set timed, since every instruction set gives the same picture.
+  - Samples a pixel are a power of two, so a render cannot be given its twin's time. A last
+    column gives the error at the twin's time instead, the error times the render's time over
+    the twin's, taking the error to fall as one over the time.
+- **Two tables time hdMoya, the Hydra render delegate**, over the scenes written as USD stages in
+  memory. The benchmark is a Hydra host of the delegate, which it loads through Plug from
+  `hdMoya/` beside itself, as moya.exe does. A stage makes the scene the benchmark makes, object
+  for object, but for instancing. Hydra makes each prototype a group of its own, so a geometry
+  placed more than once, or in a group, lies one group deeper.
+  - The first gives the delegate's sync of each fixed scene's stage and the painted room's. A
+    sync runs from making the render index over the stage to the end of the index's sync, which
+    leaves the delegate's scene committed. It is the fastest of three.
+  - The second renders the painted room's stage interactively on the CPU, at the lit room's
+    pixels and samples, and makes the session's four edits through USD. For each build it gives
+    the time from the edit to the end of the host's sync and execute, what the build rebuilt, and
+    the time from the edit to the first picture. That picture is the first the delegate writes to
+    an 8-bit buffer bound to the beauty, which the host reads every millisecond. Beside each is the
+    first picture of a render session over the room in the same run, on the CPU at the same
+    instruction set, as the editor's render runs one.
 - **Built with a GPU back end, it times the GPU too**, in tables of its own after the CPU's,
   each row naming the GPU. A build with both back ends times the first GPU of each, CUDA's and
   then HIP's, and a back end whose GPU does not open says why. `--gpu` prints the GPUs' tables
@@ -721,11 +769,13 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
     shadow rays, and every other stage summed. The rest is the host's work between launches.
   - The third and fourth time the room with outputs and the painted room's edits, as the CPU's
     do.
-  - The last times the painted room and the mixed room with their paths shaded unsorted and
+  - The fifth times the painted room and the mixed room with their paths shaded unsorted and
     sorted by material.
+  - The last is the table of sampling, its converged pictures rendered on the GPU.
 - **`--quick` is a short pass**, the scenes 256 times smaller and 1024 rays of each kind traced
   once, and the rooms at 16 by 16 pixels and 4 samples. The textured room's image is then 64
-  texels to a side, and the fog's grid 8 voxels. moya's suite runs it in every build so
+  texels to a side, and the fog's grid 8 voxels. The table of sampling's scenes are then 8 by 8
+  pixels at 32 samples. moya's suite runs it in every build so
   the benchmark does not rot, and each GPU suite runs it where its GPU is present.
 - **`moya/bench/Baseline.md` holds a run** on one machine, so a later change is measured against
   it on the same machine. Two runs differ by up to a tenth in their rates.

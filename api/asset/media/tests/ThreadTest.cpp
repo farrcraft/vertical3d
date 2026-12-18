@@ -58,7 +58,7 @@ boost::shared_ptr<v3d::image::Image> gradient() {
 
 /**
  * A manager rooted at ROOT, with the media loaders registered, after writing a PNG and a JPEG
- * there and copying in the glTF fixtures.
+ * there and copying in the glTF fixtures from data/models.
  **/
 boost::shared_ptr<v3d::asset::Manager> prepare(const std::vector<std::string>& models) {
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
@@ -72,7 +72,7 @@ boost::shared_ptr<v3d::asset::Manager> prepare(const std::vector<std::string>& m
         BOOST_REQUIRE(v3d::asset::writeFile(boost::filesystem::path(ROOT) / name, *encoded));
     }
     for (const std::string& model : models) {
-        boost::filesystem::copy_file(boost::filesystem::path("data") / model, boost::filesystem::path(ROOT) / model,
+        boost::filesystem::copy_file(boost::filesystem::path("data") / "models" / model, boost::filesystem::path(ROOT) / model,
             boost::filesystem::copy_options::overwrite_existing);
     }
 

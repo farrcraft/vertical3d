@@ -12,6 +12,7 @@
 #include <moya/libmoya/device/cuda/internal/Driver.h>
 
 #include <array>
+#include <cstddef>
 #include <expected>
 #include <map>
 #include <memory>
@@ -20,6 +21,11 @@
 #include <boost/filesystem/path.hpp>
 
 namespace v3d::moya::device::cuda::internal {
+
+class Callables;
+
+/** The most of OptiX's compiler's log a failure gives. **/
+inline constexpr std::size_t kLog = 4096;
 
 /**
  * A module of OptiX programs loaded onto a GPU, from a file of OptiX-IR, with the pipeline that
@@ -33,6 +39,10 @@ namespace v3d::moya::device::cuda::internal {
  * A mesh's hits run the first hit group, whose any-hit program is the module's kAnyHit, and boxes
  * the second, whose intersection program is its kIntersection. A module that traces defines both,
  * and one that defines neither traces nothing, so its hit groups run nothing.
+ *
+ * Each pipeline links the GPU's callables as they are when it is made, each with a record of the
+ * table in their order. A program calls none deeper than one call from its entry. forget() lets
+ * every pipeline go, before the callables change.
  *
  * The driver compiles the module for the GPU present when it is loaded. Every call is made with
  * the GPU's context current, and the module is deleted with it current too.
@@ -55,7 +65,10 @@ class Programs final {
     struct Entry {
         OptixProgramGroup program { nullptr };
         OptixPipeline pipeline { nullptr };
-        /** The entry's, the miss program's and both hit groups' records, one after another. **/
+        /**
+         * The entry's, the miss program's, both hit groups' and each callable's records, one after
+         * another.
+         **/
         CUdeviceptr records { 0 };
         OptixShaderBindingTable table {};
     };
@@ -63,10 +76,11 @@ class Programs final {
     /**
      * Loads a module of OptiX-IR from a file onto the GPU of an OptiX context.
      *
+     * @param callables the GPU's callables, which outlive the module
      * @return the module, or why OptiX does not load it, with what OptiX's compiler said
      **/
     [[nodiscard]] static std::expected<std::unique_ptr<Programs>, v3d::type::Failure> load(const Driver & driver, OptixDeviceContext context,
-        const boost::filesystem::path & file);
+        const Callables & callables, const boost::filesystem::path & file);
 
     ~Programs();
     Programs(const Programs &) = delete;
@@ -83,14 +97,23 @@ class Programs final {
      **/
     [[nodiscard]] std::expected<const Entry *, v3d::type::Failure> entry(const std::string & name);
 
+    /**
+     * Lets every entry's pipeline go, so that each is made again the next time it is asked for.
+     * The caller holds the GPU's launch lock.
+     **/
+    void forget() noexcept;
+
     /** The file the module was loaded from. **/
     const boost::filesystem::path & file() const;
+
+    /** The options every module of the CUDA device is compiled with. **/
+    static OptixModuleCompileOptions moduleOptions();
 
     /** The options every module and pipeline of the CUDA device is compiled with. **/
     static OptixPipelineCompileOptions pipelineOptions();
 
  private:
-    Programs(const Driver & driver, OptixDeviceContext context, OptixModule module, boost::filesystem::path file);
+    Programs(const Driver & driver, OptixDeviceContext context, const Callables & callables, OptixModule module, boost::filesystem::path file);
 
     /**
      * Makes the miss program and the hit groups every pipeline of the module shares: with the
@@ -107,6 +130,7 @@ class Programs final {
 
     const Driver & driver_;
     OptixDeviceContext context_;
+    const Callables & callables_;
     OptixModule module_;
     boost::filesystem::path file_;
 
@@ -117,5 +141,8 @@ class Programs final {
 
 /** A failure with what an OptiX call was doing and OptiX's reason for its result. **/
 std::unexpected<v3d::type::Failure> optixFailed(const std::string & doing, OptixResult result);
+
+/** A failure from an OptiX call that compiles, with what its log holds of the bytes written. **/
+std::unexpected<v3d::type::Failure> compileFailed(const std::string & doing, OptixResult result, const std::array<char, kLog> & log, std::size_t written);
 
 };  // namespace v3d::moya::device::cuda::internal

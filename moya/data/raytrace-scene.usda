@@ -1,0 +1,143 @@
+#usda 1.0
+(
+    doc = "A metal sphere and a glass one over a floor"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (320, 240)
+        int moya:samples = 64
+        color3f[] moya:background = [(0.05, 0.06, 0.1)]
+    }
+}
+
+# a field of view of 40 degrees across the frame's shorter side. RI's camera looks down +z, in a
+# world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 48.529365
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+# a dim sky. It casts shadows, so a BSDF's own samples find it too and the metal reflects it
+# smoothly. RenderMan's dome has its pole on +z, where UsdLux's has it on +y
+def DomeLight "sky"
+{
+    float inputs:intensity = 0.2
+    matrix4d xformOp:transform = ( (0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# down, forward and from the left, so each sphere's shadow falls on the floor behind it. RI's
+# distant light shines from (0, 0, 0) to (0.4, -1, 0.6), and has no angle
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 0.9
+    matrix4d xformOp:transform = ( (-0.832050294, 0, 0.554700196, 0), (0.449921271, 0.584897652, 0.674881906, 0), (-0.324442842, 0.811107106, -0.486664263, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "floor"
+    {
+        token outputs:mtlx:surface.connect = </Looks/floor/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_matte_surfaceshader"
+            color3f inputs:Cs = (0.85, 0.8, 0.7)
+            token outputs:out
+        }
+    }
+
+    def Material "wall"
+    {
+        token outputs:mtlx:surface.connect = </Looks/wall/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_matte_surfaceshader"
+            color3f inputs:Cs = (0.35, 0.5, 0.75)
+            token outputs:out
+        }
+    }
+
+    def Material "shinymetal"
+    {
+        token outputs:mtlx:surface.connect = </Looks/shinymetal/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_shinymetal_surfaceshader"
+            color3f inputs:Cs = (0.9, 0.85, 0.7)
+            float inputs:Ka = 0.1
+            float inputs:Ks = 0.6
+            float inputs:Kr = 0.8
+            token outputs:out
+        }
+    }
+
+    def Material "glass"
+    {
+        token outputs:mtlx:surface.connect = </Looks/glass/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_glass_surfaceshader"
+            token outputs:out
+        }
+    }
+}
+
+def Mesh "floor" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/floor>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-4, -1, 2), (4, -1, 2), (4, -1, 12), (-4, -1, 12)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/wall>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-4, -1, 12), (4, -1, 12), (4, 4, 12), (-4, 4, 12)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+def Sphere "metal" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/shinymetal>
+    double radius = 0.7
+    uniform bool doubleSided = 1
+    double3 xformOp:translate = (-1.1, -0.28, 6)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+# the camera sees the floor through it, bent by refraction
+def Sphere "glass" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/glass>
+    double radius = 0.7
+    uniform bool doubleSided = 1
+    double3 xformOp:translate = (1.1, -0.28, 5.5)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}

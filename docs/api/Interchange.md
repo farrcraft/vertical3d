@@ -123,7 +123,7 @@ What it reads:
 
 - **Which prims.** Every prim that can be placed, and every `Scope`, which groups without
   placing. Instanced prims are read as copies. A prim that cannot be placed, such as a material
-  or a shader, is left out with everything beneath it.
+  or a shader, is left out with everything beneath it. A material left out is noted.
 - **Up and units.** The scene is y up and in metres. A z up stage, or one in another unit, is
   turned and scaled at its top. A still prim at the top takes the turn into its own placement. A
   keyed one goes beneath a group named `stage` that holds the turn, so its keys keep their
@@ -168,3 +168,4 @@ Left out, each with a note:
 - a curve whose count or knots make no curve, such as a Bezier curve of five points
 - curves' keyed points, which are read at rest
 - a prim's choice to discard its parent's placement, which is placed beneath its parent anyway
+- a material, with its shaders, since the scene holds no materials

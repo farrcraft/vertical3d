@@ -75,9 +75,10 @@ class Programs final {
     }
 
     /**
-     * Appends a compiled program to the prototypes', after every other, with its images and its
-     * colour constants, and gives the material with its program's first instruction and value
-     * where they now lie.
+     * Appends a compiled program to the prototypes', after every other, with its images, its
+     * groups of OSL shaders and its colour constants. Gives the material with its program's
+     * first instruction and value where they now lie, and a closured material's group numbered
+     * as the prototypes' groups number it.
      **/
     static kernel::surface::Material append(const material::Compiled & held, Prototypes & prototypes);
 

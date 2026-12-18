@@ -87,6 +87,8 @@ change.
   Its cone is measured from its -z axis, as a shaped light's is.
 - **RI's `pointlight` and `spotlight` are normalised points** of four times RI's `intensity`,
   so their radiant intensity is RI's, as [Rib.md](Rib.md#the-scene-client) says.
+- **A point's light through glass reaches a surface only by a manifold walk**, since no path can
+  meet the point, as [Caustics through glass](#caustics-through-glass) says.
 
 ## Distant lights
 
@@ -95,7 +97,8 @@ the cone of directions it comes from, held to [0, 360] degrees, and its half ang
 half turn. It has no cone of emission.
 
 - **A distant light of no angle** shines along one direction. Its emission is the irradiance it
-  gives a plane that faces it, with `normalize` or without.
+  gives a plane that faces it, with `normalize` or without. Its light through glass reaches a
+  surface only by a manifold walk, as a point's does.
 - **A distant light with an angle** emits a radiance over its cone. With `normalize`, the
   radiance is divided by pi sin^2 of the half angle, or pi (2 - sin^2) past a quarter turn, as
   UsdLux measures a distant light's size. Its emission is then the irradiance of a plane that
@@ -134,8 +137,12 @@ the world that places the geometry.
 
 **A material that emits** makes a mesh light of its own for each chain of instances that gives
 it to a geometry of triangles. A chain gives its geometry the material of its innermost instance
-that names one, as a shading point takes it. The material is layered, and emits OpenPBR's
-`emissionLuminance`, in nits, in its `emissionColour`, in ACEScg. Camera rays see it, it is not
+that names one, as a shading point takes it. A layered material emits OpenPBR's
+`emissionLuminance`, in nits, in its `emissionColour`, in ACEScg. A material of a `surface` node
+over BSDF nodes emits its `edf`'s colour at a luminance of one, as
+[Materials.md](Materials.md#surfaces-of-bsdf-nodes) says. A material of OSL closures emits what
+its group gives where it may emit, as [Materials.md](Materials.md) says of OSL surfaces. A
+material of any other kind emits nothing. Camera rays see it, it is not
 normalised, and it lights everything, with every instance casting its shadows. A geometry with
 no triangles emits nothing from its material either. A chain whose geometry a mesh light also
 names makes both lights, the mesh light's first, and their light adds.
@@ -145,6 +152,29 @@ names makes both lights, the mesh light's first, and their light adds.
   sample is drawn on the face towards the shading point, and its power counts both faces. The
   light tree bounds it by every direction. A mesh light emits from the side its winding faces,
   whatever the instance holds.
+
+**An emission that does not fold to a constant is shaded where it is met.** A layered or
+flattened material whose emission inputs vary over the surface, and every material of OSL
+closures that may emit, marks its light `shaded`. An emission that folds to a constant keeps the
+constant, and its light is drawn and met as above.
+
+- **A path that meets it shades the point.** The radiance it gathers is the BSDF's `emission`
+  at the hit, which the material's program, or its group, gives there.
+- **A light sample shades the point it draws.** It finds the point on the drawn triangle as a hit
+  of the light's chain, at the triangle's barycentric place, and shades the material there for
+  the direction towards the shading point. A point on the back of a one-sided light sends nothing.
+- **Each triangle is drawn by its area times what it emits.** The host shades each triangle at
+  four points, its centre and halfway from the centre to each corner, and takes the mean of the
+  luminance of the emission there as its estimate. An estimate below a hundredth of the
+  area-weighted mean over the light is raised to it, so a triangle that is dark where it was
+  shaded is still drawn. Every triangle is drawn by area when the mean is zero.
+- **Its power is the sum over its triangles of each one's area times its estimate**, times pi,
+  and twice that for a two-sided light.
+- **The host shades a light of OSL closures through the groups the device runs.** The CPU
+  device's groups are its own. On the CUDA device the host runs, over its own copy of the
+  surfaces, those of the CPU's groups the GPU runs, with a trace that meets nothing, as on the
+  GPU. A device that runs no OSL makes no light of the material. Where the GPU does not run the
+  material's group, the host finds that the light emits nothing.
 
 `kernel::light::Lights::emitting()` gives a mesh light whose geometry a hit's chain places, from
 `meshes`, which holds the first mesh light each instance in the world places. Given the place of
@@ -273,7 +303,9 @@ it was drawn with.
 - **A mesh light** has its radiance's luminance, times the area in the world of the triangles its
   chain places, times pi. `Lights::pickTriangle()` then draws one of its triangles in
   proportion to its area in the world when the shutter opens, and `Lights::triangleChance()`
-  gives the chance. `triangles` holds each mesh light's sums of chances from its own first.
+  gives the chance. A light whose emission is shaded draws each by its area times its estimate,
+  and has the power [Mesh lights](#mesh-lights) gives. `triangles` holds each mesh light's sums
+  of chances from its own first.
 - **A volume light** has the power [Volumes.md](Volumes.md#volume-lights) gives.
   `Lights::pickTriangle()` then draws one of its bricks in proportion to its emission, from its
   own first among `triangles`, and `Lights::triangleChance()` gives the chance.
@@ -361,8 +393,9 @@ only what the changes touch. The constructor that takes a scene makes the lights
   removed, or when the reach or the shutter changed.
 - **What a geometry's lights are made from is compared.** It is each chain of instances whose
   geometry a mesh light names, whose material emits, or whose material encloses a medium. It
-  holds the instances' transformations, what the material emits or encloses, and the geometry's
-  points or dimensions. When any of it differs, the lights are placed again and the tree built
+  holds the instances' transformations, what the material emits or encloses, the program and the
+  OSL group's text of a material whose emission is shaded, and the geometry's points or
+  dimensions. When any of it differs, the lights are placed again and the tree built
   again. A material that emits nothing before the edit or after it changes nothing.
 - **A volume or a linked light makes every edit count.** This holds while the scene has a volume,
   or a light whose `includeRoot` is 0, before the edit or after it. An edit of any object but a
@@ -450,7 +483,10 @@ sends to the shading point from the point drawn.
 - **Anything else is sampled uniformly by its area**, and its density converted to solid angle.
   That is a cylinder light, a point inside a sphere light, and a rect, disk or sphere that its
   transformation shears or stretches. A rect or disk that subtends less than `kSmallestSolidAngle`
-  is sampled by area too, since its solid angle loses precision there.
+  is sampled by area too, since its solid angle loses precision there. A disk whose cone's shorter
+  semi-axis is less than `kThinnestEllipse` of its longer, as it is from a point near the disk's
+  plane, is sampled by area as well. The elliptic integral then nearly cancels the azimuth it is
+  taken from, and the solid angle can be wrong by orders of magnitude.
 - **A rect or disk light draws nothing for a point behind its emitting face**, and its density
   there is zero.
 - **A mesh light's triangle is sampled uniformly in the solid angle it subtends**, by Arvo's
@@ -467,3 +503,57 @@ sends to the shading point from the point drawn.
   distance squared from the shading point. That is a density by solid angle and by length along
   the direction, the measure in which a path that tracks through the medium finds the same point.
   `media::glowingEmission()` gives the medium's emission there.
+
+## Caustics through glass
+
+A shadow ray stops at glass, so a light seen through it reaches a surface only by a BSDF sample
+that meets the light. Manifold next event estimation (MNEE) finds that light from the light
+sample instead. It is off by default. The options' `mnee` turns it on, `mneeInterfaces`, 4 by
+default, is the most refracting surfaces a walk crosses, and `mneeIterations`, 64 by default,
+the most Newton steps it tries. A walk crosses at most 8 surfaces, whatever the option asks.
+
+- **An instance whose `caster` is 1 is a caustic caster**, and so is each member of a group
+  whose instance is. MNEE walks only through casters. A scene with no caster renders the bytes it
+  renders with MNEE off.
+- **A receiver is a surface that is not a caster**, and its light sample of any light but a
+  volume light starts a walk. A point in a medium does not.
+- **A caster refracts through its first dielectric** that is not thin, does not walk a
+  subsurface, is not a coat and does not disperse. A caster without one stops the walk. A cut-out
+  caster carries the light its opacity lets through.
+- **The walk starts on the light sample's line.** It seeds a chain with every caster on the
+  straight line from the receiver to the point drawn on the light, or along the direction to a
+  light afar, and passes every other surface. It moves the chain's points across their surfaces
+  by Newton's method until each refracts the direction from the point before into the direction
+  to the point after. A step is kept where its points are found on their own surfaces and its
+  constraints shrink. It moves no point farther than a quarter of its distance from the point
+  before it, and is halved and tried again when it is not kept.
+- **A walk finds one chain**, the one its seed leads to. Where light reaches a receiver through
+  the casters along more than one chain, as past a ball's focus, a light that can be hit gives
+  the light of the others by BSDF sampling. A point light and a zero-angle distant light lose
+  it.
+- **The light a walk finds** is each closure's value towards the chain, times each caster's
+  Fresnel transmission, times the light's emission back along the chain. It is taken times how the
+  first direction's solid angle changes as the light's point moves. It is divided by the light's
+  chance and its density by the light's area. A point's intensity and a distant light's irradiance
+  are found by the walk alone.
+- **Media inside the glass** weigh each segment of the chain by its transmittance, tracked as a
+  shadow ray is tracked.
+- **The walk reads interpolated normals and their derivatives.** It ignores normal and bump
+  maps, so they are absent from the caustic, and a coarse caster's facets show in it.
+- **Only refraction is walked.** A reflected caustic is found by BSDF sampling alone.
+- **MNEE and BSDF sampling are weighed by MIS** for a light that can be hit. A path keeps the
+  receiver it last scattered from and each smooth caster it refracted through since. When it
+  meets a light, the walk from that light point runs again. Where it finds the path's chain, its
+  first caster within a thousandth of its distance from the receiver, the path's light is
+  weighed against the walk's density by the power heuristic. While light samples alone find
+  lights, a path whose chain the walk finds keeps none of its light.
+- **A point light and a zero-angle distant light** get their caustic from MNEE alone, since no
+  path can meet them.
+- **A rough caster is walked as if smooth**, and each caster's BSDF is evaluated along the chain
+  it finds, for a point light and a zero-angle distant light alone. Its caustic is an
+  approximation. Once a receiver has walked, a light sample taken on a caster along the path's
+  chain sends nothing through the caster's refracting closure towards such a light, since the
+  walk holds that light. An area light's caustic through a rough caster comes from light samples
+  through its surface and from BSDF sampling.
+
+Background: [ADR-0301](../adr/offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md)

@@ -120,9 +120,48 @@ type.
   `kIlluminantAAcescg`. Both builds' suites check those colours against the tables.
 
 Kernel code uses the functions above and never reads a wavelength itself, so it builds both ways.
+Dispersion is the one exception, and [Dispersion](#dispersion) says what the RGB build does there.
 portable.yml's clang job builds moya both ways, on a runner each, and runs moya's suite in each.
 
 Background: [ADR-0189](../adr/offline/0189-offline-light-is-carried-as-sampled-spectra.md)
+
+## Dispersion
+
+A dispersive dielectric refracts each wavelength by its own index. It is the one place where
+kernel code reads a wavelength.
+
+- **The index follows OpenPBR's Cauchy formula**, n(λ) = A + B/λ². The specular index is n at
+  587.56 nm, the d line. The Abbe number divided by the dispersion scale fixes A and B through the
+  lines F at 486.13 nm and C at 656.27 nm. `reflectance::Cauchy` holds B over n at the d
+  line, so a closure's ratio of indices at a wavelength is its ratio at the d line times
+  `Cauchy::factor`, and a flipped closure's is divided by it.
+- **What disperses.** A scale or an Abbe number of zero or less is no dispersion, and the closure
+  then gives the bytes it gave. OpenPBR's transmission disperses, by
+  `transmission_dispersion_scale` and `transmission_dispersion_abbe_number`. Standard Surface's
+  `transmission_dispersion` is an Abbe number at scale one, and glTF PBR's `dispersion`, 20 over
+  an Abbe number, is the scale at OpenPBR's default Abbe number of 20. A thin wall bends no light
+  and a subsurface's walk takes one index, so neither disperses. OSL's `dielectric_bsdf` has no
+  dispersion.
+- **One wavelength leads a sample.** In the spectral build it is the hero. In the RGB build it is
+  a channel picked by the third number in proportion to the path's chances, at the fixed
+  wavelength `SampledWavelengths::at` gives the channel, and the number is stretched over its
+  share. The direction is drawn by the leading wavelength's index.
+- **Each wavelength keeps its own value**, and the density is the mean of each wavelength's
+  density for the direction, weighed by the path's `chances`. The chances are then multiplied by
+  each wavelength's density over that mean, as a medium's tracking rescales them. A wavelength
+  whose chance is zero has ended: it gets no value, no density and no light past that point.
+- **A rough dispersive surface keeps every wavelength**, since each one's lobe has a density for
+  the leading one's direction.
+- **A smooth reflection keeps every wavelength.** It sends all of them along one direction, so
+  each wavelength's chance of it is its own Fresnel factor.
+- **A smooth refraction ends the others.** It bends each wavelength its own way, so only the
+  leading one has a chance of its direction. The others' chances become zero and the leading
+  one's the number of wavelengths, so that wavelength's light is no longer shared.
+- **Spectral MIS in a medium** after a smooth refraction weighs the leading wavelength alone,
+  since the others' chances are zero. In the RGB build every later dispersive surface is led by
+  the one channel left.
+
+Background: [ADR-0302](../adr/offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md)
 
 ## The CIE's tables
 

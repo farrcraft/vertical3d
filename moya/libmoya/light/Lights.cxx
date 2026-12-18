@@ -38,6 +38,7 @@
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/volume/Volume.h>
 #include <moya/libmoya/light/internal/Emitters.h>
+#include <moya/libmoya/light/internal/Estimates.h>
 #include <moya/libmoya/light/internal/Gathered.h>
 #include <moya/libmoya/light/internal/Glowing.h>
 #include <moya/libmoya/light/internal/Kept.h>
@@ -262,10 +263,12 @@ void spreadOf(const std::vector<glm::vec3> & areas, kernel::light::Bounds & boun
 
 /**
  * A subtree over the triangles of a geometry, in its own space, appended to what is gathered. Each
- * triangle's power is its area when the shutter opens, and its box holds it over the shutter. One
- * whose points move, or one that emits from both faces, is bounded by every direction.
+ * triangle's power is its area when the shutter opens, times its factor where factors are given,
+ * and its box holds it over the shutter. One whose points move, or one that emits from both faces,
+ * is bounded by every direction.
  **/
-internal::Subtree subtreeOf(const geometry::Prototypes & prototypes, const geometry::Geometry & shape, bool twoSided, internal::Gathered & out) {
+internal::Subtree subtreeOf(const geometry::Prototypes & prototypes, const geometry::Geometry & shape, bool twoSided, internal::Gathered & out,
+    const std::vector<float> & factors = {}) {
     const accel::Sweep sweep = accel::triangleSweep(shape.points, prototypes.points, prototypes.times);
     const std::vector<glm::vec3> areas = emittingAreas(prototypes, glm::mat4(1.0F), shape);
     const bool still = shape.points.samples < 2U;
@@ -280,7 +283,7 @@ internal::Subtree subtreeOf(const geometry::Prototypes & prototypes, const geome
             box = sweep(triangle, prototypes.open, prototypes.close).swept();
         }
         internal::Leaf leaf { .bounds = internal::everyDirection(box.lower, box.upper), .held = triangle };
-        leaf.bounds.power = glm::length(areas[triangle]);
+        leaf.bounds.power = glm::length(areas[triangle]) * (factors.empty() ? 1.0F : factors[triangle]);
         if (still && !twoSided && leaf.bounds.power > 0.0F) {
             leaf.bounds.axis = glm::normalize(areas[triangle]);
             leaf.bounds.cosSpread = 1.0F;
@@ -327,30 +330,18 @@ kernel::light::Bounds meshBounds(const geometry::Prototypes & prototypes, const 
  * it is normalised by its area. It leads into the geometry's subtree, which the first light that
  * places the geometry builds. A chain that places triangles of no area adds nothing. The handle
  * is the mesh light's, or one no scene gave for a material that emits.
+ *
+ * A shaded light weighs each triangle's area by what internal::weighed() gives of its estimate,
+ * for its chances and in a subtree of its own. Its power is pi times the sum of each triangle's
+ * area times its estimate, twice that for a light that emits from both faces.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - what is read, then what is built
-void appendMesh(const geometry::Prototypes & prototypes, kernel::light::Light made, bool normalise, const scene::Handle & handle,
+void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading, kernel::light::Light made, bool normalise, const scene::Handle & handle,
     const std::vector<std::uint32_t> & placed, std::uint32_t at, std::map<std::pair<std::uint32_t, bool>, internal::Subtree> & subtrees, internal::Gathered & out) {
     const geometry::Geometry & shape = prototypes.geometries[at];
     glm::mat4 toWorld { 1.0F };
     for (const std::uint32_t member : placed) {
         toWorld = toWorld * geometry::transformAt(prototypes.instances[member], prototypes.open);
-    }
-    const std::vector<glm::vec3> areas = emittingAreas(prototypes, toWorld, shape);
-    std::vector<float> lengths;
-    float size = 0.0F;
-    for (const glm::vec3 & area : areas) {
-        lengths.push_back(glm::length(area));
-        size += lengths.back();
-    }
-    const std::vector<float> sums = cumulative(lengths);
-    if (sums.empty()) {
-        return;
-    }
-    const std::pair<std::uint32_t, bool> key { at, made.twoSided };
-    auto subtree = subtrees.find(key);
-    if (subtree == subtrees.end()) {
-        subtree = subtrees.emplace(key, subtreeOf(prototypes, shape, made.twoSided, out)).first;
     }
     made.id = kernel::geometry::kNoPrimitive;
     made.shape = kernel::light::Shape::Mesh;
@@ -359,10 +350,38 @@ void appendMesh(const geometry::Prototypes & prototypes, kernel::light::Light ma
         made.chain[level] = prototypes.instances[placed[level]].id;
     }
     made.geometry = at;
+    const std::vector<glm::vec3> areas = emittingAreas(prototypes, toWorld, shape);
+    std::vector<float> lengths;
+    float size = 0.0F;
+    for (const glm::vec3 & area : areas) {
+        lengths.push_back(glm::length(area));
+        size += lengths.back();
+    }
+    std::vector<float> factors;
+    std::vector<float> weights = lengths;
+    double emitted = 0.0;
+    if (made.shaded) {
+        const std::vector<float> estimated = internal::estimates(shading, made, shape.count, prototypes.open);
+        factors = internal::weighed(lengths, estimated);
+        for (std::size_t i = 0; i < lengths.size(); ++i) {
+            weights[i] = lengths[i] * factors[i];
+            emitted += static_cast<double>(lengths[i]) * estimated[i];
+        }
+    }
+    const std::vector<float> sums = cumulative(weights);
+    if (sums.empty()) {
+        return;
+    }
+    const std::pair<std::uint32_t, bool> key { at, made.twoSided };
+    auto shared = subtrees.find(key);
+    if (shared == subtrees.end() && !made.shaded) {
+        shared = subtrees.emplace(key, subtreeOf(prototypes, shape, made.twoSided, out)).first;
+    }
+    const internal::Subtree subtree = made.shaded ? subtreeOf(prototypes, shape, made.twoSided, out, factors) : shared->second;
     made.triangles = static_cast<std::uint32_t>(out.triangles.size());
     made.count = shape.count;
-    made.tree = subtree->second.root;
-    made.leaves = subtree->second.leaves;
+    made.tree = subtree.root;
+    made.leaves = subtree.leaves;
     if (normalise) {
         made.scale /= size;
     }
@@ -373,9 +392,11 @@ void appendMesh(const geometry::Prototypes & prototypes, kernel::light::Light ma
     if (out.meshes[made.chain[0]] == kernel::geometry::kNoPrimitive) {
         out.meshes[made.chain[0]] = static_cast<std::uint32_t>(out.lights.size());
     }
-    const float power = std::fmax(0.0F, powerOf(made, size, 0.0F) * kernel::spectrum::acescgToXyz(made.colour).y);
+    const float sides = made.twoSided ? 2.0F : 1.0F;
+    const float power = made.shaded ? static_cast<float>(emitted) * kPi * sides
+                                    : std::fmax(0.0F, powerOf(made, size, 0.0F) * kernel::spectrum::acescgToXyz(made.colour).y);
     if (made.tree != kernel::geometry::kNoPrimitive) {
-        out.top.push_back(internal::Leaf { .bounds = meshBounds(prototypes, placed, shape, subtree->second, areas, power, made.twoSided),
+        out.top.push_back(internal::Leaf { .bounds = meshBounds(prototypes, placed, shape, subtree, areas, power, made.twoSided),
             .held = static_cast<std::uint32_t>(out.lights.size()) });
     }
     out.lights.push_back(made);
@@ -389,13 +410,14 @@ void appendMesh(const geometry::Prototypes & prototypes, kernel::light::Light ma
  * geometry a mesh light names makes that light, then the light of its material where its material
  * emits, so the two lie together and add. Each triangle's chance is appended to the triangles,
  * and the first light each instance in the world places to the meshes. Each geometry that emits
- * has one subtree, which each light that places it leads into from the top tree. A geometry with
+ * has one subtree, which each light that places it leads into from the top tree, but a shaded
+ * light's, which has its own. A geometry with
  * no triangles emits nothing, and a mesh light that names one is reported. named holds the mesh
  * light that makes each geometry emit, by the geometry's index in the scene, and made each light
  * of the scene as it was made, by its index.
  **/
-void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototypes, const kernel::Array<kernel::surface::Material> & materials,
-    const std::map<std::uint32_t, scene::Handle> & named, const std::map<std::uint32_t, internal::Made> & made, const boost::shared_ptr<log::Logger> & logger,
+void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototypes, const Shading & shading, const std::map<std::uint32_t, scene::Handle> & named,
+    const std::map<std::uint32_t, internal::Made> & made, const boost::shared_ptr<log::Logger> & logger,
     internal::Gathered & out) {
     std::set<std::uint32_t> reported;
     std::map<std::pair<std::uint32_t, bool>, internal::Subtree> subtrees;
@@ -405,7 +427,7 @@ void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototy
         const auto naming = named.find(shape.id);
         kernel::light::Light glowing;
         const bool glows =
-            internal::materialEmitter(materials, internal::materialOf(prototypes, placed), prototypes.instances[placed.back()].doubleSided, glowing);
+            internal::materialEmitter(prototypes, shading, internal::materialOf(prototypes, placed), prototypes.instances[placed.back()].doubleSided, glowing);
         if (naming == named.end() && !glows) {
             return;
         }
@@ -417,10 +439,10 @@ void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototy
         }
         if (naming != named.end()) {
             const internal::Made & light = made.at(naming->second.index);
-            appendMesh(prototypes, light.light, light.normalise, naming->second, placed, at, subtrees, out);
+            appendMesh(prototypes, shading, light.light, light.normalise, naming->second, placed, at, subtrees, out);
         }
         if (glows) {
-            appendMesh(prototypes, glowing, false, scene::Handle {}, placed, at, subtrees, out);
+            appendMesh(prototypes, shading, glowing, false, scene::Handle {}, placed, at, subtrees, out);
         }
     });
 }
@@ -755,7 +777,7 @@ void Lights::place(const scene::Scene & scene, const geometry::Prototypes & prot
     for (std::size_t use = 0; use < profiled.size(); ++use) {
         lights[profiled[use]].profile = static_cast<std::uint32_t>(use);
     }
-    meshLights(scene, prototypes, shading.surfaces.materials, named, kept_->made, logger_, all);
+    meshLights(scene, prototypes, shading, named, kept_->made, logger_, all);
     volumeLights(prototypes, shading, all);
     keepInverses(lights);
     labels_ = labelled(scene, all.handles, lights);

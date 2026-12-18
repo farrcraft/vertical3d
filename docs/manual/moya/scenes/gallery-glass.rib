@@ -1,0 +1,51 @@
+##RenderMan RIB-Structure 1.1
+##Scene The gallery's glass: a lens, a ball and a tinted ball of glass on a studio cove, each a caustic caster, lit from behind by a point light so each casts its light forward
+version 3.03
+Format 960 540 1
+Display "gallery-glass.png" "file" "rgb"
+PixelSamples 32 32
+PixelVariance 0.01
+Projection "perspective" "fov" [30]
+Clipping 0.1 100
+Rotate -18 1 0 0
+Translate 0 -1 6
+Option "moya" "int guiding" [1]
+Option "moya" "int mnee" [1]
+WorldBegin
+Light "PxrDomeLight" "fill" "float intensity" [0.1]
+# the lamp is a point behind the glass and above it, so each piece casts its light and shadow
+# towards the camera. A point is never met by chance, so light the glass reflects does not
+# sparkle on the floor
+LightSource "pointlight" 1 "intensity" [40] "from" [-0.8 2.2 3]
+# the floor curves up into a wall, so no edge shows behind the glass
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "cove" "color base_color" [0.6 0.6 0.6] "float specular_roughness" [0.8]
+PointsPolygons [4 4 4 4 4 4 4 4 4 4]
+        [0 1 3 2  2 3 5 4  4 5 7 6  6 7 9 8  8 9 11 10  10 11 13 12  12 13 15 14  14 15 17 16  16 17 19 18  18 19 21 20]
+        "P" [-10 -1 -6  10 -1 -6  -10 -1 4.5  10 -1 4.5  -10 -0.9712 4.7926  10 -0.9712 4.7926  -10 -0.8858 5.074  10 -0.8858 5.074  -10 -0.7472 5.3334  10 -0.7472 5.3334  -10 -0.5607 5.5607  10 -0.5607 5.5607  -10 -0.3334 5.7472  10 -0.3334 5.7472  -10 -0.074 5.8858  10 -0.074 5.8858  -10 0.2074 5.9712  10 0.2074 5.9712  -10 0.5 6  10 0.5 6  -10 6 6  10 6 6]
+        "N" [0 1 0  0 1 0  0 1 0  0 1 0  0 0.9808 -0.1951  0 0.9808 -0.1951  0 0.9239 -0.3827  0 0.9239 -0.3827  0 0.8315 -0.5556  0 0.8315 -0.5556  0 0.7071 -0.7071  0 0.7071 -0.7071  0 0.5556 -0.8315  0 0.5556 -0.8315  0 0.3827 -0.9239  0 0.3827 -0.9239  0 0.1951 -0.9808  0 0.1951 -0.9808  0 0 -1  0 0 -1  0 0 -1  0 0 -1]
+AttributeEnd
+# each piece of glass is a caster, so moya finds the light it refracts onto the floor. A ball
+# squashed to a lens spreads the light wider than a ball, which focuses it to a spot
+AttributeBegin
+Translate -1.6 -0.75 0
+Scale 1 0.45 1
+Attribute "moya" "int caster" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "glass" "float transmission_weight" [1] "float specular_ior" [1.5] "float specular_roughness" [0]
+Sphere 0.55 -0.55 0.55 360
+AttributeEnd
+AttributeBegin
+Translate 0 -0.55 0
+Attribute "moya" "int caster" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "glass" "float transmission_weight" [1] "float specular_ior" [1.5] "float specular_roughness" [0]
+Sphere 0.45 -0.45 0.45 360
+AttributeEnd
+# tinted glass absorbs light along its depth, so its caustic takes its colour
+AttributeBegin
+Translate 1.6 -0.55 0
+Attribute "moya" "int caster" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "tinted" "float transmission_weight" [1] "float specular_ior" [1.5] "float specular_roughness" [0]
+        "color transmission_color" [0.2 0.6 0.9] "float transmission_depth" [0.5]
+Sphere 0.45 -0.45 0.45 360
+AttributeEnd
+WorldEnd

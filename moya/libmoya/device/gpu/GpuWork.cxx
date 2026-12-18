@@ -17,9 +17,11 @@
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/film/Resolve.h>
+#include <moya/libmoya/kernel/guide/Vertices.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/integrate/shadow/State.h>
 #include <moya/libmoya/kernel/texture/Catalog.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
 #include <moya/libmoya/texture/Textures.h>
 
 #include <algorithm>
@@ -62,10 +64,12 @@ constexpr std::string_view kCounted = "_counted";
 /**
  * The bytes one path of a wave takes. They are its state and a shadow ray, its place in each list
  * and in the list to generate again, its missed flag, its bucket, and a slot of so many floats.
+ * While the field trains, they are also the points it keeps, and its shadow ray's count of them.
  **/
-std::size_t perPath(std::uint32_t floats) {
+std::size_t perPath(std::uint32_t floats, bool trains) {
+    const std::size_t guiding = trains ? sizeof(kernel::guide::Vertices) + sizeof(std::uint32_t) : 0U;
     return stages::PathArrays::bytes(1) + sizeof(kernel::integrate::shadow::State) + ((stages::kLists + 3U) * sizeof(std::uint32_t)) +
-        (std::size_t { floats } * sizeof(float));
+        (std::size_t { floats } * sizeof(float)) + guiding;
 }
 
 /** Whether a pass's paths record anything in the film's channels, which they keep in slots. **/
@@ -90,10 +94,12 @@ std::uint32_t * GpuWork::rays() const {
     return rays_ ? view<std::uint32_t>(*rays_).data : nullptr;
 }
 
-void GpuWork::reserve(std::uint32_t samples, std::uint32_t floats) {
-    if (wave_.capacity < samples) {
-        made(samples, floats);
+void GpuWork::reserve(std::uint32_t samples, std::uint32_t floats, bool trains) {
+    if (wave_.capacity < samples || (trains && !vertices_)) {
+        made(samples, floats, trains);
     }
+    wave_.vertices = trains ? view<kernel::guide::Vertices>(*vertices_) : kernel::Array<kernel::guide::Vertices> {};
+    wave_.kept = trains ? view<std::uint32_t>(*kept_) : kernel::Array<std::uint32_t> {};
     const std::size_t bytes = std::size_t { wave_.capacity } * floats * sizeof(float);
     if (bytes != 0U && (!slotBuffer_ || slotBuffer_->bytes() < bytes)) {
         slotBuffer_.reset();
@@ -102,8 +108,8 @@ void GpuWork::reserve(std::uint32_t samples, std::uint32_t floats) {
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the samples, then the floats of a slot
-void GpuWork::made(std::uint32_t samples, std::uint32_t floats) {
-    const std::size_t fits = device_.available() / kMemoryShare / perPath(floats);
+void GpuWork::made(std::uint32_t samples, std::uint32_t floats, bool trains) {
+    const std::size_t fits = device_.available() / kMemoryShare / perPath(floats, trains);
     const auto capacity = static_cast<std::uint32_t>(std::max<std::size_t>(samples, std::min<std::size_t>(kMostPaths, fits)));
     states_ = device_.allocate(stages::PathArrays::bytes(capacity));
     shadows_ = device_.allocate(sizeof(kernel::integrate::shadow::State) * capacity);
@@ -112,6 +118,12 @@ void GpuWork::made(std::uint32_t samples, std::uint32_t floats) {
     missed_ = device_.allocate(capacity * sizeof(std::uint32_t));
     again_ = device_.allocate(capacity * sizeof(std::uint32_t));
     keys_ = device_.allocate(capacity * sizeof(std::uint32_t));
+    vertices_.reset();
+    kept_.reset();
+    if (trains) {
+        vertices_ = device_.allocate(capacity * sizeof(kernel::guide::Vertices));
+        kept_ = device_.allocate(capacity * sizeof(std::uint32_t));
+    }
     wave_ = stages::Wave { .live = wave_.live,
         .states = stages::PathArrays::laidOut(states_->address(), capacity),
         .shadows = view<kernel::integrate::shadow::State>(*shadows_),
@@ -163,18 +175,19 @@ void GpuWork::run(const char * entry, std::uint32_t items) {
 }
 
 bool GpuWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
-    const std::function<bool()> & stop) {
+    const OslGroups & groups, const std::function<bool()> & stop) {
     tracing(traversal);
     if (size.x * size.y == 0U || inputs.count == 0U) {
         return true;
     }
     const std::uint32_t floats = keeps(inputs) ? inputs.pixels.stride : 0U;
-    reserve(inputs.count, floats);
+    reserve(inputs.count, floats, inputs.guide.trains());
     const std::uint32_t pixels = live(size.x * size.y, inputs.pixels);
     slots_ = floats != 0U ? std::optional(kernel::film::Pixels { .values = view<float>(*slotBuffer_), .width = wave_.capacity, .stride = floats })
                           : std::nullopt;
     inputs_ = &inputs;
     access_ = held(textures);
+    access_.groups = groups.gpu;
     if (!counting_) {
         const bool ran = waves(pixels, stop);
         inputs_ = nullptr;
@@ -325,7 +338,7 @@ stages::Textures GpuWork::held(const texture::Textures & textures) {
     const kernel::texture::Catalog catalog = textures.catalog();
     if (catalog.textures.size == 0U) {
         pool_.reset();
-        return stages::Textures { .catalog = catalog };
+        return stages::Textures { kernel::texture::Pages { .catalog = catalog } };
     }
     if (!pool_ || stamp_ != textures.stamp()) {
         pool_.reset();

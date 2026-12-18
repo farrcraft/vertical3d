@@ -1,0 +1,210 @@
+<?xml version="1.0"?>
+<materialx version="1.39">
+  <!--
+    Three materials whose displacement makes the shape, each reading the point in object space. The
+    pumpkin and the column turn about an upright axis through the origin. Each gives a height of 0
+    to 1, which the displacement node scales, and which fades to 0 toward the axis, where the angle
+    around it is undefined. A crease between two arches is rounded, since a sharp one is cut into
+    steps by the triangles a surface is cut into.
+  -->
+
+  <!-- how far a point is from the upright axis, as 0 on it and 1 at 0.2 and beyond, for the column -->
+  <nodegraph name="reach">
+    <position name="where" type="vector3" />
+    <multiply name="level" type="vector3">
+      <input name="in1" type="vector3" nodename="where" />
+      <input name="in2" type="vector3" value="1, 0, 1" />
+    </multiply>
+    <magnitude name="radius" type="float">
+      <input name="in" type="vector3" nodename="level" />
+    </magnitude>
+    <divide name="scaled" type="float">
+      <input name="in1" type="float" nodename="radius" />
+      <input name="in2" type="float" value="0.2" />
+    </divide>
+    <clamp name="fade" type="float">
+      <input name="in" type="float" nodename="scaled" />
+    </clamp>
+    <output name="out" type="float" nodename="fade" />
+  </nodegraph>
+
+  <!-- the same at 0.4, for the pumpkin, whose lobes crowd together toward its stem -->
+  <nodegraph name="spread">
+    <position name="where" type="vector3" />
+    <multiply name="level" type="vector3">
+      <input name="in1" type="vector3" nodename="where" />
+      <input name="in2" type="vector3" value="1, 0, 1" />
+    </multiply>
+    <magnitude name="radius" type="float">
+      <input name="in" type="vector3" nodename="level" />
+    </magnitude>
+    <divide name="scaled" type="float">
+      <input name="in1" type="float" nodename="radius" />
+      <input name="in2" type="float" value="0.4" />
+    </divide>
+    <clamp name="fade" type="float">
+      <input name="in" type="float" nodename="scaled" />
+    </clamp>
+    <output name="out" type="float" nodename="fade" />
+  </nodegraph>
+
+  <!-- a pumpkin: ten lobes around the axis, each the arch of a sine -->
+  <nodegraph name="lobes">
+    <position name="where" type="vector3" />
+    <extract name="x" type="float">
+      <input name="in" type="vector3" nodename="where" />
+      <input name="index" type="integer" value="0" />
+    </extract>
+    <extract name="z" type="float">
+      <input name="in" type="vector3" nodename="where" />
+      <input name="index" type="integer" value="2" />
+    </extract>
+    <atan2 name="angle" type="float">
+      <input name="iny" type="float" nodename="x" />
+      <input name="inx" type="float" nodename="z" />
+    </atan2>
+    <multiply name="phase" type="float">
+      <input name="in1" type="float" nodename="angle" />
+      <input name="in2" type="float" value="5" />
+    </multiply>
+    <sin name="wave" type="float">
+      <input name="in" type="float" nodename="phase" />
+    </sin>
+    <!-- the arch of a sine, its crease rounded and the whole scaled back to 0 to 1 -->
+    <multiply name="squared" type="float">
+      <input name="in1" type="float" nodename="wave" />
+      <input name="in2" type="float" nodename="wave" />
+    </multiply>
+    <add name="softened" type="float">
+      <input name="in1" type="float" nodename="squared" />
+      <input name="in2" type="float" value="0.04" />
+    </add>
+    <sqrt name="rounded" type="float">
+      <input name="in" type="float" nodename="softened" />
+    </sqrt>
+    <subtract name="lowered" type="float">
+      <input name="in1" type="float" nodename="rounded" />
+      <input name="in2" type="float" value="0.2" />
+    </subtract>
+    <multiply name="arch" type="float">
+      <input name="in1" type="float" nodename="lowered" />
+      <input name="in2" type="float" value="1.2195" />
+    </multiply>
+    <multiply name="height" type="float">
+      <input name="in1" type="float" nodename="arch" />
+      <input name="in2" type="float" nodegraph="spread" output="out" />
+    </multiply>
+    <output name="out" type="float" nodename="height" />
+  </nodegraph>
+  <displacement name="swell" type="displacementshader">
+    <input name="displacement" type="float" nodegraph="lobes" output="out" />
+    <input name="scale" type="float" value="0.08" />
+  </displacement>
+  <open_pbr_surface name="rind" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.85, 0.35, 0.05" />
+    <input name="specular_roughness" type="float" value="0.35" />
+  </open_pbr_surface>
+  <surfacematerial name="pumpkin" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="rind" />
+    <input name="displacementshader" type="displacementshader" nodename="swell" />
+  </surfacematerial>
+
+  <!-- a column: eight flutes around the axis that turn two fifths of a turn from its foot to its top -->
+  <nodegraph name="flutes">
+    <position name="where" type="vector3" />
+    <extract name="x" type="float">
+      <input name="in" type="vector3" nodename="where" />
+      <input name="index" type="integer" value="0" />
+    </extract>
+    <extract name="y" type="float">
+      <input name="in" type="vector3" nodename="where" />
+      <input name="index" type="integer" value="1" />
+    </extract>
+    <extract name="z" type="float">
+      <input name="in" type="vector3" nodename="where" />
+      <input name="index" type="integer" value="2" />
+    </extract>
+    <atan2 name="angle" type="float">
+      <input name="iny" type="float" nodename="x" />
+      <input name="inx" type="float" nodename="z" />
+    </atan2>
+    <multiply name="twist" type="float">
+      <input name="in1" type="float" nodename="y" />
+      <input name="in2" type="float" value="1.4" />
+    </multiply>
+    <add name="turned" type="float">
+      <input name="in1" type="float" nodename="angle" />
+      <input name="in2" type="float" nodename="twist" />
+    </add>
+    <multiply name="phase" type="float">
+      <input name="in1" type="float" nodename="turned" />
+      <input name="in2" type="float" value="4" />
+    </multiply>
+    <sin name="wave" type="float">
+      <input name="in" type="float" nodename="phase" />
+    </sin>
+    <!-- the arch of a sine, its crease rounded and the whole scaled back to 0 to 1 -->
+    <multiply name="squared" type="float">
+      <input name="in1" type="float" nodename="wave" />
+      <input name="in2" type="float" nodename="wave" />
+    </multiply>
+    <add name="softened" type="float">
+      <input name="in1" type="float" nodename="squared" />
+      <input name="in2" type="float" value="0.04" />
+    </add>
+    <sqrt name="rounded" type="float">
+      <input name="in" type="float" nodename="softened" />
+    </sqrt>
+    <subtract name="lowered" type="float">
+      <input name="in1" type="float" nodename="rounded" />
+      <input name="in2" type="float" value="0.2" />
+    </subtract>
+    <multiply name="arch" type="float">
+      <input name="in1" type="float" nodename="lowered" />
+      <input name="in2" type="float" value="1.2195" />
+    </multiply>
+    <multiply name="height" type="float">
+      <input name="in1" type="float" nodename="arch" />
+      <input name="in2" type="float" nodegraph="reach" output="out" />
+    </multiply>
+    <output name="out" type="float" nodename="height" />
+  </nodegraph>
+  <displacement name="carve" type="displacementshader">
+    <input name="displacement" type="float" nodegraph="flutes" output="out" />
+    <input name="scale" type="float" value="0.09" />
+  </displacement>
+  <open_pbr_surface name="porcelain" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.85, 0.85, 0.82" />
+    <input name="specular_roughness" type="float" value="0.15" />
+  </open_pbr_surface>
+  <surfacematerial name="column" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="porcelain" />
+    <input name="displacementshader" type="displacementshader" nodename="carve" />
+  </surfacematerial>
+
+  <!-- a rock: four octaves of fractal noise -->
+  <nodegraph name="crags">
+    <position name="where" type="vector3" />
+    <multiply name="finer" type="vector3">
+      <input name="in1" type="vector3" nodename="where" />
+      <input name="in2" type="float" value="3" />
+    </multiply>
+    <fractal3d name="rough" type="float">
+      <input name="octaves" type="integer" value="4" />
+      <input name="position" type="vector3" nodename="finer" />
+    </fractal3d>
+    <output name="out" type="float" nodename="rough" />
+  </nodegraph>
+  <displacement name="raise" type="displacementshader">
+    <input name="displacement" type="float" nodegraph="crags" output="out" />
+    <input name="scale" type="float" value="0.25" />
+  </displacement>
+  <open_pbr_surface name="granite" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.55, 0.52, 0.48" />
+    <input name="specular_roughness" type="float" value="0.6" />
+  </open_pbr_surface>
+  <surfacematerial name="rock" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="granite" />
+    <input name="displacementshader" type="displacementshader" nodename="raise" />
+  </surfacematerial>
+</materialx>

@@ -29,10 +29,17 @@ if(V3D_MOYA_CUDA)
 	endif()
 	set(ENV{VCPKG_KEEP_ENV_VARS} "V3D_CUDA_PATH;$ENV{VCPKG_KEEP_ENV_VARS}")
 endif()
+if(V3D_MOYA_OSL)
+	list(APPEND VCPKG_MANIFEST_FEATURES "osl")
+	# OSL's OptiX support, which compiles a group for the CUDA device, with the toolkit named above
+	if(V3D_MOYA_CUDA)
+		list(APPEND VCPKG_MANIFEST_FEATURES "osl-cuda")
+	endif()
+endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
-project ("vertical3d" VERSION 0.1.0)
+project ("vertical3d" VERSION 0.2.0)
 
 # The root of this repository. Not CMAKE_SOURCE_DIR, which is the consumer's root once
 # another project adds this one with add_subdirectory. Everything naming a file in this
@@ -55,6 +62,14 @@ option(V3D_MOYA_HIP "Build moya's HIP back end, which renders on AMD GPUs" OFF)
 # CUDA toolkit, whose nvcc compiles the GPU's programs, at V3D_CUDA_PATH, which is CUDA_PATH unless
 # it is set.
 option(V3D_MOYA_CUDA "Build moya's CUDA back end, which renders on NVIDIA GPUs" OFF)
+# moya runs shaders written in Open Shading Language when this is on. The build then installs OSL,
+# with LLVM and OpenImageIO, through the manifest's osl feature.
+option(V3D_MOYA_OSL "Build moya's support for shaders written in Open Shading Language" OFF)
+# moya's Hydra render delegate is built for Blender too, as the add-on moya_blender, when this
+# names a checkout of Blender's prebuilt libraries for Windows at the tag of a release. The case
+# that renders through it runs Blender from V3D_BLENDER, and is left out when that is empty.
+set(V3D_BLENDER_LIBRARIES "" CACHE PATH "Blender's prebuilt libraries for Windows, which moya's add-on for Blender is built against, or empty")
+set(V3D_BLENDER "" CACHE FILEPATH "Blender's executable, which the add-on's case renders through, or empty")
 
 # A release build shows the bare version. Any other build adds the commit it was built from, so
 # a bug report names it.

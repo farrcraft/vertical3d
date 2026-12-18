@@ -36,29 +36,38 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `PlaybackCommands` and
-`RenderCommands`, the select masks, the transform modes, and `project::save`. A command that
-takes the whole event, such as a held camera move or an area's command, is not one, nor is a
-dialog's button.
+`RenderCommands`, the select masks, the transform modes, `project::save` and
+`project::import_scene`. A command that takes the whole event, such as a held camera move or an
+area's command, is not one, nor is a dialog's button.
 
-| Command | Takes |
-|---|---|
-| `timeline::set` | `items`, `frame` |
-| `timeline::delete_keys` | `keys` |
-| `timeline::auto_key` | `on` |
-| `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` |
-| `timeline::playback::toggle` | `on` |
-| `create::group` | `items` |
-| `create::light::point`, `distant`, `spot` | `translation`, `rotation` |
-| `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` |
-| `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` |
-| `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` |
+| Command | Takes | Described in |
+|---|---|---|
+| `timeline::set` | `items`, `frame` | [Animation.md](Animation.md#the-timeline) |
+| `timeline::delete_keys` | `keys` | [Animation.md](Animation.md#the-timeline-editor) |
+| `timeline::auto_key` | `on` | [Animation.md](Animation.md#auto-key) |
+| `timeline::interpolation` | `interpolation`, `items`, `path`, `frame` | [Animation.md](Animation.md#a-keys-interpolation) |
+| `timeline::new_key_interpolation` | `interpolation` | [Animation.md](Animation.md#a-keys-interpolation) |
+| `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` | [Animation.md](Animation.md#the-timeline) |
+| `timeline::playback::toggle` | `on` | [Animation.md](Animation.md#the-timeline) |
+| `edit::hide`, `edit::isolate` | `items` | [Scene.md](Scene.md#the-scene) |
+| `edit::make_unique` | `items` | [Scene.md](Scene.md#shared-geometry) |
+| `edit::rotation_order` | `items`, `order`, `keep_pose` | [Scene.md](Scene.md#the-scene) |
+| `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
+| `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
+| `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
+| `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
+| `render::batch_processes` | `count` | [Rendering.md](Rendering.md#batch-render) |
+| `project::import_scene` | `file` | below |
+| `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` | [Placing an item by value](#placing-an-item-by-value) |
+| `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` | [Scene.md](Scene.md#modelling-operations) |
 
 Every other command a script can run takes nothing.
 
 **What a command sees of a view.** A light is made where a view is, facing the way it looks. A
 camera takes the view's lens as well, and a batch the view's projection too. Each takes the view
 as the parameters above, which `app::viewpoint()` reads. Its `translation` is where the view is.
-Its `rotation` is in degrees about x, y and z, as the properties editor shows an item's. `fov`
+Its `rotation` is three angles in degrees, turned in `XYZ`, the order a new item takes, as the
+properties editor shows an item's. `fov`
 is in degrees, `extent` is half the height an orthographic view sees, and `near` and `far` are
 the clipping distances. Each parameter left out is filled from the active view's camera, so the
 line makes the same camera again without a view. With no active view, a parameter left out is
@@ -69,6 +78,23 @@ the parameters only then. Render View takes nothing. The render view renders the
 whenever the shot or the scene changes, so its line starts the same live render from whatever
 view is active, as [Rendering.md](Rendering.md#what-is-rendered) says.
 
+**With no views.** Every command a script can run acts or refuses with a notice when the editor
+has no window. It then has no areas, views or pointer, and no render view, file chooser or
+prompt. A command that needs one of them refuses:
+
+- **Render View** needs an active view and the render view.
+- **The render settings** need an area to show their editor in.
+- **A batch of a scene with no camera** needs an active view for any parameter a script leaves
+  out, since it has nothing else to render from.
+- **A camera or a light** needs an active view for any parameter a script leaves out.
+
+A batch of a scene with a camera needs no view. The editor holds the batch beside the document,
+so it runs with no window, and Render Stop stops it then. Every other command a script can run
+acts on the document, the tools or the playback, and needs no view.
+`app::CommandSet` holds every class of commands the editor registers. The editor's suite runs
+each command a script can run through one made with no window, so a command added to any of
+those classes is held to the rule.
+
 **A modelling operation and its parts.** From a menu or a key, a modelling operation needs the
 select mask that selects the parts it works on, as
 [Scene.md](Scene.md#modelling-operations) says, and runs on the selected parts. From a script it
@@ -77,7 +103,43 @@ operation works on. The operation's mask is chosen, and then the parts and the i
 them are selected, and nothing else of any item. A refused list changes neither the mask nor the
 selection. Selection is not history, so undo leaves it as the script left it.
 
+**Importing by name.** `project::import_scene` imports the glTF file or USD stage its `file`
+names, as File > Import does a file chosen, and as one change. A relative path is read from the
+project's directory, wherever the editor was started, so a script and the files it imports move
+with the project. With no file named it is refused, since there is nothing to fill it from. It
+is on no menu. File > Import > glTF and USD choose a file instead, and are not commands a script
+can run.
+
 Background: [ADR-0152](../adr/editor/0152-editor-scripts-call-named-commands-with-typed-arguments.md)
+
+## Placing an item by value
+
+`transform::place` sets the placements of the items it is given, the selection by default, as
+one change. `translation`, `rotation` and `scale` are each three numbers, and each is optional.
+A value left out keeps what the current frame shows of each item, and is not filled. The
+rotation is three angles in degrees, turned in each item's own order. With no value given, the
+command is refused.
+
+**The space.** `space` is `"parent"` by default, or `"scene"`.
+
+- **In the parent's space** the values are the item's own placement. They are the numbers the
+  properties editor shows and a key holds.
+- **In the scene's space** the values say where the item stands, how it is turned and how large
+  it is in the scene. The command sets the placement in the parent's space that puts it there. A
+  value left out keeps the item's own. An item is placed after the items above it that are
+  given too, so each ends where the values say.
+- **What the scene's space cannot hold.** A rotation or a scale in the scene's space is refused
+  under parents that do not scale the item evenly. A scale is even when it is the same positive
+  amount on every axis, with no shear. Under parents that scale the item by nothing on some axis,
+  any value in the scene's space is refused. A translation alone is set under any other parent.
+
+**What it changes.** When one item cannot take the values, the command is refused, and no item
+is placed. When every item already stands where the values put it, it changes nothing and says
+so, which is not a refusal. Otherwise each item takes its new placement, and auto key keys what
+was set, as [Animation.md](Animation.md#auto-key) describes. Undo puts back each item's
+placement and the keys together.
+
+Background: [ADR-0219](../adr/editor/0219-editor-a-placement-is-set-in-the-parents-space-or-the-scenes.md)
 
 ## Text forms
 
@@ -179,9 +241,65 @@ editor suite checks the shipped file against the commands, so a command added or
 writing the file again.
 
 **The examples.** `data/scripts/examples/` holds scripts that show how one is written: keying
-items, making primitives and taking one back, and catching a refusal. They ship with the editor.
-CI checks each against `editor.d.ts`, and the editor suite runs each on a document that holds a
-cube. An example fails there when a problem stops it, or when it runs no command, so an example
-that no longer works does not ship.
+items, making primitives and taking one back, and catching a refusal. `pillars.ts` finishes a
+scene. It imports `pillars.glb`, the file beside it, which places one mesh on two nodes. It then
+places the two items, gives one a rotation order and linear keys, makes a camera and a light,
+saves, and starts a batch. The examples ship with the editor. CI checks each against
+`editor.d.ts`. The editor suite runs each headless, in its own process. The project it runs on
+holds a cube, a timeline of three frames and renders of 32 by 24 pixels at one sample, and every
+file beside the examples is copied into it. An example fails there when the run fails or runs
+no command, so an example that no longer works does not ship. The suite also reads back the
+project `pillars.ts` saved, and checks that its batch wrote every frame.
 
 Background: [ADR-0153](../adr/editor/0153-editor-scripts-are-typescript-run-on-quickjs.md)
+
+## The headless run
+
+`vertical3d-headless` is the editor as a console program. It runs a script against a project
+with no window, and a shell, a build or a farm waits for it and reads its exit status. It is
+built beside `vertical3d.exe` from `src/headless.cxx`, and reads the editor's config from its own
+data directory. It runs as the same user as the editor, so it writes the same log and reads the
+same settings.
+
+```
+vertical3d-headless --script <file> [--project <directory>] [--processes <count>]
+```
+
+**What it builds.** The controller is made with `Controller::Run::Headless`, and its
+`features()` asks the engine for the config alone, with no window and no input. `start()` builds
+the document, the playback, the batch, the camera profiles and the tools. It builds no views,
+areas, pointer, ui, renderer, render view, file chooser or prompt. Every command a script can
+run acts or refuses as [With no views](#commands-a-script-can-run) says.
+
+**What it runs.** `start()` does the whole run through `editor::HeadlessRun`, in this order:
+
+1. **The project.** `--project` names a directory. One that holds a project's manifest is
+   opened. Any other is a new project, which a save writes there. With no `--project`, the run
+   works on the editor's default project. No recovery is offered.
+2. **The count of processes.** `--processes` gives how many frames the run's batch renders at
+   once, a whole number above 0. It replaces the user's setting for this run, and leaves the
+   setting as it is. [Rendering.md](Rendering.md) says how a batch shares the machine.
+3. **The script.** `--script` is required, and runs as a startup script does, in the scope a
+   console's lines share.
+4. **The batch.** A batch the script started renders every frame before the run ends.
+
+It then quits, and the loop runs no frame.
+
+**The exit status** is 0 when every step does what it was asked. It is a failure when there is no
+`--script`, or when the project cannot be opened. It is a failure too when `--processes` is not a
+whole number above 0, when the script stops on a problem, or when any frame fails. A command that
+refuses is an `Error` in the script, so a refusal the script does not catch fails the run. A run
+that fails ends at once, and a batch still rendering is stopped.
+
+**The output.** The log goes where the editor's goes. The journal is printed on the standard
+output as it grows, after each command and at the end of the run, through `script::printed()`:
+
+- A command and a typed line are printed as they are, as the line that runs it again.
+- Anything else is a comment, `// `, for each line of its text. A refusal begins `refused: `, and
+  the problem the run stopped on begins `failed: `. A notice that something was done and what a
+  script printed begin with nothing more.
+
+What a run prints is therefore a script that runs the same commands again, with what they said
+as comments. A run that fails prints why as its last line.
+
+Background: [ADR-0220](../adr/editor/0220-editor-a-headless-run-is-a-console-program-of-its-own.md)

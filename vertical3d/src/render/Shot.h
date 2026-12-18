@@ -37,7 +37,8 @@ v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, con
 
 /**
  * Send the scene to a RIB handler, as an evaluation of it found it, seen from a camera, as the
- * output's settings render it. An item renders do not show is left out.
+ * output's settings render it. An item renders do not show is left out. Geometry two or more of
+ * the items it shows have in common is written once, as an object each of them places.
  *
  * The camera takes the picture's size and frame aspect from the settings, so the picture is
  * not stretched whatever the shape of the view it came from.

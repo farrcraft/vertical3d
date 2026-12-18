@@ -62,7 +62,7 @@
       ]
     },
     "moya": {
-      "description": "What moya alone uses: oneTBB, which its CPU device schedules its work on, OpenEXR and Imath, which it writes pictures through, OpenColorIO, which manages its colour, OpenSubdiv, which evaluates its subdivision surfaces, MaterialX, which reads its materials, OIDN, which denoises its pictures, and OpenVDB, which reads its grids, with NanoVDB, which holds them where kernel code reads them",
+      "description": "What moya alone uses: oneTBB, which its CPU device schedules its work on, OpenEXR and Imath, which it writes pictures through, OpenColorIO, which manages its colour, OpenSubdiv, which evaluates its subdivision surfaces, MaterialX, which reads its materials, OIDN, which denoises its pictures, OpenVDB, which reads its grids, with NanoVDB, which holds them where kernel code reads them, and OpenUSD with Hydra and no OpenGL, which its render delegate is built against",
       "dependencies": [
         "imath",
         "materialx",
@@ -71,7 +71,51 @@
         "openexr",
         "openvdb",
         "opensubdiv",
-        "tbb"
+        "tbb",
+        {
+          "name": "usd",
+          "default-features": false,
+          "features": [
+            "imaging"
+          ]
+        }
+      ]
+    },
+    "osl": {
+      "description": "What moya's support for Open Shading Language alone uses: OSL, from the tree's overlay port, with LLVM, which compiles shaders while running and whose Clang preprocesses them, built with x86 and NVPTX and none of its default features, and OpenImageIO with none of its features, whose texture system OSL is made with. MaterialX gains its OSL generator, through which moya's OSL suite writes MaterialX's own OSL for each node definition. V3D_MOYA_OSL asks for it",
+      "dependencies": [
+        {
+          "name": "llvm",
+          "default-features": false,
+          "features": [
+            "clang",
+            "target-nvptx",
+            "target-x86",
+            "tools"
+          ]
+        },
+        {
+          "name": "materialx",
+          "features": [
+            "osl-generator"
+          ]
+        },
+        {
+          "name": "openimageio",
+          "default-features": false
+        },
+        "openshadinglanguage"
+      ]
+    },
+    "osl-cuda": {
+      "description": "What moya's support for Open Shading Language uses on its CUDA back end alone: OSL's OptiX support, which compiles a group to PTX, and OSL's own operations, with nvcc from the CUDA toolkit at V3D_CUDA_PATH. V3D_MOYA_OSL and V3D_MOYA_CUDA together ask for it",
+      "dependencies": [
+        {
+          "name": "openshadinglanguage",
+          "features": [
+            "optix"
+          ]
+        }
       ]
     },
     "platform": {

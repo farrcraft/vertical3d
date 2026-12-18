@@ -1,9 +1,10 @@
 # ADR-0257: CI: every check runs on every pull request
 
-**Status**: accepted
+**Status**: superseded
 **Date**: 2026-11-21
 **Tags**: ci, testing, review
 **Amends**: ADR-0174
+**Superseded by**: ADR-0307
 **Documented in**: [CI.md](../../contributing/CI.md#what-runs-when)
 
 ## Context

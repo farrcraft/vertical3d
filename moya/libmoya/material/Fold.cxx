@@ -25,7 +25,10 @@ namespace {
 using kernel::program::Instruction;
 using kernel::program::Op;
 
-/** Whether an operation reads the shading point or an image, so it varies over a surface. **/
+/**
+ * Whether an operation reads the shading point or an image, so it varies over a surface. A group
+ * of OSL shaders is counted as reading the point.
+ **/
 bool readsThePoint(Op op) {
     return op == Op::Image || op == Op::Shift || static_cast<std::uint32_t>(op) >= static_cast<std::uint32_t>(Op::Primvar);
 }

@@ -147,7 +147,23 @@ implementations turn clockwise, and so does every renderer built on them, so moy
 
 ## How the patterns are checked
 
-`moya_program_noises_give_what_materialx_gives_in_osl_test` in `moya/tests/ProgramTest.cxx`
+`moya_program_noises_give_what_materialx_gives_in_osl_test` in `moya/tests/material/ProgramTest.cxx`
 compares every noise with the values Open Shading Language gives for MaterialX's OSL
 implementation, at eight points. The points lie near the origin, far from it, below zero and on a
 lattice point. Each value agrees within 10⁻⁵.
+
+In a build with OSL, `moya_osl_nodes_give_what_materialx_gives_in_osl_test` in
+`moya/tests/osl/material/NodeTest.cxx` holds every node the program compiles to MaterialX's own OSL
+for it, the patterns among them. MaterialX's OSL generator writes a shader of each node definition,
+as MaterialX's `LibsToOso` writes it, and moya compiles it and runs it as a group. The program and
+the group are given the same inputs at six points: three of values from 0.1 to 0.9, two of either
+sign, and one of zeros. Each float agrees within 10⁻⁴ of the larger of 1 and OSL's value, since OSL
+is built with its fast math, which approximates its trigonometric functions, power, exponent and
+logarithm. blackbody agrees within 10⁻³, since OSL reads it from a table, and range within 5 × 10⁻⁴,
+since it raises a value to its gamma through that power. The case lists the nodes it leaves out and
+why, and the one node definition whose MaterialX OSL differs from MaterialX's other implementations.
+
+The `osl-patterns` reference scene renders OSL patterns that feed OpenPBR: a checker, bands of a
+sine, a noise and rings fed by MaterialX's `position`. Its twin writes each pattern in MaterialX's
+nodes, and `moya_osl_references_each_twin_in_materialx_renders_as_its_scene_test` holds every
+pixel of the twin's render to the scene's within 10⁻⁴.

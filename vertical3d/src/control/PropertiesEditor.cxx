@@ -10,6 +10,7 @@
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Keyed.h>
+#include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
@@ -30,6 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -104,7 +106,7 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
             itemTab(ui, scene, item);
         }
         if (item->kind() == scene::item::Item::Kind::Mesh && ui->tab("Mesh")) {
-            meshCounts(ui, *item);
+            meshCounts(ui, *scene, item);
         }
         if (ui->tab("Keys")) {
             keys(ui, *scene, *item);
@@ -238,6 +240,9 @@ void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<s
             }
             number(ui, item, shown, now, paths[index], look);
         }
+        if (group == "Rotation") {
+            order(ui, item);
+        }
         at = end;
     }
 }
@@ -268,6 +273,25 @@ void PropertiesEditor::number(v3d::ui::Immediate* ui, const boost::shared_ptr<sc
 
 /**
  **/
+void PropertiesEditor::order(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item) {
+    const auto& orders = scene::item::Item::ORDERS;
+    std::vector<std::string> names;
+    names.reserve(orders.size());
+    for (const scene::item::Item::Order each : orders) {
+        names.emplace_back(scene::item::name(each));
+    }
+    int chosen = static_cast<int>(std::distance(orders.begin(), std::ranges::find(orders, item->order())));
+    if (ui->combo("Order", &chosen, names) && chosen >= 0 && static_cast<std::size_t>(chosen) < orders.size()) {
+        finish();
+        const scene::item::Item::Order picked = orders[static_cast<std::size_t>(chosen)];
+        if (picked != item->order()) {
+            run(document_->reorder({ item }, picked, command::Reorder::Keep::Angles));
+        }
+    }
+}
+
+/**
+ **/
 void PropertiesEditor::sceneSettings(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::Scene>& scene) {
     ui->text("Scene");
     std::vector<std::string> names;
@@ -288,13 +312,20 @@ void PropertiesEditor::sceneSettings(v3d::ui::Immediate* ui, const boost::shared
 
 /**
  **/
-void PropertiesEditor::meshCounts(v3d::ui::Immediate* ui, const scene::item::Item& item) {
-    const auto* mesh = dynamic_cast<const scene::item::Mesh*>(&item);
-    if (mesh == nullptr || !mesh->geometry()) {
+void PropertiesEditor::meshCounts(v3d::ui::Immediate* ui, const scene::Scene& scene, const boost::shared_ptr<scene::item::Item>& item) {
+    const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
+    if (!mesh) {
         return;
     }
     ui->text("Vertices " + std::to_string(mesh->geometry()->vertexCount()));
     ui->text("Faces " + std::to_string(mesh->geometry()->faceCount()));
+    const std::size_t sharing = scene.sharing(mesh->geometry().get()).size();
+    if (sharing > 1) {
+        ui->text("Shared by " + document::counted(sharing, "item", "items"));
+        if (ui->button("Make Unique")) {
+            run(document_->makeUnique({ item }));
+        }
+    }
 }
 
 /**

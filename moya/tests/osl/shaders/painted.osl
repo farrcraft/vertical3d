@@ -1,0 +1,9 @@
+// A shader that paints a texture over a surface at its st, with v running up the texture and the
+// texture repeating, as MaterialX's image node reads it, which the OSL suite renders against its
+// twin in MaterialX.
+shader painted(string file = "", output color Cout = 0)
+{
+    float st[2] = { 0, 0 };
+    getattribute("st", st);
+    Cout = texture(file, st[0], 1 - st[1], "wrap", "periodic");
+}

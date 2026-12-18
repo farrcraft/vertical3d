@@ -1,0 +1,17 @@
+// A shader that reads a texture's size and channels through gettextureinfo(), by its name alone
+// and at a coordinate, which the OSL suite checks against the texture.
+shader sized(string file = "",
+             float s = 0,
+             float t = 0,
+             output int exists = 0,
+             output int resolution[2] = { 0, 0 },
+             output int channels = 0,
+             output int placed[2] = { 0, 0 },
+             output int placedChannels = 0)
+{
+    gettextureinfo(file, "exists", exists);
+    gettextureinfo(file, "resolution", resolution);
+    gettextureinfo(file, "channels", channels);
+    gettextureinfo(file, s, t, "resolution", placed);
+    gettextureinfo(file, s, t, "channels", placedChannels);
+}

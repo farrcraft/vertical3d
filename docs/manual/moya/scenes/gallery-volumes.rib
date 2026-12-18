@@ -1,0 +1,49 @@
+##RenderMan RIB-Structure 1.1
+##Scene The gallery's volumes: a puff of smoke and a fire Blender simulated, read from OpenVDB files, and a beam of light through a ball of fog, on a dark floor
+version 3.03
+Format 960 540 1
+Display "gallery-volumes.png" "file" "rgb"
+PixelSamples 32 32
+PixelVariance 0.01
+Projection "perspective" "fov" [30]
+Clipping 0.1 100
+Rotate -8 1 0 0
+Translate 0 -0.9 10
+WorldBegin
+Light "PxrDomeLight" "sky" "float intensity" [0.03]
+# a spot light over the smoke, and one over the fog whose cone the fog shows
+LightSource "spotlight" "key" "intensity" [60] "from" [-1.5 4 -3] "to" [-2.9 0 0] "coneangle" [0.5] "conedeltaangle" [0.15]
+LightSource "spotlight" "beam" "intensity" [160] "from" [4.6 3.4 0.6] "to" [2.6 -1 0] "coneangle" [0.16] "conedeltaangle" [0.05]
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "floor" "color base_color" [0.3 0.3 0.3] "float specular_roughness" [0.6]
+Polygon "P" [-12 -1 -6  12 -1 -6  12 -1 6  -12 -1 6]
+AttributeEnd
+# Blender's grids are z up, each standing over (0.99, 0.99) from 0.125 above its base, so each is
+# turned y up, centred over its place and set down on the floor
+AttributeBegin
+Translate -2.9 -1 0
+Scale 1.5 1.5 1.5
+Rotate -90 1 0 0
+Translate -0.99 -0.99 -0.125
+Pattern "ND_geompropvalue_float" "density" "string geomprop" ["density"]
+Pattern "ND_multiply_vector3FA" "dark" "vector in1" [0.8 0.8 0.8] "reference float in2" ["density:out"]
+Pattern "ND_multiply_vector3FA" "grey" "vector in1" [8 8 8] "reference float in2" ["density:out"]
+Bxdf "ND_anisotropic_vdf" "smoke" "reference vector absorption" ["dark:out"] "reference vector scattering" ["grey:out"]
+Volume "blobbydso:impl_openvdb" [0 2 0 2 0 2] [0 0 0] "constant string[2] blobbydso:stringargs" ["smoke.vdb" "density:fogvolume"]
+AttributeEnd
+# fire.mtlx gives the fire's smoke and the glow of its flame by blackbody's colour
+AttributeBegin
+Translate 0 -1 0
+Scale 1.4 1.4 1.4
+Rotate -90 1 0 0
+Translate -0.99 -0.99 -0.125
+Bxdf "materialx" "fire" "string file" ["fire.mtlx"] "string material" ["burning"]
+Volume "blobbydso:impl_openvdb" [0 2 0 2 0 2] [0 0 0] "constant string[2] blobbydso:stringargs" ["fire.vdb" "density:fogvolume"] "varying float flame" []
+AttributeEnd
+# the fog has no surface of its own, so its sphere only bounds the medium
+AttributeBegin
+Translate 2.9 0.2 0
+Bxdf "ND_anisotropic_vdf" "fog" "vector absorption" [0.05 0.05 0.05] "vector scattering" [0.25 0.25 0.25] "float anisotropy" [0.4]
+Sphere 1.2 -1.2 1.2 360
+AttributeEnd
+WorldEnd

@@ -9,6 +9,8 @@
 #include <moya/libmoya/kernel/geometry/Cone.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
+#include <moya/libmoya/kernel/guide/Vertices.h>
+#include <moya/libmoya/kernel/integrate/manifold/Chained.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
 #include <moya/libmoya/kernel/integrate/Settings.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -36,8 +38,10 @@
  *   below surfaces, which bounces counts too, so each event draws numbers of its own. A depth
  *   limit other than the walk's reads bounces less subsurfaceBounces.
  * - chances are the densities with which the path so far would have been tracked through media at
- *   each of its wavelengths, over a common scale, with an average of one. A path that crosses no
- *   medium keeps them at one. lightChances are the densities with which a light sample's shadow
+ *   each of its wavelengths, over a common scale, with an average of one. A dispersive surface
+ *   rescales them as a medium does, by its wavelengths' densities for the direction it drew, and
+ *   a wavelength whose chance is zero has ended. A path that crosses no medium and no dispersive
+ *   surface keeps them at one. lightChances are the densities with which a light sample's shadow
  *   ray would have tracked the path through volumes since its last scattering, at each
  *   wavelength, starting from the chances there, with an average of one.
  * - density is the last BSDF or phase function sample's, which multiple importance sampling
@@ -48,13 +52,16 @@
  *   linked is that shading point's set of linked lights. specular is one when that sample was
  *   specular, so no light sample could have drawn its direction.
  * - coverage is one once its camera ray meets anything, and one less the mean of its throughput
- *   when it leaves the scene meeting nothing, which the beauty's alpha adds.
+ *   when it leaves the scene meeting nothing, which the beauty's alpha adds. A holdout the camera
+ *   ray meets cuts its share from it.
  * - featured is one once the path has given a denoiser its albedo and normal, or can no longer.
  * - expression is the state of the render's light path expressions' automaton after the path's
  *   events so far.
  * - media are the closed surfaces the path is inside.
  * - passes counts the surfaces the path has passed by, and collisions the draws tracking through
  *   media has made.
+ * - chained is what the path keeps of the casters it has refracted through since it last
+ *   scattered from a surface, which multiple importance sampling weighs a manifold walk's light by.
  * - slot is the path's place among the paths a device holds at once, where a device that adds a
  *   pass's samples once their paths end keeps what the path records until then. The CPU adds each
  *   sample as its path ends, and leaves it zero.
@@ -88,16 +95,31 @@
     FIELD(std::uint32_t, expression)                           \
     FIELD(::v3d::moya::kernel::integrate::media::Media, media) \
     FIELD(std::uint32_t, passes)                               \
-    FIELD(std::uint32_t, collisions)                               FIELD(std::uint32_t, slot)
+    FIELD(std::uint32_t, collisions)                           \
+    FIELD(::v3d::moya::kernel::integrate::manifold::Chained, chained) \
+    FIELD(std::uint32_t, slot)
 
 namespace v3d::moya::kernel::integrate {
 
-/** A path's state as the CPU lays it out: one structure, on the thread that runs the path. **/
+/**
+ * A path's state as the CPU lays it out: one structure, on the thread that runs the path. Beside
+ * the fields, it holds the points the path scattered from that the guiding field trains on, which
+ * verticesOf() reaches.
+ **/
 struct PathState {
 #define MOYA_PATH_MEMBER(type, name) type name {};
     MOYA_PATH_FIELDS(MOYA_PATH_MEMBER)
 #undef MOYA_PATH_MEMBER
+    guide::Vertices vertices;
 };
+
+/**
+ * The points a path scattered from that the guiding field trains on. Each device's layout gives
+ * its own, and stage code reaches them through this function, which reads either.
+ **/
+MOYA_KERNEL inline guide::Vertices & verticesOf(PathState & state) {
+    return state.vertices;
+}
 
 };  // namespace v3d::moya::kernel::integrate
 

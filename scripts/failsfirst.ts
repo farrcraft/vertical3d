@@ -54,7 +54,12 @@
  *    The configure reuses the packages the main build already installed: it points
  *    VCPKG_INSTALLED_DIR at that install, turns VCPKG_MANIFEST_INSTALL off, and uses the
  *    checkout's vcpkg toolchain file, so nothing is installed. The values come from the main
- *    build's CMakeCache.txt, which is out/build/x64-Debug unless --build names another. A link
+ *    build's CMakeCache.txt, which is out/build/x64-Debug unless --build names another. The
+ *    options that choose what is built are that build's too: V3D_BUILD_APPS, V3D_BUILD_MOYA,
+ *    V3D_LIBRARIES and moya's V3D_MOYA_ options, such as OSL and the GPU back ends. The
+ *    toolkits a GPU back end compiles with, V3D_HIP_PATH and V3D_CUDA_PATH, are carried too.
+ *    Each <package>_DIR is carried that names a package the main build installed under its own
+ *    directory apart from vcpkg's, as a HIP build installs HIP RT and OIDN. A link
  *    job pool the main build was configured with is configured here too, because the link
  *    edges it serialises also copy dlls. /WX is off, so that only an error counts as a
  *    failure to build.
@@ -80,6 +85,11 @@
  *                        commit in the base that brought the code it tests.
  *     skipped           the binary found no Vulkan device, or render_window no window, and
  *                        exited with 77.
+ *     not built here     the binary did not find the case, and a preprocessor conditional block
+ *                        holds it in its source. A build of this configuration leaves it out,
+ *                        such as a case of Blender's in a build without Blender. The case is not
+ *                        checked, and does not make the run fail. Run the harness on a build that
+ *                        meets the condition to check it.
  *     not run            the binary did not find the case, timed out, could not start, or
  *                        exited with an error and reported no failed check. A binary that
  *                        cannot load a DLL is one of these, and so is a suite whose build
@@ -146,7 +156,7 @@ import { developerEnvironment, readCache } from './failsfirst/environment.ts';
 import { printStated, printTable } from './failsfirst/report.ts';
 import { changedFiles } from './failsfirst/repo.ts';
 import { runCase } from './failsfirst/run.ts';
-import { type Case, type Change, FAILS_TO_BUILD, NOT_RUN, PASSES, SKIPPED } from './failsfirst/types.ts';
+import { type Case, type Change, FAILS_TO_BUILD, NOT_BUILT, NOT_RUN, PASSES, SKIPPED } from './failsfirst/types.ts';
 import { defaultScratch, lockScratch } from './failsfirst/scratch.ts';
 import { makeWorktree, removeWorktree } from './failsfirst/worktree.ts';
 
@@ -318,6 +328,10 @@ function main(): number {
     printStated(cases);
     const weak = cases.filter((c) => c.result === PASSES);
     const unrun = cases.filter((c) => c.result === NOT_RUN || c.result === SKIPPED);
+    const unbuilt = cases.filter((c) => c.result === NOT_BUILT);
+    if (unbuilt.length > 0) {
+        console.log(`\n${unbuilt.length} case(s) are left out of this build by a conditional block, so they are not checked.`);
+    }
     if (weak.length > 0) {
         console.log(`\n${weak.length} case(s) pass without the change. Each is a weak test.`);
         return 1;

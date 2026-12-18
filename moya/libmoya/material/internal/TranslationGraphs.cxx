@@ -5,7 +5,7 @@
 
 #include <moya/libmoya/material/internal/TranslationGraphs.h>
 
-#include <moya/libmoya/material/internal/RiSurfaces.h>
+#include <moya/libmoya/material/internal/ri/Surfaces.h>
 
 #include <string>
 
@@ -178,7 +178,8 @@ constexpr const char * kUsd = R"(
 // in that colour. The iridescence's thickness is in nanometres, and OpenPBR's thin film's in
 // micrometres. An alpha mode of MASK cuts the surface out where alpha falls below the cutoff,
 // BLEND takes alpha as the opacity, and OPAQUE is opaque. The clearcoat's index is glTF's fixed
-// 1.5. The volume, occlusion and dispersion inputs have no counterpart, and are left out.
+// 1.5. The dispersion, 20 over an Abbe number, is OpenPBR's dispersion scale at OpenPBR's default
+// Abbe number of 20. The volume and occlusion inputs have no counterpart, and are left out.
 constexpr const char * kGltf = R"(
   <nodedef name="ND_gltf_pbr_to_open_pbr_surface" node="gltf_pbr_to_open_pbr_surface" nodegroup="translation">
     <input name="base_color" type="color3" value="1, 1, 1" />
@@ -201,6 +202,7 @@ constexpr const char * kGltf = R"(
     <input name="emissive" type="color3" value="0, 0, 0" />
     <input name="emissive_strength" type="float" value="1" />
     <input name="anisotropy_strength" type="float" value="0" />
+    <input name="dispersion" type="float" value="0" />
     <output name="base_weight_out" type="float" />
     <output name="base_color_out" type="color3" />
     <output name="base_metalness_out" type="float" />
@@ -210,6 +212,7 @@ constexpr const char * kGltf = R"(
     <output name="specular_roughness_anisotropy_out" type="float" />
     <output name="specular_ior_out" type="float" />
     <output name="transmission_weight_out" type="float" />
+    <output name="transmission_dispersion_scale_out" type="float" />
     <output name="coat_weight_out" type="float" />
     <output name="coat_roughness_out" type="float" />
     <output name="coat_ior_out" type="float" />
@@ -250,6 +253,9 @@ constexpr const char * kGltf = R"(
     </dot>
     <dot name="transmissionWeight" type="float">
       <input name="in" type="float" interfacename="transmission" />
+    </dot>
+    <dot name="transmissionDispersionScale" type="float">
+      <input name="in" type="float" interfacename="dispersion" />
     </dot>
     <dot name="coatWeight" type="float">
       <input name="in" type="float" interfacename="clearcoat" />
@@ -322,6 +328,7 @@ constexpr const char * kGltf = R"(
     <output name="specular_roughness_anisotropy_out" type="float" nodename="specularAnisotropy" />
     <output name="specular_ior_out" type="float" nodename="specularIor" />
     <output name="transmission_weight_out" type="float" nodename="transmissionWeight" />
+    <output name="transmission_dispersion_scale_out" type="float" nodename="transmissionDispersionScale" />
     <output name="coat_weight_out" type="float" nodename="coatWeight" />
     <output name="coat_roughness_out" type="float" nodename="coatRoughness" />
     <output name="coat_ior_out" type="float" nodename="coatIor" />
@@ -340,7 +347,7 @@ constexpr const char * kGltf = R"(
 };  // namespace
 
 const char * translationGraphs() {
-    static const std::string document = std::string("<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n") + kUsd + kGltf + riSurfaces() + "</materialx>\n";
+    static const std::string document = std::string("<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n") + kUsd + kGltf + ri::riSurfaces() + "</materialx>\n";
     return document.c_str();
 }
 

@@ -5,7 +5,10 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/guide/Field.h>
+#include <moya/libmoya/kernel/guide/Guidance.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/sample/Pick.h>
 #include <moya/libmoya/kernel/spectrum/Rgb.h>
 #include <moya/libmoya/kernel/spectrum/RgbTable.h>
 #include <moya/libmoya/kernel/spectrum/Spectrum.h>
@@ -164,6 +167,53 @@ MOYA_KERNEL inline PhaseSample phaseSample(const Coefficients & coefficients, co
     const float cosine = glm::dot(forward, out.incoming);
     out.value = phaseValue(coefficients, cosine);
     out.density = phaseDensity(coefficients, cosine);
+    return out;
+}
+
+/**
+ * The density with which guidedPhaseSample() draws a direction, given the direction a path
+ * arrives along. It is the phase function's density, or at a guided point the mixture of the
+ * field's and the phase function's by guide::kFieldShare.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - forward, then incoming
+MOYA_KERNEL inline float guidedPhaseDensity(const Coefficients & coefficients, const guide::Guidance & guided, const glm::vec3 & forward, const glm::vec3 & incoming) {
+    const float own = phaseDensity(coefficients, glm::dot(forward, incoming));
+    if (guided.field == nullptr) {
+        return own;
+    }
+    return (guide::kFieldShare * guided.field->density(guided.leaf, incoming)) + ((1.0F - guide::kFieldShare) * own);
+}
+
+/**
+ * A direction drawn about the direction a path arrives along, at a point the field may guide. An
+ * unguided point draws as phaseSample() does. At a guided one, choice takes the field's direction
+ * with a chance of guide::kFieldShare, and is stretched over the phase function's share to pick its
+ * lobe otherwise; u draws the direction either way. The value is the phase function's, and the
+ * density guidedPhaseDensity()'s. A direction the field draws that the phase function sends no
+ * light along is no sample.
+ **/
+MOYA_KERNEL inline PhaseSample guidedPhaseSample(const Coefficients & coefficients, const guide::Guidance & guided, const glm::vec3 & forward, const glm::vec2 & u,
+    float choice) {
+    if (guided.field == nullptr) {
+        return phaseSample(coefficients, forward, u, choice);
+    }
+    PhaseSample out;
+    if (choice < guide::kFieldShare) {
+        float fielded = 0.0F;
+        out.incoming = guided.field->sample(guided.leaf, u, fielded);
+        const float cosine = glm::dot(forward, out.incoming);
+        out.value = phaseValue(coefficients, cosine);
+        if (out.value.black()) {
+            return PhaseSample {};
+        }
+        out.density = (guide::kFieldShare * fielded) + ((1.0F - guide::kFieldShare) * phaseDensity(coefficients, cosine));
+        return out;
+    }
+    out = phaseSample(coefficients, forward, u, sample::Pick::stretch(choice, guide::kFieldShare, 1.0F - guide::kFieldShare));
+    if (!out.found()) {
+        return out;
+    }
+    out.density = (guide::kFieldShare * guided.field->density(guided.leaf, out.incoming)) + ((1.0F - guide::kFieldShare) * out.density);
     return out;
 }
 

@@ -12,6 +12,7 @@
 
 #include <api/type/Failure.h>
 #include <moya/libmoya/device/cuda/Launch.h>
+#include <moya/libmoya/device/cuda/internal/Callables.h>
 #include <moya/libmoya/device/cuda/internal/Driver.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 
@@ -33,22 +34,27 @@ namespace v3d::moya::device::cuda::internal {
 
 namespace {
 
-/** The most of OptiX's compiler's log a failure gives. **/
-constexpr std::size_t kLog = 4096;
-
 /**
  * How deep a pipeline's traversable graphs are: a structure of instances at each depth of a chain,
  * each instance with a motion transform, and the geometry it places.
  **/
 constexpr unsigned int kGraphDepth = (2U * kernel::geometry::kInstanceDepth) + 1U;
 
-/** The groups of a pipeline: the entry's program, the miss program and both hit groups. **/
+/**
+ * The groups of a pipeline before its callables: the entry's program, the miss program and both
+ * hit groups.
+ **/
 constexpr unsigned int kGroups = 4;
 
 /** The groups every pipeline of a module shares: the miss program and both hit groups. **/
 constexpr unsigned int kShared = kGroups - 1U;
 
-/** A failure from an OptiX call that compiles, with what its log holds. **/
+};  // namespace
+
+std::unexpected<v3d::type::Failure> optixFailed(const std::string & doing, OptixResult result) {
+    return std::unexpected(v3d::type::Failure { .reason = doing + ": " + optixGetErrorName(result) + ", " + optixGetErrorString(result) });
+}
+
 std::unexpected<v3d::type::Failure> compileFailed(const std::string & doing, OptixResult result, const std::array<char, kLog> & log, std::size_t written) {
     std::unexpected<v3d::type::Failure> out = optixFailed(doing, result);
     const std::string said(log.data(), written == 0 ? 0 : std::min(written, kLog) - 1);
@@ -58,10 +64,12 @@ std::unexpected<v3d::type::Failure> compileFailed(const std::string & doing, Opt
     return out;
 }
 
-};  // namespace
-
-std::unexpected<v3d::type::Failure> optixFailed(const std::string & doing, OptixResult result) {
-    return std::unexpected(v3d::type::Failure { .reason = doing + ": " + optixGetErrorName(result) + ", " + optixGetErrorString(result) });
+OptixModuleCompileOptions Programs::moduleOptions() {
+    OptixModuleCompileOptions out {};
+    out.maxRegisterCount = OPTIX_COMPILE_DEFAULT_MAX_REGISTER_COUNT;
+    out.optLevel = OPTIX_COMPILE_OPTIMIZATION_DEFAULT;
+    out.debugLevel = OPTIX_COMPILE_DEBUG_LEVEL_NONE;
+    return out;
 }
 
 OptixPipelineCompileOptions Programs::pipelineOptions() {
@@ -80,16 +88,13 @@ OptixPipelineCompileOptions Programs::pipelineOptions() {
 }
 
 std::expected<std::unique_ptr<Programs>, v3d::type::Failure> Programs::load(const Driver & driver, OptixDeviceContext context,
-    const boost::filesystem::path & file) {
+    const Callables & callables, const boost::filesystem::path & file) {
     boost::filesystem::ifstream stream(file, std::ios::binary);
     const std::vector<char> image { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
     if (image.empty()) {
         return v3d::type::fail(file.string() + " is not read");
     }
-    OptixModuleCompileOptions options {};
-    options.maxRegisterCount = OPTIX_COMPILE_DEFAULT_MAX_REGISTER_COUNT;
-    options.optLevel = OPTIX_COMPILE_OPTIMIZATION_DEFAULT;
-    options.debugLevel = OPTIX_COMPILE_DEBUG_LEVEL_NONE;
+    const OptixModuleCompileOptions options = moduleOptions();
     const OptixPipelineCompileOptions pipeline = pipelineOptions();
     std::array<char, kLog> log {};
     std::size_t written = log.size();
@@ -98,21 +103,19 @@ std::expected<std::unique_ptr<Programs>, v3d::type::Failure> Programs::load(cons
         result != OPTIX_SUCCESS) {
         return compileFailed(file.string() + " is not loaded", result, log, written);
     }
-    std::unique_ptr<Programs> out(new Programs(driver, context, module, file));
+    std::unique_ptr<Programs> out(new Programs(driver, context, callables, module, file));
     if (const std::expected<void, v3d::type::Failure> made = out->shared(); !made) {
         return std::unexpected(made.error());
     }
     return out;
 }
 
-Programs::Programs(const Driver & driver, OptixDeviceContext context, OptixModule module, boost::filesystem::path file) :
-    driver_(driver), context_(context), module_(module), file_(std::move(file)) {
+Programs::Programs(const Driver & driver, OptixDeviceContext context, const Callables & callables, OptixModule module, boost::filesystem::path file) :
+    driver_(driver), context_(context), callables_(callables), module_(module), file_(std::move(file)) {
 }
 
 Programs::~Programs() {
-    for (auto & [name, entry] : entries_) {
-        release(entry);
-    }
+    forget();
     // nothing can be done about groups or a module OptiX will not destroy
     for (OptixProgramGroup group : shared_) {
         if (group != nullptr) {
@@ -163,6 +166,13 @@ std::expected<void, v3d::type::Failure> Programs::shared() {
     return {};
 }
 
+void Programs::forget() noexcept {
+    for (auto & [name, entry] : entries_) {
+        release(entry);
+    }
+    entries_.clear();
+}
+
 const boost::filesystem::path & Programs::file() const {
     return file_;
 }
@@ -191,7 +201,9 @@ std::expected<Programs::Entry, v3d::type::Failure> Programs::made(const std::str
     if (const OptixResult result = optixProgramGroupCreate(context_, &description, 1, &options, log.data(), &written, &out.program); result != OPTIX_SUCCESS) {
         return compileFailed("finding the program " + function + " in " + file_.filename().string(), result, log, written);
     }
-    const std::array<OptixProgramGroup, kGroups> groups { out.program, shared_[0], shared_[1], shared_[2] };
+    std::vector<OptixProgramGroup> groups { out.program, shared_[0], shared_[1], shared_[2] };
+    groups.insert(groups.end(), callables_.groups().begin(), callables_.groups().end());
+    const auto callables = static_cast<unsigned int>(callables_.groups().size());
 
     const OptixPipelineCompileOptions compile = pipelineOptions();
     // a program traces through optixTraverse, which calls no other program, so the depth is one
@@ -199,7 +211,8 @@ std::expected<Programs::Entry, v3d::type::Failure> Programs::made(const std::str
     link.maxTraceDepth = 1;
     link.maxTraversableGraphDepth = kGraphDepth;
     written = log.size();
-    if (const OptixResult result = optixPipelineCreate(context_, &compile, &link, groups.data(), kGroups, log.data(), &written, &out.pipeline);
+    if (const OptixResult result =
+            optixPipelineCreate(context_, &compile, &link, groups.data(), static_cast<unsigned int>(groups.size()), log.data(), &written, &out.pipeline);
         result != OPTIX_SUCCESS) {
         release(out);
         return compileFailed("linking the pipeline of " + function, result, log, written);
@@ -214,7 +227,9 @@ std::expected<Programs::Entry, v3d::type::Failure> Programs::made(const std::str
     unsigned int fromTraversal = 0;
     unsigned int fromState = 0;
     unsigned int continuation = 0;
-    if (const OptixResult result = optixUtilComputeStackSizes(&sizes, link.maxTraceDepth, 0, 0, &fromTraversal, &fromState, &continuation);
+    // an entry calls a callable, which calls no other
+    const unsigned int callableDepth = callables == 0U ? 0U : 1U;
+    if (const OptixResult result = optixUtilComputeStackSizes(&sizes, link.maxTraceDepth, 0, callableDepth, &fromTraversal, &fromState, &continuation);
         result != OPTIX_SUCCESS) {
         release(out);
         return optixFailed("sizing the stack of " + function, result);
@@ -224,9 +239,9 @@ std::expected<Programs::Entry, v3d::type::Failure> Programs::made(const std::str
         return optixFailed("setting the stack of " + function, result);
     }
 
-    std::array<std::byte, kGroups * OPTIX_SBT_RECORD_HEADER_SIZE> records {};
-    for (unsigned int i = 0; i < kGroups; ++i) {
-        if (const OptixResult result = optixSbtRecordPackHeader(groups.at(i), &records.at(i * OPTIX_SBT_RECORD_HEADER_SIZE)); result != OPTIX_SUCCESS) {
+    std::vector<std::byte> records(groups.size() * OPTIX_SBT_RECORD_HEADER_SIZE);
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        if (const OptixResult result = optixSbtRecordPackHeader(groups[i], &records[i * OPTIX_SBT_RECORD_HEADER_SIZE]); result != OPTIX_SUCCESS) {
             release(out);
             return optixFailed("packing the records of " + function, result);
         }
@@ -246,6 +261,11 @@ std::expected<Programs::Entry, v3d::type::Failure> Programs::made(const std::str
     out.table.hitgroupRecordBase = out.records + (2 * OPTIX_SBT_RECORD_HEADER_SIZE);
     out.table.hitgroupRecordStrideInBytes = OPTIX_SBT_RECORD_HEADER_SIZE;
     out.table.hitgroupRecordCount = 2;
+    if (callables != 0U) {
+        out.table.callablesRecordBase = out.records + (kGroups * OPTIX_SBT_RECORD_HEADER_SIZE);
+        out.table.callablesRecordStrideInBytes = OPTIX_SBT_RECORD_HEADER_SIZE;
+        out.table.callablesRecordCount = callables;
+    }
     return out;
 }
 

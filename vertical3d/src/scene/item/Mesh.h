@@ -20,7 +20,8 @@ namespace v3d::editor::scene::item {
  *
  * The geometry is a brep::BRep described about the item's own origin, and the item's
  * transform places it. The geometry is shared rather than owned, so two items may show one
- * mesh. Component selection lives on the geometry, so two such items share it too.
+ * mesh, and an edit of it changes both. Component selection belongs to the item, so two such
+ * items select its parts apart.
  **/
 class Mesh final : public Item {
  public:
@@ -37,12 +38,21 @@ class Mesh final : public Item {
     const boost::shared_ptr<v3d::brep::BRep>& geometry() const noexcept;
 
     /**
+     * Show other geometry, which moves revision(). An empty pointer is replaced by an empty
+     * mesh.
+     **/
+    void geometry(const boost::shared_ptr<v3d::brep::BRep>& geometry);
+
+    /**
      * The item's revision, which counts the geometry's changes as well
      **/
     std::uint64_t revision() const noexcept override;
 
  private:
     boost::shared_ptr<v3d::brep::BRep> geometry_;
+    // the changes counted by every geometry the item has let go, which keeps revision() from
+    // going down when it takes geometry that has changed fewer times
+    std::uint64_t released_ = 0;
 };
 
 };  // namespace v3d::editor::scene::item

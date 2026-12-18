@@ -9,11 +9,15 @@
 #include <api/type/Checked.h>
 #include <api/ui/Immediate.h>
 #include <api/ui/paint/Dressing.h>
+#include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
+#include <vertical3d/src/selection/ChosenCurveKey.h>
+#include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/view/OverlayLook.h>
 
 #include <algorithm>
@@ -323,9 +327,11 @@ void GraphEditor::View::zoom(const glm::vec2& about, const Scale& scale) {
 
 /**
  **/
-GraphEditor::GraphEditor(const boost::shared_ptr<document::Document>& document, const Report& report) :
+GraphEditor::GraphEditor(const boost::shared_ptr<document::Document>& document, const boost::shared_ptr<selection::ChosenCurveKey>& chosen,
+    const Report& report) :
     document_(document),
-    report_(report) {
+    report_(report),
+    chosen_(chosen) {
 }
 
 /**
@@ -339,6 +345,7 @@ void GraphEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const glm::ve
     if (ui->button("Frame All")) {
         state.fit = true;
     }
+    interpolation(ui);
     const v3d::ui::paint::Dressing& dress = ui->dressing();
     const v3d::ui::Immediate::Surface rule = ui->surface("ruler", dress.lineHeight);
     const v3d::ui::Immediate::Surface plot = ui->surface("plot", ui->roomBelow());
@@ -385,8 +392,8 @@ std::optional<GraphEditor::View> GraphEditor::view(std::size_t editor) const {
 
 /**
  **/
-const std::optional<GraphEditor::CurveKey>& GraphEditor::chosen() const noexcept {
-    return chosen_;
+const std::optional<scene::CurveKey>& GraphEditor::chosen() const noexcept {
+    return chosen_->key();
 }
 
 /**
@@ -402,6 +409,36 @@ glm::vec4 GraphEditor::colour(const std::string& path, const glm::vec4& otherwis
         return view::OverlayLook::Z_AXIS;
     }
     return otherwise;
+}
+
+/**
+ **/
+void GraphEditor::interpolation(v3d::ui::Immediate* ui) {
+    const std::optional<scene::CurveKey> key = chosen_->key();
+    const std::optional<v3d::animation::Curve> curve = chosenCurve();
+    const std::optional<std::size_t> index = key && curve ? indexOf(*curve, key->frame) : std::nullopt;
+    if (!key || !curve || !index) {
+        return;
+    }
+    const v3d::animation::Curve::Interpolation now = curve->keys()[*index].interpolation;
+    std::vector<std::string> names;
+    int chosen = 0;
+    for (std::size_t each = 0; each < command::INTERPOLATIONS.size(); each++) {
+        names.emplace_back(INTERPOLATION_NAMES.at(each));
+        if (command::INTERPOLATIONS.at(each) == now) {
+            chosen = static_cast<int>(each);
+        }
+    }
+    ui->sameLine();
+    if (ui->combo(INTERPOLATION, &chosen, names) && chosen >= 0 && static_cast<std::size_t>(chosen) < command::INTERPOLATIONS.size()) {
+        const v3d::animation::Curve::Interpolation picked = command::INTERPOLATIONS.at(static_cast<std::size_t>(chosen));
+        if (picked != now) {
+            const document::Outcome outcome = document_->interpolate({ *key }, picked);
+            if (report_) {
+                report_(outcome);
+            }
+        }
+    }
 }
 
 /**
@@ -439,9 +476,10 @@ void GraphEditor::curves(v3d::ui::Immediate* ui, const State& state) const {
     const v3d::ui::paint::Dressing& dress = ui->dressing();
     const View& view = state.view;
     const scene::Scene& scene = *document_->scene();
+    const std::optional<scene::CurveKey>& chosen = chosen_->key();
     for (const boost::shared_ptr<scene::item::Item>& item : scene.selection()) {
         for (const auto& [path, kept] : scene.curves(item->id())) {
-            const bool holds = chosen_ && chosen_->item == item->id() && chosen_->path == path;
+            const bool holds = chosen && chosen->item == item->id() && chosen->path == path;
             const v3d::animation::Curve& curve = holds && state.draft ? *state.draft : kept;
             trace(ui, view, curve, colour(path, dress.text));
             for (const v3d::animation::Curve::Key& key : curve.keys()) {
@@ -458,11 +496,12 @@ void GraphEditor::curves(v3d::ui::Immediate* ui, const State& state) const {
 /**
  **/
 void GraphEditor::drawChosen(v3d::ui::Immediate* ui, const State& state) const {
-    if (!chosen_) {
+    const std::optional<scene::CurveKey>& held = chosen_->key();
+    if (!held) {
         return;
     }
     const std::optional<v3d::animation::Curve> chosen = state.draft ? state.draft : chosenCurve();
-    const float frame = state.draft && state.drag == Drag::Key ? state.landing : chosen_->frame;
+    const float frame = state.draft && state.drag == Drag::Key ? state.landing : held->frame;
     const std::optional<std::size_t> index = chosen ? indexOf(*chosen, frame) : std::nullopt;
     if (!chosen || !index) {
         return;
@@ -503,11 +542,12 @@ void GraphEditor::press(const v3d::ui::Immediate::Surface& plot, float line, Nav
 /**
  **/
 bool GraphEditor::grab(const glm::vec2& cursor, float reach, State* state) const {
-    if (!chosen_) {
+    const std::optional<scene::CurveKey>& chosen = chosen_->key();
+    if (!chosen) {
         return false;
     }
     const std::optional<v3d::animation::Curve> curve = chosenCurve();
-    const std::optional<std::size_t> index = curve ? indexOf(*curve, chosen_->frame) : std::nullopt;
+    const std::optional<std::size_t> index = curve ? indexOf(*curve, chosen->frame) : std::nullopt;
     if (!curve || !index) {
         return false;
     }
@@ -525,7 +565,7 @@ bool GraphEditor::grab(const glm::vec2& cursor, float reach, State* state) const
 /**
  **/
 void GraphEditor::choose(const glm::vec2& cursor, float reach, State* state) {
-    std::optional<CurveKey> hit;
+    std::optional<scene::CurveKey> hit;
     v3d::animation::Curve held;
     float best = reach;
     const scene::Scene& scene = *document_->scene();
@@ -535,13 +575,13 @@ void GraphEditor::choose(const glm::vec2& cursor, float reach, State* state) {
                 const float distance = glm::distance(state->view.at(glm::vec2(key.frame, key.value)), cursor);
                 if (distance <= best) {
                     best = distance;
-                    hit = CurveKey{ .item = item->id(), .path = path, .frame = key.frame };
+                    hit = scene::CurveKey{ .item = item->id(), .path = path, .frame = key.frame };
                     held = curve;
                 }
             }
         }
     }
-    chosen_ = hit;
+    chosen_->choose(hit);
     if (hit) {
         state->original = held;
         state->landing = hit->frame;
@@ -581,7 +621,8 @@ void GraphEditor::follow(const v3d::ui::Immediate::Surface& plot, State* state) 
 /**
  **/
 void GraphEditor::reshape(const v3d::ui::Immediate::Surface& plot, State* state) const {
-    const std::optional<std::size_t> index = chosen_ ? indexOf(state->original, chosen_->frame) : std::nullopt;
+    const std::optional<scene::CurveKey>& chosen = chosen_->key();
+    const std::optional<std::size_t> index = chosen ? indexOf(state->original, chosen->frame) : std::nullopt;
     if (!index) {
         return;
     }
@@ -611,10 +652,11 @@ void GraphEditor::reshape(const v3d::ui::Immediate::Surface& plot, State* state)
 /**
  **/
 void GraphEditor::commit(State* state) {
-    if (state->draft && chosen_ && *state->draft != state->original) {
-        const document::Outcome outcome = document_->reshape(chosen_->item, chosen_->path, *state->draft);
+    const std::optional<scene::CurveKey> chosen = chosen_->key();
+    if (state->draft && chosen && *state->draft != state->original) {
+        const document::Outcome outcome = document_->reshape(chosen->item, chosen->path, *state->draft);
         if (outcome && state->drag == Drag::Key) {
-            chosen_->frame = state->landing;
+            chosen_->choose(scene::CurveKey{ .item = chosen->item, .path = chosen->path, .frame = state->landing });
         }
         if (report_) {
             report_(outcome);
@@ -672,11 +714,12 @@ void GraphEditor::fit(View* view) const {
 /**
  **/
 std::optional<v3d::animation::Curve> GraphEditor::chosenCurve() const {
-    if (!chosen_) {
+    const std::optional<scene::CurveKey>& chosen = chosen_->key();
+    if (!chosen) {
         return std::nullopt;
     }
-    const scene::Curves curves = document_->scene()->curves(chosen_->item);
-    const auto found = curves.find(chosen_->path);
+    const scene::Curves curves = document_->scene()->curves(chosen->item);
+    const auto found = curves.find(chosen->path);
     if (found == curves.end()) {
         return std::nullopt;
     }
@@ -686,13 +729,14 @@ std::optional<v3d::animation::Curve> GraphEditor::chosenCurve() const {
 /**
  **/
 void GraphEditor::prune() {
-    if (!chosen_) {
+    const std::optional<scene::CurveKey>& chosen = chosen_->key();
+    if (!chosen) {
         return;
     }
-    const boost::shared_ptr<scene::item::Item> item = document_->scene()->item(chosen_->item);
+    const boost::shared_ptr<scene::item::Item> item = document_->scene()->item(chosen->item);
     const std::optional<v3d::animation::Curve> curve = chosenCurve();
-    if (!item || !item->selected() || !curve || !indexOf(*curve, chosen_->frame)) {
-        chosen_.reset();
+    if (!item || !item->selected() || !curve || !indexOf(*curve, chosen->frame)) {
+        chosen_->choose(std::nullopt);
     }
 }
 
@@ -700,6 +744,23 @@ void GraphEditor::prune() {
  **/
 void GraphEditor::navigation(const Navigation& navigation) {
     navigation_ = navigation;
+}
+
+/**
+ **/
+GraphEditor::Navigate GraphEditor::navigated(tool::CameraControl::CameraMode mode) {
+    switch (mode) {
+        case tool::CameraControl::CAMERA_MODE_TRUCK:
+            return Navigate::Pan;
+        case tool::CameraControl::CAMERA_MODE_ZOOM:
+        case tool::CameraControl::CAMERA_MODE_DOLLY:
+            return Navigate::Zoom;
+        case tool::CameraControl::CAMERA_MODE_PAN:
+        case tool::CameraControl::CAMERA_MODE_PITCH:
+        case tool::CameraControl::CAMERA_MODE_NONE:
+            break;
+    }
+    return Navigate::None;
 }
 
 /**

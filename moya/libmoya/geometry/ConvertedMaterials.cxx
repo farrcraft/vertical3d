@@ -49,6 +49,11 @@ ConvertedMaterials ConvertedMaterials::of(const Prototypes & prototypes, colour:
                 material::enclose(folded, material);
             }
         }
+        if (material.flattened != 0U && material.program.size != 0U) {
+            const material::Folded folded = material::fold(std::span(prototypes.instructions).subspan(material.program.instructions, material.program.count),
+                std::span<const float>(values).subspan(material.program.values, material.program.size));
+            material::foldTree(folded, material);
+        }
         if (material.haired != 0U && material.program.size != 0U) {
             const material::Folded folded = material::fold(std::span(prototypes.instructions).subspan(material.program.instructions, material.program.count),
                 std::span<const float>(values).subspan(material.program.values, material.program.size));

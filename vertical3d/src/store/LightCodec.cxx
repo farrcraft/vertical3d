@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "Codec.h"
+#include "Records.h"
 #include "Payload.h"
 
 #include <boost/json.hpp>
@@ -46,7 +47,7 @@ std::int64_t LightCodec::version() const noexcept {
 
 /**
  **/
-boost::json::object LightCodec::payload(const scene::item::Item& item) const {
+boost::json::object LightCodec::payload(const scene::item::Item& item, const Records& /*records*/) const {
     const scene::item::Light::Emission& emission = static_cast<const scene::item::Light&>(item).emission();
     boost::json::object payload;
     switch (emission.type) {
@@ -66,7 +67,8 @@ boost::json::object LightCodec::payload(const scene::item::Item& item) const {
 
 /**
  **/
-Decoded LightCodec::read(const boost::json::object& payload, const Blobs& /*blobs*/) const {
+Decoded LightCodec::read(std::int64_t /*version*/, const boost::json::object& payload, const Blobs& /*blobs*/,
+    const Records& /*records*/) const {
     std::vector<std::string> keys = numberFields(kind());
     keys.insert(keys.begin(), "type");
     if (auto fields = exactly(payload, keys); !fields) {

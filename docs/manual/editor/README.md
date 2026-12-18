@@ -31,6 +31,6 @@ word in a guide is new to you.
 | [Rendering.md](Rendering.md) | How-to | Render with moya, change the render settings, and render every frame to files |
 | [Projects.md](Projects.md) | How-to | Create, open and save a project, recover an autosave, import glTF or USD, and export RIB |
 | [Workspace.md](Workspace.md) | How-to | Split and join areas, use tabs, and keep and switch workspaces |
-| [Commands.md](Commands.md) | How-to | Find a command by name, and run commands as a script from the console |
+| [Commands.md](Commands.md) | How-to | Find a command by name, run commands as a script from the console, and run a script with no window |
 | [Menus.md](Menus.md) | Reference | Look up every menu and item, and what each one does |
 | [Bindings.md](Bindings.md) | Reference | Look up every key and mouse binding |

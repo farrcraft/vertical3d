@@ -1,0 +1,75 @@
+#usda 1.0
+(
+    doc = "A quad showing blocks.png, lit by an ambient light alone"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        # a dome lights the quad, which needs many samples for a pixel's error to be small
+        int moya:samples = 256
+        string moya:filter = "box"
+        float2 moya:filterWidth = (1, 1)
+    }
+}
+
+# RI's orthographic camera at the origin, looking down +z over a window of the frame's aspect
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+# RI's ambient light is a dome that casts no shadow, and that the camera does not see
+def DomeLight "ambient" (
+    prepend apiSchemas = ["ShadowAPI"]
+)
+{
+    float inputs:intensity = 1
+    bool inputs:shadow:enable = 0
+    int inputs:moya:camera = 0
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    # a white diffuse under a white dome gives back the texture, with no highlight on it
+    def Material "paintedplastic"
+    {
+        token outputs:mtlx:surface.connect = </Looks/paintedplastic/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_paintedplastic_surfaceshader"
+            float inputs:Kd = 1
+            float inputs:Ks = 0
+            asset inputs:texturename = @../images/blocks.png@
+            token outputs:out
+        }
+    }
+}
+
+# 32 pixels square and centred, so each of the image's 2 by 2 texel blocks is 8 pixels across. The
+# upper left corner is st (0, 0), which shows the image upright
+def Mesh "quad" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/paintedplastic>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.6666667, -0.6666667, 5), (0.6666667, -0.6666667, 5), (0.6666667, 0.6666667, 5), (-0.6666667, 0.6666667, 5)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    texCoord2f[] primvars:st = [(0, 1), (1, 1), (1, 0), (0, 0)] (
+        interpolation = "varying"
+    )
+}

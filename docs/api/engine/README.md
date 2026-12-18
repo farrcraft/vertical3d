@@ -100,8 +100,10 @@ may not be writable. An app with no identity, or on a platform with no user dire
 `v3d.log` beside the executable. A test or a tool that never calls `log::Logger::open()` writes
 `v3d.log` in its working directory.
 
-The log is flushed after every line at `info` and above. A `debug` line waits in the buffer until
-a later line flushes it, so a process that is ended rather than quit loses it.
+Each line is written to the file as it is logged, at every level, so a process that is ended
+rather than quit loses none. Each line is added to the end of the file in one write, which the
+system makes an append. Several processes may share one log, as a batch of moya renders does, and
+none overwrites another's line.
 
 `Logger::open(path)` returns whether the log is written to `path`. A path that cannot be opened,
 such as one in a directory the process cannot write to, does not throw: the log goes to stderr

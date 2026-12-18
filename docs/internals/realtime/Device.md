@@ -42,6 +42,19 @@ it.
 - A portability driver can report 1.3 and still lack a feature the renderer needs. Selection
   checks each feature by name, so such a device is passed over and the log says what it lacks.
 
+## macOS
+
+macOS has no Vulkan driver of its own. The apps run there on KosmicKrisp, Mesa's driver over
+Metal 4, which conforms to Vulkan 1.4 and needs Apple Silicon and macOS 26 or later. MoltenVK
+is not used. Each app bundle carries the Khronos Vulkan loader and the driver in
+`Contents/Frameworks`. The driver's manifest is inside the bundle and points at the driver. The
+app loads Vulkan through the loader, as on Windows and Linux. Device selection treats the driver as
+any other: the portability handling above applies only if it offers those extensions.
+
+Background: [ADR-0305](../../adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md)
+
+## Features asked for
+
 The 1.3 features are requested explicitly through a `VkPhysicalDeviceVulkan13Features`, and
 `separateDepthStencilLayouts` through a `VkPhysicalDeviceVulkan12Features`, both chained onto
 `VkPhysicalDeviceFeatures2`. `separateDepthStencilLayouts` lets a barrier move only the depth

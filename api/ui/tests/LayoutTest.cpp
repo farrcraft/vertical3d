@@ -14,7 +14,7 @@
 #include <api/ui/component/Panel.h>
 #include <api/ui/component/VerticalBox.h>
 #include <api/ui/paint/ComponentRenderer.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <string>
 #include <string_view>

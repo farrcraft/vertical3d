@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/brep/BRep.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/control/Panel.h>
@@ -40,6 +41,9 @@ namespace v3d::editor::control {
  * A click selects the item and nothing else. While the select tool adds to the selection, a
  * click selects an item that is not selected, deselects one that is, and leaves the rest.
  *
+ * A mesh item whose geometry other items show as well is shared, and its row says by how many
+ * items, itself among them, since an edit of the geometry changes each of them.
+ *
  * Each item's row ends in an eye, open while the item itself is shown in the views and closed
  * while it is hidden. A click on the eye is handed to whoever asked, which hides or shows the
  * item. A row whose item does not show in the views, by its own flag or a parent's, is dimmed.
@@ -59,12 +63,19 @@ class Outliner final : public Panel {
         unsigned int depth = 0;
         bool parent = false;   /**< whether it has children, so it can be folded **/
         bool open = false;     /**< whether its children are shown **/
+        std::size_t sharing = 0;  /**< how many items show a mesh item's geometry, itself among them, or 0 for another kind **/
     };
 
     /**
      * @return what a row calls an item: its name, or its kind when it has none
      **/
     static std::string label(const scene::item::Item& item);
+
+    /**
+     * @return what a row shows: its item's label, and for a shared mesh how many items share it,
+     *         as "Cube (shared by 3)"
+     **/
+    static std::string text(const Row& row);
 
     /**
      * What a row shows before its label: an icon's source, and the colour it is tinted.
@@ -175,6 +186,8 @@ class Outliner final : public Panel {
         const scene::Scene& scene;
         const std::vector<std::string>& words;
         const std::set<std::int64_t>& folded;
+        // how many mesh items show each geometry
+        const std::map<const v3d::brep::BRep*, std::size_t>& sharing;
     };
 
     /**

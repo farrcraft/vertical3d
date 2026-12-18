@@ -7,15 +7,30 @@
 
 #include <api/type/Transform.h>
 
+#include <array>
 #include <atomic>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::item {
+
+namespace {
+
+/**
+ * The six orders, each beside its name, in the order the enumeration lists them.
+ **/
+constexpr std::array<std::pair<Item::Order, std::string_view>, 6> NAMED{ {
+{ Item::Order::XYZ, "XYZ" }, { Item::Order::XZY, "XZY" }, { Item::Order::YXZ, "YXZ" },
+{ Item::Order::YZX, "YZX" }, { Item::Order::ZXY, "ZXY" }, { Item::Order::ZYX, "ZYX" } } };
+
+};  // namespace
 
 /**
  **/
@@ -117,6 +132,19 @@ void Item::translate(const glm::vec3& offset) noexcept {
 
 /**
  **/
+Item::Order Item::order() const noexcept {
+    return order_;
+}
+
+/**
+ **/
+void Item::order(Order order) noexcept {
+    order_ = order;
+    changed();
+}
+
+/**
+ **/
 glm::mat4 Item::matrix() const {
     return placement_.matrix();
 }
@@ -186,6 +214,28 @@ std::string name(Item::Kind kind) {
             return "Curve";
     }
     return std::string();
+}
+
+/**
+ **/
+std::string_view name(Item::Order order) noexcept {
+    for (const auto& [each, named] : NAMED) {
+        if (each == order) {
+            return named;
+        }
+    }
+    return std::string_view();
+}
+
+/**
+ **/
+std::optional<Item::Order> orderNamed(std::string_view text) noexcept {
+    for (const auto& [each, named] : NAMED) {
+        if (named == text) {
+            return each;
+        }
+    }
+    return std::nullopt;
 }
 
 };  // namespace v3d::editor::scene::item

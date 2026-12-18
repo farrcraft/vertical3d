@@ -24,13 +24,17 @@
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
+#include <vertical3d/src/command/Place.h>
+#include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Settings.h>
 #include <vertical3d/src/command/Show.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Timeline.h>
+#include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -48,6 +52,7 @@
 #include <cctype>
 #include <cstddef>
 #include <expected>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <set>
@@ -298,6 +303,27 @@ Outcome Document::reshape(unsigned int item, const std::string& path, const v3d:
     return commit(command, "edited " + path);
 }
 
+Outcome Document::interpolate(const std::vector<scene::CurveKey>& keys, v3d::animation::Curve::Interpolation interpolation) {
+    if (keys.empty()) {
+        return v3d::type::fail("interpolation: it is set on keys, and none was given");
+    }
+    for (const scene::CurveKey& key : keys) {
+        const boost::shared_ptr<command::Keys> one = command::Keys::interpolate(scene_, { key }, interpolation);
+        if (one->count() == 0) {
+            const boost::shared_ptr<scene::item::Item> item = scene_->item(key.item);
+            const std::string named = item ? item->name() : "an item not in the scene";
+            const std::string owner = key.path.empty() ? named : named + "'s " + key.path;
+            return v3d::type::fail(std::format("interpolation: {} has no key on frame {:g}", owner, key.frame));
+        }
+    }
+    const boost::shared_ptr<command::Keys> command = command::Keys::interpolate(scene_, keys, interpolation);
+    const std::string named(command::name(interpolation));
+    if (command->empty()) {
+        return Done{ .message = "every key given is " + named + " already", .undoable = false };
+    }
+    return commit(command, "made " + Document::keys(command->count()) + " " + named);
+}
+
 Outcome Document::settings(const scene::RenderSettings& settings) {
     if (settings == scene_->renderSettings()) {
         return v3d::type::fail("the render settings are unchanged");
@@ -330,6 +356,46 @@ Outcome Document::units(scene::Length unit) {
         return v3d::type::fail("the scene's unit of length is already " + std::string(scene::name(unit)));
     }
     return commit(boost::make_shared<command::Units>(scene_, unit), "set the unit of length to " + std::string(scene::name(unit)));
+}
+
+Outcome Document::makeUnique(const scene::Items& items) {
+    const boost::shared_ptr<command::Unique> command = boost::make_shared<command::Unique>(scene_, items);
+    if (command->empty()) {
+        return v3d::type::fail("make unique: no mesh given shares its geometry");
+    }
+    return commit(command, "gave " + Document::items(command->size()) + " geometry of " + (command->size() == 1 ? "its" : "their") + " own");
+}
+
+Outcome Document::reorder(const scene::Items& items, scene::item::Item::Order order, command::Reorder::Keep keep) {
+    const std::string named(scene::item::name(order));
+    if (items.empty()) {
+        return v3d::type::fail("rotation order: an order is given to items, and none was given");
+    }
+    const boost::shared_ptr<command::Reorder> command = boost::make_shared<command::Reorder>(scene_, items, order, keep);
+    if (command->empty()) {
+        return v3d::type::fail("rotation order: everything given turns in " + named + " already");
+    }
+    const std::string kept = keep == command::Reorder::Keep::Pose ? ", keeping the pose" : ", keeping the angles";
+    return commit(command, "gave " + Document::items(command->size()) + " the rotation order " + named + kept);
+}
+
+Outcome Document::place(const scene::Items& items, const command::Placing& placing) {
+    if (items.empty()) {
+        return v3d::type::fail("place: a placement is set on items, and none was given");
+    }
+    if (!placing.translation && !placing.rotation && !placing.scale) {
+        return v3d::type::fail("place: give a translation, a rotation or a scale");
+    }
+    const std::expected<boost::shared_ptr<command::Command>, v3d::type::Failure> placed = command::place(scene_, items, placing);
+    if (!placed) {
+        return std::unexpected(placed.error());
+    }
+    if (!*placed) {
+        return Done{ .message = "everything given stands where the values put it already", .undoable = false };
+    }
+    history_->push(*placed);
+    const char* space = placing.space == command::Placing::Space::Scene ? " in the scene's space" : "";
+    return Done{ .message = "placed " + Document::items(items.size()) + space, .undoable = true };
 }
 
 Outcome Document::splitEdges() {

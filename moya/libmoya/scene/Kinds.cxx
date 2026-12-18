@@ -59,6 +59,16 @@ constexpr int kColourComponents = 3;
 /** How far apart two depths lie, as a share of the first, and still join in a deep file. **/
 constexpr float kDeepTolerance = 0.001F;
 
+/** The samples a pixel holds when a guided render's field stops learning. **/
+constexpr int kGuidingLimit = 128;
+
+/**
+ * The most refracting interfaces a manifold walk crosses, and the most steps it takes. The steps
+ * are Cycles'.
+ **/
+constexpr int kMneeInterfaces = 4;
+constexpr int kMneeIterations = 64;
+
 /** The ranks a Cryptomatte layer keeps unless its channel asks for more. **/
 constexpr int kCryptomatteRanks = 6;
 
@@ -100,6 +110,15 @@ Kind camera() {
             Declaration { .name = "shutter", .type = Type::Float, .count = 2, .fallback = Value::floats({ 0.0F, 0.0F }) } } };
 }
 
+/**
+ * A coordinate system a shader names: its transformation from its own space to world space over
+ * the shutter. Its name is the object's.
+ **/
+Kind coordinateSystem() {
+    return Kind { .name = "coordinateSystem",
+        .parameters = { Declaration { .name = "transform", .type = Type::Matrix, .motion = true, .fallback = Value::matrix(glm::mat4(1.0F)) } } };
+}
+
 Kind options() {
     return Kind { .name = "options",
         .parameters = {
@@ -132,6 +151,11 @@ Kind options() {
             Declaration { .name = "denoise", .type = Type::Integer, .fallback = Value::integer(0) },
             Declaration { .name = "device", .type = Type::String, .fallback = Value::string("cpu"), .choices = { "cpu", "gpu" } },
             Declaration { .name = "lightPicking", .type = Type::String, .fallback = Value::string("tree"), .choices = { "tree", "power" } },
+            Declaration { .name = "guiding", .type = Type::Integer, .fallback = Value::integer(0) },
+            Declaration { .name = "guidingLimit", .type = Type::Integer, .fallback = Value::integer(kGuidingLimit) },
+            Declaration { .name = "mnee", .type = Type::Integer, .fallback = Value::integer(0) },
+            Declaration { .name = "mneeInterfaces", .type = Type::Integer, .fallback = Value::integer(kMneeInterfaces) },
+            Declaration { .name = "mneeIterations", .type = Type::Integer, .fallback = Value::integer(kMneeIterations) },
             Declaration { .name = "textureSearchPath", .type = Type::String, .fallback = Value::string("") },
             Declaration { .name = "shaderSearchPath", .type = Type::String, .fallback = Value::string("") },
             Declaration { .name = "background", .type = Type::Colour, .count = Declaration::kAny, .fallback = Value::colours({}) },
@@ -327,7 +351,8 @@ Kind instance(const Schema & schema) {
             Declaration { .name = "shadow", .type = Type::Integer, .fallback = Value::integer(1) },
             Declaration { .name = "indirect", .type = Type::Integer, .fallback = Value::integer(1) },
             Declaration { .name = "doubleSided", .type = Type::Integer, .fallback = Value::integer(0) },
-            Declaration { .name = "priority", .type = Type::Integer, .fallback = Value::integer(0) } } };
+            Declaration { .name = "priority", .type = Type::Integer, .fallback = Value::integer(0) },
+            Declaration { .name = "caster", .type = Type::Integer, .fallback = Value::integer(0) } } };
 }
 
 /**
@@ -457,6 +482,7 @@ std::vector<Kind> lights(const Schema & schema) {
 Schema kinds() {
     Schema schema;
     schema.add(camera());
+    schema.add(coordinateSystem());
     schema.add(options());
     schema.add(channel());
     schema.add(output());

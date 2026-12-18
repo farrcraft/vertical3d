@@ -25,6 +25,11 @@ roadmap has none of these. It is not a schedule and it has no dates.
   A completed roadmap is a frozen record, and is never updated.
 - **A roadmap does not record decisions.** It may say that a decision is needed and what depends
   on it. The decision itself goes in an ADR in [adr/](../adr/).
+- **A roadmap large enough to need it keeps each milestone in a document of its own**, in a
+  directory named for the roadmap, and indexes them. Each milestone document says what exists,
+  what it builds, the decisions that gate it, what it needs, and when it is done.
+- **A survey beside a roadmap describes outside tools, not the tree.** Its facts are dated, and
+  it is not updated when the code changes. It moves to [completed/](completed/) with its roadmap.
 - **A roadmap is not [TODO.md](../TODO.md).** TODO.md lists independent loose ends. A roadmap
   exists because the order of its items matters.
 
@@ -34,14 +39,14 @@ roadmap has none of these. It is not a schedule and it has no dates.
 
 | Roadmap | What it covers |
 |---|---|
-| [EditorScripting.md](EditorScripting.md) | Scenes a script can finish: a rotation order for each item, shared meshes in a scene document, commands to place an item and set a key's interpolation, a headless mode, and batches in parallel |
 | [MoyaRebuild.md](MoyaRebuild.md) | moya rebuilt as a spectral path tracer: a kernel source for every device, a retained scene interface, its own BVH, a BSDF library fed by MaterialX, physically based lights, compositing output, volumes, HIP and OptiX back ends, Hydra and OSL |
-| [ProductionSuite.md](ProductionSuite.md) | Vertical3D from storyboard to master: the editor's gaps, what established tools do, the tools and outside tools of the suite, the libraries they share, and the order to build them in |
+| [ProductionSuite.md](ProductionSuite.md) | Vertical3D from storyboard to master: the editor's gaps, the tools of the suite, the libraries they share, the decisions it needs, and twenty milestones in order, each a document in `production/`. [ProductionSuiteSurvey.md](ProductionSuiteSurvey.md) holds the survey of established tools it is drawn from |
 
 ## Completed roadmaps
 
 | Roadmap | What it covered | Done by |
 |---|---|---|
+| [EditorScripting.md](completed/EditorScripting.md) | Scenes a script can finish: a rotation order for each item, shared meshes in a scene document, commands to place an item and set a key's interpolation, a headless mode, and batches in parallel | [EditorScripting](../plans/completed/EditorScripting.md), 2026-12-09 |
 | [Releases.md](completed/Releases.md) | Versioned releases of the apps: running from an install, a version in every app, install rules, a changelog and a release workflow, a Windows installer, the apps on Linux, and a Flatpak | [Releases](../plans/completed/Releases.md), 2026-11-06 |
 | [EditorModelling.md](completed/EditorModelling.md) | The editor: a dirty flag, multiple selection, modelling operations, the fixed views and resizable panes. The other menu command groups are in [TODO.md](../TODO.md#editor) | [EditorModelling](../plans/completed/EditorModelling.md), 2026-10-24 |
 | [OfflineShading.md](completed/OfflineShading.md) | The remaining RenderMan features: verified transformations, an acceleration structure, area lights, reyes opacity, displacement and bump mapping. | [OfflineShading](../plans/completed/OfflineShading.md), 2026-10-18 |

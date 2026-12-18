@@ -10,7 +10,7 @@
     "lint": "oxlint .",
     "format": "oxfmt \"**/*.ts\"",
     "format:check": "oxfmt --check \"**/*.ts\"",
-    "test": "node --test \"scripts/tests/*.test.ts\""
+    "test": "node --test \"scripts/tests/**/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "24.19.2",

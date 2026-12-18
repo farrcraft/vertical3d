@@ -13,21 +13,33 @@
  * materials' programs and in texture lookups. A third times the lit room with a compositor's
  * outputs. A fourth times the room filled with fog, the room with a statue that scatters below its
  * surface, and a lock of hair. It gives the shares of the time in tracking through media, in grid
- * lookups and in the hair model. A fifth times a render session over the painted room. It times the
- * build of each structure from nothing, and after a camera move, an instance move, a material
- * change and a light change. It gives what each build rebuilt and the time from the edit to its
- * first picture. A camera move that rebuilds anything but the film fails the run. Built with a
- * GPU back end, it times the first GPU of each back end over the same scenes, in tables of its
- * own. The GPU's table of the integrator gives the shares of the time in each of its stages. A
- * last table times the painted room and a room of many materials, their paths shaded unsorted and
- * then sorted by material.
+ * lookups and in the hair model. Built with OSL, it times the lit room in OSL beside the same room
+ * written in MaterialX's nodes. It gives the time each room's materials take to compile, which for
+ * an OSL material holds the time OSL takes to build its group. A fifth times a render session over
+ * the painted room. It times the build of each structure from nothing, and after a camera move, an
+ * instance move, a material change and a light change. It gives what each build rebuilt and the
+ * time from the edit to its first picture. A camera move that rebuilds anything but the film fails
+ * the run. Two more time hdMoya, the Hydra render delegate, over each scene written as a USD
+ * stage. One gives the delegate's sync of each stage. The other gives its interactive render of
+ * the painted room's stage after the same edits, made through USD. Beside each it gives the first
+ * picture of a render session over the room, as the editor renders one. A table of sampling times
+ * a guided room beside its unguided twin, and a glass ball's caustic walked beside the same caustic
+ * with walks off, with the error of each against a converged picture. Built with a GPU back end,
+ * it times the first GPU of each back end over the same scenes, in tables of its own. The GPU's
+ * table of the integrator gives the shares of the time in each of its stages. A last table times
+ * the painted room and a room of many materials, their paths shaded unsorted and then sorted by
+ * material.
  */
 
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
+#include <moya/bench/Edited.h>
+#include <moya/bench/Host.h>
 #include <moya/bench/Measured.h>
 #include <moya/bench/Rays.h>
+#include <moya/bench/Sampled.h>
 #include <moya/bench/Scenes.h>
+#include <moya/bench/Stages.h>
 #include <moya/libmoya/accel/Assembly.h>
 #include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/cpu/Instance.h>
@@ -57,10 +69,28 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
+#ifdef V3D_MOYA_BENCH_OSL
+#include <moya/bench/Compiled.h>
+#include <moya/bench/OslShaders.h>
+#include <moya/libmoya/material/Library.h>
+#endif
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 #include <moya/libmoya/view/Tracing.h>
+
+#include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/gf/vec3d.h>
+#include <pxr/base/gf/vec3f.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/imaging/hd/pluginRenderDelegateUniqueHandle.h>
+#include <pxr/pxr.h>
+#include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usdGeom/xformable.h>
+#include <pxr/usd/usdGeom/xformOp.h>
+#include <pxr/usd/usdLux/rectLight.h>
+#include <pxr/usd/usdShade/input.h>
+#include <pxr/usd/usdShade/shader.h>
 
 #include <algorithm>
 #include <array>
@@ -76,6 +106,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -134,6 +165,13 @@ constexpr std::uint32_t kQuickSamples = 4;
 constexpr float kEditStep = 0.05F;
 constexpr glm::vec3 kRepaint { 0.2F, 0.5F, 0.7F };
 constexpr float kBrighter = 4.0F;
+
+/**
+ * How long a host of the delegate waits between two looks at its buffer for a picture, and
+ * between two looks at whether the render has converged.
+ **/
+constexpr std::chrono::milliseconds kPicturePoll { 1 };
+constexpr std::chrono::milliseconds kSettlePoll { 10 };
 
 /** The width of the image a list of rays is laid over, so a launch reaches each. **/
 constexpr std::uint32_t kRow = 256;
@@ -382,6 +420,48 @@ void outputs(device::Device & device, const std::string & label, const scene::Sc
               << fixed(100.0 * fastest.deep / fastest.seconds, 1) << " |\n";
 }
 
+#ifdef V3D_MOYA_BENCH_OSL
+/**
+ * Prints the OSL tables. The first times the integrator over the OSL room and its twin in
+ * MaterialX at each instruction set, as lit() does. A program's share holds the OSL groups it
+ * runs. The second gives the milliseconds each room's materials take to compile, and for the OSL
+ * room the milliseconds its material's shader takes to compile from its source, each the fastest
+ * of some. The OSL room's shaders are written where the system keeps temporary files, and the room
+ * reads them compiled.
+ *
+ * @throws std::runtime_error when moya_osl or MaterialX's libraries cannot be loaded, a shader
+ *         does not compile, or a material compiles with a report
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, side, samples, then repeats
+void oslRooms(const std::vector<cpu::Isa> & isas, float scale, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
+    const OslShaders sources = oslSources((boost::filesystem::temp_directory_path() / "moya_bench_osl").string());
+    const auto [patternSeconds, pattern] = compiledSource(sources.pattern, repeats);
+    const auto [surfaceSeconds, surface] = compiledSource(sources.surface, repeats);
+    const boost::shared_ptr<scene::Scene> written = oslRoom(scale, pixels, samples, OslShaders { .pattern = pattern, .surface = surface });
+    const boost::shared_ptr<scene::Scene> twin = oslTwinRoom(scale, pixels, samples);
+    std::cout << "\n| osl scene | isa | primitives | pixels | samples per pixel | Msamples/s | Mrays/s | rays per sample | traversal % | program % | "
+                 "texture % |\n";
+    std::cout << "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
+    lit("OSL room", *written, isas, pixels, samples, repeats);
+    lit("OSL room in MaterialX", *twin, isas, pixels, samples, repeats);
+
+    const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
+    if (!library) {
+        throw std::runtime_error(library.error().describe());
+    }
+    std::cout << "\n| compiled | material | shader ms | material ms |\n";
+    std::cout << "|---|---|---:|---:|\n";
+    const auto row = [&](const char * room, const scene::Scene & scene, const char * name, const std::string & shader) {
+        std::cout << "| " << room << " | " << name << " | " << shader << " | " << fixed(compiledMaterial(*library, scene, name, repeats) * kMilliseconds, 2)
+                  << " |\n";
+    };
+    row("OSL room", *written, "floor", fixed(patternSeconds * kMilliseconds, 2));
+    row("OSL room", *written, "walls", fixed(surfaceSeconds * kMilliseconds, 2));
+    row("OSL room in MaterialX", *twin, "floor", "-");
+    row("OSL room in MaterialX", *twin, "walls", "-");
+}
+#endif
+
 /** The painted room's edits, each of one kind: its name in the table, and what it changes. **/
 std::vector<std::pair<const char *, std::function<void(scene::Scene &)>>> edits() {
     const auto moved = [](scene::Scene & room, const char * kind, const char * name, const glm::vec3 & by) {
@@ -432,16 +512,15 @@ std::string rebuiltOf(const integrate::Built & built) {
 }
 
 /**
- * Times a render session over a room on a device, and prints a row of the fifth table, named by
- * the label, for each build: from nothing, then after each edit. A row gives the milliseconds of
- * each structure's build, what it rebuilt, and the milliseconds from the edit to the session's
- * first picture, which is coarse. The session samples each version to its end before the next
- * edit.
+ * Times a render session over a room on a device, for each build: from nothing, then after each
+ * edit. Each build gives the seconds of each structure's build, what it rebuilt, and the seconds
+ * from the edit to the session's first picture, which is coarse. The session samples each version
+ * to its end before the next edit.
  *
  * @throws std::runtime_error when a camera move rebuilds anything but the film, the built-in
  *         configuration cannot show its default display, or the session cannot go on
  **/
-void interactive(device::Device & device, const std::string & label, const std::function<boost::shared_ptr<scene::Scene>()> & make) {
+std::vector<Edited> sessionEdits(device::Device & device, const std::function<boost::shared_ptr<scene::Scene>()> & make) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const boost::shared_ptr<scene::Scene> room = make();
     const colour::Config config;
@@ -456,29 +535,181 @@ void interactive(device::Device & device, const std::string & label, const std::
     if (!shown) {
         throw std::runtime_error(shown.error().describe());
     }
+    std::vector<Edited> out;
     const auto timed = [&](const std::string & name) {
         began = std::chrono::steady_clock::now();
         first = -1.0;
         ranOf(session.advance());
-        const integrate::Built & built = session.lastBuild();
-        std::cout << "| painted room | " << label << " | " << name << " | " << fixed(built.geometry * kMilliseconds, 1) << " | "
-                  << fixed(built.surfaces * kMilliseconds, 1) << " | " << fixed(built.volumes * kMilliseconds, 1) << " | "
-                  << fixed(built.textures * kMilliseconds, 1) << " | " << fixed(built.lights * kMilliseconds, 1) << " | "
-                  << fixed(built.filter * kMilliseconds, 1) << " | " << fixed(built.film * kMilliseconds, 1) << " | " << rebuiltOf(built) << " | "
-                  << fixed(first * kMilliseconds, 1) << " |\n";
+        out.push_back(Edited { .edit = name, .built = session.lastBuild(), .first = first });
         while (ranOf(session.advance())) {
         }
-        return built;
     };
     timed("from nothing");
     for (const auto & [name, change] : edits()) {
         change(*room);
         room->commit();
         session.edited();
-        const integrate::Built built = timed(name);
-        if (std::string(name) == "camera move" && rebuiltOf(built) != "nothing") {
-            throw std::runtime_error("a camera move rebuilt " + rebuiltOf(built));
+        timed(name);
+        if (std::string(name) == "camera move" && rebuiltOf(out.back().built) != "nothing") {
+            throw std::runtime_error("a camera move rebuilt " + rebuiltOf(out.back().built));
         }
+    }
+    return out;
+}
+
+/**
+ * Times a render session over a room on a device, as sessionEdits() does, and prints a row of the
+ * fifth table for each build, named by the label. A row gives the milliseconds of each
+ * structure's build, what it rebuilt, and the milliseconds from the edit to the first picture.
+ **/
+void interactive(device::Device & device, const std::string & label, const std::function<boost::shared_ptr<scene::Scene>()> & make) {
+    for (const Edited & edited : sessionEdits(device, make)) {
+        const integrate::Built & built = edited.built;
+        std::cout << "| painted room | " << label << " | " << edited.edit << " | " << fixed(built.geometry * kMilliseconds, 1) << " | "
+                  << fixed(built.surfaces * kMilliseconds, 1) << " | " << fixed(built.volumes * kMilliseconds, 1) << " | "
+                  << fixed(built.textures * kMilliseconds, 1) << " | " << fixed(built.lights * kMilliseconds, 1) << " | "
+                  << fixed(built.filter * kMilliseconds, 1) << " | " << fixed(built.film * kMilliseconds, 1) << " | " << rebuiltOf(built) << " | "
+                  << fixed(edited.first * kMilliseconds, 1) << " |\n";
+    }
+}
+
+/**
+ * The fastest of some syncs of a stage through the delegate, in seconds: from making the render
+ * index over the stage to the end of its sync, which leaves the delegate's scene committed. The
+ * delegate is loaded before, and the host torn down after, outside the time.
+ **/
+double synced(const PXR_NS::UsdStageRefPtr & stage, std::uint32_t repeats) {
+    double fastest = std::numeric_limits<double>::infinity();
+    for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
+        PXR_NS::HdPluginRenderDelegateUniqueHandle delegate = Host::loaded();
+        std::optional<Host> host;
+        fastest = std::min(fastest, seconds([&]() {
+            host.emplace(std::move(delegate), stage, 1U);
+            host->sync();
+        }));
+    }
+    return fastest;
+}
+
+/** The painted room's stage's edits, made through USD, each as edits() makes it of the room. **/
+std::vector<std::pair<const char *, std::function<void(const PXR_NS::UsdStageRefPtr &)>>> stageEdits() {
+    const auto moved = [](const PXR_NS::UsdStageRefPtr & stage, const std::string & name, const glm::vec3 & by) {
+        const PXR_NS::UsdGeomXformable placed(stage->GetPrimAtPath(worldPath(name)));
+        bool resets = false;
+        const std::vector<PXR_NS::UsdGeomXformOp> ops = placed.GetOrderedXformOps(&resets);
+        PXR_NS::GfMatrix4d was;
+        ops.front().Get(&was);
+        // USD's matrices act on rows, so the move comes after the transform
+        ops.front().Set(was * PXR_NS::GfMatrix4d().SetTranslate(PXR_NS::GfVec3d(by.x, by.y, by.z)));
+    };
+    return {
+        { "camera move", [moved](const PXR_NS::UsdStageRefPtr & stage) { moved(stage, "camera", { kEditStep, 0.0F, 0.0F }); } },
+        { "instance move", [moved](const PXR_NS::UsdStageRefPtr & stage) { moved(stage, "walls", { 0.0F, kEditStep, 0.0F }); } },
+        { "material change",
+            [](const PXR_NS::UsdStageRefPtr & stage) {
+                PXR_NS::UsdShadeShader::Get(stage, shaderPath("paint", "paint"))
+                    .GetInput(PXR_NS::TfToken("base_color"))
+                    .Set(PXR_NS::GfVec3f(kRepaint.x, kRepaint.y, kRepaint.z));
+            } },
+        { "light change", [](const PXR_NS::UsdStageRefPtr & stage) { PXR_NS::UsdLuxRectLight::Get(stage, worldPath("rect")).GetIntensityAttr().Set(kBrighter); } },
+    };
+}
+
+/**
+ * Executes the pass until the delegate's render has converged, as a host that waits does.
+ *
+ * @throws std::runtime_error with why the render failed
+ **/
+void settled(Host & host) {
+    while (!host.converged()) {
+        std::this_thread::sleep_for(kSettlePoll);
+        host.execute();
+    }
+    if (const std::string failure = host.failure(); !failure.empty()) {
+        throw std::runtime_error("hdMoya's render failed - " + failure);
+    }
+}
+
+/**
+ * The seconds from a time to the first picture the delegate writes to the host's buffer. The
+ * buffer is read every kPicturePoll, so the time is that coarse.
+ *
+ * @throws std::runtime_error when the render fails, or converges with no picture
+ **/
+double firstPicture(Host & host, std::chrono::steady_clock::time_point began) {
+    while (!host.shown()) {
+        if (host.converged()) {
+            const std::string failure = host.failure();
+            throw std::runtime_error(failure.empty() ? std::string("hdMoya's render converged with no picture") : "hdMoya's render failed - " + failure);
+        }
+        std::this_thread::sleep_for(kPicturePoll);
+    }
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+}
+
+/**
+ * Times the delegate's interactive render of the painted room's stage, for each build: from
+ * nothing, then after each edit, made through USD. Each build gives the seconds from the edit to
+ * the end of the host's sync and execute, what it rebuilt, and the seconds from the edit to the
+ * first picture. The render samples each version to its end before the next edit.
+ *
+ * @throws std::runtime_error when the delegate cannot be loaded, renders on another device than
+ *         the CPU, or its render fails
+ **/
+std::vector<Edited> stageEditsTimed(const PXR_NS::UsdStageRefPtr & stage, std::uint32_t side) {
+    PXR_NS::HdPluginRenderDelegateUniqueHandle delegate = Host::loaded();
+    std::vector<Edited> out;
+    auto began = std::chrono::steady_clock::now();
+    std::optional<Host> host;
+    host.emplace(std::move(delegate), stage, side);
+    const auto timed = [&](const std::string & name) {
+        host->sync();
+        host->execute();
+        const double sync = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        const double first = firstPicture(*host, began);
+        settled(*host);
+        out.push_back(Edited { .edit = name, .built = host->built(), .first = first, .sync = sync });
+    };
+    timed("from nothing");
+    if (host->device() != device::CpuDevice().name()) {
+        throw std::runtime_error("hdMoya rendered the painted room on " + host->device() + ", not the CPU");
+    }
+    for (const auto & [name, change] : stageEdits()) {
+        host->blank();
+        began = std::chrono::steady_clock::now();
+        change(stage);
+        timed(name);
+    }
+    return out;
+}
+
+/**
+ * Prints the stages' tables. The first gives the delegate's sync of each fixed scene's stage and
+ * the painted room's. The second gives the delegate's interactive render of the painted room's
+ * stage. Beside each build it gives the first picture of a render session over the room, as the
+ * editor renders one. The session runs on the CPU at the same instruction set.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, side, samples, then repeats
+void stages(float scale, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
+    std::cout << "\n| stage | primitives | sync ms |\n";
+    std::cout << "|---|---:|---:|\n";
+    std::vector<Fixed> each = scenes(scale);
+    each.push_back(Fixed { .name = "painted room", .scene = paintedRoom(scale, pixels, samples) });
+    for (const Fixed & scene : each) {
+        const std::size_t primitives = primitivesOf(geometry::gather(*scene.scene, {}));
+        std::cout << "| " << scene.name << " stage | " << primitives << " | " << fixed(synced(stageOf(*scene.scene), repeats) * kMilliseconds, 1) << " |\n";
+    }
+
+    std::cout << "\n| stage interactive | isa | edit | sync ms | rebuilt | first picture ms | session's first picture ms |\n";
+    std::cout << "|---|---|---|---:|---|---:|---:|\n";
+    const std::vector<Edited> delegated = stageEditsTimed(stageOf(*paintedRoom(scale, pixels, samples)), pixels);
+    device::CpuDevice device;
+    const std::vector<Edited> session = sessionEdits(device, [scale, pixels, samples] { return paintedRoom(scale, pixels, samples); });
+    for (std::size_t build = 0; build < delegated.size() && build < session.size(); ++build) {
+        const Edited & row = delegated[build];
+        std::cout << "| painted room stage | " << device::isaName(device.isa()) << " | " << row.edit << " | " << fixed(row.sync * kMilliseconds, 1) << " | "
+                  << rebuiltOf(row.built) << " | " << fixed(row.first * kMilliseconds, 1) << " | "
+                  << fixed(session[build].first * kMilliseconds, 1) << " |\n";
     }
 }
 
@@ -585,9 +816,9 @@ std::vector<std::pair<std::string, Opened>> backends(device::CpuDevice & host) {
 
 /**
  * Prints one GPU's tables: each of the CPU's tables over the same scenes, then the painted room
- * and a room of many materials shaded unsorted and sorted. The GPU's table of the integrator gives
- * the shares of the time in its stages where the CPU's gives them in traversal and the rest, and
- * its first table has no column of bytes.
+ * and a room of many materials shaded unsorted and sorted, and the table of sampling. The GPU's
+ * table of the integrator gives the shares of the time in its stages where the CPU's gives them in
+ * traversal and the rest, and its first table has no column of bytes.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the sides, the samples, then the repeats
 void timed(device::gpu::GpuDevice & on, float scale, std::uint32_t side, std::uint32_t pixels, std::uint32_t samples, std::uint32_t repeats) {
@@ -617,6 +848,7 @@ void timed(device::gpu::GpuDevice & on, float scale, std::uint32_t side, std::ui
     std::cout << "|---|---|---:|---:|---:|\n";
     sorting(on, "painted room", *paintedRoom(scale, pixels, samples), pixels, samples, repeats);
     sorting(on, "mixed room", *mixedRoom(scale, pixels, samples), pixels, samples, repeats);
+    sampled(on, scale < 1.0F, repeats);
 }
 
 /**
@@ -714,6 +946,11 @@ int run(int argc, char * argv[]) {
     media("fog room", *fogRoom(scale, pixels, samples, grid), isas, pixels, samples, repeats);
     media("subsurface room", *subsurfaceRoom(scale, pixels, samples), isas, pixels, samples, repeats);
     media("hair lock", *hairLock(scale, pixels, samples), isas, pixels, samples, repeats);
+#ifdef V3D_MOYA_BENCH_OSL
+    oslRooms(isas, scale, pixels, samples, repeats);
+#else
+    std::cout << "\nThis build has no OSL, so no OSL room is timed.\n";
+#endif
     std::cout << "\n| interactive | isa | edit | geometry ms | surfaces ms | volumes ms | textures ms | lights ms | filter ms | film ms | rebuilt | "
                  "first picture ms |\n";
     std::cout << "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|\n";
@@ -721,7 +958,12 @@ int run(int argc, char * argv[]) {
         device::CpuDevice device(0, isa);
         interactive(device, device::isaName(isa), [scale, pixels, samples] { return paintedRoom(scale, pixels, samples); });
     }
+    sampled(isas, quick, repeats);
+    stages(scale, pixels, samples, repeats);
     gpu(scale, side, pixels, samples, repeats);
+    // the tables are written out before the process exits. Under LeakSanitizer the leak report
+    // is written to stderr at exit before stdout's buffer is, and it would split a row in two
+    std::cout.flush();
     return EXIT_SUCCESS;
 }
 

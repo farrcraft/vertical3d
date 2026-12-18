@@ -55,7 +55,11 @@ class Value final {
 
     static Value integers(const std::vector<std::int32_t> & values);
     static Value floats(const std::vector<float> & values);
-    static Value strings(const std::vector<std::string> & values);
+    /**
+     * @param space the colour space of the image each string names, as OpenColorIO names it, for
+     *        a shader's file input. An empty name leaves the image's space to the texture's rules
+     **/
+    static Value strings(const std::vector<std::string> & values, const std::string & space = "");
 
     /**
      * @param space the colour space the colours are in, as OpenColorIO names it. An empty name is
@@ -71,7 +75,7 @@ class Value final {
     /** One element of each type. **/
     static Value integer(std::int32_t value);
     static Value number(float value);
-    static Value string(const std::string & value);
+    static Value string(const std::string & value, const std::string & space = "");
     static Value colour(const glm::vec3 & value, const std::string & space = "");
     static Value point(const glm::vec3 & value);
     static Value vector(const glm::vec3 & value);
@@ -84,7 +88,10 @@ class Value final {
     /** The number of elements. **/
     std::size_t size() const noexcept;
 
-    /** The colour space of a colour value, empty for the working space or any other type. **/
+    /**
+     * The colour space of a colour value, empty for the working space, or of the image a string
+     * value names, empty when it names none. Empty for any other type.
+     **/
     const std::string & space() const noexcept;
 
     /**

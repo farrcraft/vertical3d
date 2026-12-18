@@ -18,12 +18,12 @@
 namespace v3d::editor::command {
 
 /**
- * One gesture of a manipulator: where each item it moved was when the handle was grabbed,
- * and where it was when the handle was let go.
+ * A change of items' placements: one gesture of a manipulator, or placements set to values.
+ * It holds where each item was before the change and where it is after it.
  *
- * The drag is applied one motion event at a time while it happens, so by the time the
+ * A drag is applied one motion event at a time while it happens, so by the time the
  * command is made the change is already done. The command records the placements at both
- * ends of the gesture rather than the offset. A gesture on several items is one command,
+ * ends of the gesture rather than the offset. A change of several items is one command,
  * so one undo puts them all back.
  **/
 class Transform final : public Command {
@@ -36,7 +36,7 @@ class Transform final : public Command {
     };
 
     /**
-     * @param mode which manipulator made the change, which is the name it reports
+     * @param mode what made the change, such as the manipulator, which is the name it reports
      **/
     Transform(const std::vector<Change>& changes, const std::string& mode);
 

@@ -19,7 +19,8 @@
 #include <api/ui/style/Style.h>
 #include <api/ui/style/Theme.h>
 #include <api/ui/style/property/Image.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Documents.h>
+#include <api/ui/tests/support/Typeset.h>
 
 #include <cstddef>
 #include <string>
@@ -28,8 +29,6 @@
 #include <boost/test/unit_test.hpp>
 
 #include <boost/make_shared.hpp>
-
-#include "Documents.h"
 
 namespace v3d::ui::documents {
 namespace {

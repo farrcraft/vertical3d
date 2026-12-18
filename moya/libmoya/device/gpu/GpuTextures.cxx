@@ -9,6 +9,7 @@
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/gpu/GpuDevice.h>
 #include <moya/libmoya/device/gpu/stages/Textures.h>
+#include <moya/libmoya/kernel/texture/Pages.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
 #include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Textures.h>
@@ -27,14 +28,14 @@ namespace v3d::moya::device::gpu {
 namespace {
 
 /** The bytes one page takes in the pool. **/
-constexpr std::size_t kPageBytes = std::size_t { stages::kPageTexels } * sizeof(glm::vec4);
+constexpr std::size_t kPageBytes = std::size_t { kernel::texture::kPageTexels } * sizeof(glm::vec4);
 
 /** The bits of a word of requests. **/
 constexpr std::uint32_t kWordBits = 32;
 
 /** How many pages a side of a level takes. **/
 std::uint32_t pagesAlong(std::uint32_t texels) {
-    return (texels + stages::kPageSide - 1U) / stages::kPageSide;
+    return (texels + kernel::texture::kPageSide - 1U) / kernel::texture::kPageSide;
 }
 
 };  // namespace
@@ -57,14 +58,14 @@ GpuTextures::GpuTextures(GpuDevice & device, const texture::Textures & textures)
             }
         }
     }
-    pages_.assign(places_.size(), stages::kNotHeld);
+    pages_.assign(places_.size(), kernel::texture::kNotHeld);
 
     const std::size_t free = device.available();
     if (!places_.empty() && free < kPageBytes) {
         throw std::runtime_error("the GPU has no room for a page of textures");
     }
     const std::size_t room = std::max<std::size_t>(std::min(textures.options().memory, free) / kPageBytes, 1U);
-    held_.assign(std::min(room, places_.size()), stages::kNotHeld);
+    held_.assign(std::min(room, places_.size()), kernel::texture::kNotHeld);
 
     levelBuffer_ = uploaded(device, levels);
     firstBuffer_ = uploaded(device, firsts);
@@ -75,7 +76,7 @@ GpuTextures::GpuTextures(GpuDevice & device, const texture::Textures & textures)
 }
 
 stages::Textures GpuTextures::view() const {
-    return stages::Textures { .catalog = textures_.catalog(),
+    return stages::Textures { kernel::texture::Pages { .catalog = textures_.catalog(),
         .levels = device::view<std::uint32_t>(*levelBuffer_),
         .firsts = device::view<std::uint32_t>(*firstBuffer_),
         .pages = device::view<std::uint32_t>(*pageBuffer_),
@@ -83,7 +84,7 @@ stages::Textures GpuTextures::view() const {
         .requested = device::view<std::uint32_t>(*requestBuffer_),
         .read = device::view<std::uint32_t>(*readBuffer_),
         .run = run_,
-        .missed = nullptr };
+        .missed = nullptr } };
 }
 
 GpuTextures::Loaded GpuTextures::load() {
@@ -91,7 +92,7 @@ GpuTextures::Loaded GpuTextures::load() {
     device_.download(*requestBuffer_, requested.data(), requestBuffer_->bytes());
     std::vector<std::uint32_t> wanted;
     for (std::uint32_t page = 0; page < places_.size(); ++page) {
-        if ((requested[page / kWordBits] & (1U << (page % kWordBits))) != 0U && pages_[page] == stages::kNotHeld) {
+        if ((requested[page / kWordBits] & (1U << (page % kWordBits))) != 0U && pages_[page] == kernel::texture::kNotHeld) {
             wanted.push_back(page);
         }
     }
@@ -105,7 +106,7 @@ GpuTextures::Loaded GpuTextures::load() {
     device_.download(*readBuffer_, read.data(), readBuffer_->bytes());
     std::vector<std::uint32_t> order(held_.size());
     std::iota(order.begin(), order.end(), 0U);
-    const auto age = [&](std::uint32_t slot) { return held_[slot] == stages::kNotHeld ? std::uint64_t { 0 } : std::uint64_t { read[slot] } + 1U; };
+    const auto age = [&](std::uint32_t slot) { return held_[slot] == kernel::texture::kNotHeld ? std::uint64_t { 0 } : std::uint64_t { read[slot] } + 1U; };
     std::ranges::stable_sort(order, [&](std::uint32_t one, std::uint32_t other) { return age(one) < age(other); });
 
     Loaded out;
@@ -115,8 +116,8 @@ GpuTextures::Loaded GpuTextures::load() {
             continue;
         }
         const std::uint32_t slot = order[out.pages];
-        if (held_[slot] != stages::kNotHeld) {
-            pages_[held_[slot]] = stages::kNotHeld;
+        if (held_[slot] != kernel::texture::kNotHeld) {
+            pages_[held_[slot]] = kernel::texture::kNotHeld;
         }
         held_[slot] = page;
         pages_[page] = slot;
@@ -131,16 +132,16 @@ GpuTextures::Loaded GpuTextures::load() {
 
 void GpuTextures::fill(const Place & place, std::uint32_t slot) {
     const kernel::texture::Texture & size = sizes_[place.texture];
-    const std::uint32_t left = place.column * stages::kPageSide;
-    const std::uint32_t top = place.row * stages::kPageSide;
-    const std::uint32_t width = std::min(stages::kPageSide, size.widthAt(place.level) - left);
-    const std::uint32_t height = std::min(stages::kPageSide, size.heightAt(place.level) - top);
-    std::vector<glm::vec4> texels(stages::kPageTexels, glm::vec4 { 0.0F });
+    const std::uint32_t left = place.column * kernel::texture::kPageSide;
+    const std::uint32_t top = place.row * kernel::texture::kPageSide;
+    const std::uint32_t width = std::min(kernel::texture::kPageSide, size.widthAt(place.level) - left);
+    const std::uint32_t height = std::min(kernel::texture::kPageSide, size.heightAt(place.level) - top);
+    std::vector<glm::vec4> texels(kernel::texture::kPageTexels, glm::vec4 { 0.0F });
     float out[4] {};  // NOLINT(cppcoreguidelines-avoid-c-arrays) - the cache writes a texel's four channels
     for (std::uint32_t row = 0; row < height; ++row) {
         for (std::uint32_t column = 0; column < width; ++column) {
             texture::Cache::fetch(&textures_.reader(), place.texture, place.level, left + column, top + row, out);
-            texels[(row * stages::kPageSide) + column] = glm::vec4 { out[0], out[1], out[2], out[3] };
+            texels[(row * kernel::texture::kPageSide) + column] = glm::vec4 { out[0], out[1], out[2], out[3] };
         }
     }
     device_.upload(*poolBuffer_, slot * kPageBytes, texels.data(), kPageBytes);

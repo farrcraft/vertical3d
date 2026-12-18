@@ -17,6 +17,7 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
@@ -119,7 +120,9 @@ std::expected<v3d::type::camera::Profile, v3d::type::Failure> viewpoint(const Pl
     }
     const v3d::type::camera::Profile own = active ? view->camera()->profile() : v3d::type::camera::Profile("view");
     const glm::vec3 translation = arguments->vector("translation", [&own]() { return own.eye(); });
-    const glm::vec3 rotation = arguments->vector("rotation", [&own]() { return scene::eulerNear(scene::item::facing(own), glm::vec3(0.0F)); });
+    // the angles are in the order a new item takes, as the camera or light made from them does
+    constexpr scene::item::Item::Order order = scene::item::Item::Order::XYZ;
+    const glm::vec3 rotation = arguments->vector("rotation", [&own]() { return scene::eulerNear(scene::item::facing(own), glm::vec3(0.0F), order); });
     scene::item::Camera::Lens lens;
     lens.projection = own.orthographic() ? scene::item::Camera::Projection::Orthographic : scene::item::Camera::Projection::Perspective;
     lens.fov = own.fov();
@@ -135,7 +138,7 @@ std::expected<v3d::type::camera::Profile, v3d::type::Failure> viewpoint(const Pl
         const bool orthographic = arguments->boolean("orthographic", [&own]() { return own.orthographic(); });
         lens.projection = orthographic ? scene::item::Camera::Projection::Orthographic : scene::item::Camera::Projection::Perspective;
     }
-    const glm::mat4 world = glm::translate(glm::mat4(1.0F), translation) * glm::mat4_cast(scene::fromEuler(rotation));
+    const glm::mat4 world = glm::translate(glm::mat4(1.0F), translation) * glm::mat4_cast(scene::fromEuler(rotation, order));
     return scene::item::profile_of(lens, world, own);
 }
 

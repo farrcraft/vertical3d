@@ -10,6 +10,8 @@
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/script/Arguments.h>
+#include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -45,6 +47,8 @@ void ProjectFiles::registerCommands(CommandTable* table) const {
     table->press("project::export::rib", [this]() { exportRib(); });
     table->press("project::import::gltf", [this]() { importScene({ ".gltf", ".glb" }); });
     table->press("project::import::usd", [this]() { importScene({ ".usd", ".usda", ".usdc", ".usdz" }); });
+    // there is no file to fill when no script names one
+    table->script("project::import_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return importNamed(arguments); });
     // the prompt's buttons, in the order its answers are given
     table->press("project::prompt::answer0", [parts]() { parts.prompt->answer(0); });
     table->press("project::prompt::answer1", [parts]() { parts.prompt->answer(1); });
@@ -150,6 +154,18 @@ void ProjectFiles::importScene(const std::vector<std::string>& extensions) const
     const Parts parts = parts_;
     parts.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, parts.document->project()->directory().parent_path(), extensions,
         [parts](const boost::filesystem::path& chosen) { std::ignore = parts.reporter.report(parts.document->importScene(chosen)); });
+}
+
+/**
+ **/
+Ran ProjectFiles::importNamed(script::Arguments* arguments) const {
+    if (!arguments->has("file")) {
+        return parts_.reporter.refuse("import: a file is named, a glTF file or a USD stage");
+    }
+    // a relative file is read from the project's directory, wherever the editor was started
+    const boost::filesystem::path named(arguments->text("file", []() { return std::string(); }));
+    const boost::filesystem::path file = named.is_absolute() ? named : parts_.document->project()->directory() / named;
+    return parts_.reporter.report(parts_.document->importScene(file));
 }
 
 /**

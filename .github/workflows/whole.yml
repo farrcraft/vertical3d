@@ -1,0 +1,81 @@
+# Builds the whole tree on Linux, the apps included, with Clang and with GCC, and runs every suite,
+# through scripts/portable/whole.sh. Its vcpkg packages come from the feed that packages.yml
+# fills, one set for each compiler. It runs in the image scripts/portable/Dockerfile defines, as
+# portable.yml's jobs do. It is one of the long checks, which long.yml calls and the scheduled
+# run calls.
+name: whole
+
+# The caller decides when it runs and which run it cancels
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # The feed vcpkg's packages come from, which packages.yml fills, and the account its token
+  # belongs to
+  V3D_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+  V3D_FEED_USER: ${{ github.repository_owner }}
+
+jobs:
+  # The device suites run on lavapipe, and the window suites on a virtual display. GCC is the
+  # compiler the Flatpak builds with. The build and the suites are a step each so each reports its
+  # time. Each compiler has its own vcpkg packages, because the triplet names the compiler in every
+  # package's ABI. portable.yml's clang jobs run moya's suites with Clang under both sanitizers, so
+  # the Clang build here leaves them out, and only the GCC build runs them.
+  whole:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    # packages: read lets vcpkg read the feed
+    permissions:
+      contents: read
+      packages: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: clang
+            environment: "-e V3D_WHOLE_MOYA=0"
+          - compiler: gcc
+            environment: "-e CC=gcc -e CXX=g++"
+
+    env:
+      WORK_DIR: ${{ github.workspace }}/out/build/portable
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t v3d-portable scripts/portable
+
+      # The compiler's options for docker are split into words here, from the environment rather
+      # than expanded into the script
+      - name: Build
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+          V3D_FEED_TOKEN: ${{ github.token }}
+        run: |
+          read -ra environment <<< "$ENVIRONMENT"
+          docker run --rm "${environment[@]}" -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-whole build
+
+      - name: Test
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+        run: |
+          read -ra environment <<< "$ENVIRONMENT"
+          docker run --rm "${environment[@]}" -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-whole test
+
+      # A suite that compares against a committed picture leaves what it drew in data_out/ when
+      # the two differ. Only this job draws with Linux's compilers and its maths library, so its
+      # pictures are kept for a failure to be looked at.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: data-out-${{ matrix.compiler }}
+          path: ${{ env.WORK_DIR }}/whole-*/**/data_out/
+          if-no-files-found: ignore

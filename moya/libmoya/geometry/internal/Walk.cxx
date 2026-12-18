@@ -255,6 +255,7 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
     }
     out.doubleSided = scene_.value(handle, "doubleSided").integerArray().front() != 0;
     out.priority = scene_.value(handle, "priority").integerArray().front();
+    out.caster = scene_.value(handle, "caster").integerArray().front() != 0;
     const std::optional<scene::Handle> named = scene_.target(handle, "material");
     if (named) {
         out.material = material(*named);
@@ -351,7 +352,11 @@ std::uint32_t Walk::material(const scene::Handle & handle) {
         for (const std::string & message : said) {
             report(message);
         }
-    } else if (surface) {
+    }
+    // a surface that is not compiled is diffuse, and so is an OSL surface where no OSL runs, each
+    // of the surface node's colour
+    const bool osl = surface && scene_.value(*surface, "language").stringArray().front() == "osl";
+    if (surface && (!programs_.compiles(handle.index) || osl)) {
         for (const scene::Declaration & declaration : scene_.primvars(*surface)) {
             if (declaration.name != "Cs" || scene::floatsOf(declaration.type) != 3U) {
                 continue;
@@ -798,7 +803,8 @@ void Walk::displace(const Uncut & uncut, const subdivision::Tessellation & tesse
     const Mark & mark) {
     const scene::Samples & samples = scene_.samples(uncut.handle, "P");
     const std::vector<float> normals = uncut.surface.normals(floatsOf(samples.values.front()), tessellation);
-    std::vector<Lift> lifts = liftsOf(device_, config_, pieceOf(uncut.index, mark), displacement, tessellation.corners, normals, placement, texture::optionsOf(scene_), logger_);
+    std::vector<Lift> lifts = liftsOf(device_, config_, scene_, prototypes_.primvarNames, pieceOf(uncut.index, mark), displacement, tessellation.corners, normals,
+        placement, texture::optionsOf(scene_), logger_);
     const float bound = std::max(scene_.value(uncut.handle, "displacementBound").floatArray().front(), 0.0F);
     if (heldWithin(lifts, bound)) {
         std::ostringstream message;

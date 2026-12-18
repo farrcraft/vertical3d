@@ -1,13 +1,13 @@
 /**
  * Tests for scripts/prunecache.ts, which deletes the cache entries a save has replaced.
  *
- * Run them with node --test "scripts/tests/*.test.ts".
+ * Run them with npm test.
  */
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isListing, isPullRequestRef, replaced } from '../prunecache.ts';
+import { isListing, pullRequestRef, replaced } from '../prunecache.ts';
 
 const PREFIX = 'vcpkg-Windows-14.52.37025-';
 const SAVED = `${PREFIX}4bdf-300`;
@@ -61,15 +61,16 @@ test("prunecache deletes nothing when the run's own save is not in the cache", (
     assert.deepEqual(replaced(entries, PREFIX, SAVED), []);
 });
 
-test("prunecache clears only a pull request's ref, never main's, a branch's or a tag's", () => {
-    assert.equal(isPullRequestRef('refs/pull/32/merge'), true);
-    assert.equal(isPullRequestRef('refs/heads/main'), false);
-    assert.equal(isPullRequestRef('refs/heads/pull/32/merge'), false);
-    assert.equal(isPullRequestRef('refs/heads/refs/pull/32/merge'), false);
-    assert.equal(isPullRequestRef('refs/tags/v0.1.0'), false);
-    assert.equal(isPullRequestRef('refs/pull/32/head'), false);
-    assert.equal(isPullRequestRef('refs/pull/32/merge/main'), false);
-    assert.equal(isPullRequestRef('refs/pull//merge'), false);
+test("prunecache clears only a pull request's merge ref, never main's, a branch's or a tag's", () => {
+    assert.equal(pullRequestRef('32'), 'refs/pull/32/merge');
+    assert.equal(pullRequestRef('1'), 'refs/pull/1/merge');
+    assert.equal(pullRequestRef(''), undefined);
+    assert.equal(pullRequestRef('0'), undefined);
+    assert.equal(pullRequestRef('032'), undefined);
+    assert.equal(pullRequestRef('-32'), undefined);
+    assert.equal(pullRequestRef('32/merge'), undefined);
+    assert.equal(pullRequestRef('refs/heads/main'), undefined);
+    assert.equal(pullRequestRef('32\n'), undefined);
 });
 
 test('prunecache reads a listing of entries, and refuses anything else', () => {

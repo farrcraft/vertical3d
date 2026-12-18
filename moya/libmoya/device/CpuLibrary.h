@@ -31,12 +31,12 @@ std::string isaName(cpu::Isa isa);
  * library with it.
  *
  * A library is named moya_cpu_ and its instruction set's name, with the platform's extension for
- * a shared library, and is loaded from the directory of the running executable.
+ * a shared library, and is loaded from moya's run-time directory, as runtimeDirectory() gives it.
  **/
 class CpuLibrary final {
  public:
     /**
-     * Loads the library of an instruction set from the directory of the running executable.
+     * Loads the library of an instruction set from moya's run-time directory.
      *
      * @return the library, or why it cannot be used: the platform cannot load it, it exports no
      *         table, or its table is of another version or names another instruction set. The

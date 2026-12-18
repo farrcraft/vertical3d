@@ -24,7 +24,8 @@ struct Prototypes;
  * and the inputs note why. A layered material's surface holds the parameters its program gives
  * from its converted values, each that is the same at every shading point folded as
  * material::fold() folds it, so what is drawn and what is lit agree. A layered material of no
- * volume terminal holds the media material::enclose() gives that surface. A hair's material holds the parameters its program gives
+ * volume terminal holds the media material::enclose() gives that surface. A flattened material holds what
+ * material::foldTree() folds past its tree, from its converted values. A hair's material holds the parameters its program gives
  * from its converted values, folded the same way. A material with a volume program holds the
  * medium that program gives from its converted values, folded the same way, so a closed surface
  * encloses the medium a volume of the material reads.

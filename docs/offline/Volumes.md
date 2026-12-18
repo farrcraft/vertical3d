@@ -22,7 +22,9 @@ dielectric bends light by the media on its two sides and overlapping surfaces gi
 
 - **A material encloses a medium** when a path may cross its surface into it. A layered material
   does when it is not thin-walled and its transmission's or its subsurface's weight may be more
-  than zero. Any other
+  than zero. A flattened material does when it is not thin-walled and a node of its tree
+  transmits or subsurfaces. A closured material does when its OSL group may give a medium or a
+  subsurface closure. Any other
   does when it names a dielectric closure that is not thin. A material with a volume terminal and
   no surface terminal is a boundary, which encloses its volume and has no BSDF.
 - **A path enters a surface it crosses from the side its normal faces, and leaves one it crosses
@@ -30,12 +32,20 @@ dielectric bends light by the media on its two sides and overlapping surfaces gi
   index of refraction of the medium inside. A layered material's index is its specular index,
   scaled by its specular weight. A boundary's is one. It records too whether it walks the
   surface's subsurface, which it does when it entered by the subsurface's closure. A path that
-  enters a surface any other way walks it when its material's subsurface weight may be more than
-  zero and its transmission's may not.
+  enters a surface any other way walks it when its material is layered, and its subsurface weight
+  may be more than zero and its transmission's may not.
 - **The medium a path is in** is that of the surface of highest priority it is inside, and of
   those the one it entered last. An instance's `priority` is 0 unless a client sets it. A hit
   takes the priority of the innermost instance in its chain whose priority is not zero. A scene
   that sets no priority behaves as a plain stack.
+- **A medium that varies over the surface is taken where the path crosses into it.** A material
+  shades its medium when the medium its flattened tree bounds varies, or when its OSL group may
+  give a medium closure. A path that crosses into such a surface as it scatters takes the medium
+  the BSDF gives there, and holds it with the surface, so each surface it is inside carries its
+  own. A surface it passes by, and one a camera ray starts inside, is shaded for its medium where
+  the ray crosses it, the camera ray's at the back face it meets. The medium is uniform along the
+  path, and the next path to cross may take another. It never emits. Its index is the one the
+  shading gives, or the material's own.
 - **A path passes by a surface of lower priority than its medium**, and a boundary, as no bounce.
   It enters or leaves the surface's medium as it passes, and goes on from just past the hit. A
   path passes by at most 256 surfaces.
@@ -49,15 +59,18 @@ dielectric bends light by the media on its two sides and overlapping surfaces gi
   is a back face.
 - **A shadow ray carries a copy of the media of the path it leaves**, when any material encloses
   a medium. One that crosses the surface it leaves first enters or leaves the medium that surface
-  encloses, as a path that scatters across it does. It passes by the surfaces a path would pass
-  by, entering and leaving their media as a path does, and they cast no shadow. Any other surface
-  it meets casts its shadow as it would outside a medium.
+  encloses, as a path that scatters across it does. A varying medium is the BSDF's at the point it
+  leaves. It passes by the surfaces a path would pass by, entering and leaving their
+  media as a path does, and they cast no shadow. Any other surface it meets casts its shadow as it
+  would outside a medium.
 
-Background: [ADR-0243](../adr/offline/0243-offline-nested-media-are-resolved-by-instance-priority.md)
+Background: [ADR-0243](../adr/offline/0243-offline-nested-media-are-resolved-by-instance-priority.md),
+[ADR-0292](../adr/offline/0292-offline-emission-and-media-are-shaded-where-met.md)
 
 ## Tracking through a medium
 
-The medium a path is in is its winning surface's material's, in `kernel/volume/`. A path in no
+The medium a path is in is its winning surface's, in `kernel/volume/`: the one the surface holds
+when its material shades its medium, and otherwise its material's. A path in no
 medium, or in one of no coefficients, carries its light unchanged from one surface to the next.
 
 - **A medium's coefficients** are absorption and up to two lobes of scattering, each with an
@@ -77,8 +90,8 @@ medium, or in one of no coefficients, carries its light unchanged from one surfa
   made it. That is the transmittance for a path that reaches the surface, and the scattering
   times the transmittance for one that scatters. The path's throughput is its value
   over the average of those densities over the whole path, so a medium whose coefficients differ
-  by wavelength stays unbiased at each. A path that crosses no medium keeps chances of one, and
-  its throughput is what it would be without them.
+  by wavelength stays unbiased at each. A path that crosses no medium and no dispersive surface
+  keeps chances of one, and its throughput is what it would be without them.
 - **A scattering event takes a light sample**, `directInMedium()`, as a shading point does, with
   the phase function in place of the BSDF and no normal. Its light is multiplied by the
   transmittance of the media its shadow ray crosses, by Beer and Lambert's law. It is weighed
@@ -90,7 +103,9 @@ medium, or in one of no coefficients, carries its light unchanged from one surfa
   share of the scattering there, `volume::phaseValue()`. A direction is drawn from one lobe, picked
   by its share of the scattering over all four wavelengths together, so its density is the same
   whichever wavelength is tracked. The throughput is multiplied by the phase function over that
-  density.
+  density. In a guided render, the field draws half the directions at a point it guides, and the
+  density is the mixture's, as
+  [Integrator.md](Integrator.md#path-guiding) states.
 - **The ray that leaves a scattering event** starts at the point itself, its cone spread as a lobe
   of roughness one spreads it. The event gives a denoiser nothing past it.
 

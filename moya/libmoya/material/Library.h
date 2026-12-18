@@ -30,7 +30,7 @@ class Definitions;
  **/
 class Library final {
  public:
-    /** The directory beside the running executable that holds the libraries. **/
+    /** The directory in moya's run-time directory that holds the libraries. **/
     static constexpr const char * kDirectory = "materialx";
 
     /**
@@ -42,7 +42,7 @@ class Library final {
     [[nodiscard]] static std::expected<Library, v3d::type::Failure> read(const boost::filesystem::path & directory);
 
     /**
-     * The libraries installed beside the running executable, read the first time they are asked
+     * The libraries installed in moya's run-time directory, read the first time they are asked
      * for. Every later call gives what the first gave: the libraries, or why there are none.
      **/
     [[nodiscard]] static const std::expected<Library, v3d::type::Failure> & installed();

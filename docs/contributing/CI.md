@@ -13,17 +13,32 @@ section links to.
 
 ## What runs when
 
-**Every check runs on every pull request that changes more than documents, and again on each
-push to `main`.** A check that grows too long is made faster or split across runners. It is never
-moved off pull requests, so a pull request that passes has passed everything CI checks.
+**A pull request runs the core checks on every push, and the long checks only while it carries
+the label `long-checks`.** A push to `main` runs both, and so does Monday's scheduled run.
+
+- **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
+  Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
+  with brief fuzzing. A push of a pull request without the label takes 14 jobs, which fit the 20
+  that run at once. packages.yml adds eight when the push changes what a package is built from.
+- **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
+  whole-tree Linux builds. [long.yml](../../.github/workflows/long.yml) runs them, by calling
+  hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no event of
+  their own. They take 9 more jobs.
+- **Add the label to a pull request that changes what a long check reads**: a GPU back end, the
+  add-on or the Hydra delegate, OSL, the Flatpak's manifest, or code only the Linux apps build.
+  Adding the label starts the long checks, and each later push runs them again. Removing it stops
+  them from the next push. Another label added starts nothing.
+- **A defect a long check finds after the merge is fixed on `main`.** The push's run names the
+  merge that caused it.
 
 | Workflow | Pull request | Push to `main` | Tag `v*` | Schedule | By hand |
 |---|---|---|---|---|---|
+| [packages.yml](../../.github/workflows/packages.yml) | when it changes what a package is built from | the same | | daily | yes |
 | [ctest.yml](../../.github/workflows/ctest.yml) | yes | yes | through release.yml | through scheduled.yml | |
 | [portable.yml](../../.github/workflows/portable.yml) | yes | yes | | | |
-| [hip.yml](../../.github/workflows/hip.yml) | yes | yes | | | |
-| [cuda.yml](../../.github/workflows/cuda.yml) | yes | yes | | | |
-| [flatpak.yml](../../.github/workflows/flatpak.yml) | yes | yes | through release.yml | through scheduled.yml | |
+| [long.yml](../../.github/workflows/long.yml) | with the label | yes | | | |
+| [hip.yml](../../.github/workflows/hip.yml), [cuda.yml](../../.github/workflows/cuda.yml), [osl.yml](../../.github/workflows/osl.yml), [blender.yml](../../.github/workflows/blender.yml), [whole.yml](../../.github/workflows/whole.yml) | through long.yml | through long.yml | | through scheduled.yml | |
+| [flatpak.yml](../../.github/workflows/flatpak.yml) | through long.yml | through long.yml | through release.yml | through scheduled.yml | |
 | [cpplint.yml](../../.github/workflows/cpplint.yml) | yes | yes | | | |
 | [codeql.yml](../../.github/workflows/codeql.yml) | yes | yes | | Monday | |
 | [review-gates.yml](../../.github/workflows/review-gates.yml) | every change | every change | | | |
@@ -37,41 +52,44 @@ moved off pull requests, so a pull request that passes has passed everything CI 
 - **A push to a branch with no pull request runs nothing.** A branch in this repository fires
   both a push and a pull request, so each workflow filters pushes to `main`. Open a pull request
   to run CI on a branch.
-- **A push that supersedes an earlier one cancels its run** in the long workflows: ctest, portable,
-  hip, cuda, flatpak and codeql. A run called by another workflow is grouped under its caller's
-  name, so a push to `main` never cancels the scheduled run. A release and a scheduled run are never
-  cancelled.
+- **A push that supersedes an earlier one cancels its run** in ctest, portable, long and codeql.
+  A run of long.yml that checks nothing, on a pull request without the label or for another label
+  added, is grouped on its own and cancels nothing. A run called by another workflow is grouped
+  under its caller's name, so a push to `main` never cancels the scheduled run. A release, a
+  scheduled run and a run of packages.yml are never cancelled.
 - **A tag publishes a release**, as [Releasing.md](Releasing.md#what-the-workflow-does)
   describes. release.yml calls ctest.yml and flatpak.yml, and publishes once both pass.
 
 ## The jobs
 
-The times are from a pull request's run with the caches warm. A run that builds its packages
-from source takes longer, and each limit leaves room for one. A job that runs out of time is
-cancelled and saves nothing, so a limit with no room for that build would fail every run after a
-change to the cache's key. portable's packages job builds the packages for the rest of that
-workflow, which wait for it, so only its limit needs that room. The Linux jobs of hip and cuda
-wait in the same way for a `linux-packages` job of their own.
+The times are from a pull request's run with the caches warm. Every job but packages.yml's reads
+vcpkg's packages from the feed and builds none, as [the caches](#the-caches) describes, so its
+limit has no room for a package build. packages.yml's jobs build the packages from source, and
+each has six hours, the longest a hosted job may run.
 
 | Job | Runner | What it does | Time | Limit |
 |---|---|---|---|---|
+| packages `windows` | Windows | The manifest's default features | — | 360 |
+| packages `windows-gpu (hip)`, `windows-gpu (cuda)` | Windows | moya's packages with each GPU back end's | — | 360 |
+| packages `windows-osl` | Windows | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
+| packages `linux (clang)`, `linux (gcc)` | Ubuntu | The manifest's default features, in the portable image, with each compiler | — | 360 |
+| packages `linux-gpu (hip)`, `linux-gpu (cuda)` | Ubuntu | moya's packages with each GPU back end's, with Clang | — | 360 |
 | ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
 | ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
 | ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 45 |
-| portable `packages (clang)`, `packages (gcc)` | Ubuntu | vcpkg's packages for each compiler, built from source when the cache lacks them | — | 120 |
 | portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 9 min | 45 |
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
-| portable `whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 58 min | 90 |
-| portable `whole (clang)` | Ubuntu | The whole tree with Clang, and every suite | 72 min | 90 |
-| hip `windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
-| hip `linux-packages` | Ubuntu | ROCm, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
-| hip `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
-| cuda `windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
-| cuda `linux-packages` | Ubuntu | The CUDA toolkit, and the packages of the `linux` job, built from source when the cache lacks them | — | 120 |
-| cuda `linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
-| flatpak `build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
+| long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
+| long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
+| long `hip / windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
+| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
+| long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
+| long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
+| long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
+| long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 25 min | 120 |
+| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
 
@@ -80,60 +98,102 @@ wait in the same way for a `linux-packages` job of their own.
   [Build.md](Build.md#building-off-msvc).
 - **The gates and what each compares against** are in [Gates.md](Gates.md#in-ci), and cpplint and
   CodeQL in [Linting.md](Linting.md).
+- **Every job that builds moya builds hdMoya**, its Hydra render delegate, and the OpenUSD with
+  Hydra that it needs, since the manifest's `moya` feature asks for both. The delegate's suite
+  runs with moya's. The Release build's job renders a USD file through it from the install, and
+  checks the installer ships it. The Flatpak builds OpenUSD's imaging and ships it too.
 - **A run of a dozen jobs takes its longest job's time.** The Windows Debug build sets it. A
   job that grows past its limit is made faster or split. The clang job runs a stage per runner,
   and moya's suite runs in parts at once.
 - **A release's or a scheduled run's Windows job has six hours**, the longest a hosted job may
   run, since it builds every package from source.
+- **A release's or a scheduled run's Release build ships moya with OSL.** Every package is built
+  in Release alone, through vcpkg's `x64-windows-release` triplet, and moya with `V3D_MOYA_OSL`.
+  LLVM takes most of a job's six hours, so ctest's `release-packages` job, which runs only then,
+  installs the Release build's packages and hands their archives to it as an artifact. ctest's
+  jobs wait for it. Its install asks for the manifest's default features and `osl`, as the full
+  tree's configure does, so the archives are the ones that configure looks for. The Release build
+  then renders a scene of OSL shaders from the install. A pull request's Release build has no OSL,
+  and osl.yml checks OSL there.
+- **The Flatpak ships moya with OSL on every run.** It builds OpenImageIO and OSL as modules
+  against the LLVM of the SDK's `llvm23` extension, which takes no LLVM build, and renders a scene
+  of OSL shaders from its build.
 
 ## The caches
 
-The Actions cache holds what a job would otherwise build or download on every run. An entry is
-read only by runs on its own branch and on `main`.
+vcpkg's packages are kept in a NuGet feed on the repository's GitHub Packages. The Actions cache
+holds the rest of what a job would otherwise build or download on every run.
 
-| What | Saved by | Key |
+- **packages.yml alone writes the feed.** It builds every set of packages a job reads, and pushes
+  each package to the feed. On Windows those are the manifest's default features, moya's with
+  each GPU back end's, and moya's with OSL's in Release alone. On Linux, in the portable image,
+  they are the default features with Clang and with GCC, and moya's with each GPU back end's with
+  Clang. A package the feed already holds is downloaded rather than built, so a run that changes
+  nothing builds nothing. Its jobs are the only ones with `packages: write`. A pull request from a
+  fork cannot write to the feed and runs none of its jobs, and the push to `main` that merges it
+  builds what it changed.
+- **packages.yml deletes the versions no set uses.** Each of its jobs keeps vcpkg's record of what
+  it installed, in which every package carries its ABI, and a version in the feed names its ABI.
+  Its `prune` job runs on `main`'s daily run and a run by hand, once every set has installed.
+  It deletes each version whose ABI no set holds and that is more than 14 days old, through
+  [scripts/prunefeed.ts](../../scripts/prunefeed.ts). A branch that changes the manifest, and a
+  runner image still being rolled out, keep their packages for those 14 days. GitHub's Packages API
+  does not say when a version was last read, so the rule cannot be the time since a read.
+- **Every other job reads the feed and builds no package.** Its configure installs with
+  `--only-binarycaching`, so a package the feed lacks stops the configure within minutes and
+  names itself. Its token reads the feed through `packages: read`. On Windows a step points
+  vcpkg at the feed, and in the portable image
+  [scripts/portable/vcpkg.sh](../../scripts/portable/vcpkg.sh) does when `V3D_FEED` is set.
+- **A change to what a package is built from waits for packages.yml.** That is the manifest,
+  `vcpkg-configuration.json`, a port, a triplet or the portable image. Until its run has pushed
+  the new packages, the configure of every other workflow fails on the first one missing. Once it
+  passes, run the failed workflows again.
+- **A package is found by its ABI**, which the tree's triplets compute from the compiler's
+  version rather than its binary, as [Dependencies.md](Dependencies.md#the-triplets) describes.
+  Two runner images with the same compilers read the same packages. A new compiler needs every
+  package built again, and packages.yml's daily run builds them.
+- **Clang's packages take more than two hours from source.** OpenUSD alone took an hour and a
+  half under Clang, where GCC built every package in 72 minutes.
+- **osl's packages took 3 hours 46 minutes from source**, LLVM 1.9 hours of them. LLVM's archive
+  in Release alone is about 1.9 GB, near the feed's cap of about 2.1 GB a package. Debug and
+  Release together would be 3.9 GB, so OSL's packages are built in Release alone. Only
+  packages.yml's `windows-osl` job and ctest's `release-packages` job build OSL through vcpkg.
+  The Flatpak's module cache holds its own OSL.
+
+| What the Actions cache holds | Saved by | Key |
 |---|---|---|
-| vcpkg's packages for Windows | the Debug build of ctest's job, when its configure built a package | toolset, manifest, ports, run |
-| vcpkg's packages for portable's jobs | the packages job, for each compiler, when it built a package | compiler, manifest, ports, image, run |
-| The packages the hip jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset or image, manifest, ports, run |
-| The packages the cuda jobs add to their base | the Windows job and the `linux-packages` job, when those changed | toolset or image, manifest, ports, run |
 | The Vulkan SDK, lavapipe and NSIS | ctest's job, after the first run that installs each | the version of each |
 | The Flatpak's modules | flatpak-builder | the manifest and the ports it builds |
 | The fuzz corpus | the scheduled run's `fuzz` job | run |
 
+An entry is read only by runs on its own branch and on `main`.
+
 - **A key that ends in the run never matches exactly.** A restore takes the newest entry under the
-  key's prefix, and a run that built anything saves a new one. The key cannot name everything
-  vcpkg hashes into a package's ABI, such as the tools on the runner's image, so an exact key
-  would keep serving packages the configure can no longer use.
+  key's prefix, and each run saves a new one.
 - **A save deletes the entries it replaced.** [scripts/prunecache.ts](../../scripts/prunecache.ts)
-  deletes every older entry under the prefix, and never fails the job, so the cache holds one set
-  of packages for each build rather than every set an image update has left behind.
+  deletes every older entry under the prefix, and never fails the job.
 - **A pull request's entries are deleted when it closes**, merged or not, since only its own runs
-  read them. cache.yml runs `prunecache.ts --closed`, which deletes every entry on the pull
-  request's ref and refuses any other ref, so it never deletes what `main` saved. Without it, the
+  read them. cache.yml runs `prunecache.ts --closed` with the pull request's number, which
+  deletes every entry on that pull request's merge ref and no other, so it never deletes what
+  `main` saved. The closing run's own ref is `main` once the pull request is merged. Without it, the
   entries would stay until the cache evicted them a week later, while `main` saved its own.
-- **ctest's job deletes the packages its install did not use** before it saves, so an entry holds
-  only what that build needs.
-- **A hip or cuda job saves only what it adds to a base.** Its base is the packages of another
-  job: on Windows ctest's, and on Linux Clang's from portable's packages job. The base holds all
-  of moya's packages but those the back end's feature adds: HIP RT and OIDN's HIP device for hip,
-  and OptiX's headers and OIDN's CUDA device for cuda. Each job restores the base and its own
-  entry, and saves an entry that holds only the archives its install used that the base lacks.
-  [scripts/vcpkgdelta.ts](../../scripts/vcpkgdelta.ts) merges the two and stages what is saved.
-  The cache then holds one copy of each base rather than three. With no base to restore, a job
-  builds every package and saves them all, and the next run that has a base saves the smaller
-  entry. Each workflow saves under its own prefix, `vcpkg-hip-` or `vcpkg-cuda-`, which no
-  other workflow prunes.
+- **The Flatpak takes about two hours when its module cache misses**, as it does when a module or
+  the OSL port changes. Its first run with OSL took 1 hour 55 minutes, and a run with the cache
+  takes 13.
 - **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
   wheels, at the version hip.yml names, on every run.
+- **Blender and its libraries are not cached.** The blender job fetches the libraries the build
+  reads, about 614 MB through Git LFS, and Blender's archive on every run, at the release
+  blender.yml names. An entry would hold over 1 GB of the cache's 10 GB.
 - **The CUDA toolkit is not cached.** The five archives the build needs download in seconds from
-  NVIDIA, so an entry would save no time and take room from the packages. Each cuda job installs
-  them on every run, at the release cuda.yml names, and checks each against its sha256.
-- **A release restores nothing and saves nothing**, and neither does the scheduled run's build.
-  Each of their jobs that calls a workflow sets `cache-mode: none`, which GitHub enforces with
-  the job's cache token, whichever action asks. Any run on `main` can write the cache, so a
-  release that restored it would ship whatever that run wrote. ctest.yml's `cold` input gives
-  such a run its six hours, and skips its save and the deletion after it.
+  NVIDIA, so an entry would save no time. Each cuda job installs them on every run, at the
+  release cuda.yml names, and checks each against its sha256.
+- **A release reads neither the feed nor the cache, and saves nothing**, and neither does the
+  scheduled run's build. Each of their jobs that calls a workflow sets `cache-mode: none`, which
+  GitHub enforces with the job's cache token, whichever action asks. Any run on `main` can write
+  the cache, so a release that restored it would ship whatever that run wrote. ctest.yml's `cold`
+  input points vcpkg at no feed, so every package is built from source, and gives such a run its
+  six hours.
 
 ## The scheduled run
 
@@ -145,7 +205,8 @@ Thursday, and can be started by hand once it is on `main`.
   twice a week. [Testing.md](Testing.md#fuzz-targets) describes the targets.
 - **Monday's run, and a run by hand, also build and test as a release does**: ctest.yml and
   flatpak.yml with nothing restored from the cache. A package that stops building from source is
-  then found before a release is.
+  then found before a release is. The other long checks run too, with the packages from the feed,
+  as a push to `main` runs them.
 - **A run that fails opens an issue**, "The scheduled run failed", or comments on it while it is
   open. The issue names each job's result, and holds each input a fuzz target failed on, in
   base64.
@@ -204,6 +265,6 @@ publish.
 **CodeQL reads the workflows too**, with its queries for GitHub Actions, as
 [Linting.md](Linting.md#codeql) describes.
 
-Background: [ADR-0257](../adr/project/0257-ci-every-check-runs-on-every-pull-request.md),
+Background: [ADR-0307](../adr/project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md),
 [ADR-0258](../adr/project/0258-ci-workflows-are-audited-by-zizmor-and-actionlint.md),
 [ADR-0259](../adr/project/0259-releases-a-release-build-restores-nothing-from-the-cache.md)

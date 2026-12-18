@@ -12,8 +12,12 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/ProjectFiles.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/tool/Transform.h>
 
+#include <deque>
 #include <fstream>
 #include <string>
 #include <tuple>
@@ -22,6 +26,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
+#include <boost/pointer_cast.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
@@ -92,6 +97,47 @@ BOOST_FIXTURE_TEST_CASE(a_save_that_writes_is_not_refused, Files) {
     std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
     BOOST_CHECK(table.run("project::save", boost::json::object()));
     BOOST_CHECK(!document->dirty());
+}
+
+/**
+ * An import a script runs reads the file it names, a relative one from the project's directory and
+ * an absolute one where it is, and is listed as the line that runs it again. It is one change, so
+ * one undo takes it back. With no file named it is refused, and imports nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_import_reads_the_file_a_script_names, Files) {
+    const v3d::editor::app::Ran unnamed = table.run("project::import_scene", boost::json::object());
+    BOOST_REQUIRE(!unnamed);
+    BOOST_CHECK_EQUAL(unnamed.error().reason, "import: a file is named, a glTF file or a USD stage");
+    BOOST_CHECK_EQUAL(document->scene()->count(), 0U);
+
+    // the working directory holds no pillars.glb, so only the project's copy can be read
+    const boost::filesystem::path shipped = boost::filesystem::absolute("data/scripts/examples/pillars.glb");
+    BOOST_REQUIRE(!boost::filesystem::exists("pillars.glb"));
+    boost::filesystem::create_directories(project);
+    boost::filesystem::copy_file(shipped, project / "pillars.glb");
+    BOOST_REQUIRE(table.run("project::import_scene", { { "file", "pillars.glb" } }));
+    const std::deque<v3d::editor::script::Journal::Entry>& entries = table.journal()->entries();
+    BOOST_REQUIRE_GE(entries.size(), 2U);
+    BOOST_CHECK_EQUAL(entries[entries.size() - 2].text, "project.import_scene({ file: \"pillars.glb\" })");
+    BOOST_CHECK_EQUAL(entries.back().text, "imported 2 items from pillars.glb");
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> left =
+        boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(document->scene()->named("LeftPillar"));
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> right =
+        boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(document->scene()->named("RightPillar"));
+    BOOST_REQUIRE(left);
+    BOOST_REQUIRE(right);
+    BOOST_CHECK(left->geometry() == right->geometry());
+
+    BOOST_REQUIRE(table.run("project::import_scene", { { "file", shipped.string() } }));
+    BOOST_CHECK_EQUAL(document->scene()->count(), 4U);
+    std::ignore = document->undo();
+    BOOST_CHECK_EQUAL(document->scene()->count(), 2U);
+
+    // a file that cannot be read is refused with the reason
+    const v3d::editor::app::Ran missing = table.run("project::import_scene", { { "file", "missing.glb" } });
+    BOOST_REQUIRE(!missing);
+    BOOST_CHECK_NE(missing.error().reason.find("missing.glb"), std::string::npos);
+    BOOST_CHECK_EQUAL(document->scene()->count(), 2U);
 }
 
 /**

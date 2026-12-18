@@ -24,8 +24,9 @@ namespace v3d::moya::kernel::surface {
  * scattering coefficient over that depth, and the anisotropy is the scatter's. A depth of zero is
  * no medium. A
  * subsurface's radius, times its scale in each channel, is the mean free path of the medium below
- * the surface, and its anisotropy that medium's. The dispersion's scale and Abbe number are held,
- * and nothing reads them.
+ * the surface, and its anisotropy that medium's. The transmission disperses by Cauchy's formula
+ * about the specular index, by the Abbe number over the dispersion's scale. A scale or an Abbe
+ * number of zero is none.
  *
  * The coat works about its own normal and tangent, and every other layer about the surface's.
  * Each is a direction in world space, and one of no length is the shading point's own.

@@ -138,6 +138,10 @@ std::size_t Cache::opened() const {
     return static_cast<std::size_t>(std::ranges::count_if(files_, [](const boost::shared_ptr<internal::Opened> & file) { return file != nullptr; }));
 }
 
+std::uint32_t Cache::channels(std::uint32_t texture) const {
+    return texture < files_.size() && files_[texture] ? static_cast<std::uint32_t>(files_[texture]->channels.size()) : 0U;
+}
+
 std::uint64_t Cache::loads() const {
     const std::lock_guard<std::mutex> lock(mutex_);
     return loads_;

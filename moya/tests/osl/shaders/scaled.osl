@@ -1,0 +1,5 @@
+// A vector times a gain plus an offset, as a colour, which the OSL suite feeds from MaterialX.
+shader scaled(vector Pin = 0, float gain = 0.5, float offset = 0.5, output color Cout = 0)
+{
+    Cout = color(Pin * gain + offset);
+}

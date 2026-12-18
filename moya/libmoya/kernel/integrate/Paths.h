@@ -18,6 +18,8 @@
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/LightSamples.h>
+#include <moya/libmoya/kernel/integrate/manifold/Caustics.h>
+#include <moya/libmoya/kernel/integrate/manifold/Chained.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
 #include <moya/libmoya/kernel/integrate/media/Tracking.h>
 #include <moya/libmoya/kernel/integrate/opacity/Keeping.h>
@@ -54,7 +56,8 @@ namespace v3d::moya::kernel::integrate {
  * filter, with the filter's weight, and its point on the lens, its time and its wavelengths are
  * drawn after it. It carries a throughput of one and chances of one, and has gathered no light,
  * and its cone is the camera's for its ray. It starts inside the closed surfaces around() finds,
- * when any material encloses a medium. Its first event is the camera.
+ * when any material encloses a medium, and with no chain of casters. Its first event is the
+ * camera.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, std::uint32_t sample, S & state) {
@@ -73,6 +76,7 @@ MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, s
     MOYA_PATH(state, lightChances) = spectrum::SampledSpectrum(1.0F);
     MOYA_PATH(state, radiance) = spectrum::SampledSpectrum(0.0F);
     MOYA_PATH(state, expression) = 0U;
+    MOYA_PATH(state, chained) = manifold::Chained {};
     MOYA_PATH(state, media) = paths.surfaces.media != 0U ? around(paths, MOYA_PATH(state, ray)) : media::Media {};
     advance(paths, state, Event {});
 }
@@ -83,8 +87,15 @@ MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, s
  * sample the BSDF refused, or by Russian roulette.
  *
  * The throughput is multiplied by the sample's projected value over its density. A specular
- * sample's holds no cosine, and the path marks the sample specular. A bounce within its depth
- * limit records its event, whether or not Russian roulette ends the path after it.
+ * sample's holds no cosine, and the path marks the sample specular. A dispersed sample's density
+ * is the mean of its wavelengths' densities weighed by the path's chances. The chances are then
+ * rescaled by those densities over it, so a wavelength that could not have drawn the direction
+ * ends. A bounce within its depth limit records its event, whether or not Russian roulette ends
+ * the path after it.
+ *
+ * While the field trains, the path keeps the point for it to train on, unless the sample is
+ * specular or enters a subsurface's medium. It keeps the light it has gathered, and its
+ * throughput times the density before Russian roulette.
  *
  * The cone that leaves starts as wide as the footprint it arrived with, and spreads as the
  * surface's curvature and the sampled lobe's roughness spread it.
@@ -93,11 +104,11 @@ MOYA_KERNEL void generate(const Paths<T, X> & paths, const glm::uvec2 & pixel, s
  * held to one, and a survivor's throughput is divided by that chance.
  *
  * walks says whether the sample was drawn from a closure that enters the medium a subsurface
- * gives.
+ * gives, and closure is the place of the closure it was drawn from.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL bool scatter(const Paths<T, X> & paths, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering, const glm::vec3 & outgoing,
-    S & state, bool & walks) {
+    S & state, bool & walks, std::uint32_t & closure) {  // NOLINT(bugprone-easily-swappable-parameters) - whether it walks, then the closure
     const std::uint32_t bounce = MOYA_PATH(state, bounces);
     if (depthOf(state) >= paths.settings.maxDepth) {
         return false;
@@ -117,8 +128,15 @@ MOYA_KERNEL bool scatter(const Paths<T, X> & paths, const surface::ShadingPoint 
         return false;
     }
     walks = scattering.closures[drawn.closure].walks;
+    closure = drawn.closure;
     advance(paths, state, scatteredBy(drawn));
+    if (paths.guide.trains() && !drawn.specular && !walks) {
+        verticesOf(state).keep(paths.guide, point.position, drawn.incoming, MOYA_PATH(state, radiance), MOYA_PATH(state, throughput) * drawn.projected);
+    }
     MOYA_PATH(state, throughput) *= drawn.projected / drawn.density;
+    if (drawn.dispersed) {
+        MOYA_PATH(state, chances) = MOYA_PATH(state, chances) * drawn.densities / drawn.density;
+    }
     MOYA_PATH(state, density) = drawn.density;
     MOYA_PATH(state, lightChances) = MOYA_PATH(state, chances);
     MOYA_PATH(state, specular) = drawn.specular ? 1U : 0U;
@@ -189,7 +207,9 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
     const glm::vec3 towards = glm::normalize(ray.direction);
     for (std::uint32_t i = 0; i < paths.lights.domes.size; ++i) {
         const std::uint32_t place = paths.lights.domes[i];
-        const float share = metShare(paths.lights, paths.surfaces, paths.settings, place, geometry::kNoPrimitive, time, MOYA_PATH(state, from) + towards, state);
+        const glm::vec3 met = MOYA_PATH(state, from) + towards;
+        const float share = manifold::walkedShare(paths, state, place, geometry::kNoPrimitive, time, met, towards,
+            metShare(paths.lights, paths.surfaces, paths.settings, place, geometry::kNoPrimitive, time, met, state));
         if (share > 0.0F) {
             const spectrum::SampledSpectrum piece = light::domeRadiance(paths.lights, place, paths.lights.placement(place, time), towards, paths.table, wavelengths) * share;
             out += piece;
@@ -206,7 +226,9 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
         if (emitted.black()) {
             continue;
         }
-        const float share = metShare(paths.lights, paths.surfaces, paths.settings, place, geometry::kNoPrimitive, time, MOYA_PATH(state, from) + towards, state);
+        const glm::vec3 met = MOYA_PATH(state, from) + towards;
+        const float share = manifold::walkedShare(paths, state, place, geometry::kNoPrimitive, time, met, towards,
+            metShare(paths.lights, paths.surfaces, paths.settings, place, geometry::kNoPrimitive, time, met, state));
         if (share > 0.0F) {
             const spectrum::SampledSpectrum piece = emitted * share;
             out += piece;
@@ -220,9 +242,9 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
  * Whether a path passes by the surface a hit met, as no bounce, as passesBy() says. It goes on
  * from just past the hit.
  **/
-template <typename S>
-MOYA_KERNEL bool passedBy(const surface::Surfaces & surfaces, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
-    if (!passesBy(surfaces, MOYA_PATH(state, media), hit, point)) {
+template <texture::Texels X, typename S>
+MOYA_KERNEL bool passedBy(const surface::Surfaces & surfaces, const X & textures, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
+    if (!passesBy(surfaces, textures, MOYA_PATH(state, media), hit, point)) {
         return false;
     }
     geometry::Ray & ray = MOYA_PATH(state, ray);
@@ -233,15 +255,18 @@ MOYA_KERNEL bool passedBy(const surface::Surfaces & surfaces, S & state, const g
 /**
  * Enters or leaves the medium a surface encloses, when the ray a path leaves a shading point by
  * crosses the surface. A path that enters by a closure that walks walks the subsurface's medium.
+ * A surface whose material shades its medium encloses the one the BSDF at the point gives.
  **/
 template <typename S>
-MOYA_KERNEL void crossing(const surface::Surfaces & surfaces, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, bool walks) {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the point, then its BSDF
+MOYA_KERNEL void crossing(const surface::Surfaces & surfaces, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering,
+    bool walks) {
     if (point.material == surface::kNoMaterial || !surfaces.materials[point.material].encloses()) {
         return;
     }
     const bool above = glm::dot(MOYA_PATH(state, ray).direction, point.geometric) > 0.0F;
     if (above != point.front) {
-        MOYA_PATH(state, media).cross(media::enclosureOf(surfaces, hit, point.material, walks), point.front);
+        MOYA_PATH(state, media).cross(media::enclosureOf(surfaces, hit, point.material, walks, &scattering.enclosed), point.front);
     }
 }
 
@@ -277,7 +302,9 @@ MOYA_KERNEL void meetLight(const Paths<T, X> & paths, S & state, const geometry:
     firstHit(paths, state, hit, ray, surface::ShadingPoint {});
     cover(paths, state, geometry::Hit {}, surface::kNoMaterial, hit.distance);
     const float time = paths.surfaces.held(hit.time);
-    const float share = metShare(paths.lights, paths.surfaces, paths.settings, met, geometry::kNoPrimitive, time, ray.at(hit.distance), state);
+    const glm::vec3 at = ray.at(hit.distance);
+    const float share = manifold::walkedShare(paths, state, met, geometry::kNoPrimitive, time, at, glm::normalize(ray.direction),
+        metShare(paths.lights, paths.surfaces, paths.settings, met, geometry::kNoPrimitive, time, at, state));
     if (share > 0.0F) {
         const spectrum::SampledSpectrum lit =
             MOYA_PATH(state, throughput) * paths.lights.emitted(met, time, ray, hit, paths.table, MOYA_PATH(state, wavelengths)) * share;
@@ -289,17 +316,21 @@ MOYA_KERNEL void meetLight(const Paths<T, X> & paths, S & state, const geometry:
 /**
  * What a path gathers at a shading point from each mesh light that makes its geometry emit: its
  * share of what the light emits there, a mesh light's and its material's both, times its
- * throughput. A light seen from behind its triangles emits only when it is two-sided.
+ * throughput. A light seen from behind its triangles emits only when it is two-sided. A shaded
+ * light emits the BSDF's emission at the point.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
-MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
+MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering) {
     for (std::uint32_t glowing = paths.lights.emitting(hit); glowing != geometry::kNoPrimitive; glowing = paths.lights.emitting(hit, glowing)) {
         const light::Light & shining = paths.lights.lights[glowing];
         const bool faces = point.front || shining.twoSided;
-        const float share =
-            faces ? metShare(paths.lights, paths.surfaces, paths.settings, glowing, hit.primitive, paths.surfaces.held(hit.time), point.position, state) : 0.0F;
+        const float time = paths.surfaces.held(hit.time);
+        const float share = faces ? manifold::walkedShare(paths, state, glowing, hit.primitive, time, point.position, glm::normalize(MOYA_PATH(state, ray).direction),
+                                        metShare(paths.lights, paths.surfaces, paths.settings, glowing, hit.primitive, time, point.position, state))
+                                  : 0.0F;
         if (share > 0.0F) {
-            const spectrum::SampledSpectrum lit = MOYA_PATH(state, throughput) * light::glow(shining, paths.table, MOYA_PATH(state, wavelengths)) * share;
+            const spectrum::SampledSpectrum emitted = shining.shaded ? scattering.emission : light::glow(shining, paths.table, MOYA_PATH(state, wavelengths));
+            const spectrum::SampledSpectrum lit = MOYA_PATH(state, throughput) * emitted * share;
             MOYA_PATH(state, radiance) += lit;
             gathered(paths, state, litBy(shining), lit);
         }
@@ -307,12 +338,34 @@ MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hi
 }
 
 /**
- * A path's bounce at the shading point its ray met: the footprint its cone makes there, the light
- * of the mesh lights it meets, a light sample and the scatter stage. False when the path ends
- * there. A path that crosses the surface as it scatters enters or leaves the medium it encloses,
- * and one that leaves through a lobe that is not singular gives a denoiser nothing past it. A path
- * that walks the subsurface of the surface it met meets it from inside, as a Lambertian lobe
- * that leaves through the surface.
+ * Cuts a holdout's share of a point from the pixel: the mean of the BSDF's holdout, held to
+ * [0, 1]. A camera ray's sample loses it from its coverage, weighed by the mean of the throughput
+ * that reached the point. The holdout's weight is the share of the point's closures it takes, so
+ * the colour has lost it already, and the path goes on by the rest. False when the share is the
+ * whole point, where the path ends and gathers nothing more.
+ **/
+template <typename S>
+MOYA_KERNEL bool holdOut(S & state, const bsdf::Bsdf & scattering) {
+    const float share = std::fmin(std::fmax(scattering.holdout.average(), 0.0F), 1.0F);
+    if (!(share > 0.0F)) {
+        return true;
+    }
+    if (MOYA_PATH(state, bounces) == 0U) {
+        MOYA_PATH(state, coverage) -= share * MOYA_PATH(state, throughput).average();
+    }
+    return share < 1.0F;
+}
+
+/**
+ * A path's bounce at the shading point its ray met. It takes the footprint its cone makes there,
+ * the share a holdout cuts, the light of the mesh lights it meets, a light sample and the scatter
+ * stage. False when the path ends there. A path that crosses the surface as it scatters enters
+ * or leaves the medium it encloses, and one that leaves through a lobe that is not singular
+ * gives a denoiser nothing past it. A path that walks the subsurface of the surface it met meets
+ * it from inside, as a Lambertian lobe that leaves through the surface. The BSDF weighs the
+ * wavelengths of a dispersive closure by the path's chances. In a guided render, the BSDF holds
+ * the field where the point's leaf has learned light, and its light sample and its scatter are
+ * guided there.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, surface::ShadingPoint & point) {
@@ -320,21 +373,35 @@ MOYA_KERNEL bool bounce(const Paths<T, X> & paths, S & state, const geometry::Hi
     // a hit's distance is in the ray's lengths, and the cone's in world units
     const float length = glm::length(ray.direction);
     point.footprint = surface::footprintOf(MOYA_PATH(state, cone).widthAt(hit.distance * length), ray.direction / length, point.shading);
-    glowAt(paths, state, hit, point);
-    MOYA_PATH(state, linked) = paths.lights.links.setOf(hit);
     const glm::vec3 outgoing = -glm::normalize(ray.direction);
     const std::uint32_t key = media::keyOf(hit);
     const float outside = MOYA_PATH(state, media).outside(key);
     const bool walking = MOYA_PATH(state, media).walks(key);
-    const bsdf::Bsdf scattering =
+    bsdf::Bsdf scattering =
         bsdf::atSurface(paths.surfaces, paths.textures, point, paths.table, paths.albedos, MOYA_PATH(state, wavelengths), outgoing, outside, walking);
-    features(paths, state, scattering, point, hit.distance * length);
-    direct(paths, hit, point, scattering, outgoing, state);
-    bool walks = false;
-    if (!scatter(paths, point, scattering, outgoing, state, walks)) {
+    scattering.chances = MOYA_PATH(state, chances);
+    if (paths.guide.guiding()) {
+        const std::uint32_t leaf = paths.guide.leafAt(point.position);
+        if (paths.guide.guides(leaf)) {
+            scattering.field = &paths.guide;
+            scattering.leaf = leaf;
+        }
+    }
+    if (!holdOut(state, scattering)) {
         return false;
     }
-    crossing(paths.surfaces, state, hit, point, walks);
+    glowAt(paths, state, hit, point, scattering);
+    MOYA_PATH(state, linked) = paths.lights.links.setOf(hit);
+    features(paths, state, scattering, point, hit.distance * length);
+    direct(paths, hit, point, scattering, outgoing, state);
+    manifold::caustic(paths, hit, point, scattering, outgoing, state);
+    bool walks = false;
+    std::uint32_t closure = 0;
+    if (!scatter(paths, point, scattering, outgoing, state, walks, closure)) {
+        return false;
+    }
+    manifold::chainOn(paths.settings, paths.surfaces, state, hit, point, scattering, closure, outgoing, outside);
+    crossing(paths.surfaces, state, hit, point, scattering, walks);
     if (MOYA_PATH(state, specular) == 0U) {
         MOYA_PATH(state, featured) = 1U;
     }
@@ -426,7 +493,7 @@ MOYA_KERNEL Stage shadeSurface(const Paths<T, X> & paths, S & state) {
     surface::ShadingPoint point;
     if (met == geometry::kNoPrimitive) {
         point = paths.surfaces.at(hit, ray);
-        if (passedBy(paths.surfaces, state, hit, point)) {
+        if (passedBy(paths.surfaces, paths.textures, state, hit, point)) {
             ++MOYA_PATH(state, passes);
             return MOYA_PATH(state, passes) >= kMostPassed ? Stage::Ended : Stage::Intersect;
         }
@@ -481,7 +548,8 @@ MOYA_KERNEL void trace(const Paths<T, X> & paths, S & state) {
  * first half of each run of samples, which is stratified as a whole run is, goes to the half
  * beauty too. A pixel that has stopped takes none, and its records of what samples cover are
  * empty. Each sample's record starts as one that met nothing, of its weight, so a path that ends
- * before its camera ray meets anything still holds its weight there.
+ * before its camera ray meets anything still holds its weight there. While the guiding field
+ * trains, each path trains it once it ends.
  **/
 template <geometry::Traversal T, texture::Texels X>
 MOYA_KERNEL void paths(const Paths<T, X> & params, Item item) {
@@ -500,12 +568,16 @@ MOYA_KERNEL void paths(const Paths<T, X> & params, Item item) {
                 Covered { .weight = MOYA_PATH(state, weight), .depth = std::numeric_limits<float>::infinity() };
         }
         trace(params, state);
+        if (params.guide.trains()) {
+            verticesOf(state).train(params.guide, MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths));
+        }
         if (params.covered.size != 0U) {
             const glm::vec3 rgb = spectrum::toAcescg(MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths));
             Covered & covered = params.covered[coveredFrom(params, item.x, item.y) + (sample - params.first)];
             covered.red = rgb.x;
             covered.green = rgb.y;
             covered.blue = rgb.z;
+            covered.held = 1.0F - MOYA_PATH(state, coverage);
         }
         const bool half = (sample % params.run) < (params.run / 2U);
         params.pixels.add(item, MOYA_PATH(state, weight), MOYA_PATH(state, radiance), MOYA_PATH(state, wavelengths), half, MOYA_PATH(state, coverage));

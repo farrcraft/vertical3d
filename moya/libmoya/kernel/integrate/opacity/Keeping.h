@@ -50,7 +50,7 @@ struct Keeping {
             return true;
         }
         const bool triangle = held && surfaces.geometries[placed].form == geometry::primitive::Form::Triangles;
-        return hashed(sampler.get1D(pixel, sample, dimension), hit, !triangle) < opacity;
+        return hashed(sampler.get1D(pixel, sample, dimension), hit, !triangle, surfaces) < opacity;
     }
 };
 

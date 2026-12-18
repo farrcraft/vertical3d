@@ -1,0 +1,14 @@
+// A pattern of the shading point's position, P times a gain plus an offset, as a colour and its
+// first component alone, which the OSL suite renders against the same pattern in MaterialX.
+shader ramp(float gain = 0.5,
+            float offset = 0.5,
+            string label = "ramp",
+            output color Cout = 0,
+            output float height = 0,
+            output string named = "")
+{
+    point moved = P * gain + offset;
+    Cout = color(moved);
+    height = moved[0];
+    named = label;
+}

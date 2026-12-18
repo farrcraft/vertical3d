@@ -26,6 +26,8 @@ struct Curves {
     /** A width per varying value or per vertex, or none for the constant width. **/
     std::vector<float> widths{};
     std::optional<float> constantWidth{};
+    /** Whether each curve is a tube, rather than a ribbon that faces the ray. **/
+    bool round{};
 
     Parameters parameters() const;
 };

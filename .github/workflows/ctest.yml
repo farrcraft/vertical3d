@@ -25,9 +25,9 @@ on:
         type: boolean
         default: false
 
-# A push that supersedes an earlier one cancels it. The cold dependency build is expensive
-# enough that queueing runs of the same branch is worth avoiding. A called run's group names the
-# workflow that called it, so a scheduled run on main is not cancelled by a push to main.
+# A push that supersedes an earlier one cancels it, so the runs of one branch never queue behind
+# each other. A called run's group names the workflow that called it, so a scheduled run on main
+# is not cancelled by a push to main.
 concurrency:
   group: ctest-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -35,17 +35,117 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The feed vcpkg's packages come from, which packages.yml fills, and the account its token
+  # belongs to
+  V3D_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+  V3D_FEED_USER: ${{ github.repository_owner }}
+  # vcpkg puts the versions of CMake and PowerShell it runs into every package's ABI. On Windows it
+  # would take the runner's own when they are newer than its pinned ones, so a new runner image
+  # would leave every package in the feed unread. This makes it always download the versions the
+  # baseline's vcpkg pins, as a developer's vcpkg does.
+  VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
+
 jobs:
+  # A cold run's Release build ships moya with OSL, which brings LLVM. LLVM built cold takes most
+  # of a hosted job's limit, so this job builds the Release build's packages alone. It hands their
+  # archives to that build as an artifact, since a cold run never reads the cache. The Release
+  # build's configure then builds nothing. The install here asks for what the full tree's
+  # configure asks for: the manifest's default features and osl, on the same triplets, so every
+  # archive's ABI is the one that configure computes. A runner of another toolset computes others,
+  # and the Release build then builds every package itself.
+  release-packages:
+    if: inputs.cold
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 360
+
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\out\build\vcpkg-cache
+
+    outputs:
+      toolset: ${{ steps.msvc.outputs.toolset }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Keep Defender out of the build directories
+        shell: pwsh
+        run: |
+          foreach ($path in @($env:GITHUB_WORKSPACE, $env:RUNNER_TEMP)) {
+            try {
+              Add-MpPreference -ExclusionPath $path -ErrorAction Stop
+              Write-Host "excluded $path"
+            } catch {
+              Write-Warning "Defender refused an exclusion for ${path}: $($_.Exception.Message)"
+            }
+          }
+
+      - name: Locate the MSVC toolchain
+        id: msvc
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "no MSVC toolchain on this image" }
+          $line = 'call "' + $install + '\VC\Auxiliary\Build\vcvars64.bat"'
+          Set-Content -Path "$env:RUNNER_TEMP\vcvars.bat" -Value $line -Encoding ascii
+          $toolset = (Get-Content "$install\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt" -Raw).Trim()
+          if (-not $toolset) { throw "the toolchain at $install names no default tools version" }
+          "toolset=$toolset" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Check vcpkg out at the baseline
+        shell: pwsh
+        run: |
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          $root = Join-Path $env:RUNNER_TEMP "vcpkg"
+          git init --quiet $root
+          git -C $root fetch --quiet --depth 1 https://github.com/microsoft/vcpkg.git $baseline
+          if ($LASTEXITCODE -ne 0) { throw "could not fetch the vcpkg baseline $baseline" }
+          git -C $root checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "could not check out the vcpkg baseline $baseline" }
+          & (Join-Path $root "bootstrap-vcpkg.bat") -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg did not bootstrap" }
+          Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_INSTALLATION_ROOT=$root"
+          New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
+
+      # The free space of each drive before the install, so that a run that fills the disk shows
+      # what it had.
+      - name: The disk before the install
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free GB'; e={[math]::Round($_.Free / 1GB, 1)}}, @{n='Used GB'; e={[math]::Round($_.Used / 1GB, 1)}}
+
+      # LLVM's build tree is the largest on the runner's disk, so each package's tree is deleted
+      # once it is built.
+      - name: Install the Release build's packages
+        # vcvars is a batch file, and each command checks its own exit
+        shell: cmd  # zizmor: ignore[misfeature]
+        run: |
+          call "%RUNNER_TEMP%\vcvars.bat" >nul
+          "%VCPKG_INSTALLATION_ROOT%\vcpkg.exe" install --triplet x64-windows-release --host-triplet x64-windows-release --x-feature=osl --x-install-root="%RUNNER_TEMP%\vcpkg_installed" --clean-buildtrees-after-build || exit /b 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-packages
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          retention-days: 1
+          if-no-files-found: error
+
   test:
+    # A cold run waits for the Release build's packages. Any other run skips that job, and a
+    # skipped job holds nothing up.
+    needs: release-packages
+    if: ${{ !cancelled() && needs.release-packages.result != 'failure' }}
     runs-on: windows-2025-vs2026
     # A cold run restores nothing and builds every package from source, so it has the longest a
     # hosted job may run
     timeout-minutes: ${{ inputs.cold && 360 || matrix.timeout }}
 
-    # actions: write lets a save delete the cache entries it replaced
+    # packages: read lets vcpkg read the feed
     permissions:
       contents: read
-      actions: write
+      packages: read
 
     # Each build type runs on a runner of its own, beside the other rather than after it. A
     # failure in one does not cancel the other, so a run reports both. The part "build" builds
@@ -77,9 +177,10 @@ jobs:
       # The installer names its own directory after the version it carries, so the build is
       # given a fixed root instead and never has to know which version that was.
       VULKAN_SDK_ROOT: C:\VulkanSDK\current
-      # vcpkg's binary cache. Named explicitly rather than left on its default under
-      # LOCALAPPDATA, because the actions/cache path has to name it too and the runner's own
-      # environment is not readable from a workflow expression.
+      # vcpkg's binary cache, which only a cold run reads, for the Release build's packages. Named
+      # explicitly rather than left on its default under LOCALAPPDATA, because the step that
+      # downloads them has to name it too and the runner's own environment is not readable from a
+      # workflow expression.
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\out\build\vcpkg-cache
       # Mesa's software Vulkan implementation, which gives the render tests a device on a
       # runner that has no gpu. Its version is pinned, where the SDK's above is resolved. Mesa
@@ -144,10 +245,10 @@ jobs:
             }
           }
 
-      # The toolset version is an output because the vcpkg binary cache is keyed on it. vcpkg
-      # hashes the compiler into every package's ABI, so a package built by one toolset is
-      # never reused by another, and the runner image carries whichever toolset it was built
-      # with. Read from the install rather than from vcvars, which no cache key can see.
+      # The tools version is an output, which a cold run's Release build compares with the one its
+      # packages were built by. The repository's triplets name the compiler in every package's ABI
+      # by its tools version, so a package built under one tools version is never used under
+      # another. Read from the install rather than from vcvars, which no expression can see.
       - name: Locate the MSVC toolchain
         id: msvc
         shell: pwsh
@@ -288,41 +389,28 @@ jobs:
             Write-Host "$key <- $($manifests[$key])"
           }
 
-      # vcpkg builds boost from source, which is most of an hour cold. The binary cache
-      # makes a second run cheap. vcpkg refuses a cache directory that is not there.
-      #
-      # The key names everything vcpkg hashes into a package's ABI that this job can vary.
-      # vcpkg.json names the ports and the baseline that fixes their versions, and
-      # vcpkg-configuration.json the registries and the overlays. ports/ holds the overlay ports
-      # themselves, and the toolset compiles them all. An archive restored under a key missing
-      # any of them is not a cheaper build, it is a download whose every entry misses.
-      #
-      # There is no rung below the toolset in restore-keys for the same reason: a cache built
-      # by another compiler cannot be reused by this one, so fetching it only costs time.
-      #
-      # The key cannot hold everything vcpkg hashes into an ABI. The CMake, PowerShell and
-      # vcpkg versions on the image are in it too, and an image update that changes one makes
-      # every archive miss. The key therefore ends in the run id and never matches exactly. A
-      # restore takes the newest archive under the prefix, and a run whose configure built
-      # anything saves a new one.
-      - name: Restore the vcpkg binaries
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
-          restore-keys: |
-            vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-
-            vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
-
-      # The archives restored are listed, so that the step after the configure can tell which
-      # ones it built.
+      # vcpkg refuses a binary cache directory that is not there
       - name: Make the vcpkg cache directory
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
-          # an array, so that an empty cache still writes the file
-          $restored = @(Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip | ForEach-Object { $_.BaseName })
-          Set-Content -Path "$env:RUNNER_TEMP\vcpkg-restored.txt" -Value $restored -Encoding ascii
+        run: New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
+
+      # A cold run's Release build takes the packages the release-packages job built, into the
+      # binary cache, before the configure reads it. They were built for the toolset that job's
+      # runner had, and the warning says when this runner's differs.
+      - name: Take the Release build's packages
+        if: inputs.cold && matrix.preset == 'ci-release'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-packages
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+
+      - name: The packages were built by this toolset
+        if: inputs.cold && matrix.preset == 'ci-release' && needs.release-packages.outputs.toolset != steps.msvc.outputs.toolset
+        shell: pwsh
+        env:
+          BUILT: ${{ needs.release-packages.outputs.toolset }}
+          HERE: ${{ steps.msvc.outputs.toolset }}
+        run: Write-Warning "the packages were built by MSVC $env:BUILT and this runner has $env:HERE, so the configure builds every package"
 
       # The baseline in vcpkg.json is resolved against the vcpkg checkout that runs the install,
       # and the image's checkout can be older than the baseline. The baseline commit alone is
@@ -343,6 +431,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "vcpkg did not bootstrap" }
           Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_INSTALLATION_ROOT=$root"
 
+      # Every run but a cold one installs vcpkg's packages from the feed packages.yml fills, and
+      # builds none: a package the feed lacks stops the configure at once and names itself. A cold
+      # run reads neither the feed nor the cache, and builds every package from source.
+      # nuget.exe keeps the credentials in the user's NuGet configuration, and matches them to the
+      # feed by its address.
+      - name: Point vcpkg at the feed
+        if: ${{ !inputs.cold }}
+        shell: pwsh
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
+        run: |
+          $nuget = (& "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" fetch nuget | Select-Object -Last 1).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path $nuget)) { throw "vcpkg could not fetch nuget.exe" }
+          & $nuget sources add -Name v3d-feed -Source $env:V3D_FEED -StorePasswordInClearText -UserName $env:V3D_FEED_USER -Password $env:V3D_FEED_TOKEN -NonInteractive | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "nuget.exe could not add the feed" }
+          Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_BINARY_SOURCES=clear;nuget,$env:V3D_FEED,read;nugettimeout,3600"
+          Add-Content -Path $env:GITHUB_ENV -Value "V3D_VCPKG_OPTIONS=-DVCPKG_INSTALL_OPTIONS=--only-binarycaching"
+
       # Node runs the notices check, the install's notices and the fails-first harness directly,
       # with no install, at the version the other gates run on in review-gates.yml. It comes before
       # Configure, which records the node on the PATH for the install to run.
@@ -356,70 +462,20 @@ jobs:
       # deployment runs in the same edge, reopening the binary just linked and copying dlls out
       # of the installed bin directory the other link edges are reading. Only linking is pooled,
       # so compilation still uses the whole machine.
+      #
+      # A cold run's Release build is the one a release ships, so it builds moya with OSL. Every
+      # package is built in Release alone, as the release-packages job built them.
       - name: Configure
         # vcvars is a batch file, and each command checks its own exit
         shell: cmd  # zizmor: ignore[misfeature]
         env:
           RELEASE_OPTIONS: ${{ steps.tag.outputs.options }}
+          OSL_OPTIONS: ${{ inputs.cold && matrix.preset == 'ci-release' && '-DV3D_MOYA_OSL=ON -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_HOST_TRIPLET=x64-windows-release' || '' }}
         run: |
           call "%RUNNER_TEMP%\vcvars.bat" >nul
           cmake --version || exit /b 1
           ninja --version || exit /b 1
-          cmake --preset %PRESET% %RELEASE_OPTIONS% || exit /b 1
-
-      # An archive is named by its package's ABI hash, and the install's status file lists the
-      # hash of every package installed. An archive no installed package names is one the
-      # configure could not use, and is deleted, so the cache holds one set of packages rather
-      # than every set an image update has left behind. Any archive left that was not restored
-      # was built by this configure, and the cache is saved.
-      - name: Keep only the vcpkg binaries this install used
-        id: vcpkg-used
-        shell: pwsh
-        run: |
-          $status = Join-Path $env:BUILD_DIR "vcpkg_installed\vcpkg\status"
-          $used = @{}
-          foreach ($paragraph in ((Get-Content $status -Raw) -split "\r?\n\r?\n")) {
-            if ($paragraph -match "(?m)^Status: install ok installed" -and $paragraph -match "(?m)^Abi: ([0-9a-f]+)") {
-              $used[$Matches[1]] = $true
-            }
-          }
-          if ($used.Count -eq 0) { throw "$status names no installed package" }
-          $restored = @{}
-          foreach ($name in (Get-Content "$env:RUNNER_TEMP\vcpkg-restored.txt")) { $restored[$name] = $true }
-          $removed = 0
-          $built = 0
-          foreach ($archive in (Get-ChildItem -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" -Recurse -Filter *.zip)) {
-            if (-not $used.ContainsKey($archive.BaseName)) {
-              Remove-Item $archive.FullName
-              $removed++
-            } elseif (-not $restored.ContainsKey($archive.BaseName)) {
-              $built++
-            }
-          }
-          Write-Host "$($used.Count) packages installed, $built built here, $removed stale archives deleted"
-          "changed=$($built -gt 0)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
-      # Saved here, not from a post step. A run whose build or tests fail still keeps the
-      # packages the configure just spent the time building. The two build types install the
-      # same packages, so the Debug build alone saves them, and the cache holds one copy.
-      - name: Save the vcpkg binaries
-        if: steps.vcpkg-used.outputs.changed == 'True' && matrix.preset == 'ci' && matrix.part == 'build' && !inputs.cold
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
-
-      # A restore takes the newest entry its restore keys match, so the older ones on this ref are
-      # never read again. scripts/prunecache.ts deletes them, and never fails the job. The
-      # prefix holds the toolset, so while runners on two images build, each keeps its own.
-      - name: Delete the vcpkg binaries this save replaced
-        if: steps.vcpkg-used.outputs.changed == 'True' && matrix.preset == 'ci' && matrix.part == 'build' && !inputs.cold
-        shell: pwsh
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PRUNED: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-
-          SAVED: vcpkg-${{ runner.os }}-${{ steps.msvc.outputs.toolset }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**') }}-${{ github.run_id }}
-        run: node scripts/prunecache.ts --prefix "$env:PRUNED" --saved "$env:SAVED"
+          cmake --preset %PRESET% %RELEASE_OPTIONS% %OSL_OPTIONS% %V3D_VCPKG_OPTIONS% || exit /b 1
 
       # A release shows a licence for everything it ships: every package in the install that
       # ships code has a copyright file, and every font has a licence. The check reads this job's
@@ -578,7 +634,8 @@ jobs:
 
       # A release ships the install tree, so each app has to run from it, from a working directory
       # of its own. An app that cannot find a DLL, a data file or its shaders there fails here.
-      # A windowed app returns at once when started from a shell, so each is waited for.
+      # A windowed app returns at once when started from a shell, so each is waited for. moya
+      # renders a RIB file, and a USD file through hdMoya, which it loads from the install.
       - name: Every app runs from the install
         if: matrix.preset == 'ci-release'
         shell: pwsh
@@ -598,10 +655,30 @@ jobs:
           }
           & "$env:INSTALL_DIR\moya.exe" --file "$env:INSTALL_DIR\data\moya\raytrace-scene.rib" --output "$pictures\moya.png" --silent
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$pictures\moya.png")) { $failed += "moya exited $LASTEXITCODE" }
+          & "$env:INSTALL_DIR\moya.exe" --file "$env:INSTALL_DIR\data\moya\raytrace-scene.usda" --output "$pictures\moya-usd.png" --silent
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$pictures\moya-usd.png")) { $failed += "moya, given a USD file, exited $LASTEXITCODE" }
           & "$env:INSTALL_DIR\imagetool.exe" --version
           if ($LASTEXITCODE -ne 0) { $failed += "imagetool exited $LASTEXITCODE" }
           Pop-Location
           if ($failed) { throw "from the install: $($failed -join '; ')" }
+
+      # A cold run's install carries OSL. moya renders a scene of OSL closures from the tree's
+      # suite, and compiles its .osl files with the standard headers the install holds.
+      - name: OSL runs from the install
+        if: inputs.cold && matrix.preset == 'ci-release'
+        shell: pwsh
+        env:
+          INSTALL_DIR: ${{ runner.temp }}\install
+        run: |
+          foreach ($file in 'moya_osl.dll', 'oslc.exe', 'oslinfo.exe', 'osl\stdosl.h') {
+            if (-not (Test-Path "$env:INSTALL_DIR\$file")) { throw "the install holds no $file" }
+          }
+          $picture = "$env:RUNNER_TEMP\from-install\osl-surfaces.exr"
+          Push-Location moya\tests
+          & "$env:INSTALL_DIR\moya.exe" --file "data\osl-surfaces.rib" --output $picture --silent
+          $exit = $LASTEXITCODE
+          Pop-Location
+          if ($exit -ne 0 -or -not (Test-Path $picture)) { throw "moya, given OSL shaders, exited $exit" }
 
       - name: Restore NSIS
         id: nsis-cache
@@ -653,7 +730,7 @@ jobs:
           $target = "$env:RUNNER_TEMP\installed"
           $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S', "/D=$target" -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "the installer exited $($process.ExitCode)" }
-          foreach ($file in 'vertical3d.exe', 'moya.exe', 'NOTICES.txt', 'data\fonts', 'usd\plugInfo.json') {
+          foreach ($file in 'vertical3d.exe', 'moya.exe', 'NOTICES.txt', 'data\fonts', 'usd\plugInfo.json', 'hdMoya\hdMoya.dll', 'hdMoya\plugInfo.json') {
             if (-not (Test-Path "$target\$file")) { throw "the installer did not install $file" }
           }
           $menus = @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('Programs'))

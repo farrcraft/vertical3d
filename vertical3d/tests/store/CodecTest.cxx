@@ -3,7 +3,6 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/brep/BRep.h>
 #include <api/brep/Primitives.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/BezierPoint.h>
@@ -21,6 +20,7 @@
 #include <vertical3d/src/store/Blob.h>
 #include <vertical3d/src/store/Buffer.h>
 #include <vertical3d/src/store/Codec.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -52,17 +52,39 @@ v3d::editor::store::Blobs blobsOf(const v3d::editor::scene::item::Item& item) {
 }
 
 /**
+ * The records a document would hold for an item: a mesh's geometry under id 1, and nothing for
+ * any other kind.
+ **/
+v3d::editor::store::Records recordsOf(const v3d::editor::scene::item::Item& item) {
+    v3d::editor::store::Records records;
+    if (item.kind() == v3d::editor::scene::item::Item::Kind::Mesh) {
+        records.geometry(1, static_cast<const v3d::editor::scene::item::Mesh&>(item).geometry());
+    }
+    return records;
+}
+
+/**
  * An item's payload as a document's row would hold it.
  **/
 boost::json::object payloadOf(const v3d::editor::scene::item::Item& item) {
-    return boost::json::parse(boost::json::serialize(v3d::editor::store::codecOf(item.kind()).payload(item))).as_object();
+    return boost::json::parse(boost::json::serialize(v3d::editor::store::codecOf(item.kind()).payload(item, recordsOf(item)))).as_object();
+}
+
+/**
+ * Read a row of a kind at its codec's version, with no records.
+ **/
+v3d::editor::store::Decoded readRow(v3d::editor::scene::item::Item::Kind kind, const boost::json::object& payload,
+    const v3d::editor::store::Blobs& blobs) {
+    const v3d::editor::store::Codec& codec = v3d::editor::store::codecOf(kind);
+    return codec.read(codec.version(), payload, blobs, v3d::editor::store::Records());
 }
 
 /**
  * Write an item through its kind's codec and read it back, as a document's row would hold it.
  **/
 boost::shared_ptr<v3d::editor::scene::item::Item> roundTrip(const v3d::editor::scene::item::Item& item) {
-    const v3d::editor::store::Decoded read = v3d::editor::store::codecOf(item.kind()).read(payloadOf(item), blobsOf(item));
+    const v3d::editor::store::Codec& codec = v3d::editor::store::codecOf(item.kind());
+    const v3d::editor::store::Decoded read = codec.read(codec.version(), payloadOf(item), blobsOf(item), recordsOf(item));
     BOOST_REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? std::string() : read.error().reason));
     return *read;
 }
@@ -126,8 +148,9 @@ BOOST_AUTO_TEST_CASE(codec_every_kind_test) {
     BOOST_CHECK_EQUAL(all.size(), names.size());
     BOOST_CHECK(v3d::editor::store::codecNamed("spline") == nullptr);
 
-    // only a mesh and a curve write blobs
+    // only a mesh and a curve have rows that hold blobs, a mesh's only at version 1
     BOOST_CHECK(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Mesh).buffered());
+    BOOST_CHECK(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Mesh).buffers(v3d::editor::scene::item::Mesh(v3d::brep::cube())).empty());
     BOOST_CHECK(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Curve).buffered());
     BOOST_CHECK(!v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Light).buffered());
 }
@@ -148,11 +171,12 @@ BOOST_AUTO_TEST_CASE(codec_round_trip_test) {
     BOOST_CHECK(seen->lens().projection == v3d::editor::scene::item::Camera::Projection::Orthographic);
     BOOST_CHECK_EQUAL(seen->lens().extent, 4.0F);
 
+    // a mesh refers to its geometry, and reads back showing the record it refers to
     const v3d::editor::scene::item::Mesh mesh(v3d::brep::cube());
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> shape = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(roundTrip(mesh));
     BOOST_REQUIRE(shape);
-    BOOST_CHECK_EQUAL(shape->geometry()->faceCount(), mesh.geometry()->faceCount());
-    BOOST_CHECK_EQUAL(shape->geometry()->edgeCount(), mesh.geometry()->edgeCount());
+    BOOST_CHECK(shape->geometry() == mesh.geometry());
+    BOOST_CHECK_EQUAL(payloadOf(mesh).at("geometry").to_number<std::int64_t>(), 1);
 
     BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::Group>(roundTrip(v3d::editor::scene::item::Group())));
 }
@@ -188,19 +212,35 @@ BOOST_AUTO_TEST_CASE(codec_stores_a_lens_and_an_emission_as_documented_test) {
     // and a field that is not the number or the numbers it should be is refused
     boost::json::object clipped = lens;
     clipped["clipping"] = boost::json::array{ 0.5 };
-    BOOST_CHECK_EQUAL(refusal(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Camera).read(clipped, {})),
+    BOOST_CHECK_EQUAL(refusal(readRow(v3d::editor::scene::item::Item::Kind::Camera, clipped, {})),
         "a field of its lens is not a finite number");
 }
 
 BOOST_AUTO_TEST_CASE(codec_refuses_test) {
-    // a payload with a field its version does not define is refused, and so is a mesh missing
-    // one of its blobs
+    // a payload with a field its version does not define is refused, and so is a mesh at version
+    // 1 missing one of its blobs
     boost::json::object extra;
     extra["colour"] = 1.0;
-    BOOST_CHECK_EQUAL(refusal(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Group).read(extra, {})),
+    BOOST_CHECK_EQUAL(refusal(readRow(v3d::editor::scene::item::Item::Kind::Group, extra, {})),
         "its payload has a field its version does not define");
-    BOOST_CHECK_EQUAL(refusal(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Mesh).read(boost::json::object(), {})),
+    const v3d::editor::store::Codec& mesh = v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Mesh);
+    BOOST_CHECK_EQUAL(refusal(mesh.read(1, boost::json::object(), {}, v3d::editor::store::Records())),
         "it does not have exactly its vertices, edges and faces");
+
+    // a mesh at its own version refers to a geometry the document holds, and holds no blobs
+    boost::json::object refers;
+    refers["geometry"] = 1;
+    BOOST_CHECK_EQUAL(refusal(readRow(v3d::editor::scene::item::Item::Kind::Mesh, refers, {})), "its geometry is not one the document holds");
+    refers["geometry"] = "1";
+    v3d::editor::store::Records records;
+    records.geometry(1, v3d::brep::cube());
+    BOOST_CHECK_EQUAL(refusal(mesh.read(mesh.version(), refers, {}, records)), "its geometry is not one the document holds");
+    refers["geometry"] = 1;
+    BOOST_CHECK(mesh.read(mesh.version(), refers, {}, records).has_value());
+    v3d::editor::store::Blobs blobs;
+    blobs["vertices"] = v3d::editor::store::Blob{};
+    BOOST_CHECK_EQUAL(refusal(mesh.read(mesh.version(), refers, blobs, records)), "it has blobs its version does not define");
+    BOOST_CHECK_EQUAL(refusal(mesh.read(mesh.version(), boost::json::object(), {}, records)), "its payload has no geometry");
 }
 
 BOOST_AUTO_TEST_CASE(codec_curve_round_trip_test) {
@@ -221,38 +261,37 @@ BOOST_AUTO_TEST_CASE(codec_curve_round_trip_test) {
 BOOST_AUTO_TEST_CASE(codec_curve_refuses_test) {
     const boost::shared_ptr<v3d::editor::scene::item::Curve> made = everyCurve();
     const v3d::editor::scene::item::Curve& written = *made;
-    const v3d::editor::store::Codec& codec = v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Curve);
 
     // a points blob one point short of what the curves hold
     v3d::editor::store::Blobs blobs = blobsOf(written);
     blobs["points"].count--;
     blobs["points"].data.resize(blobs["points"].data.size() - (3 * sizeof(float)));
-    BOOST_CHECK_EQUAL(refusal(codec.read(payloadOf(written), blobs)),
+    BOOST_CHECK_EQUAL(refusal(readRow(written.kind(), payloadOf(written), blobs)),
         "its points, handles, weights or knots are not as many as its curves hold");
 
     // a handle type past the last one
     blobs = blobsOf(written);
     blobs["handles"].data[0] = std::byte{ 4 };
-    BOOST_CHECK_EQUAL(refusal(codec.read(payloadOf(written), blobs)), "a Bezier handle's type is not one a handle can have");
+    BOOST_CHECK_EQUAL(refusal(readRow(written.kind(), payloadOf(written), blobs)), "a Bezier handle's type is not one a handle can have");
 
     // knots that fall, which a curve cannot be evaluated with
     blobs = blobsOf(written);
     const float falling = -1.0F;
     std::memcpy(blobs["knots"].data.data() + (3 * sizeof(float)), &falling, sizeof(float));
-    BOOST_CHECK(refusal(codec.read(payloadOf(written), blobs)).starts_with("a curve cannot be drawn: "));
+    BOOST_CHECK(refusal(readRow(written.kind(), payloadOf(written), blobs)).starts_with("a curve cannot be drawn: "));
 
     // a width of nothing, and a resolution of nothing
     boost::json::object payload = payloadOf(written);
     payload["width"] = 0.0;
-    BOOST_CHECK_EQUAL(refusal(codec.read(payload, blobsOf(written))), "its width is not above zero");
+    BOOST_CHECK_EQUAL(refusal(readRow(written.kind(), payload, blobsOf(written))), "its width is not above zero");
     payload = payloadOf(written);
     payload["resolution"] = 0;
-    BOOST_CHECK_EQUAL(refusal(codec.read(payload, blobsOf(written))), "its resolution is not a whole number from 1 to 1024");
+    BOOST_CHECK_EQUAL(refusal(readRow(written.kind(), payload, blobsOf(written))), "its resolution is not a whole number from 1 to 1024");
 
     // a missing blob
     blobs = blobsOf(written);
     blobs.erase("weights");
-    BOOST_CHECK_EQUAL(refusal(codec.read(payloadOf(written), blobs)),
+    BOOST_CHECK_EQUAL(refusal(readRow(written.kind(), payloadOf(written), blobs)),
         "it does not have exactly its curves, points, handles, weights and knots");
 }
 

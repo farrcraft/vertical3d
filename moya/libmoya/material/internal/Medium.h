@@ -41,4 +41,10 @@ inline constexpr std::array kMediumInputs {
  **/
 MaterialX::NodePtr rewrittenMedium(Network & network);
 
+/**
+ * The node of a medium's values that a VDF and an EDF give, either of which may be null, as
+ * rewrittenMedium() gives a volume's. The node is added to the network's document.
+ **/
+MaterialX::NodePtr mediumNode(Network & network, const MaterialX::NodePtr & vdf, const MaterialX::NodePtr & edf);
+
 };  // namespace v3d::moya::material::internal

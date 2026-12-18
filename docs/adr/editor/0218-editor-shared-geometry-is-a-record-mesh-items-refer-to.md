@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-11-10
 **Tags**: editor, files
-**Documented in**: [docs/editor/Files.md](../../editor/Files.md), [docs/editor/Scene.md](../../editor/Scene.md)
+**Documented in**: [docs/editor/Scene.md](../../editor/Scene.md#shared-geometry), [docs/editor/Files.md](../../editor/Files.md#scene-documents), [docs/editor/Rendering.md](../../editor/Rendering.md#what-is-rendered)
 
 ## Context
 

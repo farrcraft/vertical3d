@@ -8,6 +8,7 @@
 #include <moya/libmoya/kernel/bsdf/Closure.h>
 #include <moya/libmoya/kernel/bsdf/Lobe.h>
 #include <moya/libmoya/kernel/bsdf/Model.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Burley.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Conductor.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Dielectric.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Diffuse.h>
@@ -15,6 +16,7 @@
 #include <moya/libmoya/kernel/bsdf/scattering/Hair.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Mirror.h>
 #include <moya/libmoya/kernel/bsdf/scattering/OrenNayar.h>
+#include <moya/libmoya/kernel/bsdf/scattering/Schlick.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Shared.h>
 #include <moya/libmoya/kernel/bsdf/scattering/Specular.h>
 #include <moya/libmoya/kernel/bsdf/Singular.h>
@@ -70,6 +72,10 @@ MOYA_KERNEL auto modelled(Model model, const Visit & visit) {
             return visit(scattering::Fuzz {});
         case Model::Hair:
             return visit(scattering::Hair {});
+        case Model::Burley:
+            return visit(scattering::Burley {});
+        case Model::Schlick:
+            return visit(scattering::Schlick {});
     }
     return visit(scattering::Diffuse {});
 }

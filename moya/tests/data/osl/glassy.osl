@@ -1,0 +1,6 @@
+// A smooth dielectric that reflects and transmits, which the osl-surfaces scene makes a sphere's
+// surface.
+surface glassy(float ior = 1.5)
+{
+    Ci = dielectric_bsdf(N, normalize(dPdu), color(1), color(1), 0.0, 0.0, ior, "ggx");
+}

@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/material/Compile.h>
 
+#include <api/type/Failure.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/OpenPbr.h>
 #include <moya/libmoya/kernel/program/Displacement.h>
@@ -15,20 +16,26 @@
 #include <moya/libmoya/kernel/volume/openpbr/Interior.h>
 #include <moya/libmoya/kernel/volume/openpbr/Subsurface.h>
 #include <moya/libmoya/material/Fold.h>
+#include <moya/libmoya/material/internal/BsdfTree.h>
 #include <moya/libmoya/material/internal/Definitions.h>
 #include <moya/libmoya/material/internal/Emitter.h>
 #include <moya/libmoya/material/internal/Medium.h>
+#include <moya/libmoya/material/internal/MediumRewrite.h>
+#include <moya/libmoya/material/internal/TreeParts.h>
 #include <moya/libmoya/material/internal/Network.h>
-#include <moya/libmoya/material/internal/RiNames.h>
+#include <moya/libmoya/material/internal/OslNode.h>
+#include <moya/libmoya/material/internal/ri/Names.h>
 #include <moya/libmoya/material/internal/TerminalInput.h>
 #include <moya/libmoya/material/internal/Translate.h>
 #include <moya/libmoya/material/Library.h>
+#include <moya/libmoya/osl/Parameter.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/libmoya/texture/Options.h>
 #include <MaterialXCore/Definition.h>
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Exception.h>
@@ -42,6 +49,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <initializer_list>
 #include <map>
 #include <optional>
@@ -51,6 +59,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+
+#include <glm/vec3.hpp>
 
 namespace v3d::moya::material {
 
@@ -78,7 +88,7 @@ bool shading(const mx::NodePtr & node) {
  * graph is flattened into the network, so the displacement it ends in is the terminal.
  **/
 bool riDisplacement(const mx::NodePtr & node) {
-    return internal::riShaderOf(node->getNodeDefString(), internal::RiRole::Displacement).has_value();
+    return internal::ri::riShaderOf(node->getNodeDefString(), internal::ri::RiRole::Displacement).has_value();
 }
 
 std::string firstString(const scene::Scene & scene, const scene::Handle & object, const std::string & parameter) {
@@ -165,12 +175,12 @@ void readShaderDocument(Network & network, const scene::Scene & scene, const std
  **/
 std::string riDefinition(Network & network, const scene::Scene & scene, const scene::Handle & handle) {
     const std::string shader = firstString(scene, handle, "shader");
-    std::string matte = internal::riDefinition("matte", internal::RiRole::Surface);
+    std::string matte = internal::ri::riDefinition("matte", internal::ri::RiRole::Surface);
     if (shader == "defaultsurface") {
         return matte;
     }
     readShaderDocument(network, scene, shader);
-    std::string definition = internal::riDefinition(shader, internal::RiRole::Surface);
+    std::string definition = internal::ri::riDefinition(shader, internal::ri::RiRole::Surface);
     if (!network.document->getDataLibrary()->getNodeDef(definition)) {
         network.report("shader " + scene.name(handle) + " is RI's " + shader + ", which moya does not define, so it shades as RI's matte");
         return matte;
@@ -186,7 +196,7 @@ std::string riDefinition(Network & network, const scene::Scene & scene, const sc
 std::optional<std::string> riDisplacementDefinition(Network & network, const scene::Scene & scene, const scene::Handle & handle) {
     const std::string shader = firstString(scene, handle, "shader");
     readShaderDocument(network, scene, shader);
-    std::string definition = internal::riDefinition(shader, internal::RiRole::Displacement);
+    std::string definition = internal::ri::riDefinition(shader, internal::ri::RiRole::Displacement);
     if (!network.document->getDataLibrary()->getNodeDef(definition)) {
         network.report("shader " + scene.name(handle) + " is RI's displacement " + shader + ", which moya does not define, so it does not displace");
         return std::nullopt;
@@ -195,17 +205,13 @@ std::optional<std::string> riDisplacementDefinition(Network & network, const sce
 }
 
 /**
- * Adds the MaterialX node a scene's shader node names, with the inputs its primvars give, or
- * nothing when it names no definition or is neither a MaterialX node nor an RI shader. An RI node
- * is a surface, or a displacement when it is a displacement terminal.
+ * Adds the MaterialX node a scene's shader node of language `materialx` or `ri` names, with the
+ * inputs its primvars give, or nothing when it names no definition. An RI node is a surface, or a
+ * displacement when it is a displacement terminal. A MaterialX node that names an RI shader's
+ * definition reads the shader's document first, as an RI node does.
  **/
-mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::Handle & handle, bool displacing = false) {
+mx::NodePtr addMaterialX(Network & network, const scene::Scene & scene, const scene::Handle & handle, const std::string & language, bool displacing) {
     const std::string & name = scene.name(handle);
-    const std::string language = firstString(scene, handle, "language");
-    if (language != "materialx" && language != "ri") {
-        network.report("shader " + name + " is not a MaterialX node, so it is left out of its material");
-        return nullptr;
-    }
     std::string definition = firstString(scene, handle, "shader");
     if (language == "ri" && displacing) {
         const std::optional<std::string> found = riDisplacementDefinition(network, scene, handle);
@@ -215,6 +221,12 @@ mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::
         definition = *found;
     } else if (language == "ri") {
         definition = riDefinition(network, scene, handle);
+    } else {
+        for (const internal::ri::RiRole role : { internal::ri::RiRole::Surface, internal::ri::RiRole::Displacement }) {
+            if (const std::optional<std::string> shader = internal::ri::riShaderOf(definition, role)) {
+                readShaderDocument(network, scene, *shader);
+            }
+        }
     }
     const mx::NodeDefPtr def = network.document->getDataLibrary()->getNodeDef(definition);
     if (!def) {
@@ -223,7 +235,7 @@ mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::
     }
     const mx::NodePtr node = network.document->addNodeInstance(def, network.document->createValidChildName(name));
     // an RI shader that shades as RI's matte was reported once, and its own parameters are its
-    const bool standsIn = language == "ri" && !displacing && definition != internal::riDefinition(firstString(scene, handle, "shader"), internal::RiRole::Surface);
+    const bool standsIn = language == "ri" && !displacing && definition != internal::ri::riDefinition(firstString(scene, handle, "shader"), internal::ri::RiRole::Surface);
     for (const scene::Declaration & declaration : scene.primvars(handle)) {
         const mx::InputPtr declared = def->getActiveInput(declaration.name);
         if (!declared) {
@@ -247,8 +259,68 @@ mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::
 }
 
 /**
+ * The definition that converts one type into another when both are the same floats, a colour and
+ * a vector of as many, or nothing when the two cannot be converted so.
+ **/
+std::optional<std::string> conversionOf(const std::string & from, const std::string & to) {
+    static const std::set<std::pair<std::string, std::string>> kSameFloats { { "color3", "vector3" }, { "vector3", "color3" }, { "color4", "vector4" },
+        { "vector4", "color4" } };
+    if (!kSameFloats.contains({ from, to })) {
+        return std::nullopt;
+    }
+    return "ND_convert_" + from + "_" + to;
+}
+
+/** Feeds an input from a node's output, naming the output when the node has several. **/
+void feed(const mx::InputPtr & input, const mx::NodePtr & from, const std::string & output) {
+    input->removeAttribute(mx::ValueElement::VALUE_ATTRIBUTE);
+    input->setConnectedNode(from);
+    if (from->getNodeDef()->getActiveOutputs().size() > 1U) {
+        input->setOutputString(output);
+    }
+}
+
+/**
+ * Adds the node a scene's shader node names to a network: a MaterialX or an RI node as
+ * addMaterialX() says, or an OSL node as internal::addOsl() says. A node of any other language is
+ * reported, and adds nothing.
+ *
+ * @param terminal the material's terminal the node is, or empty for a node that feeds another
+ **/
+mx::NodePtr addNode(Network & network, const scene::Scene & scene, const scene::Handle & handle, const std::string & terminal = std::string()) {
+    const std::string language = firstString(scene, handle, "language");
+    if (language == "osl") {
+        return internal::addOsl(network, scene, handle, terminal);
+    }
+    if (language != "materialx" && language != "ri") {
+        network.report("shader " + scene.name(handle) + " is not a MaterialX node, so it is left out of its material");
+        return nullptr;
+    }
+    return addMaterialX(network, scene, handle, language, terminal == "displacement");
+}
+
+/**
+ * The type of an OSL node's parameter of a name that no connection carries, as OSL's source
+ * writes it, or nothing when the node is not an OSL node or has no such parameter.
+ **/
+std::optional<std::string> uncarried(const Network & network, const mx::NodePtr & node, const std::string & name) {
+    const auto found = network.osl.find(node->getName());
+    if (found == network.osl.end()) {
+        return std::nullopt;
+    }
+    const osl::Parameter * parameter = found->second.shader.parameter(name);
+    if (parameter == nullptr || !internal::carried(*parameter).empty()) {
+        return std::nullopt;
+    }
+    return parameter->written();
+}
+
+/**
  * Connects an input of one node to an output of another, as a scene's connection says, when both
- * nodes were read.
+ * nodes were read. A colour feeds a vector of as many floats, and a vector a colour, through
+ * MaterialX's convert node, as USD connects them. Between two OSL nodes they connect with no
+ * node between, and OSL converts one into the other. A connection to or from an OSL parameter of
+ * a type no connection carries is reported.
  **/
 void connect(Network & network, const scene::Scene & scene, const scene::Handle & connection, const std::map<std::uint32_t, mx::NodePtr> & nodes) {
     const mx::NodePtr & from = nodes.at(firstHandle(scene, connection, "from").index);
@@ -259,6 +331,12 @@ void connect(Network & network, const scene::Scene & scene, const scene::Handle 
     const std::string & name = scene.name(connection);
     const std::string inputName = firstString(scene, connection, "input");
     const std::string outputName = firstString(scene, connection, "output");
+    for (const auto & [node, parameter] : { std::pair { to, inputName }, std::pair { from, outputName } }) {
+        if (const std::optional<std::string> type = uncarried(network, node, parameter)) {
+            network.report(joined({ "connection ", name, " carries ", parameter, ", a ", *type, ", which a connection cannot carry, so it is left out" }));
+            return;
+        }
+    }
     const mx::NodeDefPtr toDef = to->getNodeDef();
     const mx::NodeDefPtr fromDef = from->getNodeDef();
     const mx::InputPtr declared = toDef->getActiveInput(inputName);
@@ -267,16 +345,24 @@ void connect(Network & network, const scene::Scene & scene, const scene::Handle 
         network.report("connection " + name + " names an input or an output its nodes do not have, so it is left out");
         return;
     }
+    const bool betweenOsl = network.osl.contains(from->getName()) && network.osl.contains(to->getName());
+    mx::NodeDefPtr converter;
     if (declared->getType() != output->getType()) {
-        network.report("connection " + name + " feeds a " + output->getType() + " to a " + declared->getType() + ", so it is left out");
-        return;
+        const std::optional<std::string> conversion = conversionOf(output->getType(), declared->getType());
+        converter = conversion ? network.document->getDataLibrary()->getNodeDef(*conversion) : nullptr;
+        if (!converter) {
+            network.report("connection " + name + " feeds a " + output->getType() + " to a " + declared->getType() + ", so it is left out");
+            return;
+        }
     }
     const mx::InputPtr input = to->getInput(inputName) ? to->getInput(inputName) : to->addInputFromNodeDef(inputName);
-    input->removeAttribute(mx::ValueElement::VALUE_ATTRIBUTE);
-    input->setConnectedNode(from);
-    if (fromDef->getActiveOutputs().size() > 1U) {
-        input->setOutputString(outputName);
+    if (!converter || betweenOsl) {
+        feed(input, from, outputName);
+        return;
     }
+    const mx::NodePtr converted = network.document->addNodeInstance(converter, network.document->createValidChildName(name));
+    feed(converted->addInputFromNodeDef("in"), from, outputName);
+    feed(input, converted, "out");
 }
 
 /**
@@ -301,6 +387,7 @@ std::multimap<std::uint32_t, scene::Handle> feedingOf(const scene::Scene & scene
 Network network(const Library & library, const scene::Scene & scene, const scene::Handle & material, const std::string & terminal) {
     Network out;
     out.document = mx::createDocument();
+    out.textures = texture::optionsOf(scene);
     out.document->setDataLibrary(library.definitions().get());
     const std::optional<scene::Handle> terminalNode = scene.target(material, terminal);
     if (!terminalNode) {
@@ -312,7 +399,7 @@ Network network(const Library & library, const scene::Scene & scene, const scene
         // the surface node, then each node that feeds a node already read, each once
         std::map<std::uint32_t, mx::NodePtr> nodes;
         std::vector<scene::Handle> reached { surface };
-        nodes.emplace(surface.index, addNode(out, scene, surface, terminal == "displacement"));
+        nodes.emplace(surface.index, addNode(out, scene, surface, terminal));
         for (std::size_t i = 0; i < reached.size(); ++i) {
             const auto [first, last] = feeding.equal_range(reached[i].index);
             for (auto at = first; at != last; ++at) {
@@ -357,13 +444,6 @@ Network network(const Library & library, const scene::Scene & scene, const scene
         out.terminal = nullptr;
     }
     return out;
-}
-
-/** Reports a material whose dispersion may be other than none, since nothing renders one. **/
-void reportDispersion(Network & network, const std::string & name, const Folded & folded, const kernel::surface::OpenPbr & surface) {
-    if (!folded.constantFrom(kernel::program::kTransmissionDispersionScale, 1U) || surface.transmissionDispersionScale != 0.0F) {
-        network.report("material " + name + " may disperse light, which moya does not render, so it refracts every wavelength alike");
-    }
 }
 
 /**
@@ -435,6 +515,7 @@ void programInto(Compiled & out, const internal::Emitter & emitter) {
     out.colours = emitter.colours();
     out.spaces = emitter.spaces();
     out.images = emitter.images();
+    out.groups = emitter.groups();
     out.material.program = kernel::program::Program { .instructions = 0,
         .count = static_cast<std::uint32_t>(out.instructions.size()),
         .values = 0,
@@ -443,22 +524,15 @@ void programInto(Compiled & out, const internal::Emitter & emitter) {
 
 /**
  * Compiles an OpenPBR surface into its program and the material's parameters, as compile() says.
- * Emission that varies over the surface, and a program that needs more registers than one holds,
- * are reported, and each node feeding them gives its default.
+ * Emission that varies over the surface is shaded where it is met. A program that needs more
+ * registers than one holds is reported, and each node feeding it gives its default.
  **/
 void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
     const std::string & name = scene.name(material);
-    const internal::Emitter compiled = programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, true, name, "surface");
-    // a light's emission is made before rendering, so emission that varies is a default
-    const Folded emitted = fold(compiled.instructions(), compiled.values());
-    const bool varies = !(emitted.constantFrom(kernel::program::kEmissionLuminance, 1U) && emitted.constantFrom(kernel::program::kEmissionColour, 3U));
-    if (varies) {
-        held.report("material " + name + "'s emission varies over its surface, so each node feeding it gives its default");
-        programInto(out, programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, false, name, "surface"));
-    } else {
-        programInto(out, compiled);
-    }
+    programInto(out, programOf(held, primvars, kernel::program::kParameterRegisters, internal::kOpenPbrInputs, true, name, "surface"));
     const Folded folded = fold(out.instructions, out.values);
+    const bool varies = !(folded.constantFrom(kernel::program::kEmissionLuminance, 1U) && folded.constantFrom(kernel::program::kEmissionColour, 3U));
+    out.material.emissive = varies ? 1U : 0U;
     out.material.surface = kernel::program::parameters(folded.values.data());
     const mx::ValuePtr thin = held.terminal->getInputValue("geometry_thin_walled");
     out.material.surface.thinWalled = thin && thin->isA<bool>() && thin->asA<bool>() ? 1U : 0U;
@@ -468,7 +542,6 @@ void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Han
     const bool solid = folded.constantFrom(kernel::program::kSubsurfaceWeight, 1U) && !(out.material.surface.subsurfaceWeight > 0.0F);
     out.material.subsurfaces = solid ? 0U : 1U;
     reportWalk(held, scene.name(material), folded, out.material);
-    reportDispersion(held, scene.name(material), folded, out.material.surface);
     out.material.layered = 1;
 }
 
@@ -498,25 +571,183 @@ void reportHair(Network & network, const std::string & name, const mx::NodePtr &
     }
 }
 
+/** Fills registers from a first with a source of a MaterialX type. **/
+void put(internal::Emitter & emitter, std::uint32_t at, const internal::MediumRewrite::Source & source, const std::string & type, std::uint32_t width) {
+    if (source.node) {
+        emitter.copyValue(emitter.output(source.node, source.output), at, width);
+    } else {
+        emitter.constant(at, mx::Value::createValueFromStrings(source.value, type), type, source.space);
+    }
+}
+
 /**
- * Compiles a surface node over a chiang_hair_bsdf into a hair's program and the material's
- * parameters, as compile() says. A surface node over any other BSDF is reported, and the
- * material takes OpenPBR's defaults.
+ * Numbers into a material the registers of a flattened material's parts, which follow its tree's
+ * in the order emission, opacity, medium, and gives the registers its program's values take.
  **/
-void compileHair(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
-    const mx::NodePtr surface = held.terminal;
-    const mx::NodePtr hair = feeding(surface, "bsdf");
-    if (!hair || hair->getNodeDefString() != kHair) {
-        const std::string over = hair ? hair->getNodeDefString() : std::string("no BSDF");
-        held.report("material " + scene.name(material) + "'s surface is a surface node over " + over + ", which moya does not render, so it takes OpenPBR's defaults");
+std::uint32_t laidOut(const internal::BsdfTree & tree, const internal::TreeParts & parts, kernel::surface::Material & material) {
+    std::uint32_t next = tree.registers();
+    const auto placed = [&next](bool kept, std::uint32_t width) {
+        const std::uint32_t at = kept ? next : 0U;
+        next += kept ? width : 0U;
+        return at;
+    };
+    material.treeEmission = placed(parts.emission.has_value(), 3U);
+    material.treeOpacity = placed(parts.opacity.has_value(), 1U);
+    material.treeMedium = placed(static_cast<bool>(parts.medium), kernel::program::kMediumRegisters);
+    material.treeIndex = tree.transmits().value_or(0U);
+    return next;
+}
+
+/** Compiles a flattened material's tree, then each of its parts, as laidOut() numbers them. **/
+void treeProgram(internal::Emitter & emitter, const internal::BsdfTree & tree, const internal::TreeParts & parts, const kernel::surface::Material & material) {
+    for (const internal::BsdfTree::Slot & slot : tree.slots()) {
+        put(emitter, slot.at, slot.source, slot.type, slot.width);
+    }
+    if (parts.emission) {
+        put(emitter, material.treeEmission, *parts.emission, "color3", 3U);
+    }
+    if (parts.opacity) {
+        put(emitter, material.treeOpacity, *parts.opacity, "float", 1U);
+    }
+    for (const TerminalInput & input : parts.medium ? std::span<const TerminalInput>(internal::kMediumInputs) : std::span<const TerminalInput>()) {
+        std::string type = "float";
+        if (input.width == 3U) {
+            type = std::string(input.name) == "emission" ? "color3" : "vector3";
+        }
+        if (const std::optional<internal::MediumRewrite::Source> source = internal::MediumRewrite::sourceOf(parts.medium, input.name)) {
+            put(emitter, material.treeMedium + input.at, *source, type, input.width);
+        }
+    }
+}
+
+/**
+ * The parts of a surface node over a tree of BSDF nodes that a flattened material takes. They
+ * are its emission over a tree of EDF nodes, lowered as a volume's is, its opacity when a node
+ * feeds it, and the medium of the VDF its tree bounds. A constant opacity and the thin wall are
+ * set on the material here.
+ **/
+internal::TreeParts partsOf(Network & held, const internal::BsdfTree & tree, kernel::surface::Material & material) {
+    const mx::NodePtr & surface = held.terminal;
+    internal::TreeParts out;
+    if (const mx::NodePtr edf = feeding(surface, "edf")) {
+        internal::MediumRewrite rewrite(held);
+        rewrite.number(edf);
+        out.emission = rewrite.lowered(edf, internal::MediumRewrite::Quantity::Emission);
+    }
+    if (feeding(surface, "opacity")) {
+        out.opacity = internal::MediumRewrite::sourceOf(surface, "opacity");
+    } else if (const mx::ValuePtr opacity = surface->getInputValue("opacity"); opacity && opacity->isA<float>()) {
+        material.surface.geometryOpacity = opacity->asA<float>();
+    }
+    if (tree.bounded()) {
+        out.medium = internal::mediumNode(held, tree.bounded(), nullptr);
+    }
+    const mx::ValuePtr thin = surface->getInputValue("thin_walled");
+    material.surface.thinWalled = thin && thin->isA<bool>() && thin->asA<bool>() ? 1U : 0U;
+    material.transmits = tree.transmits() ? 1U : 0U;
+    material.subsurfaces = tree.subsurfaces() ? 1U : 0U;
+    return out;
+}
+
+/**
+ * Compiles a surface node over a tree of BSDF nodes other than a lone chiang_hair_bsdf into a
+ * flattened material, whose program gives the tree as internal::BsdfTree flattens it, then its
+ * parts, as partsOf() gives them. An emission that varies over the surface is shaded where it is
+ * met, and a medium that varies where a path crosses into the surface. A program that needs more
+ * registers than one holds is reported, and the material takes OpenPBR's defaults.
+ **/
+void compileTree(Network & held, const std::string & name, const mx::NodePtr & over, std::vector<std::string> & primvars, Compiled & out) {
+    internal::BsdfTree tree(held, name);
+    tree.flatten(over);
+    const internal::TreeParts parts = partsOf(held, tree, out.material);
+    internal::Emitter emitter(held, primvars, laidOut(tree, parts, out.material));
+    treeProgram(emitter, tree, parts, out.material);
+    if (emitter.overflowed()) {
+        held.report("material " + name + " needs more registers than a program holds, so it takes OpenPBR's defaults");
+        out.material = kernel::surface::Material {};
         out.material.layered = 1;
         return;
     }
-    reportHair(held, scene.name(material), surface, hair);
-    held.terminal = hair;
+    programInto(out, emitter);
+    out.material.flattened = 1;
+    foldTree(fold(out.instructions, out.values), out.material);
+}
+
+/**
+ * Compiles a surface node into a hair's program and the material's parameters when its BSDF is
+ * a chiang_hair_bsdf, and into a flattened material over any other tree of BSDF nodes, as
+ * compile() says. A surface node over no BSDF is reported, and the material takes OpenPBR's
+ * defaults.
+ **/
+void compileSurface(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
+    const mx::NodePtr surface = held.terminal;
+    const mx::NodePtr over = feeding(surface, "bsdf");
+    if (!over) {
+        held.report("material " + scene.name(material) + "'s surface is a surface node over no BSDF, which moya does not render, so it takes OpenPBR's defaults");
+        out.material.layered = 1;
+        return;
+    }
+    if (over->getNodeDefString() != kHair) {
+        compileTree(held, scene.name(material), over, primvars, out);
+        return;
+    }
+    reportHair(held, scene.name(material), surface, over);
+    held.terminal = over;
     programInto(out, programOf(held, primvars, kernel::program::kHairRegisters, internal::kHairInputs, true, scene.name(material), "hair"));
     out.material.hair = kernel::program::hairOf(fold(out.instructions, out.values).values.data());
     out.material.haired = 1;
+}
+
+/**
+ * Compiles a material whose surface is an OSL node into a closured material. The program gathers
+ * the inputs of the group of the surface and the OSL nodes joined to it, and the group's closures
+ * make the BSDF. A group that is not made, or a program that needs more registers than one holds,
+ * is reported, and the material is diffuse.
+ **/
+void compileClosures(Network & held, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars, Compiled & out) {
+    const std::string & name = scene.name(material);
+    internal::Emitter emitter(held, primvars, 0);
+    const std::expected<internal::Emitter::Closed, v3d::type::Failure> closed = emitter.closures(held.terminal);
+    if (!closed) {
+        held.report("material " + name + "'s OSL surface is not run, because " + closed.error().reason + ", so it is diffuse");
+        return;
+    }
+    if (emitter.overflowed()) {
+        held.report("material " + name + " needs more registers than a program holds, so it is diffuse");
+        return;
+    }
+    programInto(out, emitter);
+    out.material.closured = 1;
+    out.material.emissive = 1;
+    const bool made = closed->group < out.groups.size() && out.groups[closed->group];
+    out.material.shadedMedium = made && out.groups[closed->group]->encloses() ? 1U : 0U;
+    out.material.subsurfaces = made && out.groups[closed->group]->subsurfaces() ? 1U : 0U;
+    out.material.closureGroup = closed->group;
+    out.material.closureInputs = closed->inputs;
+    out.material.closureInputCount = closed->count;
+}
+
+/**
+ * Compiles a material whose displacement is an OSL node. The program's vector is how far the
+ * group of the node and the OSL nodes joined to it moves P, in world space, at a scale of one. A
+ * group that is not made, or a program that needs more registers than one holds, is reported, and
+ * the material does not displace.
+ **/
+void compileMovedP(Network & held, const std::string & name, std::vector<std::string> & primvars, Compiled & out) {
+    internal::Emitter emitter(held, primvars, kernel::program::kDisplacementRegisters);
+    const std::expected<std::uint32_t, v3d::type::Failure> moved = emitter.displaced(held.terminal);
+    if (!moved) {
+        held.report("material " + name + "'s OSL displacement is not run, because " + moved.error().reason + ", so it is not displaced");
+        return;
+    }
+    emitter.copyValue(*moved, kernel::program::kDisplacementVector, 3U);
+    emitter.constant(kernel::program::kDisplacementScale, mx::Value::createValue(1.0F), "float", std::string());
+    if (emitter.overflowed()) {
+        held.report("material " + name + " needs more registers than a program holds, so it is not displaced");
+        return;
+    }
+    programInto(out, emitter);
+    out.displacesInWorld = true;
 }
 
 };  // namespace
@@ -543,6 +774,32 @@ bool steadied(const Folded & folded, kernel::surface::OpenPbr & surface) {
     return varies;
 }
 
+void foldTree(const Folded & folded, kernel::surface::Material & material) {
+    const auto at = [&folded](std::uint32_t first) {
+        return glm::vec3 { folded.values[first], folded.values[first + 1U], folded.values[first + 2U] };
+    };
+    if (material.treeEmission != 0U) {
+        material.emissive = folded.constantFrom(material.treeEmission, 3U) ? 0U : 1U;
+        material.surface.emissionColour = at(material.treeEmission);
+        const glm::vec3 & colour = material.surface.emissionColour;
+        material.surface.emissionLuminance = colour.x > 0.0F || colour.y > 0.0F || colour.z > 0.0F ? 1.0F : 0.0F;
+    }
+    if (material.treeOpacity != 0U) {
+        const bool constant = folded.constantFrom(material.treeOpacity, 1U);
+        material.programmedOpacity = constant ? 0U : 1U;
+        material.surface.geometryOpacity = constant ? folded.values[material.treeOpacity] : 1.0F;
+    }
+    if (material.treeIndex != 0U) {
+        const bool constant = folded.constantFrom(material.treeIndex, 1U);
+        material.surface.specularIor = constant ? folded.values[material.treeIndex] : kernel::surface::OpenPbr {}.specularIor;
+    }
+    if (material.treeMedium != 0U) {
+        const bool constant = folded.constantFrom(material.treeMedium, kernel::program::kMediumRegisters);
+        material.shadedMedium = constant ? 0U : 1U;
+        material.medium = constant ? kernel::program::mediumOf(folded.values.data() + material.treeMedium) : kernel::volume::Medium {};
+    }
+}
+
 void enclose(const Folded & folded, kernel::surface::Material & material) {
     material.medium = kernel::volume::openpbr::interior(material.surface);
     kernel::surface::OpenPbr steady = material.surface;
@@ -555,8 +812,10 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
     Compiled out;
     if (held.terminal) {
         const std::string definition = held.terminal->getNodeDefString();
-        if (definition == kSurface) {
-            compileHair(held, scene, material, primvars, out);
+        if (held.osl.contains(held.terminal->getName())) {
+            compileClosures(held, scene, material, primvars, out);
+        } else if (definition == kSurface) {
+            compileSurface(held, scene, material, primvars, out);
         } else if (definition != kOpenPbr) {
             held.report("material " + scene.name(material) + "'s surface is " + definition + ", which moya does not render, so it takes OpenPBR's defaults");
             out.material.layered = 1;
@@ -573,7 +832,9 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
 Compiled compileDisplacement(const Library & library, const scene::Scene & scene, const scene::Handle & material, std::vector<std::string> & primvars) {
     Network held = network(library, scene, material, "displacement");
     Compiled out;
-    if (held.terminal) {
+    if (held.terminal && held.osl.contains(held.terminal->getName())) {
+        compileMovedP(held, scene.name(material), primvars, out);
+    } else if (held.terminal) {
         const std::string definition = held.terminal->getNodeDefString();
         const bool vector = definition == kDisplacementVector;
         if (definition != kDisplacementFloat && !vector) {

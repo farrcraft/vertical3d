@@ -7,6 +7,8 @@
 
 #include <moya/libmoya/device/cpu/Tally.h>
 #include <moya/libmoya/device/cpu/Textures.h>
+#include <moya/libmoya/kernel/surface/ShadingPoint.h>
+#include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/texture/Catalog.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
 
@@ -30,6 +32,12 @@ struct ProfiledTextures {
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the texture, its level, then the texel
     glm::vec4 texel(std::uint32_t texture, std::uint32_t level, std::uint32_t column, std::uint32_t row) const {
         return textures.texel(texture, level, column, row);
+    }
+
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the inputs, then the outputs
+    bool shade(std::uint32_t group, const kernel::surface::Surfaces & surfaces, const kernel::surface::ShadingPoint & point, const float * inputs,
+        std::uint32_t count, float * out, std::uint32_t size) const {
+        return textures.shade(group, surfaces, point, inputs, count, out, size);
     }
 
     static std::uint64_t started();

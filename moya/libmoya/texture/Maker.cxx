@@ -18,6 +18,7 @@
 #include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/texture/Level.h>
+#include <moya/libmoya/texture/Shape.h>
 #include <moya/libmoya/texture/internal/Picture.h>
 #include <moya/libmoya/texture/internal/Taps.h>
 #include <Imath/ImathBox.h>
@@ -376,6 +377,44 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
         Level next = reduced(out.back(), channels, making);
         out.push_back(std::move(next));
     }
+    return out;
+}
+
+std::expected<Shape, v3d::type::Failure> shapeOf(const std::string & picture, bool data) {
+    Shape out;
+    std::uint32_t channels = 0;
+    try {
+        if (Imf::isOpenExrFile(picture.c_str())) {
+            // the header alone gives an EXR file's size and channels
+            const Imf::InputFile file(picture.c_str());
+            const Imf::Header & header = file.header();
+            const std::optional<std::vector<std::string>> found = exr::pictureChannelsOf(header);
+            if (!found) {
+                return v3d::type::fail(picture + " holds neither R, G and B nor Y");
+            }
+            const Imath::Box2i & window = header.dataWindow();
+            out.width = static_cast<std::uint32_t>(window.max.x - window.min.x + 1);
+            out.height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1);
+            channels = static_cast<std::uint32_t>(found->size());
+        } else {
+            const std::expected<internal::Picture, v3d::type::Failure> read = readOtherPicture(picture);
+            if (!read) {
+                return std::unexpected(read.error());
+            }
+            out.width = read->level.width;
+            out.height = read->level.height;
+            channels = read->channels;
+        }
+    } catch (const std::exception & error) {
+        return v3d::type::fail(picture + " cannot be read: " + error.what());
+    }
+    if (out.width == 0U || out.height == 0U) {
+        return v3d::type::fail(picture + " holds no texels");
+    }
+    // a colour texture holds R, G and B, and A where the image has an alpha, as make() writes it
+    const bool alpha = channels == 2U || channels == 4U;
+    const std::uint32_t colour = alpha ? 4U : 3U;
+    out.channels = data ? channels : colour;
     return out;
 }
 

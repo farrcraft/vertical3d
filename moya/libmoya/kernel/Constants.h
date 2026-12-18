@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace v3d::moya::kernel {
 
 /** Pi: half a turn, in radians. **/
@@ -21,5 +23,8 @@ inline constexpr float kQuarterPi = 0.785398163397448309616F;
 
 /** One over pi. **/
 inline constexpr float kInversePi = 0.318309886183790671538F;
+
+/** The label of an event that carries none, such as a light in no group or a closure of none. **/
+inline constexpr std::uint32_t kNoLabel = 0xFFFFFFFFU;
 
 };  // namespace v3d::moya::kernel

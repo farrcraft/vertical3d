@@ -1,0 +1,5 @@
+// A shader of one constant colour, which the OSL suite compiles with oslc and loads.
+shader constant(color Cin = color(0.18), output color Cout = 0)
+{
+    Cout = Cin;
+}

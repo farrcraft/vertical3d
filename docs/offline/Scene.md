@@ -48,6 +48,8 @@ then derived as RI derives it.
   field, with an infinite f-stop for a pinhole. `shutter`, its open and close times. Until a
   client sets them, a camera is orthographic with a field of view of 90 degrees, clips from
   `1e-10` to `1e38`, and has a shutter of 0 to 0, which blurs nothing.
+- **`coordinateSystem`**: a space a shader names by the object's name. `transform` takes it to
+  world space, over the shutter.
 - **`options`**: `resolution` in pixels, 320 by 240 until a client sets it, `pixelAspect`, 1
   until a client sets it, and `frameAspect`, which is derived from the resolution while it is
   zero. `crop` as RI's crop window. `samples` per pixel, the most a pixel takes, which is 4,
@@ -64,6 +66,12 @@ then derived as RI derives it.
   how a path finds the lights: `mis`, the fallback, `light` or `bsdf`, as
   [Integrator.md](Integrator.md#lights) says. `lightPicking` is how a light sample draws its
   light: `tree`, the fallback, or `power`, as [Lights.md](Lights.md#drawing-a-light) says.
+  `guiding` is 1 to guide a render's paths, and 0, the fallback, for none. `guidingLimit`, 128
+  by default, is the samples a pixel holds when the field stops learning, as
+  [Guiding.md](Guiding.md#when-the-field-learns) says. `mnee` is 1 to walk light samples through
+  caustic casters, and 0, the fallback, for none. `mneeInterfaces`, 4 by default, is the most
+  casters' surfaces a walk crosses, and `mneeIterations`, 64 by default, the most steps it
+  tries, as [Lights.md](Lights.md#caustics-through-glass) says.
   `deepTolerance`, 0.001 by default, is how far apart two samples' depths may lie, as a share of
   the first, and still join in a deep file, as [Compositing.md](Compositing.md#deep-lists) says.
   `denoise` is 1 to write the beauty denoised beside it, as
@@ -73,8 +81,9 @@ then derived as RI derives it.
   `background` holds the colour each output is composited over, or none, the fallback, as
   [Output.md](Output.md#a-background) says. `textureSearchPath` holds the directories a texture's
   relative path is looked for in, and
-  `shaderSearchPath` those an RI shader's document is looked for in, as
-  [Materials.md](Materials.md#ris-built-in-surfaces) says.
+  `shaderSearchPath` those an RI shader's document and an OSL shader are looked for in, as
+  [Materials.md](Materials.md#ris-built-in-surfaces) and
+  [Osl.md](Osl.md#finding-and-reading-a-shader) say.
   `textureMemory` is the most kilobytes the texture tiles held take, 1 GiB until a client sets
   it. `textureDirectory` is where an image that is not a texture is made into one, as
   [Textures.md](Textures.md#finding-a-texture) says.
@@ -123,7 +132,9 @@ then derived as RI derives it.
   client sets it, says whether a material that emits from the geometry it places emits from both
   faces, as [Lights.md](Lights.md#mesh-lights) says. `priority`, 0 unless a client sets it, says
   which medium fills the space where closed surfaces overlap, as
-  [Integrator.md](Volumes.md#nested-media) says. An instance of a group places every
+  [Volumes.md](Volumes.md#nested-media) says. `caster`, 1 or 0 and 0 unless a client sets
+  it, marks what it places as a caustic caster, as
+  [Lights.md](Lights.md#caustics-through-glass) says. An instance of a group places every
   instance in it, so instancing nests. An instance in a group with no material takes the
   material of the instance that places the group. Flattening it into placements is the work of
   whatever is built from the scene, which stops at a group that holds itself.
@@ -196,9 +207,12 @@ idea alike. The RIB client and the editor's translator both use them.
   name ends in `.png`, and as EXR otherwise. A deep file is a deep EXR, and a framebuffer keeps
   the picture in the renderer, under the file's name.
 - **A `Mesh` and `Curves` are a geometry's points and how they join.** A mesh holds the count of
-  each face's corners and each corner's point. Curves hold the count of each curve's points,
-  whether they are cubic and periodic, and the basis a cubic curve is evaluated through. They
-  also hold a width per value, a constant width, or both.
+  each face's corners and each corner's point. A mesh given a `Subdivision` is made as a
+  `subdivision`, and holds its scheme, its creases, corners and holes, and its boundary rule.
+  Any other is made as a `mesh`, and `kind()` names which. Curves hold the count of each curve's
+  points, whether they are cubic and periodic, and the basis a cubic curve is evaluated through.
+  They also hold a width per value, a constant width, or both, and whether each curve is a
+  round tube or a flat ribbon that faces the ray.
 
 Background: [ADR-0264](../adr/offline/0264-offline-each-client-walks-its-source-into-shared-builders.md)
 
@@ -214,6 +228,9 @@ A `Value` is an array of elements of one type.
   by column. `triple()` and `matrixAt()` give one element.
 - **A colour value names its colour space** as OpenColorIO names it. An empty name is the working
   space.
+- **A string value may name the colour space of the image it names**, as a shader's file input
+  does. The texture made of the image takes that space, as [Textures.md](Textures.md#the-colour-space)
+  says. An empty name leaves the space to the texture's rules.
 - **Reading a value as another type** throws `std::logic_error`.
 
 ## Handles and names
@@ -330,6 +347,6 @@ whatever order they were made in.
   digits leave those bits out, so a description is the same on every platform. A colour, point,
   vector or normal is three floats in parentheses, and a colour with a space names it after
   `in`. A matrix is sixteen floats in square brackets, column by column. A string is quoted,
-  with a quote or a backslash inside it escaped.
+  with a quote or a backslash inside it escaped, and a string with a space names it after `in`.
 - **A handle** is its object's kind and quoted name, or `none` when the scene holds no object it
   names.

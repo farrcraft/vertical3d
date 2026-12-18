@@ -35,18 +35,14 @@ vcpkg_from_github(
 # Changes accompanying 003-fix-dep.patch
 file(REMOVE
     "${SOURCE_PATH}/cmake/modules/FindOpenColorIO.cmake"
-    "${SOURCE_PATH}/pxr/imaging/hgiVulkan/vk_mem_alloc.cpp"
-    "${SOURCE_PATH}/pxr/imaging/hgiVulkan/vk_mem_alloc.h"
 )
 
 vcpkg_check_features(OUT_FEATURE_OPTIONS FEATURE_OPTIONS
     FEATURES
         imaging        PXR_BUILD_IMAGING
         imaging        PXR_BUILD_USD_IMAGING
-        imaging        PXR_ENABLE_GL_SUPPORT
         materialx      PXR_ENABLE_MATERIALX_SUPPORT
         openimageio    PXR_BUILD_OPENIMAGEIO_PLUGIN
-        vulkan         PXR_ENABLE_VULKAN_SUPPORT
 )
 
 vcpkg_cmake_configure(
@@ -63,6 +59,12 @@ vcpkg_cmake_configure(
         -DPXR_BUILD_EMBREE_PLUGIN:BOOL=OFF
         -DPXR_BUILD_PRMAN_PLUGIN:BOOL=OFF
 
+        # Imaging builds Hydra with no GPU back end. With all three off, OpenUSD skips Storm,
+        # hdx, usdImagingGL and usdrecord, and builds hd, hdsi and usdImaging without them.
+        -DPXR_ENABLE_GL_SUPPORT:BOOL=OFF
+        -DPXR_ENABLE_METAL_SUPPORT:BOOL=OFF
+        -DPXR_ENABLE_VULKAN_SUPPORT:BOOL=OFF
+
         -DPXR_ENABLE_OPENVDB_SUPPORT:BOOL=OFF
         -DPXR_ENABLE_PTEX_SUPPORT:BOOL=OFF
 
@@ -75,6 +77,7 @@ vcpkg_cmake_configure(
         -DCMAKE_INSTALL_BINDIR:STRING=bin
         -DCMAKE_INSTALL_LIBDIR:STRING=lib
     MAYBE_UNUSED_VARIABLES
+        PXR_ENABLE_METAL_SUPPORT
         PXR_ENABLE_PTEX_SUPPORT
         PXR_USE_PYTHON_3
         PYTHON_EXECUTABLE

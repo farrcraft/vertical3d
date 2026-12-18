@@ -20,13 +20,17 @@
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
 # vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
-# VCPKG_DEFAULT_BINARY_CACHE moves the binary cache somewhere else, so CI can keep it on the
-# runner between runs.
+# VCPKG_DEFAULT_BINARY_CACHE moves the binary cache somewhere else. In CI the packages come from
+# the feed V3D_FEED names instead, as vcpkg.sh describes.
 set -euo pipefail
 
 src=/src
 work=/work
 stage="${1:-all}"
+
+# What OpenUSD allocates once and never frees is not reported as a leak. Every program a stage
+# runs reads the suppressions, the moya.exe a suite starts included.
+export LSAN_OPTIONS="suppressions=$src/scripts/portable/lsan.supp"
 
 # shellcheck source=vcpkg.sh
 source /usr/local/bin/v3d-vcpkg
@@ -51,6 +55,7 @@ configure() {
         -DV3D_BUILD_APPS=OFF \
         -DV3D_BUILD_TESTS=ON \
         -DV3D_SANITIZE=ON \
+        "${vcpkg_options[@]}" \
         "$@"
 }
 

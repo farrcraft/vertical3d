@@ -11,6 +11,8 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Modelling.h>
+#include <vertical3d/src/command/Place.h>
+#include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -18,6 +20,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/RenderSettings.h>
+#include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/Timeline.h>
@@ -157,6 +160,13 @@ class Document final {
     Outcome reshape(unsigned int item, const std::string& path, const v3d::animation::Curve& curve);
 
     /**
+     * Give keys an interpolation, as one change. A key whose path is empty is every key its item
+     * has on its frame. A key the scene does not hold is refused, and then nothing changes. Keys
+     * that all have the interpolation already change nothing, which is not a refusal.
+     **/
+    Outcome interpolate(const std::vector<scene::CurveKey>& keys, v3d::animation::Curve::Interpolation interpolation);
+
+    /**
      * Take new render settings. The same settings change nothing.
      **/
     Outcome settings(const scene::RenderSettings& settings);
@@ -177,6 +187,28 @@ class Document final {
      * Take a new unit of length for the scene. The unit it has changes nothing.
      **/
     Outcome units(scene::Length unit);
+
+    /**
+     * Give each mesh item that shares its geometry a copy of its own, as one change, so an edit
+     * of it changes no other item. When every item that shows a geometry is given, the first
+     * keeps it. An item that shares nothing is left alone.
+     **/
+    Outcome makeUnique(const scene::Items& items);
+
+    /**
+     * Give items a rotation order, as one change. Keeping the angles turns each item through its
+     * angles in the new order, and leaves its keys. Keeping the pose leaves each item where it is,
+     * and keys its rotation keys again in the new order. An item that turns in the order already
+     * is left alone.
+     **/
+    Outcome reorder(const scene::Items& items, scene::item::Item::Order order, command::Reorder::Keep keep);
+
+    /**
+     * Set items' placements to values, as one change, keyed when auto key is on. A value left out
+     * keeps what each item shows. When one item cannot take the values, none is placed. Items that
+     * stand where the values put them already change nothing, and that is not a refusal.
+     **/
+    Outcome place(const scene::Items& items, const command::Placing& placing);
 
     /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their

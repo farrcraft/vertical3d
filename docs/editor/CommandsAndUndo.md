@@ -132,15 +132,20 @@ to what the controller holds, and names only what its commands read. The parts a
 
 - `app::Reporter` says what a command did: the log, a notice, and the journal.
 - `app::Places` holds the windows and their areas. Its `placeOf()` finds the area a command acts
-  on, and its `activeView()` the view the pointer last chose.
+  on, and its `activeView()` the view the pointer last chose. Each part of it is optional. With
+  no window there is no layout, view or pointer. `placeOf()` and `activeView()` then give
+  nothing, and `show()` returns false.
 - `app::Tools` holds the camera, select and transform tools, and chooses the select mask for
   both of the last two.
 - The document, the playback, the keys chosen in the timeline, the camera profiles, the render
   view and the dialogs are each the controller's own.
 
 A handler reads its parts when it runs, so the controller can make them in `start()`, after
-every command is registered. `app/Subjects.h` holds what several classes read from a script's
-arguments: the items, the parts, the keys and a view.
+every command is registered. `app::CommandSet` holds one of each class, made from one `Parts`
+of everything the classes read, and registers them all. The controller registers its commands
+through it. The editor's suite makes one with no window and runs every command a script can
+run, as [Scripting.md](Scripting.md#commands-a-script-can-run) says. `app/Subjects.h` holds
+what several classes read from a script's arguments: the items, the parts, the keys and a view.
 
 | Class | Commands |
 |---|---|

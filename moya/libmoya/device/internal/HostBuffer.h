@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/device/Buffer.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <new>
@@ -15,11 +16,14 @@ namespace v3d::moya::device::internal {
 
 /**
  * Host memory, as the CPU device's buffer. It starts zeroed, at an address aligned to
- * kAlignment.
+ * kAlignment. A buffer of no bytes still takes one, since an allocator that replaces the C
+ * runtime's in a host's process, as TBB's proxy does, may give no memory for an aligned request
+ * of none.
  **/
 class HostBuffer final : public Buffer {
  public:
-    explicit HostBuffer(std::size_t bytes) : bytes_(bytes), memory_(static_cast<std::byte *>(::operator new(bytes, std::align_val_t { kAlignment }))) {
+    explicit HostBuffer(std::size_t bytes) :
+        bytes_(bytes), memory_(static_cast<std::byte *>(::operator new(std::max<std::size_t>(bytes, 1U), std::align_val_t { kAlignment }))) {
         std::memset(memory_, 0, bytes_);
     }
 

@@ -1,0 +1,96 @@
+#usda 1.0
+(
+    doc = "Two spheres of MaterialX materials: a network written inline, and the network of materials-painted.mtlx written out"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (48, 32)
+        int moya:samples = 16
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 54.59553
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+}
+
+# shining from the origin towards (1, -2, 1)
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1.5
+    matrix4d xformOp:transform = ( (-0.707106781, 0, 0.707106781, 0), (0.577350269, 0.577350269, 0.577350269, 0), (-0.40824829, 0.816496581, -0.40824829, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "gold"
+    {
+        token outputs:mtlx:surface.connect = </Looks/gold/surface.outputs:out>
+        def Shader "tint"
+        {
+            uniform token info:id = "ND_constant_color3"
+            color3f inputs:value = (0.9, 0.6, 0.2)
+            color3f outputs:out
+        }
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color.connect = </Looks/gold/tint.outputs:out>
+            float inputs:base_metalness = 1
+            float inputs:specular_roughness = 0.3
+            token outputs:out
+        }
+    }
+    # the RIB file's specular_roughness of 0.6 replaces the document's 0.1
+    def Material "painted"
+    {
+        token outputs:mtlx:surface.connect = </Looks/painted/shading.outputs:out>
+        def Shader "tint"
+        {
+            uniform token info:id = "ND_constant_color3"
+            color3f inputs:value = (0.2, 0.4, 0.6)
+            color3f outputs:out
+        }
+        def Shader "shading"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color.connect = </Looks/painted/tint.outputs:out>
+            float inputs:specular_roughness = 0.6
+            token outputs:out
+        }
+    }
+}
+
+def Sphere "gold" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/gold>
+    double radius = 0.6
+    double3 xformOp:translate = (-0.8, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Sphere "painted" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/painted>
+    double radius = 0.6
+    double3 xformOp:translate = (0.8, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}

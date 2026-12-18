@@ -25,7 +25,11 @@
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/material/Compile.h>
+#include <moya/libmoya/osl/Group.h>
+#include <moya/libmoya/osl/Groups.h>
+#include <moya/libmoya/osl/Services.h>
 #include <moya/libmoya/scene/Declaration.h>
+#include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/texture/Options.h>
 #include <moya/libmoya/texture/Request.h>
 #include <moya/libmoya/texture/Textures.h>
@@ -35,6 +39,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -72,9 +77,9 @@ Prototypes alone(const Piece & piece) {
 
 };  // namespace
 
-std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & config, const Piece & piece, const material::Compiled & displacement,
-    const std::vector<std::uint32_t> & corners, const std::vector<float> & normals, const glm::mat4 & placement, const texture::Options & options,
-    const boost::shared_ptr<log::Logger> & logger) {
+std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
+    const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners, const std::vector<float> & normals,
+    const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger) {
     const std::size_t places = normals.size() / 3U;
     Prototypes held = alone(piece);
     const kernel::surface::Material running = Programs::append(displacement, held);
@@ -83,7 +88,12 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & con
     // a gather given no logger still has its textures log somewhere
     const boost::shared_ptr<log::Logger> logging = logger ? logger : boost::make_shared<log::Logger>();
     const texture::Textures textures(device, held.images, options, config, logging);
-    const device::cpu::Textures access = device::cpuTextures(textures);
+    // a trace while displacing meets nothing, since the scene's surfaces are not built yet
+    std::optional<osl::Groups> groups;
+    if (!held.oslGroups.empty()) {
+        groups.emplace(held.oslGroups, scene, view, primvarNames, osl::Tracer(), &textures, held.images);
+    }
+    const device::cpu::Textures access = device::cpuTextures(textures, groups ? &*groups : nullptr);
 
     // the first corner each place lies at
     constexpr std::size_t kNone = std::numeric_limits<std::size_t>::max();
@@ -125,7 +135,7 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & con
         point.time = time;
         point.material = kernel::surface::kNoMaterial;
         Lift & lift = out[place];
-        lift.along = kernel::program::displacement(view, access, point, running.program);
+        const glm::vec3 given = kernel::program::displacement(view, access, point, running.program);
         const kernel::surface::Frame frame = view.tangentFrame(point);
         const glm::vec3 normal = glm::normalize(own);
         const glm::vec3 along = back * frame.tangent;
@@ -134,6 +144,14 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & con
             lift.tangent = kernel::surface::Frame::around(normal).tangent;
         }
         lift.handed = glm::dot(glm::cross(frame.normal, frame.tangent), frame.bitangent) < 0.0F ? -1.0F : 1.0F;
+        lift.along = given;
+        if (displacement.displacesInWorld) {
+            // a move in the world is taken into the geometry's space, then onto the frame raised()
+            // lifts along
+            const glm::vec3 moved = back * given;
+            const glm::vec3 bitangent = glm::cross(normal, lift.tangent) * lift.handed;
+            lift.along = glm::vec3 { glm::dot(moved, lift.tangent), glm::dot(moved, bitangent), glm::dot(moved, normal) };
+        }
     }
     textures.report();
     return out;
@@ -199,6 +217,9 @@ std::string fingerprintOf(const material::Compiled * displacement) {
     }
     for (const texture::Request & image : displacement->images) {
         out << '\n' << image.file << ' ' << image.colourSpace << ' ' << image.colour;
+    }
+    for (const boost::shared_ptr<const osl::Group> & group : displacement->groups) {
+        out << '\n' << group->text();
     }
     return out.str();
 }

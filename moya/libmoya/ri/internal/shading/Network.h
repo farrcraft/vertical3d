@@ -27,15 +27,21 @@
 namespace v3d::moya::ri::internal::shading {
 
 /**
- * Makes the material of RenderMan's shading network in the scene: a shader node of language
- * `materialx` for each node a terminal reads, and a connection for each reference.
+ * Makes the material of RenderMan's shading network in the scene: a shader node for each node a
+ * terminal reads, and a connection for each reference.
+ *
+ * **Languages.** A node's type is a MaterialX node definition, and the node is of language
+ * `materialx`, when MaterialX defines it. A type MaterialX does not define is an OSL shader, of
+ * language `osl`, when it names one: `<type>.osl` or `<type>.oso` on the shader search
+ * path, or a file when it ends in .osl or .oso. The node's shader is then the type. Any other type
+ * is still a node definition, which the material reports it lacks.
  *
  * **Terminals.** The last `Bxdf` of a surface is the surface, and the last `Bxdf` of a volume
  * the volume, the medium inside the geometry the material is given to. A `Bxdf` is a volume's
  * when its definition's output is a `volumeshader` or a `VDF`. A `Bxdf` whose output is a `BSDF`,
  * such as a hair's `ND_chiang_hair_bsdf`, is read through MaterialX's `surface` node, and one
- * whose output is a `VDF` through its `volume` node. A network of no surface's `Bxdf` gives no
- * surface.
+ * whose output is a `VDF` through its `volume` node. A `Bxdf` written in OSL is the surface, whose
+ * closures make the material's BSDF. A network of no surface's `Bxdf` gives no surface.
  *
  * **Documents.** A `Bxdf` of type `materialx` reads the material its `material` names, or the
  * first, from the MaterialX document its `file` names, with the document's volume unless a
@@ -56,8 +62,11 @@ class Network final {
         bool bxdf { false };
     };
 
-    /** @param scene, made and warnings outlive this, and the nodes are in the order they came **/
-    Network(scene::Scene * scene, Objects * made, Warnings * warnings, const std::vector<Node> & nodes);
+    /**
+     * @param scene, made and warnings outlive this, and the nodes are in the order they came
+     * @param shaderSearchPath the shader search path, on which a type's OSL shader is found
+     **/
+    Network(scene::Scene * scene, Objects * made, Warnings * warnings, const std::vector<Node> & nodes, const std::string & shaderSearchPath);
 
     /**
      * The terminal nodes of the material, with every node they read, or nothing when a document
@@ -99,6 +108,8 @@ class Network final {
     Warnings * warnings_;
     Graph graph_;
     const std::vector<Node> & nodes_;
+    /** The directories of the shader search path. **/
+    std::vector<std::string> shaderDirectories_;
     /** The shader node made for each node, by its place. **/
     std::map<std::size_t, scene::Handle> nodesMade_;
 };

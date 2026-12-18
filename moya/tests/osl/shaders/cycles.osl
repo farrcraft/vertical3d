@@ -1,0 +1,7 @@
+// A surface of a closure Cycles names and moya does not, which the OSL suite checks is reported.
+closure color principled_diffuse(normal N, float roughness) [[ int builtin = 1 ]];
+
+surface cycles(float roughness = 0.5)
+{
+    Ci = principled_diffuse(N, roughness);
+}

@@ -1,0 +1,320 @@
+# macOS Release — The Apps on a Mac, Installed Through Homebrew
+
+Drafted 2026-12-15 against `46bf0cc2`. When this plan closes, a release ships for macOS on Apple
+Silicon beside Windows and Linux, and `brew install` installs it. Every app runs there: the editor,
+moya, imagetool and the five demos. They render through Vulkan on a portability driver, moya
+renders on the CPU, and CI builds and tests the whole tree on a macOS runner. The release
+workflow builds the macOS release from its tag, and the Homebrew package moves to each new
+release.
+
+The plan follows three records and amends two:
+
+* [ADR-0166](../adr/project/0166-releases-a-windows-installer-and-a-flatpak-on-linux.md) says
+  macOS is not a release platform. Its "Revisit when" is a request for a platform it leaves out,
+  which this plan is. Step 1 amends it.
+* [ADR-0107](../adr/project/0107-build-the-api-libraries-build-with-clang-off-windows.md) rejected
+  a macOS runner for its cost. Step 4 amends it.
+* [ADR-0165](../adr/project/0165-releases-the-apps-ship-as-one-versioned-product.md): the apps
+  ship as one versioned product, so the macOS release holds every app of the same version.
+* [ADR-0178](../adr/project/0178-releases-a-tag-on-main-starts-a-release.md): a tag on main starts
+  a release, and the macOS build is one more job of it.
+* ADR-0307 and ADR-0259 decide what runs on each event and what a release may restore from the
+  cache, and ADR-0306 where the packages come from. A macOS job follows all three, and the open
+  [CI Packages and Tiers](CiPackagesAndTiers.md) plan carries them out.
+
+---
+
+## What the survey found
+
+The tree was read at `46bf0cc2`.
+
+**Nothing in the tree builds for macOS today.** No source names `__APPLE__`. Platform code is
+split by `_WIN32` alone, in 52 places across 26 files, and the other branch of each is written for
+Linux. No workflow runs on a macOS runner. Every runner is `ubuntu-26.04` or
+`windows-2025-vs2026`, all on x86-64.
+
+**The renderer uses no stage MoltenVK lacks.** ADR-0166 rejected macOS partly because MoltenVK
+offers no geometry or tessellation shaders and the renderer's use of them was unchecked. No shader
+file in the tree is a geometry or tessellation stage, and no source names either stage or the
+features that enable them.
+
+**The realtime renderer already asks for portability drivers.** `Instance::enable` adds
+`VK_KHR_portability_enumeration` and its flag when the loader offers it, as
+[Device.md](../internals/realtime/Device.md#portability-drivers) says. Nothing has run on one.
+
+**moya's CPU device is x86 only.** `CpuLibrary.cxx` reads the CPU's features through `cpuid` on
+Windows and `__builtin_cpu_supports("avx512f")` and its kin elsewhere, and loads one of three
+kernel libraries, SSE 4.2, AVX2 or AVX-512. `Boxes.h` includes `immintrin.h`. It has a branch
+without intrinsics, but nothing builds it, and an arm64 compiler rejects the feature checks and
+the header. Apple Silicon is arm64, and nothing in the tree is built for arm64 on any platform.
+
+**moya's libraries are named by platform.** The CPU kernel libraries and `moya_osl` are loaded by
+`dlopen` off Windows, with the extension `.so`. macOS names a shared library `.dylib`, and a
+library inside an app bundle is found through `@rpath` or `@executable_path`.
+
+**The apps find their files through SDL.** `Application.cpp` takes the data directory from
+`SDL_GetBasePath()` and the user's directory from `SDL_GetPrefPath()`. Inside an app bundle the
+first returns `Contents/Resources/`, and the second a folder in `~/Library/Application Support/`.
+The editor finds `moya` and its USD plugins beside itself, as on Windows and in the Flatpak.
+
+**The dependencies all claim macOS on arm64.** vcpkg builds every package the tree names for
+`arm64-osx`, as far as their ports say. The overlay ports in `ports/` were written for Windows
+and Linux: oidn, its ISPC tool, OSL, OpenVDB, OpenUSD, thorvg, icu. HIP and CUDA have no macOS
+build, so moya on a Mac renders on the CPU only. FMOD is left out of a release, as on the other
+platforms.
+
+**A macOS runner is small.** GitHub's standard arm64 macOS runner, `macos-26`, has 3 cores of an
+M1, 7 GB of memory and 14 GB of disk. A Linux or Windows runner has 4 cores and 16 GB. A release
+builds every package from source with no cache, as [Releasing.md](../contributing/Releasing.md)
+says, and vcpkg's LLVM, for OSL, is the largest of them. A job runs for at most 6 hours. Whether
+a cold build fits is not known until it is measured.
+
+**Homebrew installs software in two forms**, and the form decides what a release has to be:
+
+* **A cask** installs a built `.app`, usually from a `.dmg` or a `.zip` that a release attaches.
+  macOS quarantines a file Homebrew downloads for a cask, so Gatekeeper checks the app when it is
+  first opened. An app that is not signed with a Developer ID and notarized by Apple is refused,
+  and the user has to allow it in System Settings. Homebrew removed its `--no-quarantine` flag in
+  4.7, and said in 5.0.0 that it would disable every cask in its own `homebrew/cask` that fails
+  Gatekeeper from September 2026.
+* **A formula** builds from source, or installs a bottle: a binary built for a version of macOS
+  and an architecture, published by the tap. A formula's files are not quarantined. A formula
+  takes its dependencies from Homebrew's own formulae, and in `homebrew/core` it may not bundle
+  what Homebrew already packages.
+* **Homebrew's own taps**, `homebrew/core` and `homebrew/cask`, accept a project on its
+  notability, and a project submitted by its own author is held to a higher bar. **A tap of the
+  project's own** is any repository with formulae or casks in it, and has no such rule. A
+  repository named `homebrew-<name>` is tapped as `brew tap <owner>/<name>`, and any other with
+  its URL. A tap can build its bottles in GitHub Actions with `brew test-bot` and publish them
+  with `brew pr-pull`.
+
+**A Developer ID costs a yearly fee.** Signing for distribution outside the App Store and
+notarizing need membership of the Apple Developer Program. There is no free signing service for
+macOS as SignPath Foundation is for Windows.
+
+Sources: [Homebrew 5.0.0](https://brew.sh/2025/11/12/homebrew-5.0.0),
+[Homebrew 6.0.0](https://brew.sh/2026/06/11/homebrew-6.0.0/),
+[Acceptable Casks](https://docs.brew.sh/Acceptable-Casks),
+[Acceptable Formulae](https://docs.brew.sh/Acceptable-Formulae),
+[How to Create and Maintain a Tap](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap),
+[Bottles](https://docs.brew.sh/Bottles),
+[GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0304 | macOS as a release platform: for which processors, from which version of macOS, and what moya renders on | [1](#step-1--the-record-macos-as-a-release-platform) |
+| 0305 | The Vulkan driver the apps run on under macOS | [2](#step-2--the-record-the-portability-driver) |
+| 0306 | How Homebrew installs a release, the shape of what it installs, and whether it is signed and notarized | [3](#step-3--the-record-how-homebrew-installs-it) |
+| 0307 | What builds and tests on a macOS runner, and on which events | [4](#step-4--the-record-macos-in-ci) |
+
+Each record step researches how established projects make the choice, and the owner chooses among
+the options before the record is drafted. Projects worth reading:
+
+* **For the shape of a release**: Blender, Godot, Inkscape, Krita and the Vulkan SDK's own apps.
+* **For the portability driver**: Dolphin, PCSX2, RPCS3, Godot and the Vulkan SDK.
+* **For Homebrew**: Blender, Krita, Inkscape, ffmpeg and neovim. Between them they use casks in
+  `homebrew/cask`, formulae in `homebrew/core` and taps of their own.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--the-record-macos-as-a-release-platform) | The record: macOS as a release platform | `docs/adr` | **0304** | accepted |
+| [2](#step-2--the-record-the-portability-driver) | The record: the portability driver | `docs/adr` | **0305** | accepted |
+| [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0306** | open |
+| [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0307** | open |
+| [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | open |
+| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0307 | open |
+| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | open |
+| [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | open |
+| [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | open |
+| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0307 | open |
+| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0306 | open |
+| [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
+| [13](#step-13--signing-and-notarizing) | Signing and notarizing | `.github/workflows`, `Releasing.md` | 0306 | open |
+| [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0306 | open |
+| [15](#step-15--the-documents) | The documents | `docs` | — | open |
+
+## What blocks what
+
+```
+1 ADR ──┬──> 5 Dependencies ──┬──> 8 Whole tree ──┬──> 9 Driver ──┐
+2 ADR ──┤                     │                   └──> 11 Bundle ─┼──> 12 Release ──> 13 Signing ──> 14 Homebrew
+4 ADR ──┼──> 6 Apple Clang ───┤                                   │
+        │    7 moya arm64 ────┘                                   │
+        └──────────────────────────────> 10 CI job <── 8 ─────────┘
+3 ADR ─────────────────────────────────────────────────────────────────────> 13, 14
+                                                                  (all) ──> 15 Documents
+```
+
+Steps 1 to 4 and step 7 depend on nothing. Step 5 needs to know which processors and which
+version of macOS step 1 chose. Step 6 needs step 4's record of what CI holds it to. Step 8 needs
+the dependencies and the two ports beneath it. Step 9 needs a tree that builds and step 2's
+driver. Step 10 runs what step 8 builds, on the events step 4 names. Step 11 needs the apps
+running before it packs them. Step 12 needs the bundle and the job. Step 13 is shaped by step 3:
+it may sign and notarize, or only sign ad hoc. Step 14 needs a release with a macOS file attached.
+
+## How every step is verified
+
+* **On a Mac.** There is no Mac here. A step that changes what builds or runs on macOS is
+  verified by the macOS job of its pull request once step 10 lands. Before then, a workflow the
+  step adds runs it. A step that needs a person at a Mac, such as opening
+  the installed app past Gatekeeper, says so in its state note and names who checked it.
+* **Nothing else breaks.** Each step builds the whole tree on Windows in x64-Debug and the verify
+  preset, and passes the Linux jobs and the Flatpak in its pull request.
+* **The gates and the analysers.** A step that changes C++ or TypeScript is clean at every gate,
+  at `/W4 /WX`, at `/analyze` and at clang-tidy. A step that adds Boost.Test cases runs
+  `failsfirst.ts` on them.
+* **The changelog.** Each step that changes what a release ships adds its entry under Unreleased.
+
+---
+
+### Step 1 — The record: macOS as a release platform
+
+Amends ADR-0166. ADR-0304 is accepted.
+
+* **The processors.** Apple Silicon alone. Apple's last macOS for Intel Macs is 26, Homebrew
+  drops them in September 2027, and a universal binary ships an Intel half no runner tests.
+* **The oldest macOS.** The oldest version Apple still patches, rising when Apple stops
+  patching it. The tree's floating-point `std::to_chars` needs 13.4, so the code sets no higher
+  floor. Step 2's driver raises it to macOS 26, and step 5 finds out whether a dependency does.
+* **What moya renders on.** The CPU. A Metal device is section 16 of
+  [the moya rebuild roadmap](../roadmap/MoyaRebuild.md).
+* **The shape** of what is installed depends on whether Homebrew installs a cask or a formula,
+  so step 3 decides it.
+
+[Releasing.md](../contributing/Releasing.md#what-a-release-is) states the rule.
+
+### Step 2 — The record: the portability driver
+
+Amends ADR-0304. ADR-0305 is accepted.
+
+* **The driver.** KosmicKrisp alone. It conforms to Vulkan 1.4, Khronos recommends it and has
+  deprecated MoltenVK, and GPU-assisted validation and debug printf work on it. It is built on
+  Metal 4, so the release's floor is the later of the oldest patched macOS and macOS 26: 26
+  today, since Apple patches 27, 26 and 15. MoltenVK for macOS 15 alone was weighed and
+  rejected: two drivers to test for one version Apple stops patching in about a year.
+* **The loader.** Each bundle carries the Khronos loader and the driver, with the driver's
+  manifest pointing into `Contents/Frameworks`, so the apps load Vulkan as on the other
+  platforms and the validation layers work.
+
+[Device.md](../internals/realtime/Device.md#macos) and
+[Releasing.md](../contributing/Releasing.md#what-a-release-is) state the rule.
+
+### Step 3 — The record: how Homebrew installs it
+
+The record weighs, on what the user runs, what Gatekeeper does, who builds the binaries and what
+each costs the project:
+
+* **A cask in a tap of the project's own**, installing the release's `.dmg` or `.zip`, signed and
+  notarized, or signed ad hoc with the user allowing it once in System Settings.
+* **A formula in a tap of the project's own**, with bottles built by the tap's CI, from
+  Homebrew's own formulae or from vcpkg's.
+* **A cask in `homebrew/cask` or a formula in `homebrew/core`**, once the project meets their
+  notability rules, and whether either accepts a package written with an AI assistant, as
+  Flathub does not.
+* **The shape it installs.** A cask installs `.app` bundles: one for the editor and one for each
+  demo, with moya and imagetool inside the editor's bundle and linked as commands. A formula
+  installs into Homebrew's prefix, with no bundle.
+* **Where the tap lives**: a repository of its own, `homebrew-vertical3d`, or this repository,
+  tapped by its URL.
+
+It says whether the release is signed with a Developer ID and notarized. A cask without one meets
+Gatekeeper on every machine. A formula does not, but builds or installs differently from the
+release the other platforms get.
+
+### Step 4 — The record: macOS in CI
+
+Amends ADR-0107. The record decides what builds and tests on a macOS runner: the platform-free
+libraries, the whole tree, the device tests if the runner offers Metal, the bundle. It says on
+which events each runs, fitting ADR-0307's tiers, and what the macOS job may restore from the
+cache, fitting ADR-0259. It weighs the standard runner against a larger one, which a public
+repository pays for.
+
+### Step 5 — The dependencies on `arm64-osx`
+
+Every dependency the release ships builds with vcpkg for the triplet step 1 chose, at the
+deployment target it chose. An overlay port that fails on macOS is fixed in `ports/`, and the
+fix is sent upstream where it belongs there. The ISPC tool that oidn needs is fetched for macOS.
+A workflow the step adds builds the dependencies on a macOS runner, and its time is recorded in
+the state note. If the cold build does not fit in 6 hours, the step records it, and step 4's
+record says how a release builds them.
+
+### Step 6 — The platform-free libraries with Apple Clang
+
+The libraries that the portable job builds with Clang on Linux also build and pass their suites
+with Apple's Clang and libc++. Each fault found is fixed in the library, not by a guard for
+Apple. ADR-0160's oldest Clang is checked against the version Apple's toolchain on the runner
+matches.
+
+### Step 7 — moya's CPU device on arm64
+
+moya's CPU device builds and renders on arm64. Choosing a kernel library reads the CPU's
+features only on x86-64. On arm64 the device has one kernel library, built from the branch of
+`Boxes.h` without x86 intrinsics or from one written with NEON, whichever the benchmark shows
+faster. The libraries' extension follows the platform. The step checks the arm64 kernels against
+the x86 ones with moya's statistical oracle, on GitHub's arm64 Linux runner, which costs a public
+repository nothing.
+
+### Step 8 — The whole tree on macOS
+
+Every target builds and every suite passes on macOS. Each `_WIN32` branch whose other side
+assumes Linux is read and made right for macOS. They are in the log's append sink, the
+engine's application, the editor's render process and controller, and moya's executable. moya's
+device and OSL libraries load through `dlopen` and its search path. The editor finds moya, and
+moya its USD plugins and `moya_osl`.
+
+### Step 9 — The renderer on the portability driver
+
+Every app opens a window and renders on step 2's driver. The device chooser accepts the
+portability driver and asks for nothing it does not offer. A feature the renderer needs that the
+driver lacks is either made optional with what the app does without it, or recorded as a reason
+step 2's record was wrong. The device tests run against the driver where step 4's record says
+they do, and their reference images are checked against it.
+
+### Step 10 — The macOS job in CI
+
+The workflows build and test what step 4's record names, on the events it names. Each job's time
+is recorded in the state note.
+
+### Step 11 — The apps from a bundle
+
+The install rules build the bundles step 1 chose. Each app finds its data in
+`Contents/Resources`, its libraries in `Contents/Frameworks` through its rpath, and the driver
+and its ICD file inside the bundle. The user's files go where `SDL_GetPrefPath()` puts them. Each
+bundle has an `Info.plist` holding the release's version, an icon, and the third-party notices.
+The step's test installs the tree and runs every app from it, as the Windows release does.
+
+### Step 12 — The macOS release in the workflow
+
+`release.yml` builds the macOS release from the tag with the release options, runs every app from
+the install, and attaches the file step 3 chose, named
+`vertical3d-<version>-macos-arm64.<extension>`. The release job attests it with the others.
+
+### Step 13 — Signing and notarizing
+
+As step 3's record decides. With a Developer ID, the workflow signs each bundle with the hardened
+runtime and the entitlements the apps need. It then notarizes them and staples the ticket. The
+certificate and the credentials are secrets of the repository. Without one, each bundle is
+signed ad hoc, which arm64 requires, and the user's manual says how to open it the first time.
+
+### Step 14 — The Homebrew package
+
+The tap holds the cask or formula step 3 chose. It passes `brew audit --strict` and `brew style`,
+installs on a macOS runner, and its test runs an app with `--version`. A release moves the package
+to its version and checksum, through a pull request the release workflow opens on the tap. The
+step installs the first release with `brew install` on a runner and records it.
+
+### Step 15 — The documents
+
+[Releasing.md](../contributing/Releasing.md) says what the macOS release is and how it is made.
+[Install.md](../manual/Install.md) gains "On macOS", with the `brew` commands and, if the release
+is not notarized, how to open it the first time. [Build.md](../contributing/Build.md) says how to
+build on macOS. [CI.md](../contributing/CI.md) lists the macOS jobs. CLAUDE.md's description of
+the platforms moves with the tree. The CHANGELOG has its entry.

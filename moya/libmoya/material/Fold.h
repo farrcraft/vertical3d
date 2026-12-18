@@ -16,7 +16,9 @@ namespace v3d::moya::material {
 /**
  * A program's registers as they stand after it runs, where they are the same at every shading
  * point. A register is constant when it starts from a value and every instruction that writes it
- * reads only constant registers. An instruction that reads the shading point or an image varies.
+ * reads only constant registers. An instruction that reads the shading point or an image varies,
+ * and so does one that runs a group of OSL shaders, which may read the point in ways OSL does not
+ * report.
  * Each constant register holds its value, and every other register the value it starts from.
  **/
 struct Folded {

@@ -1,0 +1,89 @@
+##RenderMan RIB-Structure 1.1
+##Scene The gallery's subsurface scattering: marble, skin and wax, each with a thin part that shows a light behind them through it, under a key light and a dim dome
+version 3.03
+Format 960 540 1
+Display "gallery-subsurface.png" "file" "rgb"
+PixelSamples 32 32
+PixelVariance 0.01
+Projection "perspective" "fov" [30]
+Clipping 0.1 100
+Rotate -4 1 0 0
+Translate 0 -0.3 8.3
+WorldBegin
+Light "PxrDomeLight" "sky" "float intensity" [0.05]
+# a rect light shines along +z unless turned, so the key faces the row as it is, and the one
+# behind is turned to face the camera, which does not see it
+TransformBegin
+Translate -2.5 2 -4
+Rotate 20 1 0 0
+Rotate 30 0 1 0
+Scale 2 2 1
+Light "PxrRectLight" "key" "float intensity" [20]
+TransformEnd
+TransformBegin
+Translate 0 0.2 1.5
+Rotate 180 0 1 0
+Scale 8 1.6 1
+Light "PxrRectLight" "behind" "float intensity" [6]
+TransformEnd
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "floor" "color base_color" [0.2 0.2 0.22] "float specular_roughness" [0.8]
+Polygon "P" [-12 -1 -6  12 -1 -6  12 -1 6  -12 -1 6]
+AttributeEnd
+# marble: a ball, and a slab beside it squashed to a fifth of its depth
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "marble" "float subsurface_weight" [1] "color subsurface_color" [0.9 0.88 0.84]
+     "float subsurface_radius" [0.3] "color subsurface_radius_scale" [1 0.9 0.8] "float specular_roughness" [0.15]
+AttributeBegin
+Translate -2.9 -0.45 -0.2
+Sphere 0.55 -0.55 0.55 360
+AttributeEnd
+AttributeBegin
+Translate -1.9 -0.2 0.3
+Rotate -15 0 1 0
+Scale 0.45 0.8 0.12
+Sphere 1 -1 1 360
+AttributeEnd
+AttributeEnd
+# skin: a head with two thin ears, each turned a little towards the camera, on a body
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "skin" "float subsurface_weight" [1] "color subsurface_color" [0.85 0.55 0.45]
+     "float subsurface_radius" [0.15] "color subsurface_radius_scale" [1 0.35 0.2] "float specular_roughness" [0.4]
+AttributeBegin
+Translate 0 -0.6 0
+Scale 0.7 0.45 0.45
+Sphere 1 -1 1 360
+AttributeEnd
+AttributeBegin
+Translate 0 0.25 0
+Sphere 0.42 -0.42 0.42 360
+AttributeEnd
+AttributeBegin
+Translate -0.47 0.25 0.03
+Rotate -35 0 1 0
+Scale 0.04 0.2 0.13
+Sphere 1 -1 1 360
+AttributeEnd
+AttributeBegin
+Translate 0.47 0.25 0.03
+Rotate 35 0 1 0
+Scale 0.04 0.2 0.13
+Sphere 1 -1 1 360
+AttributeEnd
+AttributeEnd
+# wax: a thick candle and a slender one, which lets more of the light behind it through
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "wax" "float subsurface_weight" [1] "color subsurface_color" [0.92 0.7 0.35]
+     "float subsurface_radius" [0.5] "color subsurface_radius_scale" [1 0.75 0.45] "float specular_roughness" [0.3]
+AttributeBegin
+Translate 2.3 -0.2 0
+Scale 0.35 0.8 0.35
+Sphere 1 -1 1 360
+AttributeEnd
+AttributeBegin
+Translate 3.0 -0.4 0.2
+Scale 0.16 0.6 0.16
+Sphere 1 -1 1 360
+AttributeEnd
+AttributeEnd
+WorldEnd

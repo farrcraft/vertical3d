@@ -18,19 +18,13 @@
 #include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Keyboard.h>
 #include <api/ui/shell/Prompt.h>
-#include <vertical3d/src/app/AreaCommands.h>
+#include <vertical3d/src/app/CommandSet.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/HeadlessRun.h>
 #include <vertical3d/src/app/Places.h>
-#include <vertical3d/src/app/PlaybackCommands.h>
-#include <vertical3d/src/app/ProjectFiles.h>
-#include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
-#include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/Tools.h>
-#include <vertical3d/src/app/ViewCommands.h>
-#include <vertical3d/src/app/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/chrome/CameraMenu.h>
 #include <vertical3d/src/control/CommandSearch.h>
@@ -44,6 +38,8 @@
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/control/chrome/TopBar.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/render/Batch.h>
+#include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/CameraLock.h>
@@ -54,6 +50,7 @@
 #include <vertical3d/src/Windows.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -79,9 +76,21 @@ class Renderer;
 class Controller final : public v3d::engine::Engine {
  public:
     /**
-     * @param path the directory relative asset paths are resolved against
+     * How the editor runs.
+     *
+     * In a window, it builds the views, the areas, the ui and the renderer, and runs a script
+     * the command line names once it is open. Headless, it asks the engine for its config alone,
+     * with no window and no input, and builds none of those. It opens the project the command
+     * line names, runs the script the command line names, waits for any batch the script
+     * started, and quits. Every command a script can run acts or refuses with no window.
      **/
-    explicit Controller(const std::string& path);
+    enum class Run : std::uint8_t { Window, Headless };
+
+    /**
+     * @param path the directory relative asset paths are resolved against
+     * @param run in a window or headless
+     **/
+    explicit Controller(const std::string& path, Run run = Run::Window);
 
     /**
      **/
@@ -136,9 +145,15 @@ class Controller final : public v3d::engine::Engine {
 
  protected:
     /**
+     * Every feature in a window. Headless, the config alone.
+     **/
+    v3d::engine::Features features() const override;
+
+    /**
      * Build the document, the views, the tools, the renderer and the ui from the config the
-     * engine read.
-     * @return why the editor cannot run, when it cannot
+     * engine read. Headless, build the document and the tools, and run the script.
+     * @return why the editor cannot run, when it cannot. A headless run returns why its
+     *         script or its batch failed
      **/
     std::expected<void, v3d::type::Failure> start() override;
 
@@ -295,11 +310,6 @@ class Controller final : public v3d::engine::Engine {
     void drawOpened(v3d::ui::Immediate* layer, v3d::render::realtime::canvas::Canvas* canvas, std::uint32_t window);
 
     /**
-     * @return how a graph editor moves its view under a drag, from the camera move in force
-     **/
-    control::GraphEditor::Navigate graphNavigation() const;
-
-    /**
      * Draw the panel of each area of a layout that shows an editor other than a view, under its
      * header. The layer has the mouse while the pointer gives the panels the cursor in the
      * window it is in.
@@ -370,15 +380,21 @@ class Controller final : public v3d::engine::Engine {
 
     // the directory relative asset paths are resolved against, which moya.exe is built in
     std::string path_;
+    // in a window or headless
+    Run run_;
     // what the commands act on, which start() fills in. Each kind of command takes the parts it
     // reads, and reads them when it runs
     app::Reporter reporter_;
     app::Places places_;
     app::Tools toolset_;
     boost::shared_ptr<document::Document> document_;
+    // what renders a batch of frames, made with the document, so a batch runs with no window
+    boost::shared_ptr<render::Batch> batch_;
     boost::shared_ptr<control::Playback> playback_;
     // the keys chosen in every timeline editor
     boost::shared_ptr<selection::ChosenKeys> keys_;
+    // the key chosen in every graph editor
+    boost::shared_ptr<selection::ChosenCurveKey> curveKey_;
     boost::shared_ptr<v3d::engine::CameraProfiles> profiles_;
     boost::shared_ptr<control::RenderView> renderView_;
     boost::shared_ptr<v3d::ui::shell::FileChooser> chooser_;
@@ -388,14 +404,10 @@ class Controller final : public v3d::engine::Engine {
     app::CommandTable table_;
     // runs scripts and console lines against the commands in the table
     app::Scripting scripting_;
-    app::EditCommands edits_;
-    app::ToolCommands toolCommands_;
-    app::ViewCommands viewCommands_;
-    app::AreaCommands areaCommands_;
-    app::WorkspaceSwitcher workspaces_;
-    app::ProjectFiles files_;
-    app::PlaybackCommands playbackCommands_;
-    app::RenderCommands renderCommands_;
+    // the run with no window, which prints the journal as it grows
+    HeadlessRun headless_;
+    // every class of commands, registered from the constructor
+    app::CommandSet commandSet_;
 
     boost::shared_ptr<v3d::ui::shell::Keyboard> uiKeys_;
     boost::shared_ptr<v3d::ui::component::menu::Bar> menu_;

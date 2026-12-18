@@ -1,0 +1,35 @@
+##RenderMan RIB-Structure 1.1
+##Scene A closed grey room lit by the sun through a gap in its ceiling, its paths guided towards the patch the sun lights
+version 3.03
+Format 64 48 1
+PixelSamples 12 12
+# the camera and the sun are given in values that make the same floats as the stage beside this file
+Projection "perspective" "fov" [90]
+ScreenWindow -0.8 0.8 -0.6 0.6
+Clipping 0.01 100
+Translate 0 -0.5 1.875
+Option "moya" "int guiding" [1]
+WorldBegin
+# the sun shines toward (0.3, -1, 0.4); a distant light shines down its z
+TransformBegin
+ConcatTransform [0.8 0 -0.6 0  0.536656 0.447214 0.715542 0  0.268328 -0.894427 0.357771 0  0 0 0 1]
+LightSource "distantlight" 1 "intensity" [30]
+TransformEnd
+Color [0.6 0.6 0.6]
+Surface "matte"
+# the floor, the walls and the ceiling, in four pieces about a square gap 0.8 across. They are in
+# the order the stage's meshes are made, by their paths, since which of two a ray meets at one
+# distance depends on their order
+# back
+Polygon "P" [-2 -1 2  2 -1 2  2 2 2  -2 2 2]
+# ceilingBack, ceilingFront, ceilingLeft and ceilingRight
+Polygon "P" [-0.4 2 0.4  -0.4 2 2  0.4 2 2  0.4 2 0.4]
+Polygon "P" [-0.4 2 -2  -0.4 2 -0.4  0.4 2 -0.4  0.4 2 -2]
+Polygon "P" [-2 2 -2  -2 2 2  -0.4 2 2  -0.4 2 -2]
+Polygon "P" [0.4 2 -2  0.4 2 2  2 2 2  2 2 -2]
+# floor, front, left and right
+Polygon "P" [-2 -1 -2  2 -1 -2  2 -1 2  -2 -1 2]
+Polygon "P" [-2 -1 -2  -2 2 -2  2 2 -2  2 -1 -2]
+Polygon "P" [-2 -1 -2  -2 -1 2  -2 2 2  -2 2 -2]
+Polygon "P" [2 -1 -2  2 2 -2  2 2 2  2 -1 2]
+WorldEnd

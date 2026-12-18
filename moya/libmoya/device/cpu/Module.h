@@ -10,6 +10,8 @@
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/device/cpu/Traversal.h>
 #include <moya/libmoya/kernel/Launch.h>
+#include <moya/libmoya/kernel/geometry/Hit.h>
+#include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
 #include <moya/libmoya/kernel/integrate/Paths.h>
 #include <moya/libmoya/kernel/view/HitView.h>
@@ -27,8 +29,14 @@ using TraceParams = kernel::geometry::TraceRays<Traversal>;
 /** What the integrator's entry point reads. **/
 using PathParams = kernel::integrate::Paths<Traversal, Textures>;
 
+/**
+ * The type of the entry point that gives the nearest surface a ray meets through a hierarchy,
+ * with every surface solid.
+ **/
+using Nearest = kernel::geometry::Hit (*)(const Traversal & traversal, const kernel::geometry::Ray & ray);
+
 /** The version of the table below. A library of another version is refused. **/
-inline constexpr std::uint32_t kModuleVersion = 22;
+inline constexpr std::uint32_t kModuleVersion = 23;
 
 /** The name of the function each library exports, which gives its table. **/
 inline constexpr const char * kModuleEntry = "moya_cpu_module";
@@ -47,6 +55,9 @@ struct Module {
 
     /** The integrator, adding the samples paths adds, and counting into each pixel's tally. **/
     kernel::Function<ProfileParams> profiled { nullptr };
+
+    /** One ray traced from the host, as a shader's trace() traces it. **/
+    Nearest nearest { nullptr };
 };
 
 /** The type of the function each library exports. **/

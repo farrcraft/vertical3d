@@ -1,0 +1,10 @@
+// A checker across the ground: squares of a side of one over the scale, in two colours, which the
+// osl-patterns scene gives the floor's base colour.
+shader checkered(float scale = 2.0,
+                 color even = color(0.6),
+                 color odd = color(0.2),
+                 output color Cout = 0)
+{
+    float parity = mod(floor(P[0] * scale) + floor(P[2] * scale), 2.0);
+    Cout = mix(even, odd, parity);
+}

@@ -49,6 +49,7 @@ The first menu shows the editor's mark.
 | Hide | Ctrl+H | Hides the selected items from the views |
 | Show All | Ctrl+Shift+H | Shows every hidden item in the views |
 | Isolate | Alt+H | Shows only the selected items, the items above them and what is under them |
+| Make Unique | | Gives each selected mesh that shares its shape with other items a copy of its own |
 
 ### Create
 

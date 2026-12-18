@@ -4,11 +4,10 @@
  */
 
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/tests/GpuCases.h>
+#include <moya/tests/hip/support/Hip.h>
+#include <moya/tests/support/gpu/GpuCases.h>
 
 #include <boost/test/unit_test.hpp>
-
-#include "Hip.h"
 
 namespace v3d::moya::tracing::hip {
 namespace {

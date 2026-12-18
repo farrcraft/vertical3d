@@ -38,6 +38,19 @@
       }
     },
     {
+      "name": "blender",
+      "displayName": "Release for Blender",
+      "description": "moya and its add-on for Blender, against Blender's prebuilt libraries at V3D_BLENDER_LIBRARIES, with Blender at V3D_BLENDER",
+      "inherits": "x64-Release",
+      "cacheVariables": {
+        "V3D_BUILD_APPS": "OFF",
+        "V3D_BUILD_MOYA": "ON",
+        "V3D_LIBRARIES": "log",
+        "V3D_BLENDER_LIBRARIES": "$env{V3D_BLENDER_LIBRARIES}",
+        "V3D_BLENDER": "$env{V3D_BLENDER}"
+      }
+    },
+    {
       "name": "analyze",
       "displayName": "Debug with /analyze",
       "description": "MSVC's static analyser runs with the compiler",
@@ -117,11 +130,45 @@
         "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
         "VCPKG_MANIFEST_FEATURES": "moya"
       }
+    },
+    {
+      "name": "ci-osl",
+      "displayName": "CI OSL",
+      "description": "The Windows CI job that builds moya's support for OSL: moya alone, in Release, with every package built in Release alone",
+      "inherits": "ci",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
+        "VCPKG_HOST_TRIPLET": "x64-windows-release",
+        "V3D_BUILD_APPS": "OFF",
+        "V3D_BUILD_MOYA": "ON",
+        "V3D_LIBRARIES": "log",
+        "V3D_MOYA_OSL": "ON",
+        "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
+        "VCPKG_MANIFEST_FEATURES": "moya"
+      }
+    },
+    {
+      "name": "ci-blender",
+      "displayName": "CI Blender",
+      "description": "The Windows CI job that builds moya's add-on for Blender: moya alone in Release, against Blender's prebuilt libraries at V3D_BLENDER_LIBRARIES, with Blender at V3D_BLENDER",
+      "inherits": "ci",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "V3D_BUILD_APPS": "OFF",
+        "V3D_BUILD_MOYA": "ON",
+        "V3D_LIBRARIES": "log",
+        "V3D_BLENDER_LIBRARIES": "$env{V3D_BLENDER_LIBRARIES}",
+        "V3D_BLENDER": "$env{V3D_BLENDER}",
+        "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
+        "VCPKG_MANIFEST_FEATURES": "moya"
+      }
     }
   ],
   "buildPresets": [
     { "name": "x64-Debug", "configurePreset": "x64-Debug" },
     { "name": "x64-Release", "configurePreset": "x64-Release" },
+    { "name": "blender", "configurePreset": "blender" },
     { "name": "analyze", "configurePreset": "analyze" },
     { "name": "tidy", "configurePreset": "tidy" },
     { "name": "verify", "configurePreset": "verify" },

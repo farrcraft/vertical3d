@@ -13,6 +13,7 @@
 #include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/Work.h>
+#include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/cuda/Gpu.h>
 #include <moya/libmoya/device/cuda/Module.h>
 #include <moya/libmoya/device/cuda/Structures.h>
@@ -36,11 +37,11 @@
 
 namespace v3d::moya::device::gpu {
 
-boost::filesystem::path CudaDevice::besideExecutable() {
+boost::filesystem::path CudaDevice::inRuntimeDirectory() {
 #ifdef _WIN32
-    return executableDirectory() / "moya_cuda.dll";
+    return runtimeDirectory() / "moya_cuda.dll";
 #else
-    return executableDirectory() / "moya_cuda.so";
+    return runtimeDirectory() / "moya_cuda.so";
 #endif
 }
 
@@ -49,7 +50,7 @@ CudaDevice::CudaDevice(CpuDevice & host, const boost::shared_ptr<internal::GpuLi
 }
 
 std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> CudaDevice::open(CpuDevice & host) {
-    return open(host, besideExecutable());
+    return open(host, inRuntimeDirectory());
 }
 
 std::expected<boost::shared_ptr<CudaDevice>, v3d::type::Failure> CudaDevice::open(CpuDevice & host, const boost::filesystem::path & library, std::uint32_t index) {
@@ -100,6 +101,10 @@ boost::shared_ptr<cuda::Structures> CudaDevice::build(const cuda::StructuresInpu
     return boost::shared_ptr<cuda::Structures>(built, [held](const cuda::Structures * structures) {
         delete structures;  // NOLINT(cppcoreguidelines-owning-memory)
     });
+}
+
+std::expected<void, v3d::type::Failure> CudaDevice::callables(const cuda::CallablesInput & input) {
+    return cuda_.callables(input);
 }
 
 };  // namespace v3d::moya::device::gpu

@@ -76,6 +76,8 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0070](scene/0070-animation-cpu-sampling-playback-on-the-fixed-step.md) | Animation: CPU sampling, playback on the fixed step |
 | [0217](editor/0217-editor-a-change-of-rotation-order-keeps-the-angles-or-the-pose.md) | Editor: a change of rotation order keeps the angles or the pose |
+| [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
+| [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 
 ### apps
 
@@ -139,6 +141,14 @@ reported, so the table lists only tags in use.
 | [0273](offline/0273-offline-oidns-hip-device-is-built-by-its-port.md) | Offline: OIDN's HIP device is built by its port |
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 | [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
+| [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
+| [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
+| [0285](offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md) | Offline: OSL shades one point at a time on the CPU |
+| [0293](offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md) | Offline: OSL is built with its operations as bitcode |
+| [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
+| [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
+| [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
+| [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
 
 ### camera
 
@@ -157,6 +167,9 @@ reported, so the table lists only tags in use.
 | [0257](project/0257-ci-every-check-runs-on-every-pull-request.md) | CI: every check runs on every pull request |
 | [0258](project/0258-ci-workflows-are-audited-by-zizmor-and-actionlint.md) | CI: workflows are audited by zizmor and actionlint |
 | [0259](project/0259-releases-a-release-build-restores-nothing-from-the-cache.md) | Releases: a release build restores nothing from the cache |
+| [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
+| [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
+| [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
 
 ### code
 
@@ -181,6 +194,8 @@ reported, so the table lists only tags in use.
 | [0189](offline/0189-offline-light-is-carried-as-sampled-spectra.md) | Offline: light is carried as sampled spectra |
 | [0198](offline/0198-offline-the-working-space-is-opencolorios-scene-linear-role.md) | Offline: the working space is OpenColorIO's scene-linear role |
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
+| [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
+| [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 
 ### compositing
 
@@ -197,6 +212,7 @@ reported, so the table lists only tags in use.
 | [0249](offline/0249-offline-a-collision-in-a-medium-is-a-first-hit.md) | Offline: a collision in a medium is a first hit |
 | [0250](offline/0250-offline-a-volumes-deep-samples-are-cut-by-the-tolerance.md) | Offline: a volume's deep samples are cut by the tolerance |
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
+| [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
 
 ### docs
 
@@ -262,6 +278,7 @@ reported, so the table lists only tags in use.
 | [0255](offline/0255-offline-each-picture-is-denoised-once-it-holds-enough-samples.md) | Offline: each picture is denoised once it holds enough samples |
 | [0256](editor/0256-editor-a-rendered-view-has-its-own-session-and-raster-depth.md) | Editor: a rendered view has its own session and raster depth |
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
+| [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
 
 ### files
 
@@ -273,6 +290,7 @@ reported, so the table lists only tags in use.
 | [0218](editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md) | Editor: shared geometry is a record mesh items refer to |
 | [0225](offline/0225-offline-textures-are-tiled-exr-cached-by-tile.md) | Offline: textures are tiled EXR, cached by tile |
 | [0276](offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md) | Offline: a scene asks for a GPU, the machine picks which |
+| [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
 
 ### frames
 
@@ -325,6 +343,13 @@ reported, so the table lists only tags in use.
 | [0243](offline/0243-offline-nested-media-are-resolved-by-instance-priority.md) | Offline: nested media are resolved by instance priority |
 | [0247](offline/0247-offline-hair-scatters-by-chiangs-model.md) | Offline: hair scatters by Chiang's model |
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
+| [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
+| [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
+| [0282](offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md) | Offline: a Hydra render pass runs a session on its own thread |
+| [0283](offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md) | Offline: moya.exe renders a USD stage through the delegate |
+| [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
+| [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
+| [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 
 ### lighting
 
@@ -343,6 +368,12 @@ reported, so the table lists only tags in use.
 | [0241](offline/0241-offline-ris-sides-decides-which-faces-a-material-emits-from.md) | Offline: RI's Sides decides which faces a material emits from |
 | [0248](offline/0248-offline-an-emitting-volume-is-a-subtree-of-the-light-tree.md) | Offline: an emitting volume is a subtree of the light tree |
 | [0252](offline/0252-offline-a-walk-leaves-its-surface-by-a-lambertian-lobe.md) | Offline: a walk leaves its surface by a Lambertian lobe |
+| [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
+| [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
+| [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
+| [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
+| [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
+| [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 
 ### lit
 
@@ -488,6 +519,28 @@ reported, so the table lists only tags in use.
 | [0277](offline/0277-offline-optix-takes-even-motion-keys-moya-computes.md) | Offline: OptiX takes even motion keys moya computes |
 | [0278](offline/0278-offline-optix-nests-instances-as-moyas-scene-does.md) | Offline: OptiX nests instances as moya's scene does |
 | [0279](offline/0279-offline-every-gpu-stage-is-an-optix-program.md) | Offline: every GPU stage is an OptiX program |
+| [0280](offline/0280-offline-the-hydra-delegate-is-built-for-the-tree-and-blender.md) | Offline: the Hydra delegate is built for the tree and Blender |
+| [0281](offline/0281-offline-the-hydra-delegate-observes-the-scene-index.md) | Offline: the Hydra delegate observes the scene index |
+| [0282](offline/0282-offline-a-hydra-render-pass-runs-a-session-on-its-own-thread.md) | Offline: a Hydra render pass runs a session on its own thread |
+| [0283](offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md) | Offline: moya.exe renders a USD stage through the delegate |
+| [0284](offline/0284-offline-osl-comes-from-an-overlay-port-off-by-default.md) | Offline: OSL comes from an overlay port, off by default |
+| [0285](offline/0285-offline-osl-shades-one-point-at-a-time-on-the-cpu.md) | Offline: OSL shades one point at a time on the CPU |
+| [0286](offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md) | Offline: OSL nodes run as groups inside the node program |
+| [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
+| [0288](offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md) | Offline: a device without OSL gives its outputs' defaults |
+| [0289](offline/0289-offline-an-osl-group-is-never-folded.md) | Offline: an OSL group is never folded |
+| [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
+| [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
+| [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
+| [0293](offline/0293-offline-osl-is-built-with-its-operations-as-bitcode.md) | Offline: OSL is built with its operations as bitcode |
+| [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
+| [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
+| [0298](offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md) | Offline: a guiding field trains in doubling iterations, then freezes |
+| [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
+| [0300](offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md) | Offline: every device trains the guiding field in kernel code |
+| [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
+| [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
+| [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 
 ### particles
 
@@ -531,6 +584,8 @@ reported, so the table lists only tags in use.
 | [0183](project/0183-releases-the-flatpak-ships-only-as-a-release-bundle.md) | Releases: the Flatpak ships only as a release bundle |
 | [0259](project/0259-releases-a-release-build-restores-nothing-from-the-cache.md) | Releases: a release build restores nothing from the cache |
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
+| [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
+| [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
 
 ### rendering
 
@@ -559,6 +614,7 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0083](project/0083-review-a-changeset-answers-for-what-it-introduces.md) | Review: a changeset answers for what it introduces |
 | [0257](project/0257-ci-every-check-runs-on-every-pull-request.md) | CI: every check runs on every pull request |
+| [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
 
 ### shaders
 
@@ -573,6 +629,11 @@ reported, so the table lists only tags in use.
 | [0227](offline/0227-offline-opacity-is-tested-inside-the-traversal.md) | Offline: opacity is tested inside the traversal |
 | [0228](offline/0228-offline-fuzz-is-openpbrs-sheen-not-reciprocal.md) | Offline: fuzz is OpenPBR's sheen, not reciprocal |
 | [0236](offline/0236-offline-ris-built-in-surfaces-are-materialx-definitions.md) | Offline: RI's built-in surfaces are MaterialX definitions |
+| [0286](offline/0286-offline-osl-nodes-run-as-groups-inside-the-node-program.md) | Offline: OSL nodes run as groups inside the node program |
+| [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
+| [0288](offline/0288-offline-a-device-without-osl-gives-its-outputs-defaults.md) | Offline: a device without OSL gives its outputs' defaults |
+| [0289](offline/0289-offline-an-osl-group-is-never-folded.md) | Offline: an OSL group is never folded |
+| [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
 
 ### shell
 
@@ -604,6 +665,8 @@ reported, so the table lists only tags in use.
 | [0234](offline/0234-offline-denoised-channels-sit-beside-noisy-ones.md) | Offline: denoised channels sit beside noisy ones |
 | [0257](project/0257-ci-every-check-runs-on-every-pull-request.md) | CI: every check runs on every pull request |
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
+| [0298](offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md) | Offline: a guiding field trains in doubling iterations, then freezes |
+| [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
 
 ### text
 
@@ -630,6 +693,8 @@ reported, so the table lists only tags in use.
 | [0225](offline/0225-offline-textures-are-tiled-exr-cached-by-tile.md) | Offline: textures are tiled EXR, cached by tile |
 | [0229](offline/0229-offline-stages-take-their-texture-access-as-a-type.md) | Offline: stages take their texture access as a type |
 | [0268](offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md) | Offline: a GPU runs a sample again when a tile is missing |
+| [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
+| [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
 
 ### tooling
 
@@ -676,11 +741,19 @@ reported, so the table lists only tags in use.
 | [0250](offline/0250-offline-a-volumes-deep-samples-are-cut-by-the-tolerance.md) | Offline: a volume's deep samples are cut by the tolerance |
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
 | [0252](offline/0252-offline-a-walk-leaves-its-surface-by-a-lambertian-lobe.md) | Offline: a walk leaves its surface by a Lambertian lobe |
+| [0287](offline/0287-offline-osl-closures-flatten-into-moyas-closure-list.md) | Offline: OSL closures flatten into moya's closure list |
+| [0292](offline/0292-offline-emission-and-media-are-shaded-where-met.md) | Offline: emission and media are shaded where met |
+| [0297](offline/0297-offline-moya-trains-and-samples-its-own-guiding-field.md) | Offline: moya trains and samples its own guiding field |
+| [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
+| [0300](offline/0300-offline-every-device-trains-the-guiding-field-in-kernel-code.md) | Offline: every device trains the guiding field in kernel code |
+| [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
+| [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 
 ### vulkan
 
 | ADR | Decision |
 |---|---|
 | [0002](rendering/0002-vulkan-require-version-1-3.md) | Vulkan: require version 1.3 |
+| [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
 
 <!-- end of generated -->

@@ -65,13 +65,13 @@ std::expected<void, v3d::type::Failure> CpuWork::ready() {
 }
 
 bool CpuWork::paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
-    const std::function<bool()> & stop) {
+    const OslGroups & groups, const std::function<bool()> & stop) {
     const std::optional<cpu::Traversal> & hierarchy = ownOf(traversal).hierarchy();
     if (!hierarchy) {
         throw std::logic_error("the integrator runs through the hierarchy, not the brute-force traversal");
     }
     const cpu::Module module = moduleOf(device_);
-    const cpu::PathParams params { inputs, *hierarchy, cpuTextures(textures) };
+    const cpu::PathParams params { inputs, *hierarchy, cpuTextures(textures, groups.cpu) };
     if (tallies_) {
         const cpu::ProfileParams profiled { .paths = params, .tallies = view<cpu::Tally>(*tallies_) };
         return device_.launch(size.x, size.y, profiled, module.profiled, stop);

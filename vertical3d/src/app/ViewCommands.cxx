@@ -109,9 +109,9 @@ void ViewCommands::registerCommands(CommandTable* table) const {
         if (chosen->second) {
             placed.data(*chosen->second);
         }
-        const Places::Placed at = parts_.places.placeOf(chosen->second ? placed : v3d::event::Event());
-        if (const boost::shared_ptr<view::ViewPort> view = at.views ? at.views->of(at.area) : nullptr) {
-            lookThrough(at, view.get(), chosen->first);
+        const std::optional<Places::Placed> at = parts_.places.placeOf(chosen->second ? placed : v3d::event::Event());
+        if (const boost::shared_ptr<view::ViewPort> view = at && at->views ? at->views->of(at->area) : nullptr) {
+            lookThrough(*at, view.get(), chosen->first);
         }
     });
     // view::show::statistics is not a view flag: the readout covers the window rather than one
@@ -126,9 +126,9 @@ void ViewCommands::display(CommandTable* table, const std::string& name,
         if (event.state() == v3d::event::State::Released || event.repeat()) {
             return;
         }
-        const Places::Placed at = parts_.places.placeOf(event);
-        if (const boost::shared_ptr<view::ViewPort> view = at.views ? at.views->of(at.area) : nullptr) {
-            change(at, view.get());
+        const std::optional<Places::Placed> at = parts_.places.placeOf(event);
+        if (const boost::shared_ptr<view::ViewPort> view = at && at->views ? at->views->of(at->area) : nullptr) {
+            change(*at, view.get());
         }
     });
 }

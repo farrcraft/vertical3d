@@ -1,0 +1,21 @@
+// A shader that reads a texture at a coordinate and over a footprint, given as inputs, with the
+// wrap mode and the interpolation named, which the OSL suite checks against moya's lookup. Cout
+// has a missing colour and plain has none.
+shader textured(string file = "",
+                float s = 0,
+                float t = 0,
+                float dsdx = 0,
+                float dtdx = 0,
+                float dsdy = 0,
+                float dtdy = 0,
+                string wrap = "periodic",
+                string interp = "linear",
+                color missing = color(0.1, 0.2, 0.3),
+                output color Cout = 0,
+                output float alpha = 0,
+                output color plain = 0)
+{
+    Cout = texture(file, s, t, dsdx, dtdx, dsdy, dtdy, "wrap", wrap, "interp", interp, "missingcolor", missing,
+                   "missingalpha", 0.4, "alpha", alpha);
+    plain = texture(file, s, t, dsdx, dtdx, dsdy, dtdy, "wrap", wrap, "interp", interp);
+}

@@ -7,13 +7,9 @@
 
 #include <api/asset/Json.h>
 #include <api/image/Image.h>
-#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
-#include <vertical3d/src/document/Counted.h>
-#include <vertical3d/src/document/Outcome.h>
-#include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Delegate.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -22,7 +18,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
-#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -80,9 +75,8 @@ std::string deviceOf(const render::Delegate::Status& status) {
 
 };  // namespace
 
-RenderView::RenderView(const boost::shared_ptr<render::Delegate>& delegate, const boost::shared_ptr<render::Batch>& batch, const Upload& upload) :
+RenderView::RenderView(const boost::shared_ptr<render::Delegate>& delegate, const Upload& upload) :
     delegate_(delegate),
-    batch_(batch),
     upload_(upload),
     state_("Nothing rendered yet"),
     frame_(0.0) {
@@ -95,19 +89,6 @@ void RenderView::render(const scene::Scene& scene, const v3d::type::camera::Prof
 
 void RenderView::stop() {
     delegate_->cancel();
-    batch_->cancel();
-}
-
-document::Outcome RenderView::batch(const scene::Scene* scene, const v3d::type::camera::Profile& view, const boost::filesystem::path& into) {
-    const std::expected<std::vector<render::Batch::Job>, v3d::type::Failure> jobs = batch_->start(scene, view, scene->renderSettings(), into);
-    if (!jobs) {
-        return v3d::type::fail("a batch " + jobs.error().reason);
-    }
-    return document::Done{ .message = "rendering " + document::counted(jobs->size(), "frame", "frames") + " into " + into.string() };
-}
-
-render::Batch::Status RenderView::batchStatus() const {
-    return batch_->status();
 }
 
 void RenderView::tick(const scene::Scene& scene, const v3d::type::camera::Profile& from, const std::vector<Channel>& shown, std::chrono::milliseconds since) {
@@ -173,7 +154,6 @@ const std::string& RenderView::state() const noexcept {
 
 void RenderView::release() {
     delegate_->cancel();
-    batch_->cancel();
 }
 
 std::string_view RenderView::name(Channel channel) {

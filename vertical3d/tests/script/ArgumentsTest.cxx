@@ -150,6 +150,21 @@ BOOST_AUTO_TEST_CASE(the_journal_keeps_the_latest_entries) {
     BOOST_CHECK_EQUAL(journal.entries().back().text, "created a cube");
 }
 
+/**
+ * A headless run prints each command as the line that runs it again, and anything else as a
+ * comment of a line for each line of its text.
+ **/
+BOOST_AUTO_TEST_CASE(a_journal_entry_prints_as_a_script) {
+    using v3d::editor::script::printed;
+    BOOST_CHECK_EQUAL(printed({ .kind = Journal::Kind::Command, .text = "edit.undo()" }), "edit.undo()\n");
+    BOOST_CHECK_EQUAL(printed({ .kind = Journal::Kind::Typed, .text = "create.poly.cube()" }), "create.poly.cube()\n");
+    BOOST_CHECK_EQUAL(printed({ .kind = Journal::Kind::Done, .text = "created a cube" }), "// created a cube\n");
+    BOOST_CHECK_EQUAL(printed({ .kind = Journal::Kind::Said, .text = "keyed" }), "// keyed\n");
+    BOOST_CHECK_EQUAL(printed({ .kind = Journal::Kind::Refused, .text = "nothing to undo" }), "// refused: nothing to undo\n");
+    BOOST_CHECK_EQUAL(printed({ .kind = Journal::Kind::Failed, .text = "3:1 stopped\nat line 3" }), "// failed: 3:1 stopped\n// at line 3\n");
+    BOOST_CHECK_EQUAL(printed({ .kind = Journal::Kind::Said, .text = "" }), "//\n");
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

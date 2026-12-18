@@ -1,8 +1,8 @@
 # Running commands by name
 
-How to find a menu command by typing its name, and how to run commands as a script in the
-console. A **command** is one action the editor can take, such as making a cube or setting a
-key. Each menu item and each key runs one.
+How to find a menu command by typing its name, how to run commands as a script in the console,
+and how to run a script with no window. A **command** is one action the editor can take, such
+as making a cube or setting a key. Each menu item and each key runs one.
 
 ## Search for a command
 
@@ -57,6 +57,24 @@ A command that takes arguments takes one object, and each argument can be left o
 out is taken from the editor as it is: the selected items, the selected parts, or the current
 frame. A toggle such as Auto Key flips when `on` is left out.
 
+`transform.place()` sets where items stand, how they are turned and how large they are. Each of
+`translation`, `rotation` and `scale` is three numbers, and one left out keeps what the item
+has. The rotation is in degrees, in the item's rotation order. The values are measured from the
+item's parent, as the properties editor shows them. Give `space: "scene"` to measure them in the
+scene instead. A rotation or a scale in the scene is refused under a parent stretched more on
+one axis than another.
+
+`timeline.interpolation()` sets how a curve leaves a key: `"step"`, `"linear"` or `"bezier"`.
+Name the key by `items`, `path` and `frame`, or leave all three out for the key chosen in the
+graph editor. A frame where the item has no key is refused.
+`timeline.new_key_interpolation()` sets the interpolation of the keys you make from then on, in
+every project. `render.batch_processes()` sets how many frames Batch Render renders at once, as
+its `count`, in every project.
+
+`project.import_scene()` adds the scene of the glTF or USD file its `file` names, as File >
+Import does with a file you choose. A relative path is read from the project's
+directory, such as `project.import_scene({ file: "pillars.glb" })`.
+
 The console lists each command you run from a menu or a key as the script line that does the
 same thing. Copy a line from the list to learn a command's script name and arguments.
 
@@ -92,7 +110,7 @@ try {
 
 ## Example scripts
 
-The directory `data/vertical3d/scripts/examples/` beside the program holds three scripts to read
+The directory `data/vertical3d/scripts/examples/` beside the program holds four scripts to read
 and copy from:
 
 | File | What it does |
@@ -100,9 +118,14 @@ and copy from:
 | `keyframes.ts` | Keys the item named Cube at every twelfth frame from 1 to 49 |
 | `primitives.ts` | Makes a plane, a cylinder and a cone, then undoes the cone |
 | `refusals.ts` | Keys a list of items, and catches the refusal for each item the scene lacks |
+| `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.
+
+`pillars.ts` reads `pillars.glb` from the project's directory, so copy the file from beside the
+script into the project first. It renders every frame of the timeline, so a short timeline and a
+small picture size render it quickly.
 
 ## Run a script file when the editor starts
 
@@ -115,6 +138,33 @@ vertical3d.exe --script C:\scenes\primitives.ts
 The editor starts, then runs the whole file once, in the scope the console's lines share. The
 console lists the commands it ran. A file that cannot be read, or a script that stops on a
 problem, is written to the log with the line it stopped at, and the editor closes.
+
+## Run a script with no window
+
+`vertical3d-headless.exe`, beside `vertical3d.exe`, runs a script against a project and opens no
+window. Use it from a shell, a build or a render farm:
+
+```
+vertical3d-headless.exe --script C:\scenes\pillars.ts --project C:\scenes\pillars --processes 4
+```
+
+- `--script` names the TypeScript file to run, and is required.
+- `--project` names the project's directory. A directory that holds a project is opened. Any
+  other directory becomes a new project, which `project.save()` writes there. Without it, the
+  run works on the project the editor starts with.
+- `--processes` says how many frames a batch renders at once, a whole number above 0. It holds
+  for this run only, and leaves the number the editor keeps as it is.
+
+The run runs the whole script. When the script starts a batch, the run waits until every frame
+is rendered. Then it ends. It prints each command it ran as a script line, and what each said
+as a comment after `//`, so what it prints is a script that runs the same commands again. The
+log is written where the editor's is.
+
+The run ends with the exit status 0 when everything it was asked to do was done. It ends with a
+failure when there is no `--script`, when the project cannot be opened, or when `--processes`
+is not a whole number above 0. It ends with a failure too when the script stops on a problem,
+a refusal the script does not catch among them, or when any frame of its batch fails. A run that
+fails prints why as its last line, and stops a batch still rendering.
 
 ## Take a picture of the editor
 

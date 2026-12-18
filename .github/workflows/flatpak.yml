@@ -1,26 +1,14 @@
 # Builds the Flatpak from flatpak/com.farrcraft.Vertical3D.yml, as Flathub builds it: from source,
-# on the Freedesktop runtime, with no network once the sources are fetched. It runs on every pull
-# request that changes more than documents, because the Flatpak links other versions of its
-# libraries than the rest of CI does, and this is where those versions are tested. The bundle it
-# makes is kept with the run. release.yml calls it for a release's tag, with nothing restored
-# from the cache, and publishes the bundle with the release.
+# on the Freedesktop runtime, with no network once the sources are fetched. The Flatpak links other
+# versions of its libraries than the rest of CI does, and this is where those versions are tested.
+# The bundle it makes is kept with the run. It is one of the long checks, which long.yml calls.
+# release.yml calls it for a release's tag, and the scheduled run each Monday, with nothing
+# restored from the cache, and a release publishes the bundle.
 name: flatpak
 
-# push is filtered to the default branch and pull_request is not, for the reason cpplint.yml
-# gives.
-# A change to documents alone does not run it: no build or test reads docs/ or a Markdown file.
+# The caller decides when it runs and which run it cancels
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md']
   workflow_call:
-
-# A called run's group names the workflow that called it, as ctest.yml's does
-concurrency:
-  group: flatpak-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -60,7 +48,30 @@ jobs:
         with:
           bundle: vertical3d.flatpak
           manifest-path: flatpak/com.farrcraft.Vertical3D.yml
-          cache-key: flatpak-builder-${{ hashFiles('flatpak/com.farrcraft.Vertical3D.yml', 'ports/thorvg/**', 'ports/usd/**') }}
+          cache-key: flatpak-builder-${{ hashFiles('flatpak/com.farrcraft.Vertical3D.yml', 'ports/thorvg/**', 'ports/usd/**', 'ports/openshadinglanguage/**') }}
+
+      # moya renders a USD file from the build, through the hdMoya the Flatpak ships beside it.
+      # flatpak-builder leaves the build in flatpak_app, and flatpak build runs a command in it.
+      - name: moya renders a USD file from the Flatpak
+        shell: bash
+        run: flatpak build flatpak_app moya --file /app/lib/vertical3d/data/moya/raytrace-scene.usda --output /tmp/moya-usd.png --silent
+
+      # The Flatpak carries OSL. moya renders a scene of OSL closures from the tree's suite, and
+      # compiles its .osl files with the standard headers the Flatpak holds, through the LLVM it
+      # carries. The checkout is shared with the build's sandbox, which starts in moya/tests. The
+      # sandbox's root cannot write the checkout, which the runner's user owns, so moya writes its
+      # picture to a directory the step makes and opens to every user.
+      - name: OSL runs from the Flatpak
+        shell: bash
+        run: |
+          for file in moya_osl.so oslc oslinfo osl/stdosl.h; do
+            test -e "flatpak_app/files/lib/vertical3d/$file" || { echo "the Flatpak holds no $file"; exit 1; }
+          done
+          rendered="$PWD/osl-rendered"
+          mkdir -p "$rendered"
+          chmod a+rwx "$rendered"
+          flatpak build --filesystem="$PWD" --build-dir="$PWD/moya/tests" flatpak_app moya --file data/osl/osl-surfaces.rib --output "$rendered/osl-surfaces.exr" --silent
+          test -s "$rendered/osl-surfaces.exr" || { echo "moya, given OSL shaders, wrote no picture"; exit 1; }
 
       - name: Name the bundle for the release
         if: startsWith(github.ref, 'refs/tags/v')

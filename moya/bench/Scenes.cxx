@@ -6,6 +6,7 @@
 #include <moya/bench/Scenes.h>
 
 #include <api/type/Failure.h>
+#include <moya/bench/OslShaders.h>
 #include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/output/Exr.h>
@@ -21,12 +22,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <fstream>
+#include <ios>
 #include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 
@@ -187,6 +192,50 @@ constexpr glm::vec3 kHairAbsorption { 0.4F, 0.7F, 1.4F };
 
 /** A quarter turn, in degrees. **/
 constexpr float kQuarterTurn = 90.0F;
+
+/**
+ * The OSL room's floor: how many times its noise varies over a unit of distance, the two colours
+ * it mixes, and the roughness at the noise's least and how much more at its most.
+ **/
+constexpr float kMottleFrequency = 4.0F;
+constexpr glm::vec3 kMottleLow { 0.1F, 0.3F, 0.1F };
+constexpr glm::vec3 kMottleHigh { 0.8F, 0.7F, 0.2F };
+constexpr float kMottleRough = 0.2F;
+constexpr float kMottleSpread = 0.4F;
+
+/** The OSL room's walls: the diffuse base's colour, and the reflection's roughness and index. **/
+constexpr glm::vec3 kGlazeColour { 0.2F, 0.5F, 0.3F };
+constexpr float kGlazeRoughness = 0.2F;
+constexpr float kGlazeIor = 1.5F;
+
+/**
+ * The OSL room's pattern. The noise runs from 0 to 1, and mixes the colours and spreads the
+ * roughness.
+ **/
+constexpr const char * kMottledSource = R"(shader mottled(float frequency = 1.0,
+               color low = color(0),
+               color high = color(1),
+               float rough = 0.0,
+               float spread = 0.0,
+               output color Cout = 0,
+               output float roughness = 0)
+{
+    float amount = 0.5 + 0.5 * noise("snoise", P * frequency);
+    Cout = mix(low, high, amount);
+    roughness = rough + spread * amount;
+}
+)";
+
+/** The OSL room's walls: a dielectric's reflection over Oren-Nayar's diffuse. **/
+constexpr const char * kGlazedSource = R"(surface glazed(color base_color = color(0.5),
+               float roughness = 0.0,
+               float ior = 1.5)
+{
+    float alpha = roughness * roughness;
+    Ci = layer(dielectric_bsdf(N, normalize(dPdu), color(1), color(0), alpha, alpha, ior, "ggx"),
+               oren_nayar_diffuse_bsdf(N, base_color, 0.0, "energy_compensation", 1));
+}
+)";
 
 /** How many cells a side of a grid has at a scale, at least two. **/
 std::int32_t cellsAt(std::int32_t full, float scale) {
@@ -439,26 +488,50 @@ boost::shared_ptr<scene::Scene> room(float scale, std::uint32_t side, std::uint3
     return out;
 }
 
-/** A shader node of language materialx, of a node definition and its constant inputs. **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node's name, then its definition
-scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & definition, const std::vector<std::pair<std::string, scene::Value>> & inputs) {
-    const scene::Handle out = scene.create("shader", name);
-    scene.set(out, "shader", scene::Value::string(definition));
-    scene.set(out, "language", scene::Value::string("materialx"));
-    for (const auto & [input, value] : inputs) {
-        scene.declare(out, scene::Declaration { .name = input, .type = value.type(), .count = static_cast<std::uint32_t>(value.size()), .fallback = value });
-        scene.set(out, input, value);
-    }
-    return out;
-}
-
-/** A connection, by a name of its own, from a node's only output to an input of another. **/
+/**
+ * A connection, by a name of its own, from an output of a node to an input of another. An empty
+ * output is the node's only one.
+ **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the connection's name, then the input
-void connect(scene::Scene & scene, const std::string & name, const scene::Handle & from, const scene::Handle & to, const std::string & input) {
+void connect(scene::Scene & scene, const std::string & name, const scene::Handle & from, const scene::Handle & to, const std::string & input,
+    const std::string & output = "") {
     const scene::Handle out = scene.create("connection", name);
     scene.set(out, "from", scene::Value::handle(from));
     scene.set(out, "to", scene::Value::handle(to));
     scene.set(out, "input", scene::Value::string(input));
+    if (!output.empty()) {
+        scene.set(out, "output", scene::Value::string(output));
+    }
+}
+
+/**
+ * Writes a text to a file, and gives the file's path.
+ *
+ * @throws std::runtime_error when the file cannot be written
+ **/
+std::string written(const boost::filesystem::path & path, const char * text) {
+    std::ofstream out(path.string(), std::ios::binary | std::ios::trunc);
+    out << text;
+    if (!out.flush()) {
+        throw std::runtime_error("cannot write " + path.string());
+    }
+    return path.string();
+}
+
+/** The lit room with a material on its floor and another on its walls, committed and applied. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the floor's material, then the walls'
+void dressed(scene::Scene & made, const scene::Handle & floor, const scene::Handle & walls) {
+    const scene::Handle floored = made.create("material", "floor");
+    made.set(floored, "surface", scene::Value::handle(floor));
+    const scene::Handle walled = made.create("material", "walls");
+    made.set(walled, "surface", scene::Value::handle(walls));
+    // the room's instances are found once it is applied
+    made.commit();
+    made.apply();
+    made.set(*made.find("instance", "floor"), "material", scene::Value::handle(floored));
+    made.set(*made.find("instance", "walls"), "material", scene::Value::handle(walled));
+    made.commit();
+    made.apply();
 }
 
 /**
@@ -520,9 +593,23 @@ void writeFog(const std::string & path, std::int32_t cells) {
     file.close();
 }
 
-/** A closed ball of a radius, placed at a centre, with a material. **/
+};  // namespace
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node's name, then its shader
+scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & shader, const std::vector<std::pair<std::string, scene::Value>> & inputs,
+    const std::string & language) {
+    const scene::Handle out = scene.create("shader", name);
+    scene.set(out, "shader", scene::Value::string(shader));
+    scene.set(out, "language", scene::Value::string(language));
+    for (const auto & [input, value] : inputs) {
+        scene.declare(out, scene::Declaration { .name = input, .type = value.type(), .count = static_cast<std::uint32_t>(value.size()), .fallback = value });
+        scene.set(out, input, value);
+    }
+    return out;
+}
+
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the ball's name, then its material
-void ball(scene::Scene & scene, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material) {
+scene::Handle ball(scene::Scene & scene, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material) {
     const scene::Handle sphere = scene.create("sphere", name);
     scene.set(sphere, "radius", scene::Value::number(radius));
     scene.set(sphere, "zmin", scene::Value::number(-radius));
@@ -531,9 +618,8 @@ void ball(scene::Scene & scene, const std::string & name, float radius, const gl
     scene.set(instance, "prototype", scene::Value::handle(sphere));
     scene.set(instance, "transform", scene::Value::matrix(glm::translate(glm::mat4(1.0F), centre)));
     scene.set(instance, "material", scene::Value::handle(material));
+    return instance;
 }
-
-};  // namespace
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, then the side and samples
 boost::shared_ptr<scene::Scene> litRoom(float scale, std::uint32_t side, std::uint32_t samples) {
@@ -715,6 +801,67 @@ boost::shared_ptr<scene::Scene> subsurfaceRoom(float scale, std::uint32_t side, 
     }
     made.commit();
     made.apply();
+    return out;
+}
+
+OslShaders oslSources(const std::string & directory) {
+    boost::filesystem::create_directories(directory);
+    return OslShaders { .pattern = written(boost::filesystem::path(directory) / "mottled.osl", kMottledSource),
+        .surface = written(boost::filesystem::path(directory) / "glazed.osl", kGlazedSource) };
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, then the side and samples
+boost::shared_ptr<scene::Scene> oslRoom(float scale, std::uint32_t side, std::uint32_t samples, const OslShaders & shaders) {
+    const boost::shared_ptr<scene::Scene> out = room(scale, side, samples);
+    scene::Scene & made = *out;
+    const scene::Handle pattern = node(made, "mottle", shaders.pattern,
+        { { "frequency", scene::Value::number(kMottleFrequency) }, { "low", scene::Value::colour(kMottleLow) }, { "high", scene::Value::colour(kMottleHigh) },
+            { "rough", scene::Value::number(kMottleRough) }, { "spread", scene::Value::number(kMottleSpread) } },
+        "osl");
+    const scene::Handle floor = node(made, "floor", "ND_open_pbr_surface_surfaceshader", {});
+    connect(made, "mottle to base_color", pattern, floor, "base_color", "Cout");
+    connect(made, "mottle to specular_roughness", pattern, floor, "specular_roughness", "roughness");
+    const scene::Handle walls = node(made, "glaze", shaders.surface,
+        { { "base_color", scene::Value::colour(kGlazeColour) }, { "roughness", scene::Value::number(kGlazeRoughness) },
+            { "ior", scene::Value::number(kGlazeIor) } },
+        "osl");
+    dressed(made, floor, walls);
+    return out;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the scale, then the side and samples
+boost::shared_ptr<scene::Scene> oslTwinRoom(float scale, std::uint32_t side, std::uint32_t samples) {
+    const boost::shared_ptr<scene::Scene> out = room(scale, side, samples);
+    scene::Scene & made = *out;
+    // OSL's P is in world space, and its noise of P runs from -1 to 1 before it is halved and
+    // raised
+    const scene::Handle where = node(made, "where", "ND_position_vector3", { { "space", scene::Value::string("world") } });
+    const scene::Handle finer = node(made, "finer", "ND_multiply_vector3FA", { { "in2", scene::Value::number(kMottleFrequency) } });
+    connect(made, "where to finer", where, finer, "in1");
+    const scene::Handle amount = node(made, "amount", "ND_noise3d_float", { { "amplitude", scene::Value::number(0.5F) }, { "pivot", scene::Value::number(0.5F) } });
+    connect(made, "finer to amount", finer, amount, "position");
+    const scene::Handle mottle = node(made, "mottle", "ND_mix_color3", { { "bg", scene::Value::colour(kMottleLow) }, { "fg", scene::Value::colour(kMottleHigh) } });
+    connect(made, "amount to mottle", amount, mottle, "mix");
+    const scene::Handle spread = node(made, "spread", "ND_multiply_float", { { "in2", scene::Value::number(kMottleSpread) } });
+    connect(made, "amount to spread", amount, spread, "in1");
+    const scene::Handle rough = node(made, "rough", "ND_add_float", { { "in2", scene::Value::number(kMottleRough) } });
+    connect(made, "spread to rough", spread, rough, "in1");
+    const scene::Handle floor = node(made, "floor", "ND_open_pbr_surface_surfaceshader", {});
+    connect(made, "mottle to base_color", mottle, floor, "base_color");
+    connect(made, "rough to specular_roughness", rough, floor, "specular_roughness");
+
+    // OSL's glaze takes a roughness it squares, where MaterialX's dielectric takes the square
+    const float alpha = kGlazeRoughness * kGlazeRoughness;
+    const scene::Handle top =
+        node(made, "glaze top", "ND_dielectric_bsdf", { { "ior", scene::Value::number(kGlazeIor) }, { "roughness", scene::Value::floats({ alpha, alpha }) } });
+    const scene::Handle base = node(made, "glaze base", "ND_oren_nayar_diffuse_bsdf",
+        { { "color", scene::Value::colour(kGlazeColour) }, { "energy_compensation", scene::Value::integer(1) } });
+    const scene::Handle layered = node(made, "glaze", "ND_layer_bsdf", {});
+    connect(made, "glaze top to glaze", top, layered, "top");
+    connect(made, "glaze base to glaze", base, layered, "base");
+    const scene::Handle walls = node(made, "walls", "ND_surface", {});
+    connect(made, "glaze to walls", layered, walls, "bsdf");
+    dressed(made, floor, walls);
     return out;
 }
 

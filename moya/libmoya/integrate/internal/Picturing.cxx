@@ -93,7 +93,7 @@ std::expected<bool, v3d::type::Failure> Picturing::coarsen(const structures::Bui
     const glm::uvec2 size = high - low;
     film::Film film(device_, size, {});
     const FirstHits hits(device_, {}, film, structures.prototypes().primvarNames, logger_);
-    const LightPaths paths(device_, {}, film, structures.lights().labels(), logger_);
+    const LightPaths paths(device_, {}, film, structures.labels(), logger_);
     const Records records(device_, size, 1, false);
     const TrailSteps trail(device_, size, false);
     if (std::expected<void, v3d::type::Failure> ready = work_->ready(); !ready) {
@@ -112,7 +112,7 @@ std::expected<bool, v3d::type::Failure> Picturing::coarsen(const structures::Bui
         params.trail = trail.view();
         params.expressions = paths.view();
         params.covered = records.view();
-        ran = work_->paths(size, params, structures.tracing().traversal(), structures.textures(), during);
+        ran = work_->paths(size, params, structures.tracing().traversal(), structures.textures(), structures.oslGroups(), during);
     });
     if (!ran) {
         return false;

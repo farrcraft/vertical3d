@@ -86,6 +86,9 @@ std::string elements(const Scene & scene, const Value & value) {
             for (const std::string & element : value.stringArray()) {
                 result += " " + quoted(element);
             }
+            if (!value.space().empty()) {
+                result += " in " + quoted(value.space());
+            }
             break;
         case Type::Colour:
         case Type::Point:

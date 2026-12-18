@@ -87,21 +87,19 @@ file stands between the render and its picture.
   is one of UsdLux's. Every surface takes one `matte` material, and a scene with no light gets the
   camera's distant light. Every instance is two-sided, as RI's default `Sides` is, since the
   export names none.
+- **Geometry several items show is one prototype**, as the export's object is through moya's RIB
+  client. It is a `group`, which holds a mesh of the geometry and an instance of that mesh, and
+  each item that shows the geometry places the group with an instance of its own. The group's
+  instance of the mesh takes no material, since each instance that places the group gives one.
 - **Each object is named after its item**, and kept by its kind and name from one render to the
   next. A name its kind already holds gets a number after it, from `2`, in the order the walk
   meets them, as moya's RIB client numbers it. A curve's second run is then its name and `2`,
   and a mesh named that way after it gets its own instance. The camera's light is `camera light`.
+  A shared geometry's group, mesh and instance of the mesh are named after the first item the
+  walk meets that shows it, so that item's own instance is its name and `2`.
 - **An update sets only what changed.** A parameter is set when its value differs from the one
   set before, so moving one item sets its instance's transformation alone. An object no item
   makes any more is removed. An update that changes nothing commits nothing.
-
-**A batch writes files and runs moya.exe.** `Batch` writes one RIB file per frame per camera,
-then runs `moya.exe --file <job>.rib --silent` on each in turn on a thread of its own. A file
-that cannot be written stops the batch before anything runs, and `start()` returns which. moya.exe
-renders each by path tracing and writes the PNG the file's `Display` names. A frame is rendered
-when moya.exe ends with 0 and its PNG exists. The files stay, so a farm or another
-RenderMan renderer can render them instead. `runProgram()` in `src/render/Process.h` starts the
-program, waits for it, and ends it when a stop is asked for.
 
 A renderer failure during Render View takes the editor down with it, because moya runs in the
 editor's process. One during a batch fails only that frame.
@@ -128,6 +126,13 @@ gives the camera both a shot and the translator look through.
   `camera light`.
 - **A mesh is one `PointsPolygons`**: every vertex, and the triangles each face is cut into,
   since RI draws a polygon only when it is flat and convex.
+- **Geometry two or more rendered items show is written once**, as an object. The block of the
+  first item the walk meets that shows it holds `ObjectBegin`, the geometry's `PointsPolygons`
+  and `ObjectEnd`, then `ObjectInstance`, and the block of each later item holds `ObjectInstance`
+  alone. Objects are numbered from `1` in the order they are written. A geometry only one
+  rendered item shows, because the others are left out of renders or because no other item
+  shares it, is written in that item's block as any mesh is. `RIBExportVisitor::shared()` finds
+  the shared geometry, and `shoot()` gives it to the export before the walk.
 
 **Render settings** belong to the document and are saved with it:
 
@@ -172,6 +177,9 @@ Background: [ADR-0256](../adr/editor/0256-editor-a-rendered-view-has-its-own-ses
 | Stop | `render::stop` | Stop the render and the batch |
 | Settings | `render::settings` | Show the render settings |
 
+`render::batch_processes` sets how many frames a batch renders at once, from a script or the
+console. It is on no menu.
+
 To show an editor, Render and Settings choose the first area's tab that holds one. When no area
 holds one, Render opens a window of its own showing a render view, and Settings adds one as a tab
 of the active area. Render adds a tab too when no window can be opened, and logs why.
@@ -189,7 +197,8 @@ holds. The row names the device the render runs on, and adds ", as no GPU opened
 settings asked for a GPU and the CPU renders in its place. Below them is the latest picture,
 fitted to the rest of the area without changing its shape. While any area shows one, the editor
 brings the render up to date each tick, so an edit renders again, and each picture is shown as it
-comes. `RenderView` in `src/control/` draws it, and owns the renderer and the batch.
+comes. `RenderView` in `src/control/` draws it, and owns the renderer. Its Stop button runs
+Render Stop, which stops the batch as well.
 
 - **Every render view shows the same render, each in a channel of its own**: Beauty, Denoised,
   Albedo or Normal. The channel is kept in the editor's state as `channel`, with the value
@@ -212,12 +221,52 @@ undo puts it back.
 
 Background: [ADR-0154](../adr/editor/0154-editor-the-render-view-is-an-editor-in-an-area-or-a-window.md)
 
-**A batch** names each camera by its document id, as `camera3`. A scene with no camera is
-rendered from the active view, as `view`. Each camera has a directory under `renders/`, holding
-`camera3.0001.rib` and the `camera3.0001.png` moya.exe writes from it, for every frame. The RIB
-files are all written when the batch starts, each from an evaluation of its frame. Writing them
-changes nothing in the scene, and a pending edit is not in them. The caption shows which frame
-is rendering. A stop ends the frame being rendered and renders no more.
+## Batch Render
+
+**The batch is held beside the document**, in the controller, and is made with it, so a batch
+runs with no window. `RenderCommands` starts and stops it, and the caption reads its status.
+A batch renders from each scene camera, so a scene with a camera needs no view. A scene with no
+camera is rendered from the view the batch's parameters describe, which the active view fills.
+With no camera and no active view, a batch is refused unless a script gives every parameter, as
+[Scripting.md](Scripting.md#commands-a-script-can-run) says.
+
+**A batch writes files and runs moya.exe.** `Batch` writes one RIB file for each frame of the
+timeline's range from each camera, then runs `moya.exe --file <job>.rib --silent --threads <n>`
+on them, several at once. The RIB files are all written when the batch starts, each from an
+evaluation of its frame. Writing them changes nothing in the scene, and a pending edit is not in
+them. A file that cannot be written stops the batch before anything runs, and `start()` returns
+which. moya.exe renders each by path tracing and writes the PNG the file's `Display` names. A
+frame is rendered when moya.exe ends with 0 and its PNG exists. The files stay, so a farm or
+another RenderMan renderer can render them instead. `runProgram()` in `src/render/Process.h`
+starts the program, waits for it, and ends it when a stop is asked for.
+
+**Where the files go.** A batch names each camera by its document id, as `camera3`, and the view
+of a scene with no camera as `view`. Each has a directory under the project's `renders/`,
+holding `camera3.0001.rib` and the `camera3.0001.png` moya.exe writes from it, for every frame.
+
+**A batch renders several frames at once**, each in its own moya.exe on an equal share of the
+machine's threads:
+
+- **The count of processes is the user's setting**, `batch_processes` in their settings, which
+  `render::batch_processes` sets from `count`. It is a whole number from 1 to the machine's
+  threads, and a count left out is filled with the batch's own. The command is on no menu. When
+  the editor starts, `RenderCommands::restore()` gives the batch the kept count. Without one a
+  batch runs a quarter of the machine's threads at once, and at least one. A headless run's
+  `--processes <n>` gives the count for that run, and leaves the setting as it is. A document
+  never holds the count.
+- **`Batch::share()` sizes a batch** when it starts. It runs the processes asked for, but no
+  more than it has frames and no more than the machine has threads. A batch whose render settings
+  name the GPU runs one process, which holds the device. Each process takes the machine's threads
+  divided by the processes, and at least one, through `--threads`.
+- **A thread of the batch's runs each process**, and takes the next frame not yet taken when its
+  process ends. Render Stop ends every process that is running, and no thread takes another
+  frame.
+- **The status counts frames from every process.** `rendering` is the frames moya.exe is
+  rendering now. `done` counts each frame once when it ends, and `failed` the frames among them
+  that were not rendered. A frame that fails fails alone, and the frames beside it go on. The
+  caption shows `Batch::described()`, such as `rendering 4 frames, 2 of 8 done`.
 
 **moya.exe is found beside the editor.** The build copies it there, with the libraries it loads,
 through `v3d_copy_program`.
+
+Background: [ADR-0221](../adr/editor/0221-editor-a-batch-runs-frames-at-once-each-on-a-share-of-threads.md)

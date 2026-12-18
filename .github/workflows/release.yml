@@ -22,8 +22,8 @@ permissions:
   contents: read
 
 jobs:
-  # actions: write is what ctest.yml's job asks for, to delete the cache entries a save
-  # replaced. A cold run saves nothing, so it deletes nothing.
+  # packages: read is what ctest.yml's test job asks for, to read vcpkg's feed. A cold run reads
+  # nothing from it.
   test:
     uses: ./.github/workflows/ctest.yml
     cache-mode: none
@@ -31,7 +31,7 @@ jobs:
       cold: true
     permissions:
       contents: read
-      actions: write
+      packages: read
 
   flatpak:
     uses: ./.github/workflows/flatpak.yml

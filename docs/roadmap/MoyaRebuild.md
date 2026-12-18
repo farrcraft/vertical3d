@@ -7,7 +7,8 @@ plugs into other pipelines through RIB and USD. It is written for whoever starts
 Before the rebuild, moya implemented RenderMan as it was before 2016: a reyes hider, a Whitted ray
 hider and an interpreted RenderMan Shading Language. Every current production renderer is a path
 tracer in which the integrator gathers light. The rebuild replaced moya's core with one, and kept
-the name, the executable and the editor's two ways of rendering. Sections 1 to 10 are done.
+the name, the executable and the editor's two ways of rendering. Sections 1 to 10 and 12 are
+done. Section 13 is done on the CPU, and section 14 on the CPU and the HIP device.
 [The offline renderer](../offline/README.md) describes the code as it stands.
 
 ## Glossary
@@ -228,24 +229,45 @@ describes the CUDA device it built.
 
 ### 12. A Hydra render delegate
 
-Started. [MoyaHydra](../plans/MoyaHydra.md) is its plan.
+Done. [MoyaHydra](../plans/completed/MoyaHydra.md) was its plan, and
+[Hydra.md](../offline/Hydra.md) describes the delegate it built.
 
 - The USD port builds Hydra without OpenGL.
 - A delegate translates a Hydra scene into the scene interface, so a USD pipeline renders through
-  moya.
+  moya: geometry, instances, materials, lights, volumes, cameras, motion and render settings.
+- A host that edits the stage edits a running render.
+- moya.exe renders a USD file from the command line, and Blender renders through moya's add-on.
+- Each reference scene is written in USD too, and makes the scene its RIB file makes.
 
 ### 13. OSL patterns
 
-OSL shaders as a second way to write patterns, on the CPU and through OptiX. Their closures map
-onto the BSDF library.
+Done on the CPU, and compiled for OptiX but not yet run on an NVIDIA GPU.
+[MoyaOsl](../plans/completed/MoyaOsl.md) was its plan, and [Osl.md](../offline/Osl.md) describes
+what it built. [MoyaOptix](../plans/MoyaOptix.md) holds the OSL reference renders on the GPU,
+with section 11's cases.
+
+- OSL shaders as a second way to write patterns, beside MaterialX nodes in one network.
+- Their closures map onto the BSDF library, and give light and media too.
+- RIB and USD name OSL shaders, and the session takes edits to them.
+- A HIP GPU renders a material without its OSL, and the log names it.
 
 ### 14. Path guiding and caustics
+
+Done on the CPU and the HIP device, and compiled for CUDA but not yet run on an NVIDIA GPU.
+[MoyaGuiding](../plans/completed/MoyaGuiding.md) was its plan, and [Guiding.md](../offline/Guiding.md),
+[Lights.md](../offline/Lights.md#caustics-through-glass) and
+[Spectra.md](../offline/Spectra.md#dispersion) describe what it built.
+[MoyaOptix](../plans/MoyaOptix.md) runs its cases on the GPU, with section 11's. moya trains and
+samples its own field, in place of OpenPGL, which runs only on the CPU.
 
 - **Path guiding** through OpenPGL, on surfaces and in volumes.
 - **Manifold next event estimation**, for caustics seen through glass.
 - **Dispersion**, from an index of refraction that varies with wavelength.
 
 ### 15. Showcase renders in the manual
+
+Done. [MoyaGallery](../plans/completed/MoyaGallery.md) was its plan, and the manual's
+[Gallery.md](../manual/moya/Gallery.md) shows its ten pictures.
 
 - **A gallery page in the moya manual** shows what moya renders, at a size and a sample count
   that show it well. Its pictures cover OpenPBR's lobes, glass, metal, a coat and thin film. They
@@ -258,13 +280,28 @@ onto the BSDF library.
   can start from it.
 - **The page is in the docs site's summary**, and the manual's README links it.
 
+### 16. The Metal back end
+
+Not started. moya renders on the CPU on a Mac, since neither HIP nor CUDA runs there.
+
+- Metal builds the kernel subset for Apple's GPUs, and Metal's ray tracing traverses boxes and
+  triangles.
+- moya's own code intersects curves, points and quadrics, through Metal's custom primitives.
+- Each stage runs over the GPU layer's queues of paths, with the schedule, the slots and the
+  pool of texture pages that the HIP and OptiX back ends share.
+- The texture cache and memory are shared with the CPU, since an Apple GPU has no memory of its
+  own.
+- OIDN denoises on the GPU.
+- Tests compare its pictures with the CPU's within a statistical tolerance.
+
 ## The order
 
 Section 1 comes first. Sections 2 and 3 build on it and can run beside each other. Section 4
 needs both, and section 5 needs section 4. Section 6 needs the film and the integrator. Section 7
 follows sections 2 to 6. Sections 8 to 14 build on that core in any order, but section 11 shares
 its device layer with section 10, and section 13's OptiX half needs section 11. Section 15 shows
-what sections 1 to 9 built, so it needs nothing that is not done.
+what sections 1 to 9 built, so it needs nothing that is not done. Section 16 shares its device
+layer with sections 10 and 11, and needs a build of moya on macOS.
 
 ## Sources
 

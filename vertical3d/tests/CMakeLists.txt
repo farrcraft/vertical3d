@@ -1,8 +1,9 @@
 # The controller is built so its commands can be checked against the bindings the editor
-# ships, and is never started.
+# ships, and is started only headless, with no window.
 v3d_add_test(vertical3d
 	"TestMain.cxx"
 	"BindingsTest.cxx"
+	"HeadlessTest.cxx"
 
 	"view/AreaLayoutTest.cxx"
 	"view/AreaViewsTest.cxx"
@@ -32,24 +33,28 @@ v3d_add_test(vertical3d
 	"store/ProjectTest.cxx"
 	"store/CodecTest.cxx"
 	"store/SceneTest.cxx"
+	"store/SceneChangesTest.cxx"
+	"store/SceneFailuresTest.cxx"
+	"store/SceneVersionsTest.cxx"
 	"command/ModellingTest.cxx"
 
 	"document/DocumentTest.cxx"
 
 	"control/PlaybackTest.cxx"
-	"control/PointerTest.cxx"
-	"control/AreaChromeTest.cxx"
-	"control/CameraMenuTest.cxx"
+	"control/chrome/PointerTest.cxx"
+	"control/chrome/AreaChromeTest.cxx"
+	"control/chrome/CameraMenuTest.cxx"
 	"control/CommandSearchTest.cxx"
 	"control/IconSheetTest.cxx"
-	"control/DividerHintTest.cxx"
-	"control/NoticesTest.cxx"
+	"control/chrome/DividerHintTest.cxx"
+	"control/chrome/NoticesTest.cxx"
 	"control/OutlinerTest.cxx"
 	"control/PanelsTest.cxx"
 	"control/PropertiesEditorTest.cxx"
 	"control/TimelineEditorTest.cxx"
 	"control/GraphEditorTest.cxx"
 	"control/ConsoleEditorTest.cxx"
+	"app/CommandSetTest.cxx"
 	"app/CommandTableTest.cxx"
 	"app/ProjectFilesTest.cxx"
 	"app/ScriptingTest.cxx"
@@ -57,8 +62,8 @@ v3d_add_test(vertical3d
 	"app/WorkspaceSwitcherTest.cxx"
 	"control/RenderSettingsEditorTest.cxx"
 	"control/RenderViewTest.cxx"
-	"control/StatusBarTest.cxx"
-	"control/TopBarTest.cxx"
+	"control/chrome/StatusBarTest.cxx"
+	"control/chrome/TopBarTest.cxx"
 	"control/WorkspacesTest.cxx"
 
 	"command/StackTest.cxx"
@@ -71,6 +76,8 @@ v3d_add_test(vertical3d
 	"command/TimelineTest.cxx"
 	"command/SettingsTest.cxx"
 	"command/UnitsTest.cxx"
+	"command/ReorderTest.cxx"
+	"command/PlaceTest.cxx"
 
 	"render/DelegateTest.cxx"
 	"render/BatchTest.cxx"
@@ -107,6 +114,11 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 add_dependencies(v3dtest_vertical3d moya)
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA="$<TARGET_FILE:moya>")
 
+# the headless cases run the headless program where the build puts it, beside the editor, its
+# data and the moya.exe a batch runs
+add_dependencies(v3dtest_vertical3d vertical3d-headless)
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>")
+
 # the delegate's cases render through moya's CPU device, which loads its libraries from beside
 # the suite, and read materials against MaterialX's standard libraries, which it finds there too
 v3d_moya_cpu_libraries(v3dtest_vertical3d)
@@ -135,7 +147,7 @@ v3d_add_test(vertical3d_device
 	"device/RenderedViewTest.cxx"
 	"device/ShadedPassTest.cxx"
 
-	"../../api/render/tests/device/Headless.cpp")
+	"../../api/render/tests/device/support/Headless.cpp")
 
 target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_editor

@@ -21,6 +21,9 @@ ARG CLANG=20
 # Vulkan driver the device suites draw with, and vulkan-validationlayers the layer they require to
 # be on. MaterialX's installed package looks for X11 with its Xt library, which libxt-dev holds. xvfb is the display the window suites open on, and openbox the window manager that
 # carries out a window's request to go full screen, as a desktop's does.
+#
+# vcpkg reads and writes its NuGet feed through nuget.exe, which runs under Mono. mono-devel holds
+# the framework assemblies nuget.exe loads, and mono-runtime alone fails to load them.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     autoconf \
     autoconf-archive \
@@ -60,6 +63,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libxtst-dev \
     llvm-${CLANG} \
     mesa-vulkan-drivers \
+    mono-devel \
+    mono-runtime \
     ninja-build \
     openbox \
     pkg-config \
@@ -73,6 +78,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
     zip \
     && rm -rf /var/lib/apt/lists/*
+
+# Mono checks a server's certificate against a store of its own, which Ubuntu's packages leave
+# empty, so the store is the system's.
+RUN mkdir -p /usr/share/.mono/new-certs && ln -s /etc/ssl/certs /usr/share/.mono/new-certs/Trust
 
 ENV CC=clang-${CLANG} CXX=clang++-${CLANG} \
     ASAN_SYMBOLIZER_PATH=/usr/bin/llvm-symbolizer-${CLANG} \

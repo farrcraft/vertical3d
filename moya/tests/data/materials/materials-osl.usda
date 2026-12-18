@@ -1,0 +1,92 @@
+#usda 1.0
+(
+    doc = "Two spheres of OSL shaders: a pattern of bands that feeds OpenPBR's base colour, and a surface written in OSL"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (48, 32)
+        int moya:samples = 16
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 54.59553
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+}
+
+# shining from the origin towards (1, -2, 1)
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1.5
+    matrix4d xformOp:transform = ( (-0.707106781, 0, 0.707106781, 0), (0.577350269, 0.577350269, 0.577350269, 0), (-0.40824829, 0.816496581, -0.40824829, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+# each OSL shader is named by its file, which USD resolves beside this layer
+def Scope "Looks"
+{
+    def Material "banded"
+    {
+        token outputs:mtlx:surface.connect = </Looks/banded/surface.outputs:out>
+        def Shader "bands"
+        {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @../osl/banded.osl@
+            float inputs:scale = 4
+            color3f inputs:tint = (0.2, 0.4, 0.8)
+            color3f outputs:Cout
+        }
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color.connect = </Looks/banded/bands.outputs:Cout>
+            float inputs:specular_roughness = 0.3
+            token outputs:out
+        }
+    }
+    # a surface written in OSL is the material's surface, in the universal render context
+    def Material "glazed"
+    {
+        token outputs:surface.connect = </Looks/glazed/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:implementationSource = "sourceAsset"
+            uniform asset info:osl:sourceAsset = @../osl/glazed.osl@
+            float inputs:roughness = 0.2
+            token outputs:out
+        }
+    }
+}
+
+def Sphere "banded" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/banded>
+    double radius = 0.6
+    double3 xformOp:translate = (-0.8, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Sphere "glazed" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/glazed>
+    double radius = 0.6
+    double3 xformOp:translate = (0.8, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}

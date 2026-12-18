@@ -167,13 +167,17 @@ Background: [ADR-0137](../adr/project/0137-code-only-stateless-helpers-are-file-
   `paint/`, `input/`, `shell/` and `style/` because those are separate jobs. `api/font` is split
   into `face/`, `text/`, `glyph/` and `texture/` for the same reason. `api/grid` has thirteen
   headers that all implement one concept, so it stays one directory.
-- **A directory holds at most 15 headers, not counting those under `tests/`.** A directory past
-  that size almost always does several jobs, so split it by them. The exception is a directory
-  whose headers all belong to one family that is used together, such as `api/rib/requests`,
-  which holds one header for the arguments of each RIB request. List
-  such a directory in `COHESIVE` in `scripts/dirsize.ts`, with the family it holds. Headers are
-  counted rather than sources, because each class has one header and may have no source of its
-  own. `scripts/dirsize.ts` reports a directory over the limit that is not listed, and a listed
+- **A directory holds at most 15 headers.** A directory past that size almost always does
+  several jobs, so split it by them. The exception is a directory whose headers all belong to one
+  family that is used together, such as `api/rib/requests`, which holds one header for the
+  arguments of each RIB request. List such a directory in `COHESIVE` in `scripts/dirsize.ts`,
+  with the family it holds. Headers are counted rather than sources, because each class has one
+  header and may have no source of its own.
+- **A directory under `tests/` holds at most 15 sources**: `.h`, `.cpp`, `.cxx` and `.ts` files.
+  Sources are counted there because a test file needs no header. A suite's sources sit in
+  subdirectories that mirror the directories they test, as
+  [Testing.md](Testing.md#how-the-suites-are-organised) describes.
+- `scripts/dirsize.ts` reports a directory over the limit that is not listed, and a listed
   directory that is back within the limit.
 - A namespace follows its directory. A class in a subdirectory drops the subdirectory's name
   from its own name: `pipeline::Builder`, not `pipeline::PipelineBuilder`. When the subdirectory
@@ -185,10 +189,10 @@ Background: [ADR-0137](../adr/project/0137-code-only-stateless-helpers-are-file-
   name. Give each step a function of its own, named for what it does. clang-tidy's
   `readability-function-size` reports a longer C++ function, and oxlint's
   `max-lines-per-function` a longer TypeScript one.
-- **A C++ or TypeScript file is at most 1000 lines, unless it is a test.** A longer file is a
-  class or a module doing several jobs. Split it into classes or modules with one job each,
-  rather than spreading one class's definitions over several files. `scripts/filelength.ts`
-  reports a longer file. A test file is exempt, because its cases are independent of each other.
+- **A C++ or TypeScript file is at most 1000 lines.** A longer file is a class or a module
+  doing several jobs. Split it into classes or modules with one job each, rather than spreading
+  one class's definitions over several files. A longer test file checks several things, so split
+  it into files by what its cases check. `scripts/filelength.ts` reports a longer file.
 - An app does not register every command in one place, because that place then holds every
   job the commands do. Each part of the app has a class that registers that part's commands.
 
@@ -378,6 +382,17 @@ script fetches mdBook at a pinned version and checks it against a pinned SHA-256
   [api/engine/Lifecycle.md](../api/engine/Lifecycle.md#the-command-line) describes. A new picture
   is added to the script's list, so that one command makes every picture again after a change.
   No picture is taken from the screen.
+- **moya's pictures are rendered by a Release build**, with `--build out/build/x64-Release`. A
+  Debug build writes the same bytes, many times more slowly. A scene's own shaders are in the
+  `shaders` directory beside it. A file it reads, such as an image, an IES profile or an OpenVDB
+  file, is in the `data` directory beside it. The scene names it by its bare name, which the
+  script replaces with the file's absolute path. Each image a render writes is shown on a page that
+  links its scene, which `pictures.test.ts` checks.
+- **A gallery picture of moya is 960 by 540**, at the fewest samples a pixel that show no grain,
+  at most 1024. It renders in at most 15 minutes in Release on a desktop CPU of 16 threads, and
+  its PNG takes at most 768 KB. The pictures under `docs/manual/moya/images/` take at most 8 MB
+  together. A picture is committed only when it shows its subject with no fireflies and no grain
+  in a smooth area.
 - **The site is published from `main`.** [docs.yml](../../.github/workflows/docs.yml) builds it
   on each pull request, so a broken link fails the pull request. It builds and publishes it to
   GitHub Pages on each push to `main`, at https://farrcraft.github.io/vertical3d/. A branch is

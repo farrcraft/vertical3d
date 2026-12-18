@@ -118,11 +118,12 @@ export function missingLinks(output: string): MissingLink[] {
 
 // A dependency a failed configure reports on a target that does not exist: the file as the
 // configure printed it, the line its add_dependencies call starts on, and the target depended on.
+// CMake wraps a long message, so any run of whitespace may hold a line break.
 export type MissingDependency = { file: string; line: number; target: string };
 
 export function missingDependencies(output: string): MissingDependency[] {
     const found = output.matchAll(
-        /CMake Error at (\S[^\r\n]*?):(\d+) \(add_dependencies\):\s*\r?\n\s*The dependency target "([^"\r\n]+)" of target "[^"\r\n]+" does not exist/g,
+        /CMake Error at (\S[^\r\n]*?):(\d+) \(add_dependencies\):\s*\r?\n\s*The\s+dependency\s+target\s+"([^"\r\n]+)"\s+of\s+target\s+"[^"\r\n]+"\s+does\s+not\s+exist/g,
     );
     return [...found].map((m) => ({ file: m[1] ?? '', line: Number(m[2]), target: m[3] ?? '' }));
 }

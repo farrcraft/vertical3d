@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,22 @@ void Deep::join(std::size_t pixel, const kernel::integrate::Covered & record) {
         return;
     }
     whole_[pixel] += record.weight;
+    // a holdout's share of a sample that met something joins what met nothing, with no light
+    const float held = std::isinf(record.depth) ? 0.0F : std::fmin(std::fmax(record.held, 0.0F), 1.0F);
+    if (held > 0.0F) {
+        kernel::integrate::Covered nothing;
+        nothing.weight = record.weight * held;
+        nothing.depth = std::numeric_limits<float>::infinity();
+        entryOf(pixel, nothing).weight += nothing.weight;
+    }
+    film::DeepPoint & found = entryOf(pixel, record);
+    found.weight += static_cast<double>(record.weight) * (1.0 - held);
+    found.red += static_cast<double>(record.weight) * record.red;
+    found.green += static_cast<double>(record.weight) * record.green;
+    found.blue += static_cast<double>(record.weight) * record.blue;
+}
+
+film::DeepPoint & Deep::entryOf(std::size_t pixel, const kernel::integrate::Covered & record) {
     const std::uint32_t object = idAt(objects_, record.object);
     const std::uint32_t material = idAt(materials_, record.material);
     std::vector<film::DeepPoint> & list = lists_[pixel];
@@ -92,10 +109,7 @@ void Deep::join(std::size_t pixel, const kernel::integrate::Covered & record) {
         found->depth = std::fmin(found->depth, record.depth);
         found->back = std::fmax(found->back, record.depth);
     }
-    found->weight += record.weight;
-    found->red += static_cast<double>(record.weight) * record.red;
-    found->green += static_cast<double>(record.weight) * record.green;
-    found->blue += static_cast<double>(record.weight) * record.blue;
+    return *found;
 }
 
 void Deep::add(const std::vector<kernel::integrate::Covered> & records, std::uint32_t samples) {

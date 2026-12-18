@@ -27,6 +27,7 @@
 #include <moya/libmoya/kernel/geometry/primitive/Shear.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Trace.h>
+#include <moya/libmoya/kernel/geometry/Traversal.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/PathInputs.h>
 #include <moya/libmoya/kernel/integrate/Paths.h>
@@ -74,6 +75,14 @@ constexpr std::uint32_t kStack = 512;
 
 /** A reached child: its slot and the distance the ray enters it at. **/
 using Entered = std::uint64_t;
+
+/** The filter that counts every surface a ray meets. **/
+constexpr kernel::geometry::EveryHit kEveryHit {};
+
+/** The nearest surface a ray meets through a hierarchy, with every surface solid. **/
+kernel::geometry::Hit nearestOf(const Traversal & traversal, const kernel::geometry::Ray & ray) {
+    return traversal.nearest(ray, kEveryHit);
+}
 
 /** Packs a reached child so that ordering packs orders by distance, then slot. **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the distance, then the slot
@@ -424,6 +433,7 @@ MOYA_CPU_EXPORT const v3d::moya::device::cpu::Module * moya_cpu_module() {
         .hits = &v3d::moya::kernel::view::hits<v3d::moya::device::cpu::Traversal>,
         .trace = &v3d::moya::kernel::geometry::traceRays<v3d::moya::device::cpu::Traversal>,
         .paths = &v3d::moya::kernel::integrate::paths<v3d::moya::device::cpu::Traversal, v3d::moya::device::cpu::Textures>,
-        .profiled = &v3d::moya::device::cpu::profiledPaths };
+        .profiled = &v3d::moya::device::cpu::profiledPaths,
+        .nearest = &v3d::moya::device::cpu::nearestOf };
     return &module;
 }

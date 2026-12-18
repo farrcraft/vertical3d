@@ -22,13 +22,19 @@ built from one commit, and ship together.
   Foundation accepts the project, and then signed through it.
 - **Linux** gets a Flatpak, [described below](#the-flatpak). It is attached to the GitHub
   release, and is not published on Flathub.
-- **macOS** is not a release platform.
+- **macOS** is a release platform for Apple Silicon alone, not Intel Macs. A release runs on
+  the later of the oldest version of macOS that Apple still patches and macOS 26, the first
+  that KosmicKrisp, the Vulkan driver the apps ship with, runs on. That is macOS 26 today.
+  When Apple stops patching the floor's version, the next release's floor rises to the next
+  one. moya renders on the CPU there. No release has a macOS file yet.
 - **The api is not shipped as a binary.** A release's tag gives a project that uses the api a
   named commit to pin, as [UsingTheApi.md](../api/UsingTheApi.md#keeping-up-with-the-tree)
   says.
 
 Background: [ADR-0165](../adr/project/0165-releases-the-apps-ship-as-one-versioned-product.md),
 [ADR-0166](../adr/project/0166-releases-a-windows-installer-and-a-flatpak-on-linux.md),
+[ADR-0304](../adr/project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md),
+[ADR-0305](../adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md),
 [ADR-0180](../adr/project/0180-releases-signpath-foundation-signs-the-windows-release.md)
 
 ## The version
@@ -92,8 +98,8 @@ A fix lands on `main` first, through a pull request, as any change does.
 
 [release.yml](../../.github/workflows/release.yml) runs on a pushed `v*` tag. It calls
 [ctest.yml](../../.github/workflows/ctest.yml) and
-[flatpak.yml](../../.github/workflows/flatpak.yml), which build and test as they do on a pull
-request, with these steps added:
+[flatpak.yml](../../.github/workflows/flatpak.yml), which build and test as they do on a push to
+`main`, with these steps added:
 
 1. It checks that the tag is `vX.Y.Z` or `vX.Y.Z-rc.N`, that `X.Y.Z` is the number `project()`
    holds, and that the changelog has a section for it.
@@ -190,14 +196,21 @@ Its app ID is `com.farrcraft.Vertical3D`.
 - **The runtime supplies the libraries it has**, where its version is one the tree accepts. The
   manifest's first comment lists them.
 - **Each other dependency is a module**, pinned by URL and SHA-256 to the version vcpkg's
-  baseline builds. thorvg and OpenUSD apply the patches of their overlay ports in `ports/`. When
-  the baseline moves a package, its module moves with it, in the same change.
+  baseline builds. thorvg, OpenUSD and OSL apply the patches of their overlay ports in `ports/`.
+  When the baseline moves a package, its module moves with it, in the same change.
+- **LLVM comes from the SDK's `llvm23` extension**, of the major version vcpkg's baseline builds,
+  and is not built. OSL links its shared `libLLVM` and `libclang-cpp`, which the runtime does not
+  have, so a module copies them into `/app/lib` with LLVM's licence. A baseline that moves LLVM to
+  another major version moves the manifest to that version's extension.
 - **The runtime is the newest Freedesktop branch.** Flathub's linter warns when a newer one is out,
   and the manifest moves to it.
 - **The apps are installed in `/app/lib/vertical3d`**, with `data/` beside them, and each has a
   link in `/app/bin`. [Build.md](Build.md#on-linux) gives the layout.
 - **The editor is the Flatpak's command**, and the editor and each demo have a desktop entry and
   an icon. moya and imagetool run with `flatpak run --command=moya` or `--command=imagetool`.
+- **moya renders OSL shaders.** `moya_osl`, `oslc`, `oslinfo` and the standard headers in `osl/`
+  are beside moya in `/app/lib/vertical3d`, as on Windows, and `oslc` runs with
+  `flatpak run --command=/app/lib/vertical3d/oslc`.
 - **The sandbox gets** a Wayland or X11 window, the GPU, PulseAudio, and the user's documents
   folder, where the editor keeps its projects.
 
@@ -205,8 +218,9 @@ Its app ID is `com.farrcraft.Vertical3D`.
 is what software centres show. It holds a `<release>` for each version, so a release adds one in
 its first step, beside the changelog's heading.
 
-flatpak.yml builds the Flatpak on every pull request that changes more than documents, and keeps
-the bundle with the run. To build it locally, run flatpak-builder in Flathub's image under Docker:
+flatpak.yml builds the Flatpak on a pull request with the label `long-checks` and on every push to
+`main`, and keeps the bundle with the run. To build it locally, run flatpak-builder in Flathub's
+image under Docker:
 
 ```
 docker run --rm --privileged -v C:\code\vertical3d:/src:ro -v v3d-flatpak:/work ^

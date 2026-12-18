@@ -4,9 +4,9 @@ These pages are for anyone changing `moya` or the library it reads RIB through, 
 Someone who renders with moya reads the [moya manual](../manual/moya/README.md) instead.
 
 moya is the only offline renderer in the tree. It is a spectral path tracer. It reads a
-RenderMan scene file and writes image files. It shares no code with the realtime Vulkan
-renderer: nothing it links names Vulkan or SDL, and it opens no window. Its test suites
-therefore run in CI on machines with no GPU.
+RenderMan scene file, or a USD stage through its Hydra render delegate, and writes image files.
+It shares no code with the realtime Vulkan renderer: nothing it links names Vulkan or SDL, and it
+opens no window. Its test suites therefore run in CI on machines with no GPU.
 
 | Page | Read it to |
 |---|---|
@@ -16,7 +16,7 @@ therefore run in CI on machines with no GPU.
 | [Scene.md](Scene.md) | Change the scene: its kinds, handles, samples over the shutter, primvars and versions |
 | [Kernel.md](Kernel.md) | Write kernel code, which every device compiles from one source |
 | [Devices.md](Devices.md) | Change how moya holds memory on a device and launches kernel code |
-| [Spectra.md](Spectra.md) | Change how moya carries light as wavelengths and turns it into colour |
+| [Spectra.md](Spectra.md) | Change how moya carries light as wavelengths and turns it into colour, and dispersion |
 | [Sampler.md](Sampler.md) | Change how moya draws the random numbers a path uses |
 | [Film.md](Film.md) | Change how moya places camera samples and adds them to a picture |
 | [Traversal.md](Traversal.md) | Change rays, hits, the camera's rays, the hierarchies and how a ray finds what it meets |
@@ -25,13 +25,16 @@ therefore run in CI on machines with no GPU.
 | [Materials.md](Materials.md) | Change how moya compiles a material into a program, and the BSDF library it feeds |
 | [Patterns.md](Patterns.md) | Change the noises, ramps, splits and rotations a material's program runs |
 | [Textures.md](Textures.md) | Change the texture files moya reads, and the maker that writes them from images |
+| [Osl.md](Osl.md) | Change how moya finds, reads and runs shaders written in OSL, what they read of the scene, and their groups compiled for OptiX |
 | [Integrator.md](Integrator.md) | Change how moya builds paths, samples lights, stops a pixel and resumes a render |
+| [Guiding.md](Guiding.md) | Change the guiding field: what it is, when it learns, what a path trains it with, and its copy on each device |
 | [Interactive.md](Interactive.md) | Change the render session: edits between passes, what a build keeps, pictures while sampling and denoising them |
-| [Lights.md](Lights.md) | Change moya's lights, how a path meets and samples them, the light tree and linking |
+| [Lights.md](Lights.md) | Change moya's lights, how a path meets and samples them, the light tree, linking and caustics through glass |
 | [Volumes.md](Volumes.md) | Change media, how they nest, how a path tracks through them, grids, and a volume's light |
 | [Output.md](Output.md) | Change how moya writes its pictures to EXR and PNG files |
 | [Compositing.md](Compositing.md) | Change the channels, light groups, Cryptomatte layers and deep files moya writes beside the beauty |
 | [Colour.md](Colour.md) | Change how moya converts between colour spaces and shows a picture on a display |
+| [Hydra.md](Hydra.md) | Change hdMoya, the Hydra render delegate a USD application renders through |
 
 ## How a frame is made
 
@@ -73,6 +76,10 @@ therefore run in CI on machines with no GPU.
   memory. A **snapshot** is the picture the film holds, resolved into each pixel's means.
 - **Channel**: a value the film holds per pixel beside the beauty, such as a depth or the light
   of a light path expression. The **beauty** is the picture's colour.
+- **Guiding field**: what a guided render learns of where light arrives from, in earlier
+  samples, and draws directions from.
+- **Caustic caster**: an instance marked for manifold next event estimation (**MNEE**), which
+  finds the light a caster's glass refracts onto a surface from that surface's light sample.
 - **Output**: a file a render writes, with the channels it names.
 - **Raster space**: pixel coordinates, with the origin at the image's upper left.
 
@@ -96,8 +103,8 @@ scene.rib -> rib::Reader -> ri::SceneClient -> scene::Scene
 3. At `WorldEnd` the client commits the frame and calls the function its `frame()` was given.
    The scene's owner applies the batch there and renders.
 4. `integrate::render()` gathers the prototypes the world's instances reach, and builds a
-   hierarchy over each and one over the world. It compiles each material into a program and
-   builds the lights.
+   hierarchy over each and one over the world. It compiles each material into a program, and
+   each material's OSL shaders into groups the program runs, and builds the lights.
 5. The integrator runs on the device the render asks for, in passes. For each sample, the
    sampler draws its numbers, the pixel filter places it, and the camera gives its ray. The
    path's light, and the channels the outputs name, are added to the sample's own pixel in the
@@ -136,7 +143,8 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   and any channel marked for it. [Compositing.md](Compositing.md)
 - **The scene** holds objects of declared kinds by handle, with samples over the shutter, and
   records every change as a version, so what is built from it rebuilds only what changed.
-  `ri::SceneClient` fills it from RIB, and the editor keeps one in step with its own.
+  `ri::SceneClient` fills it from RIB, and the editor keeps one in step with its own. hdMoya,
+  the Hydra render delegate, fills one from a USD stage, as [Hydra.md](Hydra.md) says.
   `moya --scene` prints the scene a file makes. [Scene.md](Scene.md)
 - **A render session** renders a scene while clients edit it. It takes each edit between two
   passes, rebuilds only what the edit touched, and makes pictures as it samples, coarse first and
@@ -187,6 +195,15 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   importance sampling. `moya` renders a RIB file through it. The CPU runs a path's stages
   fused, and a GPU runs each stage as a launch of its own over queues of paths, sorted by
   material. [Integrator.md](Integrator.md)
+- **Path guiding** learns where light arrives from while a render runs, in a field moya trains
+  and samples on every device, and draws some of a bounce's directions from it. The field
+  learns in iterations that double and then freezes, so a picture is the same on every run.
+  [Guiding.md](Guiding.md)
+- **Manifold next event estimation** finds the light that smooth glass marked as a caustic
+  caster refracts onto a surface, from every kind of light, a point light included.
+  [Lights.md](Lights.md#caustics-through-glass)
+- **A dispersive dielectric refracts each wavelength by its own index**, so glass splits white
+  light into colours. [Spectra.md](Spectra.md#dispersion)
 - **Every UsdLux light lights the scene.** A rect, disk, sphere or cylinder light is an instance
   in the world's hierarchy, which a path meets as it meets geometry. A point and a distant light
   have no shape. A mesh light makes a geometry emit. A dome light is the environment, and its
@@ -203,14 +220,19 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   [Integrator.md](Integrator.md#adaptive-sampling)
 - **`moya_bench` times the hierarchies** over fixed scenes, against a committed baseline. It
   times the integrator over a lit room, a textured one, one with outputs, one of fog, one with a
-  statue of subsurface and a lock of hair. It times a session's builds after each kind of edit.
-  A build with a GPU back end times each on the GPU too. [Traversal.md](Traversal.md#speed)
+  statue of subsurface and a lock of hair. Built with OSL, it times the lit room in OSL beside the
+  same room in MaterialX, and the time each room's materials take to compile. It times a
+  session's builds after each kind of edit, and a guided room and a walked caustic, each beside
+  its twin with guiding or walks off.
+  It times the Hydra delegate's sync of each scene written as a USD stage, and the time from an
+  edit to a picture through the delegate beside a session's. A build with a GPU back end times
+  each on the GPU too. [Traversal.md](Traversal.md#speed)
 
 A picture is the same on one thread and on every thread, since a pixel's samples are added in
 order by the one work item that owns it. A GPU's picture is the same on every run, since each
 path writes a slot of its own and the slots are added in order. It agrees with the CPU's within
 the comparison the committed renders are held to. `FoundationTest.cxx` renders a colour chart
-through all of it. `moya/tests/References.h` holds every lit scene, material scene and scene
+through all of it. `moya/tests/support/References.h` holds every lit scene, material scene and scene
 written for RI's surfaces to its committed render, and every scene of outputs to its own, on
 whichever device it is given.
 
@@ -222,12 +244,16 @@ Background: [ADR-0195](../adr/offline/0195-offline-the-renderers-core-lives-in-l
 built:
 
 - `st` on a quadric, so a pattern or a texture that reads `st` on a sphere reads nothing.
-- Emission that varies over a surface. An emitting material's emission is a constant.
 - A mesh light whose material cuts it out. A light sample counts the cut-away area too.
 - A split's step smoothed over a pixel, and a texture filtered over the footprint of a scaled
   coordinate.
 - Displacement of any geometry but a subdivision surface, and shaders written in RenderMan's
   shading language. A surface shader moya cannot find shades as `matte`.
+- An OSL shader as a material's volume, OSL's `texture3d()` and `environment()`, and OSL on the
+  HIP device, which renders a material without its OSL, as [Osl.md](Osl.md) says.
 - Any request the reader does not recognise, such as `Orientation`, `ReadArchive`,
   `Patch` and `NuPatch`.
+- A caustic reflected rather than refracted, one through a dispersive caster, and one onto a
+  point in a medium, found by a manifold walk. A path that scatters finds each from a light it can
+  meet, as [Lights.md](Lights.md#caustics-through-glass) says.
 - Binary and gzipped RIB.

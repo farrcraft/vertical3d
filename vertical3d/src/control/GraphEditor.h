@@ -9,7 +9,11 @@
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/CurveKey.h>
+#include <vertical3d/src/selection/ChosenCurveKey.h>
+#include <vertical3d/src/tool/CameraControl.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -38,6 +42,9 @@ namespace v3d::editor::control {
  * being automatic. A move or a turn is one change, recorded when the drag is let go. A press away
  * from every key chooses none.
  *
+ * While a key is chosen, a list beside Frame All shows its interpolation: step, linear or Bezier.
+ * A choice from it gives the key that interpolation as one change.
+ *
  * The view moves as an orthographic viewport's does. While the truck move is held or latched, a
  * drag moves the view. While the zoom or dolly move is, a drag right shows fewer frames, and a
  * drag up fewer values, about where the drag began. The wheel shows less or more about the
@@ -60,17 +67,6 @@ class GraphEditor final : public Panel {
      * What a drag on the graph does to the view instead of to a key.
      **/
     enum class Navigate : std::uint8_t { None, Pan, Zoom };
-
-    /**
-     * One key of one curve.
-     **/
-    struct CurveKey final {
-        unsigned int item = 0;  /**< the item's id in the scene **/
-        std::string path;       /**< the property the curve drives **/
-        float frame = 0.0F;
-
-        bool operator==(const CurveKey& other) const = default;
-    };
 
     /**
      * Where frames and values lie across the graph. Frames rise to the right and values rise up.
@@ -109,7 +105,11 @@ class GraphEditor final : public Panel {
         void zoom(const glm::vec2& about, const Scale& scale);
     };
 
-    GraphEditor(const boost::shared_ptr<document::Document>& document, const Report& report);
+    /**
+     * @param chosen the key chosen, which every graph editor shares with the commands
+     **/
+    GraphEditor(const boost::shared_ptr<document::Document>& document, const boost::shared_ptr<selection::ChosenCurveKey>& chosen,
+        const Report& report);
 
     /**
      * Draw one graph editor into a region of the window, and act on what it is asked.
@@ -131,6 +131,13 @@ class GraphEditor final : public Panel {
     void navigation(const Navigation& navigation);
 
     /**
+     * @return what a drag on the graph does under a camera move, as an orthographic view does: a
+     *         truck pans, and a zoom or a dolly zooms. A graph cannot turn, so under any other
+     *         move a drag moves a key
+     **/
+    static Navigate navigated(tool::CameraControl::CameraMode mode);
+
+    /**
      * Draw one graph editor into the region its area gives it.
      **/
     void draw(const Drawn& drawn) override;
@@ -148,7 +155,7 @@ class GraphEditor final : public Panel {
     /**
      * @return the chosen key, which every graph editor shares
      **/
-    const std::optional<CurveKey>& chosen() const noexcept;
+    const std::optional<scene::CurveKey>& chosen() const noexcept;
 
     /**
      * @return the colour a curve is drawn in: its axis's for a path ending in x, y or z, and the
@@ -177,6 +184,13 @@ class GraphEditor final : public Panel {
     static constexpr float DRAG_ZOOM = 0.01F;
 
     /**
+     * The list of the chosen key's interpolation, and what it calls each, in the order
+     * command::INTERPOLATIONS gives them.
+     **/
+    static constexpr const char* INTERPOLATION = "Interpolation";
+    static constexpr std::array<const char*, 3> INTERPOLATION_NAMES = { "Step", "Linear", "Bezier" };
+
+    /**
      * What a press on the graph or the ruler is doing while it is held.
      **/
     enum class Drag : std::uint8_t { None, Scrub, Pan, Zoom, Key, In, Out };
@@ -193,6 +207,12 @@ class GraphEditor final : public Panel {
         std::optional<v3d::animation::Curve> draft;  /**< and as the drag will leave it **/
         float landing = 0.0F;  /**< the frame a dragged key will land on **/
     };
+
+    /**
+     * Draw the list of the chosen key's interpolation beside Frame All, while a key is chosen,
+     * and give the key the interpolation chosen from it.
+     **/
+    void interpolation(v3d::ui::Immediate* ui);
 
     /**
      * Draw the ruler of frame numbers above the graph, and scrub on a press.
@@ -260,7 +280,7 @@ class GraphEditor final : public Panel {
     boost::shared_ptr<document::Document> document_;
     Report report_;
     Navigation navigation_;
-    std::optional<CurveKey> chosen_;
+    boost::shared_ptr<selection::ChosenCurveKey> chosen_;
     std::map<std::size_t, State> states_;
 };
 

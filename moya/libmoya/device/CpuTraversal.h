@@ -10,7 +10,10 @@
 #include <moya/libmoya/device/HeldPrimitives.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/kernel/geometry/BruteForce.h>
+#include <moya/libmoya/kernel/geometry/Hit.h>
+#include <moya/libmoya/kernel/geometry/Ray.h>
 
+#include <functional>
 #include <optional>
 
 #include <boost/shared_ptr.hpp>
@@ -26,6 +29,7 @@ class World;
 
 namespace v3d::moya::device {
 
+class CpuDevice;
 class Device;
 
 /**
@@ -50,6 +54,15 @@ class CpuTraversal final : public Traversal {
     const std::optional<kernel::geometry::BruteForce> & bruteForce() const {
         return bruteForce_;
     }
+
+    /**
+     * The nearest surface a ray meets on the host, with every surface solid: through the device's
+     * library for the hierarchies, and directly for the brute-force traversal. Valid while this
+     * and the device live.
+     *
+     * @return the tracer, or empty when the device's library cannot be used
+     **/
+    std::function<kernel::geometry::Hit(const kernel::geometry::Ray &)> nearest(CpuDevice & device) const;
 
  private:
     std::optional<cpu::Traversal> hierarchy_;

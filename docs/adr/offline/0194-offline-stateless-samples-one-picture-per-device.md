@@ -1,9 +1,10 @@
 # ADR-0194: Offline: stateless samples, one picture per device
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-11-06
 **Tags**: offline, testing
 **Supersedes**: [ADR-0076](0076-offline-seeded-samples-resolved-by-one-shared-film.md)
+**Amended by**: [ADR-0298](0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md)
 **Documented in**: [offline/Sampler.md](../../offline/Sampler.md)
 
 ## Context

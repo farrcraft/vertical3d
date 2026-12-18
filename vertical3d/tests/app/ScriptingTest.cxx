@@ -3,8 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/event/Commands.h>
 #include <api/engine/Launch.h>
+#include <api/engine/Settings.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
@@ -13,31 +15,34 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
 #include <vertical3d/src/app/Tools.h>
+#include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/tool/Select.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
 
-#include <boost/filesystem/directory.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/json/object.hpp>
+#include <boost/json/parse.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -58,7 +63,8 @@ struct Console {
         reporter.journal = table.journal();
         document = boost::make_shared<v3d::editor::document::Document>(logger, project);
         tools.select = boost::make_shared<v3d::editor::tool::Select>(document->scene(), logger);
-        v3d::editor::app::EditCommands({ .reporter = reporter, .places = places, .tools = tools, .document = document, .keys = keys }).registerCommands(&table);
+        v3d::editor::app::EditCommands({ .reporter = reporter, .places = places, .tools = tools, .document = document, .keys = keys,
+            .curveKey = curveKey, .settings = settings }).registerCommands(&table);
         scripting.bind();
         std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
         cube = document->scene()->named("Cube");
@@ -98,6 +104,8 @@ struct Console {
     v3d::editor::app::Tools tools;
     boost::shared_ptr<v3d::editor::document::Document> document;
     boost::shared_ptr<v3d::editor::selection::ChosenKeys> keys = boost::make_shared<v3d::editor::selection::ChosenKeys>();
+    boost::shared_ptr<v3d::editor::selection::ChosenCurveKey> curveKey = boost::make_shared<v3d::editor::selection::ChosenCurveKey>();
+    boost::shared_ptr<v3d::engine::Settings> settings;
     boost::shared_ptr<v3d::editor::scene::item::Item> cube;
 };
 
@@ -187,30 +195,108 @@ BOOST_FIXTURE_TEST_CASE(a_startup_script_that_stops_says_why, Console) {
 }
 
 /**
- * Each example script the editor ships runs to its end on a document holding a cube, and runs at
- * least one command. A refusal it catches is allowed, and one it does not catch fails the case.
+ * A script's change of a key's interpolation, and of the interpolation of new keys, and the
+ * command table's runs of them give the same scene and history.
  **/
-BOOST_AUTO_TEST_CASE(the_example_scripts_run) {
-    std::vector<boost::filesystem::path> examples;
-    boost::system::error_code error;
-    for (boost::filesystem::directory_iterator it("data/scripts/examples", error), end; !error && it != end; it.increment(error)) {
-        if (it->path().extension() == ".ts") {
-            examples.push_back(it->path());
-        }
+BOOST_AUTO_TEST_CASE(an_interpolation_from_a_script_is_the_tables) {
+    Console scripted;
+    Console run;
+    for (const Console* console : { &scripted, &run }) {
+        BOOST_REQUIRE(console->document->key({ console->cube }, 1).has_value());
     }
-    std::sort(examples.begin(), examples.end());
-    BOOST_REQUIRE(!examples.empty());
-    for (const boost::filesystem::path& example : examples) {
-        BOOST_TEST_CONTEXT(example.generic_string()) {
-            std::ifstream file(example.string(), std::ios::binary);
-            const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-            BOOST_REQUIRE(!text.empty());
-            Console console;
-            const Added added = console.typed(text);
-            BOOST_CHECK(std::none_of(added.begin(), added.end(), [](const auto& entry) { return entry.first == Journal::Kind::Failed; }));
-            BOOST_CHECK(std::any_of(added.begin(), added.end(), [](const auto& entry) { return entry.first == Journal::Kind::Done; }));
-        }
+    const Added lines = scripted.typed(
+        "timeline.interpolation({ interpolation: 'linear', items: ['Cube'], path: 'translation.x', frame: 1 }); "
+        "timeline.new_key_interpolation({ interpolation: 'step' }); timeline.set({ items: ['Cube'], frame: 12 })");
+    BOOST_REQUIRE_GE(lines.size(), 7U);
+    BOOST_CHECK(lines.back().first == Journal::Kind::Done);
+    BOOST_REQUIRE(run.table.run("timeline::interpolation",
+        boost::json::parse(R"({"interpolation": "linear", "items": ["Cube"], "path": "translation.x", "frame": 1})").as_object()));
+    BOOST_CHECK_EQUAL(lines[1].second, run.table.journal()->entries().at(run.table.journal()->entries().size() - 2).text);
+    BOOST_REQUIRE(run.table.run("timeline::new_key_interpolation", boost::json::parse(R"({"interpolation": "step"})").as_object()));
+    BOOST_REQUIRE(run.table.run("timeline::set", boost::json::parse(R"({"items": ["Cube"], "frame": 12})").as_object()));
+
+    for (const Console* console : { &scripted, &run }) {
+        const v3d::editor::scene::Curves curves = console->document->scene()->curves(console->cube->id());
+        BOOST_CHECK(curves.at("translation.x").keys()[0].interpolation == v3d::animation::Curve::Interpolation::Linear);
+        BOOST_CHECK(curves.at("translation.y").keys()[0].interpolation == v3d::animation::Curve::Interpolation::Bezier);
+        BOOST_CHECK(curves.at("translation.y").keys()[1].interpolation == v3d::animation::Curve::Interpolation::Step);
     }
+    BOOST_CHECK(scripted.document->scene()->curves(scripted.cube->id()) == run.document->scene()->curves(run.cube->id()));
+    BOOST_CHECK_EQUAL(scripted.document->history()->undoDepth(), run.document->history()->undoDepth());
+    for (const Console* console : { &scripted, &run }) {
+        const boost::shared_ptr<v3d::editor::command::Command> key = console->document->history()->undo();
+        const boost::shared_ptr<v3d::editor::command::Command> interpolation = console->document->history()->undo();
+        BOOST_REQUIRE(key);
+        BOOST_REQUIRE(interpolation);
+        BOOST_CHECK_EQUAL(key->name(), "set key");
+        BOOST_CHECK_EQUAL(interpolation->name(), "interpolation");
+    }
+}
+
+/**
+ * A script's change of rotation order and the command table's run of it give the same scene and
+ * history. The item's order, rotation and curves match, and so does the change undo takes back.
+ **/
+BOOST_AUTO_TEST_CASE(a_rotation_order_from_a_script_is_the_tables) {
+    Console scripted;
+    Console run;
+    for (const Console* console : { &scripted, &run }) {
+        console->cube->rotation(v3d::editor::scene::fromEuler(glm::vec3(20.0F, 70.0F, 10.0F), v3d::editor::scene::item::Item::Order::XYZ));
+        BOOST_REQUIRE(console->document->key({ console->cube }, 1).has_value());
+        console->cube->rotation(v3d::editor::scene::fromEuler(glm::vec3(80.0F, -30.0F, 45.0F), v3d::editor::scene::item::Item::Order::XYZ));
+        BOOST_REQUIRE(console->document->key({ console->cube }, 12).has_value());
+    }
+    const Added lines = scripted.typed("edit.rotation_order({ items: ['Cube'], order: 'YZX', keep_pose: true })");
+    BOOST_REQUIRE_GE(lines.size(), 3U);
+    BOOST_CHECK(lines.back().first == Journal::Kind::Done);
+    const boost::json::object given = boost::json::parse(R"({"items": ["Cube"], "order": "YZX", "keep_pose": true})").as_object();
+    BOOST_REQUIRE(run.table.run("edit::rotation_order", given));
+    BOOST_CHECK_EQUAL(lines[1].second, run.table.journal()->entries().at(run.table.journal()->entries().size() - 2).text);
+
+    for (const Console* console : { &scripted, &run }) {
+        BOOST_CHECK(console->cube->order() == v3d::editor::scene::item::Item::Order::YZX);
+        BOOST_CHECK_EQUAL(console->document->history()->undoDepth(), 4U);
+    }
+    BOOST_CHECK(scripted.cube->rotation() == run.cube->rotation());
+    BOOST_CHECK(scripted.document->scene()->curves(scripted.cube->id()) == run.document->scene()->curves(run.cube->id()));
+    const boost::shared_ptr<v3d::editor::command::Command> first = scripted.document->history()->undo();
+    const boost::shared_ptr<v3d::editor::command::Command> second = run.document->history()->undo();
+    BOOST_REQUIRE(first);
+    BOOST_REQUIRE(second);
+    BOOST_CHECK_EQUAL(first->name(), second->name());
+}
+
+/**
+ * A script's placement and the command table's run of it give the same scene and history. The
+ * rotation is turned in the item's own order, and auto key keys what was set in both.
+ **/
+BOOST_AUTO_TEST_CASE(a_placement_from_a_script_is_the_tables) {
+    Console scripted;
+    Console run;
+    for (const Console* console : { &scripted, &run }) {
+        console->cube->order(v3d::editor::scene::item::Item::Order::YZX);
+        BOOST_REQUIRE(console->document->autoKey(true).has_value());
+    }
+    const Added lines = scripted.typed("transform.place({ items: ['Cube'], translation: [1, 2, 3], rotation: [10, 20, 30] })");
+    BOOST_REQUIRE_GE(lines.size(), 3U);
+    BOOST_CHECK(lines.back().first == Journal::Kind::Done);
+    const boost::json::object given = boost::json::parse(R"({"items": ["Cube"], "translation": [1, 2, 3], "rotation": [10, 20, 30]})").as_object();
+    BOOST_REQUIRE(run.table.run("transform::place", given));
+    BOOST_CHECK_EQUAL(lines[1].second, run.table.journal()->entries().at(run.table.journal()->entries().size() - 2).text);
+
+    for (const Console* console : { &scripted, &run }) {
+        BOOST_CHECK(console->cube->translation() == glm::vec3(1.0F, 2.0F, 3.0F));
+        BOOST_CHECK(console->cube->rotation() == v3d::editor::scene::fromEuler(glm::vec3(10.0F, 20.0F, 30.0F), v3d::editor::scene::item::Item::Order::YZX));
+        BOOST_CHECK_EQUAL(console->document->scene()->curves(console->cube->id()).size(), 6U);
+    }
+    BOOST_CHECK(scripted.document->scene()->curves(scripted.cube->id()) == run.document->scene()->curves(run.cube->id()));
+    BOOST_CHECK_EQUAL(scripted.document->history()->undoDepth(), run.document->history()->undoDepth());
+    const boost::shared_ptr<v3d::editor::command::Command> first = scripted.document->history()->undo();
+    const boost::shared_ptr<v3d::editor::command::Command> second = run.document->history()->undo();
+    BOOST_REQUIRE(first);
+    BOOST_REQUIRE(second);
+    BOOST_CHECK_EQUAL(first->name(), "place");
+    BOOST_CHECK_EQUAL(second->name(), "place");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

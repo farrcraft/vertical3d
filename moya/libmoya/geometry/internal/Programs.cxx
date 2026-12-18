@@ -36,7 +36,8 @@ namespace {
 
 /**
  * Gives a compiled material the medium it encloses: its volume's, compiled from its volume
- * terminal when it has one. A layered material of no volume terminal takes the medium its
+ * terminal when it has one, in place of any its surface bounds. A layered material of no volume
+ * terminal takes the medium its
  * transmission gives and the one its subsurface gives, from its surface. Gives back the volume's
  * program, when it compiles. A volume that does not compile is reported, and the material
  * encloses no medium.
@@ -57,6 +58,9 @@ std::optional<material::Compiled> enclose(const scene::Scene & scene, const scen
     }
     material::Compiled medium = material::compileVolume(*library, scene, handle, names);
     compiled.material.medium = medium.medium;
+    // a volume terminal's medium is the one a material encloses, whatever its surface bounds
+    compiled.material.treeMedium = 0;
+    compiled.material.shadedMedium = 0;
     compiled.reports.insert(compiled.reports.end(), medium.reports.begin(), medium.reports.end());
     medium.reports.clear();
     return medium;
@@ -74,13 +78,15 @@ bool boundedBy(const std::vector<kernel::program::Instruction> & instructions) {
 }
 
 /**
- * A material's displacement compiled, when its displacement node is a MaterialX or an RI node.
- * One that does not compile does not displace, and its report says why.
+ * A material's displacement compiled, when its displacement node is a MaterialX, an RI or an OSL
+ * node. One that does not compile does not displace, and its report says why. An OSL node at the
+ * terminal is never compiled, and its reports say what reading it found. OSL patterns that feed
+ * a MaterialX or RI displacement are compiled with it.
  **/
 std::optional<material::Compiled> displacementOf(const scene::Scene & scene, const scene::Handle & handle, std::vector<std::string> & names) {
     const std::optional<scene::Handle> displacement = scene.target(handle, "displacement");
     const std::string displacedBy = displacement ? scene.value(*displacement, "language").stringArray().front() : std::string();
-    if (displacedBy != "materialx" && displacedBy != "ri") {
+    if (displacedBy != "materialx" && displacedBy != "ri" && displacedBy != "osl") {
         return std::nullopt;
     }
     const std::expected<material::Library, v3d::type::Failure> & library = material::Library::installed();
@@ -93,10 +99,10 @@ std::optional<material::Compiled> displacementOf(const scene::Scene & scene, con
 }
 
 /**
- * A material compiled with the medium it encloses, when its surface node is a MaterialX or an RI
- * node, or it has a volume and no surface, which makes it a boundary. A surface that does not
- * compile is diffuse, and its report says why. The volume's program, when it compiles, goes into
- * medium.
+ * A material compiled with the medium it encloses, when its surface node is a MaterialX, an RI or
+ * an OSL node, or it has a volume and no surface, which makes it a boundary. A surface that does
+ * not compile is diffuse, and its report says why. The volume's program, when it compiles, goes
+ * into medium.
  **/
 std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const scene::Handle & handle, std::vector<std::string> & names,
     std::optional<material::Compiled> & medium) {
@@ -107,7 +113,7 @@ std::optional<material::Compiled> surfaceOf(const scene::Scene & scene, const sc
         }
     } else {
         const std::string & language = scene.value(*surface, "language").stringArray().front();
-        if (language != "materialx" && language != "ri") {
+        if (language != "materialx" && language != "ri" && language != "osl") {
             return std::nullopt;
         }
     }
@@ -267,15 +273,23 @@ kernel::surface::Material Programs::append(const material::Compiled & held, Prot
     const auto values = static_cast<std::uint32_t>(prototypes.programValues.size());
     out.program.instructions = static_cast<std::uint32_t>(prototypes.instructions.size());
     out.program.values = values;
-    // an image's number follows every other material's images
+    // an image's number follows every other material's images, and a group's every other group
     const auto images = static_cast<std::uint32_t>(prototypes.images.size());
+    const auto groups = static_cast<std::uint32_t>(prototypes.oslGroups.size());
     for (kernel::program::Instruction instruction : held.instructions) {
         if (instruction.op == kernel::program::Op::Image && instruction.in[2] != kernel::texture::kNoTexture) {
             instruction.in[2] += images;
         }
+        if (instruction.op == kernel::program::Op::Osl) {
+            instruction.in[0] += groups;
+        }
         prototypes.instructions.push_back(instruction);
     }
+    if (out.closured != 0U) {
+        out.closureGroup += groups;
+    }
     prototypes.images.insert(prototypes.images.end(), held.images.begin(), held.images.end());
+    prototypes.oslGroups.insert(prototypes.oslGroups.end(), held.groups.begin(), held.groups.end());
     prototypes.programValues.insert(prototypes.programValues.end(), held.values.begin(), held.values.end());
     for (const std::uint32_t at : held.colours) {
         prototypes.programColours.push_back(values + at);

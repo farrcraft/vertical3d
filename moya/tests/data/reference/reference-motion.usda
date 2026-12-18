@@ -1,0 +1,90 @@
+#usda 1.0
+(
+    doc = "A quad sliding right and a quad turning, each across the whole shutter"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 16
+    }
+}
+
+# RI's orthographic camera at the origin, looking down +z over a window of the frame's aspect,
+# open over the whole frame
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (0.1, 100)
+    double shutter:open = 0
+    double shutter:close = 1
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+def Scope "Looks"
+{
+    def Material "yellow"
+    {
+        token outputs:mtlx:surface.connect = </Looks/yellow/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_constant_surfaceshader"
+            color3f inputs:Cs = (0.9, 0.8, 0.2)
+            token outputs:out
+        }
+    }
+    def Material "blue"
+    {
+        token outputs:mtlx:surface.connect = </Looks/blue/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_constant_surfaceshader"
+            color3f inputs:Cs = (0.2, 0.7, 0.9)
+            token outputs:out
+        }
+    }
+}
+
+# half a unit right while the shutter is open, which is twelve pixels
+def Mesh "slide" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/yellow>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-1.2, 0.1, 5), (-0.4, 0.1, 5), (-0.4, 0.8, 5), (-1.2, 0.8, 5)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    double3 xformOp:translate.timeSamples = {
+        0: (0, 0, 0),
+        1: (0.5, 0, 0),
+    }
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+# a quarter turn about its own centre
+def Mesh "turn" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/blue>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.35, -0.15, 0), (0.35, -0.15, 0), (0.35, 0.15, 0), (-0.35, 0.15, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    double3 xformOp:translate = (0.6, -0.4, 5)
+    float xformOp:rotateZ.timeSamples = {
+        0: 0,
+        1: 90,
+    }
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+}

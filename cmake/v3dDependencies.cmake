@@ -55,6 +55,18 @@ if(V3D_BUILD_APPS OR V3D_BUILD_MOYA)
 	endif()
 	find_package(OpenVDB REQUIRED COMPONENTS openvdb nanovdb)
 	set(CMAKE_MODULE_PATH ${v3d_module_path})
+	# OpenUSD with its imaging, which moya's Hydra render delegate is built against: hd, the
+	# render delegate's interface, hdsi, its scene index filters, and usdImaging, which turns a
+	# stage into a scene index. The same package without imaging configures and fails at the
+	# link, so its targets are checked here.
+	find_package(pxr CONFIG REQUIRED)
+	foreach(v3d_target IN ITEMS hd hdsi usdImaging)
+		if(NOT TARGET ${v3d_target})
+			message(FATAL_ERROR
+				"OpenUSD has no ${v3d_target} target. moya needs OpenUSD built with its imaging, "
+				"which the manifest's moya feature asks for as usd[imaging].")
+		endif()
+	endforeach()
 endif()
 
 # Resolve the named packages.
@@ -128,7 +140,12 @@ macro(v3d_find_packages)
 				find_path(V3D_QUICKJS_CONFIG_DIR NAMES "qjsConfig.cmake" PATH_SUFFIXES "lib/cmake/quickjs" REQUIRED)
 				find_package(qjs CONFIG REQUIRED PATHS "${V3D_QUICKJS_CONFIG_DIR}" NO_DEFAULT_PATH)
 			endif()
-		elseif(v3d_package MATCHES "^(glm|EnTT|spdlog|pxr|NanoSVG|harfbuzz)$")
+		elseif(v3d_package STREQUAL "pxr")
+			# moya's packages above find OpenUSD when moya is built, and it is not searched twice.
+			if(NOT pxr_FOUND)
+				find_package(pxr CONFIG REQUIRED)
+			endif()
+		elseif(v3d_package MATCHES "^(glm|EnTT|spdlog|NanoSVG|harfbuzz)$")
 			find_package(${v3d_package} CONFIG REQUIRED)
 		else()
 			find_package(${v3d_package} REQUIRED)

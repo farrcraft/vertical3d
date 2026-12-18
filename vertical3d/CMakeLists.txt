@@ -5,8 +5,10 @@ add_library("v3dlib_editor"
 	"src/Windows.h" "src/Windows.cxx"
 
 	"src/app/AreaCommands.h" "src/app/AreaCommands.cxx"
+	"src/app/CommandSet.h" "src/app/CommandSet.cxx"
 	"src/app/CommandTable.h" "src/app/CommandTable.cxx"
 	"src/app/EditCommands.h" "src/app/EditCommands.cxx"
+	"src/HeadlessRun.h" "src/HeadlessRun.cxx"
 	"src/app/PlaybackCommands.h" "src/app/PlaybackCommands.cxx"
 	"src/app/Places.h" "src/app/Places.cxx"
 	"src/app/ProjectFiles.h" "src/app/ProjectFiles.cxx"
@@ -82,6 +84,7 @@ add_library("v3dlib_editor"
 	"src/scene/Properties.h" "src/scene/Properties.cxx"
 	"src/scene/RenderSettings.h"
 	"src/scene/Timeline.h"
+	"src/scene/CurveKey.h"
 	"src/scene/FrameKey.h"
 	"src/scene/Units.h" "src/scene/Units.cxx"
 	"src/scene/Scene.h" "src/scene/Scene.cxx"
@@ -111,6 +114,7 @@ add_library("v3dlib_editor"
 	"src/store/Cursor.h" "src/store/Cursor.cxx"
 	"src/store/Payload.h" "src/store/Payload.cxx"
 	"src/store/Codec.h" "src/store/Codec.cxx"
+	"src/store/Records.h" "src/store/Records.cxx"
 	"src/store/Buffer.h"
 	"src/store/MeshCodec.h" "src/store/MeshCodec.cxx"
 	"src/store/CameraCodec.h" "src/store/CameraCodec.cxx"
@@ -143,11 +147,15 @@ add_library("v3dlib_editor"
 	"src/command/Transform.h" "src/command/Transform.cxx"
 	"src/command/Vertex.h" "src/command/Vertex.cxx"
 	"src/command/Topology.h" "src/command/Topology.cxx"
+	"src/command/Unique.h" "src/command/Unique.cxx"
+	"src/command/Reorder.h" "src/command/Reorder.cxx"
+	"src/command/Place.h" "src/command/Place.cxx"
 
 	"src/tool/Tool.h"
 	"src/tool/Router.h" "src/tool/Router.cxx"
 	"src/tool/CameraControl.h" "src/tool/CameraControl.cxx"
 	"src/tool/CameraLock.h" "src/tool/CameraLock.cxx"
+	"src/selection/ChosenCurveKey.h" "src/selection/ChosenCurveKey.cxx"
 	"src/selection/ChosenKeys.h" "src/selection/ChosenKeys.cxx"
 	"src/selection/SelectMask.h" "src/selection/SelectMask.cxx"
 	"src/tool/Select.h" "src/tool/Select.cxx"
@@ -224,6 +232,20 @@ v3d_install_app(vertical3d "Vertical3D Editor")
 # a windows subsystem executable, so no console opens beside the app's window. It starts in
 # the WinMain that SDL_main.h supplies, and WinMain calls main.
 set_target_properties(vertical3d PROPERTIES WIN32_EXECUTABLE TRUE)
+
+# The headless run: the editor as a console program, which runs a script against a project with
+# no window. A shell waits for it and reads its exit status. It shares the editor's user, so it
+# keeps the same log and settings
+add_executable("vertical3d-headless" "src/headless.cxx")
+target_link_libraries(vertical3d-headless PRIVATE v3dlib_editor v3dlib_engine)
+
+# it is built beside the editor, and runs the moya.exe the editor's build puts there, with the
+# libraries moya loads and OpenUSD's plugins
+add_dependencies(vertical3d-headless vertical3d)
+
+# it reads the editor's config from its own data directory
+v3d_add_app_data(vertical3d-headless)
+v3d_install_app(vertical3d-headless "Vertical3D Headless")
 
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")

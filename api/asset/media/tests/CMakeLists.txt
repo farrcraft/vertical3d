@@ -20,7 +20,7 @@ target_link_libraries(v3dtest_asset_media PRIVATE
 	JPEG::JPEG)
 
 # The fixtures belong to the asset suite, and the render device suite reads them from there
-# too. They are copied from that directory rather than kept twice. The scripts beside them
-# generate most of the glTF ones. accessor_overrun.gltf, inverse_bind_overrun.gltf and
-# inverse_bind_not_matrices.gltf are written by hand.
+# too. They are copied from that directory rather than kept twice. The scripts in
+# api/asset/tests/generators write most of the glTF ones. flawed/accessor_overrun.gltf,
+# flawed/inverse_bind_overrun.gltf and flawed/inverse_bind_not_matrices.gltf are written by hand.
 v3d_copy_directory(v3dtest_asset_media fixtures "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/data" "data")

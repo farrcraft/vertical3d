@@ -59,7 +59,9 @@
                 { "type": "separator" },
                 { "label": "Hide", "type": "action", "context": "edit", "command": "hide" },
                 { "label": "Show All", "type": "action", "context": "edit", "command": "show_all" },
-                { "label": "Isolate", "type": "action", "context": "edit", "command": "isolate" }
+                { "label": "Isolate", "type": "action", "context": "edit", "command": "isolate" },
+                { "type": "separator" },
+                { "label": "Make Unique", "type": "action", "context": "edit", "command": "make_unique" }
               ]
             },
             {

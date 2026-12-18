@@ -1,0 +1,6 @@
+// Burley's diffuse of a colour, which the osl-surfaces scene makes the floor's surface.
+surface matte(color albedo = color(0.5),
+              float roughness = 0.5)
+{
+    Ci = burley_diffuse_bsdf(N, albedo, roughness);
+}

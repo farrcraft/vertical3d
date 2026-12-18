@@ -53,7 +53,8 @@ reads.
 - **The alpha is the sample's coverage**, added with the sample's weight. A sample covers its
   pixel when its camera ray met geometry or a light's shape, and does not when the ray left the
   scene, so a dome light the camera sees leaves its pixels clear. A camera ray that passes a
-  cut-out surface counts only the surface it kept. `add()` takes the coverage, and one unless it
+  cut-out surface counts only the surface it kept, and one that meets a holdout loses the
+  holdout's share. `add()` takes the coverage, and one unless it
   is given.
   `addChannel()` adds the same sample's value to a channel, with the same weight, and does not
   add the weight again.
@@ -140,7 +141,9 @@ uses it.
   [Interactive.md](Interactive.md#pictures-as-a-session-samples) says.
 - **A snapshot is resolved.** The beauty's sums and each mean channel's are divided by the
   pixel's weight. The other combines are kept as they are, and a closest channel keeps its key.
-  A pixel no sample reached is zero in every float. `passes` says how many passes it holds.
+  A pixel no sample reached is zero in every float. `passes` says how many passes it holds. A
+  render's picture counts whole passes of `kSamplesPerPass`, as its checkpoint does, however its
+  samples were split.
   `at(x, y, offset)` reads a float, at 0 to 3 for the beauty and its alpha or at a channel's
   offset. `error(x, y)` reads a pixel's standard error.
 - **A snapshot describes itself.** It holds the film's channels and their offsets, so
@@ -180,6 +183,11 @@ do that, since multiplying a pixel back by its weight does not give its sums exa
   then the halves of the bits of its weight and of its weighted red, green and blue. Its back's
   bits follow in `back`, and whether it is a medium's in `volume`. An entry whose object is
   `0xFFFFFFFF` holds the pixel's whole weight.
+- **A guided render keeps its guiding field in its checkpoint** as the last part, the scanline
+  part `moya.guide`. Its words are the unsigned channel `word`, 1024 to a row, the last row
+  filled by zeros, and the header's `moya/guideWords` holds their count. They hold the field
+  whole, what it has taken since its last update included, so a resumed render trains the same
+  field. A guided render resumed from a checkpoint that holds no field is refused.
 - **A checkpoint is written whole or not at all.** It is written to the path with `.partial`
   added, then renamed over the path, so a render stopped while it writes keeps the checkpoint
   before.

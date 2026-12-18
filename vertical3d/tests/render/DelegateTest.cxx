@@ -340,6 +340,51 @@ BOOST_FIXTURE_TEST_CASE(delegate_picture_on_the_gpu_is_moyas_render_of_the_expor
     BOOST_CHECK(same(*written, *delegate.picture(v3d::editor::render::Delegate::Channel::Beauty)));
 }
 
+/**
+ * A mesh two items share renders as two copies of it do, in the editor and in moya.exe's render
+ * of the export.
+ *
+ * Passes before the change: a shared mesh was sent as two copies, and the case checks that
+ * sending it once changes no byte of the picture.
+ **/
+BOOST_FIXTURE_TEST_CASE(delegate_a_shared_mesh_renders_as_two_copies_test, Cube) {
+    using Channel = v3d::editor::render::Delegate::Channel;
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const Scratch scratch("shared");
+    settings.samples = 2;
+    const auto rendered = [&logger, this](const v3d::editor::scene::Scene& shown) {
+        v3d::editor::render::MoyaDelegate delegate(logger);
+        delegate.render(shown, view, settings);
+        BOOST_REQUIRE(settle(delegate).state == v3d::editor::render::Delegate::State::Finished);
+        return delegate.picture(Channel::Beauty);
+    };
+    // the fixture's cube moved left, and a second item showing its geometry to the right
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> other = boost::make_shared<v3d::editor::scene::item::Mesh>(mesh->geometry());
+    mesh->translation(glm::vec3(-1.0F, 0.0F, 0.0F));
+    other->translation(glm::vec3(1.0F, 0.0F, 0.0F));
+    scene.add(other);
+    scene.timeline({ .start = 1, .end = 1, .frame = 1 });
+
+    v3d::editor::scene::Scene copies;
+    for (const boost::shared_ptr<v3d::editor::scene::item::Mesh>& item : { mesh, other }) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> copy = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+        copy->name(item->name());
+        copy->translation(item->translation());
+        copies.add(copy);
+    }
+
+    const boost::shared_ptr<v3d::image::Image> shared = rendered(scene);
+    BOOST_REQUIRE(shared);
+    BOOST_CHECK(same(*shared, *rendered(copies)));
+    const boost::shared_ptr<v3d::image::Image> written = exported(logger, scene, view, settings, scratch.path());
+    BOOST_REQUIRE(written);
+    BOOST_CHECK(same(*written, *shared));
+
+    // both are in the picture
+    other->shown({ .views = true, .renders = false });
+    BOOST_CHECK(!same(*shared, *rendered(scene)));
+}
+
 // a render asked of a GPU that does not open renders on the CPU, gives the CPU's picture, and
 // says why. Settings that name another device start the render again on it
 BOOST_FIXTURE_TEST_CASE(delegate_renders_on_the_cpu_when_no_gpu_opens_test, Cube) {

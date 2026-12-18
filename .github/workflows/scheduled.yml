@@ -1,8 +1,8 @@
 # The checks too long for a pull request, on a schedule. Each fuzz target is fuzzed in a long
 # batch, from the corpus the last batch kept. Once a week the tree is also built and tested as a
 # release builds it, with nothing restored from the cache, so a dependency that stops building
-# from source is found before a release is. A run that fails opens an issue, since no pull
-# request is there to show it.
+# from source is found before a release is. The long checks that long.yml runs on main run then
+# too. A run that fails opens an issue, since no pull request is there to show it.
 #
 # Monday's run fuzzes and builds, and Thursday's only fuzzes. GitHub evicts a cache entry nobody
 # has read for seven days, so the corpus is read twice a week. A run started by hand does both.
@@ -28,14 +28,19 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 330
 
-    # actions: write lets a save delete the corpus entries it replaced
+    # actions: write lets a save delete the corpus entries it replaced, and packages: read lets
+    # vcpkg read the feed
     permissions:
       contents: read
       actions: write
+      packages: read
 
     env:
       WORK_DIR: ${{ github.workspace }}/out/build/portable
-      VCPKG_CACHE: ${{ github.workspace }}/out/build/portable/vcpkg-cache
+      # The feed vcpkg's packages come from, which packages.yml fills, and the account its token
+      # belongs to
+      V3D_FEED: https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json
+      V3D_FEED_USER: ${{ github.repository_owner }}
       # three targets for 90 minutes each, inside the job's limit
       FUZZ_SECONDS: "5400"
 
@@ -47,15 +52,6 @@ jobs:
       - name: Build the image
         run: docker build -t v3d-portable scripts/portable
 
-      # The packages the portable job's clang stages saved. The fuzz job saves none of its own.
-      - name: Restore the vcpkg binaries
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ env.VCPKG_CACHE }}
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-${{ github.run_id }}
-          restore-keys: |
-            vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'ports/**', 'scripts/portable/Dockerfile') }}-
-
       # The newest corpus. Its key ends in the run id and never matches exactly, so a restore
       # takes the newest entry under the prefix.
       - name: Restore the corpus
@@ -65,10 +61,13 @@ jobs:
           key: fuzz-corpus-${{ github.run_id }}
           restore-keys: fuzz-corpus-
 
+      # The packages are Clang's from the feed, as portable.yml's clang jobs read them
       - name: Fuzz
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$VCPKG_CACHE"
-          docker run --rm -e FUZZ_SECONDS -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable fuzz
+          docker run --rm -e FUZZ_SECONDS -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable fuzz
 
       # Saved whether or not a target failed, since what the batch found is kept either way
       - name: Save the corpus
@@ -95,8 +94,8 @@ jobs:
           if-no-files-found: ignore
 
   # The tree as a release builds it, through the workflows a release calls, with every package
-  # built from source and every tool fetched from its release. actions: write is what ctest.yml's
-  # job asks for, and a cold run deletes nothing with it.
+  # built from source and every tool fetched from its release. packages: read is what ctest.yml's
+  # test job asks for, to read vcpkg's feed, and a cold run reads nothing from it.
   test:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
     uses: ./.github/workflows/ctest.yml
@@ -105,18 +104,55 @@ jobs:
       cold: true
     permissions:
       contents: read
-      actions: write
+      packages: read
 
   flatpak:
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
     uses: ./.github/workflows/flatpak.yml
     cache-mode: none
 
+  # The other long checks, as a push to main runs them, with vcpkg's packages from the feed. They
+  # build no package, so they are no test of building one from source.
+  hip:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/hip.yml
+    permissions:
+      contents: read
+      packages: read
+
+  cuda:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/cuda.yml
+    permissions:
+      contents: read
+      packages: read
+
+  osl:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/osl.yml
+    permissions:
+      contents: read
+      packages: read
+
+  blender:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/blender.yml
+    permissions:
+      contents: read
+      packages: read
+
+  whole:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    uses: ./.github/workflows/whole.yml
+    permissions:
+      contents: read
+      packages: read
+
   # One open issue holds every failure until it is closed: a run that fails while one is open
   # comments on it. It names the run and each job's result, and gives each input a fuzz target
   # failed on, in base64.
   report:
-    needs: [fuzz, test, flatpak]
+    needs: [fuzz, test, flatpak, hip, cuda, osl, blender, whole]
     if: ${{ failure() }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -136,6 +172,11 @@ jobs:
           FUZZ: ${{ needs.fuzz.result }}
           TEST: ${{ needs.test.result }}
           FLATPAK: ${{ needs.flatpak.result }}
+          HIP: ${{ needs.hip.result }}
+          CUDA: ${{ needs.cuda.result }}
+          OSL: ${{ needs.osl.result }}
+          BLENDER: ${{ needs.blender.result }}
+          WHOLE: ${{ needs.whole.result }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="The scheduled run failed"
@@ -147,6 +188,11 @@ jobs:
             echo "| fuzz | $FUZZ |"
             echo "| test | $TEST |"
             echo "| flatpak | $FLATPAK |"
+            echo "| hip | $HIP |"
+            echo "| cuda | $CUDA |"
+            echo "| osl | $OSL |"
+            echo "| blender | $BLENDER |"
+            echo "| whole | $WHOLE |"
             if [ -d crashes ]; then
               for input in crashes/*; do
                 [ -f "$input" ] || continue

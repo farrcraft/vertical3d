@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/bsdf/Albedos.h>
+#include <moya/libmoya/kernel/bsdf/AtSurface.h>
 #include <moya/libmoya/kernel/bsdf/Bsdf.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/film/PixelFilter.h>
@@ -37,6 +38,7 @@
 #include <moya/libmoya/kernel/surface/ShadingPoint.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
 #include <moya/libmoya/kernel/texture/Texels.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
 #include <moya/libmoya/kernel/volume/Volumes.h>
 
 #include <cmath>
@@ -213,19 +215,38 @@ MOYA_KERNEL void gathered(const Paths<T, X> & paths, const S & state, const Even
 }
 
 /**
- * Light a light sample gathers through one closure, already times its throughput: recorded by
- * the closure's bounce and then the light's event, and added to each expression that matches the
- * path's events with both. state is the state of the light sample's shadow ray, which holds the
- * path's pixel, sample, weight and expressions' state.
+ * Light a light sample gathers through one closure, already times its throughput. It is recorded
+ * by the closure's bounce, then each of count events between it and the light, then the light's
+ * event. It is added to each expression that matches the path's events with all of them. state is
+ * the state of the light sample's shadow ray, or of the path itself, which holds the path's pixel,
+ * sample, weight and expressions' state.
+ **/
+template <geometry::Traversal T, texture::Texels X, typename S>
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the bounce, the events, then the light
+MOYA_KERNEL void gathered(const Paths<T, X> & paths, const S & state, const Event & bounce, const Event * between, std::uint32_t count, const Event & light,
+    const spectrum::SampledSpectrum & value) {
+    record(paths, state, bounce, true);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        record(paths, state, between[i], true);
+    }
+    record(paths, state, light, true);
+    if (!paths.expressions.none()) {
+        std::uint32_t at = paths.expressions.step(MOYA_PATH(state, expression), bounce);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            at = paths.expressions.step(at, between[i]);
+        }
+        accepted(paths, state, paths.expressions.step(at, light), value);
+    }
+}
+
+/**
+ * Light a light sample gathers through one closure, already times its throughput, with no event
+ * between the closure's bounce and the light.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the closure's bounce, then the light
 MOYA_KERNEL void gathered(const Paths<T, X> & paths, const S & state, const Event & bounce, const Event & light, const spectrum::SampledSpectrum & value) {
-    record(paths, state, bounce, true);
-    record(paths, state, light, true);
-    if (!paths.expressions.none()) {
-        accepted(paths, state, paths.expressions.step(paths.expressions.step(MOYA_PATH(state, expression), bounce), light), value);
-    }
+    gathered(paths, state, bounce, nullptr, 0U, light, value);
 }
 
 /**
@@ -261,7 +282,8 @@ MOYA_KERNEL void firstHit(const Paths<T, X> & paths, const S & state, const geom
 /**
  * The closed surfaces a camera ray starts inside, found by tracing it on through everything it
  * meets. A ray is inside each surface whose first face it meets is a back face, and enters them
- * innermost last. It looks at most kMostPassed hits, and tells apart at most kMostSeen surfaces.
+ * innermost last. A surface whose material shades its medium is shaded for it at that back face,
+ * as bsdf::enclosedAt() gives it. It looks at most kMostPassed hits, and tells apart at most kMostSeen surfaces.
  **/
 template <geometry::Traversal T, texture::Texels X>
 MOYA_KERNEL media::Media around(const Paths<T, X> & paths, geometry::Ray probe) {
@@ -286,7 +308,9 @@ MOYA_KERNEL media::Media around(const Paths<T, X> & paths, geometry::Ray probe) 
                 seen[known] = key;
                 ++known;
                 if (!point.front && found < media::kMediaDepth) {
-                    inside[found] = media::enclosureOf(paths.surfaces, hit, point.material);
+                    const volume::Enclosed shaded = bsdf::enclosedAt(paths.surfaces, paths.textures, point);
+                    const surface::Material & material = paths.surfaces.materials[point.material];
+                    inside[found] = media::enclosureOf(paths.surfaces, hit, point.material, media::walksInto(material), &shaded);
                     ++found;
                 }
             }

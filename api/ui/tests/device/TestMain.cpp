@@ -10,7 +10,7 @@
 #define BOOST_TEST_MODULE ui_device
 #define BOOST_TEST_NO_MAIN
 #endif
-#include <api/render/tests/device/Headless.h>
+#include <api/render/tests/device/support/Headless.h>
 
 #include <cstdlib>
 

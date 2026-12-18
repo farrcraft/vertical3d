@@ -15,7 +15,23 @@ graph editor and the console as tabs. Click its tab at the top of the window to 
 | Camera | Field of View, Extent, Near and Far |
 | Light | Intensity, Red, Green, Blue, Cone and Soft Edge |
 
-A rotation is keyed as three angles in degrees, turned about X, then Y, then Z.
+A rotation is keyed as three angles in degrees, turned about X, then Y, then Z, unless you
+choose another order for the item.
+
+## Change the order an item turns in
+
+An item turns about its three axes in an order, `XYZ` unless you choose another. Two angles can
+come to turn about the same line, which is called a lock: in `XYZ`, a quarter turn about Y makes
+X and Z turn the same way. Choose an order whose middle axis the item turns least about.
+
+- **In the properties editor**, select the item and choose an order from the **Order** list
+  under Rotation. The item keeps its angles and keys, so it turns to a new pose.
+- **From a script**, `edit.rotation_order({ items: ["Cube"], order: "ZXY" })` does the same.
+  Add `keep_pose: true` to keep the item where it is instead. Every frame with a rotation key
+  is then keyed again with angles in the new order, so each keyed pose stays, though the turn
+  between two keys can change.
+
+Either is one step, which one undo takes back.
 
 ## Set the frame
 
@@ -102,6 +118,28 @@ curve of an X, Y or Z property is red, green or blue. Each key is a diamond.
 - **Click Frame All** to fit the view to the selected items' curves.
 
 Each move of a key or a handle is one step of the history.
+
+## Choose how a curve leaves a key
+
+A key's interpolation is how its curve runs to the next key. **Step** holds the value until the
+next key, and **Linear** runs straight to it. **Bezier** runs along a smooth curve shaped by the
+key's handles.
+
+- **In the graph editor**, click a key and choose from the **Interpolation** list beside
+  Frame All. The change is one step of the history.
+- **From a script**, this line makes the Cube's `translation.x` key on frame 24 linear:
+
+  ```
+  timeline.interpolation({ interpolation: "linear", items: ["Cube"], path: "translation.x", frame: 24 })
+  ```
+
+  Leave out `path` to set every key the item has on that frame. Leave out `items`, `path` and
+  `frame` to set the key chosen in the graph editor.
+
+New keys are Bezier. To make Set Key and auto key make another kind, run
+`timeline.new_key_interpolation({ interpolation: "linear" })` in the console. The editor keeps
+your choice for every project and the next time it starts. It does not change keys you have
+already made, and undo does not take it back.
 
 To move around the graph:
 

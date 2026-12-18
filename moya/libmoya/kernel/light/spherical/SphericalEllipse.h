@@ -75,8 +75,9 @@ struct SphericalEllipse {
         SphericalEllipse out;
         out.axis = glm::normalize(first + second);
         const glm::vec3 third = glm::cross(out.axis, across);
-        const float halfCosine = glm::dot(first, out.axis);
-        const float inPlane = std::sqrt(std::fmax(0.0F, 1.0F - (halfCosine * halfCosine))) / halfCosine;
+        // the tangent of half the angle between two unit vectors is the length of their difference
+        // over that of their sum, which keeps its precision for a point near the disk's plane
+        const float inPlane = glm::length(first - second) / glm::length(first + second);
         // the rim's point that lies in the plane of the axis and the direction across it
         const float rimCosine = -glm::dot(toCentre, third) / (radius * glm::dot(along, third));
         const float rimSine = std::sqrt(std::fmax(0.0F, 1.0F - (rimCosine * rimCosine)));

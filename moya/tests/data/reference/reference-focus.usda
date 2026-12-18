@@ -1,0 +1,80 @@
+#usda 1.0
+(
+    doc = "Two quads at two depths through a lens focused on the nearer one"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 16
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there. A
+# lens of half a unit's focal length at an f-stop of 1, focused four units out, with a field of
+# view of 40 degrees across the picture's height
+def Camera "camera"
+{
+    float focalLength = 5
+    float horizontalAperture = 4.85293641
+    float verticalAperture = 3.6397023
+    float fStop = 1
+    float focusDistance = 4
+    float2 clippingRange = (0.1, 100)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+}
+
+def Scope "Looks"
+{
+    def Material "red"
+    {
+        token outputs:mtlx:surface.connect = </Looks/red/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_constant_surfaceshader"
+            color3f inputs:Cs = (0.9, 0.2, 0.2)
+            token outputs:out
+        }
+    }
+    def Material "blue"
+    {
+        token outputs:mtlx:surface.connect = </Looks/blue/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_constant_surfaceshader"
+            color3f inputs:Cs = (0.2, 0.4, 0.9)
+            token outputs:out
+        }
+    }
+}
+
+# on the plane of focus
+def Mesh "near" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/red>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-1.5, -1, 4), (-0.2, -1, 4), (-0.2, 1, 4), (-1.5, 1, 4)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+# ten units out, blurred by about five pixels
+def Mesh "far" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/blue>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(0.5, -2.5, 10), (4, -2.5, 10), (4, 2.5, 10), (0.5, 2.5, 10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}

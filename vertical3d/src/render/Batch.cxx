@@ -15,6 +15,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <expected>
 #include <fstream>
@@ -50,7 +51,51 @@ std::string Batch::frameName(const std::string& camera, int frame, const char* e
  **/
 Batch::Batch(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& program) :
     logger_(logger),
-    program_(program) {
+    program_(program),
+    processes_(defaultProcesses()) {
+}
+
+/**
+ **/
+std::size_t Batch::defaultProcesses() {
+    return std::max<std::size_t>(machineThreads() / 4U, 1U);
+}
+
+/**
+ **/
+std::string Batch::described(const Status& status) {
+    return "rendering " + std::to_string(status.rendering) + (status.rendering == 1 ? " frame, " : " frames, ") + std::to_string(status.done) + " of " +
+        std::to_string(status.total) + " done";
+}
+
+/**
+ **/
+unsigned int Batch::machineThreads() {
+    return std::max(std::thread::hardware_concurrency(), 1U);
+}
+
+/**
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the processes asked for, then the jobs
+Batch::Share Batch::share(std::size_t processes, std::size_t jobs, unsigned int threads, scene::RenderSettings::Device device) {
+    const unsigned int machine = std::max(threads, 1U);
+    std::size_t count = device == scene::RenderSettings::Device::Gpu ? 1U : std::min({ processes, jobs, static_cast<std::size_t>(machine) });
+    count = std::max<std::size_t>(count, 1U);
+    return Share{ .processes = count, .threads = std::max(machine / static_cast<unsigned int>(count), 1U) };
+}
+
+/**
+ **/
+void Batch::processes(std::size_t count) {
+    const std::scoped_lock lock(mutex_);
+    processes_ = std::max<std::size_t>(count, 1U);
+}
+
+/**
+ **/
+std::size_t Batch::processes() const {
+    const std::scoped_lock lock(mutex_);
+    return processes_;
 }
 
 /**
@@ -104,11 +149,12 @@ std::expected<std::vector<Batch::Job>, v3d::type::Failure> Batch::start(const sc
         }
     }
 
+    const Share shared = share(processes(), jobs.size(), machineThreads(), settings.device);
     {
         const std::scoped_lock lock(mutex_);
         status_ = Status{ .running = true, .total = jobs.size() };
     }
-    worker_ = std::jthread([this, jobs](const std::stop_token& stop) { run(jobs, stop); });
+    worker_ = std::jthread([this, jobs, shared](const std::stop_token& stop) { run(jobs, shared, stop); });
     return jobs;
 }
 
@@ -123,6 +169,15 @@ void Batch::cancel() {
 
 /**
  **/
+Batch::Status Batch::wait() {
+    if (worker_.joinable()) {
+        worker_.join();
+    }
+    return status();
+}
+
+/**
+ **/
 Batch::Status Batch::status() const {
     const std::scoped_lock lock(mutex_);
     return status_;
@@ -130,22 +185,43 @@ Batch::Status Batch::status() const {
 
 /**
  **/
-void Batch::run(const std::vector<Job>& jobs, const std::stop_token& stop) {
-    for (const Job& job : jobs) {
-        if (stop.stop_requested()) {
-            break;
+void Batch::run(const std::vector<Job>& jobs, Share shared, const std::stop_token& stop) {
+    std::size_t next = 0;
+    {
+        // each thread runs one process at a time, and the batch's stop ends them all
+        std::vector<std::jthread> renderers;
+        renderers.reserve(shared.processes);
+        for (std::size_t process = 0; process < shared.processes; process++) {
+            renderers.emplace_back([this, &jobs, threads = shared.threads, &next, &stop]() { render(jobs, threads, &next, stop); });
         }
-        const int code = runProgram(program_, { "--file", job.rib.string(), "--silent" }, stop);
-        const bool rendered = code == 0 && boost::filesystem::exists(job.picture);
-        if (!rendered && !stop.stop_requested()) {
-            logger_->get()->error("moya could not render {} - it ended with {}", job.rib.string(), code);
-        }
-        const std::scoped_lock lock(mutex_);
-        status_.done++;
-        status_.failed += rendered ? 0 : 1;
     }
     const std::scoped_lock lock(mutex_);
     status_.running = false;
+}
+
+/**
+ **/
+void Batch::render(const std::vector<Job>& jobs, unsigned int threads, std::size_t* next, const std::stop_token& stop) {
+    while (!stop.stop_requested()) {
+        const Job* job = nullptr;
+        {
+            const std::scoped_lock lock(mutex_);
+            if (*next == jobs.size()) {
+                return;
+            }
+            job = &jobs[(*next)++];
+            status_.rendering++;
+        }
+        const int code = runProgram(program_, { "--file", job->rib.string(), "--silent", "--threads", std::to_string(threads) }, stop);
+        const bool rendered = code == 0 && boost::filesystem::exists(job->picture);
+        if (!rendered && !stop.stop_requested()) {
+            logger_->get()->error("moya could not render {} - it ended with {}", job->rib.string(), code);
+        }
+        const std::scoped_lock lock(mutex_);
+        status_.rendering--;
+        status_.done++;
+        status_.failed += rendered ? 0 : 1;
+    }
 }
 
 };  // namespace v3d::editor::render

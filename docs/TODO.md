@@ -23,6 +23,15 @@ this file, and the section the entry left names the plan or roadmap that now hol
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.
 
+[] **moya.exe's process teardown on Windows ends without finishing.** In about one run in ten
+that reads a USD file, `main` returns but the stdout buffer never reaches its redirected file,
+though the exit status is the one `main` returned. A run that returns before it opens a stage
+never loses its output. The likely cause is a DLL that faults while it unloads, OpenUSD or oneTBB,
+which Windows ends silently. `main` flushes stdout before it returns, so no output is lost, but
+the fault is still there and could hide a failure after a successful render. Run moya on a stage
+64 times at once to reproduce it, and catch the fault under a debugger with first-chance
+exceptions on.
+
 [] **Two things need a window or a sound card to test:** `Feature::Window`, and whether
 `audio::Player` is audible. SDL's dummy audio driver tests what the mixer is told, not what is
 heard. A software Vulkan driver does not help with either.
@@ -76,6 +85,24 @@ Some may be nested classes, which the rule allows.
 ## Offline rendering
 
 Open work on moya. [offline/](offline/README.md) describes it.
+
+[] **Path guiding barely lowers the guided room's error.** `moya_bench`'s table of sampling
+renders a closed room lit by the sun through a gap in its ceiling, at 256 samples. Guided, with
+the field frozen at 128, its relative error is a hundredth below its unguided twin's at the same
+samples, and the same at equal time. The SD-tree's paper reports much lower error at equal time
+in scenes lit through small openings. Find whether the field learns the gap's light: read the
+field's leaves and quadtrees after training, and the share of the guided bounces that draw from
+the field. `moya/bench/Baseline.md` has the
+run to measure a change against.
+
+[] **A manifold walk makes a sample three times as costly in the caustic ball.**
+`moya_bench`'s table of sampling renders a glass ball marked as a caster under a small sphere
+light, at 256 samples. Walked, it has two fifths less error than its twin with walks off at the
+same samples. It takes three times as long, so at equal time its error is nearly twice its
+twin's. Profile a
+walked render to find where the time goes: the walks that fail, the Newton steps a walk takes, or
+the shadow rays that reach the ball. `moya/bench/Baseline.md` has the run to measure a change
+against.
 
 [] **moya's CPU traversal is several times slower than Embree's.** On a million
 triangles `moya_bench` traces 11 to 12.5 million rays a second. Embree's paper gives 38 to 59
@@ -160,19 +187,13 @@ render that scene no faster. It is in the code the path's loop runs, so profile 
 commits with symbols, record the scene with `xperf`'s CPU sampling from an elevated prompt, and
 compare where each spends its time.
 
-[] **A material's emission cannot vary over its surface.** An emitting material makes a light of
-its geometry on the host, from its emission inputs as constants, so an emission input that
-varies over the surface gives its node's default and is reported. Camera rays see the light's
-radiance, not the program's. Emission that varies needs the light to take its radiance from the
-program at each point it is seen, and its triangles' power from the program's mean over each.
-
 [] **A mesh light's cut-away parts still light the scene.** A camera or indirect ray passes
 through where an emitting material is cut out, but a light sample draws a point anywhere on the
 light's triangles and gathers its whole radiance there. The light's power, and the light tree's
 bounds, count the cut-away area too. A light sample needs to carry the opacity at the point it
-draws, and a light's power to come from its opacity over each triangle, as emission that varies
-needs from the program. [Integrator.md](offline/Integrator.md#surfaces-that-are-cut-out) states
-the rule for every other ray.
+draws. A light's power needs to come from its opacity over each triangle, as a shaded light's
+estimates come from the program. [Integrator.md](offline/Integrator.md#surfaces-that-are-cut-out)
+states the rule for every other ray.
 
 [] **A split's step is sharp.** `splitlr` and `splittb` give one value below their center and
 the other from it on. MaterialX's implementations smooth the step over a pixel, by the screen
@@ -195,7 +216,7 @@ for it. The host merges the records after the pass, so a buffer of a band of row
 band, would bound it. `integrate::internal::Records` owns the buffer.
 
 [] **A compositing reference holds each channel to the beauty's error.** A pixel keeps the
-standard error of its beauty alone, so `moya/tests/References.cxx` compares every channel
+standard error of its beauty alone, so `moya/tests/support/References.cxx` compares every channel
 within five of those errors. A channel of little light, such as a caustic, is held far more loosely
 than its own noise would allow. A channel's own error, kept by the film for the channels a test
 compares, would hold each to its own noise.
@@ -207,14 +228,64 @@ textured sphere renders in its plain colour. A quadric hit needs to give its `st
 angle and height it was hit at, as RI defines them for each quadric.
 [Surfaces.md](offline/Surfaces.md) states the rule as it stands.
 
+[] **A quadric met from far away is found imprecisely.** A cone, a cylinder, a paraboloid and a
+hyperboloid are met by a quadratic in the distance along the ray. Its constant term is the ray's
+origin squared less the shape's radius squared, which cancels in float when the origin is far
+from the shape. A ray from 10 units away met a cone 5e-4 off its surface near its apex, where the
+radius is 0.025, so the normal there was 2% wrong. From 3 units away the same hits were within
+1e-5. MNEE's walk reads the normal and its derivatives at such a hit. Moving the ray's origin
+near the shape before the quadratic is solved, and refining the root once, would keep the error
+near float's own.
+
+[] **MNEE walks one chain, through plain glass, from a surface.** A walk finds the chain its seed
+leads to. Light can reach a receiver along more than one chain, as past a glass ball's focus, and
+then a point light's caustic holds only one of them, as does a zero-angle distant light's. Zeltner
+and others' specular manifold sampling finds the others by seeding again. A dispersive caster, a
+volume light and a receiver in a medium take no walk. A prism casts no caustic of a point light, a
+glowing medium casts none through glass, and fog behind glass is lit by BSDF samples alone.
+[Lights.md](offline/Lights.md#caustics-through-glass) states the rules as they stand.
+
+[] **A pixel can be black under `lightSampling` `bsdf` where its light is plain.** The scene is
+a glass ball of radius 0.5 and index 1.5 over a floor a unit below it. A sphere light of radius
+0.5 lies three units above it. The camera looks from (0, 1.5, -3.5), turned 32 degrees down, at
+32 by 32 pixels. Pixel (14, 10) holds no light in all 1024 samples of frame 0 under `bsdf`, where
+`mis` gives it 0.18 with an error of 0.007. Frame 64 gives it its light. The BSDF's draws for that
+pixel's paths are likely correlated across bounces on frame 0. Which dimensions are reused needs
+finding.
+
+[] **A render product's file is read at the first frame alone.** moya.exe renders a range of
+frames through one delegate, and the delegate does not read a settings prim's products again when
+the frame moves. A `productName` with a time sample for each frame writes every frame to the
+first frame's file. `moya/Stage.cxx` numbers only the `--output` file and the file a stage with no
+product writes. The products need reading at each frame, as UsdRender lets `productName` vary.
+
+[] **hdMoya warns of primvars a mesh never authored.** A mesh with no `normals`, `velocities` or
+`accelerations` logs a warning for each, that the primvar has no value and is left out. The stage's
+scene index names those primvars with no value, so a stage of many meshes fills the log. A
+primvar with no value needs leaving out without a warning.
+
+[] **An OSL glass with no medium closure encloses nothing.** A closured material encloses a medium
+only when its group may give `medium_vdf` or `anisotropic_vdf`. A group of a refracting
+`dielectric_bsdf` alone is no closed surface, so a path inside it is in the air. A glass of it in
+water bends by its own index rather than by the ratio of the two. A MaterialX tree of the same
+dielectric encloses a medium of its index. A group that may give a refracting closure needs to
+enclose a medium of the index its closures give where a path crosses in.
+
 ## Editor
 
-Open work on the editor app. [editor/](editor/README.md) describes the editor. Every one of the
-menu's 98 commands has a handler. Each group below is a piece of work of its own, in any order.
+Open work on the editor app. [editor/](editor/README.md) describes the editor. Every command on
+the menu has a handler. Each group below is a piece of work of its own, in any order.
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
-that is running. The [EditorScripting](plans/EditorScripting.md) plan holds the scripting work:
-rotation order, shared meshes in a scene document, placing an item and setting a key's
-interpolation by command, a headless mode, and batches in parallel.
+that is running.
+
+[] **A script cannot open or make a project.** `project::save` and `project::import_scene` are
+the only project commands a script can run. File > Open and File > Save As choose through the
+file chooser, which a headless run does not have. A script that works on several projects, or
+saves a new one where it chooses, needs commands that take a directory.
+
+[] **Two user settings have no widget.** The interpolation of new keys and the frames a batch
+renders at once are set only by `timeline::new_key_interpolation` and `render::batch_processes`,
+from a script or the console. Each needs a control in the editor.
 
 [] **A clicked button keeps the focus ring.** A press on a retained button gives it the focus, so
 a workspace tab or the search keeps the focus colour's outline after a click, until a press

@@ -205,12 +205,20 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **`Attribute "displacementbound"` bounds the subdivision surfaces after it** in its attribute
   block, as their `displacementBound`. Its `sphere` is taken into object space from the
   `coordinatesystem` it names, at the largest stretch of that space's axes, and a space no
-  request named is logged and taken as object space.
-- **RenderMan's `Pattern` and `Bxdf` make a material of MaterialX nodes.** Each adds a node of
-  language `materialx` to the attribute state's network, of the node definition its type names,
-  such as `ND_image_color3`, and the network is saved and restored with the attribute state. Each
-  parameter is a constant input, but a `reference`, which connects its input to the output of the
-  node whose handle its value names, written `handle:output`, or `handle` for a node's only output.
+  request named is logged and taken as object space. A `sphere` in object space, the default, is
+  kept exactly as given, so a displacement as long as the bound is within it.
+- **RenderMan's `Pattern` and `Bxdf` make a material of MaterialX and OSL nodes.** Each adds a
+  node to the attribute state's network, and the network is saved and restored with the
+  attribute state. A type MaterialX defines, such as `ND_image_color3`, makes a node of language
+  `materialx` of that definition. A type MaterialX does not define makes a node of language `osl`
+  when it names an OSL shader, and the node's shader is then the type. It names one when
+  `<type>.osl` or `<type>.oso` is in a directory of the shader search path, or when it ends in
+  `.osl` or `.oso` and is a file, as `osl::fileOf()` finds it. Any other type makes a node of
+  language `materialx`, whose material reports the definition it lacks. RenderMan's older
+  `PxrOSL` is logged once and adds no node, since no current RenderMan document says how it
+  names its shader. Each parameter is a constant input, but a `reference`, which connects its
+  input to the output of the node whose handle its value names, written `handle:output`, or
+  `handle` for a node's only output.
   A reference reads a node that came before it, and one that names no such node is logged and
   leaves its input as it was.
 - **A shading request whose input a node cannot take is refused**, and the read stops there.
@@ -224,7 +232,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   its definition's output is a `volumeshader` or a `VDF`, as `ND_volume`'s and
   `ND_anisotropic_vdf`'s are. One whose output is a `BSDF`, such as a hair's
   `ND_chiang_hair_bsdf`, is read through MaterialX's `surface` node, and one whose output is a
-  `VDF` through its `volume` node, so a closure alone is a terminal. A network of no surface's
+  `VDF` through its `volume` node, so a closure alone is a terminal. A `Bxdf` written in OSL is
+  the surface, whose closures make the material's BSDF. A network of no surface's
   `Bxdf` gives a material of no surface, which is a boundary of its medium. The material holds
   its terminals and every node they read. The later of a `Surface` and a `Bxdf` shades what
   follows, because a `Surface` clears the network. The attribute state's `Displacement` stays
@@ -234,7 +243,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   the document's first when it gives none. The material's `surfaceshader` and `volumeshader`, and
   every node they read, through node graphs and their interface inputs, become the scene's
   nodes, each of the definition MaterialX's libraries resolve it to. A colour keeps its
-  document's space, and a relative filename is taken from the document's directory. An input
+  document's space, and a relative filename is taken from the document's directory. A filename
+  names its image's colour space, its own or else its document's. An input
   has the shape a request gives the same input. A type of up to four floats that is not an
   array, such as a `vector3`, is one element of that width, as `float[3]` gives. A `matrix44`
   is one matrix, as `matrix` gives. The `Bxdf`'s
@@ -259,6 +269,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   medium fills the space where closed surfaces overlap. A priority beyond a RIB integer is
   logged and changes nothing. An instance of no priority is not given one, so it keeps the
   scene's 0.
+- **`Attribute "moya" "caster"` makes each later instance a caustic caster**, to the end of its
+  attribute block, for any number but 0. A 0 ends it. An object's instance takes the attribute
+  where it is placed. An instance that is not a caster is not given one, so it keeps the scene's
+  0.
 - **RI's `Interior`, `Exterior` and `Atmosphere` are not read.** A medium is the volume of the
   material inside a closed surface, so the reader reports each as a request it does not
   recognise.
@@ -319,7 +333,9 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   constant `textureColor`. No cone or profile shapes it.
 - **`CoordinateSystem` names the current transformation**, and `CoordSysTransform` makes a named
   one current. `"world"` is the identity, and `"camera"` is the camera's own space. Another name
-  is logged.
+  is logged. A space named inside the world is also a `coordinateSystem` of the scene, by its
+  name and with the current transformation, so a shader can name it. A name given again in the
+  same world moves the one it made.
 - **A new world replaces the one before it.** `WorldBegin` removes every object the world before
   it made, and keeps the options, the camera and the outputs.
 - **A block the world opened ends with it.** An `AttributeBegin` or `ObjectBegin` still open at
@@ -328,7 +344,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **`Option "moya"` sets moya's own options.** Its `"int denoise"` of 1 writes the beauty
   denoised beside it, and its `"float deepTolerance"` sets how near two depths join in a deep
   file. Its `"string device"` sets the options' `device`, `cpu` or `gpu`. Any other device
-  is logged once, and changes nothing.
+  is logged once, and changes nothing. Its `"int guiding"` and `"int mnee"` set the options of
+  those names, 1 for any number but 0. Its `"int guidingLimit"`, `"int mneeInterfaces"` and
+  `"int mneeIterations"` set the options of those names, and a count below zero or above a RIB
+  integer is logged and changes nothing.
 - **`Option "searchpath" "texture"` sets the options' `textureSearchPath`**, and `"shader"` their
   `shaderSearchPath`, each `&` in either standing for the path before, as RI says. A shader's
   document on the shader search path defines it, as [Materials.md](Materials.md#ris-built-in-surfaces)

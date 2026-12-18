@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/geometry/Hit.h>
+#include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
 #include <moya/libmoya/kernel/surface/Footprint.h>
 #include <moya/libmoya/kernel/surface/Frame.h>
@@ -92,6 +93,21 @@ struct ShadingPoint {
 
     /** Whether the ray met the side the geometric normal faces. **/
     bool front { true };
+
+    /**
+     * The direction the ray travelled to reach the point, of unit length, and zero at a point no
+     * ray reached.
+     **/
+    glm::vec3 incident { 0.0F };
+
+    /**
+     * The innermost instance of the hit's chain, by the instance's index in the scene, or
+     * geometry::kNoPrimitive at a point no instance placed.
+     **/
+    std::uint32_t instance { geometry::kNoPrimitive };
+
+    /** The kind of the ray that met the point, as geometry::Ray names its kinds. **/
+    std::uint32_t ray { geometry::kCameraRay };
 
     /** Whether the hit named a surface the scene holds. **/
     MOYA_KERNEL bool found() const {

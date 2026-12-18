@@ -8,7 +8,7 @@
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
-#include <api/ui/tests/Typeset.h>
+#include <api/ui/tests/support/Typeset.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -69,6 +69,17 @@ struct Rig {
         std::vector<std::string> made;
         for (const Outliner::Row& row : Outliner::rows(scene, filter, folded)) {
             made.push_back(std::string(static_cast<std::size_t>(row.depth) * 2, ' ') + Outliner::label(*row.item));
+        }
+        return made;
+    }
+
+    /**
+     * @return what each row shows, in order
+     **/
+    std::vector<std::string> rowTexts(const std::string& filter) const {
+        std::vector<std::string> made;
+        for (const Outliner::Row& row : Outliner::rows(scene, filter, {})) {
+            made.push_back(Outliner::text(row));
         }
         return made;
     }
@@ -344,6 +355,23 @@ BOOST_FIXTURE_TEST_CASE(each_outliner_keeps_its_own_folds, Drawn) {
     outliner.forget(1);
     frame({}, false, 1);
     BOOST_CHECK(at("Arm"));
+}
+
+/**
+ * A mesh whose geometry another item shows says by how many items it is shared, itself among
+ * them. The filter reads only the name.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_shared_mesh_says_how_many_share_it, Drawn) {
+    BOOST_TEST((rowTexts("") == std::vector<std::string>{ "Rig", "Arm", "Hand", "Cube", "Lamp" }));
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> twin = boost::make_shared<v3d::editor::scene::item::Mesh>(cube->geometry());
+    twin->name("Twin");
+    scene.add(twin);
+    BOOST_TEST((rowTexts("") == std::vector<std::string>{ "Rig", "Arm", "Hand", "Cube (shared by 2)", "Lamp", "Twin (shared by 2)" }));
+    BOOST_TEST(rowTexts("shared").empty());
+    BOOST_TEST((rowTexts("twin") == std::vector<std::string>{ "Twin (shared by 2)" }));
+
+    frame({});
+    BOOST_CHECK(at("Cube (shared by 2)").has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

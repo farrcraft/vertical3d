@@ -12,10 +12,12 @@
 #include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Options.h>
 #include <moya/libmoya/texture/Request.h>
+#include <moya/libmoya/texture/Shape.h>
 
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -36,6 +38,15 @@ class Device;
 };  // namespace v3d::moya::device
 
 namespace v3d::moya::texture {
+
+/**
+ * The shape of the texture an image's file is made into, found as Textures finds it, before any
+ * texture is made. A UDIM image has no one shape, and gives an empty shape when any of its tiles
+ * is found.
+ *
+ * @return nothing for a file that is not found or cannot be read, or a UDIM image of no tile
+ **/
+std::optional<Shape> shapeOf(const Request & request, const Options & options);
 
 /**
  * The textures of every image a scene's programs read, found, made and opened in a cache.

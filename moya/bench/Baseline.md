@@ -167,3 +167,130 @@ GPU in either room.
 |---|---|---:|---:|---:|
 | painted room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 2.214 | 2.200 | 99.4, 99.9, 98.6 |
 | mixed room | HIP on AMD Radeon RX 6600, gfx10-3-generic | 0.640 | 0.640 | 100.0, 97.8, 101.0 |
+
+## Sampling
+
+Path guiding and manifold walks, each beside a twin with it off, run in the `x64-Release` build
+on the same machine with step 22 of the moya guiding plan, on top of `3f953b5d`. Each scene
+renders 128 by 128 pixels at 256 samples, and each time is the fastest of three renders over
+their passes, which hold the guiding field's updates. The error is the relative mean squared error
+of the luminance against a converged picture of 4096 samples, drawn from another frame's numbers.
+The last column takes the error to fall as one over the time, and gives it at the twin's time.
+The errors are the same on every run, and the times differ by up to a tenth. The lit room ran at
+1.253 Msamples/s at sse42 and 1.395 at avx2 in the same run.
+
+| sampled scene | isa | sampling | pixels | samples per pixel | ms | Msamples/s | relative error | relative error at the twin's time |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| guided room | sse42 | unguided | 16384 | 256 | 4373.7 | 0.959 | 4.846e-03 | 4.846e-03 |
+| guided room | sse42 | guided | 16384 | 256 | 4234.4 | 0.991 | 4.797e-03 | 4.645e-03 |
+| guided room | avx2 | unguided | 16384 | 256 | 3778.2 | 1.110 | 4.846e-03 | 4.846e-03 |
+| guided room | avx2 | guided | 16384 | 256 | 3975.7 | 1.055 | 4.797e-03 | 5.048e-03 |
+| caustic ball | sse42 | unwalked | 16384 | 256 | 3272.1 | 1.282 | 2.210e-01 | 2.210e-01 |
+| caustic ball | sse42 | walked | 16384 | 256 | 9507.6 | 0.441 | 1.349e-01 | 3.921e-01 |
+| caustic ball | avx2 | unwalked | 16384 | 256 | 3332.4 | 1.259 | 2.210e-01 | 2.210e-01 |
+| caustic ball | avx2 | walked | 16384 | 256 | 10428.6 | 0.402 | 1.349e-01 | 4.223e-01 |
+
+Guiding costs nothing measurable here: a guided sample takes as long as an unguided one, within
+the noise of the times. It also gains almost nothing: the guided room's error is a hundredth
+below its twin's at the same samples, and at the twin's time the two lie within the noise.
+
+Walks cut the caustic ball's error by two fifths at the same samples. A walked sample takes
+about three times as long, though, so at the twin's time the walked render's error is nearly
+twice its twin's. A sphere light is one a path can meet, so the twin finds the caustic too. The
+case walks are for, a point light's caustic, has no twin to compare, since without walks it is
+missing.
+
+The same table on the GPU, run in a Release build with the HIP back end on the same machine's
+AMD Radeon RX 6600, with ROCm 10.2. Its converged pictures are rendered on the GPU. The lit room
+ran at 2.034 Msamples/s on the GPU in the same run.
+
+| sampled scene | gpu | sampling | pixels | samples per pixel | ms | Msamples/s | relative error | relative error at the twin's time |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| guided room | HIP on AMD Radeon RX 6600, gfx10-3-generic | unguided | 16384 | 256 | 1738.7 | 2.412 | 4.846e-03 | 4.846e-03 |
+| guided room | HIP on AMD Radeon RX 6600, gfx10-3-generic | guided | 16384 | 256 | 1850.3 | 2.267 | 4.830e-03 | 5.140e-03 |
+| caustic ball | HIP on AMD Radeon RX 6600, gfx10-3-generic | unwalked | 16384 | 256 | 1903.5 | 2.203 | 2.211e-01 | 2.211e-01 |
+| caustic ball | HIP on AMD Radeon RX 6600, gfx10-3-generic | walked | 16384 | 256 | 5112.4 | 0.820 | 1.350e-01 | 3.626e-01 |
+
+The GPU renders each scene in about half the time the CPU takes at avx2, and its errors at the
+same samples lie within a hundredth of the CPU's. A guided sample costs about a sixteenth more
+than an unguided one, and a walked sample about two and a half times an unwalked one.
+
+## The delegate over stages
+
+hdMoya, the Hydra render delegate, over the scenes written as USD stages, run in the
+`x64-Release` build on the same machine with step 22 of the Hydra plan, on top of `9b28f6b0`. The
+benchmark is a Hydra host of the delegate, loaded through Plug. A stage makes the benchmark's scene
+object for object, but that Hydra makes an instanced prototype a group of its own, so the instances
+and motion scenes' placed patches lie one group deeper. The lit room ran at 1.205 Msamples/s at
+sse42 and 1.272 at avx2 in the same run.
+
+A sync runs from making the render index over the stage to the end of the index's sync, which
+leaves the delegate's scene committed, and is the fastest of three.
+
+| stage | primitives | sync ms |
+|---|---:|---:|
+| small triangles stage | 1048352 | 83.5 |
+| large triangles stage | 32 | 0.6 |
+| curves stage | 98304 | 14.5 |
+| instances stage | 20000 | 9.4 |
+| motion stage | 133120 | 13.8 |
+| painted room stage | 1048364 | 97.4 |
+
+The painted room's stage renders interactively on the CPU, with the session's four edits made
+through USD, each sampled to its end before the next. Sync is the time from the edit to the end of
+the host's sync and execute. The first picture is the first the delegate writes to an 8-bit buffer
+of the beauty, which the host reads every millisecond, so it is that coarse. The session's first
+picture is a render session's over the same room in the same run, at the same instruction set, as
+the editor renders one.
+
+| stage interactive | isa | edit | sync ms | rebuilt | first picture ms | session's first picture ms |
+|---|---|---|---:|---|---:|---:|
+| painted room stage | avx2 | from nothing | 96.1 | 5 geometries, 1 groups, 1 materials, 4 lights, light tree, volumes, surfaces, filter, film | 2431.9 | 2207.0 |
+| painted room stage | avx2 | camera move | 0.6 | nothing | 248.1 | 224.7 |
+| painted room stage | avx2 | instance move | 0.7 | 1 groups, light tree, surfaces | 272.4 | 227.5 |
+| painted room stage | avx2 | material change | 0.8 | 1 materials, surfaces | 269.2 | 263.2 |
+| painted room stage | avx2 | light change | 0.9 | 1 geometries, 1 groups, 1 lights, light tree, surfaces | 276.7 | 273.5 |
+
+Each edit rebuilds what the same edit rebuilds in the session. The delegate's sync of an edit takes
+under a millisecond, and its sync of the whole room a tenth of a second. Its first picture comes
+within a fifth of the session's after each edit, and about a tenth after nothing. Most of either
+is the session's build, which the delegate's render runs too, and most of that is the geometry's lap
+that the table of edits above gives.
+
+## OSL
+
+The lit room in OSL and the same room written in MaterialX's nodes, run with step 24 of the moya
+OSL plan, on top of `5ab3534a`. They ran in a Release build with OSL, on vcpkg's
+`x64-windows-release` triplet, on the same machine. Other programs held about two fifths of the
+processor through both runs, so the rates here are not comparable with the tables above. The lit
+room ran at 1.250 Msamples/s at sse42 and 1.463 at avx2 in the first run, and at 0.786 and 0.962
+in the second. Each rate is of the fastest of three timed renders, and the shares are of a fourth,
+counted, as the lit and textured rooms' are. A program's share holds the OSL groups it runs. The
+table is of the first run, and its last column gives the OSL room's rate as a share of its twin's
+in each run.
+
+| osl scene | isa | primitives | pixels | samples per pixel | Msamples/s | Mrays/s | rays per sample | traversal % | program % | rate of the twin %, two runs |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| OSL room | sse42 | 1048364 | 65536 | 16 | 0.872 | 3.397 | 3.90 | 23.0 | 6.2 | 81.6, 102.9 |
+| OSL room | avx2 | 1048364 | 65536 | 16 | 1.031 | 4.015 | 3.90 | 21.2 | 6.5 | 102.8, 83.8 |
+| OSL room in MaterialX | sse42 | 1048364 | 65536 | 16 | 1.069 | 4.163 | 3.89 | 24.2 | 6.6 | |
+| OSL room in MaterialX | avx2 | 1048364 | 65536 | 16 | 1.003 | 3.906 | 3.89 | 22.4 | 7.1 | |
+
+The OSL room's rate lies within a fifth of its twin's at each instruction set, faster in some runs
+and slower in others, so the difference is within what the load on the machine moves. Its
+programs take the same share of its time as its twin's, about a fifteenth, and it traces the same
+rays a sample.
+
+Each room's materials compiled, the fastest of three, with each shader's compilation from its
+source for the OSL room. The first run's milliseconds are given, then the second's.
+
+| compiled | material | shader ms | material ms |
+|---|---|---:|---:|
+| OSL room | floor | 5.61, 5.59 | 14.45, 23.41 |
+| OSL room | walls | 5.58, 5.83 | 17.21, 26.38 |
+| OSL room in MaterialX | floor | - | 0.53, 0.55 |
+| OSL room in MaterialX | walls | - | 0.33, 0.32 |
+
+An OSL material compiles in 14 to 27 milliseconds, most of it in building its group and having
+LLVM compile it, where its twin compiles in under a millisecond. Each shader takes about 6
+milliseconds more to compile from its source, once for each material that reads it.

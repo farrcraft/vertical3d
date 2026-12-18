@@ -36,6 +36,7 @@
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
+#include <glm/ext/quaternion_float.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
@@ -281,6 +282,27 @@ bool Scene::curve(unsigned int id, const std::string& path, const v3d::animation
 
 /**
  **/
+bool Scene::order(unsigned int id, item::Item::Order order, const glm::quat& rotation) {
+    const boost::shared_ptr<item::Item> found = item(id);
+    if (!found) {
+        return false;
+    }
+    const bool pending = edited(*found).contains("rotation.x");
+    found->order(order);
+    found->rotation(rotation);
+    // the angles settled are read in the item's order, so they are read again in the new one
+    const auto settled = settled_.find(found->documentId());
+    if (!pending && settled != settled_.end()) {
+        const std::map<std::string, float> now = values(*found, glm::vec3(0.0F));
+        for (const char* path : { "rotation.x", "rotation.y", "rotation.z" }) {
+            settled->second[path] = now.at(path);
+        }
+    }
+    return true;
+}
+
+/**
+ **/
 std::vector<float> Scene::keyedFrames(const Items& items) const {
     std::vector<float> frames;
     for (const boost::shared_ptr<item::Item>& each : items) {
@@ -324,6 +346,18 @@ const Timeline& Scene::timeline() const noexcept {
 void Scene::timeline(const Timeline& timeline) noexcept {
     timeline_ = timeline;
     revise();
+}
+
+/**
+ **/
+v3d::animation::Curve::Interpolation Scene::keying() const noexcept {
+    return keying_;
+}
+
+/**
+ **/
+void Scene::keying(v3d::animation::Curve::Interpolation interpolation) noexcept {
+    keying_ = interpolation;
 }
 
 /**
@@ -475,6 +509,19 @@ std::string Scene::available(const std::string& wanted, const item::Item& item) 
  **/
 boost::shared_ptr<item::Mesh> Scene::mesh(unsigned int id) const {
     return as<item::Mesh>(item(id));
+}
+
+/**
+ **/
+Meshes Scene::sharing(const v3d::brep::BRep* geometry) const {
+    Meshes found;
+    for (const boost::shared_ptr<item::Item>& each : items_) {
+        const boost::shared_ptr<item::Mesh> mesh = as<item::Mesh>(each);
+        if (mesh && mesh->geometry().get() == geometry) {
+            found.push_back(mesh);
+        }
+    }
+    return found;
 }
 
 /**

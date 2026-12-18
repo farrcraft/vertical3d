@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/film/Combine.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -41,9 +42,18 @@ struct Expressions {
         return channels.size == 0U;
     }
 
-    /** The state after one on an event. **/
+    /**
+     * The state after one on an event. An event of a label past those the automaton was compiled
+     * under is read as one of no label.
+     **/
     MOYA_KERNEL std::uint32_t step(std::uint32_t state, const Event & event) const {
-        return next[(state * symbols) + symbolOf(event)];
+        std::uint32_t symbol = symbolOf(event);
+        if (symbol >= symbols) {
+            Event plain = event;
+            plain.label = kNoLabel;
+            symbol = symbolOf(plain);
+        }
+        return next[(state * symbols) + symbol];
     }
 };
 

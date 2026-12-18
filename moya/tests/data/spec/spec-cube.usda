@@ -1,0 +1,134 @@
+#usda 1.0
+(
+    doc = "The unit cube of the RenderMan Interface specification's RIB entity file example"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 48)
+        int moya:samples = 4
+    }
+}
+
+# RI's orthographic camera, five units back from the cube along -z and looking down +z, in a world
+# of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 26.666666
+    float verticalAperture = 20
+    float2 clippingRange = (1, 100)
+    double3 xformOp:translate = (0, 0, -5)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+}
+
+# RI's distant light shines down the view, from (0, 0, 0) to (0, 0, 1), so every face the camera
+# sees is lit. It has no angle
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1
+    matrix4d xformOp:transform = ( (-1, 0, 0, 0), (0, 1, 0, 0), (0, 0, -1, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    # RI's default surface, which shades the cube, is matte
+    def Material "defaultsurface"
+    {
+        token outputs:mtlx:surface.connect = </Looks/defaultsurface/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_ri_matte_surfaceshader"
+            token outputs:out
+        }
+    }
+}
+
+# Each face is the same quad at z = +0.5, the far face, and the rotation of its prim decides which
+# face it becomes, as the specification's example does
+def Xform "unitcube"
+{
+    def Mesh "far" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/defaultsurface>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(0.5, 0.5, 0.5), (-0.5, 0.5, 0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+    }
+    def Mesh "right" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/defaultsurface>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(0.5, 0.5, 0.5), (-0.5, 0.5, 0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        float xformOp:rotateY = 90
+        uniform token[] xformOpOrder = ["xformOp:rotateY"]
+    }
+    def Mesh "near" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/defaultsurface>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(0.5, 0.5, 0.5), (-0.5, 0.5, 0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        float xformOp:rotateY = 180
+        uniform token[] xformOpOrder = ["xformOp:rotateY"]
+    }
+    def Mesh "left" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/defaultsurface>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(0.5, 0.5, 0.5), (-0.5, 0.5, 0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        float xformOp:rotateY = 270
+        uniform token[] xformOpOrder = ["xformOp:rotateY"]
+    }
+    def Mesh "bottom" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/defaultsurface>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(0.5, 0.5, 0.5), (-0.5, 0.5, 0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        float xformOp:rotateX = 90
+        uniform token[] xformOpOrder = ["xformOp:rotateX"]
+    }
+    def Mesh "top" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        rel material:binding = </Looks/defaultsurface>
+        uniform token subdivisionScheme = "none"
+        uniform bool doubleSided = 1
+        point3f[] points = [(0.5, 0.5, 0.5), (-0.5, 0.5, 0.5), (-0.5, -0.5, 0.5), (0.5, -0.5, 0.5)]
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        float xformOp:rotateX = -90
+        uniform token[] xformOpOrder = ["xformOp:rotateX"]
+    }
+}

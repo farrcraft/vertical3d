@@ -26,6 +26,14 @@
 
 #include <glm/vec2.hpp>
 
+namespace v3d::moya::kernel::osl {
+struct Groups;
+};  // namespace v3d::moya::kernel::osl
+
+namespace v3d::moya::osl {
+class Groups;
+};  // namespace v3d::moya::osl
+
 namespace v3d::moya::texture {
 class Textures;
 };  // namespace v3d::moya::texture
@@ -49,6 +57,16 @@ class Work {
     Work(Work &&) = delete;
     Work & operator=(Work &&) = delete;
     virtual ~Work() = default;
+
+    /**
+     * The groups of OSL shaders a pass runs: the CPU's, which a CPU runs, and those placed in a
+     * GPU's memory, which a CUDA GPU runs. A device whose own groups are null runs none, and each
+     * group gives its outputs' defaults there.
+     **/
+    struct OslGroups {
+        const osl::Groups * cpu { nullptr };
+        const kernel::osl::Groups * gpu { nullptr };
+    };
 
     /** What the hit view reads beside its traversal: one ray through the centre of each pixel. **/
     struct HitInputs {
@@ -103,14 +121,16 @@ class Work {
 
     /**
      * Runs a pass of the integrator once for each pixel of an image of the given size, through the
-     * traversal and textures given. A stop that answers true ends the pass early, and stop may be
-     * empty for a pass that cannot stop.
+     * traversal and textures given. A device that runs OSL runs the scene's groups of OSL shaders
+     * through its own of the groups given, as OslGroups says.
+     * A stop that answers true ends the pass early, and stop may be empty for a pass that cannot
+     * stop.
      *
      * @return whether every pixel ran
      * @throws std::logic_error when the device is not ready
      **/
     virtual bool paths(glm::uvec2 size, const kernel::integrate::PathInputs & inputs, const Traversal & traversal, const texture::Textures & textures,
-        const std::function<bool()> & stop) = 0;
+        const OslGroups & groups, const std::function<bool()> & stop) = 0;
 
     /**
      * Runs the hit view once for each pixel of an image of the given size.

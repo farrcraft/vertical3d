@@ -36,8 +36,16 @@ const boost::shared_ptr<v3d::brep::BRep>& Mesh::geometry() const noexcept {
 
 /**
  **/
+void Mesh::geometry(const boost::shared_ptr<v3d::brep::BRep>& geometry) {
+    released_ += geometry_->changes();
+    geometry_ = geometry ? geometry : boost::make_shared<v3d::brep::BRep>();
+    changed();
+}
+
+/**
+ **/
 std::uint64_t Mesh::revision() const noexcept {
-    return Item::revision() + geometry_->changes();
+    return Item::revision() + released_ + geometry_->changes();
 }
 
 };  // namespace v3d::editor::scene::item

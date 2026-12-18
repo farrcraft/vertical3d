@@ -21,7 +21,7 @@
 #include <api/render/realtime/frame/Recorder.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
-#include <api/render/tests/device/Headless.h>
+#include <api/render/tests/device/support/Headless.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/item/Mesh.h>

@@ -59,6 +59,7 @@ class Surfaces final {
     float open_ { 0.0F };
     float close_ { 0.0F };
     bool media_ { false };
+    bool casters_ { false };
     std::vector<std::string> notes_;
 };
 

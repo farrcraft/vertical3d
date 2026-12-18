@@ -59,6 +59,13 @@ inside each one, behind these calls beside memory.
   hierarchies and the light tree, and displacing geometry. `host()` gives the `CpuDevice` that
   runs it, which is the device itself when the CPU renders. Host work that runs kernel code reads
   textures through `device::cpuTextures()`, the CPU's texture access.
+- **`paths()` takes the scene's groups of OSL shaders**, which the CPU's texture access runs. A
+  render gives them only when the device is its own host, and a GPU's work runs none of them. The
+  CUDA device runs groups compiled for OptiX instead, and the HIP device runs none, so it renders
+  a material whose surface is an OSL shader diffuse, as
+  [Osl.md](Osl.md#making-and-running-a-group) says. Each build on a GPU names the materials whose
+  OSL it left out, in its `withoutOsl` and in the log. The groups read textures through the CPU's
+  access, so a render makes them after the textures.
 
 Background: [ADR-0266](../adr/offline/0266-offline-each-device-brings-its-traversal-textures-and-schedule.md)
 
@@ -137,7 +144,7 @@ pass this way for an edit, as [Interactive.md](Interactive.md#stopping-and-resum
   thread runs a tile's pixels one after another, row by row.
 - **Threads come from oneTBB.** Each `CpuDevice` has a TBB arena. It runs on at most the threads
   its constructor names, or on as many as TBB gives the process when it names 0. A host that
-  limits TBB's threads, as a Hydra host may, limits moya's too.
+  limits TBB's threads, as a Hydra host may and moya.exe's `--threads` does, limits moya's too.
 - **TBB is behind `device/internal/Arena.h`**, so only the device's source includes it, and
   libmoya links it PRIVATE.
 - **An image with no pixels runs nothing.**
@@ -177,6 +184,9 @@ instruction sets, the node layout, the traversal and the table of entry points.
   kernel function a launch runs. Two sources in one binary that compiled the same inline
   function for different instruction sets would leave the linker free to keep the newer copy
   for both.
+- **The table's `nearest` entry traces one ray on the host** through the hierarchies, with every
+  surface solid. `CpuTraversal::nearest()` gives it as a function, which an OSL shader's
+  `trace()` traces through.
 - **A table's parameters hold no instruction-specific type**, since libmoya and each library
   compile them from the same headers and have to agree on their layout. `cpu::Traversal`
   declares its functions in a header that libmoya sees, and only the libraries define them.
@@ -230,6 +240,12 @@ named for a GPU, and names no vendor.
   every GPU.
 - **`v3dlib_moya_gpu` is the layer's headers that a back end's library and kernels share** with
   libmoya: the table and the stages. It is built whether or not any back end is.
+- **The layer runs guiding, manifold walks and dispersion as the CPU does**, from the same kernel
+  code. While the guiding field trains, `GpuWork` holds the points each path keeps in an array
+  by path, and counts them in the paths a wave can hold. Otherwise it holds none. A GPU renders
+  from its own copy of the guiding field, which the host uploads and reads back, as
+  [Guiding.md](Guiding.md#the-field-on-each-device) says. A manifold walk runs within the surface
+  stage, as [Integrator.md](Integrator.md#the-stages-on-a-gpu) says.
 - **A change to the layer is tested on every GPU back end**, not only on the one at hand.
 - **`Device::Denoising::Kind` names OIDN's device for each back end**: `Cpu`, `Hip` and `Cuda`.
 
@@ -470,9 +486,18 @@ library, and a CUDA device never opens there.
   such as `CUDA on NVIDIA GeForce RTX 4070, sm_89`.
 - **An entry has a pipeline of its own**, made the first time it is launched and kept with its
   module. The pipeline holds the entry's ray generation program, and the miss program and two
-  hit groups its module shares among its entries, with a table of one record for each. Its stack
-  is computed from its programs. A launch of an entry the module does not hold fails with the
+  hit groups its module shares among its entries, and the GPU's direct callables, with a table of
+  one record for each. Its stack is computed from its programs, with a callable called no deeper
+  than one call from the entry. A launch of an entry the module does not hold fails with the
   program's name.
+- **`callables()` gives every pipeline the GPU's direct callables**, from modules of PTX, which
+  a program calls by their place in the order given. A function a module calls is found in
+  another module when the pipeline is linked, so each module holds at least one callable that
+  keeps it in the pipeline. Each pipeline made before is linked again at its next launch. A
+  module whose text the GPU already holds is not compiled again. A module that does not compile,
+  or a callable no module defines, is refused with the reason and leaves the callables as they
+  were. OSL's groups are the callables the device's own programs call, as
+  [A group compiled for OptiX](Osl.md#a-group-compiled-for-optix) says.
 - **A launch runs in blocks**, as on HIP: 256 by 256 pixels, row by row, each one OptiX launch
   of the block's size, which the host waits for. Its region is copied to the GPU's one launch
   variable before it starts, so launches take a lock and run one at a time. With a stop, a launch

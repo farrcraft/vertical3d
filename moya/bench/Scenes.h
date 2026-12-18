@@ -5,10 +5,14 @@
 
 #pragma once
 
+#include <moya/bench/OslShaders.h>
+#include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/Value.h>
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -42,6 +46,18 @@ struct Fixed {
  * A scale below 1 makes each scene that many times smaller, for a short pass.
  **/
 std::vector<Fixed> scenes(float scale);
+
+/**
+ * A shader node of a language, materialx unless another is given, of a shader and its constant
+ * inputs. A MaterialX node's shader is a node definition, and an OSL node's a source file.
+ **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the node's name, then its shader
+scene::Handle node(scene::Scene & scene, const std::string & name, const std::string & shader, const std::vector<std::pair<std::string, scene::Value>> & inputs,
+    const std::string & language = "materialx");
+
+/** A closed ball of a radius, placed at a centre, with a material. It gives its instance. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the ball's name, then its material
+scene::Handle ball(scene::Scene & scene, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material);
 
 /**
  * The lit scene the integrator is timed over: a room whose floor is the small triangles' rippled
@@ -97,6 +113,29 @@ boost::shared_ptr<scene::Scene> fogRoom(float scale, std::uint32_t side, std::ui
  * surface scatters below it by a random walk. The scene is committed and applied.
  **/
 boost::shared_ptr<scene::Scene> subsurfaceRoom(float scale, std::uint32_t side, std::uint32_t samples);
+
+/**
+ * Writes the sources of the OSL room's shaders to a directory, the same on every run, and gives
+ * their paths. Each file is named for its shader.
+ *
+ * @throws std::runtime_error when a file cannot be written
+ **/
+OslShaders oslSources(const std::string & directory);
+
+/**
+ * The lit room in OSL, of the shaders' files given. Its floor is OpenPBR, whose base colour mixes
+ * two colours by a noise of the position and whose specular roughness follows the same noise, both
+ * from the OSL pattern. Its walls are the OSL surface of closures: a rough dielectric's reflection
+ * layered over Oren-Nayar's diffuse. The scene is committed and applied.
+ **/
+boost::shared_ptr<scene::Scene> oslRoom(float scale, std::uint32_t side, std::uint32_t samples, const OslShaders & shaders);
+
+/**
+ * The OSL room with its floor and walls written in MaterialX's nodes, which compute what its OSL
+ * computes. The noise, the mix and the roughness are standard nodes. The walls are MaterialX's
+ * surface over a layer of the same two BSDFs. The scene is committed and applied.
+ **/
+boost::shared_ptr<scene::Scene> oslTwinRoom(float scale, std::uint32_t side, std::uint32_t samples);
 
 /**
  * A lock of hair, 16384 round cubic b-spline strands at a scale of 1, hanging from a band above

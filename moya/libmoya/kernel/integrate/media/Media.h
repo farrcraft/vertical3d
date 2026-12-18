@@ -13,6 +13,7 @@
 #include <moya/libmoya/kernel/sample/Hash.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/Surfaces.h>
+#include <moya/libmoya/kernel/volume/Enclosed.h>
 #include <moya/libmoya/kernel/volume/Medium.h>
 
 #include <cmath>
@@ -187,8 +188,9 @@ MOYA_KERNEL inline std::int32_t priorityOf(const surface::Surfaces & surfaces, c
 
 /**
  * The index of refraction of the medium a material encloses. A layered material's is its specular
- * index, scaled by its specular weight as its dielectric is. A boundary's is one, and any other
- * material's is its first dielectric closure's that is not thin.
+ * index, scaled by its specular weight as its dielectric is. A boundary's is one, a flattened
+ * material's is the index of its tree's first dielectric, and any other material's is its first
+ * dielectric closure's that is not thin.
  **/
 MOYA_KERNEL inline float indexOf(const surface::Material & material) {
     if (material.boundary != 0U) {
@@ -196,6 +198,9 @@ MOYA_KERNEL inline float indexOf(const surface::Material & material) {
     }
     if (material.layered != 0U) {
         return bsdf::Layering::specularIndex(material.surface);
+    }
+    if (material.flattened != 0U) {
+        return material.transmits != 0U ? material.surface.specularIor : 1.0F;
     }
     for (std::uint32_t i = 0; i < material.count && i < surface::kMostMaterialClosures; ++i) {
         if (material.closures[i].model == bsdf::Model::Dielectric && material.closures[i].thin == 0U) {
@@ -216,17 +221,36 @@ MOYA_KERNEL inline bool walksInto(const surface::Material & material) {
 
 /**
  * A closed surface a hit met, of the material at a place among the surfaces' materials, and
- * whether the path walks its subsurface.
+ * whether the path walks its subsurface. A material that shades its medium encloses the one
+ * shaded gives, at its index when that is above zero, or an empty medium when none is given. A
+ * path that walks the subsurface of a material that is not layered walks the medium shaded gives
+ * below the subsurface, or an empty medium when none is given.
  **/
-MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, const geometry::Hit & hit, std::uint32_t material, bool walk) {
+MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, const geometry::Hit & hit, std::uint32_t material, bool walk,
+    const volume::Enclosed * shaded = nullptr) {
     const std::uint32_t innermost = hit.depth != 0U ? hit.instances[hit.depth - 1U] : 0U;
-    return Enclosure { .key = keyOf(hit),
+    Enclosure out { .key = keyOf(hit),
         .priority = priorityOf(surfaces, hit),
         .index = indexOf(surfaces.materials[material]),
         .material = material,
         .walk = walk ? 1U : 0U,
         .object = innermost,
         .asset = hit.instances[0] };
+    if (walk && surfaces.materials[material].layered == 0U) {
+        out.shaded = 1U;
+        if (shaded != nullptr) {
+            out.medium = shaded->walked;
+        }
+        return out;
+    }
+    if (surfaces.materials[material].shadedMedium != 0U) {
+        out.shaded = 1U;
+        if (shaded != nullptr) {
+            out.medium = shaded->medium;
+            out.index = shaded->index > 0.0F ? shaded->index : out.index;
+        }
+    }
+    return out;
 }
 
 /** A closed surface a hit met, which a path walks as walksInto() says. **/
@@ -235,15 +259,20 @@ MOYA_KERNEL inline Enclosure enclosureOf(const surface::Surfaces & surfaces, con
 }
 
 /**
- * The homogeneous medium the path is in: the subsurface's of the closed surface it walks, or the
- * medium its winning surface's material encloses, or nullptr in the air.
+ * The homogeneous medium the path is in, or nullptr in the air. It is the subsurface's of the
+ * closed surface it walks: the one it took where it entered, when it took one, or else the one its
+ * material holds. Otherwise it is the one its winning surface holds, when that surface's
+ * material shades its medium, or else the medium the material encloses.
  **/
 MOYA_KERNEL inline const volume::Medium * mediumOf(const surface::Surfaces & surfaces, const Media & media) {
-    const std::uint32_t at = media.medium();
-    if (at == surface::kNoMaterial || at >= surfaces.materials.size) {
+    const Enclosure * inside = media.current();
+    if (inside == nullptr || inside->material == surface::kNoMaterial || inside->material >= surfaces.materials.size) {
         return nullptr;
     }
-    return media.walking() ? &surfaces.materials[at].walked : &surfaces.materials[at].medium;
+    if (inside->walk != 0U) {
+        return inside->shaded != 0U ? &inside->medium : &surfaces.materials[inside->material].walked;
+    }
+    return inside->shaded != 0U ? &inside->medium : &surfaces.materials[inside->material].medium;
 }
 
 };  // namespace v3d::moya::kernel::integrate::media

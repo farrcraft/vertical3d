@@ -96,9 +96,18 @@ camera. Each camera's directory is named by a number the scene gives the camera,
 `camera3.0001.rib` and `camera3.0001.png`. The `.rib` file describes the frame for moya, and the
 `.png` file is the picture.
 
-While a batch runs, the caption says which frame is rendering, as in `rendering 3 of 120`. You
-can go on working. A batch renders the animation as keyed, so a change you have not keyed is not
-in it.
+While a batch runs, the caption says how many frames are rendering and how many are done, as in
+`rendering 4 frames, 2 of 120 done`. You can go on working. A batch renders the animation as
+keyed, so a change you have not keyed is not in it.
 
-Choose **Render > Stop** to stop the render and the batch. The frame being rendered stops, and no
-more frames are rendered.
+A batch renders several frames at once, each with an equal share of the computer's threads.
+Unless you choose otherwise, it renders a quarter as many frames at once as the computer has
+threads, and at least one. To choose the number, type `render.batch_processes({ count: 4 })` in
+the console, as [Commands.md](Commands.md#name-a-command-in-a-script) says. The editor keeps the
+number for every project. A batch rendered on the GPU renders one frame at a time.
+
+Choose **Render > Stop** to stop the render and the batch. Every frame being rendered stops, and
+no more frames are rendered.
+
+A batch can also run with no window, from a script, as
+[Commands.md](Commands.md#run-a-script-with-no-window) says.

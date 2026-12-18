@@ -12,7 +12,9 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
-#include <moya/tests/GpuTracing.h>
+#include <moya/tests/hip/support/Hip.h>
+#include <moya/tests/hip/support/programs/Filtered.h>
+#include <moya/tests/support/gpu/GpuTracing.h>
 
 #include <cstdint>
 #include <vector>
@@ -20,9 +22,6 @@
 #include <boost/test/unit_test.hpp>
 
 #include <glm/vec2.hpp>
-
-#include "Filtered.h"
-#include "Hip.h"
 
 namespace v3d::moya::tracing::hip {
 namespace {

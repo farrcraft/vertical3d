@@ -55,6 +55,15 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   `api/render/tests/window/`. See [The render window suite](#the-render-window-suite).
 - **One suite per app that has logic worth testing**, in the app's `tests/` directory: moya,
   vertical3d, and the five demos under `demos/`.
+- **One more for moya's Hydra render delegate**, `moya_hydra`, from `moya/hydra/tests/`. It loads
+  the delegate through Plug, as a host does, and needs neither a window nor a GPU.
+  [Hydra.md](../offline/Hydra.md#testing) describes its cases, and the case of moya's suite that
+  renders through Blender with moya's add-on.
+- **One more for each of moya's optional parts**, built only with its option on: `moya_hip` with
+  `V3D_MOYA_HIP`, `moya_cuda` with `V3D_MOYA_CUDA`, and `moya_osl`, from `moya/tests/osl/`, with
+  `V3D_MOYA_OSL`. A GPU suite skips where no GPU of its kind is present. `moya_osl` needs no GPU,
+  but its cases of groups compiled for OptiX are built only with `V3D_MOYA_CUDA` on too.
+  [RunningAndTesting.md](../offline/RunningAndTesting.md) says what each holds.
 - **One more for the ui on a real device**, `ui_device`, from `api/ui/tests/device/`. It draws
   text through the text renderer and its glyph pages with the render device suite's headless
   device, whose `Headless.cpp` it compiles, from the faces in the shared data. It skips where
@@ -66,6 +75,20 @@ as that suite does, and CI fails it on a skip, as it does that suite.
 
 `ctest -N` lists every suite. The test sources are the record of what each suite checks. A change
 with a testable CPU-side part is expected to add test cases.
+
+Within a suite, the sources follow the tree's size rules
+([Conventions.md](Conventions.md#directories)):
+
+- **A test file sits in the subdirectory that mirrors the directory it tests.** A case of
+  `vertical3d/src/scene/` is in `vertical3d/tests/scene/`. A suite's `TestMain` stays at the top
+  of its `tests/` directory.
+- **A file that checks a whole program rather than one directory** goes in a subdirectory named
+  for what it checks, such as the scenes a renderer draws.
+- **Helpers that several directories share** go in a subdirectory of their own.
+- **A directory holds at most 15 sources, and a file at most 1000 lines.** A longer test file is
+  split into files by what its cases check. A case keeps its name when its file moves or splits.
+- **Fixtures** are grouped into subdirectories of the suite's data directory by what they are
+  for. No gate counts them.
 
 ### What has no automated test
 
@@ -152,8 +175,9 @@ copy their `tests/data/` to `data/`. Some copy something else:
 - `asset_media` copies the asset suite's `api/asset/tests/data/` to `data/`.
 - `render_device` copies `api/render/tests/device/data/` to `data/`.
 - `ui` and `vertical3d` copy `api/ui/tests/fonts/` to `fonts/`: a monospaced face at which
-  `api/ui/tests/Typeset.h` sets every character ten pixels wide, and a face that sets Hebrew.
-  The helper's renderer tells a test each line it draws, through `TextRenderer::trace()`.
+  `api/ui/tests/support/Typeset.h` sets every character ten pixels wide, and a face that sets
+  Hebrew. The helper's renderer tells a test each line it draws, through
+  `TextRenderer::trace()`.
 - `font` copies `api/font/tests/fonts/` to `fonts/`, and `ui` copies it into its `fonts/` too.
 - `shell` copies `api/shell/tests/fixtures/` to `fixtures/`, and the shared `data/ui/` into the
   game fixture's `data/ui/`.
@@ -167,15 +191,31 @@ Some suites take data through the helpers an app uses instead:
 
 See [Traps](#traps) for what the copy means when you add a fixture.
 
-The glTF fixtures in `api/asset/tests/data/` are written by generators beside them, and each
-generator's header says why its fixture is shaped as it is. A `make_*_fixture.ts` generator writes
-glTF by hand through `gltf_writer.ts`, and Node runs it from the root of the tree:
-`node api/asset/tests/data/make_skin_fixture.ts`. `make_blender_fixture.py` builds a rig in
+The asset suite's `data/` holds the documents and the picture its own cases read, and the
+manifests in `manifest/`. Its glTF fixtures are grouped by what each checks. `models/` holds the
+models the loader reads whole, and `skins/` the skinned and animated ones. `flawed/` holds the
+files it refuses or reads with a note. A case names a fixture by its path from `data/`, such as
+`models/two_surfaces.glb`. The generators that write the glTF fixtures are in
+`api/asset/tests/generators/`, outside the copied directory, and each generator's header says why
+its fixture is shaped as it is. A `make_*_fixture.ts` generator writes glTF by hand through
+`gltf_writer.ts`, and Node runs it from the root of the tree:
+`node api/asset/tests/generators/make_skin_fixture.ts`. `make_blender_fixture.py` builds a rig in
 Blender and exports it with Blender's own exporter. moya's `make_blender_smoke.py` simulates a
 puff of smoke in Blender and keeps the grid Blender's own OpenVDB cache writes, and
-`make_blender_fire.py` does the same for a small fire, whose flame grid lights it. Blender scripts
-only in Python, so its generators are written in Python. Each one's header gives the command
-line.
+`make_blender_fire.py` does the same for a small fire, whose flame grid lights it.
+`make_blender_scene.py` makes a scene in Blender, saves it as `blender/scene.blend`, and writes it
+with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for Blender is held to.
+Each generator's header gives the command line. The moya manual's data files in
+`docs/manual/moya/scenes/data/` have generators of the same kind. `make_blender_sky.py` renders
+Blender's sky to `sky.exr`, the image a dome light reads in the manual's pictures.
+`make_blender_smoke.py` and `make_blender_fire.py` there simulate a plume of smoke and a fire
+finer than the test fixtures, and keep only the grids the volumes picture reads.
+
+**Python is allowed in two places only**, since Blender runs scripts only in Python. One is a
+generator that Blender runs to make a fixture or a data file of the manual. The other is moya's
+add-on for Blender, `moya/hydra/blender/__init__.py`, which Blender loads. Python appears nowhere
+else in the tree, embedded in another file included. A generator that Blender does not run is
+TypeScript, run by Node.
 
 ### Patterns the suites use
 
@@ -217,6 +257,11 @@ node scripts/failsfirst.ts --build <dir>    # reuse a build other than out/build
 node scripts/failsfirst.ts --fresh          # start again from no worktree and no build
 ```
 
+The worktree build reuses the packages the build `--build` names, and is configured with that
+build's choice of what to build: `V3D_BUILD_APPS`, `V3D_BUILD_MOYA`, `V3D_LIBRARIES` and moya's
+`V3D_MOYA_` options. A case in a suite that only an option builds, such as `moya_osl` with
+`V3D_MOYA_OSL`, is checked by naming a build with that option on.
+
 The worktree and its build stay between runs, in `v3d-failsfirst\<build name>` under the system
 temporary directory, or in the directory `--scratch` names. A run resets the worktree to its head
 and configures the build again from no cache. A file whose bytes are the same as on the last run
@@ -230,7 +275,10 @@ its base version, and runs each new case there. Each case should fail or fail to
 fails only when Boost.Test reports a failed check. A binary that cannot start, or that exits
 with an error and reports no failure, is "not run". A case that passes is a weak test, and the
 script exits with 1. A case that was not run, or was skipped, leaves it unchecked, and the script
-exits with 2.
+exits with 2. A case the binary does not hold, inside a preprocessor conditional block such as
+`#if defined(V3D_MOYA_BLENDER)`, is "not built here": the build leaves it out by design. It is not
+checked, and does not change the exit status. Run the script on a build that meets the condition
+to check it.
 
 A case can guard against a defect that only the change itself makes possible, such as a double
 release under a release rule the same change adds. That case passes on the base by design. Its
@@ -297,6 +345,11 @@ tree is instrumented, not the vcpkg packages, so a fault inside a package goes u
   its output. Unoptimised under the sanitizers, one runs for most of an hour. The suites check the
   kernel code the generators run, under the sanitizers.
 
+- **OpenUSD's own allocations are not reported as leaks on Linux.** Its registries and
+  singletons are made on first use and never freed, so every program that opens a stage would
+  end with a leak report. [scripts/portable/lsan.supp](../../scripts/portable/lsan.supp)
+  suppresses each leak whose stack passes through one of OpenUSD's libraries, and build.sh sets
+  `LSAN_OPTIONS` to read it. A sanitized build run outside build.sh sets it the same way.
 - **CI** builds the Linux job's libraries with both sanitizers, and every suite there runs
   under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are.
 - **On Windows**, the `asan` preset builds the whole tree with MSVC's AddressSanitizer. MSVC has
@@ -382,7 +435,7 @@ back with `vulkan::frame::Capture`. Every case asserts two things:
   image (see [Reference images](#reference-images)). The rest check chosen pixels or values by
   hand.
 
-A case builds a `v3d::test::Headless` from `device/Headless.h`: an instance, a device and a
+A case builds a `v3d::test::Headless` from `device/support/Headless.h`: an instance, a device and a
 context of its own. For a frame whose every pass names its own target, `draw(frame, target,
 &capture)` records the frame, copies the target's colour or depth into the capture, submits, and
 waits. `picture(frame, target, path)` does the same, writes the colour to a png, and returns it
@@ -485,7 +538,12 @@ Background: [ADR-0054](../adr/project/0054-testing-golden-images-hold-only-spec-
 ### moya references
 
 The moya suite renders scenes on the CPU and compares them with committed pictures in
-`moya/tests/data/`:
+`moya/tests/data/`. A scene's name begins with its group, such as `caustics-` or `paths-`, and its
+files are in the directory of that group, so `caustics-ball.rib` is in `data/caustics/`. A file
+that scenes of more than one group read is in a directory named for its kind: `images/` holds the
+pictures they show, and `materialx/` the MaterialX documents of RI's surfaces. `blender/` holds
+what Blender made, and the scripts that make it. `osl/` holds the OSL shaders beside the OSL
+scenes.
 
 - `foundation-chart.png` is rendered by moya, from code alone, and only in a spectral
   build.
@@ -494,6 +552,12 @@ The moya suite renders scenes on the CPU and compares them with committed pictur
   RI's standard lights, mesh lights, lights that `Illuminate` links, and a light that
   `paths.ies` shapes. Each holds the beauty as `R`, `G` and `B` floats and the standard error of
   each pixel's luminance as `error`.
+- `guiding-room.exr` and `caustics-*.exr` are rendered the same way. The room is closed but for a
+  gap in its ceiling, and is guided. Its render is also held to its twin that is not guided,
+  within the same bounds as a committed render. The caustics scenes walk their light samples
+  through marked casters. One holds a glass ball and a dispersive ball on a floor under a point,
+  a rect and a distant light. One is a pool of rippled water under a sun. One is a dispersive
+  prism that splits a small light seen through it.
 - `materials-*.exr` are rendered the same way, from scenes whose every surface is OpenPBR's. One
   puts a sphere of each of OpenPBR's lobes in a white furnace. One holds a metal, a glass, a
   coated, a fuzzed and a thin-filmed sphere. The others hold a textured quad, a normal-mapped
@@ -510,6 +574,12 @@ The moya suite renders scenes on the CPU and compares them with committed pictur
   define two RI surfaces of their names, which the scenes read from the shader search path, and
   `rippled.mtlx` holds a displacement.
 
+The scenes of the moya manual are held to rendering, not to a committed picture. The
+`moya_manual` part renders every RIB file under `docs/manual/moya/` small, with its shaders and
+data files, and fails on a line logged as a warning or an error.
+[RunningAndTesting.md](../offline/RunningAndTesting.md#building-and-testing) says how. The
+manual's pictures are made by `scripts/pictures.ts`, which no test runs.
+
 The chart is compared by `image::compare` at a tolerance of 1, which absorbs floating-point
 rounding differences between compilers. It reports the worst pixel and by how much. A failing
 case, or a case with no reference yet, writes what it rendered to `data_out/` beside the
@@ -522,7 +592,7 @@ distance within a tolerance, since the two round apart.
 [Traversal.md](../offline/Traversal.md#the-brute-force-traversal) states how it places the scene.
 
 A BSDF's samples are checked against its density by chi-squared, through `densityFit()` in
-`moya/tests/Scattering.h`, which every lobe's case calls.
+`moya/tests/support/Scattering.h`, which every lobe's case calls.
 
 - **The sphere about the shading normal is cut into bins even in the polar angle and the turn**,
   40 by 80, so a narrow lobe falls across many. Each bin expects the BSDF's density integrated
@@ -572,6 +642,20 @@ chance, so a case over every pixel allows more than one over a region's mean.
   every channel lie within five of the beauty's errors. Each Cryptomatte ID matches bit for bit,
   each manifest exactly, and each pixel's count of deep samples exactly. A second case renders
   each with every light twice as bright, and checks that the comparison fails it.
+- **A reference scene written in USD is held to its RIB file**, by one case for each group of scenes
+  in `moya/tests/stages`, with the comparison in `Stages.cxx`. The `.usda` beside a `.rib` file
+  makes the same scene, by moya.exe's descriptions, but for the differences its case lists with
+  their reasons. A path scene's stage renders through moya.exe within the same bounds of its RIB
+  file's render on the CPU, made by the case, which draws the same samples. A guided scene's stage
+  gives the very floats its RIB file gives, and makes its objects in the same order, so its render
+  matches the RIB render's bit for bit. One ray that goes another way changes what the field learns,
+  and with it every sample after, so two renders that differ in a last bit differ across the picture
+  on another compiler's mathematics. A camera and a light given as a matrix or a screen window read
+  the same on both sides, where an angle or an aim is rounded differently. The committed render is
+  not the bound, because moya.exe's EXR holds no errors and the reference cases already hold the RIB
+  render to it. A render that differs is left in `data_out/` as `<scene>-usd.exr`. Every `.usda` in
+  the directory belongs to a case. [Hydra.md](../offline/Hydra.md#testing) says how a stage says
+  what a RIB file says.
 - **Channels that split every path one way are checked to add up to the beauty**, in
   `LightPathsTest.cxx`. The first bounce's lobes sum to the beauty within float rounding, and
   the light groups, the lights of no group and the emitting objects sum to it too. A group's
@@ -585,7 +669,7 @@ chance, so a case over every pixel allows more than one over a region's mean.
 - **The fixtures are mirrored beside the suite when it builds.** A changed `.rib` file is copied
   at the next build, and the suite tests that copy.
 
-Each `.rib` file also has what moya makes of it committed in `moya/tests/data/scenes/`:
+Each `.rib` file also has what moya makes of it committed in the `scenes/` directory beside it:
 
 - `<scene>.txt` is the scene's description, as `moya --scene` prints it. The suite reads every
   file through the scene client and compares the two exactly.
@@ -598,8 +682,8 @@ Each `.rib` file also has what moya makes of it committed in `moya/tests/data/sc
   channel, in every scene, but on an edge of either view.
 
 Write both files again with `moya --scene` and `moya --hits`, from `moya/tests/` with `--file
-data/<scene>.rib`, when moya changes what a scene makes on purpose. A material scene
-names its MaterialX documents from there, so read from anywhere else it loses its networks.
+data/<group>/<scene>.rib`, when moya changes what a scene makes on purpose. A material scene
+names its MaterialX documents and pictures from there, so read from anywhere else it loses them.
 `--scene` writes to standard output, so its line endings are made LF before the file is
 committed.
 
@@ -608,8 +692,13 @@ committed.
 `moya_bench` times moya's hierarchies over fixed scenes, as
 [Traversal.md](../offline/Traversal.md#speed) describes. The suite runs one short pass of it,
 `--quick` at SSE4.2, in every build and checks that each scene and each room are timed, so it
-keeps working. Each GPU suite runs the same pass where its GPU is present, and checks that GPU's
-tables, which a build with a GPU back end prints after the CPU's. It holds the rays a sample the
+keeps working. It checks that each scene of the table of sampling differs in error from its twin
+with guiding or walks off. It checks that the Hydra delegate syncs each scene's stage, and that
+each edit to the painted room's stage rebuilds what the same edit rebuilds in a session. The OSL
+suite runs the same pass in a build with OSL, and checks that the OSL room and its twin in
+MaterialX are timed, and that each one's materials compile in a time. Each GPU suite runs the
+same pass where its GPU is present, and checks that GPU's tables, which a build with a GPU
+back end prints after the CPU's. It holds the rays a sample the
 GPU counts to the CPU's, since a sample makes the same choices on both. The textured room is
 the exception, since a path that misses a page of texture traces again. The benchmark's numbers mean
 something only in a Release build, `x64-Release` or one with a GPU back end. Compare a change

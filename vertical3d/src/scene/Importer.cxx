@@ -257,6 +257,7 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
 void Importer::addChannel(const interchange::Channel& channel, std::size_t item) {
     const glm::quat back = glm::inverse(parentCorrection(scene_.nodes[channel.node]));
     const glm::quat correction = corrections_[channel.node];
+    const scene::item::Item::Order order = import_.items[item]->order();
     const std::size_t count = std::min(channel.times.size(), channel.values.size());
     const bool cubic = channel.interpolation == interchange::Channel::Interpolation::CubicSpline &&
         channel.inTangents.size() >= count && channel.outTangents.size() >= count;
@@ -275,7 +276,7 @@ void Importer::addChannel(const interchange::Channel& channel, std::size_t item)
         glm::vec3 out(0.0F);
         if (channel.path == interchange::Channel::Path::Rotation) {
             const glm::quat rotation = back * glm::quat(raw.w, raw.x, raw.y, raw.z) * correction;
-            value = eulerNear(glm::normalize(rotation), near);
+            value = eulerNear(glm::normalize(rotation), near, order);
             near = value;
         } else if (channel.path == interchange::Channel::Path::Translation) {
             value = back * value;

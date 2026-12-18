@@ -35,11 +35,11 @@
 
 namespace v3d::moya::device::gpu {
 
-boost::filesystem::path HipDevice::besideExecutable() {
+boost::filesystem::path HipDevice::inRuntimeDirectory() {
 #ifdef _WIN32
-    return executableDirectory() / "moya_hip.dll";
+    return runtimeDirectory() / "moya_hip.dll";
 #else
-    return executableDirectory() / "moya_hip.so";
+    return runtimeDirectory() / "moya_hip.so";
 #endif
 }
 
@@ -49,7 +49,7 @@ HipDevice::HipDevice(CpuDevice & host, const boost::shared_ptr<internal::GpuLibr
 }
 
 std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> HipDevice::open(CpuDevice & host) {
-    return open(host, besideExecutable());
+    return open(host, inRuntimeDirectory());
 }
 
 std::expected<boost::shared_ptr<HipDevice>, v3d::type::Failure> HipDevice::open(CpuDevice & host, const boost::filesystem::path & library, std::uint32_t index) {

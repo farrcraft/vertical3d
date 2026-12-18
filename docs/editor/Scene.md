@@ -118,7 +118,8 @@ where it lives.
 
 The Modify menu's modelling items, which the tool shelf repeats, act on the selection. Each
 records one `command::Topology`. On a selection it cannot use, it does nothing and shows a notice
-saying why.
+saying why. An operation on a mesh that several items share changes each of them, as
+[Shared geometry](#shared-geometry) describes.
 
 - **Split Edge** (`transform::poly::split_edge`) works under the edge mask. It splits every
   selected edge of every selected mesh at its middle, and selects the two parts of each, so it
@@ -155,7 +156,7 @@ five kinds:
 
 | Kind | Class | Holds |
 |---|---|---|
-| Mesh | `Mesh` | A shared `brep::BRep`, which its transform places. Two mesh items may share one `BRep`, and then share its component selection too |
+| Mesh | `Mesh` | A shared `brep::BRep`, which its transform places. Two mesh items may share one `BRep`, as [Shared geometry](#shared-geometry) describes |
 | Camera | `Camera` | A `Lens`: perspective or orthographic, the angle of view in degrees, the orthographic half height, and the clipping distances. It looks along its own +z axis with +y up, as a camera profile with no rotation does |
 | Light | `Light` | An `Emission`: a point, distant or spot light, its colour and intensity, and a spot light's cone and soft edge in radians, with RI's standard shaders' defaults. A distant or spot light shines along its own +z axis |
 | Group | `Group` | Nothing of its own. It is a parent where no other item is to be one, and is drawn and picked as a box `GROUP_REACH` from its origin along each axis |
@@ -190,6 +191,28 @@ five kinds:
   them as translation × rotation × scale, which is the item's local matrix. Where the item is in
   the world comes from the scene's evaluation. `translation(v)` sets the position, and
   `translate(v)` adds an offset to it. A camera and a light ignore their scale.
+  - **A placement is set to values by one command.** `transform::place` takes `items`, the
+    selection by default, and `translation`, `rotation` and `scale`, each three numbers. Each value
+    left out keeps what the current frame shows of each item. The rotation is three angles in
+    degrees, turned in each item's own order. `command::place()` sets them, as one change named
+    `place`, and auto key keys what it set, as [Animation.md](Animation.md#auto-key) describes.
+    The space the values are in, and when an item cannot take them, are in
+    [Scripting.md](Scripting.md#placing-an-item-by-value).
+- **Rotation order.** `order()` is one of the six orders of x, y and z, `Item::Order::XYZ` to
+  `ZYX`, read from the axis turned first to the one turned last. The rotation itself is a
+  quaternion, so the order changes only how it reads as three angles, which
+  [Animation.md](Animation.md#what-is-keyed) describes. Setting it does not turn the item, and
+  moves the revision. A new item and an imported one turn in `XYZ`. A document saves the order,
+  and an item read from one turns in the order it was saved in.
+  - **A change of order is one command.** `edit::rotation_order` takes `items`, the selection by
+    default, `order`, the order's name such as `"ZXY"`, and `keep_pose`, false by default. It
+    keeps the angles, so each item turns, or with `keep_pose` keeps each item where it is and
+    keys its rotation again, as [Animation.md](Animation.md#what-is-keyed) describes. A name
+    that is not one of the six, in capitals, is refused, and so is a change with no item, or
+    with every item given in the order already. An item given in the order is left alone. It
+    is one change, `command::Reorder`, named `rotation order`, and `Scene::order()` sets each
+    item's order and rotation in it. The properties editor's Order list, under the rotation,
+    runs it on the item shown, keeping the angles.
 - **Where it is shown.** `Item::shown()` is two flags of the item's own: `views`, whether the
   views show it, and `renders`, whether a render does. Both are on for a new item, and the
   document saves both. An item is shown only where it and every item above it are, which
@@ -230,9 +253,11 @@ five kinds:
   and `Scene::item(id)` finds any kind.
 - **Selection.** `Scene::selection()` returns every selected item of every kind in insertion
   order, as `Items`. `Scene::selected<T>()` returns the selected items of one kind, so
-  `selected<Mesh>()` gives the `Meshes` an operation on components works through. Component
-  selection lives inside those meshes and may span several of them. A modelling operation runs
-  once on a `BRep` that two selected items share.
+  `selected<Mesh>()` gives the `Meshes` an operation on components works through. The scene
+  keeps each mesh item's component selection, which may span several of them. A modelling
+  operation runs once on a `BRep` that two selected items share.
+- **Shared geometry.** Several mesh items can show one `BRep`, which
+  [Shared geometry](#shared-geometry) describes.
 - **Visitors.** Code that reads the whole scene implements `scene::Visitor` and is passed to
   `Scene::accept()`, which calls the `visit` for each item's kind with where one evaluation of
   the scene puts it. Every `visit` is pure, so a new kind does not compile until each visitor
@@ -314,6 +339,44 @@ Background: [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy
 The four primitives in `api/brep/Primitives.h`, `brep::cube()`, `plane()`, `cylinder()` and
 `cone()`, are each one unit across and centred on the origin. Each is geometry, and the mesh
 item that holds it places it. The cylinder and the cone are open: they have no cap faces.
+
+### Shared geometry
+
+A mesh item's geometry is a `brep::BRep` held by a `boost::shared_ptr`, and several mesh items
+can hold the same one. The geometry is a record of its own that each item refers to. No item
+owns it, and none follows another.
+
+- **Which items share it.** `Scene::sharing(geometry)` gives every mesh item in the scene that
+  shows a geometry, in the scene's order. A geometry two or more of them show is shared.
+- **An import keeps its sharing.** Each glTF or USD mesh is built once, and every node that
+  names it becomes an item that shows the same `BRep`.
+- **An edit changes every item that shows it.** A modelling operation, a move of components and
+  an undo of either act on the geometry, so each item that shows it changes. A modelling
+  operation runs once on geometry that two selected items share, and one undo puts it back for
+  all of them. Each such item's revision moves, since it counts its geometry's changes.
+- **Selection is the item's.** Components are selected per item, so two items that share a
+  geometry select its parts apart. An operation that renumbers the geometry clears the component
+  selection of every item that shows it.
+- **Make Unique.** Edit > Make Unique (`edit::make_unique`) gives each item it is given a copy
+  of the geometry it shares, so an edit of the copy changes no other item. It takes the
+  selection, or the items a script names. When every item that shows a geometry is given, the
+  first in the scene's order keeps the geometry and the others take copies. An item that is not
+  a mesh, or that shares nothing, is left alone, and with nothing to change the command is
+  refused. It is one change, named `make unique`, and undo gives each item the geometry it
+  shared again. A copy has the same parts in the same order, so the component selection still
+  holds. `Mesh::geometry(geometry)` sets an item's geometry, and its revision still moves up
+  when the new geometry has changed fewer times than the old.
+- **Where it is shown.** The outliner's row of a shared mesh says how many items share it, as
+  `Cube (shared by 3)`, itself among them. The properties editor's Mesh tab says the same, as
+  `Shared by 3 items`, with a Make Unique button for the item it shows.
+- **A save keeps it.** The scene document writes each geometry once, as a record every item that
+  shows it names, and a read gives those items one `BRep` again, as
+  [Files.md](Files.md#scene-documents) describes.
+- **A render sends it once.** The RIB export writes it as one object and the translator makes one
+  prototype of it, which each item that shows it places, as
+  [Rendering.md](Rendering.md#what-is-rendered) describes.
+
+Background: [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md)
 
 ## Viewports
 
@@ -533,13 +596,14 @@ A user whose settings hold a set of their own sees that set instead, so a worksp
 ships later reaches them through `workspace::reset` or an import, as below.
 
 **What the user's settings hold.** The engine's settings document, under the app's identity,
-holds three keys:
+holds these keys:
 
 | Key | Holds |
 |---|---|
 | `workspaces` | the user's own set, once they keep or import a workspace. It replaces the shipped set from then on |
 | `projects` | each project's record, keyed by the absolute path of its directory: the `workspace` it was last shown in, and under `layouts` its arrangement in each workspace it was shown in |
 | `workspace` | the workspace last shown |
+| `interpolation` | the interpolation of new keys, by its name, as [Animation.md](Animation.md#a-keys-interpolation) describes |
 
 A project's arrangement is kept in the user's settings rather than in the project, so arranging
 areas never marks a project unsaved, and the project's files hold only content.

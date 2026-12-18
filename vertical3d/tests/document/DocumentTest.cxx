@@ -4,6 +4,8 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Primitives.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
 #include <api/curve/Nurbs.h>
@@ -13,6 +15,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -23,8 +26,12 @@
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/Project.h>
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <fstream>
+#include <ios>
 #include <string>
 #include <tuple>
 #include <variant>
@@ -74,6 +81,36 @@ v3d::editor::document::Document document(const boost::filesystem::path& project)
  **/
 std::string said(const v3d::editor::document::Outcome& outcome) {
     return outcome ? outcome->message : outcome.error().reason;
+}
+
+/**
+ * Write a glTF file of one square mesh, which two nodes each place, with its buffer beside it.
+ * @return the file
+ **/
+boost::filesystem::path twoNodesOneMesh(const boost::filesystem::path& directory) {
+    boost::filesystem::create_directories(directory);
+    // two triangles of a square, then its four corners
+    const std::array<std::uint16_t, 6> indices{ 0, 1, 2, 0, 2, 3 };
+    const std::array<float, 12> points{ 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F };
+    std::ofstream buffer((directory / "square.bin").string(), std::ios::binary);
+    buffer.write(reinterpret_cast<const char*>(indices.data()), sizeof(indices));
+    buffer.write(reinterpret_cast<const char*>(points.data()), sizeof(points));
+    buffer.close();
+    const boost::filesystem::path file = directory / "shared.gltf";
+    std::ofstream(file.string()) << R"({
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [ { "nodes": [ 0, 1 ] } ],
+  "nodes": [ { "name": "Left", "mesh": 0 }, { "name": "Right", "mesh": 0, "translation": [ 2.0, 0.0, 0.0 ] } ],
+  "meshes": [ { "name": "Square", "primitives": [ { "attributes": { "POSITION": 1 }, "indices": 0 } ] } ],
+  "buffers": [ { "uri": "square.bin", "byteLength": 60 } ],
+  "bufferViews": [ { "buffer": 0, "byteOffset": 0, "byteLength": 12 }, { "buffer": 0, "byteOffset": 12, "byteLength": 48 } ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5123, "count": 6, "type": "SCALAR" },
+    { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3", "min": [ 0.0, 0.0, 0.0 ], "max": [ 1.0, 1.0, 0.0 ] }
+  ]
+})";
+    return file;
 }
 
 /**
@@ -530,6 +567,19 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_imports_as_one_change) {
 }
 
 /**
+ * A stage whose mesh is bound to a material written in OSL imports the mesh, and its outcome
+ * counts the material it left out.
+ **/
+BOOST_AUTO_TEST_CASE(a_usd_stage_says_it_left_its_materials_out) {
+    const Scratch scratch("materials");
+    v3d::editor::document::Document edited = document(scratch.path());
+
+    const v3d::editor::document::Outcome imported = edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "osl_material.usda");
+    BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
+    BOOST_CHECK_EQUAL(said(imported), "imported 2 items from osl_material.usda - 1 thing left out, which the log lists");
+}
+
+/**
  * A file that is neither glTF nor USD, or cannot be read, is refused and changes nothing.
  **/
 BOOST_AUTO_TEST_CASE(an_import_that_cannot_be_read_changes_nothing) {
@@ -545,6 +595,120 @@ BOOST_AUTO_TEST_CASE(an_import_that_cannot_be_read_changes_nothing) {
     BOOST_CHECK_NE(said(missing).find("missing.glb"), std::string::npos);
     BOOST_CHECK_EQUAL(edited.scene()->count(), 0U);
     BOOST_CHECK_EQUAL(edited.history()->undoDepth(), 0U);
+}
+
+/**
+ * A glTF mesh that two nodes place imports as two items that show one geometry. An edit of it
+ * through one item changes what both show, and one undo puts both back.
+ **/
+BOOST_AUTO_TEST_CASE(a_mesh_on_two_nodes_imports_and_edits_as_one) {
+    const Scratch scratch("shared");
+    v3d::editor::document::Document edited = document(scratch.path() / "project");
+    const v3d::editor::document::Outcome imported = edited.importScene(twoNodesOneMesh(scratch.path() / "file"));
+    BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = edited.scene();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> left = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Left"));
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> right = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Right"));
+    BOOST_REQUIRE(left && right);
+    BOOST_REQUIRE(left->geometry() == right->geometry());
+    BOOST_CHECK_EQUAL(scene->sharing(left->geometry().get()).size(), 2U);
+    BOOST_REQUIRE_EQUAL(left->geometry()->vertexCount(), 4U);
+
+    // only the left item is selected, with one of its edges
+    scene->deselect();
+    left->selected(true);
+    scene->components().select(left->id(), v3d::editor::scene::item::Component::Edge, 0, true);
+    const std::uint64_t rightBefore = right->revision();
+    BOOST_REQUIRE(edited.splitEdges().has_value());
+    BOOST_CHECK_EQUAL(left->geometry()->vertexCount(), 5U);
+    BOOST_CHECK_EQUAL(right->geometry()->vertexCount(), 5U);
+    BOOST_CHECK_GT(right->revision(), rightBefore);
+
+    BOOST_REQUIRE(edited.undo().has_value());
+    BOOST_CHECK(left->geometry() == right->geometry());
+    BOOST_CHECK_EQUAL(left->geometry()->vertexCount(), 4U);
+    BOOST_CHECK_EQUAL(right->geometry()->vertexCount(), 4U);
+}
+
+/**
+ * A glTF mesh that two nodes place saves as one geometry, and opens as two items that share it,
+ * so an edit through one still changes both.
+ **/
+BOOST_AUTO_TEST_CASE(a_shared_mesh_saves_and_opens_shared) {
+    const Scratch scratch("shared_saved");
+    v3d::editor::document::Document edited = document(scratch.path() / "project");
+    const v3d::editor::document::Outcome imported = edited.importScene(twoNodesOneMesh(scratch.path() / "file"));
+    BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
+    BOOST_REQUIRE(edited.save().has_value());
+
+    v3d::editor::document::Document opened = document(scratch.path() / "elsewhere");
+    BOOST_REQUIRE(opened.open(scratch.path() / "project" / v3d::editor::store::Project::MANIFEST).has_value());
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = opened.scene();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> left = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Left"));
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> right = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Right"));
+    BOOST_REQUIRE(left && right);
+    BOOST_CHECK(left->geometry() == right->geometry());
+    BOOST_CHECK_EQUAL(scene->sharing(left->geometry().get()).size(), 2U);
+
+    scene->deselect();
+    left->selected(true);
+    scene->components().select(left->id(), v3d::editor::scene::item::Component::Edge, 0, true);
+    BOOST_REQUIRE(opened.splitEdges().has_value());
+    BOOST_CHECK_EQUAL(right->geometry()->vertexCount(), 5U);
+}
+
+/**
+ * Make Unique gives an item a copy of the geometry it shares, as one change, and an edit of
+ * either then leaves the other alone. Undo shares the geometry again. With every item that shows
+ * a geometry given, the first keeps it, and an item that shares nothing is refused.
+ **/
+BOOST_AUTO_TEST_CASE(make_unique_gives_an_item_its_own_geometry) {
+    const Scratch scratch("unique");
+    v3d::editor::document::Document edited = document(scratch.path());
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = edited.scene();
+    const boost::shared_ptr<v3d::brep::BRep> shared = v3d::brep::cube();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> first = boost::make_shared<v3d::editor::scene::item::Mesh>(shared);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> second = boost::make_shared<v3d::editor::scene::item::Mesh>(shared);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> third = boost::make_shared<v3d::editor::scene::item::Mesh>(shared);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> alone = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    for (const boost::shared_ptr<v3d::editor::scene::item::Mesh>& mesh : { first, second, third, alone }) {
+        scene->add(mesh);
+    }
+
+    const v3d::editor::document::Outcome refused = edited.makeUnique({ alone });
+    BOOST_CHECK_EQUAL(said(refused), "make unique: no mesh given shares its geometry");
+    BOOST_CHECK_EQUAL(edited.history()->undoDepth(), 0U);
+
+    const v3d::editor::document::Outcome made = edited.makeUnique({ second });
+    BOOST_CHECK(undoable(made));
+    BOOST_CHECK_EQUAL(said(made), "gave 1 item geometry of its own");
+    BOOST_CHECK(first->geometry() == shared);
+    BOOST_CHECK(third->geometry() == shared);
+    BOOST_REQUIRE(second->geometry() != shared);
+    BOOST_CHECK_EQUAL(second->geometry()->vertexCount(), shared->vertexCount());
+
+    // an edit of the copy leaves the shared geometry alone
+    second->selected(true);
+    scene->components().select(second->id(), v3d::editor::scene::item::Component::Edge, 0, true);
+    BOOST_REQUIRE(edited.splitEdges().has_value());
+    BOOST_CHECK_EQUAL(second->geometry()->vertexCount(), 9U);
+    BOOST_CHECK_EQUAL(shared->vertexCount(), 8U);
+
+    BOOST_REQUIRE(edited.undo().has_value());
+    BOOST_REQUIRE(edited.undo().has_value());
+    BOOST_CHECK(second->geometry() == shared);
+    BOOST_CHECK_EQUAL(shared->vertexCount(), 8U);
+
+    // every item that shows the geometry given: the first keeps it, and the others each take a copy
+    const v3d::editor::document::Outcome every = edited.makeUnique({ third, second, first });
+    BOOST_CHECK_EQUAL(said(every), "gave 2 items geometry of their own");
+    BOOST_CHECK(first->geometry() == shared);
+    BOOST_CHECK(second->geometry() != shared);
+    BOOST_CHECK(third->geometry() != shared);
+    BOOST_CHECK(second->geometry() != third->geometry());
+    BOOST_CHECK_EQUAL(scene->sharing(shared.get()).size(), 1U);
+    BOOST_REQUIRE(edited.undo().has_value());
+    BOOST_CHECK_EQUAL(scene->sharing(shared.get()).size(), 3U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

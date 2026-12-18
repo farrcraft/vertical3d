@@ -18,7 +18,8 @@ its name.
 - **Click the eye** at the end of a row to hide its item from the views, or show it again.
 
 Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a
-light yellow and a group a darker grey.
+light yellow and a group a darker grey. A mesh that shares its shape with other items says how
+many share it, counting itself, as in `Cube (shared by 3)`.
 
 To show an outliner in an area, move the cursor over it and press Shift+F9.
 
@@ -57,7 +58,9 @@ Select one item. The properties editor shows it under three tabs:
   - **Transform** holds the translation, rotation and scale.
   - **Camera**, **Light** or **Curve** holds what that kind of item has of its own.
   - **Item** holds its name, its parent and **Shown in renders**.
-- **Mesh**, for a mesh, counts its vertices and faces.
+- **Mesh**, for a mesh, counts its vertices and faces. For a mesh that shares its shape with
+  other items, it says how many share it and has a **Make Unique** button, which gives the mesh
+  a copy of its own.
 - **Keys** lists each property that has keys, with how many it has.
 
 The Item tab shows these values:
@@ -66,6 +69,7 @@ The Item tab shows these values:
 |---|---|---|
 | Translation | X, Y, Z, in the scene's unit of length | Every item |
 | Rotation | X, Y, Z, in degrees | Every item |
+| Order | The order the rotation turns in, XYZ to ZYX | Every item |
 | Scale | X, Y, Z | Every item |
 | Lens | Field of View in degrees, Extent, Near and Far | A camera |
 | Projection | Perspective or Orthographic | A camera |
@@ -79,6 +83,10 @@ hundredth of a unit for each pixel, and an angle by half a degree. The views fol
 drag. When you let go, or finish typing, the change is one step of the history.
 
 A value that would make a camera's lens, a light or a curve invalid is not taken.
+
+A choice from the **Order** list turns the item through the same angles in the new order, as one
+step of the history. [Animation.md](Animation.md#change-the-order-an-item-turns-in) says how to
+keep the item where it is instead.
 
 A camera and a light ignore their scale.
 

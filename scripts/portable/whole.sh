@@ -34,7 +34,8 @@ configure() {
         -DCMAKE_BUILD_TYPE=Debug \
         -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
         -DV3D_BUILD_APPS=ON \
-        -DV3D_BUILD_TESTS=ON
+        -DV3D_BUILD_TESTS=ON \
+        "${vcpkg_options[@]}"
 }
 
 stage_packages() {
@@ -55,8 +56,18 @@ stage_test() {
     export SDL_AUDIO_DRIVER=dummy
     export XDG_RUNTIME_DIR=/tmp/xdg-runtime
     mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+    # moya's suites render on the CPU and open no window, so ctest runs as many of them at once
+    # as the machine has cores. Run one at a time, they take longer than the job's limit. The
+    # other suites run one at a time, since the device and window suites share one display and
+    # one software driver. Both runs go ahead, so one report names every suite that failed.
+    # V3D_WHOLE_MOYA=0 leaves moya's suites out, for a compiler whose other job runs them.
+    local failed=0
+    if [ "${V3D_WHOLE_MOYA:-1}" != 0 ]; then
+        ctest --test-dir "$build" --output-on-failure -L '^moya' -j "$(nproc)" || failed=1
+    fi
     # the window manager starts on the virtual display before the suites, and goes with it
-    xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure"
+    xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure -LE '^moya'" || failed=1
+    return "$failed"
 }
 
 case "$stage" in
