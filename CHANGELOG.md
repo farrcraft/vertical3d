@@ -14,6 +14,11 @@ that section to its version, and the section becomes the release's notes.
 
 - moya's CPU device builds and renders on arm64, with one library for Advanced SIMD in place of
   the three for x86-64. It renders the same picture as on x86-64.
+- `api/brep` meshes hold named, typed attributes on their points, edges, faces and corners, and
+  number their edges so an attribute on an edge has one value for both its sides. `build()` keeps
+  the values a file gives each corner. `triangulate()` gives texture coordinates and colours, and
+  with `Normals::Stored` it derives normals from sharp edges and flat faces. The cube, plane,
+  cylinder and cone are made with texture coordinates.
 
 ## [0.2.0] - 2026-12-15
 

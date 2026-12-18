@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Builder.h>
 #include <api/brep/BuildOptions.h>
@@ -10,13 +11,16 @@
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Operations.h>
 #include <api/brep/Polygons.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -454,6 +458,102 @@ BOOST_AUTO_TEST_CASE(brep_extrude_refused_test) {
     BOOST_CHECK_EQUAL(refusal(v3d::brep::extrudeFaces(mesh, {0, 40})), "the mesh holds no face 40");
     BOOST_CHECK_EQUAL(refusal(v3d::brep::insetFaces(mesh, {0, 9}, 0.25F)), "the mesh holds no face 9");
     BOOST_CHECK(same(mesh.snapshot(), before));
+}
+
+/**
+ * A cube with an attribute on each domain, whose values on its edges and points are their own
+ * numbers, so a test can tell which value a part kept.
+ **/
+void tagged(v3d::brep::BRep* mesh) {
+    cube(mesh);
+    v3d::brep::Attributes& attributes = mesh->attributes();
+    const v3d::brep::Attributes::Counts counts = mesh->counts();
+    BOOST_REQUIRE(attributes.add("id", v3d::brep::Domain::Point, v3d::brep::Type::Int, counts[0]).has_value());
+    BOOST_REQUIRE(attributes.add("crease", v3d::brep::Domain::Edge, v3d::brep::Type::Float, counts[1]).has_value());
+    BOOST_REQUIRE(attributes.add("flat", v3d::brep::Domain::Face, v3d::brep::Type::Bool, counts[2]).has_value());
+    BOOST_REQUIRE(attributes.add("uv", v3d::brep::Domain::Corner, v3d::brep::Type::Uv, counts[3]).has_value());
+    for (v3d::brep::Index point = 0; point < mesh->vertexCount(); point++) {
+        (*attributes.values<std::int32_t>("id"))[point] = static_cast<std::int32_t>(point);
+    }
+    for (v3d::brep::Index edge = 0; edge < mesh->fullEdgeCount(); edge++) {
+        (*attributes.values<float>("crease"))[edge] = static_cast<float>(edge);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(brep_operations_keep_edge_numbers_and_attributes_test) {
+    // a closed mesh has as many edges as its points and faces less two, and every operation
+    // leaves each pair naming one numbered edge and each attribute a value for each part
+    const auto check = [](const v3d::brep::BRep& mesh) {
+        sound(mesh);
+        BOOST_CHECK_EQUAL(mesh.fullEdgeCount() + 2, mesh.vertexCount() + mesh.faceCount());
+    };
+
+    v3d::brep::BRep split;
+    tagged(&split);
+    BOOST_REQUIRE(v3d::brep::splitEdge(split, 0));
+    check(split);
+    BOOST_CHECK_EQUAL(split.fullEdgeCount(), 13U);
+    // the edges that were there keep their numbers and their values
+    for (v3d::brep::Index edge = 0; edge < 12; edge++) {
+        BOOST_CHECK_EQUAL(split.attributes().values<float>("crease")->at(edge), static_cast<float>(edge));
+    }
+
+    v3d::brep::BRep cut;
+    tagged(&cut);
+    BOOST_REQUIRE(v3d::brep::splitFace(cut, 0, 0, at(cut, glm::vec3(1.0F, 1.0F, 0.0F))));
+    check(cut);
+
+    v3d::brep::BRep extruded;
+    tagged(&extruded);
+    BOOST_REQUIRE(v3d::brep::extrudeFaces(extruded, { 1 }));
+    check(extruded);
+    BOOST_CHECK_EQUAL(extruded.fullEdgeCount(), 20U);
+
+    v3d::brep::BRep region;
+    tagged(&region);
+    BOOST_REQUIRE(v3d::brep::extrudeFaces(region, { 1, 2 }));
+    check(region);
+
+    v3d::brep::BRep inset;
+    tagged(&inset);
+    BOOST_REQUIRE(v3d::brep::insetFaces(inset, { 0, 1 }, 0.25F));
+    check(inset);
+    BOOST_CHECK_EQUAL(inset.fullEdgeCount(), 28U);
+}
+
+BOOST_AUTO_TEST_CASE(brep_merge_compacts_attributes_test) {
+    // merging the two ends of an edge removes the edge and a point, and the values of the parts
+    // left are the ones they had
+    v3d::brep::BRep mesh;
+    tagged(&mesh);
+    const v3d::brep::Index far = at(mesh, glm::vec3(1.0F, 0.0F, 0.0F));
+    const glm::vec3 kept = mesh.vertex(7)->point();
+    BOOST_REQUIRE(v3d::brep::mergeVertices(mesh, { 0, far }));
+    sound(mesh);
+    BOOST_CHECK_EQUAL(mesh.vertexCount(), 7U);
+    BOOST_CHECK_EQUAL(mesh.fullEdgeCount(), 11U);
+    const std::vector<std::int32_t>& ids = *mesh.attributes().values<std::int32_t>("id");
+    BOOST_REQUIRE_EQUAL(ids.size(), 7U);
+    BOOST_CHECK_EQUAL(ids[0], 0);
+    BOOST_CHECK((mesh.vertex(6)->point() == kept));
+    BOOST_CHECK_EQUAL(ids[6], 7);
+
+    // each edge left keeps the value it had, so none repeats
+    std::vector<float> creases = *mesh.attributes().values<float>("crease");
+    std::sort(creases.begin(), creases.end());
+    BOOST_CHECK(std::adjacent_find(creases.begin(), creases.end()) == creases.end());
+}
+
+BOOST_AUTO_TEST_CASE(brep_merge_weld_numbers_the_joined_edge_once_test) {
+    // two quads a gap apart, merged across it, share one numbered edge between them
+    v3d::brep::BRep mesh;
+    faces(&mesh, { { glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) },
+        { glm::vec3(1.5F, 0.0F, 0.0F), glm::vec3(1.5F, 1.0F, 0.0F), glm::vec3(2.0F, 1.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F) } });
+    BOOST_CHECK_EQUAL(mesh.fullEdgeCount(), 8U);
+    BOOST_REQUIRE(v3d::brep::mergeVertices(mesh, {at(mesh, glm::vec3(1.0F, 0.0F, 0.0F)), at(mesh, glm::vec3(1.5F, 0.0F, 0.0F))}));
+    BOOST_REQUIRE(v3d::brep::mergeVertices(mesh, {at(mesh, glm::vec3(1.0F, 1.0F, 0.0F)), at(mesh, glm::vec3(1.5F, 1.0F, 0.0F))}));
+    sound(mesh);
+    BOOST_CHECK_EQUAL(mesh.fullEdgeCount(), 7U);
 }
 
 };  // namespace

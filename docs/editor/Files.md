@@ -115,7 +115,8 @@ still name it while that happens, so the reference is `DEFERRABLE INITIALLY DEFE
 in a row is the item's local placement, which is measured in its parent's space.
 
 **Topology is stored index for index.** The three blobs are the geometry's own arrays, so a save
-and an open renumber nothing. `BRep::INVALID_ID` is stored as it is.
+and an open renumber no vertex, half edge or face. `BRep::INVALID_ID` is stored as it is. The
+edges' numbers are not stored: an open numbers them from the pairs with `BRep::numberEdges()`.
 
 **Not stored:**
 
@@ -123,6 +124,8 @@ and an open renumber nothing. `BRep::INVALID_ID` is stored as it is.
   stored instead.
 - **Selection.** It describes what the user is doing, not what the document holds.
 - **A vertex's edge.** Nothing in the editor sets it.
+- **A mesh's attributes.** A geometry reads back with none, so every face is flat and the
+  primitives' texture coordinates are lost.
 
 **Reading.** `store::Scene::read` replaces the whole scene, in the saved order, with the saved
 document ids and parents, and nothing comes back selected. It returns a `type::Failure`, and

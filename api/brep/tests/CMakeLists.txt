@@ -1,5 +1,6 @@
 v3d_add_test(brep
 	"TestMain.cxx"
+	"AttributesTest.cxx"
 	"BRepTest.cxx"
 	"BuilderTest.cxx"
 	"OperationsTest.cxx"

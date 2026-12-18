@@ -21,13 +21,15 @@ namespace v3d::brep {
  * Points at exactly the same position become one vertex, and -0 is the same position as 0. Two
  * corners in a row at one vertex count once. Faces that meet along an edge are paired across
  * it, and an edge with only one face is the mesh's boundary. Each face's normal is found from
- * its points. The time taken grows in proportion to the number of corners, apart from sorting
- * the pairs of triangles that could be joined.
+ * its points. Each corner keeps the values the input's corner attributes give it. Every face
+ * is flat, since the input says nothing of smoothing. The time taken grows in proportion to the
+ * number of corners, apart from sorting the pairs of triangles that could be joined.
  *
  * The input is refused when a count or an index is out of range, or a point is not finite. It
- * is also refused when a face visits one vertex twice, or two faces run along one edge in the
- * same direction. The last happens where three or more faces meet at an edge, or where
- * neighbouring faces disagree about which side is outside.
+ * is also refused when a corner attribute does not hold one value of its type for each index,
+ * or is not on the Corner domain. It is also refused when a face visits one vertex twice, or
+ * two faces run along one edge in the same direction. The last happens where three or more
+ * faces meet at an edge, or where neighbouring faces disagree about which side is outside.
  *
  * @return the mesh, or why the input was refused
  **/

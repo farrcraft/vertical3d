@@ -126,7 +126,7 @@ as a number with no record, as the ADR index requires.
 | [1](#step-1--the-record-mesh-attributes) | The record: mesh attributes | `docs/adr` | **0294** | done |
 | [2](#step-2--the-record-gltf) | The record: glTF | `docs/adr` | **0295** | done |
 | [3](#step-3--the-record-usd) | The record: USD | `docs/adr` | **0296** | done |
-| [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | open |
+| [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | done |
 | [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | open |
 | [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | open |
 | [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | open |
@@ -352,7 +352,7 @@ reverses the reader, so a stage it writes reads back as the scene it was given:
 
 ### Step 4 — Attributes on the mesh
 
-**Open.** `api/brep` holds the attributes as record 0294 decides.
+**Done.** `api/brep` holds the attributes as record 0294 decides.
 
 * **Edges.** Each half edge names its edge, and every operation keeps the numbering, so a layer
   on an edge has one value for its one or two half edges.
@@ -368,6 +368,27 @@ reverses the reader, so a stage it writes reads back as the scene it was given:
 
 Cases: a build of split corners keeps their values; a snapshot restores attributes; validation
 fails a mesh with a missing value; each primitive's UVs cover the unit square without overlap.
+
+What landed, and what it leaves to later steps:
+
+* **Two typed roles.** A layer's type is `Bool`, `Int`, `Float`, `Float2`, `Float3` or
+  `Float4`, or `Uv` or `Color`. Those two hold two and four floats and say what they mean,
+  as USD's `texCoord2f` and `color4f` roles and Blender's colour attributes do. Without them a
+  writer could not tell a colour from a joint weight, which is also four floats on a point. The
+  layers keep the order they were added in, so "the first UV layer" of records 0295 and 0296 is
+  defined.
+* **`brep::Attributes`** in `api/brep/Attributes.h` holds the layers. `HalfEdge::fullEdge()`
+  names a numbered edge, `BRep::numberEdges()` numbers a mesh from its pairs, and
+  `validateStrict()` checks the numbering.
+* **Every operation keeps the numbering and the sizes**, and a new part's values are the type's
+  zero. Step 5 gives them values from their neighbours.
+* **`triangulate()` takes `Normals::Stored`**, the normals the `flat` and `sharp` layers
+  derive, and gives every mode the first UV and colour layer's values. The shaded view still asks
+  for `Face` or `Vertex`; step 8 moves it to `Stored`.
+* **Custom normals are left to step 9**, the first step with a normal to store: a file's. The
+  corner layer and its fan space come with it.
+* **The scene document keeps no attribute yet.** `MeshCodec` numbers a read mesh's edges from
+  its pairs, and a saved primitive reads back without its UVs until step 6.
 
 ### Step 5 — Operations keep them
 

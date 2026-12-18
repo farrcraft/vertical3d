@@ -1,0 +1,206 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "Attributes.h"
+
+#include <api/type/Failure.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include "Index.h"
+#include "Layer.h"
+
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace v3d::brep {
+
+/**
+ **/
+std::size_t Attributes::alternative(Type type) {
+    switch (type) {
+        case Type::Bool:
+            return BOOLS;
+        case Type::Int:
+            return INTS;
+        case Type::Float:
+            return FLOATS;
+        case Type::Float2:
+        case Type::Uv:
+            return PAIRS;
+        case Type::Float3:
+            return TRIPLES;
+        case Type::Float4:
+        case Type::Color:
+            return QUADS;
+    }
+    return FLOATS;
+}
+
+/**
+ **/
+const char* Attributes::domainName(Domain domain) {
+    switch (domain) {
+        case Domain::Point:
+            return "points";
+        case Domain::Edge:
+            return "edges";
+        case Domain::Face:
+            return "faces";
+        case Domain::Corner:
+            return "corners";
+    }
+    return "parts";
+}
+
+/**
+ **/
+const std::vector<Layer>& Attributes::layers() const noexcept {
+    return layers_;
+}
+
+/**
+ **/
+const Layer* Attributes::find(std::string_view name) const {
+    const auto found = std::find_if(layers_.begin(), layers_.end(), [name](const Layer& layer) { return layer.name == name; });
+    return found == layers_.end() ? nullptr : &*found;
+}
+
+/**
+ **/
+Layer* Attributes::find(std::string_view name) {
+    const auto found = std::find_if(layers_.begin(), layers_.end(), [name](const Layer& layer) { return layer.name == name; });
+    return found == layers_.end() ? nullptr : &*found;
+}
+
+/**
+ **/
+const Layer* Attributes::first(Domain domain, Type type) const {
+    const auto found = std::find_if(layers_.begin(), layers_.end(),
+        [domain, type](const Layer& layer) { return layer.domain == domain && layer.type == type; });
+    return found == layers_.end() ? nullptr : &*found;
+}
+
+/**
+ **/
+std::expected<Layer*, v3d::type::Failure> Attributes::add(std::string_view name, Domain domain, Type type, std::size_t count) {
+    if (name.empty()) {
+        return v3d::type::fail("an attribute needs a name");
+    }
+    if (Layer* existing = find(name); existing != nullptr) {
+        if (existing->domain != domain || existing->type != type) {
+            return v3d::type::fail("the mesh already has an attribute " + std::string(name) + " of another domain or type");
+        }
+        return existing;
+    }
+    layers_.push_back(Layer{ .name = std::string(name), .domain = domain, .type = type, .values = zeros(type, count) });
+    return &layers_.back();
+}
+
+/**
+ **/
+bool Attributes::remove(std::string_view name) {
+    const auto found = std::find_if(layers_.begin(), layers_.end(), [name](const Layer& layer) { return layer.name == name; });
+    if (found == layers_.end()) {
+        return false;
+    }
+    layers_.erase(found);
+    return true;
+}
+
+/**
+ **/
+void Attributes::grow(Domain domain) {
+    for (Layer& layer : layers_) {
+        if (layer.domain == domain) {
+            std::visit([](auto& held) { held.push_back(typename std::decay_t<decltype(held)>::value_type(0)); }, layer.values);
+        }
+    }
+}
+
+/**
+ **/
+void Attributes::select(Domain domain, const std::vector<Index>& kept) {
+    for (Layer& layer : layers_) {
+        if (layer.domain != domain) {
+            continue;
+        }
+        std::visit([&kept](auto& held) {
+            std::decay_t<decltype(held)> chosen;
+            chosen.reserve(kept.size());
+            for (const Index from : kept) {
+                chosen.push_back(held[from]);
+            }
+            held = std::move(chosen);
+        }, layer.values);
+    }
+}
+
+/**
+ **/
+void Attributes::reset(Domain domain, std::size_t count) {
+    for (Layer& layer : layers_) {
+        if (layer.domain == domain) {
+            layer.values = zeros(layer.type, count);
+        }
+    }
+}
+
+/**
+ **/
+void Attributes::copyPart(Domain domain, Index from, Index to) {
+    for (Layer& layer : layers_) {
+        if (layer.domain == domain) {
+            std::visit([from, to](auto& held) { held[to] = held[from]; }, layer.values);
+        }
+    }
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Attributes::validate(const Counts& counts) const {
+    for (const Layer& layer : layers_) {
+        if (layer.values.index() != alternative(layer.type)) {
+            return v3d::type::fail("attribute " + layer.name + " holds values of another type");
+        }
+        const std::size_t expected = counts[static_cast<std::size_t>(layer.domain)];
+        if (layer.size() != expected) {
+            return v3d::type::fail("attribute " + layer.name + " has " + std::to_string(layer.size()) + " values for " +
+                std::to_string(expected) + " " + domainName(layer.domain));
+        }
+    }
+    return {};
+}
+
+/**
+ **/
+Values Attributes::zeros(Type type, std::size_t count) {
+    switch (alternative(type)) {
+        case BOOLS:
+            return std::vector<bool>(count, false);
+        case INTS:
+            return std::vector<std::int32_t>(count, 0);
+        case PAIRS:
+            return std::vector<glm::vec2>(count, glm::vec2(0.0F));
+        case TRIPLES:
+            return std::vector<glm::vec3>(count, glm::vec3(0.0F));
+        case QUADS:
+            return std::vector<glm::vec4>(count, glm::vec4(0.0F));
+        default:
+            return std::vector<float>(count, 0.0F);
+    }
+}
+
+};  // namespace v3d::brep

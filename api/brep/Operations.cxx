@@ -9,8 +9,11 @@
 #include <api/brep/internal/Merged.h>
 #include <api/brep/internal/Quad.h>
 #include <api/brep/internal/Rim.h>
+#include <api/brep/internal/Sides.h>
 #include <api/type/Failure.h>
 
+#include "Attributes.h"
+#include "Layer.h"
 #include "BRep.h"
 #include "Face.h"
 #include "HalfEdge.h"
@@ -41,13 +44,15 @@ using Copies = std::map<std::pair<std::size_t, Index>, Index>;
  * Cut one half edge in two at a vertex. The half edge then ends at the vertex, and a new half
  * edge in the same face carries on from there to the vertex the cut half edge ended at.
  *
+ * @param numbered the numbered edge the new half edge names, or nothing for a new one
  * @return the new half edge
  **/
-Index cut(BRep* mesh, Index edge, Index vertex) {
+Index cut(BRep* mesh, Index edge, Index vertex, std::optional<Index> numbered) {
     const HalfEdge& old = *mesh->edge(edge);
     HalfEdge rest(old.vertex());
     rest.face(old.face());
     rest.next(old.next());
+    rest.fullEdge(numbered.value_or(INVALID_ID));
     const Index added = mesh->addEdge(rest);
     // the add may have moved the array, so the half edge is looked up again
     mesh->edge(edge)->vertex(vertex);
@@ -170,21 +175,36 @@ Copies copyCorners(BRep* mesh, const std::map<Index, std::size_t>& region, const
 }
 
 /**
+ * Add a half edge ending at a vertex, naming a numbered edge, or a new one for nothing.
+ **/
+Index addHalfEdge(BRep* mesh, Index vertex, std::optional<Index> numbered) {
+    HalfEdge half(vertex);
+    half.fullEdge(numbered.value_or(INVALID_ID));
+    return mesh->addEdge(half);
+}
+
+/**
  * The quad of a ring for one outline half edge, which runs from a to b. Its four sides are b' to
  * a' beside the region's half edge, a' down to a, a to b beside the half edge outside, and b up
  * to b'. It is paired with the two half edges it lies beside, and not yet with the quads beside
  * it.
+ *
+ * The edge beside the half edge outside keeps the outline's numbered edge, and the region's half
+ * edge and the side beside it share a new one. The falling and rising sides name the numbered
+ * edges given, which a neighbouring quad made already holds, or new ones for nothing.
  **/
-internal::Quad ringQuad(BRep* mesh, const internal::Rim& rim, const Copies& copies) {
+internal::Quad ringQuad(BRep* mesh, const internal::Rim& rim, const Copies& copies, const internal::Sides& sides) {
+    const Index kept = mesh->edge(rim.edge)->fullEdge();
     const Index along = mesh->addEdge(HalfEdge(copies.at({rim.region, rim.from})));
-    const Index falling = mesh->addEdge(HalfEdge(rim.from));
-    const Index below = mesh->addEdge(HalfEdge(rim.to));
-    const Index rising = mesh->addEdge(HalfEdge(copies.at({rim.region, rim.to})));
+    const Index falling = addHalfEdge(mesh, rim.from, sides.falling);
+    const Index below = addHalfEdge(mesh, rim.to, kept);
+    const Index rising = addHalfEdge(mesh, copies.at({rim.region, rim.to}), sides.rising);
+    mesh->edge(rim.edge)->fullEdge(mesh->edge(along)->fullEdge());
     const Index face = mesh->addFace(Face(glm::vec3(0.0F), along));
-    const std::vector<Index> sides{along, falling, below, rising};
-    for (std::size_t side = 0; side < sides.size(); side++) {
-        mesh->edge(sides[side])->next(sides[(side + 1) % sides.size()]);
-        mesh->edge(sides[side])->face(face);
+    const std::vector<Index> around{along, falling, below, rising};
+    for (std::size_t side = 0; side < around.size(); side++) {
+        mesh->edge(around[side])->next(around[(side + 1) % around.size()]);
+        mesh->edge(around[side])->face(face);
     }
     mesh->edge(along)->pair(rim.edge);
     mesh->edge(rim.edge)->pair(along);
@@ -267,6 +287,8 @@ std::expected<internal::Merged, v3d::type::Failure> compact(const BRep& mesh, co
     for (const Index old : vertices) {
         merged.arrays.vertices.emplace_back(old == keep ? centre : mesh.vertex(old)->point());
     }
+    // a pair is given one numbered edge, which keeps the values of the first of its half edges
+    std::vector<Index> numberedFrom;
     for (const auto& [old, part] : kept) {
         if (between.at({part.from, part.to}).size() > 1) {
             return v3d::type::fail("it would leave an edge shared by more than two faces");
@@ -276,11 +298,23 @@ std::expected<internal::Merged, v3d::type::Failure> compact(const BRep& mesh, co
         edge.face(faceOf.at(part.face));
         edge.next(edgeOf.at(part.next));
         edge.pair(back == between.end() ? INVALID_ID : edgeOf.at(back->second.front()));
+        if (edge.pair() != INVALID_ID && edge.pair() < merged.arrays.edges.size()) {
+            edge.fullEdge(merged.arrays.edges[edge.pair()].fullEdge());
+        } else {
+            edge.fullEdge(static_cast<Index>(numberedFrom.size()));
+            numberedFrom.push_back(mesh.edge(old)->fullEdge());
+        }
         merged.arrays.edges.push_back(edge);
     }
     for (const Index old : faces) {
         merged.arrays.faces.emplace_back(mesh.face(old)->normal(), edgeOf.at(firstOf.at(old)));
     }
+    merged.arrays.fullEdges = numberedFrom.size();
+    merged.arrays.attributes = mesh.attributes();
+    merged.arrays.attributes.select(Domain::Point, std::vector<Index>(vertices.begin(), vertices.end()));
+    merged.arrays.attributes.select(Domain::Corner, std::vector<Index>(edges.begin(), edges.end()));
+    merged.arrays.attributes.select(Domain::Face, std::vector<Index>(faces.begin(), faces.end()));
+    merged.arrays.attributes.select(Domain::Edge, numberedFrom);
     return merged;
 }
 
@@ -314,14 +348,16 @@ std::expected<Index, v3d::type::Failure> splitEdge(BRep & mesh, Index edge) {
 
     const Index middle = mesh.addVertex(Vertex((segment->from + segment->to) * 0.5F));
     const Index pair = mesh.edge(edge)->pair();
-    const Index beyond = cut(&mesh, edge, middle);
+    const Index beyond = cut(&mesh, edge, middle, std::nullopt);
     if (pair == INVALID_ID) {
         return middle;
     }
 
     // the pair runs the other way, so its first part meets this edge's second part and its
-    // second part meets this edge's first
-    const Index back = cut(&mesh, pair, middle);
+    // second part meets this edge's first. The half edge's part keeps the numbered edge, and
+    // the part beyond it has the new one
+    const Index back = cut(&mesh, pair, middle, mesh.edge(edge)->fullEdge());
+    mesh.edge(pair)->fullEdge(mesh.edge(beyond)->fullEdge());
     mesh.edge(edge)->pair(back);
     mesh.edge(back)->pair(edge);
     mesh.edge(beyond)->pair(pair);
@@ -352,7 +388,7 @@ std::expected<Index, v3d::type::Failure> splitFace(BRep & mesh, Index face, Inde
 
     // the new edge, one half running each way between the two corners
     const Index across = mesh.addEdge(HalfEdge(second));
-    const Index returning = mesh.addEdge(HalfEdge(first));
+    const Index returning = addHalfEdge(&mesh, first, mesh.edge(across)->fullEdge());
     const Index added = mesh.addFace(Face(glm::vec3(0.0F), returning));
     mesh.edge(across)->pair(returning);
     mesh.edge(returning)->pair(across);
@@ -390,14 +426,34 @@ std::expected<std::vector<Index>, v3d::type::Failure> extrudeFaces(BRep & mesh, 
     const std::vector<internal::Rim> rims = outline(mesh, region);
     const Copies copies = copyCorners(&mesh, region, rims);
 
-    std::vector<internal::Quad> quads;
+    // the edge rising at a corner is the one the next quad round the outline falls down
     std::map<Index, std::size_t> quadOf;
-    for (const internal::Rim& rim : rims) {
-        quadOf[rim.edge] = quads.size();
-        quads.push_back(ringQuad(&mesh, rim, copies));
+    for (std::size_t index = 0; index < rims.size(); index++) {
+        quadOf[rims[index].edge] = index;
+    }
+    std::vector<std::optional<std::size_t>> nextOf(rims.size());
+    std::vector<std::optional<std::size_t>> previousOf(rims.size());
+    for (std::size_t index = 0; index < rims.size(); index++) {
+        const auto next = quadOf.find(rims[index].after);
+        if (next != quadOf.end()) {
+            nextOf[index] = next->second;
+            previousOf[next->second] = index;
+        }
     }
 
-    // the edge rising at a corner is the one the next quad round the outline falls down
+    // a side that pairs with a quad already made names that quad's numbered edge
+    std::vector<internal::Quad> quads;
+    for (std::size_t index = 0; index < rims.size(); index++) {
+        internal::Sides sides;
+        if (previousOf[index] && *previousOf[index] < index) {
+            sides.falling = mesh.edge(quads[*previousOf[index]].rising)->fullEdge();
+        }
+        if (nextOf[index] && *nextOf[index] < index) {
+            sides.rising = mesh.edge(quads[*nextOf[index]].falling)->fullEdge();
+        }
+        quads.push_back(ringQuad(&mesh, rims[index], copies, sides));
+    }
+
     std::vector<Index> ring;
     for (std::size_t index = 0; index < rims.size(); index++) {
         const auto next = quadOf.find(rims[index].after);

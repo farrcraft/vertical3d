@@ -103,6 +103,9 @@ std::expected<void, v3d::type::Failure> MeshCodec::decode(const Blobs& blobs, v3
         mesh->addFace(v3d::brep::Face(normal, first));
     }
 
+    // the blobs hold no edge numbers, so the pairs give them
+    mesh->numberEdges();
+
     // a reference out of range would make the wireframe and the picker index past the end of
     // the mesh, so it is refused here rather than found by whatever reads it first
     return mesh->validate();
