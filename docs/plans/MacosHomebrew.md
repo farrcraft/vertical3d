@@ -128,7 +128,7 @@ the options before the record is drafted. Projects worth reading:
 | [1](#step-1--the-record-macos-as-a-release-platform) | The record: macOS as a release platform | `docs/adr` | **0304** | accepted |
 | [2](#step-2--the-record-the-portability-driver) | The record: the portability driver | `docs/adr` | **0305** | accepted |
 | [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0309** | accepted |
-| [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | open |
+| [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | open |
 | [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | open |
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | open |
@@ -230,11 +230,23 @@ ADR-0309 is accepted.
 
 ### Step 4 — The record: macOS in CI
 
-Amends ADR-0107. The record decides what builds and tests on a macOS runner: the platform-free
-libraries, the whole tree, the device tests if the runner offers Metal, the bundle. It says on
-which events each runs, fitting ADR-0307's tiers, and what the macOS job may restore from the
-cache, fitting ADR-0259. It weighs the standard runner against a larger one, which a public
-repository pays for.
+Amends ADR-0107. ADR-0310 is accepted.
+
+* **The runner.** GitHub's standard `macos-26` alone: 3 cores, free to a public repository, at
+  most five macOS jobs at once. The larger runner is billed by the minute, and a self-hosted Mac
+  has no machine to run on.
+* **The device tests.** On lavapipe from Homebrew's `mesa`, against the same references as the
+  other platforms. The runner's virtual GPU lacks Metal 4, and KosmicKrisp finds no device on it.
+  MoltenVK finds one but is not the driver the release ships. CI never renders through
+  KosmicKrisp, so a person on a Mac checks that a release draws correctly.
+* **The tiers.** The core checks build the libraries that need neither a window nor a device
+  with Apple's Clang and libc++, on every push. The long checks build the whole tree, run every
+  suite and the device tests, install the bundles, run each app from them, and check that the
+  loader finds the bundled driver.
+* **The packages.** The macOS jobs read the feed, and packages.yml builds the macOS sets. A
+  release restores nothing.
+
+[CI.md](../contributing/CI.md#macos) states the rule.
 
 ### Step 5 — The dependencies on `arm64-osx`
 
@@ -242,8 +254,9 @@ Every dependency the release ships builds with vcpkg for the triplet step 1 chos
 deployment target it chose. An overlay port that fails on macOS is fixed in `ports/`, and the
 fix is sent upstream where it belongs there. The ISPC tool that oidn needs is fetched for macOS.
 A workflow the step adds builds the dependencies on a macOS runner, and its time is recorded in
-the state note. If the cold build does not fit in 6 hours, the step records it, and step 4's
-record says how a release builds them.
+the state note. If the cold build does not fit in 6 hours, the step records it. A release then
+builds the packages in a job of their own that hands them on, as ctest's `release-packages` job
+does on Windows.
 
 ### Step 6 — The platform-free libraries with Apple Clang
 
@@ -274,8 +287,9 @@ moya its USD plugins and `moya_osl`.
 Every app opens a window and renders on step 2's driver. The device chooser accepts the
 portability driver and asks for nothing it does not offer. A feature the renderer needs that the
 driver lacks is either made optional with what the app does without it, or recorded as a reason
-step 2's record was wrong. The device tests run against the driver where step 4's record says
-they do, and their reference images are checked against it.
+step 2's record was wrong. The device tests run on lavapipe in CI, as step 4's record says, and
+match the references the other platforms use. A person on a Mac runs every app on KosmicKrisp,
+and the state note names who checked it.
 
 ### Step 10 — The macOS job in CI
 

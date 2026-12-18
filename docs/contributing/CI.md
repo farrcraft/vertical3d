@@ -7,6 +7,7 @@ section links to.
 
 - [What runs when](#what-runs-when)
 - [The jobs](#the-jobs)
+- [macOS](#macos)
 - [The caches](#the-caches)
 - [The scheduled run](#the-scheduled-run)
 - [How the workflows are checked](#how-the-workflows-are-checked)
@@ -118,6 +119,28 @@ each has six hours, the longest a hosted job may run.
 - **The Flatpak ships moya with OSL on every run.** It builds OpenImageIO and OSL as modules
   against the LLVM of the SDK's `llvm23` extension, which takes no LLVM build, and renders a scene
   of OSL shaders from its build.
+
+## macOS
+
+No workflow runs on macOS yet. When the macOS jobs land, they follow these rules.
+
+- **Every macOS job runs on GitHub's standard `macos-26` runner**, an arm64 VM with 3 cores. The
+  Free plan runs at most five macOS jobs at once, across every workflow.
+- **A pull request's core checks build the api libraries that need neither a window nor a
+  device with Apple's Clang and libc++**, and run their suites, as portable's `clang (libraries)`
+  stage does on Linux. The Linux job uses libstdc++, so it misses what Apple's library lacks.
+- **The long checks build the whole tree on macOS and run every suite.** They install the app
+  bundles and run each app from them, and check that the Vulkan loader finds the driver inside
+  each bundle.
+- **The device tests run on lavapipe**, installed from Homebrew's `mesa`, against the same
+  reference images as the other platforms. The runner's GPU is a virtual device without Metal 4,
+  on which KosmicKrisp, the driver the release ships, finds no device. CI never renders through
+  KosmicKrisp, so a person on a Mac checks that a release draws correctly.
+- **The macOS jobs read vcpkg's packages from the feed**, and packages.yml builds the macOS sets
+  on a macOS runner, as for the other platforms. A release's macOS build restores nothing, as
+  [the caches](#the-caches) says for every release.
+
+Background: [ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
 
 ## The caches
 
