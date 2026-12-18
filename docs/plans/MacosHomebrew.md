@@ -272,8 +272,12 @@ does on Windows.
 * **Checked locally.** vcpkg's install plans for both macOS sets pass every port's `supports`.
   The whole Windows Debug tree builds with the changed ports, and moya's 14 suites pass. No C++
   changed, so the verify tree has nothing new to analyse.
-* **Left.** A run of the `macos` job on a pull request, with each set's time cold recorded here,
-  and any port that fails there fixed.
+* **Run on pull request 39, 2026-12-18.** The default set built cold in 1 h 51 min. The OSL set
+  built LLVM in 1.2 h and OpenUSD in 42 min, and stopped after 2 h 16 min at OSL's bitcode:
+  LLVM's clang++ found no `<cstddef>`. OSL passes `-isysroot` to it only when
+  `CMAKE_OSX_SYSROOT` is set, and vcpkg leaves it empty, so OSL's port now sets it to the SDK
+  that `xcrun` names on macOS. On the other platforms the port configures as before.
+* **Left.** A run of the OSL set with the port's fix, with its time recorded here.
 
 ### Step 6 — The platform-free libraries with Apple Clang
 
@@ -326,9 +330,11 @@ repository nothing.
 * **Checked locally.** Both arm64 sources compile with Clang 20 for `aarch64-linux-gnu` at
   `-Wall -Wextra -Werror`. moya and its bench build on Windows, its 14 suites pass, and the
   verify tree is clean.
-* **Left.** A run of both arm64 jobs, with their times recorded here and moya's suite passing
-  against the x86-64 references. moya_bench on the arm64 runner, timing this branch against one
-  written with NEON intrinsics, with the faster kept.
+* **Run on pull request 39, 2026-12-18.** packages.yml's `linux-arm64` job built moya's
+  packages cold in 1 h 25 min.
+* **Left.** A run of portable's `arm64` job from those packages, with its time recorded here and
+  moya's suite passing against the x86-64 references. moya_bench on the arm64 runner, timing this
+  branch against one written with NEON intrinsics, with the faster kept.
 
 ### Step 8 — The whole tree on macOS
 
