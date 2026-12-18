@@ -26,7 +26,15 @@ built from one commit, and ship together.
   the later of the oldest version of macOS that Apple still patches and macOS 26, the first
   that KosmicKrisp, the Vulkan driver the apps ship with, runs on. That is macOS 26 today.
   When Apple stops patching the floor's version, the next release's floor rises to the next
-  one. moya renders on the CPU there. No release has a macOS file yet.
+  one. moya renders on the CPU there. The release is an archive of the app bundles, signed ad
+  hoc and not notarized. Homebrew installs it through the formula `vertical3d` in the tap
+  [farrcraft/homebrew-tap](https://github.com/farrcraft/homebrew-tap), as
+  `brew install farrcraft/tap/vertical3d`. The formula downloads the release's archive, checks
+  its checksum, and links each app's command into Homebrew's path. Homebrew does not quarantine
+  what a formula downloads, so the apps open without a Gatekeeper prompt. An archive downloaded
+  directly is quarantined, and the user allows each app once in System Settings. The release
+  workflow generates the formula and pushes it to the tap with each release. No release has a
+  macOS file yet.
 - **The api is not shipped as a binary.** A release's tag gives a project that uses the api a
   named commit to pin, as [UsingTheApi.md](../api/UsingTheApi.md#keeping-up-with-the-tree)
   says.
@@ -35,6 +43,7 @@ Background: [ADR-0165](../adr/project/0165-releases-the-apps-ship-as-one-version
 [ADR-0166](../adr/project/0166-releases-a-windows-installer-and-a-flatpak-on-linux.md),
 [ADR-0304](../adr/project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md),
 [ADR-0305](../adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md),
+[ADR-0309](../adr/project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md),
 [ADR-0180](../adr/project/0180-releases-signpath-foundation-signs-the-windows-release.md)
 
 ## The version

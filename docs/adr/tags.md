@@ -586,6 +586,7 @@ reported, so the table lists only tags in use.
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 | [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
 | [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
+| [0309](project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md) | Releases: an unnotarized macOS release, installed by a Homebrew formula |
 
 ### rendering
 

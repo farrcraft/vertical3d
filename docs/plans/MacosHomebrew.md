@@ -108,8 +108,8 @@ Sources: [Homebrew 5.0.0](https://brew.sh/2025/11/12/homebrew-5.0.0),
 |---|---|---|
 | 0304 | macOS as a release platform: for which processors, from which version of macOS, and what moya renders on | [1](#step-1--the-record-macos-as-a-release-platform) |
 | 0305 | The Vulkan driver the apps run on under macOS | [2](#step-2--the-record-the-portability-driver) |
-| 0306 | How Homebrew installs a release, the shape of what it installs, and whether it is signed and notarized | [3](#step-3--the-record-how-homebrew-installs-it) |
-| 0307 | What builds and tests on a macOS runner, and on which events | [4](#step-4--the-record-macos-in-ci) |
+| 0309 | How Homebrew installs a release, the shape of what it installs, and whether it is signed and notarized | [3](#step-3--the-record-how-homebrew-installs-it) |
+| 0310 | What builds and tests on a macOS runner, and on which events | [4](#step-4--the-record-macos-in-ci) |
 
 Each record step researches how established projects make the choice, and the owner chooses among
 the options before the record is drafted. Projects worth reading:
@@ -127,18 +127,18 @@ the options before the record is drafted. Projects worth reading:
 |---|---|---|---|---|
 | [1](#step-1--the-record-macos-as-a-release-platform) | The record: macOS as a release platform | `docs/adr` | **0304** | accepted |
 | [2](#step-2--the-record-the-portability-driver) | The record: the portability driver | `docs/adr` | **0305** | accepted |
-| [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0306** | open |
-| [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0307** | open |
+| [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0309** | accepted |
+| [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | open |
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | open |
-| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0307 | open |
+| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | open |
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | open |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | open |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | open |
-| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0307 | open |
-| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0306 | open |
+| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | open |
+| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | open |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
-| [13](#step-13--signing-and-notarizing) | Signing and notarizing | `.github/workflows`, `Releasing.md` | 0306 | open |
-| [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0306 | open |
+| [13](#step-13--signing-ad-hoc) | Signing ad hoc | `.github/workflows`, `Releasing.md` | 0309 | open |
+| [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0309 | open |
 | [15](#step-15--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -157,8 +157,8 @@ Steps 1 to 4 and step 7 depend on nothing. Step 5 needs to know which processors
 version of macOS step 1 chose. Step 6 needs step 4's record of what CI holds it to. Step 8 needs
 the dependencies and the two ports beneath it. Step 9 needs a tree that builds and step 2's
 driver. Step 10 runs what step 8 builds, on the events step 4 names. Step 11 needs the apps
-running before it packs them. Step 12 needs the bundle and the job. Step 13 is shaped by step 3:
-it may sign and notarize, or only sign ad hoc. Step 14 needs a release with a macOS file attached.
+running before it packs them. Step 12 needs the bundle and the job. Step 13 signs ad hoc, as step 3
+decides. Step 14 needs a release with a macOS file attached.
 
 ## How every step is verified
 
@@ -209,25 +209,24 @@ Amends ADR-0304. ADR-0305 is accepted.
 
 ### Step 3 — The record: how Homebrew installs it
 
-The record weighs, on what the user runs, what Gatekeeper does, who builds the binaries and what
-each costs the project:
+ADR-0309 is accepted.
 
-* **A cask in a tap of the project's own**, installing the release's `.dmg` or `.zip`, signed and
-  notarized, or signed ad hoc with the user allowing it once in System Settings.
-* **A formula in a tap of the project's own**, with bottles built by the tap's CI, from
-  Homebrew's own formulae or from vcpkg's.
-* **A cask in `homebrew/cask` or a formula in `homebrew/core`**, once the project meets their
-  notability rules, and whether either accepts a package written with an AI assistant, as
-  Flathub does not.
-* **The shape it installs.** A cask installs `.app` bundles: one for the editor and one for each
-  demo, with moya and imagetool inside the editor's bundle and linked as commands. A formula
-  installs into Homebrew's prefix, with no bundle.
-* **Where the tap lives**: a repository of its own, `homebrew-vertical3d`, or this repository,
-  tapped by its URL.
+* **Signing.** Ad hoc, not notarized: the project has no Apple developer membership. A notarized
+  cask, as Blender, Krita, Inkscape and Godot ship, was weighed and rejected for that cost alone.
+* **How Homebrew installs it.** A formula, `vertical3d`, in the existing tap
+  [farrcraft/homebrew-tap](https://github.com/farrcraft/homebrew-tap), which installs the
+  release's archive by its checksum, as the tap's spyglass formula does. Homebrew does not
+  quarantine what a formula downloads, so the apps open without a prompt. A cask that strips the
+  quarantine, a cask the user allows by hand, and a formula built from source against
+  Homebrew's packages were rejected. The project is below the notability bar of Homebrew's own
+  repositories.
+* **The shape.** The archive holds an app bundle for the editor, with moya and imagetool inside
+  it, and one for each demo. The formula links each app's command into Homebrew's path. The
+  apps live under Homebrew's prefix, not in /Applications.
+* **Updating it.** The release workflow generates the formula from a template in this repository
+  and pushes it to the tap with a deploy key of its own, as the tap's README says.
 
-It says whether the release is signed with a Developer ID and notarized. A cask without one meets
-Gatekeeper on every machine. A formula does not, but builds or installs differently from the
-release the other platforms get.
+[Releasing.md](../contributing/Releasing.md#what-a-release-is) states the rule.
 
 ### Step 4 — The record: macOS in CI
 
@@ -285,36 +284,40 @@ is recorded in the state note.
 
 ### Step 11 — The apps from a bundle
 
-The install rules build the bundles step 1 chose. Each app finds its data in
+The install rules build the bundles step 3 chose. Each app finds its data in
 `Contents/Resources`, its libraries in `Contents/Frameworks` through its rpath, and the driver
 and its ICD file inside the bundle. The user's files go where `SDL_GetPrefPath()` puts them. Each
 bundle has an `Info.plist` holding the release's version, an icon, and the third-party notices.
-The step's test installs the tree and runs every app from it, as the Windows release does.
+An app also runs from a command linked to it from outside its bundle, as the formula links
+them. The step's test installs the tree and runs every app from it, as the Windows release does.
 
 ### Step 12 — The macOS release in the workflow
 
 `release.yml` builds the macOS release from the tag with the release options, runs every app from
-the install, and attaches the file step 3 chose, named
+the install, and attaches the archive of the bundles step 3 chose, named
 `vertical3d-<version>-macos-arm64.<extension>`. The release job attests it with the others.
 
-### Step 13 — Signing and notarizing
+### Step 13 — Signing ad hoc
 
-As step 3's record decides. With a Developer ID, the workflow signs each bundle with the hardened
-runtime and the entitlements the apps need. It then notarizes them and staples the ticket. The
-certificate and the credentials are secrets of the repository. Without one, each bundle is
-signed ad hoc, which arm64 requires, and the user's manual says how to open it the first time.
+The workflow signs each bundle ad hoc, as a whole, after the last change to any file in it, as
+arm64 requires. The release is not notarized. The step checks that each bundle passes
+`codesign --verify --deep --strict`, and that each app still runs once the formula has
+installed it, since Homebrew may rewrite and re-sign a library it installs.
 
 ### Step 14 — The Homebrew package
 
-The tap holds the cask or formula step 3 chose. It passes `brew audit --strict` and `brew style`,
-installs on a macOS runner, and its test runs an app with `--version`. A release moves the package
-to its version and checksum, through a pull request the release workflow opens on the tap. The
-step installs the first release with `brew install` on a runner and records it.
+The formula `vertical3d` is generated from a template in this repository, and passes
+`brew audit --strict` and `brew style`, as the tap's check workflow runs them. It installs on a
+macOS runner, and its test runs an app with `--version`. A release pushes the formula to the
+tap with its version and checksum, with a deploy key of this repository's own, after rebasing on
+the tap's main as the tap's README says. The tap's README lists the formula. The step installs
+the first release with `brew install farrcraft/tap/vertical3d` on a runner and records it.
 
 ### Step 15 — The documents
 
 [Releasing.md](../contributing/Releasing.md) says what the macOS release is and how it is made.
-[Install.md](../manual/Install.md) gains "On macOS", with the `brew` commands and, if the release
-is not notarized, how to open it the first time. [Build.md](../contributing/Build.md) says how to
-build on macOS. [CI.md](../contributing/CI.md) lists the macOS jobs. CLAUDE.md's description of
-the platforms moves with the tree. The CHANGELOG has its entry.
+[Install.md](../manual/Install.md) gains "On macOS", with the `brew` commands, and how to allow
+each app in System Settings when the archive is downloaded directly.
+[Build.md](../contributing/Build.md) says how to build on macOS. [CI.md](../contributing/CI.md)
+lists the macOS jobs. CLAUDE.md's description of the platforms moves with the tree.
+The CHANGELOG has its entry.
