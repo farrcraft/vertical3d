@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Builds and tests the api libraries that need neither a window nor a device, and moya, with
 # Clang on Linux and under the sanitizers, and fuzzes the fuzz targets. It runs inside the image
-# the Dockerfile in this directory defines, in CI and locally.
+# the Dockerfile in this directory defines, in CI and locally. On macOS it runs on the machine
+# itself, with Apple's Clang and libc++, and portable.yml's macos job runs its libraries stage
+# there.
 #
 # One argument names the stage to run, so CI runs each stage in a job of its own:
 #
@@ -24,22 +26,31 @@
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work: the
 # vcpkg checkout, the binary cache, a build directory for each stage and the fuzzing corpus.
+# Outside the image, V3D_SRC names the tree and V3D_WORK the directory the build writes to.
 # VCPKG_DEFAULT_BINARY_CACHE moves the binary cache somewhere else. In CI the packages come from
 # the feed V3D_FEED names instead, as vcpkg.sh describes.
 set -euo pipefail
 
-src=/src
-work=/work
+src="${V3D_SRC:-/src}"
+work="${V3D_WORK:-/work}"
 stage="${1:-all}"
+cores=$(getconf _NPROCESSORS_ONLN)
 
 # What OpenUSD allocates once and never frees is not reported as a leak. Every program a stage
 # runs reads the suppressions, the moya.exe a suite starts included.
 export LSAN_OPTIONS="suppressions=$src/scripts/portable/lsan.supp"
 
-# shellcheck source=vcpkg.sh
-source /usr/local/bin/v3d-vcpkg
+# The image installs vcpkg.sh as v3d-vcpkg. Outside it, the script sits beside this one.
+here=$(dirname "${BASH_SOURCE[0]}")
+if [ -f "$here/vcpkg.sh" ]; then
+    # shellcheck source=vcpkg.sh
+    source "$here/vcpkg.sh"
+else
+    # shellcheck source=vcpkg.sh
+    source /usr/local/bin/v3d-vcpkg
+fi
 
-"$CXX" --version
+"${CXX:-c++}" --version
 
 # Configures a build directory under the sanitizers. The manifest's default features are moya's
 # packages, the window, the device, the audio and OpenUSD. Only moya's are used here, so the rest
@@ -69,7 +80,7 @@ stage_libraries() {
     local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;log;rib;type"
     configure "$work/build" -DV3D_BUILD_MOYA=OFF "-DV3D_LIBRARIES=$libraries"
     cmake --build "$work/build"
-    ctest --test-dir "$work/build" --output-on-failure -j "$(nproc)"
+    ctest --test-dir "$work/build" --output-on-failure -j "$cores"
 }
 
 # Configures a build directory for moya, which installs its vcpkg packages. The configure adds the
@@ -91,7 +102,7 @@ build_moya() {
     local build="$1"
     configure_moya "$@"
     cmake --build "$build" --target moya/all
-    ctest --test-dir "$build/moya" --output-on-failure -j "$(nproc)"
+    ctest --test-dir "$build/moya" --output-on-failure -j "$cores"
 }
 
 stage_moya() {

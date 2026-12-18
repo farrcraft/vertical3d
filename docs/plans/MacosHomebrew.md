@@ -130,7 +130,7 @@ the options before the record is drafted. Projects worth reading:
 | [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0309** | accepted |
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | in progress |
-| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | open |
+| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | in progress |
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | in progress |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | open |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | open |
@@ -281,6 +281,20 @@ The libraries that the portable job builds with Clang on Linux also build and pa
 with Apple's Clang and libc++. Each fault found is fixed in the library, not by a guard for
 Apple. ADR-0160's oldest Clang is checked against the version Apple's toolchain on the runner
 matches.
+
+**State, 2026-12-18.** Written, and not yet run on a Mac.
+
+* **The job.** portable.yml's `macos` job runs build.sh's `libraries` stage on `macos-26`,
+  with Apple's Clang and libc++, under both sanitizers, from the `arm64-osx` packages that step
+  5's job builds. Homebrew gives it bash, Mono and Ninja.
+* **The script.** build.sh and vcpkg.sh run outside the image: `V3D_SRC` and `V3D_WORK` stand
+  for `/src` and `/work`, build.sh sources vcpkg.sh from beside itself, and the core count
+  comes from `getconf` in place of `nproc`, which macOS lacks.
+* **The oldest Clang.** Xcode 26.4 and later ship Apple Clang 21, which libc++ treats as newer
+  than Clang 20, so ADR-0160's floor holds. The job prints the version it builds with.
+* **Checked locally.** Nothing here runs macOS, and no C++ changed.
+* **Left.** A run of the job once the feed holds the `arm64-osx` packages, each fault it finds
+  fixed in the library, and the version it prints and its time recorded here.
 
 ### Step 7 — moya's CPU device on arm64
 

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Checks vcpkg out at the manifest's baseline under /work, for the scripts beside this one to
-# source. It sets vcpkg to the checkout, VCPKG_DEFAULT_BINARY_CACHE to the binary cache, and
-# V3D_COMPILER_VERSION to the compilers' versions, and points vcpkg at the package feed when one is
-# named. vcpkg_options holds the options each configure passes on to vcpkg.
+# source. Outside the image, V3D_SRC names the tree in place of /src, and V3D_WORK the directory
+# in place of /work. It sets vcpkg to the checkout, VCPKG_DEFAULT_BINARY_CACHE to the binary
+# cache, and V3D_COMPILER_VERSION to the compilers' versions, and points vcpkg at the package feed
+# when one is named. vcpkg_options holds the options each configure passes on to vcpkg.
 #
 # vcpkg resolves the baseline in vcpkg.json against the checkout that runs the install, so the
 # checkout is the baseline commit itself. With no version overrides, that commit holds every
 # port the install reads. A checkout already at the baseline is kept.
 
-export VCPKG_DEFAULT_BINARY_CACHE="${VCPKG_DEFAULT_BINARY_CACHE:-/work/vcpkg-cache}"
+export VCPKG_DEFAULT_BINARY_CACHE="${VCPKG_DEFAULT_BINARY_CACHE:-${V3D_WORK:-/work}/vcpkg-cache}"
 mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
 
-baseline=$(jq -r '."builtin-baseline"' /src/vcpkg.json)
-vcpkg=/work/vcpkg
+baseline=$(jq -r '."builtin-baseline"' "${V3D_SRC:-/src}/vcpkg.json")
+vcpkg="${V3D_WORK:-/work}/vcpkg"
 if [ "$(git -C "$vcpkg" rev-parse HEAD 2>/dev/null)" != "$baseline" ] || [ ! -x "$vcpkg/vcpkg" ]; then
     rm -rf "$vcpkg"
     git init --quiet "$vcpkg"

@@ -19,9 +19,10 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 
 - **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
   Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
-  with brief fuzzing. portable runs moya's stage on an arm64 runner too. A push of a pull request
-  without the label takes 15 jobs, which fit the 20 that run at once. packages.yml adds eleven
-  when the push changes what a package is built from.
+  with brief fuzzing. portable runs moya's stage on an arm64 runner too, and the libraries stage
+  on macOS with Apple's Clang. A push of a pull request without the label takes 16 jobs, which
+  fit the 20 that run at once. packages.yml adds eleven when the push changes what a package is
+  built from.
 - **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
   whole-tree Linux builds. [long.yml](../../.github/workflows/long.yml) runs them, by calling
   hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no event of
@@ -87,6 +88,7 @@ each has six hours, the longest a hosted job may run.
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
 | portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | — | 75 |
+| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | — | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
 | long `hip / windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
@@ -127,13 +129,16 @@ each has six hours, the longest a hosted job may run.
 
 ## macOS
 
-No workflow runs on macOS yet. When the macOS jobs land, they follow these rules.
+packages.yml builds the macOS packages, and portable's `macos` job is the core check. The long
+checks on macOS are still to come, and follow these rules when they land.
 
 - **Every macOS job runs on GitHub's standard `macos-26` runner**, an arm64 VM with 3 cores. The
   Free plan runs at most five macOS jobs at once, across every workflow.
 - **A pull request's core checks build the api libraries that need neither a window nor a
   device with Apple's Clang and libc++**, and run their suites, as portable's `clang (libraries)`
   stage does on Linux. The Linux job uses libstdc++, so it misses what Apple's library lacks.
+  portable's `macos` job runs build.sh's `libraries` stage on the runner itself, since no image
+  runs on macOS.
 - **The long checks build the whole tree on macOS and run every suite.** They install the app
   bundles and run each app from them, and check that the Vulkan loader finds the driver inside
   each bundle.
