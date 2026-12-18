@@ -1,11 +1,11 @@
 {
   "name": "oidn",
   "version": "2.5.1",
-  "port-version": 2,
+  "port-version": 3,
   "description": "Intel Open Image Denoise, with its CPU device, built as a static library, with its HIP device in the hip feature and its CUDA device in the cuda feature",
   "homepage": "https://www.openimagedenoise.org",
   "license": "Apache-2.0",
-  "supports": "x64 & (windows | linux) & !uwp",
+  "supports": "((x64 & (windows | linux)) | (arm64 & osx)) & !uwp",
   "dependencies": [
     "tbb",
     {

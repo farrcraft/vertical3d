@@ -129,7 +129,7 @@ the options before the record is drafted. Projects worth reading:
 | [2](#step-2--the-record-the-portability-driver) | The record: the portability driver | `docs/adr` | **0305** | accepted |
 | [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0309** | accepted |
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
-| [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | open |
+| [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | in progress |
 | [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | open |
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | open |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | open |
@@ -257,6 +257,23 @@ A workflow the step adds builds the dependencies on a macOS runner, and its time
 the state note. If the cold build does not fit in 6 hours, the step records it. A release then
 builds the packages in a job of their own that hands them on, as ctest's `release-packages` job
 does on Windows.
+
+**State, 2026-12-17.** Written, and not yet run on a Mac.
+
+* **The triplets.** `arm64-osx` and `arm64-osx-release` name the compilers by their versions as
+  `x64-linux` does, build static libraries, and set the deployment target to macOS 26.
+* **The ports.** ISPC's port installs its macOS arm64 release. OIDN and OSL support macOS on
+  arm64. OSL's LLVM is built with the AArch64 target on arm64 and x86 on x64, and with NVPTX
+  everywhere but macOS. On Windows the OSL set asks LLVM for the same features as before, so
+  LLVM's package is unchanged there.
+* **The workflow.** packages.yml's `macos` job builds two sets on `macos-26`: the default
+  features on `arm64-osx`, and moya's with OSL in Release alone on `arm64-osx-release`. Homebrew
+  gives it Mono for nuget.exe, and the Bison and Flex OSL needs.
+* **Checked locally.** vcpkg's install plans for both macOS sets pass every port's `supports`.
+  The whole Windows Debug tree builds with the changed ports, and moya's 14 suites pass. No C++
+  changed, so the verify tree has nothing new to analyse.
+* **Left.** A run of the `macos` job on a pull request, with each set's time cold recorded here,
+  and any port that fails there fixed.
 
 ### Step 6 — The platform-free libraries with Apple Clang
 

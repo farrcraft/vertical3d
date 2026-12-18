@@ -20,7 +20,7 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 - **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
   Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
   with brief fuzzing. A push of a pull request without the label takes 14 jobs, which fit the 20
-  that run at once. packages.yml adds eight when the push changes what a package is built from.
+  that run at once. packages.yml adds ten when the push changes what a package is built from.
 - **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
   whole-tree Linux builds. [long.yml](../../.github/workflows/long.yml) runs them, by calling
   hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no event of
@@ -75,6 +75,8 @@ each has six hours, the longest a hosted job may run.
 | packages `windows-osl` | Windows | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
 | packages `linux (clang)`, `linux (gcc)` | Ubuntu | The manifest's default features, in the portable image, with each compiler | — | 360 |
 | packages `linux-gpu (hip)`, `linux-gpu (cuda)` | Ubuntu | moya's packages with each GPU back end's, with Clang | — | 360 |
+| packages `macos (default)` | macOS | The manifest's default features on `arm64-osx` | — | 360 |
+| packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
 | ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
 | ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
 | ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 45 |
@@ -151,7 +153,8 @@ holds the rest of what a job would otherwise build or download on every run.
   each package to the feed. On Windows those are the manifest's default features, moya's with
   each GPU back end's, and moya's with OSL's in Release alone. On Linux, in the portable image,
   they are the default features with Clang and with GCC, and moya's with each GPU back end's with
-  Clang. A package the feed already holds is downloaded rather than built, so a run that changes
+  Clang. On macOS they are the default features, and moya's with OSL's in Release alone. A
+  package the feed already holds is downloaded rather than built, so a run that changes
   nothing builds nothing. Its jobs are the only ones with `packages: write`. A pull request from a
   fork cannot write to the feed and runs none of its jobs, and the push to `main` that merges it
   builds what it changed.

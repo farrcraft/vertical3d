@@ -100,7 +100,8 @@ There is no OpenGL, and no package for it.
 
 vcpkg's packages are built through the tree's own triplets in [triplets/](../../triplets/), which
 both `vcpkg-configuration.json` files name in `overlay-triplets`. They replace vcpkg's
-`x64-windows`, `x64-windows-release` and `x64-linux` triplets, and set the same options.
+`x64-windows`, `x64-windows-release`, `x64-linux`, `arm64-osx` and `arm64-osx-release`
+triplets, and set the same options.
 
 **A package's ABI names the compiler by its version, not by a hash of its binary.** By default
 vcpkg hashes the compiler's binary into every package's ABI, so a runner image that rebuilds
@@ -110,10 +111,10 @@ tracking off and put the version into the ABI instead:
 - **On Windows, the MSVC tools version** that `VCToolsVersion` names. A developer prompt and
   vcvars set it. The triplet also pins vcpkg's toolset to it, so the version in the ABI is the
   version that builds.
-- **On Linux, the version each compiler reports**: the first line of `CC --version` and of
-  `CXX --version`, joined by `; `, in `V3D_COMPILER_VERSION`. The portable image's
-  `scripts/portable/vcpkg.sh` sets it. The triplet runs both compilers and stops the install when
-  the value names others.
+- **On Linux and macOS, the version each compiler reports**: the first line of `CC --version`
+  and of `CXX --version`, joined by `; `, in `V3D_COMPILER_VERSION`. The portable image's
+  `scripts/portable/vcpkg.sh` sets it, and so does packages.yml's macOS job. The triplet runs
+  both compilers and stops the install when the value names others.
 
 With the variable unset, the triplet leaves tracking on, and vcpkg hashes the compiler's binary as
 its own triplet does. The packages are then correct, but none of them matches a package CI built.
@@ -123,6 +124,11 @@ each, and the baseline's commit fixes which. On Windows it takes an installed co
 the installed one is newer, so a runner image or a developer's machine with a newer CMake or
 PowerShell gets other ABIs. Every Windows CI job sets `VCPKG_FORCE_DOWNLOADED_BINARIES`, so vcpkg
 always downloads its pinned versions. In the portable image vcpkg already runs its own.
+
+**The macOS triplets build for Apple Silicon alone, at the release's oldest macOS.** That is the
+later of the oldest version Apple still patches and macOS 26, the first that KosmicKrisp runs
+on, and it is set in both triplets as `VCPKG_OSX_DEPLOYMENT_TARGET`. When Apple stops patching
+it, both rise to the next version, and every macOS package is built again.
 
 **No package is built with `/GL` or link-time optimisation.** MSVC keeps binary compatibility
 within a tools version except for objects built with `/GL`, which only the linker of the same
@@ -253,13 +259,14 @@ vcpkg's registry holds no port for OIDN or for ISPC, the compiler OIDN's CPU dev
 for.
 
 - [ports/vcpkg-tool-ispc/](../../ports/vcpkg-tool-ispc/) installs ISPC's own release for Windows
-  or Linux on x64, as vcpkg's other tool ports install a tool's release. ISPC builds with its own
-  LLVM, which no port provides. The port keeps the release's `bin`, `include` and `lib` folders
-  under `tools/vcpkg-tool-ispc`, since the compiler finds its standard headers and, on Linux, its
-  libraries beside its own folder.
+  or Linux on x64, and for macOS on arm64, as vcpkg's other tool ports install a tool's release.
+  ISPC builds with its own LLVM, which no port provides. The port keeps the release's `bin`,
+  `include` and `lib` folders under `tools/vcpkg-tool-ispc`, since the compiler finds its
+  standard headers and, on Linux, its libraries beside its own folder.
 - [ports/oidn/](../../ports/oidn/) builds OIDN from its release's source archive, which holds the
   trained weights that GitHub's archive of a tag leaves out. It builds the CPU device alone and
-  the RT filter's weights, against the tree's oneTBB, with ISPC from the tool port.
+  the RT filter's weights, against the tree's oneTBB, with ISPC from the tool port. On Apple
+  Silicon, ISPC compiles the CPU device for NEON. OIDN's Metal device is not built.
 - **OIDN is built static.** A shared OIDN loads its CPU device from a module beside its own
   library while running, a file an executable's imports do not name, so vcpkg would not copy it
   beside moya. A static OIDN links the device in.
@@ -332,6 +339,9 @@ builds it from the archive of a release tag, over vcpkg's LLVM and OpenImageIO.
   archive in the binary cache is about 3.9 GB. A machine short of space gives vcpkg's build
   trees, packages and downloads to another disk through `VCPKG_INSTALL_OPTIONS`, as
   [Build.md](Build.md#configure-and-build) shows.
+- **LLVM is built with the target of the processor OSL runs on**, x86 on x64 and AArch64 on
+  arm64, since OSL compiles each group for the machine it shades on. NVPTX is added for OptiX
+  everywhere but macOS, which has no CUDA.
 - **OSL links LLVM into its own DLLs.** vcpkg builds LLVM static, so `oslexec` and `oslcomp`
   hold all of it, with Clang's libraries, which `oslc` preprocesses with. Nothing else links
   LLVM, and a release ships OSL's DLLs alone.
@@ -342,7 +352,8 @@ builds it from the archive of a release tag, over vcpkg's LLVM and OpenImageIO.
   and example shaders under `share/OSL/shaders`.
 - **Flex and Bison** come from `vcpkg_find_acquire_program`, which downloads winflexbison on
   Windows and takes the system's elsewhere. A Linux machine that builds the port needs `flex`
-  and `bison` installed.
+  and `bison` installed. macOS's own Bison is too old for OSL, so a Mac needs Homebrew's
+  `bison` and `flex` first on the path.
 - **OSL's operations are compiled to LLVM bitcode in every build**, with `USE_LLVM_BITCODE`, on
   every platform. OSL inlines them into each group it compiles, for the CPU as for OptiX, so the
   CPU's OSL is the same build in every tree. The bitcode is compiled by LLVM's own `clang++`,
