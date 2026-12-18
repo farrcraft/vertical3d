@@ -675,7 +675,7 @@ jobs:
           }
           $picture = "$env:RUNNER_TEMP\from-install\osl-surfaces.exr"
           Push-Location moya\tests
-          & "$env:INSTALL_DIR\moya.exe" --file "data\osl-surfaces.rib" --output $picture --silent
+          & "$env:INSTALL_DIR\moya.exe" --file "data\osl\osl-surfaces.rib" --output $picture --silent
           $exit = $LASTEXITCODE
           Pop-Location
           if ($exit -ne 0 -or -not (Test-Path $picture)) { throw "moya, given OSL shaders, exited $exit" }
