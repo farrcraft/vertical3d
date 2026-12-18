@@ -41,13 +41,32 @@ namespace {
 using Copies = std::map<std::pair<std::size_t, Index>, Index>;
 
 /**
- * Cut one half edge in two at a vertex. The half edge then ends at the vertex, and a new half
- * edge in the same face carries on from there to the vertex the cut half edge ended at.
+ * The half edge before one in its face's loop, or INVALID_ID when it is in no loop.
+ **/
+Index previousIn(const BRep& mesh, Index edge) {
+    const std::vector<Index> loop = faceLoop(mesh, mesh.edge(edge)->face());
+    for (std::size_t entry = 0; entry < loop.size(); entry++) {
+        if (loop[entry] == edge) {
+            return loop[(entry + loop.size() - 1) % loop.size()];
+        }
+    }
+    return INVALID_ID;
+}
+
+/**
+ * Cut one half edge in two at a vertex halfway along it. The half edge then ends at the vertex,
+ * and a new half edge in the same face carries on from there to the vertex the cut half edge
+ * ended at.
+ *
+ * The new half edge takes the corner the cut one had, since it now ends where that corner is.
+ * The cut one's corner, at the vertex, is halfway between the corners at either end. A half edge
+ * in no loop keeps its corner's values.
  *
  * @param numbered the numbered edge the new half edge names, or nothing for a new one
  * @return the new half edge
  **/
 Index cut(BRep* mesh, Index edge, Index vertex, std::optional<Index> numbered) {
+    const Index previous = previousIn(*mesh, edge);
     const HalfEdge& old = *mesh->edge(edge);
     HalfEdge rest(old.vertex());
     rest.face(old.face());
@@ -57,6 +76,10 @@ Index cut(BRep* mesh, Index edge, Index vertex, std::optional<Index> numbered) {
     // the add may have moved the array, so the half edge is looked up again
     mesh->edge(edge)->vertex(vertex);
     mesh->edge(edge)->next(added);
+    mesh->attributes().copyPart(Domain::Corner, edge, added);
+    if (previous != INVALID_ID) {
+        mesh->attributes().blend(Domain::Corner, { Attributes::Blend{ .into = edge, .from = { { previous, 0.5F }, { added, 0.5F } } } });
+    }
     return added;
 }
 
@@ -139,7 +162,8 @@ std::vector<internal::Rim> outline(const BRep& mesh, const std::map<Index, std::
             }
             internal::Rim rim;
             rim.edge = loop[entry];
-            rim.from = mesh.edge(loop[(entry + loop.size() - 1) % loop.size()])->vertex();
+            rim.previous = loop[(entry + loop.size() - 1) % loop.size()];
+            rim.from = mesh.edge(rim.previous)->vertex();
             rim.to = mesh.edge(loop[entry])->vertex();
             rim.outside = outside;
             rim.after = outlineAfter(mesh, region, loop[entry]);
@@ -159,7 +183,9 @@ Copies copyCorners(BRep* mesh, const std::map<Index, std::size_t>& region, const
     for (const internal::Rim& rim : rims) {
         for (const Index corner : {rim.from, rim.to}) {
             if (!copies.contains({rim.region, corner})) {
-                copies[{rim.region, corner}] = mesh->addVertex(Vertex(mesh->vertex(corner)->point()));
+                const Index copy = mesh->addVertex(Vertex(mesh->vertex(corner)->point()));
+                mesh->attributes().copyPart(Domain::Point, corner, copy);
+                copies[{rim.region, corner}] = copy;
             }
         }
     }
@@ -190,8 +216,13 @@ Index addHalfEdge(BRep* mesh, Index vertex, std::optional<Index> numbered) {
  * it.
  *
  * The edge beside the half edge outside keeps the outline's numbered edge, and the region's half
- * edge and the side beside it share a new one. The falling and rising sides name the numbered
- * edges given, which a neighbouring quad made already holds, or new ones for nothing.
+ * edge and the side beside it share a new one, which takes the outline's values. The falling and
+ * rising sides name the numbered edges given, which a neighbouring quad made already holds, or
+ * new ones for nothing.
+ *
+ * The quad takes the values of the region's face. Its corners at a and a' take the face's corner
+ * at a. Its corners at b and b' take the face's corner at b. Its values therefore run along the
+ * outline and do not change up the extrusion.
  **/
 internal::Quad ringQuad(BRep* mesh, const internal::Rim& rim, const Copies& copies, const internal::Sides& sides) {
     const Index kept = mesh->edge(rim.edge)->fullEdge();
@@ -200,7 +231,13 @@ internal::Quad ringQuad(BRep* mesh, const internal::Rim& rim, const Copies& copi
     const Index below = addHalfEdge(mesh, rim.to, kept);
     const Index rising = addHalfEdge(mesh, copies.at({rim.region, rim.to}), sides.rising);
     mesh->edge(rim.edge)->fullEdge(mesh->edge(along)->fullEdge());
+    mesh->attributes().copyPart(Domain::Edge, kept, mesh->edge(along)->fullEdge());
     const Index face = mesh->addFace(Face(glm::vec3(0.0F), along));
+    mesh->attributes().copyPart(Domain::Face, mesh->edge(rim.edge)->face(), face);
+    mesh->attributes().copyPart(Domain::Corner, rim.previous, along);
+    mesh->attributes().copyPart(Domain::Corner, rim.previous, falling);
+    mesh->attributes().copyPart(Domain::Corner, rim.edge, below);
+    mesh->attributes().copyPart(Domain::Corner, rim.edge, rising);
     const std::vector<Index> around{along, falling, below, rising};
     for (std::size_t side = 0; side < around.size(); side++) {
         mesh->edge(around[side])->next(around[(side + 1) % around.size()]);
@@ -257,12 +294,15 @@ std::map<Index, Index> renumber(const std::set<Index>& used) {
 /**
  * The arrays of a mesh with only the kept half edges, the faces they are in and the vertices
  * they end at, each renumbered in order. Each half edge pairs with the one that runs the other way
- * between the same two vertices.
+ * between the same two vertices. The merged vertex takes the average of the merged vertices'
+ * values.
  *
  * @return why there are none: two half edges run the same way between two vertices, which is an
  *         edge shared by more than two faces, or no half edge ends at the merged vertex
  **/
-std::expected<internal::Merged, v3d::type::Failure> compact(const BRep& mesh, const std::map<Index, internal::Kept>& kept, Index keep, const glm::vec3& centre) {
+std::expected<internal::Merged, v3d::type::Failure> compact(const BRep& mesh, const std::map<Index, internal::Kept>& kept, const std::set<Index>& chosen,
+    const glm::vec3& centre) {
+    const Index keep = *chosen.begin();
     std::set<Index> vertices;
     std::set<Index> edges;
     std::set<Index> faces;
@@ -311,11 +351,55 @@ std::expected<internal::Merged, v3d::type::Failure> compact(const BRep& mesh, co
     }
     merged.arrays.fullEdges = numberedFrom.size();
     merged.arrays.attributes = mesh.attributes();
+    Attributes::Blend average{ .into = keep, .from = {} };
+    for (const Index vertex : chosen) {
+        average.from.push_back({ vertex, 1.0F / static_cast<float>(chosen.size()) });
+    }
+    merged.arrays.attributes.blend(Domain::Point, { average });
     merged.arrays.attributes.select(Domain::Point, std::vector<Index>(vertices.begin(), vertices.end()));
     merged.arrays.attributes.select(Domain::Corner, std::vector<Index>(edges.begin(), edges.end()));
     merged.arrays.attributes.select(Domain::Face, std::vector<Index>(faces.begin(), faces.end()));
     merged.arrays.attributes.select(Domain::Edge, numberedFrom);
     return merged;
+}
+
+/**
+ * Move the values of an inset face's points and corners a fraction of the way toward their
+ * averages, as its points move toward its centre. The ring's corners at the face's points take
+ * the face's corner at the same point, so the ring stays joined to the face.
+ *
+ * @param face the inset face, each of whose points only it and its ring use
+ * @param ring the ring's quads
+ **/
+void moveValuesInward(BRep* mesh, Index face, const std::vector<Index>& ring, float fraction) {
+    const std::vector<Index> loop = faceLoop(*mesh, face);
+    const float share = fraction / static_cast<float>(loop.size());
+    std::vector<Attributes::Blend> points;
+    std::vector<Attributes::Blend> corners;
+    std::map<Index, Index> cornerAt;
+    for (const Index edge : loop) {
+        const Index point = mesh->edge(edge)->vertex();
+        // the part itself comes first, so a value that cannot be blended keeps its own
+        Attributes::Blend toPoint{ .into = point, .from = { { point, 1.0F - fraction } } };
+        Attributes::Blend toCorner{ .into = edge, .from = { { edge, 1.0F - fraction } } };
+        for (const Index other : loop) {
+            toPoint.from.push_back({ mesh->edge(other)->vertex(), share });
+            toCorner.from.push_back({ other, share });
+        }
+        points.push_back(toPoint);
+        corners.push_back(toCorner);
+        cornerAt[point] = edge;
+    }
+    mesh->attributes().blend(Domain::Point, points);
+    mesh->attributes().blend(Domain::Corner, corners);
+    for (const Index quad : ring) {
+        for (const Index edge : faceLoop(*mesh, quad)) {
+            const auto inner = cornerAt.find(mesh->edge(edge)->vertex());
+            if (inner != cornerAt.end()) {
+                mesh->attributes().copyPart(Domain::Corner, inner->second, edge);
+            }
+        }
+    }
 }
 
 /**
@@ -346,9 +430,15 @@ std::expected<Index, v3d::type::Failure> splitEdge(BRep & mesh, Index edge) {
         return v3d::type::fail("half edge " + std::to_string(edge) + " is not in a loop whose vertices the mesh holds");
     }
 
+    // the new vertex and the new corners either side of it are halfway along the edge, so each
+    // takes the values between its ends. Both parts of the edge keep its values
+    const Index previous = loop[(entry + loop.size() - 1) % loop.size()];
     const Index middle = mesh.addVertex(Vertex((segment->from + segment->to) * 0.5F));
+    mesh.attributes().blend(Domain::Point,
+        { Attributes::Blend{ .into = middle, .from = { { mesh.edge(previous)->vertex(), 0.5F }, { mesh.edge(edge)->vertex(), 0.5F } } } });
     const Index pair = mesh.edge(edge)->pair();
     const Index beyond = cut(&mesh, edge, middle, std::nullopt);
+    mesh.attributes().copyPart(Domain::Edge, mesh.edge(edge)->fullEdge(), mesh.edge(beyond)->fullEdge());
     if (pair == INVALID_ID) {
         return middle;
     }
@@ -412,6 +502,12 @@ std::expected<Index, v3d::type::Failure> splitFace(BRep & mesh, Index face, Inde
         }
     }
     mesh.edge(returning)->face(added);
+
+    // the new face takes the face's values, and each half of the new edge the face's corner at
+    // the vertex it ends at. The new edge keeps the type's zero
+    mesh.attributes().copyPart(Domain::Face, face, added);
+    mesh.attributes().copyPart(Domain::Corner, loop[*intoSecond], across);
+    mesh.attributes().copyPart(Domain::Corner, loop[*intoFirst], returning);
 
     mesh.face(face)->normal(newellNormal(mesh, face));
     mesh.face(added)->normal(newellNormal(mesh, added));
@@ -483,6 +579,7 @@ std::expected<std::vector<Index>, v3d::type::Failure> insetFaces(BRep & mesh, co
             Vertex* corner = mesh.vertex(mesh.edge(edge)->vertex());
             corner->point(glm::mix(corner->point(), middle, fraction));
         }
+        moveValuesInward(&mesh, face, quads, fraction);
         mesh.face(face)->normal(newellNormal(mesh, face));
         for (const Index quad : quads) {
             mesh.face(quad)->normal(newellNormal(mesh, quad));
@@ -505,7 +602,7 @@ std::expected<Index, v3d::type::Failure> mergeVertices(BRep & mesh, const std::v
         sum += mesh.vertex(vertex)->point();
     }
     const Index keep = *chosen.begin();
-    const std::expected<internal::Merged, v3d::type::Failure> merged = compact(mesh, collapse(mesh, chosen, keep), keep, sum / static_cast<float>(chosen.size()));
+    const std::expected<internal::Merged, v3d::type::Failure> merged = compact(mesh, collapse(mesh, chosen, keep), chosen, sum / static_cast<float>(chosen.size()));
     if (!merged) {
         return std::unexpected(merged.error());
     }

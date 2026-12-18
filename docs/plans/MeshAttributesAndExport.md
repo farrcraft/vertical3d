@@ -127,7 +127,7 @@ as a number with no record, as the ADR index requires.
 | [2](#step-2--the-record-gltf) | The record: glTF | `docs/adr` | **0295** | done |
 | [3](#step-3--the-record-usd) | The record: USD | `docs/adr` | **0296** | done |
 | [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | done |
-| [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | open |
+| [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | done |
 | [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | open |
 | [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | open |
 | [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | open |
@@ -392,7 +392,7 @@ What landed, and what it leaves to later steps:
 
 ### Step 5 — Operations keep them
 
-**Open.** Every operation gives new corners, edges and vertices values from their neighbours.
+**Done.** Every operation gives new corners, edges and vertices values from their neighbours.
 
 * **Split edge** interpolates a new vertex's corners along the edge, on each side.
 * **Split face** gives the new edge's corners the values of the corners it starts and ends at.
@@ -405,6 +405,21 @@ What landed, and what it leaves to later steps:
 Each rule is written in [editor/Scene.md](../editor/Scene.md#modelling-operations). Cases in
 `v3dtest_brep` for each operation, and in the editor's `ModellingTest` that undo and redo restore
 the attributes.
+
+What landed:
+
+* **`Attributes::blend()`** makes parts' values from weighted sums of others on the same domain,
+  all from the values as they were, and a `Bool` or `Int` takes the heaviest part's. Every
+  operation's rule is a copy or a blend.
+* **Edges.** Split edge's two parts keep the edge's values, and an extrude's or inset's edge along
+  the faces takes the outline's. Split face's new edge and the ring's edges up the extrusion are
+  zero, so neither sharp nor creased.
+* **Merge** averages the merged points' values. A `Bool` or `Int` keeps the lowest's, as before.
+* **Cases.** The brep suite paints a cube's UVs and colours as linear functions of position and
+  face, which any right blend keeps, and checks split, split face, extrude, a region's extrude and
+  inset against them. `ModellingTest`'s snapshot comparison now compares the numbered edges and
+  the attributes, so every undo and redo case checks them, and an extruded face's move keeps
+  every attribute.
 
 ### Step 6 — The scene document
 

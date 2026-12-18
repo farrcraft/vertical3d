@@ -19,6 +19,10 @@ that section to its version, and the section becomes the release's notes.
   the values a file gives each corner. `triangulate()` gives texture coordinates and colours, and
   with `Normals::Stored` it derives normals from sharp edges and flat faces. The cube, plane,
   cylinder and cone are made with texture coordinates.
+- The modelling operations give new parts attributes from their neighbours. A split edge's new
+  point and corners are halfway along it. A split face's new face and corners copy the face's. An
+  extrude's ring takes the face it grows from, and an inset moves the copy's values toward the
+  face's average. A merge averages the merged points.
 
 ## [0.2.0] - 2026-12-15
 

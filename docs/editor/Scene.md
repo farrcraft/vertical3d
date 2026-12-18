@@ -54,8 +54,15 @@ for each part of its domain.
 - **Order.** The layers keep the order they were added in. A writer numbers a format's sets in
   that order, and the first `Uv` or `Color` layer is the one a view draws.
 - **New parts.** Adding a vertex, half edge, face or numbered edge gives every layer on its
-  domain the type's zero: `false`, 0, or a vector of zeros. Code that changes a layer's values
+  domain the type's zero: `false`, 0, or a vector of zeros. An operation then gives the part its
+  values, as **Changing topology** below lists. Code that changes a layer's values
   in place calls `touch()`.
+- **Blending.** `copyPart()` copies every layer's value on a domain from one part to another.
+  `blend()` makes parts' values from other parts' on the same domain, each a list of parts and
+  weights. A `Float`, a vector, a `Uv` or a `Color` is the weighted sum. A `Bool` or an `Int`
+  takes the value of the part with the most weight, the first of those that tie. Every value is
+  made from the values as they were before the call, so a part can be blended into and from at
+  once.
 
 **Normals are derived.** No normal is stored for shading. A flat face is lit by its own normal at
 every corner. A corner of a smooth face is lit by the average of the normals of the smooth faces
@@ -161,8 +168,8 @@ Each leaves a mesh that passes `validateStrict()`. Each returns `std::expected`,
 says why and changes nothing. Each appends its new parts, so no existing index changes, apart from
 `mergeVertices`. It compacts the arrays, so every part after a removed one is renumbered.
 
-Each keeps the edges numbered and every attribute sized. A new part's attributes hold the type's
-zero. Which numbered edge each new half edge names:
+Each keeps the edges numbered and every attribute sized. Which numbered edge each new half edge
+names:
 
 - **Split edge.** The half edge split keeps its number, and so does the part of its pair beside
   it. The two parts beyond the new vertex share a new one.
@@ -172,8 +179,28 @@ zero. Which numbered edge each new half edge names:
   side shares one with the falling side of the next quad round the outline.
 - **Merge.** Every part left keeps its values. A pair is given the number of the first of its
   half edges, and its values with it, so two edges a merge joins keep the values of the one
-  whose half edge comes first. The merged vertex keeps the values of the lowest-numbered vertex
-  merged.
+  whose half edge comes first.
+
+Each gives its new parts values from their neighbours. A value halfway between two parts is
+blended equally from both, so a `Bool` or an `Int` takes the first's:
+
+- **Split edge.** The new vertex's values are halfway between the edge's ends. In each face
+  beside the edge, the corner at the new vertex is halfway between the face's corners at the
+  edge's ends. Both parts of the edge keep its values.
+- **Split face.** The new face takes the face's values. Each half of the new edge takes the
+  face's corner at the vertex it ends at. The new edge's values are the type's zero, so it is
+  neither sharp nor creased.
+- **Extrude.** A copy of a vertex takes its values, and the faces keep theirs. Each quad of the
+  ring takes the values of the face it grows from. Its two corners at one end of its outline
+  edge take that face's corner there, so its values run along the outline and do not change up
+  the extrusion, as Blender's do. The ring's edge along the faces takes the outline's values, and
+  the edges up the extrusion the type's zero.
+- **Inset.** The ring takes values as an extrude's does. The copy's points and corners then
+  move their values toward the averages of the face's by the fraction its points move, and the
+  ring's corners at those points take the face's. A UV laid flat across a face stays flat across
+  the copy and its ring.
+- **Merge.** The merged vertex takes the average of the merged vertices' values, so a `Bool` or
+  an `Int` takes the lowest-numbered one's. Every corner left keeps its own.
 
 | Function | Does |
 |---|---|
@@ -215,6 +242,11 @@ saying why. An operation on a mesh that several items share changes each of them
   stays selected. A merge that would leave an edge shared by more than two faces, or a face that
   meets itself, is refused. Merging the two corners across a face would do both, and the notice
   gives the shared edge as the reason.
+
+Each operation gives its new parts attributes by the rules for changing topology in
+[Meshes](#meshes), and its undo and redo put back the attributes with the shape. A
+component move changes points alone, so every attribute keeps its values, and the normals the
+views derive follow the new shape.
 
 The functions that do the work are in `src/command/Modelling.h`, apart from the controller, so they
 can be tested without it.

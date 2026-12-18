@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
@@ -54,12 +55,18 @@ std::string refusal(const v3d::editor::command::Modelled& modelled) {
 }
 
 /**
- * Whether two snapshots hold the same mesh, index for index.
+ * Whether two snapshots hold the same mesh, index for index, with the same numbered edges and
+ * attributes.
  **/
 bool same(const v3d::brep::BRep::Snapshot& left, const v3d::brep::BRep::Snapshot& right) {
     if (left.vertices.size() != right.vertices.size() || left.edges.size() != right.edges.size() ||
-        left.faces.size() != right.faces.size()) {
+        left.faces.size() != right.faces.size() || left.fullEdges != right.fullEdges || !(left.attributes == right.attributes)) {
         return false;
+    }
+    for (std::size_t index = 0; index < left.edges.size(); index++) {
+        if (left.edges[index].fullEdge() != right.edges[index].fullEdge()) {
+            return false;
+        }
     }
     for (std::size_t index = 0; index < left.vertices.size(); index++) {
         if (left.vertices[index].point() != right.vertices[index].point()) {
@@ -336,13 +343,16 @@ BOOST_AUTO_TEST_CASE(modelling_extrude_faces_test) {
     BOOST_CHECK_EQUAL(selectedComponents(*scene, *cube), 1U);
     undoRedo(command.get(), *scene, cube, before);
 
-    // pulled out by a manipulator, the ring's walls get normals that face out of the cube
+    // pulled out by a manipulator, the ring's walls get normals that face out of the cube, and
+    // every attribute keeps its values
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Face, top, true);
     Target target = Target::components({cube}, SelectMask::Face, scene->components(), scene->evaluate());
+    const v3d::brep::Attributes extruded = cube->geometry()->attributes();
     v3d::editor::manipulator::Motion motion;
     motion.offset = glm::vec3(0.0F, 0.5F, 0.0F);
     target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
     sound(*cube->geometry());
+    BOOST_CHECK(cube->geometry()->attributes() == extruded);
     for (v3d::brep::Index quad = 6; quad < cube->geometry()->faceCount(); quad++) {
         BOOST_CHECK_SMALL(glm::length(cube->geometry()->face(quad)->normal()) - 1.0F, 0.0001F);
         BOOST_CHECK_SMALL(cube->geometry()->face(quad)->normal().y, 0.0001F);

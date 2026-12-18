@@ -27,6 +27,29 @@
 
 namespace v3d::brep {
 
+namespace {
+
+/**
+ * One blended value of a type: a weighted sum, or for a Bool or an Int, the value of the part
+ * with the most weight.
+ **/
+template <typename T, typename Held>
+T blended(const Held& held, const std::vector<Attributes::Weight>& from) {
+    if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, std::int32_t>) {
+        const auto heaviest = std::max_element(from.begin(), from.end(),
+            [](const Attributes::Weight& left, const Attributes::Weight& right) { return left.weight < right.weight; });
+        return heaviest == from.end() ? T(0) : T(held[heaviest->part]);
+    } else {
+        T sum(0);
+        for (const Attributes::Weight& share : from) {
+            sum += held[share.part] * share.weight;
+        }
+        return sum;
+    }
+}
+
+};  // namespace
+
 /**
  **/
 std::size_t Attributes::alternative(Type type) {
@@ -165,6 +188,27 @@ void Attributes::copyPart(Domain domain, Index from, Index to) {
         if (layer.domain == domain) {
             std::visit([from, to](auto& held) { held[to] = held[from]; }, layer.values);
         }
+    }
+}
+
+/**
+ **/
+void Attributes::blend(Domain domain, const std::vector<Blend>& blends) {
+    for (Layer& layer : layers_) {
+        if (layer.domain != domain) {
+            continue;
+        }
+        std::visit([&blends](auto& held) {
+            using T = std::decay_t<decltype(held)>::value_type;
+            std::vector<T> made;
+            made.reserve(blends.size());
+            for (const Blend& one : blends) {
+                made.push_back(blended<T>(held, one.from));
+            }
+            for (std::size_t entry = 0; entry < blends.size(); entry++) {
+                held[blends[entry].into] = made[entry];
+            }
+        }, layer.values);
     }
 }
 

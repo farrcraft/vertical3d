@@ -13,6 +13,7 @@
 #include <api/type/Failure.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <set>
 #include <string>
@@ -108,6 +109,38 @@ BOOST_AUTO_TEST_CASE(attributes_grow_select_copy_test) {
 
     attributes.reset(Domain::Point, 3);
     BOOST_CHECK((*attributes.values<float>("weight") == std::vector<float>(3, 0.0F)));
+}
+
+BOOST_AUTO_TEST_CASE(attributes_blend_test) {
+    Attributes attributes;
+    BOOST_REQUIRE(attributes.add("uv", Domain::Corner, Type::Uv, 4).has_value());
+    BOOST_REQUIRE(attributes.add("pinned", Domain::Corner, Type::Bool, 4).has_value());
+    BOOST_REQUIRE(attributes.add("id", Domain::Corner, Type::Int, 4).has_value());
+    BOOST_REQUIRE(attributes.add("flat", Domain::Face, Type::Bool, 1).has_value());
+    std::vector<glm::vec2>& uvs = *attributes.values<glm::vec2>("uv");
+    uvs = { glm::vec2(0.0F), glm::vec2(1.0F, 0.0F), glm::vec2(1.0F), glm::vec2(0.0F, 1.0F) };
+    (*attributes.values<bool>("pinned"))[1] = true;
+    *attributes.values<std::int32_t>("id") = { 10, 11, 12, 13 };
+    (*attributes.values<bool>("flat"))[0] = true;
+
+    // corner 0 and corner 1 each become a blend of the other and a third, and both are made from
+    // the values before the call, not from each other's new value
+    attributes.blend(Domain::Corner, { Attributes::Blend{ .into = 0, .from = { { 1, 0.25F }, { 2, 0.75F } } },
+        Attributes::Blend{ .into = 1, .from = { { 0, 0.5F }, { 3, 0.5F } } }, Attributes::Blend{ .into = 3, .from = {} } });
+    const std::vector<glm::vec2>& blended = *attributes.values<glm::vec2>("uv");
+    BOOST_CHECK((blended[0] == glm::vec2(1.0F, 0.75F)));
+    BOOST_CHECK((blended[1] == glm::vec2(0.0F, 0.5F)));
+    BOOST_CHECK((blended[3] == glm::vec2(0.0F)));
+
+    // a Bool or an Int takes the heaviest part's value, the first of those that tie
+    BOOST_CHECK(!attributes.values<bool>("pinned")->at(0));
+    BOOST_CHECK(!attributes.values<bool>("pinned")->at(1));
+    BOOST_CHECK_EQUAL(attributes.values<std::int32_t>("id")->at(0), 12);
+    BOOST_CHECK_EQUAL(attributes.values<std::int32_t>("id")->at(1), 10);
+    BOOST_CHECK_EQUAL(attributes.values<std::int32_t>("id")->at(3), 0);
+
+    // other domains are left alone
+    BOOST_CHECK(attributes.values<bool>("flat")->at(0));
 }
 
 BOOST_AUTO_TEST_CASE(attributes_validate_test) {

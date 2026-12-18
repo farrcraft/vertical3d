@@ -127,6 +127,33 @@ class Attributes final {
     void copyPart(Domain domain, Index from, Index to);
 
     /**
+     * One part's share of a blended value.
+     **/
+    struct Weight {
+        Index part = 0;
+        float weight = 0.0F;
+    };
+
+    /**
+     * A part's new value, made from the values of other parts on the same domain.
+     **/
+    struct Blend {
+        Index into = 0;
+        std::vector<Weight> from;
+    };
+
+    /**
+     * Give parts on a domain values blended from other parts, in every attribute on the domain.
+     *
+     * A Float, a vector, a Uv or a Color is the sum of each part's value times its weight. A
+     * Bool or an Int cannot be blended, so it takes the value of the part with the most weight,
+     * the first of those that tie. A blend from no part gives the type's zero. Every value is made
+     * from the values as they were before the call, so a part can be blended into and from at
+     * once.
+     **/
+    void blend(Domain domain, const std::vector<Blend>& blends);
+
+    /**
      * Whether every attribute holds one value for each part of its domain, and its values are
      * the alternative its type holds.
      *
