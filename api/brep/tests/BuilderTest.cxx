@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/BuildOptions.h>
 #include <api/brep/Builder.h>
@@ -10,6 +11,7 @@
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Polygons.h>
 #include <api/brep/Topology.h>
 #include <api/type/Failure.h>
@@ -27,6 +29,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace {
@@ -287,6 +290,71 @@ BOOST_AUTO_TEST_CASE(builder_builds_a_large_mesh_quickly_test) {
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 40000U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 201U * 201U);
     BOOST_CHECK_LT(std::chrono::duration_cast<std::chrono::seconds>(elapsed).count(), 20);
+}
+
+/**
+ * A cube whose every corner carries where it is and which way its face looks, as two corner
+ * attributes, so a test can tell which input corner a half edge took its values from.
+ **/
+Polygons tagged(bool triangles) {
+    Polygons polygons = cube(triangles);
+    std::vector<glm::vec3> where;
+    std::vector<glm::vec3> facing;
+    std::size_t next = 0;
+    for (const std::uint32_t count : polygons.counts) {
+        std::vector<glm::vec3> corners;
+        corners.reserve(count);
+        for (std::uint32_t corner = 0; corner < count; corner++) {
+            corners.push_back(polygons.points[polygons.indices[next + corner]]);
+        }
+        const glm::vec3 normal = glm::normalize(glm::cross(corners[1] - corners[0], corners[2] - corners[0]));
+        for (const glm::vec3& corner : corners) {
+            where.push_back(corner);
+            facing.push_back(normal);
+        }
+        next += count;
+    }
+    polygons.corners.push_back({ .name = "where", .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Float3, .values = where });
+    polygons.corners.push_back({ .name = "facing", .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Float3, .values = facing });
+    return polygons;
+}
+
+BOOST_AUTO_TEST_CASE(builder_keeps_each_corners_values_test) {
+    // every input corner has a point of its own, which welding joins, and the faces are reversed
+    // and joined from triangles. Each half edge still carries the values of the corner it ends at
+    for (const bool triangles : { false, true }) {
+        const Built built = made(v3d::brep::build(tagged(triangles), counterClockwise(triangles)));
+        const v3d::brep::BRep& mesh = *built.mesh;
+        BOOST_CHECK_EQUAL(mesh.vertexCount(), 8U);
+        BOOST_CHECK_EQUAL(mesh.faceCount(), 6U);
+        BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "");
+        const std::vector<glm::vec3>* where = mesh.attributes().values<glm::vec3>("where");
+        const std::vector<glm::vec3>* facing = mesh.attributes().values<glm::vec3>("facing");
+        BOOST_REQUIRE(where != nullptr && facing != nullptr);
+        BOOST_REQUIRE_EQUAL(where->size(), mesh.edgeCount());
+        for (v3d::brep::Index half = 0; half < mesh.edgeCount(); half++) {
+            const v3d::brep::HalfEdge* edge = mesh.edge(half);
+            BOOST_CHECK(((*where)[half] == mesh.vertex(edge->vertex())->point()));
+            BOOST_CHECK_SMALL(glm::distance((*facing)[half], mesh.face(edge->face())->normal()), 0.0001F);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(builder_refuses_corner_values_that_do_not_fit_test) {
+    Polygons few = cube(false);
+    few.corners.push_back({ .name = "uv", .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Uv,
+        .values = std::vector<glm::vec2>(3, glm::vec2(0.0F)) });
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::build(few, BuildOptions())), "attribute uv has 3 values for 24 corners");
+
+    Polygons onPoints = cube(false);
+    onPoints.corners.push_back({ .name = "uv", .domain = v3d::brep::Domain::Point, .type = v3d::brep::Type::Uv,
+        .values = std::vector<glm::vec2>(24, glm::vec2(0.0F)) });
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::build(onPoints, BuildOptions())), "attribute uv is given for the corners and is not on the corner domain");
+
+    Polygons mistyped = cube(false);
+    mistyped.corners.push_back({ .name = "uv", .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Uv,
+        .values = std::vector<float>(24, 0.0F) });
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::build(mistyped, BuildOptions())), "attribute uv holds values of another type");
 }
 
 };  // namespace

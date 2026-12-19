@@ -10,6 +10,23 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+### Added
+
+- moya's CPU device builds and renders on arm64, with one library for Advanced SIMD in place of
+  the three for x86-64. It renders the same picture as on x86-64.
+- `api/brep` meshes hold named, typed attributes on their points, edges, faces and corners, and
+  number their edges so an attribute on an edge has one value for both its sides. `build()` keeps
+  the values a file gives each corner. `triangulate()` gives texture coordinates and colours, and
+  with `Normals::Stored` it derives normals from sharp edges and flat faces. The cube, plane,
+  cylinder and cone are made with texture coordinates.
+- The modelling operations give new parts attributes from their neighbours. A split edge's new
+  point and corners are halfway along it. A split face's new face and corners copy the face's. An
+  extrude's ring takes the face it grows from, and an inset moves the copy's values toward the
+  face's average. A merge averages the merged points.
+- The editor saves a mesh's attributes in the scene document, among them the primitives' texture
+  coordinates. A document saved by an earlier build opens with every face flat, and its next save
+  writes its meshes in the new form.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

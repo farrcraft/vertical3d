@@ -225,7 +225,7 @@ BOOST_AUTO_TEST_CASE(codec_refuses_test) {
         "its payload has a field its version does not define");
     const v3d::editor::store::Codec& mesh = v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Mesh);
     BOOST_CHECK_EQUAL(refusal(mesh.read(1, boost::json::object(), {}, v3d::editor::store::Records())),
-        "it does not have exactly its vertices, edges and faces");
+        "it does not have its vertices, edges and faces");
 
     // a mesh at its own version refers to a geometry the document holds, and holds no blobs
     boost::json::object refers;

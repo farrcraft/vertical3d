@@ -37,6 +37,8 @@ namespace {
 boost::filesystem::path file() {
 #ifdef _WIN32
     const char * extension = ".dll";
+#elifdef __APPLE__
+    const char * extension = ".dylib";
 #else
     const char * extension = ".so";
 #endif

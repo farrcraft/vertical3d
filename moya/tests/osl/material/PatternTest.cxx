@@ -126,7 +126,7 @@ void stage(scene::Scene & scene, const scene::Handle & held) {
 }
 
 /** The floats of a staged scene's picture, rendered on the CPU through an instruction set. **/
-std::vector<float> rendered(const scene::Scene & scene, device::cpu::Isa isa = device::cpu::Isa::Avx512) {
+std::vector<float> rendered(const scene::Scene & scene, device::cpu::Isa isa = device::cpu::kNewestIsa) {
     device::CpuDevice device(0, isa);
     const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
@@ -253,9 +253,9 @@ BOOST_AUTO_TEST_CASE(moya_osl_pattern_feeds_and_is_fed_by_materialx_test) {
 BOOST_AUTO_TEST_CASE(moya_osl_pattern_gives_the_same_bytes_on_every_instruction_set_and_twice_test) {
     scene::Scene scene(scene::kinds());
     rampedColour(scene);
-    const std::vector<float> first = rendered(scene, device::cpu::Isa::Sse42);
+    const std::vector<float> first = rendered(scene, device::cpu::kOldestIsa);
     BOOST_TEST(varies(first));
-    BOOST_TEST(rendered(scene, device::cpu::Isa::Sse42) == first, boost::test_tools::per_element());
+    BOOST_TEST(rendered(scene, device::cpu::kOldestIsa) == first, boost::test_tools::per_element());
     for (const device::cpu::Isa isa : runnable()) {
         BOOST_TEST(rendered(scene, isa) == first, boost::test_tools::per_element());
     }

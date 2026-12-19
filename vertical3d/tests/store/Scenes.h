@@ -5,9 +5,11 @@
 
 #pragma once
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Vertex.h>
 #include <api/database/Database.h>
@@ -23,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <boost/filesystem.hpp>
 #include <boost/make_shared.hpp>
@@ -125,6 +128,30 @@ inline void sameGeometry(const v3d::brep::BRep& left, const v3d::brep::BRep& rig
 }
 
 /**
+ * Whether two meshes with the same parts hold the same attributes, in the same order. An edge's
+ * number may differ between them, so a value on an edge is compared through the half edges
+ * that name it.
+ **/
+inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& right) {
+    BOOST_REQUIRE_EQUAL(left.edgeCount(), right.edgeCount());
+    BOOST_REQUIRE_EQUAL(left.fullEdgeCount(), right.fullEdgeCount());
+    std::vector<v3d::brep::Index> numbered(right.fullEdgeCount(), 0);
+    for (v3d::brep::Index id = 0; id < right.edgeCount(); id++) {
+        numbered[right.edge(id)->fullEdge()] = left.edge(id)->fullEdge();
+    }
+    v3d::brep::Attributes expected = left.attributes();
+    expected.select(v3d::brep::Domain::Edge, numbered);
+    const std::vector<v3d::brep::Layer>& actual = right.attributes().layers();
+    BOOST_REQUIRE_EQUAL(expected.layers().size(), actual.size());
+    for (std::size_t place = 0; place < actual.size(); place++) {
+        BOOST_TEST_CONTEXT("attribute " << expected.layers()[place].name) {
+            BOOST_CHECK_EQUAL(expected.layers()[place].name, actual[place].name);
+            BOOST_CHECK(expected.layers()[place] == actual[place]);
+        }
+    }
+}
+
+/**
  * Whether two items are the same document item: kind, document id, name, placement, and what the
  * kind holds, all exactly. Their run ids differ, because a read makes new items.
  **/
@@ -139,6 +166,8 @@ inline void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, 
     switch (left->kind()) {
         case v3d::editor::scene::item::Item::Kind::Mesh:
             sameGeometry(*v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(left)->geometry(),
+                *v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(right)->geometry());
+            sameAttributes(*v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(left)->geometry(),
                 *v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(right)->geometry());
             break;
         case v3d::editor::scene::item::Item::Kind::Camera: {

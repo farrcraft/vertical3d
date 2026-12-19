@@ -7,6 +7,7 @@ section links to.
 
 - [What runs when](#what-runs-when)
 - [The jobs](#the-jobs)
+- [macOS](#macos)
 - [The caches](#the-caches)
 - [The scheduled run](#the-scheduled-run)
 - [How the workflows are checked](#how-the-workflows-are-checked)
@@ -18,8 +19,10 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
 
 - **The core checks** are the review gates, cpplint, the documentation, CodeQL, ctest's Windows
   Debug and Release builds with their suites, and portable's Clang stages under the sanitizers,
-  with brief fuzzing. A push of a pull request without the label takes 14 jobs, which fit the 20
-  that run at once. packages.yml adds eight when the push changes what a package is built from.
+  with brief fuzzing. portable runs moya's stage on an arm64 runner too, and the libraries stage
+  on macOS with Apple's Clang. A push of a pull request without the label takes 16 jobs, which
+  fit the 20 that run at once. packages.yml adds eleven when the push changes what a package is
+  built from.
 - **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
   whole-tree Linux builds. [long.yml](../../.github/workflows/long.yml) runs them, by calling
   hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no event of
@@ -74,6 +77,9 @@ each has six hours, the longest a hosted job may run.
 | packages `windows-osl` | Windows | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
 | packages `linux (clang)`, `linux (gcc)` | Ubuntu | The manifest's default features, in the portable image, with each compiler | — | 360 |
 | packages `linux-gpu (hip)`, `linux-gpu (cuda)` | Ubuntu | moya's packages with each GPU back end's, with Clang | — | 360 |
+| packages `linux-arm64` | Ubuntu on arm64 | moya's packages on `arm64-linux`, with Clang | — | 360 |
+| packages `macos (default)` | macOS | The manifest's default features on `arm64-osx` | — | 360 |
+| packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
 | ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
 | ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
 | ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 45 |
@@ -81,6 +87,8 @@ each has six hours, the longest a hosted job may run.
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
+| portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | — | 75 |
+| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | — | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
 | long `hip / windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
@@ -119,6 +127,31 @@ each has six hours, the longest a hosted job may run.
   against the LLVM of the SDK's `llvm23` extension, which takes no LLVM build, and renders a scene
   of OSL shaders from its build.
 
+## macOS
+
+packages.yml builds the macOS packages, and portable's `macos` job is the core check. The long
+checks on macOS are still to come, and follow these rules when they land.
+
+- **Every macOS job runs on GitHub's standard `macos-26` runner**, an arm64 VM with 3 cores. The
+  Free plan runs at most five macOS jobs at once, across every workflow.
+- **A pull request's core checks build the api libraries that need neither a window nor a
+  device with Apple's Clang and libc++**, and run their suites, as portable's `clang (libraries)`
+  stage does on Linux. The Linux job uses libstdc++, so it misses what Apple's library lacks.
+  portable's `macos` job runs build.sh's `libraries` stage on the runner itself, since no image
+  runs on macOS.
+- **The long checks build the whole tree on macOS and run every suite.** They install the app
+  bundles and run each app from them, and check that the Vulkan loader finds the driver inside
+  each bundle.
+- **The device tests run on lavapipe**, installed from Homebrew's `mesa`, against the same
+  reference images as the other platforms. The runner's GPU is a virtual device without Metal 4,
+  on which KosmicKrisp, the driver the release ships, finds no device. CI never renders through
+  KosmicKrisp, so a person on a Mac checks that a release draws correctly.
+- **The macOS jobs read vcpkg's packages from the feed**, and packages.yml builds the macOS sets
+  on a macOS runner, as for the other platforms. A release's macOS build restores nothing, as
+  [the caches](#the-caches) says for every release.
+
+Background: [ADR-0310](../adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
+
 ## The caches
 
 vcpkg's packages are kept in a NuGet feed on the repository's GitHub Packages. The Actions cache
@@ -128,7 +161,8 @@ holds the rest of what a job would otherwise build or download on every run.
   each package to the feed. On Windows those are the manifest's default features, moya's with
   each GPU back end's, and moya's with OSL's in Release alone. On Linux, in the portable image,
   they are the default features with Clang and with GCC, and moya's with each GPU back end's with
-  Clang. A package the feed already holds is downloaded rather than built, so a run that changes
+  Clang. On macOS they are the default features, and moya's with OSL's in Release alone. A
+  package the feed already holds is downloaded rather than built, so a run that changes
   nothing builds nothing. Its jobs are the only ones with `packages: write`. A pull request from a
   fork cannot write to the feed and runs none of its jobs, and the push to `main` that merges it
   builds what it changed.

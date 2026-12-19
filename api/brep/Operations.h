@@ -23,6 +23,9 @@ namespace v3d::brep {
  * beyond the new vertex is a new half edge, which follows it in its loop. The new parts are
  * appended, so no existing index changes.
  *
+ * The new vertex's values, and each face's new corner's, are halfway between those at the
+ * edge's ends. Both parts of the edge keep its values.
+ *
  * @param mesh changed in place
  * @param edge either half of the edge
  * @return the new vertex, or why there is none: the mesh holds no such half edge, or its loop
@@ -36,6 +39,9 @@ namespace v3d::brep {
  * The face keeps its index and the corners from the second round to the first. The new face
  * holds the corners from the first round to the second. Both keep the face's winding, and each
  * gets its normal from its points. The new parts are appended, so no existing index changes.
+ *
+ * The new face takes the face's values, and each corner of the new edge the face's corner at the
+ * same vertex. The new edge's values are the type's zero.
  *
  * @return the new face, or why there is none. The face may not be there, or either vertex may
  *         not be a corner of it. The two may be the same corner, or next to each other on it
@@ -54,6 +60,11 @@ namespace v3d::brep {
  * area and a zero normal. A caller moves the faces after. Each face keeps its index and its half
  * edges. The new parts are appended, so no existing index changes.
  *
+ * A copy takes its corner's values, and the faces keep theirs. Each quad takes the values of the
+ * face it grows from. Its corners at either end of its edge take that face's corner there, so its
+ * values run along the outline and do not change up the extrusion. The edge along the faces
+ * takes the outline's values, and the edges up the extrusion the type's zero.
+ *
  * @return the ring's new faces, or why there are none: a face is not there
  **/
 [[nodiscard]] std::expected<std::vector<Index>, v3d::type::Failure> extrudeFaces(BRep & mesh, const std::vector<Index> & faces);
@@ -65,6 +76,10 @@ namespace v3d::brep {
  * Each face keeps its index and becomes the copy. Each corner of the copy is a fraction of the
  * way from the face's corner to the face's centre. The ring's quads lie in the face's plane, and
  * each gets its normal from its points. The new parts are appended, so no existing index changes.
+ *
+ * The ring takes values as an extrude's does. The copy's points and corners then move their values
+ * the same fraction of the way toward the averages of the face's, and the ring's corners at them
+ * follow.
  *
  * @param mesh changed in place. It is left as it was when a face is not there.
  * @param faces the faces to inset
@@ -79,6 +94,9 @@ namespace v3d::brep {
  * An edge between two merged vertices has no length, and goes. A face left with fewer than three
  * corners goes, and so do the vertices nothing uses after. Edges that now run between the same
  * two vertices are paired, so a merge can join two open boundaries.
+ *
+ * The merged vertex takes the average of the merged vertices' values. Every other part left keeps
+ * its own, and two edges joined into one keep those of the one whose half edge comes first.
  *
  * The arrays are compacted, so the parts after a removed one are renumbered, and an index
  * taken before the merge may name another part after it.

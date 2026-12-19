@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -197,12 +198,20 @@ bool reported(const Placed & placed, const std::string & phrase) {
 /** The instruction sets this processor runs, oldest first. **/
 inline std::vector<device::cpu::Isa> runnable() {
     std::vector<device::cpu::Isa> out;
-    for (const device::cpu::Isa isa : { device::cpu::Isa::Sse42, device::cpu::Isa::Avx2, device::cpu::Isa::Avx512 }) {
+    for (const device::cpu::Isa isa : device::cpu::kIsas) {
         if (isa <= device::newestIsa()) {
             out.push_back(isa);
         }
     }
     return out;
+}
+
+/**
+ * The instruction sets older than this architecture's newest, oldest first. A case renders on each
+ * to compare with a device's own, which is the newest the processor runs.
+ **/
+inline std::span<const device::cpu::Isa> older() {
+    return std::span(device::cpu::kIsas).first(device::cpu::kIsas.size() - 1);
 }
 
 /** The name of a traversal at an instruction set, for a failure's message. **/
@@ -213,7 +222,7 @@ inline std::string tracerName(view::Tracer tracer, device::cpu::Isa isa) {
 /** Runs a check on the brute-force traversal, and on the hierarchy at each instruction set. **/
 template <typename F>
 void eachTraversal(F && check) {
-    check(view::Tracer::BruteForce, device::cpu::Isa::Sse42);
+    check(view::Tracer::BruteForce, device::cpu::kOldestIsa);
     for (const device::cpu::Isa isa : runnable()) {
         check(view::Tracer::Hierarchy, isa);
     }

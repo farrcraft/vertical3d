@@ -9,15 +9,67 @@ four viewports that draw it.
 models with.
 
 **Parts and indices.** A `BRep` stores three arrays: vertices, half edges and faces. Each part
-is named by a `brep::Index`, a `uint32_t` offset into its array. A half edge stores four
+is named by a `brep::Index`, a `uint32_t` offset into its array. A half edge stores five
 indices:
 
 - `vertex`: the vertex the half edge ends at
 - `face`: the face it borders
 - `pair`: the half edge running the other way along the same edge
 - `next`: the next half edge around its face
+- `fullEdge`: the numbered edge it is one side of
 
-A face stores its normal and one of its half edges.
+A face stores its normal and one of its half edges. The normal is the face's geometric normal,
+found from its points. It is not what the face is shaded with, which its attributes decide.
+
+**Numbered edges.** Both half edges of a pair name one numbered edge, and a half edge with no pair
+names one of its own. An attribute on edges therefore has one value for each edge, however many
+faces it has. `BRep::fullEdgeCount()` gives how many there are. `addEdge()` gives a half edge that
+names none a new number, and `addFullEdge()` adds one for half edges to name. `numberEdges()`
+numbers a mesh's edges from its pairs alone, in half edge order, and gives every attribute on edges
+the type's zero. It is for a mesh whose numbers were not kept, such as one a scene document stores.
+
+**Attributes.** `BRep::attributes()` holds the mesh's named attributes, a `brep::Attributes` in
+`api/brep/Attributes.h`. Each attribute is a `Layer`: a name, a domain, a type and one value
+for each part of its domain.
+
+- **Domains.** `Point` is a vertex. `Edge` is a numbered edge. `Face` is a face. `Corner` is a
+  half edge, standing for the corner of its face at the vertex it ends at. A layer lives on the
+  domain it was made on. A UV is always on corners, a colour on points or on corners, and a
+  crease on edges or points.
+- **Types.** `Bool`, `Int`, `Float`, `Float2`, `Float3` and `Float4` are plain values. `Uv`
+  holds what `Float2` does and `Color` what `Float4` does, and the type says what the values
+  mean, as USD's `texCoord2f` and `color4f` roles do. `values<T>(name)` gives the values as
+  `std::vector<T>`, with `bool` for `Bool`, `std::int32_t` for `Int` and `glm::vec2` for a
+  `Uv`, or null when the name or the element type does not match.
+- **Names.** A name is unique across every domain. Six names have a meaning brep defines, each a
+  constant on `Attributes`:
+  - `sharp`, a `Bool` on edges
+  - `flat`, a `Bool` on faces
+  - `crease`, a `Float` on edges, a sharpness from 0 to 10, where 10 is infinitely sharp
+  - `point_crease`, the same on points
+  - `uv`, the first texture coordinate set
+  - `color`, the first colour
+- **Conventions.** A UV's origin is the bottom left, with v running up. A colour is linear, in
+  floats.
+- **Order.** The layers keep the order they were added in. A writer numbers a format's sets in
+  that order, and the first `Uv` or `Color` layer is the one a view draws.
+- **New parts.** Adding a vertex, half edge, face or numbered edge gives every layer on its
+  domain the type's zero: `false`, 0, or a vector of zeros. An operation then gives the part its
+  values, as **Changing topology** below lists. Code that changes a layer's values
+  in place calls `touch()`.
+- **Blending.** `copyPart()` copies every layer's value on a domain from one part to another.
+  `blend()` makes parts' values from other parts' on the same domain, each a list of parts and
+  weights. A `Float`, a vector, a `Uv` or a `Color` is the weighted sum. A `Bool` or an `Int`
+  takes the value of the part with the most weight, the first of those that tie. Every value is
+  made from the values as they were before the call, so a part can be blended into and from at
+  once.
+
+**Normals are derived.** No normal is stored for shading. A flat face is lit by its own normal at
+every corner. A corner of a smooth face is lit by the average of the normals of the smooth faces
+round its vertex. The average stops at a sharp edge, a flat face or the boundary on either side.
+A mesh with no `flat` layer has every face flat. An old document's mesh and an imported mesh
+without normals read that way. A mesh with no `sharp` layer has no sharp edge. Background:
+[ADR-0294](../adr/editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md)
 
 **Winding.** A face's loop runs clockwise when seen from outside, and its stored normal points
 outward. Every primitive is built that way, and a normal recomputed from a face's points follows
@@ -34,7 +86,8 @@ list of points, and each face as a run of indices into it. It is the one way to 
 faces. The primitives, the importers and the tests build through it. It finds shared vertices and
 pairs through hash tables, and finds each face's normal from its points. The lower-level
 `addVertex`, `addEdge` and `addFace` overloads that take a `Vertex`, `HalfEdge` or `Face`
-append exactly what they are given, which an operation on a mesh uses.
+append exactly what they are given, which an operation on a mesh uses. The one exception is that
+`addEdge` numbers a half edge that names no numbered edge.
 
 - Points at exactly the same position become one vertex, and -0 counts as 0.
 - `BuildOptions::winding` says which way the input's faces run seen from outside. A
@@ -45,21 +98,35 @@ append exactly what they are given, which an operation on a mesh uses.
   neighbours, the flatter pair is joined first. A flat grid of triangulated squares gives back
   its squares, never one large face.
 - A face with fewer than three distinct corners is left out and counted in `Built::skipped`.
+- `Polygons::corners` holds attributes on the input's corners, each on the `Corner` domain with
+  one value for each entry of `indices`. Each value stays on the corner it was given for, through
+  welding, reversing and joining, so a value a file split a point for stays on its corner when
+  the point is welded. Where two corners in a row are at one vertex, the first one's values
+  are kept. The mesh has no `flat` layer, so every face is flat.
+- A pair of half edges is given one numbered edge, and a half edge with no pair one of its own,
+  in the order the half edges are made.
 - `build()` returns a `std::expected` of `Built`, whose `mesh` is never null. The input is
-  refused, and the `v3d::type::Failure` says why, in four cases. An index or a count is out of
-  range, a point is not finite, a face visits one vertex twice, or two faces run along
-  one edge in the same direction. The last happens where three or more faces meet at an edge, or
-  where neighbouring faces disagree about which side is outside.
+  refused, and the `v3d::type::Failure` says why, in five cases:
+  - an index or a count is out of range
+  - a point is not finite
+  - a corner attribute is not on the `Corner` domain, or does not hold one value of its type
+    for each index
+  - a face visits one vertex twice
+  - two faces run along one edge in the same direction. This happens where three or more faces
+    meet at an edge, or where neighbouring faces disagree about which side is outside.
 
 **Validation.** `BRep::validate()` checks that every reference points at a part the
-mesh holds: a half edge's vertex always, its face, pair and next unless they are `INVALID_ID`,
-and a face's edge always. A `next` chain that does not close is allowed, because an unfinished
-modelling operation can leave one. A scene document is read against this rule.
+mesh holds: a half edge's vertex and numbered edge always, its face, pair and next unless they
+are `INVALID_ID`, and a face's edge always. Every attribute must hold one value for each part
+of its domain, of the alternative its type holds. A `next` chain that does not close is
+allowed, because an unfinished modelling operation can leave one. A scene document is read
+against this rule.
 
 **Strict validation.** `BRep::validateStrict()` is the check a topology change is tested
 against. It runs `validate()` first, then requires that:
 
 - every pair is mutual, and no half edge is its own pair
+- both half edges of a pair name one numbered edge, and no other half edge names it
 - every face's `next` chain returns to the face's first edge
 - every half edge in a face's loop names that face
 - no two half edges of one face run between the same two vertices
@@ -85,8 +152,9 @@ yourself:
 `edgesFrom` and `facesAround` scan every half edge, because nothing keeps a vertex's own `edge`
 current. Each costs time in proportion to the whole mesh.
 
-**Snapshots.** `BRep::snapshot()` copies the three arrays as they stand, and `BRep::restore()`
-puts a snapshot back whole. A topology command keeps one from before an operation and one from
+**Snapshots.** `BRep::snapshot()` copies the three arrays, the number of numbered edges and the
+attributes as they stand, and `BRep::restore()` puts a snapshot back whole, so an undo restores
+the attributes with the shape. A topology command keeps one from before an operation and one from
 after it.
 
 **Counting changes.** `BRep::changes()` counts the mesh's changes, and never goes down. Adding a
@@ -99,6 +167,40 @@ component move (`Target::move`) and a vertex command's undo and redo do.
 Each leaves a mesh that passes `validateStrict()`. Each returns `std::expected`, and a refusal
 says why and changes nothing. Each appends its new parts, so no existing index changes, apart from
 `mergeVertices`. It compacts the arrays, so every part after a removed one is renumbered.
+
+Each keeps the edges numbered and every attribute sized. Which numbered edge each new half edge
+names:
+
+- **Split edge.** The half edge split keeps its number, and so does the part of its pair beside
+  it. The two parts beyond the new vertex share a new one.
+- **Split face.** The new edge's two halves share a new number.
+- **Extrude and inset.** The ring's edge beside the faces left outside keeps the outline's
+  number. The region's own half edge and the ring's side beside it share a new one. Each rising
+  side shares one with the falling side of the next quad round the outline.
+- **Merge.** Every part left keeps its values. A pair is given the number of the first of its
+  half edges, and its values with it, so two edges a merge joins keep the values of the one
+  whose half edge comes first.
+
+Each gives its new parts values from their neighbours. A value halfway between two parts is
+blended equally from both, so a `Bool` or an `Int` takes the first's:
+
+- **Split edge.** The new vertex's values are halfway between the edge's ends. In each face
+  beside the edge, the corner at the new vertex is halfway between the face's corners at the
+  edge's ends. Both parts of the edge keep its values.
+- **Split face.** The new face takes the face's values. Each half of the new edge takes the
+  face's corner at the vertex it ends at. The new edge's values are the type's zero, so it is
+  neither sharp nor creased.
+- **Extrude.** A copy of a vertex takes its values, and the faces keep theirs. Each quad of the
+  ring takes the values of the face it grows from. Its two corners at one end of its outline
+  edge take that face's corner there, so its values run along the outline and do not change up
+  the extrusion, as Blender's do. The ring's edge along the faces takes the outline's values, and
+  the edges up the extrusion the type's zero.
+- **Inset.** The ring takes values as an extrude's does. The copy's points and corners then
+  move their values toward the averages of the face's by the fraction its points move, and the
+  ring's corners at those points take the face's. A UV laid flat across a face stays flat across
+  the copy and its ring.
+- **Merge.** The merged vertex takes the average of the merged vertices' values, so a `Bool` or
+  an `Int` takes the lowest-numbered one's. Every corner left keeps its own.
 
 | Function | Does |
 |---|---|
@@ -140,6 +242,11 @@ saying why. An operation on a mesh that several items share changes each of them
   stays selected. A merge that would leave an edge shared by more than two faces, or a face that
   meets itself, is refused. Merging the two corners across a face would do both, and the notice
   gives the shared edge as the reason.
+
+Each operation gives its new parts attributes by the rules for changing topology in
+[Meshes](#meshes), and its undo and redo put back the attributes with the shape. A
+component move changes points alone, so every attribute keeps its values, and the normals the
+views derive follow the new shape.
 
 The functions that do the work are in `src/command/Modelling.h`, apart from the controller, so they
 can be tested without it.
@@ -339,6 +446,19 @@ Background: [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy
 The four primitives in `api/brep/Primitives.h`, `brep::cube()`, `plane()`, `cylinder()` and
 `cone()`, are each one unit across and centred on the origin. Each is geometry, and the mesh
 item that holds it places it. The cylinder and the cone are open: they have no cap faces.
+
+Each has a `uv` layer on its corners and no `flat` layer, so every face is flat. The texture
+coordinates are laid out as Blender lays out its own primitives, and each face's run the way its
+loop does, so a texture is not mirrored seen from outside:
+
+- the cube unfolds into a cross of quarter-unit squares: a column of back, bottom, front and top
+  up the middle, with the two sides either side of the front. Squares that touch in the cross
+  share an edge of the cube.
+- the plane covers the unit square, with u along x and v along -z.
+- the cylinder's side is a strip across the top half of the square, where Blender's caps take
+  the bottom half. u falls from 1 to 0 as the angle round y rises, so the seam is at angle zero.
+- the cone's side is a disc of radius a quarter about (0.25, 0.75), with the apex at its centre,
+  where Blender puts the base beside it.
 
 ### Shared geometry
 
@@ -952,10 +1072,16 @@ triangles by ear clipping in the face's plane, so a concave face is cut inside i
 a line, is fanned from its first corner. Each triangle winds counter-clockwise seen from
 outside, the reverse of the face's loop.
 
-- **Flat shading** asks for `brep::Normals::Face`, which gives each face its own copies of its
-  corners, lit by the face's normal.
-- **Smooth shading** asks for `brep::Normals::Vertex`, which gives each vertex one copy, lit by
-  the average of the normals of the faces around it.
+Each vertex gets one copy for each different set of values its corners carry. A corner carries
+a normal, a texture coordinate from the first `Uv` layer on corners, and a colour from the first
+`Color` layer on corners or points. Corners that agree share a copy. `Triangles::uvs` and
+`Triangles::colors` are empty when the mesh has no such layer. Which normal a corner carries:
+
+- **Flat shading** asks for `brep::Normals::Face`, which lights each corner by its face's normal.
+- **Smooth shading** asks for `brep::Normals::Vertex`, which lights each corner by the average of
+  the normals of the faces around its vertex.
+- `brep::Normals::Stored` lights each corner as the mesh's `flat` and `sharp` layers say, by
+  the rule under [Normals are derived](#meshes).
 - A face whose stored normal is zero, as an extrude's ring is until it is moved, takes its
   normal from its points, and +z when those have no area.
 - **A rendered view** shades its meshes flat until it has a picture. It then draws them filled,

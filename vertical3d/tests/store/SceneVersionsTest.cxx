@@ -4,6 +4,7 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/brep/BRep.h>
 #include <api/brep/Primitives.h>
 #include <api/database/Database.h>
 #include <api/type/Failure.h>
@@ -63,7 +64,8 @@ void writeAtVersion(const Scratch& source, const Scratch& old, int version) {
     sql += "ATTACH DATABASE '" + source.path() + "' AS source;"
         "INSERT INTO items SELECT " + copied + " FROM source.items AS i;"
         "INSERT INTO buffers SELECT i.id, g.role, g.count, g.data FROM source.items AS i"
-        "  JOIN source.geometry_buffers AS g ON g.geometry = i.payload ->> '$.geometry' WHERE i.kind = 'mesh';"
+        "  JOIN source.geometry_buffers AS g ON g.geometry = i.payload ->> '$.geometry'"
+        "  WHERE i.kind = 'mesh' AND g.role IN ('vertices', 'edges', 'faces');"
         "INSERT INTO meta SELECT * FROM source.meta;";
     if (version >= 3) {
         sql += "INSERT INTO curves SELECT * FROM source.curves;";
@@ -211,6 +213,47 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
             BOOST_CHECK_EQUAL(again.curves(again.items()[2]->id()).size(), scene.curves(scene.items()[2]->id()).size());
         }
     }
+}
+
+/**
+ * A geometry at version 1 has its three blobs alone, and reads with no attributes, so every face
+ * is flat. The first write rewrites it at the version this build writes, under its id, though
+ * nothing changed.
+ **/
+BOOST_AUTO_TEST_CASE(store_reads_and_rewrites_geometry_version_1_test) {
+    const Scratch scratch("geometry_version_1");
+    v3d::editor::scene::Scene written;
+    const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
+    written.add(item(cube));
+    written.add(item(cube));
+    v3d::editor::store::Scene writer(logger());
+    BOOST_REQUIRE(writer.write(scratch.path(), written).has_value());
+    alter(scratch, "UPDATE geometry SET type_version = 1; DELETE FROM geometry_buffers WHERE role LIKE 'attribute %'");
+
+    v3d::editor::store::Scene store(logger());
+    v3d::editor::scene::Scene scene;
+    BOOST_REQUIRE(store.read(scratch.path(), &scene).has_value());
+    BOOST_REQUIRE_EQUAL(scene.count(), 2U);
+    const boost::shared_ptr<v3d::brep::BRep> read = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene.items()[0])->geometry();
+    sameGeometry(*cube, *read);
+    BOOST_CHECK(read->attributes().layers().empty());
+    BOOST_CHECK(read->validateStrict().has_value());
+
+    BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
+    BOOST_CHECK_EQUAL(store.written().geometries, 1U);
+    BOOST_CHECK_EQUAL(store.written().rows, 0U);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 2"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE id = (SELECT payload ->> '$.geometry' FROM items LIMIT 1)"), 1);
+
+    // the next write has nothing to rewrite
+    BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
+    BOOST_CHECK_EQUAL(store.written().geometries, 0U);
+    v3d::editor::store::Scene reader(logger());
+    v3d::editor::scene::Scene again;
+    BOOST_REQUIRE(reader.read(scratch.path(), &again).has_value());
+    same(scene.items()[0], again.items()[0]);
+    BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(again.items()[0])->geometry() ==
+        v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(again.items()[1])->geometry());
 }
 
 };  // namespace

@@ -48,7 +48,7 @@ class CpuDevice final : public Device {
      * @param newest the newest instruction set the device's library may be built for. The device
      *        takes this or the processor's newest, whichever is older, so a test can run each
      **/
-    explicit CpuDevice(unsigned int threads = 0, cpu::Isa newest = cpu::Isa::Avx512);
+    explicit CpuDevice(unsigned int threads = 0, cpu::Isa newest = cpu::kNewestIsa);
 
     std::string name() const override;
     boost::shared_ptr<Buffer> allocate(std::size_t bytes) override;

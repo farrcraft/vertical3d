@@ -318,6 +318,7 @@ BOOST_AUTO_TEST_CASE(brep_strict_span_test) {
     mesh.edge(1)->pair(0);
     mesh.edge(2)->pair(3);
     mesh.edge(3)->pair(2);
+    mesh.numberEdges();
     mesh.addFace(v3d::brep::Face(glm::vec3(0.0F, 0.0F, 1.0F), 0));
     BOOST_CHECK(mesh.validate().has_value());
     BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "face 0 has two edges between vertices 0 and 1");

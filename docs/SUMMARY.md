@@ -446,6 +446,8 @@
     - [ADR-0306: CI: vcpkg packages come from a NuGet feed](adr/project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md)
     - [ADR-0307: CI: a pull request runs the long checks on a label](adr/project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md)
     - [ADR-0308: Build: vcpkg packages are keyed by compiler version](adr/project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md)
+    - [ADR-0309: Releases: an unnotarized macOS release, installed by a Homebrew formula](adr/project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md)
+    - [ADR-0310: CI: macOS builds on the standard runner, renders on lavapipe](adr/project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
 - [Plans](plans/README.md)
   - [CI Packages and Tiers](plans/CiPackagesAndTiers.md)
   - [macOS and Homebrew](plans/MacosHomebrew.md)

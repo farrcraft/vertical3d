@@ -149,6 +149,7 @@ reported, so the table lists only tags in use.
 | [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
 | [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
 | [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
+| [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
 
 ### camera
 
@@ -170,6 +171,7 @@ reported, so the table lists only tags in use.
 | [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
 | [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
 | [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
+| [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
 
 ### code
 
@@ -586,6 +588,7 @@ reported, so the table lists only tags in use.
 | [0274](offline/0274-offline-cuda-kernels-are-compiled-ahead-of-time-by-nvcc.md) | Offline: CUDA kernels are compiled ahead of time by nvcc |
 | [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
 | [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
+| [0309](project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md) | Releases: an unnotarized macOS release, installed by a Homebrew formula |
 
 ### rendering
 
@@ -667,6 +670,7 @@ reported, so the table lists only tags in use.
 | [0272](project/0272-build-debug-builds-compile-optimised.md) | Build: Debug builds compile optimised |
 | [0298](offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md) | Offline: a guiding field trains in doubling iterations, then freezes |
 | [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
+| [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
 
 ### text
 

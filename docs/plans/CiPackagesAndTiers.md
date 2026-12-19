@@ -80,9 +80,9 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [1](#step-1--the-records) | The records | `docs/adr` | **0306**, **0307** | done |
 | [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | **0308** | done |
 | [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | done |
-| [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | core checks done; long checks wait for 6 |
-| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | written; deletion waits for main |
-| [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | written, not yet run |
+| [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | done |
+| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | written; deletion waits for main's daily run |
+| [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | run on main; adding the label waits for a pull request |
 | [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open |
 | [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | open |
 | [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
@@ -204,10 +204,10 @@ actionlint and the review gates pass.
   | linux-gpu (hip) | 36 min | 8 min |
   | linux-gpu (cuda) | 10 min | 8 min |
 
-* **It runs on every push of this pull request.** A pull request's `paths` filter reads the whole
-  pull request's diff, and pull request 36 carries the triplets and the workflow. Each push here
-  takes 22 jobs. Once it merges, a pull request runs packages.yml only if it changes one of the
-  paths.
+* **A pull request runs it only if it changes one of the paths.** The `paths` filter reads the
+  whole pull request's diff.
+* **Main's first push, 2026-12-18.** Run 50189709419, on the merge `87b8c393`, restored every set
+  from the feed and built nothing. Each set took 2 to 7 minutes.
 
 **Done.**
 
@@ -265,10 +265,28 @@ job's time recorded beside its time before the plan.
 
   The times before are of the last runs that passed, which restored a warm Actions cache. A job's
   time no longer depends on whether that cache holds its packages.
-* **Left to verify:** the long checks, hip, cuda, osl, blender and whole, on step 6's first run
-  with the label. The blender job asks for moya's features without the defaults, and its
-  packages are found only if each has the same features, and so the same ABI, in a set
-  packages.yml installs. A miss names the package, and packages.yml then gains that set.
+* **The long checks are verified, 2026-12-18.** On run 50189709424, the push of the merge
+  `87b8c393` to main, every long check that builds the tree restored every package from the feed
+  with `--only-binarycaching` and passed. The blender job asks for moya's features without the
+  defaults, and found every package in the sets packages.yml installs, so no set is added for it.
+
+  | Job | Before, 2026-12-16 | From the feed |
+  |---|---|---|
+  | hip `windows` | 74 min | 34 min |
+  | hip `linux` | 20 min, and 5 for its packages | 25 min |
+  | cuda `windows` | 19 min | 29 min |
+  | cuda `linux` | 23 min, and 3 for its packages | 23 min |
+  | osl `windows` | 19 min, and 2 for its packages | 22 min |
+  | blender `windows` | 22 min | 16 min |
+  | whole (gcc) | 76 min | 56 min |
+  | whole (clang) | 19 min | 27 min |
+
+  The Flatpak reads no feed. Its module cache is its own, and main held no entry of it, since the
+  pull request's entries were deleted when it closed and main's last run was on 2026-12-05. Its
+  run here is a cold build of every module, about two hours, so its time is not compared. A run on
+  main after it restores the entry this one saves.
+
+**Done.**
 
 ### Step 5 — The feed kept within bounds
 
@@ -302,7 +320,10 @@ nothing.
   are in none, so those are what the prune deletes. They were less than a day old, so the dry run
   listed nothing.
 * **Left to verify:** that the job's token can delete a version its workflow pushed, on the first
-  run of `prune` on main. The feed's size and the packages near the cap wait for a month of runs.
+  run of `prune` on main. The push of the merge to main skipped `prune`, which runs only on the
+  daily run at 03:23 UTC and by hand. The feed's size and the packages near the cap wait for a
+  month of runs.
+
 ### Step 6 — The long checks on a label
 
 * **The core checks run on every push of a pull request**: review gates, cpplint, docs, CodeQL,
@@ -334,7 +355,10 @@ ones.
 * **The label exists** in the repository, created on 2026-12-17.
 * **A push without the label runs only the core checks.** On `12aad694` every job of long.yml was
   skipped.
-* **Left to do:** verify on pull request 36 that adding the label starts the long ones. ADR-0307
+* **A push to main runs every long check.** The push of the merge `87b8c393` ran all of long.yml's
+  jobs, in run 50189709424. The Flatpak's was a cold build of its modules.
+* **Left to do:** verify on the next pull request that adding the label starts the long ones.
+  Pull request 36 merged on 2026-12-18 without the label being added. ADR-0307
   also names a release. A release still calls only ctest.yml and flatpak.yml, and its tag is on a
   commit whose push to main ran the long checks.
 

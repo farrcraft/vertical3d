@@ -172,12 +172,19 @@ Background: [ADR-0196](../adr/offline/0196-offline-the-cpu-device-runs-on-onetbb
 
 ## The CPU's instruction sets
 
-The CPU's fused path is built once for each of SSE4.2, AVX2 and AVX-512, the x86-64 levels v2, v3
-and v4. Each build is a shared library of its own, `moya_cpu_sse42`, `moya_cpu_avx2` and
-`moya_cpu_avx512`, compiled whole for its instruction set from `device/cpu/Entry.cxx`. What they
-share with libmoya is `v3dlib_moya_cpu`, a target of headers alone in `device/cpu/`: the
-instruction sets, the node layout, the traversal and the table of entry points.
+The CPU's fused path is built once for each instruction set of the processor's architecture. On
+x86-64 those are SSE4.2, AVX2 and AVX-512, the x86-64 levels v2, v3 and v4. On arm64 there is one,
+Advanced SIMD, which every arm64 processor has. Each build is a shared library of its own, named
+after its set: `moya_cpu_sse42`, `moya_cpu_avx2` and `moya_cpu_avx512`, or `moya_cpu_neon`. Each
+is compiled whole for its instruction set from `device/cpu/Entry.cxx`. What they share with
+libmoya is `v3dlib_moya_cpu`, a target of headers alone in `device/cpu/`: the instruction sets,
+the node layout, the traversal and the table of entry points.
 
+- **`cpu::kIsas` lists the architecture's sets, oldest first**, and the CMake property
+  `V3D_MOYA_CPU_ISAS` lists the same names. Whatever builds, copies or installs the libraries
+  reads the property. `kOldestIsa` is the set every processor of the architecture runs, and
+  `kNewestIsa` the last. Code that is not specific to one architecture names a set through these,
+  never by its enumerator, so it builds on both.
 - **Nothing compiled for one instruction set reaches another.** A library links only the shared
   headers, the kernel's and glm, never libmoya. Its symbols are hidden but for the one function
   it exports, `moya_cpu_module`, which gives a `cpu::Module`: a table of entry points, each a
@@ -192,9 +199,14 @@ instruction sets, the node layout, the traversal and the table of entry points.
   declares its functions in a header that libmoya sees, and only the libraries define them.
 - **The device chooses when it is made.** `CpuDevice(threads, newest)` takes the older of
   `newest` and what the processor and its operating system run, which `newestIsa()` reports.
-  A test names each instruction set in turn. `isa()` gives the choice.
+  On arm64 that is always Advanced SIMD. A test names each instruction set in turn. `isa()`
+  gives the choice.
+- **A profiled render times its work in the processor's own ticks**: the time-stamp counter on
+  x86-64, and the virtual counter on arm64. Their rates differ, so only a ratio of two times is
+  compared.
 - **The library is loaded the first time it is needed**, by `module()` through
-  `CpuLibrary::open()`, from the running executable's directory, and stays loaded while the
+  `CpuLibrary::open()`, from the running executable's directory, with the platform's extension
+  for a shared library: `.dll`, `.dylib` or `.so`. It stays loaded while the
   device lives. Both return `std::expected`. The library is refused when the platform cannot load
   it, it exports no table, or its table is of another version or instruction set. The failure
   names the file, and gives the platform's reason when it cannot load it. The device asks once,
@@ -202,7 +214,7 @@ instruction sets, the node layout, the traversal and the table of entry points.
 - **Each executable that traces has the libraries beside it.** `v3d_moya_cpu_libraries(target)`
   copies them there on every build, and an install puts them beside the apps.
 
-A processor older than SSE4.2 does not run moya.
+An x86-64 processor older than SSE4.2 does not run moya.
 
 Background: [ADR-0206](../adr/offline/0206-offline-the-cpu-path-is-built-per-instruction-set.md),
 [ADR-0210](../adr/offline/0210-offline-each-cpu-instruction-set-is-a-library.md)

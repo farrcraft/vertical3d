@@ -19,11 +19,21 @@ target_include_directories("v3dlib_moya_cpu" INTERFACE "${V3D_ROOT}")
 # INTERFACE: the traversal and the table name kernel types, which name glm's.
 target_link_libraries("v3dlib_moya_cpu" INTERFACE v3dlib_moya_kernel glm::glm)
 
+# The instruction sets the CPU's libraries are built for, which depend on the processor the build
+# targets: SSE4.2, AVX2 and AVX-512 on x86-64, and Advanced SIMD alone on arm64. Isa.h names the
+# same sets. Whatever builds, copies or installs the libraries reads the list from this property.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64|ARM64)$")
+	set(isas "neon")
+else()
+	set(isas "sse42" "avx2" "avx512")
+endif()
+set_property(GLOBAL PROPERTY V3D_MOYA_CPU_ISAS "${isas}")
+
 # The CPU device loads a library of its own source for its instruction set, from the running
 # executable's directory. Each links the shared headers alone, never libmoya, so nothing it
 # compiles for its instruction set reaches libmoya or another library. Its symbols are hidden but
 # for the table it exports, so none of its inline functions stands in for an executable's own.
-foreach(isa "sse42" "avx2" "avx512")
+foreach(isa IN LISTS isas)
 	add_library("moya_cpu_${isa}" SHARED "Entry.cxx" "internal/Boxes.h" "internal/Search.h")
 	set_target_properties("moya_cpu_${isa}" PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
 	string(TOUPPER "${isa}" upper)
@@ -32,8 +42,13 @@ foreach(isa "sse42" "avx2" "avx512")
 endforeach()
 
 # The x86-64 levels: SSE4.2 is v2, AVX2 is v3 and AVX-512 is v4. MSVC names each level's newest
-# extension.
-if(MSVC)
+# extension. Every arm64 processor has Advanced SIMD, so the arm64 library takes the compiler's
+# own target.
+if("neon" IN_LIST isas)
+	if(MSVC)
+		target_compile_options("moya_cpu_neon" PRIVATE /utf-8)
+	endif()
+elseif(MSVC)
 	target_compile_options("moya_cpu_sse42" PRIVATE /arch:SSE4.2 /utf-8)
 	target_compile_options("moya_cpu_avx2" PRIVATE /arch:AVX2 /utf-8)
 	target_compile_options("moya_cpu_avx512" PRIVATE /arch:AVX512 /utf-8)
@@ -51,8 +66,9 @@ endif()
 #
 # @param target the executable
 function(v3d_moya_cpu_libraries target)
+	get_property(isas GLOBAL PROPERTY V3D_MOYA_CPU_ISAS)
 	set(copies "")
-	foreach(isa "sse42" "avx2" "avx512")
+	foreach(isa IN LISTS isas)
 		list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_cpu_${isa}>" "$<TARGET_FILE_DIR:${target}>")
 	endforeach()
 	get_target_property(denoiser OpenImageDenoise_core TYPE)
@@ -60,7 +76,7 @@ function(v3d_moya_cpu_libraries target)
 		list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:OpenImageDenoise_core>" "$<TARGET_FILE_DIR:${target}>")
 	endif()
 	add_custom_target("${target}_cpu_libraries" ${copies} VERBATIM)
-	foreach(isa "sse42" "avx2" "avx512")
+	foreach(isa IN LISTS isas)
 		add_dependencies("${target}_cpu_libraries" "moya_cpu_${isa}")
 	endforeach()
 	add_dependencies(${target} "${target}_cpu_libraries")

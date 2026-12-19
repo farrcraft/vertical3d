@@ -42,6 +42,18 @@ endif()
 # OSL's scripts that embed the bitcode, and the PTX, in its libraries.
 set(llvm_tools "${CURRENT_INSTALLED_DIR}/tools/llvm")
 vcpkg_find_acquire_program(PYTHON3)
+# On macOS, LLVM's clang++ finds the C++ headers only in the SDK that -isysroot names, and OSL
+# passes it only when CMAKE_OSX_SYSROOT is set, which vcpkg leaves empty. Apple's compilers find
+# the SDK without it.
+set(sysroot_options "")
+if(VCPKG_TARGET_IS_OSX)
+    execute_process(COMMAND xcrun --sdk macosx --show-sdk-path
+        OUTPUT_VARIABLE sdk OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE sdk_result)
+    if(NOT sdk_result EQUAL 0 OR sdk STREQUAL "")
+        message(FATAL_ERROR "xcrun found no macOS SDK, which LLVM's clang++ needs to compile OSL's bitcode")
+    endif()
+    set(sysroot_options "-DCMAKE_OSX_SYSROOT=${sdk}")
+endif()
 set(bitcode_options
     -DUSE_LLVM_BITCODE=ON
     "-DLLVM_BC_GENERATOR=${llvm_tools}/clang++${VCPKG_HOST_EXECUTABLE_SUFFIX}"
@@ -95,6 +107,7 @@ vcpkg_cmake_configure(
         "-DUSE_BATCHED=${batched}"
         ${bitcode_options}
         ${optix_options}
+        ${sysroot_options}
         "-DFLEX_EXECUTABLE=${FLEX}"
         "-DBISON_EXECUTABLE=${BISON}"
     OPTIONS_RELEASE

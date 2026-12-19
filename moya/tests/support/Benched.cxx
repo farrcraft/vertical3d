@@ -5,6 +5,9 @@
 
 #include <moya/tests/support/Benched.h>
 
+#include <moya/libmoya/device/CpuLibrary.h>
+#include <moya/libmoya/device/cpu/Isa.h>
+
 #include <cstdlib>
 #include <fstream>
 #include <ios>
@@ -17,6 +20,10 @@
 #include <boost/system/error_code.hpp>
 
 namespace v3d::moya::tracing::benched {
+
+std::string oldestIsa() {
+    return device::isaName(device::cpu::kOldestIsa);
+}
 
 Run bench(const std::string & executable, const std::string & arguments) {
     const boost::filesystem::path printed = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_bench_%%%%%%%%.txt");

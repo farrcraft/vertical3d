@@ -126,9 +126,9 @@ as a number with no record, as the ADR index requires.
 | [1](#step-1--the-record-mesh-attributes) | The record: mesh attributes | `docs/adr` | **0294** | done |
 | [2](#step-2--the-record-gltf) | The record: glTF | `docs/adr` | **0295** | done |
 | [3](#step-3--the-record-usd) | The record: USD | `docs/adr` | **0296** | done |
-| [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | open |
-| [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | open |
-| [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | open |
+| [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | done |
+| [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | done |
+| [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | done |
 | [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | open |
 | [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | open |
 | [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | open |
@@ -352,7 +352,7 @@ reverses the reader, so a stage it writes reads back as the scene it was given:
 
 ### Step 4 — Attributes on the mesh
 
-**Open.** `api/brep` holds the attributes as record 0294 decides.
+**Done.** `api/brep` holds the attributes as record 0294 decides.
 
 * **Edges.** Each half edge names its edge, and every operation keeps the numbering, so a layer
   on an edge has one value for its one or two half edges.
@@ -369,9 +369,30 @@ reverses the reader, so a stage it writes reads back as the scene it was given:
 Cases: a build of split corners keeps their values; a snapshot restores attributes; validation
 fails a mesh with a missing value; each primitive's UVs cover the unit square without overlap.
 
+What landed, and what it leaves to later steps:
+
+* **Two typed roles.** A layer's type is `Bool`, `Int`, `Float`, `Float2`, `Float3` or
+  `Float4`, or `Uv` or `Color`. Those two hold two and four floats and say what they mean,
+  as USD's `texCoord2f` and `color4f` roles and Blender's colour attributes do. Without them a
+  writer could not tell a colour from a joint weight, which is also four floats on a point. The
+  layers keep the order they were added in, so "the first UV layer" of records 0295 and 0296 is
+  defined.
+* **`brep::Attributes`** in `api/brep/Attributes.h` holds the layers. `HalfEdge::fullEdge()`
+  names a numbered edge, `BRep::numberEdges()` numbers a mesh from its pairs, and
+  `validateStrict()` checks the numbering.
+* **Every operation keeps the numbering and the sizes**, and a new part's values are the type's
+  zero. Step 5 gives them values from their neighbours.
+* **`triangulate()` takes `Normals::Stored`**, the normals the `flat` and `sharp` layers
+  derive, and gives every mode the first UV and colour layer's values. The shaded view still asks
+  for `Face` or `Vertex`; step 8 moves it to `Stored`.
+* **Custom normals are left to step 9**, the first step with a normal to store: a file's. The
+  corner layer and its fan space come with it.
+* **The scene document keeps no attribute yet.** `MeshCodec` numbers a read mesh's edges from
+  its pairs, and a saved primitive reads back without its UVs until step 6.
+
 ### Step 5 — Operations keep them
 
-**Open.** Every operation gives new corners, edges and vertices values from their neighbours.
+**Done.** Every operation gives new corners, edges and vertices values from their neighbours.
 
 * **Split edge** interpolates a new vertex's corners along the edge, on each side.
 * **Split face** gives the new edge's corners the values of the corners it starts and ends at.
@@ -385,15 +406,48 @@ Each rule is written in [editor/Scene.md](../editor/Scene.md#modelling-operation
 `v3dtest_brep` for each operation, and in the editor's `ModellingTest` that undo and redo restore
 the attributes.
 
+What landed:
+
+* **`Attributes::blend()`** makes parts' values from weighted sums of others on the same domain,
+  all from the values as they were, and a `Bool` or `Int` takes the heaviest part's. Every
+  operation's rule is a copy or a blend.
+* **Edges.** Split edge's two parts keep the edge's values, and an extrude's or inset's edge along
+  the faces takes the outline's. Split face's new edge and the ring's edges up the extrusion are
+  zero, so neither sharp nor creased.
+* **Merge** averages the merged points' values. A `Bool` or `Int` keeps the lowest's, as before.
+* **Cases.** The brep suite paints a cube's UVs and colours as linear functions of position and
+  face, which any right blend keeps, and checks split, split face, extrude, a region's extrude and
+  inset against them. `ModellingTest`'s snapshot comparison now compares the numbered edges and
+  the attributes, so every undo and redo case checks them, and an extruded face's move keeps
+  every attribute.
+
 ### Step 6 — The scene document
 
-**Open.** A geometry record saves its attributes as further blobs in `geometry_buffers`, each with
+**Done.** A geometry record saves its attributes as further blobs in `geometry_buffers`, each with
 a role of its own, at geometry version 2. `MeshCodec::decode()` takes the three blobs it requires
 and any attribute blob. A geometry of version 1 reads with the attributes record 0294 gives a mesh
 that stored none. The schema stays at 6 unless the record's layers need a table of their own.
 
 Cases: a mesh with every attribute saves and reads back equal; a project saved before this step
 opens and saves at geometry version 2; a shared geometry saves its attributes once.
+
+What landed:
+
+* **One blob for each attribute**, with the role `attribute 0`, `attribute 1` and on in the
+  mesh's order, so the order the writers number layers in survives a save. Each blob starts with
+  its domain, its type and its name, then holds its values. [editor/Files.md](../editor/Files.md)
+  gives the bytes.
+* **Edge numbers are not stored.** A read numbers the edges from their pairs, as it did, and the
+  writer puts an edge attribute's values in that order. A mesh read back may number its edges
+  otherwise than the one saved, with each value on the same edge.
+* **An older geometry is rewritten.** A geometry at version 1 reads with no attributes, keeps its
+  id, and the next save writes it at version 2 though nothing changed, as an item at an earlier
+  kind version is. The schema stays at 6.
+* **Cases.** The store's suite saves an extruded cube holding an attribute of every type on every
+  domain and compares each value through the half edges. It checks the bytes of a primitive's
+  UV blob, and that a shared geometry writes one. A version 1 geometry reads flat and is
+  rewritten under its id. Ten kinds of damaged attribute blob are refused. Every mesh
+  the store's round trips compare now compares its attributes.
 
 ### Step 7 — Commands that set attributes
 

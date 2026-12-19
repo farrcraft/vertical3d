@@ -13,8 +13,10 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#ifndef _M_ARM64
 #include <intrin.h>
 #include <immintrin.h>
+#endif
 #else
 #include <dlfcn.h>
 #endif
@@ -36,7 +38,7 @@ namespace v3d::moya::device {
 
 namespace {
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(_M_ARM64)
 
 /** The leaves of cpuid that report the processor's features and its extended features. **/
 constexpr int kFeatures = 1;
@@ -68,6 +70,8 @@ bool has(int value, int bit) {
 boost::filesystem::path file(cpu::Isa isa) {
 #ifdef _WIN32
     const char * extension = ".dll";
+#elifdef __APPLE__
+    const char * extension = ".dylib";
 #else
     const char * extension = ".so";
 #endif
@@ -76,7 +80,13 @@ boost::filesystem::path file(cpu::Isa isa) {
 
 };  // namespace
 
-#ifdef _WIN32
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+cpu::Isa newestIsa() {
+    return cpu::Isa::Neon;
+}
+
+#elifdef _WIN32
 
 cpu::Isa newestIsa() {
     int leaf1[4] = {};
@@ -116,6 +126,10 @@ cpu::Isa newestIsa() {
 #endif
 
 std::string isaName(cpu::Isa isa) {
+#if defined(__aarch64__) || defined(_M_ARM64)
+    static_cast<void>(isa);
+    return "neon";
+#else
     switch (isa) {
         case cpu::Isa::Sse42:
             return "sse42";
@@ -125,6 +139,7 @@ std::string isaName(cpu::Isa isa) {
             return "avx512";
     }
     return "sse42";
+#endif
 }
 
 std::expected<CpuLibrary, v3d::type::Failure> CpuLibrary::open(cpu::Isa isa) {

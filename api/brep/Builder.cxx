@@ -24,6 +24,8 @@
 #include <utility>
 #include <vector>
 
+#include "Attributes.h"
+#include "Layer.h"
 #include "BRep.h"
 #include "BuildOptions.h"
 #include "Built.h"
@@ -47,14 +49,28 @@ std::uint64_t edgeKey(Index from, Index to) {
 }
 
 /**
- * A triangle's corners turned so that the one after `from` is `to`.
+ * Where in a triangle's corners a vertex is.
  **/
-std::array<Index, 3> startingAt(const std::vector<Index>& triangle, Index from) {
+std::size_t offsetOf(const std::vector<Index>& triangle, Index from) {
     std::size_t start = 0;
     while (triangle[start] != from) {
         start++;
     }
+    return start;
+}
+
+/**
+ * A triangle's corners, or anything held for them, turned to start at an offset.
+ **/
+std::array<Index, 3> turned(const std::vector<Index>& triangle, std::size_t start) {
     return { triangle[start], triangle[(start + 1) % 3], triangle[(start + 2) % 3] };
+}
+
+/**
+ * A triangle's corners turned so that the one after `from` is `to`.
+ **/
+std::array<Index, 3> startingAt(const std::vector<Index>& triangle, Index from) {
+    return turned(triangle, offsetOf(triangle, from));
 }
 
 float squared(const glm::vec3& vector) {
@@ -92,7 +108,10 @@ bool convex(const std::vector<glm::vec3>& positions, const std::array<Index, 4>&
  * Join pairs of triangles back into quads, in place. A joined pair leaves the quad in the first
  * triangle's place and an empty loop in the second's.
  **/
-void joinTriangles(const std::vector<glm::vec3>& positions, std::vector<std::vector<Index>>* loops, float maximum) {
+void joinTriangles(internal::Faces* faces, float maximum) {
+    const std::vector<glm::vec3>& positions = faces->positions;
+    std::vector<std::vector<Index>>* loops = &faces->loops;
+    std::vector<std::vector<Index>>* sources = &faces->sources;
     // an edge two triangles run along in the same direction is left as it is, for build() to
     // refuse, rather than joined away
     std::unordered_map<std::uint64_t, std::size_t> triangleOf;
@@ -157,10 +176,16 @@ void joinTriangles(const std::vector<glm::vec3>& positions, std::vector<std::vec
         joined[candidate.second] = true;
         // the first runs from, to, c and the second to, from, q. The quad drops the edge between
         // from and to and keeps the other four in loop order
-        const std::array<Index, 3> one = startingAt((*loops)[candidate.first], candidate.from);
-        const std::array<Index, 3> other = startingAt((*loops)[candidate.second], candidate.to);
+        const std::size_t oneAt = offsetOf((*loops)[candidate.first], candidate.from);
+        const std::size_t otherAt = offsetOf((*loops)[candidate.second], candidate.to);
+        const std::array<Index, 3> one = turned((*loops)[candidate.first], oneAt);
+        const std::array<Index, 3> other = turned((*loops)[candidate.second], otherAt);
+        const std::array<Index, 3> oneFrom = turned((*sources)[candidate.first], oneAt);
+        const std::array<Index, 3> otherFrom = turned((*sources)[candidate.second], otherAt);
         (*loops)[candidate.first] = { one[1], one[2], one[0], other[2] };
+        (*sources)[candidate.first] = { oneFrom[1], oneFrom[2], oneFrom[0], otherFrom[2] };
         (*loops)[candidate.second].clear();
+        (*sources)[candidate.second].clear();
     }
 }
 
@@ -182,7 +207,20 @@ std::expected<void, v3d::type::Failure> checkInput(const Polygons& polygons) {
             return v3d::type::fail("point " + std::to_string(point) + " is not finite");
         }
     }
-    return {};
+    Attributes corners;
+    for (const Layer& layer : polygons.corners) {
+        if (layer.domain != Domain::Corner) {
+            return v3d::type::fail("attribute " + layer.name + " is given for the corners and is not on the corner domain");
+        }
+        const std::expected<Layer*, v3d::type::Failure> added = corners.add(layer.name, layer.domain, layer.type, 0);
+        if (!added) {
+            return std::unexpected(added.error());
+        }
+        (*added)->values = layer.values;
+    }
+    Attributes::Counts counts{};
+    counts[static_cast<std::size_t>(Domain::Corner)] = polygons.indices.size();
+    return corners.validate(counts);
 }
 
 /**
@@ -197,7 +235,9 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
     std::size_t next = 0;
     for (std::size_t face = 0; face < polygons.counts.size(); face++) {
         std::vector<Index> loop;
+        std::vector<Index> source;
         for (std::uint32_t corner = 0; corner < polygons.counts[face]; corner++) {
+            const Index from = static_cast<Index>(next);
             const std::uint32_t point = polygons.indices[next++];
             if (point >= polygons.points.size()) {
                 return v3d::type::fail("face " + std::to_string(face) + " names point " + std::to_string(point) +
@@ -206,10 +246,12 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
             const Index vertex = welder.vertex(point);
             if (loop.empty() || loop.back() != vertex) {
                 loop.push_back(vertex);
+                source.push_back(from);
             }
         }
         while (loop.size() > 1 && loop.back() == loop.front()) {
             loop.pop_back();
+            source.pop_back();
         }
         if (loop.size() < 3) {
             faces->skipped++;
@@ -222,9 +264,11 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
         }
         if (winding == Winding::CounterClockwise) {
             std::reverse(loop.begin(), loop.end());
+            std::reverse(source.begin(), source.end());
         }
         faces->corners += loop.size();
         faces->loops.push_back(std::move(loop));
+        faces->sources.push_back(std::move(source));
     }
     return {};
 }
@@ -232,11 +276,12 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
 /**
  * Make the mesh's half edges and faces, and pair each half edge with the one that runs the
  * other way between the same two vertices. A half edge ends at its corner and starts at the
- * corner before it.
+ * corner before it. A pair is given one numbered edge, and a half edge without a pair one of
+ * its own. Each half edge takes its corner's values from the input corner it was read from.
  *
  * @return nothing when every edge is sound, or why two faces cannot share one
  **/
-std::expected<void, v3d::type::Failure> linkFaces(const internal::Faces& faces, BRep::Snapshot* parts) {
+std::expected<void, v3d::type::Failure> linkFaces(const Polygons& polygons, const internal::Faces& faces, BRep::Snapshot* parts) {
     parts->vertices.reserve(faces.positions.size());
     for (const glm::vec3& position : faces.positions) {
         parts->vertices.emplace_back(position);
@@ -247,7 +292,10 @@ std::expected<void, v3d::type::Failure> linkFaces(const internal::Faces& faces, 
     std::unordered_map<std::uint64_t, Index> edgeFrom;
     edgeFrom.reserve(faces.corners);
     std::vector<glm::vec3> corners;
-    for (const std::vector<Index>& loop : faces.loops) {
+    std::vector<Index> sources;
+    sources.reserve(faces.corners);
+    for (std::size_t entry = 0; entry < faces.loops.size(); entry++) {
+        const std::vector<Index>& loop = faces.loops[entry];
         const Index face = static_cast<Index>(parts->faces.size());
         const Index first = static_cast<Index>(parts->edges.size());
         corners.clear();
@@ -265,13 +313,22 @@ std::expected<void, v3d::type::Failure> linkFaces(const internal::Faces& faces, 
             const auto across = edgeFrom.find(edgeKey(to, from));
             if (across != edgeFrom.end()) {
                 half.pair(across->second);
+                half.fullEdge(parts->edges[across->second].fullEdge());
                 parts->edges[across->second].pair(id);
+            } else {
+                half.fullEdge(static_cast<Index>(parts->fullEdges++));
             }
             parts->edges.push_back(half);
+            sources.push_back(faces.sources[entry][corner]);
             corners.push_back(faces.positions[to]);
         }
         parts->faces.emplace_back(newellNormal(corners), first);
     }
+    for (const Layer& layer : polygons.corners) {
+        // checkInput() has added every layer to attributes of their own, so each adds here
+        parts->attributes.add(layer.name, Domain::Corner, layer.type, 0).value()->values = layer.values;
+    }
+    parts->attributes.select(Domain::Corner, sources);
     return {};
 }
 
@@ -288,12 +345,14 @@ std::expected<Built, v3d::type::Failure> build(const Polygons& polygons, const B
     Built built;
     built.skipped = faces.skipped;
     if (options.joinTriangles) {
-        joinTriangles(faces.positions, &faces.loops, options.joinAngle);
+        joinTriangles(&faces, options.joinAngle);
         faces.loops.erase(std::remove_if(faces.loops.begin(), faces.loops.end(),
             [](const std::vector<Index>& loop) { return loop.empty(); }), faces.loops.end());
+        faces.sources.erase(std::remove_if(faces.sources.begin(), faces.sources.end(),
+            [](const std::vector<Index>& source) { return source.empty(); }), faces.sources.end());
     }
     BRep::Snapshot parts;
-    if (auto linked = linkFaces(faces, &parts); !linked) {
+    if (auto linked = linkFaces(polygons, faces, &parts); !linked) {
         return std::unexpected(std::move(linked.error()));
     }
     built.mesh = boost::make_shared<BRep>();

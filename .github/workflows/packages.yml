@@ -2,7 +2,8 @@
 # which every other job reads them. This is the only workflow that writes to the feed. It builds
 # each set of packages a job reads. On Windows those are the manifest's default features, each GPU
 # back end's, and OSL's in Release alone. On Linux, in the portable image, they are the default
-# features for each of its compilers, and each GPU back end's with Clang. A package the feed
+# features for each of its compilers, each GPU back end's with Clang, and moya's with Clang on
+# arm64. On macOS they are the default features, and OSL's in Release alone. A package the feed
 # already holds is downloaded rather than built, so a run that changes nothing builds nothing.
 #
 # vcpkg names each package by its ABI, which the repository's triplets in triplets/ compute from
@@ -506,13 +507,132 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # moya's packages on arm64-linux, built with Clang in the portable image: the packages portable's
+  # arm64 job reads. build.sh's moya-packages stage installs them.
+  linux-arm64:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 360
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      WORK_DIR: ${{ github.workspace }}/out/build/portable
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t v3d-portable scripts/portable
+
+      - name: Install the packages
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN -e V3D_FEED_ACCESS -e VCPKG_NUGET_REPOSITORY \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable moya-packages
+
+      # vcpkg's record of what the install holds, as the windows job keeps it
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-linux-arm64
+          path: |
+            ${{ env.WORK_DIR }}/**/vcpkg_installed/vcpkg/status
+            ${{ env.WORK_DIR }}/**/vcpkg_installed/vcpkg/updates/
+          if-no-files-found: error
+          retention-days: 1
+
+  # The manifest's default features on arm64-osx, the packages the macOS jobs read, and moya's with
+  # OSL in Release alone through arm64-osx-release, as windows-osl builds them. The macOS runner
+  # has 3 cores, so each set has a job of its own.
+  macos:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26
+    timeout-minutes: 360
+
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - set: default
+            options: "--triplet arm64-osx"
+          - set: osl
+            options: "--triplet arm64-osx-release --host-triplet arm64-osx-release --x-no-default-features --x-feature=moya --x-feature=osl"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # nuget.exe runs under Mono. OSL's build needs a newer Bison and Flex than macOS's own, and
+      # Homebrew keeps both off the path.
+      - name: Install the tools
+        run: |
+          brew install mono bison flex
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+
+      - name: Check vcpkg out at the baseline
+        run: |
+          baseline=$(jq -r '."builtin-baseline"' vcpkg.json)
+          root="$RUNNER_TEMP/vcpkg"
+          git init --quiet "$root"
+          git -C "$root" fetch --quiet --depth 1 https://github.com/microsoft/vcpkg.git "$baseline"
+          git -C "$root" checkout --quiet --detach FETCH_HEAD
+          "$root/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_INSTALLATION_ROOT=$root" >> "$GITHUB_ENV"
+
+      - name: Point vcpkg at the feed
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
+        run: |
+          nuget=$("$VCPKG_INSTALLATION_ROOT/vcpkg" fetch nuget | tail -n 1)
+          mono "$nuget" sources add -Name v3d-feed -Source "$V3D_FEED" -StorePasswordInClearText \
+            -UserName "$V3D_FEED_USER" -Password "$V3D_FEED_TOKEN" -NonInteractive > /dev/null
+          mono "$nuget" setapikey "$V3D_FEED_TOKEN" -Source "$V3D_FEED" -NonInteractive > /dev/null
+          echo "VCPKG_BINARY_SOURCES=clear;nuget,$V3D_FEED,$V3D_FEED_ACCESS;nugettimeout,3600" >> "$GITHUB_ENV"
+
+      # The free space before the install, so that a run that fills the disk shows what it had
+      - name: The disk before the install
+        run: df -h "$RUNNER_TEMP"
+
+      # The triplet names the compilers by the versions they report, and stops the install when
+      # V3D_COMPILER_VERSION names others. The options are split into words from the environment
+      # rather than expanded into the script.
+      - name: Install the packages
+        env:
+          OPTIONS: ${{ matrix.options }}
+        run: |
+          V3D_COMPILER_VERSION="$(cc --version | head -n 1); $(c++ --version | head -n 1)"
+          export V3D_COMPILER_VERSION
+          echo "compilers: $V3D_COMPILER_VERSION"
+          read -ra options <<< "$OPTIONS"
+          "$VCPKG_INSTALLATION_ROOT/vcpkg" install "${options[@]}" --x-install-root="$RUNNER_TEMP/vcpkg_installed" --clean-buildtrees-after-build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-macos-${{ matrix.set }}
+          path: |
+            ${{ runner.temp }}/vcpkg_installed/vcpkg/status
+            ${{ runner.temp }}/vcpkg_installed/vcpkg/updates/
+          if-no-files-found: error
+          retention-days: 1
+
   # Deletes the versions in the feed that no set above used, once they are older than 14 days, so
   # a branch that changes the manifest and a runner image still being rolled out keep theirs. It
   # runs on main's daily run and a run by hand, and only when every set installed, since a set
   # that failed left no record of what it uses. scripts/prunefeed.ts says how a version is known
   # to be in use.
   prune:
-    needs: [windows, windows-gpu, windows-osl, linux, linux-gpu]
+    needs: [windows, windows-gpu, windows-osl, linux, linux-gpu, linux-arm64, macos]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-26.04
     timeout-minutes: 30

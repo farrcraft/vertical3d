@@ -33,9 +33,10 @@ export function readCache(build: string): Map<string, string> {
 }
 
 export function developerEnvironment(scratch: string): Env {
-    const script = path.join(scratch, 'environment.cmd');
-    fs.writeFileSync(script, ENVIRONMENT_CMD);
-    const done = spawnSync('cmd', ['/d', '/c', script], { encoding: 'utf8', maxBuffer: MAX_BUFFER });
+    fs.writeFileSync(path.join(scratch, 'environment.cmd'), ENVIRONMENT_CMD);
+    // cmd parses the text after /c as a command line, so it is given a fixed name relative to
+    // the scratch directory rather than a path that may hold characters cmd reads specially.
+    const done = spawnSync('cmd', ['/d', '/c', '.\\environment.cmd'], { cwd: scratch, encoding: 'utf8', maxBuffer: MAX_BUFFER });
     if (done.status !== 0) {
         throw new GateError('could not enter the developer environment:\n' + (done.stderr ?? '').trim());
     }

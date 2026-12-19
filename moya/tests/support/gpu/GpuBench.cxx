@@ -18,9 +18,9 @@
 namespace v3d::moya::tracing::cases {
 namespace {
 
-/** One short pass at SSE4.2, run by the first case that asks for it. **/
+/** One short pass at the oldest instruction set, run by the first case that asks for it. **/
 const benched::Run & shortPass() {
-    static const benched::Run run = benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa sse42");
+    static const benched::Run run = benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa " + benched::oldestIsa());
     return run;
 }
 
@@ -51,7 +51,7 @@ void aShortPassTracesEveryScene(const std::string & backend) {
         BOOST_TEST(std::stod(cells[5]) > 0.0, scene);
         BOOST_TEST(std::stod(cells[6]) > 0.0, scene);
         BOOST_TEST(std::stod(cells[8]) > 0.0, scene);
-        BOOST_TEST(std::stod(cells[9]) == std::stod(rowOf(scene, "sse42")[10]), scene);
+        BOOST_TEST(std::stod(cells[9]) == std::stod(rowOf(scene, benched::oldestIsa())[10]), scene);
     }
 }
 
@@ -66,7 +66,7 @@ void aShortPassCountsRaysAndStages(const std::string & backend) {
         BOOST_TEST(std::stod(cells[6]) > 0.0, scene);
         BOOST_TEST(std::stod(cells[7]) > std::stod(cells[6]), scene);
         const double perSample = std::stod(cells[8]);
-        const double cpuPerSample = std::stod(rowOf(scene, "sse42")[8]);
+        const double cpuPerSample = std::stod(rowOf(scene, benched::oldestIsa())[8]);
         if (std::string(scene) == "textured room") {
             BOOST_TEST(perSample > cpuPerSample, scene << ": " << perSample << " against the CPU's " << cpuPerSample);
         } else {
@@ -101,7 +101,7 @@ void aShortPassTimesOutputsAndEdits(const std::string & backend) {
         return out;
     };
     const std::map<std::string, std::vector<std::string>> gpu = byEdit(deviceOf(backend));
-    const std::map<std::string, std::vector<std::string>> cpu = byEdit("sse42");
+    const std::map<std::string, std::vector<std::string>> cpu = byEdit(benched::oldestIsa());
     BOOST_TEST_REQUIRE(gpu.size() == 5U, shortPass().printed);
     for (const auto & [edit, cells] : gpu) {
         BOOST_TEST_REQUIRE(cpu.contains(edit), edit);
