@@ -128,7 +128,7 @@ as a number with no record, as the ADR index requires.
 | [3](#step-3--the-record-usd) | The record: USD | `docs/adr` | **0296** | done |
 | [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | done |
 | [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | done |
-| [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | open |
+| [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | done |
 | [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | open |
 | [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | open |
 | [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | open |
@@ -423,13 +423,31 @@ What landed:
 
 ### Step 6 — The scene document
 
-**Open.** A geometry record saves its attributes as further blobs in `geometry_buffers`, each with
+**Done.** A geometry record saves its attributes as further blobs in `geometry_buffers`, each with
 a role of its own, at geometry version 2. `MeshCodec::decode()` takes the three blobs it requires
 and any attribute blob. A geometry of version 1 reads with the attributes record 0294 gives a mesh
 that stored none. The schema stays at 6 unless the record's layers need a table of their own.
 
 Cases: a mesh with every attribute saves and reads back equal; a project saved before this step
 opens and saves at geometry version 2; a shared geometry saves its attributes once.
+
+What landed:
+
+* **One blob for each attribute**, with the role `attribute 0`, `attribute 1` and on in the
+  mesh's order, so the order the writers number layers in survives a save. Each blob starts with
+  its domain, its type and its name, then holds its values. [editor/Files.md](../editor/Files.md)
+  gives the bytes.
+* **Edge numbers are not stored.** A read numbers the edges from their pairs, as it did, and the
+  writer puts an edge attribute's values in that order. A mesh read back may number its edges
+  otherwise than the one saved, with each value on the same edge.
+* **An older geometry is rewritten.** A geometry at version 1 reads with no attributes, keeps its
+  id, and the next save writes it at version 2 though nothing changed, as an item at an earlier
+  kind version is. The schema stays at 6.
+* **Cases.** The store's suite saves an extruded cube holding an attribute of every type on every
+  domain and compares each value through the half edges. It checks the bytes of a primitive's
+  UV blob, and that a shared geometry writes one. A version 1 geometry reads flat and is
+  rewritten under its id. Ten kinds of damaged attribute blob are refused. Every mesh
+  the store's round trips compare now compares its attributes.
 
 ### Step 7 — Commands that set attributes
 

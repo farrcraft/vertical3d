@@ -29,14 +29,22 @@ namespace v3d::editor::store {
  * A mesh's payload is "geometry", the id of the geometry record it shows. Every mesh item that
  * shows one BRep names the same record. The mesh writes no blobs.
  *
- * A geometry is three blobs of little-endian arrays, which encode() makes and decode() reads:
+ * A geometry is blobs of little-endian arrays, which encode() makes and decode() reads:
  *
  * - vertices: each its point, three floats
  * - edges: each half edge's vertex, face, pair and next, four 32 bit indices
  * - faces: each its normal, three floats, then its first half edge, a 32 bit index
+ * - attribute 0, attribute 1 and on: one for each attribute, in the order the mesh holds them.
+ *   Each starts with its domain and its type, two 32 bit codes, and its name, a 32 bit length
+ *   and that many bytes of UTF-8. Its values follow, as many as its count: a byte of 0 or 1 for
+ *   a Bool, a 32 bit integer for an Int, and one to four floats for the others
  *
- * At version 1 the payload is empty, and the mesh's row holds those three blobs itself, so each
- * mesh item read from it shows geometry of its own.
+ * The edges' numbers are not stored. A read numbers them with BRep::numberEdges(), and the
+ * values of an attribute on edges are written in the order that gives.
+ *
+ * A geometry at version 1 has the first three blobs alone, and reads with no attributes. At
+ * version 1 of the mesh kind the payload is empty, and the mesh's row holds those three blobs
+ * itself, so each mesh item read from it shows geometry of its own.
  **/
 class MeshCodec final : public Codec {
  public:
@@ -50,20 +58,22 @@ class MeshCodec final : public Codec {
     Decoded read(std::int64_t version, const boost::json::object& payload, const Blobs& blobs, const Records& records) const override;
 
     /**
-     * @return a geometry's three blobs, index for index
+     * @return a geometry's blobs at the latest geometry version, its parts index for index
      **/
     static std::vector<Buffer> encode(const v3d::brep::BRep& mesh);
 
     /**
-     * Build a geometry from its three blobs, index for index. One whose references reach past
-     * what it holds is refused.
+     * Build a geometry from its blobs, its parts index for index. One whose references reach
+     * past what it holds, or whose attributes do not fit its parts, is refused.
+     *
+     * @param version the geometry's version, from 1 to the latest
      **/
-    [[nodiscard]] static std::expected<void, v3d::type::Failure> decode(const Blobs& blobs, v3d::brep::BRep* mesh);
+    [[nodiscard]] static std::expected<void, v3d::type::Failure> decode(std::int64_t version, const Blobs& blobs, v3d::brep::BRep* mesh);
 
  private:
     /**
-     * The size of one entry of each of a mesh's three blobs. A vertex is its point. A half edge is
-     * its vertex, face, pair and next. A face is its normal and its first half edge.
+     * The size of one entry of a mesh's vertices, edges and faces. A vertex is its point. A half
+     * edge is its vertex, face, pair and next. A face is its normal and its first half edge.
      **/
     static constexpr std::size_t VERTEX_SIZE = 3 * sizeof(float);
     static constexpr std::size_t EDGE_SIZE = 4 * sizeof(std::uint32_t);

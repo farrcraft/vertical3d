@@ -42,6 +42,8 @@ struct Loaded {
     Records records;
     // the document ids of the items whose rows are at an earlier version of their kind
     std::set<std::int64_t> older;
+    // the ids of the geometries whose rows are at an earlier geometry version
+    std::set<std::int64_t> olderGeometry;
 };
 
 };  // namespace v3d::editor::store::internal

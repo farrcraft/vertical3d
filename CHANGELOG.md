@@ -23,6 +23,9 @@ that section to its version, and the section becomes the release's notes.
   point and corners are halfway along it. A split face's new face and corners copy the face's. An
   extrude's ring takes the face it grows from, and an inset moves the copy's values toward the
   face's average. A merge averages the merged points.
+- The editor saves a mesh's attributes in the scene document, among them the primitives' texture
+  coordinates. A document saved by an earlier build opens with every face flat, and its next save
+  writes its meshes in the new form.
 
 ## [0.2.0] - 2026-12-15
 
