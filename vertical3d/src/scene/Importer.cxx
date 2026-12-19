@@ -237,7 +237,7 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
         v3d::brep::BuildOptions options;
         options.winding = v3d::brep::Winding::CounterClockwise;
         options.joinTriangles = source.triangulated;
-        const auto built = v3d::brep::build({ source.points, source.counts, source.indices }, options);
+        const auto built = v3d::brep::build({ .points = source.points, .counts = source.counts, .indices = source.indices, .corners = {} }, options);
         if (!built) {
             import_.notes.push_back("mesh " + source.name + " could not be built, because " + built.error().reason +
                 ", so its node is a group");
