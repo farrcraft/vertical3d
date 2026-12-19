@@ -132,6 +132,10 @@ jobs:
       - name: Build and test
         env:
           V3D_FEED_TOKEN: ${{ github.token }}
+          # vcpkg puts the version of CMake it runs into every package's ABI, and would take
+          # Homebrew's CMake here, so it downloads the version its baseline pins, as packages.yml's
+          # macos job does. The packages then have the ABI the feed holds them under.
+          VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
           V3D_SRC: ${{ github.workspace }}
           V3D_WORK: ${{ runner.temp }}/portable
         run: bash scripts/portable/build.sh libraries
