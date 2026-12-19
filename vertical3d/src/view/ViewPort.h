@@ -66,7 +66,7 @@ class ViewPort final {
      * back out, because the back of a closed surface is never seen.
      **/
     struct Display {
-        Shading shading = Shading::Flat;
+        Shading shading = Shading::Smooth;
         Cull cull = Cull::Back;
         Fill front = Fill::Fill;
         Fill back = Fill::Fill;
@@ -94,6 +94,11 @@ class ViewPort final {
          * Whether a selected curve that shows its control points shows its Bezier handles too.
          **/
         bool handles = false;
+        /**
+         * Whether a mesh's sharp and creased edges are drawn in colours of their own, which they
+         * are under the Edge mask.
+         **/
+        bool marked = false;
         /**
          * Whether the transform tool's handles are drawn over the selection.
          **/

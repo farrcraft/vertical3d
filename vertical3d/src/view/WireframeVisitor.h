@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
@@ -15,6 +16,8 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Visitor.h>
+
+#include <vector>
 
 #include "ViewPort.h"
 
@@ -41,6 +44,10 @@ namespace v3d::editor::view {
  *
  * These are lines, drawn over the shaded pass. A selected face is drawn as its boundary, and a
  * selected vertex as a small box.
+ *
+ * Where the view marks edges, an unselected edge with a crease above 0 is drawn in the crease
+ * colour, and an unselected sharp edge in the sharp colour. An edge both creased and sharp is
+ * drawn as creased.
  **/
 class WireframeVisitor final : public scene::Visitor {
  public:
@@ -93,6 +100,11 @@ class WireframeVisitor final : public scene::Visitor {
     static constexpr glm::vec4 object = selection;
     static constexpr glm::vec4 component = selection;
     /**
+     * An unselected sharp edge, and an unselected creased one, where the view marks edges.
+     **/
+    static constexpr glm::vec4 sharp{ 0.20F, 0.78F, 0.95F, 1.0F };
+    static constexpr glm::vec4 crease{ 0.90F, 0.30F, 0.82F, 1.0F };
+    /**
      * How big a selected vertex's marker is, as a fraction of the mesh's largest
      * dimension. A line canvas is world space, so the marker cannot be sized in pixels
      * and is sized against the mesh instead.
@@ -103,6 +115,23 @@ class WireframeVisitor final : public scene::Visitor {
      * It is smaller than a vertex's, because a curve's points lie closer together than a mesh's.
      **/
     static constexpr float controlScale = 0.015F;
+    /**
+     * A mesh's sharp and crease attributes on edges, where the view marks edges. Each is null
+     * when the mesh has none, or the view does not mark edges.
+     **/
+    struct Marks final {
+        const std::vector<bool>* sharp = nullptr;
+        const std::vector<float>* creases = nullptr;
+
+        /**
+         * @param edge a numbered edge
+         * @param otherwise the colour of an edge with no mark
+         * @return the crease colour for an edge with a crease above 0, else the sharp colour
+         *         for a sharp edge, else otherwise
+         **/
+        glm::vec4 colour(v3d::brep::Index edge, const glm::vec4& otherwise) const;
+    };
+
     /**
      * A marker's half size for geometry this large across, kept visible when the geometry is flat.
      **/

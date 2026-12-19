@@ -75,8 +75,8 @@ named for how the view draws: Flat, Smooth, Rendered, Wireframe or Points.
 
 | Item | What it does | Default |
 |---|---|---|
-| Flat | Lights each face evenly | Chosen |
-| Smooth | Blends the light across the faces around each vertex | |
+| Smooth | Shades each mesh as it is shaded: smooth faces blend the light, and flat faces and sharp edges show | Chosen |
+| Flat | Lights each face evenly, whatever the mesh's shading | |
 | Rendered | Shows the scene as moya renders it, from the view's camera | |
 | Front Facing > Points, Lines, Fill | Draws the outward side of each face as its corners, its edges, or filled | Fill |
 | Back Facing > Points, Lines, Fill | The same, for the inward side | Fill |

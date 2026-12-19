@@ -32,6 +32,10 @@ that section to its version, and the section becomes the release's notes.
   selected edges and vertices and the colour of the selected vertices and faces, and a drag sets
   them. `transform.poly.crease()` and `transform.poly.color()` set them from a script, and each
   menu item has a command of its name. Undo keeps the parts selected.
+- The editor's views draw the shading and colours a mesh holds. Smooth shading, now the default,
+  lights each mesh by its smooth faces and sharp edges, and Flat lights every face by its own
+  normal. A painted mesh is drawn in its colours. Under the Edge mask a sharp edge is drawn cyan
+  and a creased one magenta.
 
 ## [0.2.0] - 2026-12-15
 

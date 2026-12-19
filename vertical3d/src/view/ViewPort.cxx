@@ -162,7 +162,7 @@ ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
     // a curve's control points are shown while they can be picked
     const bool controls = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle;
     return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .controls = controls,
-        .handles = controls && shows(SHOW_HANDLE), .manipulator = shows(SHOW_HANDLE), .through = looking_ };
+        .handles = controls && shows(SHOW_HANDLE), .marked = mask == selection::SelectMask::Edge, .manipulator = shows(SHOW_HANDLE), .through = looking_ };
 }
 
 /**

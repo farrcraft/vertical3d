@@ -79,15 +79,15 @@ BOOST_AUTO_TEST_CASE(viewport_display_test) {
     v3d::editor::view::ViewPort first("first", profile);
     const v3d::editor::view::ViewPort second("second", profile);
 
-    // a view shades flat, fills the front of a surface and leaves its back out
-    BOOST_CHECK(first.display().shading == v3d::editor::view::Shading::Flat);
+    // a view shades smooth, fills the front of a surface and leaves its back out
+    BOOST_CHECK(first.display().shading == v3d::editor::view::Shading::Smooth);
     BOOST_CHECK(first.display().cull == v3d::editor::view::ViewPort::Cull::Back);
     BOOST_CHECK(first.display().front == v3d::editor::view::ViewPort::Fill::Fill);
 
     // and each view keeps its own
-    first.display().shading = v3d::editor::view::Shading::Smooth;
+    first.display().shading = v3d::editor::view::Shading::Flat;
     first.display().cull = v3d::editor::view::ViewPort::Cull::None;
-    BOOST_CHECK(second.display().shading == v3d::editor::view::Shading::Flat);
+    BOOST_CHECK(second.display().shading == v3d::editor::view::Shading::Smooth);
     BOOST_CHECK(second.display().cull == v3d::editor::view::ViewPort::Cull::Back);
 }
 

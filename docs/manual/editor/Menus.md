@@ -116,7 +116,7 @@ Every item acts on one view, and each view keeps its own settings.
 |---|---|---|
 | Camera > Front, Back, Left, Right, Top, Bottom, Perspective | | Shows that fixed view |
 | Camera > Orthographic | P | Switches the view between orthographic and perspective |
-| Shading > Flat, Smooth, Rendered | | Lights each face evenly, blends the light across faces, or shows moya's render |
+| Shading > Flat, Smooth, Rendered | | Lights each face evenly, shades each mesh as it is shaded, or shows moya's render |
 | Shading > Front Facing > Points, Lines, Fill | | Draws the outward side of faces as corners, edges, or filled |
 | Shading > Back Facing > Points, Lines, Fill | | Draws the inward side of faces as corners, edges, or filled |
 | Shading > Cull > None, Front, Back, Both | | Leaves out no side of the faces, the outward side, the inward side, or both |

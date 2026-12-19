@@ -38,6 +38,10 @@ namespace v3d::editor::view {
  * The scene's meshes as shaded triangles, drawn into a view's pass before its lines. A mesh the
  * views do not show is not drawn.
  *
+ * Smooth shading lights a mesh by the normals its flat and sharp attributes give, and flat
+ * shading lights every face by its own normal. A mesh with a colour attribute is drawn in its
+ * colours, without their alpha, and one without in the surface colour.
+ *
  * Each mesh is triangulated and uploaded once for each shading a view asks for, and uploaded
  * again only when its geometry's change count has moved. A mesh's placement is not part of
  * what is uploaded: it reaches the shader in a push constant, so moving a mesh uploads nothing.
@@ -51,7 +55,7 @@ namespace v3d::editor::view {
 class ShadedPass final {
  public:
     /**
-     * The colour a mesh's surface is drawn in, before it is lit.
+     * The colour a mesh with no colour attribute is drawn in, before it is lit.
      **/
     static constexpr glm::vec4 surface{ 0.62F, 0.64F, 0.68F, 1.0F };
 
@@ -104,14 +108,14 @@ class ShadedPass final {
     struct Vertex {
         glm::vec3 position;
         glm::vec3 normal;
+        glm::vec4 colour;
     };
 
     /**
-     * What the shaders read from the push constant: the item's placement and its colour.
+     * What the shaders read from the push constant: the item's placement.
      **/
     struct Object {
         glm::mat4 model;
-        glm::vec4 colour;
     };
 
     /**

@@ -130,7 +130,7 @@ as a number with no record, as the ADR index requires.
 | [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | done |
 | [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | done |
 | [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | done |
-| [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | open |
+| [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | done |
 | [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | open |
 | [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | open |
 | [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | open |
@@ -493,11 +493,29 @@ What landed:
 
 ### Step 8 — The views draw them
 
-**Open.** The shaded view draws the normals and the colours a mesh stores, through
+**Done.** The shaded view draws the normals and the colours a mesh stores, through
 `brep::triangulate()`. Creased edges are drawn in a colour of their own in edge selection.
 
 Cases: the shaded pass's triangles carry the stored normals and colours. A picture of a
 flat-shaded and a smooth-shaded cylinder is checked by running the editor and reading the log.
+
+What landed:
+
+* **Smooth shading draws what the mesh stores**, through `Normals::Stored`, and Flat lights every
+  face by its own normal whatever the mesh stores. On 2026-12-19 the owner chose this, as Maya's
+  Smooth Shade All and Flat Shade All work, over one Solid shading and over a third shading.
+  Smooth is now the default, so a view shows a mesh's shading. The names a viewport's state
+  keeps are unchanged, and a rendered view shades smooth until its first picture.
+* **Colours** are a vertex attribute of the pass: a mesh's first `Color` layer without its alpha,
+  or `ShadedPass::surface` for a mesh with none. The push constant holds only the placement.
+* **Under the Edge mask** a creased edge is drawn magenta and a sharp one cyan, as Blender marks
+  them, and a creased sharp edge as creased. The owner chose to mark sharp edges beside creases.
+  A selected edge stays amber. `ViewPort::Visible::marked` carries the mask to the wireframe.
+* **Cases.** The device suite draws a cube whose face toward the view and one beside it are
+  smooth. The face leans darker under Smooth. It is its own colour under Flat, and once the
+  shared edge is sharp. A painted face draws in its colour under both shadings. The wireframe
+  suite counts the colours of a cube's sharp, creased, creased sharp and selected edges with
+  and without the marks.
 
 ### Step 9 — The readers read them
 

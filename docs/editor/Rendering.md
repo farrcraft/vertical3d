@@ -164,7 +164,7 @@ own, and the controller ticks it with every view each window shows.
   replaces the meshes' colour and leaves their depth, so a line behind a surface is hidden as it
   is in a shaded view. The handles are drawn over all of it, as in any view. Where moya renders
   what the view does not rasterise, such as displacement or a volume, the lines meet the
-  rasterised surface. Until its first picture, a rendered view is shaded flat.
+  rasterised surface. Until its first picture, a rendered view is shaded smooth.
 
 Background: [ADR-0256](../adr/editor/0256-editor-a-rendered-view-has-its-own-session-and-raster-depth.md)
 

@@ -56,7 +56,7 @@ class AreaViews final {
         std::int64_t through = 0;
         /** Whether a move of the view moves the camera it looks through. **/
         bool locked = false;
-        Shading shading = Shading::Flat;
+        Shading shading = Shading::Smooth;
         /** How many screen pixels each pixel of a rendered picture covers, 1 to MOST_PIXELS. **/
         unsigned int pixelSize = 1;
 

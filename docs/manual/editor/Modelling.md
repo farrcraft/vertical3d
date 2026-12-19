@@ -172,6 +172,9 @@ faces either side of it, even where both are smooth.
 
 The parts stay selected, and undo takes the change back without losing them.
 
+A view shows a mesh's shading under **Shading > Smooth**. **Shading > Flat** lights every face
+evenly, whatever the mesh's shading. Under the Edge mask, a sharp edge is drawn cyan.
+
 ## Crease edges and vertices
 
 A crease says how sharp an edge or a vertex stays when a mesh is subdivided, from 0 to 10, where
@@ -182,7 +185,8 @@ A crease says how sharp an edge or a vertex stays when a mesh is subdivided, fro
 3. Drag **Crease**, or click it and type a value.
 
 The field shows the mean crease of the selected parts, and a drag gives every one of them the
-value shown. **Modify > Clear Crease** takes the crease off them.
+value shown. **Modify > Clear Crease** takes the crease off them. Under the Edge mask, a creased
+edge is drawn magenta, and an edge both creased and sharp is drawn as creased.
 
 ## Paint a colour
 
@@ -194,7 +198,8 @@ keep theirs.
 3. Drag **Red**, **Green** and **Blue** under **Colour**.
 
 The colour is linear: 0.5 is half the light of 1, not mid grey as a picture shows it. A part that
-has not been painted is white.
+has not been painted is white. A view draws a painted mesh in its colours, lit as any surface is,
+and a mesh with no colour in grey.
 
 A script names its value instead, as [Commands.md](Commands.md#name-a-command-in-a-script)
 shows.

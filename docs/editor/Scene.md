@@ -979,6 +979,12 @@ A selected face is drawn as its outline and a selected vertex as a small box, on
 over the surface. The outline covers every edge of the face, including the edges it shares with
 a neighbour.
 
+Under the Edge mask, the wireframe marks what an edge holds. An unselected edge whose `crease`
+is above 0 is drawn magenta, `#e64dd1`, and an unselected `sharp` edge cyan, `#33c7f2`. An edge
+both creased and sharp is drawn magenta. A selected edge is drawn amber whatever it holds.
+`ViewPort::Visible::marked` says whether a view marks edges, and `visible()` sets it under the
+Edge mask alone.
+
 ## Other windows
 
 The editor can open windows beside its own, each a tree of areas as the main window is. Render
@@ -1132,14 +1138,16 @@ a normal, a texture coordinate from the first `Uv` layer on corners, and a colou
 `Color` layer on corners or points. Corners that agree share a copy. `Triangles::uvs` and
 `Triangles::colors` are empty when the mesh has no such layer. Which normal a corner carries:
 
-- **Flat shading** asks for `brep::Normals::Face`, which lights each corner by its face's normal.
-- **Smooth shading** asks for `brep::Normals::Vertex`, which lights each corner by the average of
-  the normals of the faces around its vertex.
-- `brep::Normals::Stored` lights each corner as the mesh's `flat` and `sharp` layers say, by
-  the rule under [Normals are derived](#meshes).
+- **Smooth shading** asks for `brep::Normals::Stored`, which lights each corner as the mesh's
+  `flat` and `sharp` layers say, by the rule under [Normals are derived](#meshes). A mesh with
+  no `flat` layer is lit flat.
+- **Flat shading** asks for `brep::Normals::Face`, which lights each corner by its face's normal
+  whatever the mesh stores, so every face shows.
+- `brep::Normals::Vertex` lights each corner by the average of the normals of the faces around
+  its vertex. No view asks for it.
 - A face whose stored normal is zero, as an extrude's ring is until it is moved, takes its
   normal from its points, and +z when those have no area.
-- **A rendered view** shades its meshes flat until it has a picture. It then draws them filled,
+- **A rendered view** shades its meshes smooth until it has a picture. It then draws them filled,
   with nothing culled, for their depth alone, as [Rendering.md](Rendering.md#a-rendered-view)
   says.
 
@@ -1148,6 +1156,10 @@ only when its `BRep::changes()` has moved, so a move of the item uploads nothing
 reaches the shader as a push constant at each draw. An upload no view drew in a frame is let go,
 through the frame ring, once the frames that read it are done.
 
+**Colour.** A mesh with a `Color` layer is drawn in the colours `Triangles::colors` gives each
+vertex, without their alpha. A mesh without one is drawn in `ShadedPass::surface`, a light grey.
+The colour is a vertex attribute, so the push constant holds only the item's placement.
+
 **The light** is at the eye. A surface facing the view is drawn in its colour, and one seen edge
 on keeps 30% of it. Either side of a surface is lit alike, so a back face is not black.
 
@@ -1155,7 +1167,7 @@ on keeps 30% of it. Either side of a surface is lit alike, so a back face is not
 
 | Command | Sets | Default |
 |---|---|---|
-| `view::shade::flat`, `smooth`, `rendered` | The shading | Flat |
+| `view::shade::flat`, `smooth`, `rendered` | The shading | Smooth |
 | `view::cull::none`, `front`, `back`, `both` | Which side of the triangles is left out | Back |
 | `view::rendermode::front::points`, `lines`, `fill` | How the front of a triangle is drawn | Fill |
 | `view::rendermode::back::points`, `lines`, `fill` | How the back of a triangle is drawn | Fill |

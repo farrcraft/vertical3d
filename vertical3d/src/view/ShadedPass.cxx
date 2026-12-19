@@ -89,6 +89,7 @@ ShadedPass::ShadedPass(const boost::shared_ptr<v3d::render::realtime::DeviceCont
             .vertexBinding({.binding = 0, .stride = sizeof(Vertex)})
             .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(Vertex, position)})
             .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(Vertex, normal)})
+            .vertexAttribute({.location = 2, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = offsetof(Vertex, colour)})
             .polygon(mode)
             // a triangle winds counter-clockwise seen from outside. The camera's projection
             // flips y, so what reaches the rasterizer winds clockwise
@@ -97,7 +98,7 @@ ShadedPass::ShadedPass(const boost::shared_ptr<v3d::render::realtime::DeviceCont
             .depthBias(true)
             .blend(false)
             .set(context->frameUniforms()->layout())
-            .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(Object)})
+            .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT, .size = sizeof(Object)})
             .colourFormat(context->colourFormat())
             .depthFormat(context->depthFormat());
         return builder.build(context->pipelineCache());
@@ -139,7 +140,7 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
         v3d::render::realtime::frame::DrawItem draw;
         uploaded->mesh->describe(&draw);
         draw.instances = 1;
-        const Object object{ .model = evaluation.placed(mesh->id()).world, .colour = surface };
+        const Object object{ .model = evaluation.placed(mesh->id()).world };
         std::memcpy(draw.push.data(), &object, sizeof(object));
         draw.pushSize = sizeof(object);
         if (front) {
@@ -168,14 +169,15 @@ const ShadedPass::Upload* ShadedPass::upload(const boost::shared_ptr<v3d::brep::
     upload.changes = geometry->changes();
 
     const v3d::brep::Triangles triangles = v3d::brep::triangulate(*geometry,
-        shading == Shading::Smooth ? v3d::brep::Normals::Vertex : v3d::brep::Normals::Face);
+        shading == Shading::Smooth ? v3d::brep::Normals::Stored : v3d::brep::Normals::Face);
     if (triangles.indices.empty()) {
         return nullptr;
     }
     std::vector<Vertex> vertices;
     vertices.reserve(triangles.positions.size());
     for (std::size_t index = 0; index < triangles.positions.size(); index++) {
-        vertices.push_back({ .position = triangles.positions[index], .normal = triangles.normals[index] });
+        const glm::vec4 colour = triangles.colors.empty() ? surface : glm::vec4(glm::vec3(triangles.colors[index]), 1.0F);
+        vertices.push_back({ .position = triangles.positions[index], .normal = triangles.normals[index], .colour = colour });
     }
     built_++;
     upload.mesh = boost::make_shared<v3d::render::realtime::resource::Mesh>(device_, uploader_,

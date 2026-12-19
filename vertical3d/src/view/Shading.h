@@ -12,8 +12,9 @@
 namespace v3d::editor::view {
 
 /**
- * How a view shows a mesh's surface. Flat lights it with each face's own normal, so the faces
- * show, and smooth with a normal averaged at each vertex, so the surface looks curved. Rendered
+ * How a view shows a mesh's surface. Smooth lights it as the mesh's flat faces and sharp edges
+ * say, so a smooth face looks curved and a flat one shows. Flat lights every face with its own
+ * normal, whatever the mesh stores. Rendered
  * shows moya's picture of the scene from the view's camera, which a render session of the view's
  * own makes as the view is used.
  **/
