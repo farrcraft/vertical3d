@@ -41,7 +41,9 @@ inline constexpr float GREATEST_CREASE = 10.0F;
  * The SHARP attribute is made, with every edge smooth, when an edge is made sharp and the mesh
  * has none. Making an edge smooth in a mesh with none changes nothing.
  *
+ * @param mesh the mesh to change
  * @param edges numbered edges, as HalfEdge::fullEdge() names them
+ * @param sharp whether the edges become sharp
  * @return whether a value changed, or why nothing was: an edge the mesh does not number, or a
  *         SHARP attribute that is not a Bool on edges
  **/
@@ -66,8 +68,10 @@ inline constexpr float GREATEST_CREASE = 10.0F;
  * part at 0, when a part is given a sharpness above 0 and the mesh has none. A sharpness of 0 in
  * a mesh with none changes nothing.
  *
+ * @param mesh the mesh to change
  * @param domain Edge or Point
  * @param parts numbered edges or vertices
+ * @param sharpness the crease, clamped to 0 to GREATEST_CREASE
  * @return whether a value changed, or why nothing was. It refuses a domain other than Edge or
  *         Point, and a sharpness that is not a number. It refuses a part the mesh does not hold,
  *         and an attribute of the name that is not a Float on the domain
@@ -83,6 +87,7 @@ inline constexpr float GREATEST_CREASE = 10.0F;
  * keeps its place among the mesh's attributes as it moves. When the mesh has none, it is made
  * on the domain painted, points or corners, with every part UNPAINTED.
  *
+ * @param mesh the mesh to change
  * @param domain Point or Face
  * @param parts vertices or faces
  * @param colour a linear red, green, blue and alpha
@@ -95,7 +100,9 @@ inline constexpr float GREATEST_CREASE = 10.0F;
 /**
  * The mean crease sharpness of numbered edges or points, 0 where the mesh has none.
  *
+ * @param mesh the mesh to read
  * @param domain Edge or Point
+ * @param parts numbered edges or vertices
  * @return the mean, or 0 for no parts, another domain, a part the mesh does not hold or an
  *         attribute that is not a Float on the domain
  **/
@@ -106,7 +113,9 @@ float creaseOf(const BRep& mesh, Domain domain, const std::vector<Index>& parts)
  * colours of the corners at it, and the colours of a face's corners. A mesh with no COLOR is
  * UNPAINTED.
  *
+ * @param mesh the mesh to read
  * @param domain Point or Face
+ * @param parts vertices or faces
  * @return the mean, or UNPAINTED for no parts, another domain, a part the mesh does not hold or
  *         a COLOR that is not a Color on points or corners
  **/
