@@ -5,6 +5,7 @@
 
 #include "Reader.h"
 
+#include <api/interchange/Attribute.h>
 #include <api/interchange/Placement.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
@@ -15,6 +16,7 @@
 #include <api/interchange/Scene.h>
 #include <api/type/Transform.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <numeric>
@@ -32,6 +34,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -140,8 +143,21 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     Mesh mesh;
     mesh.name = nameOf(source.name);
     mesh.triangulated = true;
+    Dropped dropped;
     for (cgltf_size index = 0; index < source.primitives_count; index++) {
-        addPrimitive(source.primitives[index], &mesh);
+        addPrimitive(source.primitives[index], &mesh, &dropped);
+    }
+    const auto uneven = [&dropped](const auto& attribute) { return dropped.uneven.contains(attribute.name); };
+    if (mesh.normals && uneven(*mesh.normals)) {
+        mesh.normals.reset();
+    }
+    std::erase_if(mesh.uvs, uneven);
+    std::erase_if(mesh.colors, uneven);
+    for (const std::string& name : dropped.uneven) {
+        notes_.push_back("mesh " + mesh.name + " gives " + name + " to some of its points and not others, and it is left out");
+    }
+    for (const std::string& what : dropped.unread) {
+        notes_.push_back("mesh " + mesh.name + " has " + what + ", which is left out");
     }
     const std::size_t index = scene_.meshes.size();
     meshes_.emplace(&source, index);
@@ -149,7 +165,7 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     return index;
 }
 
-void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh) {
+void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Dropped* dropped) {
     if (primitive.type != cgltf_primitive_type_triangles && primitive.type != cgltf_primitive_type_triangle_strip &&
         primitive.type != cgltf_primitive_type_triangle_fan) {
         notes_.push_back("mesh " + mesh->name + " has a primitive of points or lines, which is left out");
@@ -163,7 +179,13 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh) {
     if (primitive.targets_count > 0) {
         notes_.push_back("mesh " + mesh->name + " has morph targets, which are left out");
     }
+    if (primitive.material != nullptr) {
+        dropped->unread.insert("a material");
+    }
     const auto base = static_cast<std::uint32_t>(mesh->points.size());
+    for (cgltf_size index = 0; index < primitive.attributes_count; index++) {
+        addAttribute(primitive.attributes[index], positions->count, base, mesh, dropped);
+    }
     for (cgltf_size index = 0; index < positions->count; index++) {
         glm::vec3 point(0.0F);
         cgltf_accessor_read_float(positions, index, glm::value_ptr(point), 3);
@@ -173,6 +195,96 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh) {
         mesh->indices.push_back(base + corner);
     }
     mesh->counts.resize(mesh->indices.size() / 3, 3);
+    // an attribute this primitive did not have is now short of the mesh's points
+    const auto checkSize = [mesh, dropped](const auto& attribute) {
+        if (attribute.values.size() != mesh->points.size()) {
+            dropped->uneven.insert(attribute.name);
+        }
+    };
+    if (mesh->normals) {
+        checkSize(*mesh->normals);
+    }
+    std::ranges::for_each(mesh->uvs, checkSize);
+    std::ranges::for_each(mesh->colors, checkSize);
+}
+
+void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped) {
+    const std::string name = nameOf(source.name);
+    if (source.data == nullptr) {
+        dropped->uneven.insert(name);
+        return;
+    }
+    switch (source.type) {
+    case cgltf_attribute_type_normal: {
+        if (!mesh->normals) {
+            if (base > 0) {
+                dropped->uneven.insert(name);
+                return;
+            }
+            mesh->normals = Attribute<glm::vec3>{ .name = name, .domain = Domain::Point, .values = {} };
+        }
+        const bool added = append(*source.data, count, base, &*mesh->normals, [](const cgltf_accessor& accessor, cgltf_size index) {
+            glm::vec3 normal(0.0F);
+            cgltf_accessor_read_float(&accessor, index, glm::value_ptr(normal), 3);
+            return normal;
+        });
+        if (!added) {
+            dropped->uneven.insert(name);
+        }
+        return;
+    }
+    case cgltf_attribute_type_texcoord:
+        addToSet(source, count, base, &mesh->uvs, dropped, [](const cgltf_accessor& accessor, cgltf_size index) {
+            glm::vec2 uv(0.0F);
+            cgltf_accessor_read_float(&accessor, index, glm::value_ptr(uv), 2);
+            // glTF's v runs down from the top left
+            return glm::vec2(uv.x, 1.0F - uv.y);
+        });
+        return;
+    case cgltf_attribute_type_color:
+        addToSet(source, count, base, &mesh->colors, dropped, [](const cgltf_accessor& accessor, cgltf_size index) {
+            glm::vec4 colour(0.0F, 0.0F, 0.0F, 1.0F);
+            cgltf_accessor_read_float(&accessor, index, glm::value_ptr(colour), std::min<cgltf_size>(cgltf_num_components(accessor.type), 4));
+            return colour;
+        });
+        return;
+    case cgltf_attribute_type_tangent:
+    case cgltf_attribute_type_custom:
+        dropped->unread.insert(name);
+        return;
+    default:
+        // a position is the primitive's points, and joints and weights are its skin, which is
+        // noted on its node
+        return;
+    }
+}
+
+template <typename T, typename Convert>
+void Reader::addToSet(const cgltf_attribute& source, cgltf_size count, std::size_t base, std::vector<Attribute<T>>* sets,
+    Dropped* dropped, Convert convert) {
+    const std::string name = nameOf(source.name);
+    auto set = std::ranges::find(*sets, name, &Attribute<T>::name);
+    if (set == sets->end()) {
+        if (base > 0) {
+            dropped->uneven.insert(name);
+            return;
+        }
+        set = sets->insert(sets->end(), Attribute<T>{ .name = name, .domain = Domain::Point, .values = {} });
+    }
+    if (!append(*source.data, count, base, &*set, convert)) {
+        dropped->uneven.insert(name);
+    }
+}
+
+template <typename T, typename Convert>
+bool Reader::append(const cgltf_accessor& accessor, cgltf_size count, std::size_t base, Attribute<T>* attribute, Convert convert) {
+    if (attribute->values.size() != base || accessor.count != count) {
+        return false;
+    }
+    for (cgltf_size index = 0; index < count; index++) {
+        attribute->values.push_back(convert(accessor, index));
+    }
+    return true;
 }
 
 std::size_t Reader::camera(const cgltf_camera& source) {

@@ -36,6 +36,10 @@ that section to its version, and the section becomes the release's notes.
   lights each mesh by its smooth faces and sharp edges, and Flat lights every face by its own
   normal. A painted mesh is drawn in its colours. Under the Edge mask a sharp edge is drawn cyan
   and a creased one magenta.
+- `api/interchange`'s readers read a mesh's normals, UV sets and colours, and the USD reader its
+  creases, into `interchange::Mesh`. glTF's v is turned to run up from the bottom. Each reader
+  notes what it still leaves out: glTF's materials and tangents, and USD's subdivision scheme,
+  holes and primvars of other types.
 
 ## [0.2.0] - 2026-12-15
 

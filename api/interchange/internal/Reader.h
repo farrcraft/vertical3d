@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/interchange/Attribute.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
@@ -77,9 +78,46 @@ class Reader final {
      **/
     static bool visibleOf(const cgltf_node& source);
 
+    /**
+     * What a mesh's primitives held that is left out. uneven names an attribute some of its
+     * points have and others do not, which happens when one primitive has it and another does
+     * not. unread names what the scene holds nothing for, such as TANGENT.
+     **/
+    struct Dropped {
+        std::set<std::string> uneven;
+        std::set<std::string> unread;
+    };
+
     std::size_t mesh(const cgltf_mesh& source);
 
-    void addPrimitive(const cgltf_primitive& primitive, Mesh* mesh);
+    void addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Dropped* dropped);
+
+    /**
+     * Add one of a primitive's attributes to the values its mesh holds for its earlier
+     * primitives' points. NORMAL, each TEXCOORD_n and each COLOR_n are read, with v turned to
+     * run up from the bottom left and a colour without alpha made opaque.
+     *
+     * @param count how many points the primitive has
+     * @param base how many points its mesh held before it
+     **/
+    static void addAttribute(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped);
+
+    /**
+     * Add a primitive's values to the attribute of a name in a list, which is made when the
+     * primitive is its mesh's first.
+     **/
+    template <typename T, typename Convert>
+    static void addToSet(const cgltf_attribute& source, cgltf_size count, std::size_t base, std::vector<Attribute<T>>* sets,
+        Dropped* dropped, Convert convert);
+
+    /**
+     * Read an accessor's values onto the end of an attribute, each by convert.
+     *
+     * @return false, adding nothing, when the attribute does not hold one value for each point
+     *         before the primitive, or the accessor does not hold one for each of its points
+     **/
+    template <typename T, typename Convert>
+    static bool append(const cgltf_accessor& accessor, cgltf_size count, std::size_t base, Attribute<T>* attribute, Convert convert);
 
     std::size_t camera(const cgltf_camera& source);
 

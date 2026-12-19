@@ -37,6 +37,21 @@ Up is +y. Each list holds one kind of record, and each kind has a header of its 
   indices into the points, one face after another. A face runs counter-clockwise seen from
   outside. `triangulated` says that the format stores only triangles, so a quad the author made
   arrives cut in two. `brep::build::mesh()` with `joinTriangles` puts such quads back together.
+  A mesh also holds what the file gives its parts:
+  - **Attributes.** `normals`, a list of UV sets in `uvs` and a list of colours in `colors`.
+    Each is an `Attribute` with the file's name for it, a domain and one value for each part of
+    the domain. The domain is the whole mesh, each face in order, each point, or each corner,
+    which is one entry of the indices. A reader leaves out, with a note, an attribute that does
+    not hold one value for each part.
+  - **Normals** point out of the surface, as the file gives them. A mesh without them is lit
+    flat.
+  - **A UV** has v running up from the bottom left. The first UV set is the one the format
+    makes primary: glTF's `TEXCOORD_0` and USD's `st`.
+  - **A colour** is linear red, green, blue and alpha. The first is glTF's `COLOR_0` or USD's
+    `displayColor`.
+  - **Creases.** `creases` holds each creased edge as the two points it runs between, and
+    `pointCreases` each creased point. A sharpness runs from 0 to 10, and 10 is infinitely
+    sharp.
 - **Cameras.** A camera looks along its node's -z axis, with +y up.
   - A perspective camera gives its full angle of view from the bottom of the picture to the top
     (`yfov`), in radians, and its aspect when the file states one.
@@ -89,6 +104,9 @@ What it reads:
 - **Meshes.** All of a mesh's primitives join into one mesh of triangles. Strips and fans are cut
   into triangles, and a primitive with no indices takes its points in order. A mesh that two
   nodes use is read once, and both nodes name it.
+- **Mesh attributes.** `NORMAL`, every `TEXCOORD_n` and every `COLOR_n`, each on the points
+  and named as the file names it. v is turned to run up from the bottom, and a colour without
+  alpha is opaque. glTF has no creases.
 - **Visibility.** A node `KHR_node_visibility` makes invisible is neither seen nor rendered.
 - **Cameras and lights.** Lights come from `KHR_lights_punctual`. A directional light is a
   distant one. glTF gives a light in candela or lux, which the reader divides by 683 lumens per
@@ -100,6 +118,8 @@ Left out, each with a note:
 
 - a primitive of points or lines, or one with no positions
 - a skin, whose mesh is read at rest, and morph targets and their keyed weights
+- a mesh's materials, tangents and attributes of its own, whose names start with `_`
+- an attribute that some of a mesh's primitives have and others do not
 - a second channel for a part of a node that an earlier channel already keys
 
 ```cpp
@@ -136,7 +156,16 @@ What it reads:
   neither seen nor rendered. A prim whose `purpose` is `guide` or `proxy` is seen and not
   rendered.
 - **Meshes.** Polygons as the file gives them, so `triangulated` is false. A left handed mesh
-  has each face turned round.
+  has each face turned round, and the values on its corners with it.
+- **Mesh attributes.** Normals from the `normals` primvar where it is authored and the
+  `normals` attribute otherwise. Every `texCoord2f` primvar is a UV set, and every `color3f` or
+  `color4f` primvar a colour, a `color3f` one opaque. An indexed primvar is read with its
+  indices applied. A primvar's interpolation gives its domain: `constant` the whole mesh,
+  `uniform` the faces, `vertex` and `varying` the points, and `faceVarying` the corners. `st`
+  and `displayColor` come first, and the other sets follow by name.
+- **Creases.** `creaseIndices`, `creaseLengths` and `creaseSharpnesses`, with one sharpness for
+  each crease or one for each edge along them, and `cornerIndices` and `cornerSharpnesses`. A
+  sharpness above 10 is read as 10.
 - **Cameras.** The lens at the start time. Apertures are in tenths of the stage's unit.
 - **Lights.** A `SphereLight` is a point light, or a spot light when it is shaped to a cone
   narrower than a quarter turn. Its outer angle is the cone's angle, and its inner angle is that
@@ -164,6 +193,13 @@ Left out, each with a note:
 
 - a light of any other kind, whose prim becomes a node that only groups
 - a mesh's keyed points, which are read at rest
+- a mesh's subdivision scheme, other than `none`, which is read as its polygons. A mesh that
+  names none is subdivided by `catmullClark`, as USD has it
+- a mesh's holes, which are read as faces
+- a primvar of any other type, one with more than one value for each part, and one whose values
+  do not match its parts
+- creases or corners whose sharpnesses do not match them, or that name a point the mesh does
+  not have
 - curves of a `hermite` basis, whose prim becomes a node that only groups
 - a curve whose count or knots make no curve, such as a Bezier curve of five points
 - curves' keyed points, which are read at rest

@@ -131,7 +131,7 @@ as a number with no record, as the ADR index requires.
 | [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | done |
 | [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | done |
 | [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | done |
-| [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | open |
+| [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | done |
 | [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | open |
 | [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | open |
 | [12](#step-12--the-editors-scene-as-a-neutral-scene) | The editor's scene as a neutral scene | `api/interchange`, `src/scene` | 0295, 0296 | open |
@@ -385,7 +385,7 @@ What landed, and what it leaves to later steps:
 * **`triangulate()` takes `Normals::Stored`**, the normals the `flat` and `sharp` layers
   derive, and gives every mode the first UV and colour layer's values. The shaded view still asks
   for `Face` or `Vertex`; step 8 moves it to `Stored`.
-* **Custom normals are left to step 9**, the first step with a normal to store: a file's. The
+* **Custom normals are left to step 10**, the first step that stores a normal: a file's. The
   corner layer and its fan space come with it.
 * **The scene document keeps no attribute yet.** `MeshCodec` numbers a read mesh's edges from
   its pairs, and a saved primitive reads back without its UVs until step 6.
@@ -519,7 +519,7 @@ What landed:
 
 ### Step 9 — The readers read them
 
-**Open.** `interchange::Mesh` gains normals, UV sets, colours and creases on the parts record
+**Done.** `interchange::Mesh` gains normals, UV sets, colours and creases on the parts record
 0294 names.
 
 * **glTF** reads `NORMAL`, every `TEXCOORD_n` and `COLOR_0`, turning v as the record says.
@@ -533,11 +533,44 @@ Fixtures are written by Blender 5.3's exporters, by the generator in
 `api/interchange/tests/data`: a mesh with two UV sets, hard and soft edges, a colour and creases.
 Cases read each fixture and compare every attribute; each note is checked.
 
+What landed:
+
+* **`interchange::Attribute<T>`** holds a file's values under its name, on a `Domain`: the
+  whole mesh, the faces, the points or the corners. These are USD's constant, uniform, vertex
+  and face-varying, so the neutral scene keeps what the file said, and step 10 moves it onto
+  the parts record 0294 names. `Mesh` holds optional `normals`, and lists of `uvs` and
+  `colors`. `creases` holds each creased edge as its two points, and `pointCreases` each
+  creased point, each with a sharpness from 0 to 10.
+* **glTF reads every `COLOR_n`**, not only `COLOR_0`. Record 0295's writer writes every colour
+  layer as one, and the reader is its reverse. A set is named as the file names it, such as
+  `TEXCOORD_1`. An attribute some of a mesh's primitives have and others do not is left out
+  with a note, as are materials, tangents and `_` attributes.
+* **USD puts `st` and `displayColor` first**, then the other sets by name, since a stage gives
+  its primvars by name. That is the order record 0296's writer numbers them in. A left handed
+  mesh's corner values turn round with its faces.
+* **A subdivision scheme is noted**, including the `catmullClark` a mesh gets when it names
+  none, as USD has it. Their meshes were meant as polygons, so the hand-written
+  `keyed_root.usda` and `osl_material.usda` now name `none`.
+* **Custom normals stay with step 10.** A file's normal is converted into the fan space where it
+  meets `brep`, which is the import.
+* **Fixtures.** `make_attributes_fixture.py` has Blender 5.3 write `attributes.glb` and
+  `attributes.usda`: a cube, smooth but for a sharp-edged top, with two UV sets, a colour on
+  its corners, creased bottom edges and a creased corner. Blender writes a crease c as a
+  sharpness of 10 c squared. `uneven.gltf` and `primvars.usda` are written by hand, for the
+  interpolations, the winding and the notes no exporter writes.
+* **Cases.** `GltfAttributeTest` and `UsdAttributeTest` check every attribute of the Blender
+  fixtures against the cube. The flat top keeps its normals, and each face's colour matches its
+  normal. The second UV set is the first halved, which holds only with v turned. They read each
+  interpolation, an indexed primvar, a left handed face and each note.
+
 ### Step 10 — Import keeps them
 
 **Open.** `scene::Importer::mesh()` passes the attributes through `brep::build::mesh()`, and shared
-meshes stay shared. Cases in `ImportTest`: each fixture of step 9 imports with its attributes on
-the right corners after welding and winding.
+meshes stay shared. A file's normals become what record 0294 stores: sharp edges and flat faces
+where they split, and the custom normal corner layer, held in each corner's fan space, where the
+derived normal differs. The step adds that layer to `api/brep`, and the owner chooses how far a
+normal may differ before it is kept. Cases in `ImportTest`: each fixture of step 9 imports with
+its attributes on the right corners after welding and winding.
 
 ### Step 11 — moya receives them
 

@@ -1,0 +1,65 @@
+#usda 1.0
+(
+    doc = """Written by hand. Turned is a left handed square of two triangles holding values at every
+    interpolation: normals both as the attribute and as the primvar, an indexed face-varying st,
+    a vertex alpha set, a constant displayColor, a uniform Wash, creases with a sharpness for each
+    edge, one too sharp, and a corner at a point it does not have. Rough is a quad that names no
+    subdivision scheme, with a hole, a primvar of no type the scene holds, an st of the wrong
+    count, a primvar of two values a part, and one crease with one sharpness for all its edges."""
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def Mesh "Turned"
+{
+    int[] faceVertexCounts = [3, 3]
+    int[] faceVertexIndices = [0, 1, 2, 0, 2, 3]
+    uniform token orientation = "leftHanded"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    uniform token subdivisionScheme = "none"
+    normal3f[] normals = [(1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0)] (
+        interpolation = "vertex"
+    )
+    normal3f[] primvars:normals = [(0, 0, -1), (0, 0.6, -0.8)] (
+        interpolation = "uniform"
+    )
+    texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (
+        interpolation = "faceVarying"
+    )
+    int[] primvars:st:indices = [0, 1, 2, 0, 2, 3]
+    texCoord2f[] primvars:alpha = [(0, 0), (0.5, 0), (0.5, 0.5), (0, 0.5)] (
+        interpolation = "vertex"
+    )
+    color3f[] primvars:displayColor = [(0.5, 0.25, 1)] (
+        interpolation = "constant"
+    )
+    color4f[] primvars:Wash = [(1, 0, 0, 0.5), (0, 1, 0, 0.25)] (
+        interpolation = "uniform"
+    )
+    int[] creaseIndices = [0, 1, 2, 2, 3]
+    int[] creaseLengths = [3, 2]
+    float[] creaseSharpnesses = [1, 20, 3]
+    int[] cornerIndices = [3, 9]
+    float[] cornerSharpnesses = [4, 5]
+}
+
+def Mesh "Rough"
+{
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]
+    int[] holeIndices = [0]
+    float[] primvars:weight = [1, 2, 3, 4] (
+        interpolation = "vertex"
+    )
+    texCoord2f[] primvars:st = [(0, 0), (1, 0)] (
+        interpolation = "vertex"
+    )
+    texCoord2f[] primvars:pair = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (1, 0), (1, 1), (0, 1)] (
+        elementSize = 2
+        interpolation = "vertex"
+    )
+    int[] creaseIndices = [0, 1, 2]
+    int[] creaseLengths = [3]
+    float[] creaseSharpnesses = [2]
+}
