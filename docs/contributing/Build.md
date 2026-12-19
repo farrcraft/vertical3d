@@ -194,6 +194,12 @@ project nests this repository with `add_subdirectory`, `CMAKE_SOURCE_DIR` is tha
   `V3D_WARNINGS_AS_ERRORS` is on. [Linting.md](Linting.md#the-compiler) explains `/w14062` and
   `/WX`. Under Clang and GCC they are `-Wall -Wextra`, which carries `-Wswitch`, and `-Werror`.
   Clang and GCC conform to the standard without being asked.
+- **No multiply and add is fused.** Clang and GCC build every target with `-ffp-contract=off`,
+  and clang-cl with `/clang:-ffp-contract=off`. MSVC fuses only under `/fp:contract` or
+  `/fp:fast`, which the tree never gives. A fused multiply and add rounds once where the two
+  operations round twice, so Clang on arm64, which fuses by default, would give results that
+  differ from every other build's in the last bits. A test that expects an exact value would then
+  pass on one platform and fail on another.
 - Under MSVC, `v3d_add_api_library` gives each library `/EHsc` and `/utf-8` PUBLIC, so the
   library and anything linking it get both. An app takes them from the libraries it links, and
   sets neither itself. Clang and GCC enable exceptions, and read and write UTF-8, by default.
