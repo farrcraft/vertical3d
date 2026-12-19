@@ -5,14 +5,14 @@
 
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Builder.h>
-#include <api/brep/Built.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Topology.h>
 #include <api/type/Failure.h>
 
@@ -34,10 +34,10 @@
 
 namespace {
 
-using v3d::brep::BuildOptions;
-using v3d::brep::Built;
-using v3d::brep::Polygons;
-using v3d::brep::Winding;
+using v3d::brep::build::Options;
+using v3d::brep::build::Built;
+using v3d::brep::build::Polygons;
+using v3d::brep::build::Winding;
 
 /**
  * The reason a check gave, or nothing when it passed.
@@ -130,8 +130,8 @@ Polygons grid(unsigned int across, bool triangles) {
     return polygons;
 }
 
-BuildOptions counterClockwise(bool join) {
-    BuildOptions options;
+Options counterClockwise(bool join) {
+    Options options;
     options.winding = Winding::CounterClockwise;
     options.joinTriangles = join;
     return options;
@@ -152,7 +152,7 @@ void checkClosedOutward(const v3d::brep::BRep& mesh) {
 }
 
 BOOST_AUTO_TEST_CASE(builder_cube_in_triangles_builds_six_quads_test) {
-    const Built built = made(v3d::brep::build(cube(true), counterClockwise(true)));
+    const Built built = made(v3d::brep::build::mesh(cube(true), counterClockwise(true)));
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 6U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 8U);
     BOOST_CHECK_EQUAL(built.mesh->edgeCount(), 24U);
@@ -163,7 +163,7 @@ BOOST_AUTO_TEST_CASE(builder_cube_in_triangles_builds_six_quads_test) {
 }
 
 BOOST_AUTO_TEST_CASE(builder_keeps_triangles_unless_asked_to_join_test) {
-    const Built built = made(v3d::brep::build(cube(true), counterClockwise(false)));
+    const Built built = made(v3d::brep::build::mesh(cube(true), counterClockwise(false)));
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 12U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 8U);
     checkClosedOutward(*built.mesh);
@@ -177,15 +177,15 @@ BOOST_AUTO_TEST_CASE(builder_takes_either_winding_test) {
             clockwise.indices.begin() + static_cast<std::ptrdiff_t>((face * 4) + 4));
     }
 
-    const Built fromCounter = made(v3d::brep::build(cube(false), counterClockwise(false)));
-    const Built fromClockwise = made(v3d::brep::build(clockwise, BuildOptions()));
+    const Built fromCounter = made(v3d::brep::build::mesh(cube(false), counterClockwise(false)));
+    const Built fromClockwise = made(v3d::brep::build::mesh(clockwise, Options()));
     checkClosedOutward(*fromCounter.mesh);
     checkClosedOutward(*fromClockwise.mesh);
 }
 
 BOOST_AUTO_TEST_CASE(builder_joins_a_grid_into_its_squares_test) {
     // every square's diagonal joins its two triangles, and no side joins two squares
-    const Built built = made(v3d::brep::build(grid(3, true), counterClockwise(true)));
+    const Built built = made(v3d::brep::build::mesh(grid(3, true), counterClockwise(true)));
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 9U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 16U);
     BOOST_CHECK_EQUAL(reason(built.mesh->validateStrict()), "");
@@ -201,10 +201,10 @@ BOOST_AUTO_TEST_CASE(builder_joins_only_within_the_angle_test) {
     addFace(&folded, { glm::vec3(0, 0, 0), glm::vec3(1, 0, 0), glm::vec3(1, 1, 0) });
     addFace(&folded, { glm::vec3(0, 0, 0), glm::vec3(1, 1, 0), glm::vec3(0.5F, 0.5F, 0.7071F) });
 
-    const Built kept = made(v3d::brep::build(folded, counterClockwise(true)));
-    BuildOptions wide = counterClockwise(true);
+    const Built kept = made(v3d::brep::build::mesh(folded, counterClockwise(true)));
+    Options wide = counterClockwise(true);
     wide.joinAngle = 2.0F;
-    const Built joined = made(v3d::brep::build(folded, wide));
+    const Built joined = made(v3d::brep::build::mesh(folded, wide));
     BOOST_CHECK_EQUAL(kept.mesh->faceCount(), 2U);
     BOOST_CHECK_EQUAL(joined.mesh->faceCount(), 1U);
 }
@@ -219,7 +219,7 @@ BOOST_AUTO_TEST_CASE(builder_refuses_three_faces_on_one_edge_test) {
     addFace(&fin, { start, end, glm::vec3(0.5F, 0, 0.4F) });
 
     for (const bool join : { false, true }) {
-        const auto built = v3d::brep::build(fin, counterClockwise(join));
+        const auto built = v3d::brep::build::mesh(fin, counterClockwise(join));
         BOOST_CHECK(!built.has_value());
         BOOST_CHECK_NE(refusal(built).find("more than two faces"), std::string::npos);
     }
@@ -232,7 +232,7 @@ BOOST_AUTO_TEST_CASE(builder_refuses_faces_wound_against_each_other_test) {
     addFace(&flipped, { start, end, glm::vec3(0.5F, 1, 0) });
     addFace(&flipped, { start, end, glm::vec3(0.5F, -1, 0) });
 
-    const auto built = v3d::brep::build(flipped, counterClockwise(false));
+    const auto built = v3d::brep::build::mesh(flipped, counterClockwise(false));
     BOOST_CHECK(!built.has_value());
     BOOST_CHECK(!refusal(built).empty());
 }
@@ -250,7 +250,7 @@ BOOST_AUTO_TEST_CASE(builder_refuses_malformed_input_test) {
     twice.indices = { 0, 1, 0, 3 };
 
     for (const Polygons& polygons : { counts, index, infinite, twice }) {
-        const auto built = v3d::brep::build(polygons, counterClockwise(false));
+        const auto built = v3d::brep::build::mesh(polygons, counterClockwise(false));
         BOOST_CHECK(!built.has_value());
         BOOST_CHECK(!refusal(built).empty());
     }
@@ -260,7 +260,7 @@ BOOST_AUTO_TEST_CASE(builder_refusal_reaches_the_caller_with_its_reason_test) {
     Polygons infinite = cube(false);
     infinite.points[3].y = std::numeric_limits<float>::infinity();
 
-    const std::expected<Built, v3d::type::Failure> built = v3d::brep::build(infinite, counterClockwise(false));
+    const std::expected<Built, v3d::type::Failure> built = v3d::brep::build::mesh(infinite, counterClockwise(false));
     BOOST_REQUIRE(!built.has_value());
     BOOST_CHECK_EQUAL(built.error().reason, "point 3 is not finite");
 }
@@ -273,7 +273,7 @@ BOOST_AUTO_TEST_CASE(builder_welds_points_and_skips_collapsed_faces_test) {
     // a triangle collapsed to a line
     addFace(&polygons, { glm::vec3(1, 0, 0), glm::vec3(1, 0, 0), glm::vec3(0, 1, 0) });
 
-    const Built built = made(v3d::brep::build(polygons, counterClockwise(false)));
+    const Built built = made(v3d::brep::build::mesh(polygons, counterClockwise(false)));
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 2U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 4U);
     BOOST_CHECK_EQUAL(built.skipped, 1U);
@@ -285,7 +285,7 @@ BOOST_AUTO_TEST_CASE(builder_builds_a_large_mesh_quickly_test) {
     const Polygons triangles = grid(200, true);
 
     const auto start = std::chrono::steady_clock::now();
-    const Built built = made(v3d::brep::build(triangles, counterClockwise(true)));
+    const Built built = made(v3d::brep::build::mesh(triangles, counterClockwise(true)));
     const auto elapsed = std::chrono::steady_clock::now() - start;
     BOOST_CHECK_EQUAL(built.mesh->faceCount(), 40000U);
     BOOST_CHECK_EQUAL(built.mesh->vertexCount(), 201U * 201U);
@@ -323,7 +323,7 @@ BOOST_AUTO_TEST_CASE(builder_keeps_each_corners_values_test) {
     // every input corner has a point of its own, which welding joins, and the faces are reversed
     // and joined from triangles. Each half edge still carries the values of the corner it ends at
     for (const bool triangles : { false, true }) {
-        const Built built = made(v3d::brep::build(tagged(triangles), counterClockwise(triangles)));
+        const Built built = made(v3d::brep::build::mesh(tagged(triangles), counterClockwise(triangles)));
         const v3d::brep::BRep& mesh = *built.mesh;
         BOOST_CHECK_EQUAL(mesh.vertexCount(), 8U);
         BOOST_CHECK_EQUAL(mesh.faceCount(), 6U);
@@ -344,17 +344,17 @@ BOOST_AUTO_TEST_CASE(builder_refuses_corner_values_that_do_not_fit_test) {
     Polygons few = cube(false);
     few.corners.push_back({ .name = "uv", .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Uv,
         .values = std::vector<glm::vec2>(3, glm::vec2(0.0F)) });
-    BOOST_CHECK_EQUAL(refusal(v3d::brep::build(few, BuildOptions())), "attribute uv has 3 values for 24 corners");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::build::mesh(few, Options())), "attribute uv has 3 values for 24 corners");
 
     Polygons onPoints = cube(false);
     onPoints.corners.push_back({ .name = "uv", .domain = v3d::brep::Domain::Point, .type = v3d::brep::Type::Uv,
         .values = std::vector<glm::vec2>(24, glm::vec2(0.0F)) });
-    BOOST_CHECK_EQUAL(refusal(v3d::brep::build(onPoints, BuildOptions())), "attribute uv is given for the corners and is not on the corner domain");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::build::mesh(onPoints, Options())), "attribute uv is given for the corners and is not on the corner domain");
 
     Polygons mistyped = cube(false);
     mistyped.corners.push_back({ .name = "uv", .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Uv,
         .values = std::vector<float>(24, 0.0F) });
-    BOOST_CHECK_EQUAL(refusal(v3d::brep::build(mistyped, BuildOptions())), "attribute uv holds values of another type");
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::build::mesh(mistyped, Options())), "attribute uv holds values of another type");
 }
 
 };  // namespace

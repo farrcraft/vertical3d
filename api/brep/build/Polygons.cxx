@@ -10,7 +10,7 @@
 
 #include <glm/vec3.hpp>
 
-namespace v3d::brep {
+namespace v3d::brep::build {
 
 /**
  **/
@@ -26,4 +26,4 @@ Polygons Polygons::of(const std::vector<std::vector<glm::vec3>>& faces) {
     return polygons;
 }
 
-};  // namespace v3d::brep
+};  // namespace v3d::brep::build

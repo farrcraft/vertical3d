@@ -5,16 +5,16 @@
 
 #pragma once
 
-#include <cstddef>
+#include <api/brep/BRep.h>
 
-#include "BRep.h"
+#include <cstddef>
 
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::brep {
+namespace v3d::brep::build {
 
 /**
- * What build() made from input it accepted.
+ * What mesh() made from input it accepted.
  *
  * mesh is never null. skipped counts the faces left out because they had fewer than three
  * distinct corners, which files hold where a triangle has collapsed to a line or a point.
@@ -24,4 +24,4 @@ struct Built {
     std::size_t skipped = 0;
 };
 
-};  // namespace v3d::brep
+};  // namespace v3d::brep::build

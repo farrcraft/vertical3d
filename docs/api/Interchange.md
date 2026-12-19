@@ -36,7 +36,7 @@ Up is +y. Each list holds one kind of record, and each kind has a header of its 
 - **Meshes.** A list of points, a count of corners for each face, and every face's corners as
   indices into the points, one face after another. A face runs counter-clockwise seen from
   outside. `triangulated` says that the format stores only triangles, so a quad the author made
-  arrives cut in two. `brep::build()` with `joinTriangles` puts such quads back together.
+  arrives cut in two. `brep::build::mesh()` with `joinTriangles` puts such quads back together.
 - **Cameras.** A camera looks along its node's -z axis, with +y up.
   - A perspective camera gives its full angle of view from the bottom of the picture to the top
     (`yfov`), in radians, and its aspect when the file states one.

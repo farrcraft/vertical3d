@@ -81,8 +81,9 @@ reverses each face's loop. Background:
 reference to nothing, such as the `pair` of an edge on an open boundary. **Do not change
 `INVALID_ID`.** Scene documents store it, so a new value breaks every saved project.
 
-**Building.** `brep::build()` in `api/brep/Builder.h` makes a whole mesh from `Polygons`: a
-list of points, and each face as a run of indices into it. It is the one way to build a mesh from
+**Building.** `brep::build::mesh()` in `api/brep/build/Builder.h` makes a whole mesh from
+`build::Polygons`: a list of points, and each face as a run of indices into it. The building
+family is in `api/brep/build/`, in `v3d::brep::build`. It is the one way to build a mesh from
 faces. The primitives, the importers and the tests build through it. It finds shared vertices and
 pairs through hash tables, and finds each face's normal from its points. The lower-level
 `addVertex`, `addEdge` and `addFace` overloads that take a `Vertex`, `HalfEdge` or `Face`
@@ -90,9 +91,9 @@ append exactly what they are given, which an operation on a mesh uses. The one e
 `addEdge` numbers a half edge that names no numbered edge.
 
 - Points at exactly the same position become one vertex, and -0 counts as 0.
-- `BuildOptions::winding` says which way the input's faces run seen from outside. A
+- `build::Options::winding` says which way the input's faces run seen from outside. A
   counter-clockwise face is reversed.
-- `BuildOptions::joinTriangles` joins pairs of triangles back into quads. A pair is joined
+- `build::Options::joinTriangles` joins pairs of triangles back into quads. A pair is joined
   across the edge they share when that edge is the longest of each, the quad is convex, and the
   normals differ by no more than `joinAngle`. Where a triangle could join either of two
   neighbours, the flatter pair is joined first. A flat grid of triangulated squares gives back
@@ -105,7 +106,7 @@ append exactly what they are given, which an operation on a mesh uses. The one e
   are kept. The mesh has no `flat` layer, so every face is flat.
 - A pair of half edges is given one numbered edge, and a half edge with no pair one of its own,
   in the order the half edges are made.
-- `build()` returns a `std::expected` of `Built`, whose `mesh` is never null. The input is
+- `mesh()` returns a `std::expected` of `build::Built`, whose `mesh` is never null. The input is
   refused, and the `v3d::type::Failure` says why, in five cases:
   - an index or a count is out of range
   - a point is not finite
@@ -210,6 +211,27 @@ blended equally from both, so a `Bool` or an `Int` takes the first's:
 | `insetFaces(mesh, faces, fraction)` | Makes a smaller copy of each face inside it, joined to its outline by a ring of quads. Each face is inset on its own. Each corner of a copy is `fraction` of the way to the face's centre. Each face keeps its index and becomes the copy. Returns the rings' faces |
 | `mergeVertices(mesh, vertices)` | Merges vertices into one at their centre. Edges that lose their length go, faces left with fewer than three corners go, and vertices nothing uses go. Edges that now run between the same two vertices are paired, so a merge can join two open boundaries. Refuses a merge that would leave an edge shared by more than two faces, a face that meets itself, or nothing at the merged point, and then changes nothing. Returns the merged vertex |
 
+**Setting attributes.** The functions in `api/brep/Assign.h` set the values a mesh's defined
+names hold, and leave its parts alone. Each returns whether it changed the mesh, or why it
+refused, and a refusal changes nothing. Each refuses a part the mesh does not hold, and an
+attribute of the name that has another domain or type. A value set in a mesh with no attribute
+of the name, equal to what the mesh means without one, makes no attribute and changes nothing.
+
+| Function | Does |
+|---|---|
+| `setSharp(mesh, edges, sharp)` | Makes numbered edges sharp or smooth. `sharp` is made, with every edge smooth, the first time an edge is made sharp |
+| `setFlat(mesh, faces, flat)` | Makes faces flat or smooth. A mesh with no `flat` is all flat, so it is made, with every face flat, the first time a face is made smooth |
+| `setCrease(mesh, domain, parts, sharpness)` | Gives numbered edges a `crease`, or points a `point_crease`, clamped to 0 to 10. Each is made, at 0 everywhere, the first time a part is creased. A sharpness that is not a number is refused |
+| `setColor(mesh, domain, parts, colour)` | Paints points or faces a linear colour in `color`, as below. A channel below 0 or not a number is refused |
+| `creaseOf(mesh, domain, parts)` | The mean crease of numbered edges or points, 0 where there is none |
+| `colorOf(mesh, domain, parts)` | The mean colour of points or faces, read as `setColor` paints them, opaque white where there is none |
+
+A colour lives on points or on corners. Painting points paints `color` on points, or every
+corner at them when it is on corners. Painting a face paints its corners. A colour on points
+moves onto the corners first, each corner taking its point's colour, and keeps its place among
+the layers. A face painted the colour its points hold already moves nothing. With no `color`,
+one is made on the domain painted, points or corners, with every part opaque white.
+
 **Geometry only.** A `BRep` has no id and no placement. It is described about its own origin,
 and the scene item that holds it places it. `v3dlib_brep` depends on `v3dlib_type` alone. A
 `BRep` can be copied, and the copy is a separate mesh with the same parts. A `BRep` holds no
@@ -250,6 +272,33 @@ views derive follow the new shape.
 
 The functions that do the work are in `src/command/Modelling.h`, apart from the controller, so they
 can be tested without it.
+
+## Setting attributes
+
+The attribute items, which follow the modelling operations on the Modify menu, set the
+attributes of the selected parts and leave the parts alone. Each records one
+`command::Attribute`, which holds the attributes of each mesh it changed from before and after.
+Undo and redo put them back whole. No part is renumbered, so the component selection is kept.
+Parts that hold the value already change nothing, nothing is recorded, and the notice says so.
+A mesh that several items share changes once, with the first item's selection. When one mesh
+refuses, the meshes changed before it are put back.
+
+- **Shade Smooth** (`transform::poly::shade_smooth`) and **Shade Flat**
+  (`transform::poly::shade_flat`) work under the face mask. They make the selected faces smooth
+  or flat.
+- **Mark Sharp** (`transform::poly::mark_sharp`) and **Clear Sharp**
+  (`transform::poly::clear_sharp`) work under the edge mask. They make the selected edges sharp
+  or smooth. An edge is selected when either half of it is.
+- **Crease** (`transform::poly::crease`) works under the edge or the vertex mask, and gives the
+  selected edges or vertices a sharpness from 0 to 10, clamped. It is a script's alone, since a
+  menu has no sharpness to give. **Clear Crease** (`transform::poly::clear_crease`) sets the
+  sharpness to 0, and is on the menu.
+- **Color** (`transform::poly::color`) works under the vertex or the face mask, and paints the
+  selected vertices or faces an opaque, linear colour. It is a script's alone.
+
+The rules each follows are those of [Setting attributes](#meshes) in `api/brep`. The properties
+editor's Mesh tab sets a crease and a colour, as [Panels](#panels) describes. The functions that
+do the work are in `src/command/Attribute.h`.
 
 ## The scene
 
@@ -1025,6 +1074,12 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   zeros it does not need.
 - The Mesh tab, for a mesh, counts its vertices and faces. The Keys tab lists each curve the
   item has, by the property it drives, with its count of keys.
+- Under its counts, the Mesh tab shows the mesh's selected parts, each kind under a line that
+  counts them: an edge's Crease, a vertex's Crease and Colour, and a face's Colour. Each value is
+  the mean of the parts, and Colour is its linear Red, Green and Blue. A drag sets every selected
+  part to the value shown, by the rules of [Setting attributes](#setting-attributes). It is
+  written as it happens, and is one change, named `crease` or `color`, when it ends or the mesh
+  stops being shown. A crease moves a hundredth a pixel, and a channel of a colour half that.
 - A camera adds its projection, a light its type, and a curve item whether a render draws it
   and its width.
 - The Parent combo offers None and every item but the one shown and those beneath it, by the

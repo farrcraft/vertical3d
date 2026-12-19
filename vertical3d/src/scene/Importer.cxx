@@ -7,9 +7,9 @@
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Builder.h>
-#include <api/brep/Built.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Built.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
 #include <api/interchange/Camera.h>
@@ -234,10 +234,10 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
     if (!built_[index]) {
         built_[index] = true;
         const interchange::Mesh& source = scene_.meshes[index];
-        v3d::brep::BuildOptions options;
-        options.winding = v3d::brep::Winding::CounterClockwise;
+        v3d::brep::build::Options options;
+        options.winding = v3d::brep::build::Winding::CounterClockwise;
         options.joinTriangles = source.triangulated;
-        const auto built = v3d::brep::build({ .points = source.points, .counts = source.counts, .indices = source.indices, .corners = {} }, options);
+        const auto built = v3d::brep::build::mesh({ .points = source.points, .counts = source.counts, .indices = source.indices, .corners = {} }, options);
         if (!built) {
             import_.notes.push_back("mesh " + source.name + " could not be built, because " + built.error().reason +
                 ", so its node is a group");

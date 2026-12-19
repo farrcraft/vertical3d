@@ -17,10 +17,10 @@
 #include "Attributes.h"
 #include "Layer.h"
 #include "BRep.h"
-#include "BuildOptions.h"
-#include "Builder.h"
-#include "Built.h"
-#include "Polygons.h"
+#include "build/Builder.h"
+#include "build/Built.h"
+#include "build/Options.h"
+#include "build/Polygons.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/geometric.hpp>
@@ -54,16 +54,16 @@ std::vector<glm::vec3> ring(float radius, float height) {
  * A mesh built from faces, each its points wound clockwise seen from outside, with a texture
  * coordinate for each of their corners. A point that two faces share is one vertex.
  *
- * @throws std::logic_error when build() refuses the faces, which a primitive never gives it
+ * @throws std::logic_error when build::mesh() refuses the faces, which a primitive never gives it
  **/
 boost::shared_ptr<BRep> built(const std::vector<std::vector<glm::vec3>>& faces, const std::vector<std::vector<glm::vec2>>& uvs) {
-    Polygons polygons = Polygons::of(faces);
+    build::Polygons polygons = build::Polygons::of(faces);
     std::vector<glm::vec2> corners;
     for (const std::vector<glm::vec2>& face : uvs) {
         corners.insert(corners.end(), face.begin(), face.end());
     }
     polygons.corners.push_back(Layer{ .name = std::string(Attributes::UV), .domain = Domain::Corner, .type = Type::Uv, .values = corners });
-    const std::expected<Built, v3d::type::Failure> made = build(polygons, BuildOptions{});
+    const std::expected<build::Built, v3d::type::Failure> made = build::mesh(polygons, build::Options{});
     if (!made) {
         throw std::logic_error("a primitive's faces were refused: " + made.error().describe());
     }

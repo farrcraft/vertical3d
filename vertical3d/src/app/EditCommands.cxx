@@ -19,6 +19,7 @@
 #include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -35,6 +36,8 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::app {
 
@@ -152,6 +155,7 @@ EditCommands::EditCommands(const Parts& parts) :
 void EditCommands::registerCommands(CommandTable* table) const {
     registerCreate(table);
     registerModelling(table);
+    registerAttributes(table);
     registerInterpolation(table);
     const Parts parts = parts_;
     table->script("timeline::set", { { "items", script::Type::Items }, { "frame", script::Type::Integer } }, [parts](script::Arguments* arguments) {
@@ -305,21 +309,60 @@ void EditCommands::registerCreate(CommandTable* table) const {
 /**
  **/
 void EditCommands::registerModelling(CommandTable* table) const {
-    const Parts parts = parts_;
-    // each modelling operation takes the parts it works on, under the mask that selects them
-    const auto operation = [&parts, table](const std::string& name, selection::SelectMask mask, const std::string& what,
-        const std::function<document::Outcome(document::Document* document)>& run) {
-        table->script(name, { { "parts", script::Type::Parts } }, [parts, mask, what, run](script::Arguments* arguments) {
-            return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, mask, what,
-                [&parts, &run]() { return run(parts.document.get()); });
-        });
-    };
-    operation("transform::poly::split_edge", selection::SelectMask::Edge, "split edge", [](document::Document* document) { return document->splitEdges(); });
-    operation("transform::poly::split_face", selection::SelectMask::Vertex, "split face", [](document::Document* document) { return document->splitFace(); });
-    operation("transform::poly::extrude_face", selection::SelectMask::Face, "extrude face", [](document::Document* document) { return document->extrudeFaces(); });
-    operation("transform::poly::inset_face", selection::SelectMask::Face, "inset face", [](document::Document* document) { return document->insetFaces(); });
-    operation("transform::poly::merge_vertices", selection::SelectMask::Vertex, "merge vertices",
+    onParts(table, "transform::poly::split_edge", selection::SelectMask::Edge, "split edge", [](document::Document* document) { return document->splitEdges(); });
+    onParts(table, "transform::poly::split_face", selection::SelectMask::Vertex, "split face", [](document::Document* document) { return document->splitFace(); });
+    onParts(table, "transform::poly::extrude_face", selection::SelectMask::Face, "extrude face", [](document::Document* document) { return document->extrudeFaces(); });
+    onParts(table, "transform::poly::inset_face", selection::SelectMask::Face, "inset face", [](document::Document* document) { return document->insetFaces(); });
+    onParts(table, "transform::poly::merge_vertices", selection::SelectMask::Vertex, "merge vertices",
         [](document::Document* document) { return document->mergeVertices(); });
+}
+
+/**
+ **/
+void EditCommands::onParts(CommandTable* table, const std::string& name, selection::SelectMask mask, const std::string& what,
+    const std::function<document::Outcome(document::Document* document)>& run) const {
+    const Parts parts = parts_;
+    table->script(name, { { "parts", script::Type::Parts } }, [parts, mask, what, run](script::Arguments* arguments) {
+        return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, mask, what,
+            [&parts, &run]() { return run(parts.document.get()); });
+    });
+}
+
+/**
+ **/
+void EditCommands::registerAttributes(CommandTable* table) const {
+    const Parts parts = parts_;
+    onParts(table, "transform::poly::shade_smooth", selection::SelectMask::Face, "shade smooth", [](document::Document* document) { return document->shade(false); });
+    onParts(table, "transform::poly::shade_flat", selection::SelectMask::Face, "shade flat", [](document::Document* document) { return document->shade(true); });
+    onParts(table, "transform::poly::mark_sharp", selection::SelectMask::Edge, "mark sharp", [](document::Document* document) { return document->sharpen(true); });
+    onParts(table, "transform::poly::clear_sharp", selection::SelectMask::Edge, "clear sharp", [](document::Document* document) { return document->sharpen(false); });
+
+    // a crease and a colour have no value to fill when a script gives none, and are refused
+    // before the parts are selected
+    const std::vector<selection::SelectMask> creased{ selection::SelectMask::Edge, selection::SelectMask::Vertex };
+    table->script("transform::poly::crease", { { "parts", script::Type::Parts }, { "sharpness", script::Type::Number } },
+        [parts, creased](script::Arguments* arguments) -> Ran {
+            if (!arguments->has("sharpness")) {
+                return parts.reporter.refuse("crease: a sharpness from 0 to 10 is given");
+            }
+            const float sharpness = static_cast<float>(arguments->number("sharpness", []() { return 0.0; }));
+            return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, creased, "crease",
+                [&parts, sharpness](scene::item::Component kind) { return parts.document->crease(kind, sharpness); });
+        });
+    table->script("transform::poly::clear_crease", { { "parts", script::Type::Parts } }, [parts, creased](script::Arguments* arguments) {
+        return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, creased, "clear crease",
+            [&parts](scene::item::Component kind) { return parts.document->crease(kind, 0.0F); });
+    });
+    const std::vector<selection::SelectMask> painted{ selection::SelectMask::Vertex, selection::SelectMask::Face };
+    table->script("transform::poly::color", { { "parts", script::Type::Parts }, { "color", script::Type::Vector } },
+        [parts, painted](script::Arguments* arguments) -> Ran {
+            if (!arguments->has("color")) {
+                return parts.reporter.refuse("color: a color is given as its linear red, green and blue");
+            }
+            const glm::vec3 colour = arguments->vector("color", []() { return glm::vec3(1.0F); });
+            return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, painted, "color",
+                [&parts, colour](scene::item::Component kind) { return parts.document->colour(kind, colour); });
+        });
 }
 
 };  // namespace v3d::editor::app

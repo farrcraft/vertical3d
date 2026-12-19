@@ -4,10 +4,10 @@
  */
 
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/curve/CatmullRom.h>
 #include <api/curve/Curves.h>
@@ -359,9 +359,9 @@ BOOST_AUTO_TEST_CASE(ribexport_round_trip_test) {
 BOOST_AUTO_TEST_CASE(ribexport_concave_face_test) {
     // an L of six corners, which a Polygon of six would draw across its notch. A face is built
     // clockwise seen from where it faces, which is +z here
-    const v3d::brep::Polygons ell = v3d::brep::Polygons::of({ { glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(0.0F, 2.0F, 0.0F), glm::vec3(1.0F, 2.0F, 0.0F),
+    const v3d::brep::build::Polygons ell = v3d::brep::build::Polygons::of({ { glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(0.0F, 2.0F, 0.0F), glm::vec3(1.0F, 2.0F, 0.0F),
         glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(2.0F, 1.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F) } });
-    const boost::shared_ptr<v3d::brep::BRep> shape = v3d::brep::build(ell, v3d::brep::BuildOptions{}).value().mesh;
+    const boost::shared_ptr<v3d::brep::BRep> shape = v3d::brep::build::mesh(ell, v3d::brep::build::Options{}).value().mesh;
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     scene->add(boost::make_shared<v3d::editor::scene::item::Mesh>(shape));
 

@@ -11,8 +11,13 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/selection/ChosenCurveKey.h>
 #include <vertical3d/src/selection/ChosenKeys.h>
+#include <vertical3d/src/selection/SelectMask.h>
+
+#include <functional>
+#include <string>
 
 #include <boost/shared_ptr.hpp>
 
@@ -78,6 +83,20 @@ class EditCommands final {
      * The modelling operations, each under the select mask whose parts it works on.
      **/
     void registerModelling(CommandTable* table) const;
+
+    /**
+     * The commands that set a mesh's attributes on its selected parts: its faces' shading, its
+     * edges' sharpness, its creases and its colours.
+     **/
+    void registerAttributes(CommandTable* table) const;
+
+    /**
+     * Register an operation that takes the parts it works on, under the one mask that selects
+     * them.
+     * @param what what the operation does, which begins a refusal
+     **/
+    void onParts(CommandTable* table, const std::string& name, selection::SelectMask mask, const std::string& what,
+        const std::function<document::Outcome(document::Document* document)>& run) const;
 
     /**
      * The commands that set the interpolation of keys, and of new keys.

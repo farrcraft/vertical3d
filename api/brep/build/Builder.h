@@ -9,11 +9,14 @@
 
 #include <expected>
 
-#include "BuildOptions.h"
+#include "Options.h"
 #include "Built.h"
 #include "Polygons.h"
 
-namespace v3d::brep {
+/**
+ * Building a mesh from a file's polygons: the input, the options, and what is made.
+ **/
+namespace v3d::brep::build {
 
 /**
  * Build a mesh from polygons.
@@ -33,6 +36,6 @@ namespace v3d::brep {
  *
  * @return the mesh, or why the input was refused
  **/
-[[nodiscard]] std::expected<Built, v3d::type::Failure> build(const Polygons& polygons, const BuildOptions& options);
+[[nodiscard]] std::expected<Built, v3d::type::Failure> mesh(const Polygons& polygons, const Options& options);
 
-};  // namespace v3d::brep
+};  // namespace v3d::brep::build

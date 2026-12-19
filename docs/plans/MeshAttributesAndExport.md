@@ -129,7 +129,7 @@ as a number with no record, as the ADR index requires.
 | [4](#step-4--attributes-on-the-mesh) | Attributes on the mesh | `api/brep` | 0294 | done |
 | [5](#step-5--operations-keep-them) | Operations keep them | `api/brep`, `src/command` | 0294 | done |
 | [6](#step-6--the-scene-document) | The scene document | `src/store` | 0294 | done |
-| [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | open |
+| [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | done |
 | [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | open |
 | [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | open |
 | [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | open |
@@ -451,7 +451,7 @@ What landed:
 
 ### Step 7 — Commands that set attributes
 
-**Open.** The editor sets what step 4 stores, each command with undo and a script name.
+**Done.** The editor sets what step 4 stores, each command with undo and a script name.
 
 * **Normals.** Smooth or flat shading of the selected faces, or hard and soft edges, as the record
   keeps normals.
@@ -461,6 +461,35 @@ What landed:
 Each appears in the Mesh menu and the command search, and in the manual's
 [Modelling.md](../manual/editor/Modelling.md). Cases: each command from a script and from the
 table gives the same mesh and the same history, and undo restores the mesh.
+
+What landed:
+
+* **The menu is Modify**, where the modelling operations are, and the command search finds what
+  it lists. Shade Smooth, Shade Flat, Mark Sharp, Clear Sharp and Clear Crease are on it, each a
+  `transform::poly::` command of its name.
+* **A value comes from the properties editor.** On 2026-12-18 the owner chose it over a paint
+  setting and fixed menu values. The Mesh tab shows the crease of the selected edges and vertices
+  and the colour of the selected vertices and faces. Each is the mean of the parts, as Blender's
+  sidebar shows a mean crease, and a drag sets every part to it. A script gives the value:
+  `transform::poly::crease` takes `sharpness` and `transform::poly::color` takes `color`, and
+  neither is on a menu.
+* **One command, two kinds of part.** A crease works on edges or vertices and a colour on
+  vertices or faces. `app::masked()` takes several masks: the first part a script names chooses
+  the kind, and with none named the mask in force does.
+* **`api/brep/Assign.h`** sets `sharp`, `flat`, the creases and `color`, and reads a mean crease
+  and colour. An attribute is made only when a value differs from what the mesh means without
+  it. A colour on points moves onto the corners when a face is painted.
+* **The building family moved to `api/brep/build/`**, in `v3d::brep::build`, so `api/brep`
+  stays within the limit of headers a directory holds. `brep::build()` is `build::mesh()`, and
+  `BuildOptions` is `build::Options`. The owner chose the split over listing `api/brep` as one
+  family.
+* **`command::Attribute`** holds each mesh's attributes before and after. Undo keeps the
+  component selection, since no part is renumbered, which a `Topology` command's undo clears.
+  Parts that hold the value already record nothing.
+* **Cases.** The brep suite covers each assignment and reader; the editor's
+  `attribute_command_test` covers each command, its undo and redo, a shared mesh and a refusal
+  that puts back the meshes before it. The command table's case runs each kind from a script and
+  a key, and the properties editor's drags a crease and a colour.
 
 ### Step 8 — The views draw them
 
@@ -488,7 +517,7 @@ Cases read each fixture and compare every attribute; each note is checked.
 
 ### Step 10 — Import keeps them
 
-**Open.** `scene::Importer::mesh()` passes the attributes through `brep::build()`, and shared
+**Open.** `scene::Importer::mesh()` passes the attributes through `brep::build::mesh()`, and shared
 meshes stay shared. Cases in `ImportTest`: each fixture of step 9 imports with its attributes on
 the right corners after welding and winding.
 

@@ -103,9 +103,16 @@ declare namespace transform {
 }
 
 declare namespace transform.poly {
+    function clear_crease(args?: { parts?: string[] }): void;
+    function clear_sharp(args?: { parts?: string[] }): void;
+    function color(args?: { parts?: string[]; color?: [number, number, number] }): void;
+    function crease(args?: { parts?: string[]; sharpness?: number }): void;
     function extrude_face(args?: { parts?: string[] }): void;
     function inset_face(args?: { parts?: string[] }): void;
+    function mark_sharp(args?: { parts?: string[] }): void;
     function merge_vertices(args?: { parts?: string[] }): void;
+    function shade_flat(args?: { parts?: string[] }): void;
+    function shade_smooth(args?: { parts?: string[] }): void;
     function split_edge(args?: { parts?: string[] }): void;
     function split_face(args?: { parts?: string[] }): void;
 }

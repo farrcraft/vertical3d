@@ -5,7 +5,12 @@
 
 #include <api/asset/Json.h>
 #include <api/animation/Curve.h>
+#include <api/brep/Assign.h>
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/engine/Settings.h>
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
@@ -21,6 +26,7 @@
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
@@ -55,6 +61,7 @@
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace {
 
@@ -401,6 +408,64 @@ BOOST_FIXTURE_TEST_CASE(a_modelling_operation_takes_its_parts, Edits) {
     BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::extrude_face", boost::json::parse(R"({"parts": ["Cube.f[99]"]})").as_object())),
         "extrude face: Cube has no part 99 of the kind Cube.f[99] names");
     BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "extrude face: Cube has no part 99 of the kind Cube.f[99] names");
+}
+
+/**
+ * An attribute command from a key and from a script gives the same mesh and the same history,
+ * and is listed with its parts. A crease or a colour works on two kinds of part: the parts a
+ * script names choose the kind, and with none named the select mask in force does. Neither has a
+ * value to fill, so one left out is refused before anything is selected.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_attribute_command_takes_its_parts_and_value, Edits) {
+    const boost::shared_ptr<v3d::brep::BRep> mesh = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(cube)->geometry();
+    using Component = v3d::editor::scene::item::Component;
+    const v3d::editor::selection::SelectMask was = tools.select->mask();
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::crease", boost::json::parse(R"({"parts": ["Cube.e[0]"]})").as_object())),
+        "crease: a sharpness from 0 to 10 is given");
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::color", boost::json::parse(R"({"parts": ["Cube.f[0]"]})").as_object())),
+        "color: a color is given as its linear red, green and blue");
+    BOOST_CHECK(tools.select->mask() == was);
+
+    // from a script, then the same from a key once undone
+    BOOST_CHECK(table.run("transform::poly::shade_smooth", boost::json::parse(R"({"parts": ["Cube.f[1]"]})").as_object()));
+    const v3d::brep::Attributes scripted = mesh->attributes();
+    BOOST_CHECK(!scripted.values<bool>(v3d::brep::Attributes::FLAT)->at(1));
+    const std::size_t depth = document->history()->undoDepth();
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK(document->scene()->components().selected(cube->id(), Component::Face, 1));
+    BOOST_CHECK(commands.invoke(v3d::event::Event("transform::poly::shade_smooth")));
+    BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, R"(transform.poly.shade_smooth({ parts: ["Cube.f[1]"] }))");
+    BOOST_CHECK(mesh->attributes() == scripted);
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth);
+    BOOST_CHECK_EQUAL(document->undo().value_or(v3d::editor::document::Done{}).message, "undo shade smooth");
+
+    // the parts named choose the kind of part, and the mask that selects it
+    BOOST_CHECK(table.run("transform::poly::crease", boost::json::parse(R"({"parts": ["Cube.v[1]"], "sharpness": 3})").as_object()));
+    BOOST_CHECK(tools.select->mask() == v3d::editor::selection::SelectMask::Vertex);
+    BOOST_CHECK_EQUAL(mesh->attributes().values<float>(v3d::brep::Attributes::POINT_CREASE)->at(1), 3.0F);
+    BOOST_CHECK(table.run("transform::poly::crease", boost::json::parse(R"({"parts": ["Cube.e[0]"], "sharpness": 12})").as_object()));
+    BOOST_CHECK(tools.select->mask() == v3d::editor::selection::SelectMask::Edge);
+    const v3d::brep::Index edge = mesh->edge(0)->fullEdge();
+    BOOST_CHECK_EQUAL(mesh->attributes().values<float>(v3d::brep::Attributes::EDGE_CREASE)->at(edge), 10.0F);
+
+    // a key works on the parts of the mask in force
+    BOOST_CHECK(commands.invoke(v3d::event::Event("transform::poly::clear_crease")));
+    BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text, R"(transform.poly.clear_crease({ parts: ["Cube.e[0]"] }))");
+    BOOST_CHECK_EQUAL(mesh->attributes().values<float>(v3d::brep::Attributes::EDGE_CREASE)->at(edge), 0.0F);
+    BOOST_CHECK(commands.invoke(v3d::event::Event("transform::poly::mark_sharp")));
+    BOOST_CHECK(mesh->attributes().values<bool>(v3d::brep::Attributes::SHARP)->at(edge));
+    BOOST_CHECK(commands.invoke(v3d::event::Event("transform::poly::clear_crease")));
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "clear crease: the selected parts hold the value already");
+
+    tools.selectMask(v3d::editor::selection::SelectMask::Face);
+    BOOST_CHECK(commands.invoke(v3d::event::Event("transform::poly::clear_crease")));
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "clear crease needs the edge or vertex select mask");
+
+    BOOST_CHECK(table.run("transform::poly::color", boost::json::parse(R"({"parts": ["Cube.f[2]"], "color": [1, 0, 0]})").as_object()));
+    BOOST_CHECK((v3d::brep::colorOf(*mesh, v3d::brep::Domain::Face, { 2 }) == glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::color", boost::json::parse(R"({"parts": ["Cube.e[0]"], "color": [1, 0, 0]})").as_object())),
+        "color: Cube.e[0] is not of the kind of part written .v");
+    BOOST_CHECK(tools.select->mask() == v3d::editor::selection::SelectMask::Face);
 }
 
 /**

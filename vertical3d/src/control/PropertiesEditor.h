@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/command/Edit.h>
@@ -12,11 +14,13 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
 
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -40,8 +44,11 @@ namespace v3d::editor::control {
  * order, keeping its angles, as one change. A camera adds its lens and projection, and a light
  * its emission and type. A curve item adds whether a render draws it, and its width. A mesh's
  * tab counts its vertices and faces, and says how many items share its geometry when others
- * show it too, with a button that gives the item a copy of its own. A new parent is a change of
- * its own, which keeps the item where it is in the world.
+ * show it too, with a button that gives the item a copy of its own. Below them it shows the
+ * crease of the selected edges and vertices, and the colour of the selected vertices and faces,
+ * each as the mean of the parts. A drag sets every selected part to the value shown, and is
+ * one change when it ends. A new parent is a change of its own, which keeps the item where it
+ * is in the world.
  *
  * An edit is written into the item as it happens, so the views follow a drag of a number. When
  * the edit ends, or its item stops being the one shown, it is recorded in the history as one
@@ -126,6 +133,12 @@ class PropertiesEditor final : public Panel {
     static constexpr float WIDTH_SPEED = 0.001F;
 
     /**
+     * How far a pixel of drag moves a crease's sharpness, and a channel of a colour.
+     **/
+    static constexpr float CREASE_SPEED = 0.01F;
+    static constexpr float COLOUR_SPEED = 0.005F;
+
+    /**
      * How each property path is shown, and how far a pixel of drag moves it. A placement moves a
      * hundredth of a unit, and an angle half a degree.
      **/
@@ -203,6 +216,23 @@ class PropertiesEditor final : public Panel {
     void meshCounts(v3d::ui::Immediate* ui, const scene::Scene& scene, const boost::shared_ptr<scene::item::Item>& item);
 
     /**
+     * Draw the crease and the colour of a mesh item's selected parts, under a line that counts
+     * them: an edge's crease, a vertex's crease and colour, and a face's colour.
+     **/
+    void meshAttributes(v3d::ui::Immediate* ui, const scene::Scene& scene, const scene::item::Mesh& item);
+
+    /**
+     * Draw one number of the selected parts' attributes, and write it into them when it is
+     * dragged or typed.
+     *
+     * @param named its label and how far a pixel of drag moves it
+     * @param what the name of the change, such as "crease"
+     * @param write sets every selected part to the value
+     **/
+    void attributeNumber(v3d::ui::Immediate* ui, const boost::shared_ptr<v3d::brep::BRep>& mesh, const Field& named, float value,
+        const std::string& what, const std::function<void(float value)>& write);
+
+    /**
      * Draw each curve an item has: the property it drives and how many keys it holds.
      **/
     static void keys(v3d::ui::Immediate* ui, const scene::Scene& scene, const scene::item::Item& item);
@@ -227,6 +257,29 @@ class PropertiesEditor final : public Panel {
     void finish();
 
     /**
+     * An edit of the attributes of a mesh's selected parts that has begun and not ended: the
+     * mesh, its attributes when it began, and how many times the history had been cleared then.
+     **/
+    struct PendingAttributes final {
+        boost::shared_ptr<v3d::brep::BRep> mesh;
+        v3d::brep::Attributes before;
+        std::string what;
+        std::size_t clears = 0;
+    };
+
+    /**
+     * Remember a mesh's attributes before the first change of an edit of them. An edit of
+     * another mesh that has not ended is recorded first.
+     **/
+    void beginAttributes(const boost::shared_ptr<v3d::brep::BRep>& mesh, const std::string& what);
+
+    /**
+     * Record the edit of attributes that has ended, if it changed anything, as finish() records
+     * an edit of an item.
+     **/
+    void finishAttributes();
+
+    /**
      * Run an operation the editor asked the document for, and report what it did.
      **/
     void run(const document::Outcome& outcome) const;
@@ -237,6 +290,7 @@ class PropertiesEditor final : public Panel {
     // the scene last drawn, which a new edit is made in
     boost::shared_ptr<scene::Scene> scene_;
     std::optional<Pending> pending_;
+    std::optional<PendingAttributes> painting_;
     // the item the angles were last shown for, and the angles
     boost::shared_ptr<scene::item::Item> turned_;
     glm::vec3 angles_{ 0.0F };

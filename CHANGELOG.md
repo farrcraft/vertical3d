@@ -26,6 +26,12 @@ that section to its version, and the section becomes the release's notes.
 - The editor saves a mesh's attributes in the scene document, among them the primitives' texture
   coordinates. A document saved by an earlier build opens with every face flat, and its next save
   writes its meshes in the new form.
+- The editor sets a mesh's shading, creases and colours. Modify > Shade Smooth and Shade Flat
+  shade the selected faces, Mark Sharp and Clear Sharp the selected edges, and Clear Crease takes
+  the crease off edges or vertices. The properties editor's Mesh tab shows the crease of the
+  selected edges and vertices and the colour of the selected vertices and faces, and a drag sets
+  them. `transform.poly.crease()` and `transform.poly.color()` set them from a script, and each
+  menu item has a command of its name. Undo keeps the parts selected.
 
 ## [0.2.0] - 2026-12-15
 

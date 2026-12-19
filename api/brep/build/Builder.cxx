@@ -5,6 +5,12 @@
 
 #include "Builder.h"
 
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/HalfEdge.h>
+#include <api/brep/Index.h>
+#include <api/brep/Layer.h>
+#include <api/brep/Topology.h>
 #include <api/brep/internal/Candidate.h>
 #include <api/brep/internal/Faces.h>
 #include <api/brep/internal/Welder.h>
@@ -24,20 +30,14 @@
 #include <utility>
 #include <vector>
 
-#include "Attributes.h"
-#include "Layer.h"
-#include "BRep.h"
-#include "BuildOptions.h"
 #include "Built.h"
-#include "HalfEdge.h"
-#include "Index.h"
+#include "Options.h"
 #include "Polygons.h"
-#include "Topology.h"
 
 #include <boost/make_shared.hpp>
 #include <glm/geometric.hpp>
 
-namespace v3d::brep {
+namespace v3d::brep::build {
 
 namespace {
 
@@ -112,7 +112,7 @@ void joinTriangles(internal::Faces* faces, float maximum) {
     const std::vector<glm::vec3>& positions = faces->positions;
     std::vector<std::vector<Index>>* loops = &faces->loops;
     std::vector<std::vector<Index>>* sources = &faces->sources;
-    // an edge two triangles run along in the same direction is left as it is, for build() to
+    // an edge two triangles run along in the same direction is left as it is, for mesh() to
     // refuse, rather than joined away
     std::unordered_map<std::uint64_t, std::size_t> triangleOf;
     std::unordered_set<std::uint64_t> crowded;
@@ -334,7 +334,7 @@ std::expected<void, v3d::type::Failure> linkFaces(const Polygons& polygons, cons
 
 };  // namespace
 
-std::expected<Built, v3d::type::Failure> build(const Polygons& polygons, const BuildOptions& options) {
+std::expected<Built, v3d::type::Failure> mesh(const Polygons& polygons, const Options& options) {
     if (auto checked = checkInput(polygons); !checked) {
         return std::unexpected(std::move(checked.error()));
     }
@@ -360,4 +360,4 @@ std::expected<Built, v3d::type::Failure> build(const Polygons& polygons, const B
     return built;
 }
 
-};  // namespace v3d::brep
+};  // namespace v3d::brep::build

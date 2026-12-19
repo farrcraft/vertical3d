@@ -152,6 +152,53 @@ Both halves of each edge are selected afterwards, so you can split again.
 The merged vertex stays selected. The merge is refused if it would leave an edge shared by more
 than two faces, or a face that meets itself. Merging the two corners across a face is refused.
 
+## Shade smooth or flat
+
+A new mesh is shaded flat: each face is lit as one flat surface. A smooth face is lit as part of
+a curved surface with the smooth faces around it. A sharp edge keeps a crisp line between the
+faces either side of it, even where both are smooth.
+
+| Item | Mask | What it does |
+|---|---|---|
+| Shade Smooth | Face | Shades the selected faces smooth |
+| Shade Flat | Face | Shades the selected faces flat |
+| Mark Sharp | Edge | Makes the selected edges sharp |
+| Clear Sharp | Edge | Makes the selected edges smooth again |
+
+1. Select the mesh, then press 8 for the Face mask, and select the faces.
+2. Choose **Modify > Shade Smooth**.
+3. To keep a crisp line along an edge, press 7 for the Edge mask, select the edge, and choose
+   **Modify > Mark Sharp**.
+
+The parts stay selected, and undo takes the change back without losing them.
+
+## Crease edges and vertices
+
+A crease says how sharp an edge or a vertex stays when a mesh is subdivided, from 0 to 10, where
+10 is fully sharp. It is saved and exported with the mesh.
+
+1. Select the edges under the Edge mask, or the vertices under the Vertex mask.
+2. In the properties editor, click the **Mesh** tab.
+3. Drag **Crease**, or click it and type a value.
+
+The field shows the mean crease of the selected parts, and a drag gives every one of them the
+value shown. **Modify > Clear Crease** takes the crease off them.
+
+## Paint a colour
+
+A colour is painted on vertices or faces. A face's colour is its own, so the faces beside it
+keep theirs.
+
+1. Select the vertices under the Vertex mask, or the faces under the Face mask.
+2. In the properties editor, click the **Mesh** tab.
+3. Drag **Red**, **Green** and **Blue** under **Colour**.
+
+The colour is linear: 0.5 is half the light of 1, not mid grey as a picture shows it. A part that
+has not been painted is white.
+
+A script names its value instead, as [Commands.md](Commands.md#name-a-command-in-a-script)
+shows.
+
 ## Undo and redo
 
 | To | Choose | Or press |

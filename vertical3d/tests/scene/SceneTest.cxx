@@ -4,10 +4,10 @@
  */
 
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Vertex.h>
 #include <api/animation/Curve.h>
 #include <vertical3d/src/scene/Placed.h>
@@ -301,7 +301,7 @@ BOOST_AUTO_TEST_CASE(scene_deselect_test) {
     quad.push_back(glm::vec3(1.0F, 0.0F, 0.0F));
     quad.push_back(glm::vec3(1.0F, 1.0F, 0.0F));
     quad.push_back(glm::vec3(0.0F, 1.0F, 0.0F));
-    mesh->geometry()->restore(v3d::brep::build(v3d::brep::Polygons::of({ quad }), v3d::brep::BuildOptions{}).value().mesh->snapshot());
+    mesh->geometry()->restore(v3d::brep::build::mesh(v3d::brep::build::Polygons::of({ quad }), v3d::brep::build::Options{}).value().mesh->snapshot());
     mesh->selected(true);
     scene.components().select(mesh->id(), v3d::editor::scene::item::Component::Edge, 0, true);
     scene.add(mesh);

@@ -6,7 +6,7 @@
 #pragma once
 
 #include <api/brep/Index.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Polygons.h>
 
 #include <array>
 #include <cstddef>
@@ -23,7 +23,7 @@ namespace v3d::brep::internal {
  **/
 class Welder final {
  public:
-    Welder(const Polygons& polygons, std::vector<glm::vec3>* positions);
+    Welder(const build::Polygons& polygons, std::vector<glm::vec3>* positions);
 
     Index vertex(std::uint32_t point);
 
@@ -44,7 +44,7 @@ class Welder final {
 
     static PositionKey positionKey(const glm::vec3& point);
 
-    const Polygons& polygons_;
+    const build::Polygons& polygons_;
     std::vector<glm::vec3>* positions_;
     std::vector<Index> vertexOf_;
     std::unordered_map<PositionKey, Index, PositionHash> vertexAt_;

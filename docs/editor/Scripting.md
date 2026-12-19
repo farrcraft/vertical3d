@@ -60,6 +60,9 @@ area's command, is not one, nor is a dialog's button.
 | `project::import_scene` | `file` | below |
 | `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` | [Placing an item by value](#placing-an-item-by-value) |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` | [Scene.md](Scene.md#modelling-operations) |
+| `transform::poly::shade_smooth`, `shade_flat`, `mark_sharp`, `clear_sharp`, `clear_crease` | `parts` | [Scene.md](Scene.md#setting-attributes) |
+| `transform::poly::crease` | `parts`, `sharpness` | [Scene.md](Scene.md#setting-attributes) |
+| `transform::poly::color` | `parts`, `color` | [Scene.md](Scene.md#setting-attributes) |
 
 Every other command a script can run takes nothing.
 
@@ -101,7 +104,12 @@ select mask that selects the parts it works on, as
 selects the parts it names first, whatever the mask was. The parts must all be of the kind the
 operation works on. The operation's mask is chosen, and then the parts and the items that hold
 them are selected, and nothing else of any item. A refused list changes neither the mask nor the
-selection. Selection is not history, so undo leaves it as the script left it.
+selection. Selection is not history, so undo leaves it as the script left it. The attribute
+commands of [Scene.md](Scene.md#setting-attributes) take their parts the same way. A crease
+works on edges or vertices, and a colour on vertices or faces: the first part a script names
+chooses the kind, and with none named the mask in force does. Neither has a value to fill, so
+a `sharpness` or a `color` left out is refused before anything is selected. A `color` is its
+linear red, green and blue, and is painted opaque.
 
 **Importing by name.** `project::import_scene` imports the glTF file or USD stage its `file`
 names, as File > Import does a file chosen, and as one change. A relative path is read from the

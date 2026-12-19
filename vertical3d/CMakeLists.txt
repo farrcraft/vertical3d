@@ -122,6 +122,7 @@ add_library("v3dlib_editor"
 	"src/store/GroupCodec.h" "src/store/GroupCodec.cxx"
 	"src/store/CurveCodec.h" "src/store/CurveCodec.cxx"
 	"src/command/Modelling.h" "src/command/Modelling.cxx"
+	"src/command/Attribute.h" "src/command/Attribute.cxx"
 
 	"src/render/Batch.h" "src/render/Batch.cxx"
 	"src/render/Delegate.h" "src/render/Delegate.cxx"

@@ -4,11 +4,11 @@
  */
 
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
 #include <api/brep/Index.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
@@ -270,13 +270,13 @@ BOOST_AUTO_TEST_CASE(picker_concave_face_test) {
     const boost::shared_ptr<v3d::editor::view::ViewPort> view = frontView();
     for (std::uint32_t first = 0; first < corners.size(); ++first) {
         BOOST_TEST_CONTEXT("from corner " << first) {
-            v3d::brep::Polygons dart;
+            v3d::brep::build::Polygons dart;
             dart.points = corners;
             dart.counts = { 4 };
             for (std::uint32_t corner = 0; corner < corners.size(); ++corner) {
                 dart.indices.push_back((first + corner) % 4);
             }
-            const std::expected<v3d::brep::Built, v3d::type::Failure> built = v3d::brep::build(dart, v3d::brep::BuildOptions{});
+            const std::expected<v3d::brep::build::Built, v3d::type::Failure> built = v3d::brep::build::mesh(dart, v3d::brep::build::Options{});
             BOOST_REQUIRE(built.has_value());
             v3d::editor::scene::Scene scene;
             const boost::shared_ptr<v3d::editor::scene::item::Mesh> mesh = boost::make_shared<v3d::editor::scene::item::Mesh>(built->mesh);

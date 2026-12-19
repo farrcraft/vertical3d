@@ -6,7 +6,7 @@
 #include "Welder.h"
 
 #include <api/brep/Index.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Polygons.h>
 
 #include <bit>
 #include <cstddef>
@@ -29,7 +29,7 @@ std::uint32_t bits(float coordinate) {
 
 };  // namespace
 
-Welder::Welder(const Polygons& polygons, std::vector<glm::vec3>* positions)
+Welder::Welder(const build::Polygons& polygons, std::vector<glm::vec3>* positions)
     : polygons_(polygons), positions_(positions), vertexOf_(polygons.points.size(), INVALID_ID) {
     vertexAt_.reserve(polygons.points.size());
 }

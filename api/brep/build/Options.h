@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace v3d::brep {
+namespace v3d::brep::build {
 
 /**
  * Which way a face's corners run, seen from outside.
@@ -18,7 +18,7 @@ namespace v3d::brep {
 enum class Winding : std::uint8_t { Clockwise, CounterClockwise };
 
 /**
- * How build() reads its input.
+ * How mesh() reads its input.
  *
  * joinTriangles joins pairs of triangles back into the quads they were cut from, for a format
  * that stores triangles only. Two triangles are joined across an edge they share when three
@@ -26,7 +26,7 @@ enum class Winding : std::uint8_t { Clockwise, CounterClockwise };
  * make is convex. Their normals differ by no more than joinAngle, in radians. Where a triangle
  * could join either of two neighbours, the flatter pair is joined first.
  **/
-struct BuildOptions {
+struct Options {
     /**
      * About 40 degrees, wide enough to join a quad that was not quite flat.
      **/
@@ -37,4 +37,4 @@ struct BuildOptions {
     float joinAngle = DEFAULT_JOIN_ANGLE;
 };
 
-};  // namespace v3d::brep
+};  // namespace v3d::brep::build

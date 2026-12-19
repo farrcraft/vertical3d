@@ -5,15 +5,15 @@
 
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/brep/Operations.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
@@ -43,10 +43,10 @@ std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
 }
 
 /**
- * Make a mesh hold what build() makes of faces, each its points in loop order.
+ * Make a mesh hold what build::mesh() makes of faces, each its points in loop order.
  **/
 void faces(v3d::brep::BRep* mesh, const std::vector<std::vector<glm::vec3>>& loops) {
-    const std::expected<v3d::brep::Built, v3d::type::Failure> made = v3d::brep::build(v3d::brep::Polygons::of(loops), v3d::brep::BuildOptions{});
+    const std::expected<v3d::brep::build::Built, v3d::type::Failure> made = v3d::brep::build::mesh(v3d::brep::build::Polygons::of(loops), v3d::brep::build::Options{});
     BOOST_REQUIRE(made.has_value());
     mesh->restore(made->mesh->snapshot());
 }

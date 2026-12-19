@@ -5,14 +5,14 @@
 
 #pragma once
 
+#include <api/brep/Layer.h>
+
 #include <cstdint>
 #include <vector>
 
-#include "Layer.h"
-
 #include <glm/vec3.hpp>
 
-namespace v3d::brep {
+namespace v3d::brep::build {
 
 /**
  * Faces as a file holds them: a list of points, and each face as a run of indices into it.
@@ -22,7 +22,7 @@ namespace v3d::brep {
  * does where a file splits a vertex for its normals or texture coordinates.
  *
  * corners holds attributes on the faces' corners, each on the Corner domain with one value for
- * each entry of indices. build() keeps each value on the corner it was given for, so a value a
+ * each entry of indices. mesh() keeps each value on the corner it was given for, so a value a
  * file split a point for stays on its corner when the point is welded.
  **/
 struct Polygons {
@@ -33,9 +33,9 @@ struct Polygons {
 
     /**
      * @return faces each given as its points in loop order, one point for every corner of
-     *         every face. build() makes one vertex of the points two faces share
+     *         every face. mesh() makes one vertex of the points two faces share
      **/
     static Polygons of(const std::vector<std::vector<glm::vec3>>& faces);
 };
 
-};  // namespace v3d::brep
+};  // namespace v3d::brep::build

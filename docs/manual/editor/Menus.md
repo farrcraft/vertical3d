@@ -98,8 +98,14 @@ selecting.
 | Split Face | | Joins two selected vertices of one face with an edge. Needs the Vertex mask |
 | Split Edge | | Splits each selected edge at its middle. Needs the Edge mask |
 | Merge Vertices | J | Merges the selected vertices into one. Needs the Vertex mask |
+| Shade Smooth | | Shades the selected faces smooth. Needs the Face mask |
+| Shade Flat | | Shades the selected faces flat. Needs the Face mask |
+| Mark Sharp | | Makes the selected edges sharp. Needs the Edge mask |
+| Clear Sharp | | Makes the selected edges smooth again. Needs the Edge mask |
+| Clear Crease | | Takes the crease off the selected edges or vertices. Needs the Edge or Vertex mask |
 
-[Modelling.md](Modelling.md#change-a-meshs-shape) describes the operations.
+[Modelling.md](Modelling.md#change-a-meshs-shape) describes the operations, and
+[Modelling.md](Modelling.md#shade-smooth-or-flat) the items that follow them.
 
 ### View
 

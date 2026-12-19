@@ -9,6 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Place.h>
@@ -16,6 +17,7 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -38,6 +40,7 @@
 
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::document {
 
@@ -222,6 +225,17 @@ class Document final {
     Outcome insetFaces();
 
     /**
+     * The attribute operations, on the scene's selected parts. They make faces flat or smooth,
+     * make edges sharp or smooth, give edges or vertices a crease sharpness, and paint vertices
+     * or faces an opaque, linear colour. Parts that hold the value already change nothing, and
+     * that is not a refusal.
+     **/
+    Outcome shade(bool flat);
+    Outcome sharpen(bool sharp);
+    Outcome crease(scene::item::Component kind, float sharpness);
+    Outcome colour(scene::item::Component kind, const glm::vec3& colour);
+
+    /**
      * Step the history one command back or forward.
      **/
     Outcome undo();
@@ -339,6 +353,12 @@ class Document final {
      * changed the mesh by the time it hands its record back.
      **/
     static Outcome record(command::Stack* history, const command::Modelled& modelled, const Said& said);
+
+    /**
+     * Record an attribute operation's change, or say why there was none. The values are set by
+     * the time it hands its record back, and none to record means the parts held them already.
+     **/
+    static Outcome record(command::Stack* history, const command::Assigned& assigned, const Said& said);
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<scene::Scene> scene_;

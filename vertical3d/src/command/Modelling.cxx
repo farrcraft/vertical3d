@@ -39,22 +39,6 @@ namespace {
 using Faced = std::expected<std::vector<v3d::brep::Index>, v3d::type::Failure>;
 
 /**
- * Every selected mesh item whose geometry no earlier one shows, in scene order. Two items may
- * share one mesh, and an operation runs on it once, with the selection of the first of them.
- **/
-scene::Meshes selectedMeshes(const scene::Scene& scene) {
-    scene::Meshes meshes;
-    for (const boost::shared_ptr<scene::item::Mesh>& item : scene.selected<scene::item::Mesh>()) {
-        const bool seen = std::any_of(meshes.begin(), meshes.end(),
-            [&item](const boost::shared_ptr<scene::item::Mesh>& other) { return other->geometry() == item->geometry(); });
-        if (!seen) {
-            meshes.push_back(item);
-        }
-    }
-    return meshes;
-}
-
-/**
  * The selected parts of one kind of a mesh item that its geometry holds, rising.
  **/
 std::vector<v3d::brep::Index> selectedParts(const scene::Scene& scene, const scene::item::Mesh& item, scene::item::Component kind, std::size_t count) {
@@ -135,6 +119,20 @@ bool selectedVertices(const scene::Scene& scene, boost::shared_ptr<scene::item::
 }
 
 };  // namespace
+
+/**
+ **/
+scene::Meshes selectedMeshes(const scene::Scene& scene) {
+    scene::Meshes meshes;
+    for (const boost::shared_ptr<scene::item::Mesh>& item : scene.selected<scene::item::Mesh>()) {
+        const bool seen = std::any_of(meshes.begin(), meshes.end(),
+            [&item](const boost::shared_ptr<scene::item::Mesh>& other) { return other->geometry() == item->geometry(); });
+        if (!seen) {
+            meshes.push_back(item);
+        }
+    }
+    return meshes;
+}
 
 /**
  **/

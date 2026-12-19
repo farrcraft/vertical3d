@@ -49,6 +49,7 @@ A command's script name is its name with dots between the parts. Each one is a f
 | Animate > Set Key | `timeline.set({ items: ["Cube"], frame: 24 })` |
 | Animate > Auto Key | `timeline.auto_key({ on: true })` |
 | Modify > Extrude Face | `transform.poly.extrude_face({ parts: ["Cube.f[2]"] })` |
+| Modify > Shade Smooth | `transform.poly.shade_smooth({ parts: ["Cube.f[0:5]"] })` |
 | Edit > Undo | `edit.undo()` |
 | Edit > Hide | `edit.hide({ items: ["Cube"] })` |
 | File > Save | `project.save()` |
@@ -63,6 +64,16 @@ has. The rotation is in degrees, in the item's rotation order. The values are me
 item's parent, as the properties editor shows them. Give `space: "scene"` to measure them in the
 scene instead. A rotation or a scale in the scene is refused under a parent stretched more on
 one axis than another.
+
+`transform.poly.crease()` gives edges or vertices a crease, as its `sharpness` from 0 to 10,
+where 10 is fully sharp. `transform.poly.color()` paints vertices or faces, as its `color` of
+three numbers: linear red, green and blue, from 0 up. Neither is on a menu, and neither can leave
+its value out. The parts you name say which kind it works on:
+
+```
+transform.poly.crease({ parts: ["Cube.e[0:3]"], sharpness: 2 });
+transform.poly.color({ parts: ["Cube.f[2]"], color: [1, 0.2, 0] });
+```
 
 `timeline.interpolation()` sets how a curve leaves a key: `"step"`, `"linear"` or `"bezier"`.
 Name the key by `items`, `path` and `frame`, or leave all three out for the key chosen in the

@@ -16,6 +16,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Create.h>
 #include <vertical3d/src/command/Group.h>
@@ -37,6 +38,7 @@
 #include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -418,6 +420,29 @@ Outcome Document::insetFaces() {
     return record(history_.get(), command::insetFaces(scene_), {.name = "inset face", .done = "inset the selected faces"});
 }
 
+Outcome Document::shade(bool flat) {
+    return flat ? record(history_.get(), command::shade(scene_, true), {.name = "shade flat", .done = "made the selected faces flat"}) :
+        record(history_.get(), command::shade(scene_, false), {.name = "shade smooth", .done = "made the selected faces smooth"});
+}
+
+Outcome Document::sharpen(bool sharp) {
+    return sharp ? record(history_.get(), command::sharpen(scene_, true), {.name = "mark sharp", .done = "made the selected edges sharp"}) :
+        record(history_.get(), command::sharpen(scene_, false), {.name = "clear sharp", .done = "made the selected edges smooth"});
+}
+
+Outcome Document::crease(scene::item::Component kind, float sharpness) {
+    const std::string parts = kind == scene::item::Component::Vertex ? "vertices" : "edges";
+    if (sharpness <= 0.0F) {
+        return record(history_.get(), command::crease(scene_, kind, 0.0F), {.name = "clear crease", .done = "cleared the crease of the selected " + parts});
+    }
+    return record(history_.get(), command::crease(scene_, kind, sharpness), {.name = "crease", .done = "creased the selected " + parts});
+}
+
+Outcome Document::colour(scene::item::Component kind, const glm::vec3& colour) {
+    const std::string parts = kind == scene::item::Component::Face ? "faces" : "vertices";
+    return record(history_.get(), command::colour(scene_, kind, colour), {.name = "color", .done = "painted the selected " + parts});
+}
+
 Outcome Document::undo() {
     const boost::shared_ptr<command::Command> command = history_->undo();
     if (!command) {
@@ -550,6 +575,17 @@ Outcome Document::commit(const boost::shared_ptr<command::Command>& command, con
 
 Outcome Document::commit(const boost::shared_ptr<command::Command>& command, const std::string& said) {
     return commit(command, [&said]() { return said; });
+}
+
+Outcome Document::record(command::Stack* history, const command::Assigned& assigned, const Said& said) {
+    if (!assigned) {
+        return v3d::type::fail(said.name + ": " + assigned.error().reason);
+    }
+    if (!*assigned) {
+        return Done{ .message = said.name + ": the selected parts hold the value already", .undoable = false };
+    }
+    history->push(*assigned);
+    return Done{ .message = said.done, .undoable = true };
 }
 
 Outcome Document::record(command::Stack* history, const command::Modelled& modelled, const Said& said) {

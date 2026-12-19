@@ -36,6 +36,7 @@ v3d_add_test(vertical3d
 	"store/SceneChangesTest.cxx"
 	"store/SceneFailuresTest.cxx"
 	"store/SceneVersionsTest.cxx"
+	"command/AttributeTest.cxx"
 	"command/ModellingTest.cxx"
 
 	"document/DocumentTest.cxx"

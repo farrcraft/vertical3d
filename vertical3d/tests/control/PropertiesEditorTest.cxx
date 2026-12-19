@@ -4,6 +4,12 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/brep/Assign.h>
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/HalfEdge.h>
+#include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Primitives.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/canvas/Canvas.h>
@@ -16,6 +22,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -594,6 +601,52 @@ BOOST_FIXTURE_TEST_CASE(a_shared_mesh_is_made_unique_from_its_tab, Panel) {
     BOOST_CHECK(wrote("Vertices 8"));
     BOOST_CHECK(!wrote("Shared by 2 items"));
     BOOST_CHECK(!wrote("Make Unique"));
+}
+
+/**
+ * The Mesh tab shows the crease of the selected edges and the colour of the selected faces, each
+ * the mean of the parts. A drag sets every selected part as it goes, and is one change when it is
+ * let go, which undo takes back with the parts still selected.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_drag_sets_the_selected_parts, Panel) {
+    using Component = v3d::editor::scene::item::Component;
+    const boost::shared_ptr<v3d::brep::BRep> mesh = cube->geometry();
+    cube->selected(true);
+    scene->components().select(cube->id(), Component::Edge, 0, true);
+    frame({});
+    frame({});
+    const std::optional<glm::vec2> tab = at("Mesh");
+    BOOST_REQUIRE(tab);
+    frame(input(*tab, false, false, false));
+    frame(input(*tab, true, true, false));
+    frame(input(*tab, false, false, true));
+    frame({});
+    BOOST_CHECK(wrote("1 edge selected"));
+    BOOST_CHECK(!wrote("Colour"));
+    const std::optional<glm::vec2> crease = at("Crease");
+    BOOST_REQUIRE(crease);
+    drag(*crease, 100.0F);
+    const v3d::brep::Index edge = mesh->edge(0)->fullEdge();
+    BOOST_CHECK_CLOSE(v3d::brep::creaseOf(*mesh, v3d::brep::Domain::Edge, { edge }), 1.0F, 0.01F);
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_CHECK_EQUAL(history->undo()->name(), "crease");
+    BOOST_CHECK_EQUAL(v3d::brep::creaseOf(*mesh, v3d::brep::Domain::Edge, { edge }), 0.0F);
+    BOOST_CHECK(scene->components().selected(cube->id(), Component::Edge, 0));
+
+    scene->deselectComponents();
+    scene->components().select(cube->id(), Component::Face, 3, true);
+    frame({});
+    BOOST_CHECK(wrote("1 face selected"));
+    BOOST_CHECK(wrote("Colour"));
+    BOOST_CHECK(!wrote("Crease"));
+    const std::optional<glm::vec2> red = at("Red");
+    BOOST_REQUIRE(red);
+    drag(*red, -100.0F);
+    BOOST_CHECK((v3d::brep::colorOf(*mesh, v3d::brep::Domain::Face, { 3 }) == glm::vec4(0.5F, 1.0F, 1.0F, 1.0F)));
+    BOOST_CHECK((v3d::brep::colorOf(*mesh, v3d::brep::Domain::Face, { 0 }) == v3d::brep::UNPAINTED));
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    history->undo();
+    BOOST_CHECK(mesh->attributes().find(v3d::brep::Attributes::COLOR) == nullptr);
 }
 
 /**
