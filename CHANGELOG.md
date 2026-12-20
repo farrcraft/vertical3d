@@ -59,6 +59,13 @@ that section to its version, and the section becomes the release's notes.
 - The glTF reader reads an attribute whose name starts with an underscore, and the lens and
   emission keys of `KHR_animation_pointer`. The editor's import and export keep a mesh's other
   attributes, flags, whole numbers and floats, as layers on their parts.
+- `canvas::World::triangles()` draws a textured triangle list in the world, placed and tinted as a
+  quad is, and in one batch with quads of the same texture.
+- `canvas::DepthOrder` sorts triangle lists, and takes a group. Entries added between `group()`
+  and `close()` sort as one item under one key and are drawn in the order they were added. A
+  figure of parts from several textures stays whole and in its order.
+- `canvas::World::clip()` cuts what is added after it to a polygon, concave or convex, keeping
+  its inside or its outside, until `unclip()`. A `DepthOrder` group can hold a clip.
 
 ### Changed
 

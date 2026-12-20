@@ -5,9 +5,13 @@
 
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/canvas/DepthOrder.h>
+#include <api/render/realtime/canvas/PolygonClip.h>
 #include <api/render/realtime/canvas/World.h>
 
+#include <array>
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 #include <cmath>
 
@@ -26,6 +30,9 @@ namespace {
 
 constexpr glm::vec4 white(1.0F, 1.0F, 1.0F, 1.0F);
 
+// the two triangles of square()
+constexpr std::array<uint32_t, 6> squareIndices{ 0, 1, 2, 2, 3, 0 };
+
 /**
  * A unit square on the ground plane, so the first vertex a quad writes says which quad it was.
  **/
@@ -43,6 +50,18 @@ canvas::World::Corners tile(float x, float z) {
  **/
 float quadAt(const canvas::World& canvas, std::size_t n) {
     return canvas.vertices()[n * 4].position.x;
+}
+
+/**
+ * Two triangles over a unit square at x on the ground plane, so the first point says which list
+ * it was.
+ **/
+std::array<canvas::World::Point, 4> square(float x) {
+    return { {
+        { .position = glm::vec3(x, 0.0F, 0.0F), .uv = glm::vec2(0.0F) },
+        { .position = glm::vec3(x + 1.0F, 0.0F, 0.0F), .uv = glm::vec2(1.0F, 0.0F) },
+        { .position = glm::vec3(x + 1.0F, 0.0F, 1.0F), .uv = glm::vec2(1.0F) },
+        { .position = glm::vec3(x, 0.0F, 1.0F), .uv = glm::vec2(0.0F, 1.0F) } } };
 }
 
 BOOST_AUTO_TEST_SUITE(depth_order_test)
@@ -209,6 +228,170 @@ BOOST_AUTO_TEST_CASE(a_field_keeps_its_contrast) {
     order.into(&canvas);
     BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 4U);
     BOOST_CHECK_EQUAL(canvas.vertices()[0].contrast, 0.5F);
+}
+
+/**
+ * A triangle list sorts among quads by its key, and reaches the canvas with its points and
+ * indices.
+ **/
+BOOST_AUTO_TEST_CASE(a_triangle_list_sorts_by_its_key) {
+    DepthOrder order;
+    order.quad(1.0F, tile(0.0F, 0.0F), white);
+    order.triangles(3.0F, square(5.0F), squareIndices, white, TextureHandle(1));
+    order.quad(2.0F, tile(1.0F, 0.0F), white);
+    BOOST_CHECK_EQUAL(order.size(), 3U);
+
+    canvas::World canvas;
+    order.into(&canvas);
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 12U);
+    BOOST_CHECK_EQUAL(quadAt(canvas, 0), 5.0F);
+    BOOST_CHECK_EQUAL(quadAt(canvas, 1), 1.0F);
+    BOOST_CHECK_EQUAL(quadAt(canvas, 2), 0.0F);
+    BOOST_REQUIRE_EQUAL(canvas.indices().size(), 18U);
+    BOOST_CHECK_EQUAL(canvas.indices()[4], 3U);
+    BOOST_CHECK(canvas.batches()[0].texture == TextureHandle(1));
+
+    // a list World would refuse leaves no entry
+    order.triangles(3.0F, square(5.0F), std::array<uint32_t, 2>{ 0, 1 }, white, TextureHandle(1));
+    BOOST_CHECK_EQUAL(order.size(), 3U);
+}
+
+/**
+ * A group of two textures sorted among single quads stays whole and in the order its parts were
+ * added. Grouping by texture would draw its far arm over its body. At its key it sorts as its
+ * first part would, so it comes before the untextured quads there.
+ **/
+BOOST_AUTO_TEST_CASE(a_group_stays_whole_and_in_order) {
+    const TextureHandle body(2);
+    const TextureHandle arm(1);
+    DepthOrder order;
+    order.quad(4.0F, tile(0.0F, 0.0F), white);
+    order.group(4.0F);
+    order.quad(0.0F, tile(1.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, arm);    // the far arm
+    order.triangles(9.0F, square(2.0F), squareIndices, white, body);                          // the body, bent
+    order.quad(0.0F, tile(3.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, arm);    // the near arm
+    order.close();
+    order.quad(4.0F, tile(4.0F, 0.0F), white);
+    order.quad(5.0F, tile(5.0F, 0.0F), white);
+    order.quad(3.0F, tile(6.0F, 0.0F), white);
+    BOOST_CHECK_EQUAL(order.size(), 7U);
+
+    canvas::World canvas;
+    order.into(&canvas);
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 28U);
+    const std::array<float, 7> expected{ 5.0F, 1.0F, 2.0F, 3.0F, 0.0F, 4.0F, 6.0F };
+    for (std::size_t item = 0; item < expected.size(); item++) {
+        BOOST_CHECK_EQUAL(quadAt(canvas, item), expected[item]);
+    }
+    // the arm's texture is cut around the body rather than merged across it
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 5U);
+    BOOST_CHECK(canvas.batches()[1].texture == arm);
+    BOOST_CHECK(canvas.batches()[2].texture == body);
+    BOOST_CHECK(canvas.batches()[3].texture == arm);
+}
+
+/**
+ * Two groups at one key do not interleave, whatever their textures. Each sorts as its first entry
+ * would, so the second group opened is drawn first here. Opening it closed the first.
+ **/
+BOOST_AUTO_TEST_CASE(two_groups_at_one_key_do_not_interleave) {
+    const TextureHandle first(1);
+    const TextureHandle second(2);
+    DepthOrder order;
+    order.group(1.0F);
+    order.quad(1.0F, tile(0.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, second);
+    order.quad(1.0F, tile(1.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, first);
+    order.group(1.0F);
+    order.quad(1.0F, tile(2.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, first);
+    order.quad(1.0F, tile(3.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, second);
+    order.close();
+
+    canvas::World canvas;
+    order.into(&canvas);
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 16U);
+    const std::array<float, 4> expected{ 2.0F, 3.0F, 0.0F, 1.0F };
+    for (std::size_t item = 0; item < expected.size(); item++) {
+        BOOST_CHECK_EQUAL(quadAt(canvas, item), expected[item]);
+    }
+    // one group's last run and the other's first meet and share a texture, so they merge
+    BOOST_CHECK_EQUAL(canvas.batches().size(), 3U);
+}
+
+/**
+ * A group whose first entry is an effect is not put beneath another entry's effects at its key,
+ * since the whole figure would go with it.
+ **/
+BOOST_AUTO_TEST_CASE(a_group_is_not_sorted_as_a_field) {
+    DepthOrder order;
+    order.quad(1.0F, tile(0.0F, 0.0F), white);
+    order.group(1.0F);
+    order.field(1.0F, 0, tile(1.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, TextureHandle(8), 10);
+    order.quad(1.0F, tile(2.0F, 0.0F), white);
+    order.close();
+    order.field(1.0F, 0, tile(3.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, TextureHandle(8), 10);
+
+    canvas::World canvas;
+    order.into(&canvas);
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 16U);
+    // the single field first, then the group by its first entry's texture, then the white quad
+    BOOST_CHECK_EQUAL(quadAt(canvas, 0), 3.0F);
+    BOOST_CHECK_EQUAL(quadAt(canvas, 1), 1.0F);
+    BOOST_CHECK_EQUAL(quadAt(canvas, 2), 2.0F);
+    BOOST_CHECK_EQUAL(quadAt(canvas, 3), 0.0F);
+}
+
+/**
+ * Clearing drops a group's entries and the group left open, so the next frame's entries sort
+ * by their own keys.
+ **/
+BOOST_AUTO_TEST_CASE(clearing_drops_groups_and_an_open_group) {
+    DepthOrder order;
+    order.group(1.0F);
+    order.quad(1.0F, tile(0.0F, 0.0F), white);
+    order.triangles(1.0F, square(1.0F), squareIndices, white, TextureHandle(1));
+    BOOST_CHECK_EQUAL(order.size(), 2U);
+    order.clear();
+    BOOST_CHECK_EQUAL(order.size(), 0U);
+
+    order.quad(1.0F, tile(0.0F, 0.0F), white);
+    order.quad(2.0F, tile(1.0F, 0.0F), white);
+    canvas::World canvas;
+    order.into(&canvas);
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 8U);
+    BOOST_CHECK_EQUAL(quadAt(canvas, 0), 1.0F);
+}
+
+/**
+ * A clip in a group cuts the group's entries after it and none before it, and ends with the
+ * group, so an entry outside the group is drawn whole. A clip with no group open is refused.
+ **/
+BOOST_AUTO_TEST_CASE(a_clip_lives_in_its_group) {
+    using v3d::render::realtime::canvas::PolygonClip;
+    // the half of the ground plane's first tile nearer x = 0, in the plane the tiles lie in
+    const std::array<glm::vec2, 4> half{ glm::vec2(-1.0F, -1.0F), glm::vec2(0.5F, -1.0F), glm::vec2(0.5F, 2.0F), glm::vec2(-1.0F, 2.0F) };
+    const glm::mat4 ground = glm::rotate(glm::mat4(1.0F), glm::radians(90.0F), glm::vec3(1.0F, 0.0F, 0.0F));
+
+    DepthOrder order;
+    BOOST_CHECK(!order.clip(half, PolygonClip::Keep::Inside, ground));
+    order.group(2.0F);
+    order.quad(2.0F, tile(0.0F, 0.0F), white);
+    BOOST_REQUIRE(order.clip(half, PolygonClip::Keep::Inside, ground));
+    order.quad(2.0F, tile(0.0F, 0.0F), white);
+    order.close();
+    order.quad(1.0F, tile(0.0F, 0.0F), white);
+    BOOST_CHECK_EQUAL(order.size(), 3U);
+
+    canvas::World canvas;
+    order.into(&canvas);
+    // the first and last quads whole, and the clipped one up to x = 0.5
+    BOOST_REQUIRE_GT(canvas.vertices().size(), 8U);
+    float widest = 0.0F;
+    for (std::size_t vertex = 4; vertex + 4 < canvas.vertices().size(); vertex++) {
+        widest = std::max(widest, canvas.vertices()[vertex].position.x);
+    }
+    BOOST_CHECK_CLOSE(widest, 0.5F, 0.001F);
+    BOOST_CHECK_EQUAL(canvas.vertices().back().position.x, 0.0F);
+    BOOST_CHECK_EQUAL(canvas.vertices()[canvas.vertices().size() - 3].position.x, 1.0F);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -117,10 +117,10 @@ number with no record, as the ADR index requires.
 | [2](#step-2--the-record-a-cut-out-rig) | The record: a cut-out rig | `docs/adr` | **0313** | done |
 | [3](#step-3--the-record-blending-in-the-world-canvas) | The record: blending in the world canvas | `docs/adr` | **0314** | done |
 | [4](#step-4--the-record-clipping-in-the-world-canvas) | The record: clipping in the world canvas | `docs/adr` | **0315** | done |
-| [5](#step-5--triangle-lists-in-the-world) | Triangle lists in the world | `api/render/realtime/canvas` | — | open |
-| [6](#step-6--groups-in-the-depth-order) | Groups in the depth order | `api/render/realtime/canvas` | 0312 | open |
+| [5](#step-5--triangle-lists-in-the-world) | Triangle lists in the world | `api/render/realtime/canvas` | — | done |
+| [6](#step-6--groups-in-the-depth-order) | Groups in the depth order | `api/render/realtime/canvas` | 0312 | done |
 | [7](#step-7--blending-in-the-world) | Blending in the world | `api/render/realtime`, `api/image`, imagetool | 0314 | open |
-| [8](#step-8--clipping-in-the-world) | Clipping in the world | `api/render/realtime/canvas` | 0315 | open |
+| [8](#step-8--clipping-in-the-world) | Clipping in the world | `api/render/realtime/canvas` | 0315 | done |
 | [9](#step-9--the-rig) | The rig | `api/animation` | 0313 | open |
 | [10](#step-10--rigs-made-in-blender) | Rigs made in Blender | `api/asset/tests` | 0313 | open |
 | [11](#step-11--the-reader) | The reader | `api/asset/media` | 0313 | open |
@@ -344,7 +344,12 @@ Skia clips a path.
 
 ### Step 5 — Triangle lists in the world
 
-**Open.** `canvas::World` takes a textured triangle list against one texture: vertices with a
+**Done.** `canvas::World::triangles()` takes a list of `World::Point`s, three indices for each
+triangle, one colour and a texture. A list whose indices name a point it does not have, or are not
+whole triangles, draws nothing, so it cannot pair another entry's vertices. `WorldCanvasTest` and
+the device suite's `WorldTrianglesTest` are its cases.
+
+`canvas::World` takes a textured triangle list against one texture: vertices with a
 position and a uv each, and indices into them. The current transform and tint apply to it as they do
 to a quad's corners. The list extends the open batch when its texture matches, as a quad does. A
 quad keeps its own entry points and draws as before.
@@ -355,7 +360,13 @@ draws a strip of four triangles that samples a texture where its uvs put it.
 
 ### Step 6 — Groups in the depth order
 
-**Open.** `DepthOrder` takes a triangle list under a key, sorted as a quad is, and the group
+**Done.** `DepthOrder::triangles()` takes a list under a key, and `group(key)` and `close()`
+bracket a group. An entry added while a group is open takes the group's key. At equal keys a
+group sorts by its first entry's texture and never as a field. The sort stays a strict order, and
+two groups at one key are drawn as their first entries would be. Opening a group closes one
+left open. `DepthOrderTest` has the cases.
+
+`DepthOrder` takes a triangle list under a key, sorted as a quad is, and the group
 step 1 decides. A group sorts among single entries by its key and draws its entries in the order
 they were added, whatever their textures. `size()` and `clear()` count and drop a group's entries.
 
@@ -382,7 +393,16 @@ by a rounding step and commits it again.
 
 ### Step 8 — Clipping in the world
 
-**Open.** `canvas::World` clips the entries step 4 names to a polygon, as the record decides. A
+**Done.** `canvas::PolygonClip` cuts a polygon into triangles by clipping ears, merges them
+into convex pieces, and cuts a triangle against the pieces, giving each kept corner as weights
+over the triangle's corners. `World::clip()` takes the polygon in the plane z = 0 of the current
+transform times a matrix, so step 12 gives a slot's polygon in the figure's own space.
+`World::cut()` replaces each entry's triangles as it is added. `DepthOrder::clip()` and
+`unclip()` record a clip within the open group, and the group's end closes it.
+`PolygonClipTest`, `WorldCanvasTest`, `DepthOrderTest` and the device suite's `WorldClipTest`,
+with its reference `world_clip.png`, are its cases.
+
+`canvas::World` clips the entries step 4 names to a polygon, as the record decides. A
 convex and a concave polygon both clip, inside or outside as the record says.
 
 **Done when** tests find a quad cut by a convex polygon into the triangles inside it, with

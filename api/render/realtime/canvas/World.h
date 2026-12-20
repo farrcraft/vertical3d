@@ -8,9 +8,12 @@
 #include <api/render/realtime/resource/Handle.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
+#include "PolygonClip.h"
 #include "TransformStack.h"
 
 #include <glm/mat4x4.hpp>
@@ -21,8 +24,8 @@
 namespace v3d::render::realtime::canvas {
 
 /**
- * Everything the engine draws as textured quads standing in the world, accumulated as one
- * stream.
+ * Everything the engine draws as textured quads and triangle lists standing in the world,
+ * accumulated as one stream.
  *
  * The CPU side of the world space quad primitive. It draws the same quads as Canvas, but in
  * world space as Line does. A quad here has four world corners and is drawn through
@@ -39,6 +42,10 @@ namespace v3d::render::realtime::canvas {
  *
  * Batching follows Canvas: the stream cuts where the bound texture changes, and an
  * untextured quad names no texture and is drawn against the renderer's 1x1 white one.
+ *
+ * A clip cuts what is added while it is open to a polygon, as it is added, keeping what lies
+ * inside the polygon or what lies outside. What is left is ordinary triangles, batched as any
+ * other.
  **/
 class World final {
  public:
@@ -80,6 +87,15 @@ class World final {
     };
 
     /**
+     * One point of a triangle list: where it is and where it samples its texture. The list's
+     * colour is the same at every point.
+     **/
+    struct Point final {
+        glm::vec3 position;
+        glm::vec2 uv;
+    };
+
+    /**
      * The four corners of a quad, in order around its perimeter so that consecutive corners
      * share an edge. grid::tileCorners returns them in this order.
      **/
@@ -90,8 +106,9 @@ class World final {
     World();
 
     /**
-     * Drop everything accumulated and reset the transform stack and the tint, keeping the
-     * capacity. Called at the start of a tick, since the stream is rebuilt every frame.
+     * Drop everything accumulated, reset the transform stack and the tint, and close any clip,
+     * keeping the capacity. Called at the start of a tick, since the stream is rebuilt every
+     * frame.
      **/
     void clear();
 
@@ -138,6 +155,27 @@ class World final {
     const glm::vec4& tint() const noexcept;
 
     /**
+     * Cut everything added from here on to a polygon, until unclip(). A clip opened while one is
+     * open replaces it, since clips do not nest.
+     *
+     * The polygon lies in the plane z = 0 of the current transform times plane, and what is added
+     * is cut by where it falls along that plane's z axis. A figure drawn in its own 2D space
+     * gives its polygon in that space, so its parts are cut wherever the figure stands.
+     *
+     * @param polygon the corners in order around its edge, either way round, concave or not
+     * @param keep whether the polygon's inside or its outside is drawn
+     * @param plane places the polygon's plane within the current transform
+     * @return false, leaving nothing clipped, when the polygon crosses itself or has no area, or
+     *         the plane has no inverse
+     **/
+    bool clip(std::span<const glm::vec2> polygon, PolygonClip::Keep keep, const glm::mat4& plane = glm::mat4(1.0F));
+
+    /**
+     * Stop cutting what is added. Nothing happens when no clip is open.
+     **/
+    void unclip() noexcept;
+
+    /**
      * An untextured quad, drawn against the renderer's white texture.
      **/
     void quad(const Corners& corners, const glm::vec4& colour);
@@ -156,6 +194,23 @@ class World final {
      **/
     void quad(const Corners& corners, const glm::vec2& uv0, const glm::vec2& uv1,
         const glm::vec4& colour, const resource::TextureHandle& texture);
+
+    /**
+     * Triangles sampling a texture, such as a mesh bent across a figure's joints.
+     *
+     * The points are placed through the current transform and the colour is multiplied by the
+     * tint, as a quad's corners are. The list joins the open batch when it samples the same
+     * texture, so a quad and a list from one sheet are one draw. A list with no points, or with an
+     * index that names no point of its own, or whose indices are not whole triangles, draws
+     * nothing.
+     *
+     * @param points the list's points, copied rather than kept
+     * @param indices three per triangle, each naming one of these points
+     * @param colour multiplied with what is sampled, so white leaves the texture alone
+     * @param texture the texture to sample. An unset handle samples the renderer's white texture
+     **/
+    void triangles(std::span<const Point> points, std::span<const uint32_t> indices, const glm::vec4& colour,
+        const resource::TextureHandle& texture);
 
     /**
      * A glyph drawn from its curves over a quad, sharp at any distance and angle. Its corners
@@ -221,7 +276,28 @@ class World final {
      **/
     void fan(uint32_t first);
 
+    /**
+     * Where an entry starts in the vertex and index streams.
+     **/
+    struct Start final {
+        std::size_t vertex = 0;
+        std::size_t index = 0;
+    };
+
+    /**
+     * @return where the next entry starts
+     **/
+    Start start() const noexcept;
+
+    /**
+     * Cut the triangles added since a start to the open clip, putting what the clip keeps in
+     * their place. Nothing happens when no clip is open.
+     **/
+    void cut(const Start& from);
+
     TransformStack transforms_;
+    PolygonClip clip_;
+    glm::mat4 toClip_;  /**< from the world into the clip polygon's plane **/
     glm::vec4 tint_;
     std::vector<Vertex> vertices_;
     std::vector<uint32_t> indices_;

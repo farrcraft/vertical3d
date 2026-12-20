@@ -4,9 +4,12 @@
  */
 
 #include <api/render/realtime/resource/Handle.h>
+#include <api/render/realtime/canvas/PolygonClip.h>
 #include <api/render/realtime/canvas/World.h>
 
 #include <cstddef>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -34,6 +37,34 @@ v3d::render::realtime::canvas::World::Corners tile(float x, float z) {
 
 v3d::render::realtime::resource::TextureHandle handle(uint32_t id) {
     return v3d::render::realtime::resource::TextureHandle(id);
+}
+
+/**
+ * A square standing upright in the plane z = 0, two units across, its uvs running from 0 to 1.
+ **/
+v3d::render::realtime::canvas::World::Corners upright() {
+    return {
+        glm::vec3(0.0F, 0.0F, 0.0F),
+        glm::vec3(2.0F, 0.0F, 0.0F),
+        glm::vec3(2.0F, 2.0F, 0.0F),
+        glm::vec3(0.0F, 2.0F, 0.0F)
+    };
+}
+
+/**
+ * @return the area of every triangle in a canvas, measured in the plane z = 0
+ **/
+float drawnArea(const v3d::render::realtime::canvas::World& canvas) {
+    float total = 0.0F;
+    const auto& vertices = canvas.vertices();
+    const auto& indices = canvas.indices();
+    for (std::size_t first = 0; first + 2 < indices.size(); first += 3) {
+        const glm::vec3& one = vertices[indices[first]].position;
+        const glm::vec3& two = vertices[indices[first + 1]].position;
+        const glm::vec3& three = vertices[indices[first + 2]].position;
+        total += std::abs(((two.x - one.x) * (three.y - one.y)) - ((two.y - one.y) * (three.x - one.x))) / 2.0F;
+    }
+    return total;
 }
 
 BOOST_AUTO_TEST_SUITE(worldcanvas_test)
@@ -277,6 +308,176 @@ BOOST_AUTO_TEST_CASE(text_keeps_its_contrast) {
     BOOST_CHECK_LT(canvas.vertices()[0].contrast, 0.0F);
     BOOST_CHECK_EQUAL(canvas.vertices()[4].contrast, 0.25F);
     BOOST_CHECK_EQUAL(canvas.vertices()[8].contrast, 0.75F);
+}
+
+/**
+ * A triangle list is placed through the current transform and tinted as a quad's corners are,
+ * and its indices are moved past the vertices already in the stream.
+ **/
+BOOST_AUTO_TEST_CASE(a_triangle_list_is_placed_tinted_and_indexed_into_the_stream) {
+    v3d::render::realtime::canvas::World canvas;
+    canvas.quad(tile(0.0F, 0.0F), white);
+
+    const std::array<v3d::render::realtime::canvas::World::Point, 3> points{ {
+        { .position = glm::vec3(0.0F, 0.0F, 0.0F), .uv = glm::vec2(0.0F, 0.0F) },
+        { .position = glm::vec3(1.0F, 0.0F, 0.0F), .uv = glm::vec2(1.0F, 0.0F) },
+        { .position = glm::vec3(0.0F, 1.0F, 0.0F), .uv = glm::vec2(0.0F, 1.0F) } } };
+    const std::array<uint32_t, 3> indices{ 2, 0, 1 };
+    canvas.tint(glm::vec4(0.5F, 0.5F, 0.5F, 1.0F));
+    canvas.push();
+    canvas.translate(glm::vec3(10.0F, 0.0F, -2.0F));
+    canvas.triangles(points, indices, red, handle(1));
+    canvas.pop();
+
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 7U);
+    BOOST_CHECK_CLOSE(canvas.vertices()[5].position.x, 11.0F, 0.001F);
+    BOOST_CHECK_CLOSE(canvas.vertices()[6].position.y, 1.0F, 0.001F);
+    BOOST_CHECK_CLOSE(canvas.vertices()[6].position.z, -2.0F, 0.001F);
+    BOOST_CHECK(canvas.vertices()[5].uv == glm::vec2(1.0F, 0.0F));
+    BOOST_TEST((canvas.vertices()[4].colour == glm::vec4(0.5F, 0.0F, 0.0F, 1.0F)));
+    // a list is a picture, not text
+    BOOST_CHECK_EQUAL(canvas.vertices()[4].glyph, 0U);
+    BOOST_CHECK_LT(canvas.vertices()[4].contrast, 0.0F);
+
+    BOOST_REQUIRE_EQUAL(canvas.indices().size(), 9U);
+    BOOST_CHECK_EQUAL(canvas.indices()[6], 6U);
+    BOOST_CHECK_EQUAL(canvas.indices()[7], 4U);
+    BOOST_CHECK_EQUAL(canvas.indices()[8], 5U);
+}
+
+/**
+ * A triangle list joins the batch of a quad sampling the same texture, so a figure's quads and
+ * bent parts from one sheet are one draw. A list of another texture starts a batch of its own.
+ **/
+BOOST_AUTO_TEST_CASE(a_triangle_list_shares_a_batch_with_a_quad_of_its_texture) {
+    v3d::render::realtime::canvas::World canvas;
+    const std::array<v3d::render::realtime::canvas::World::Point, 4> points{ {
+        { .position = glm::vec3(0.0F), .uv = glm::vec2(0.0F) },
+        { .position = glm::vec3(1.0F, 0.0F, 0.0F), .uv = glm::vec2(1.0F, 0.0F) },
+        { .position = glm::vec3(1.0F, 1.0F, 0.0F), .uv = glm::vec2(1.0F) },
+        { .position = glm::vec3(0.0F, 1.0F, 0.0F), .uv = glm::vec2(0.0F, 1.0F) } } };
+    const std::array<uint32_t, 6> indices{ 0, 1, 2, 0, 2, 3 };
+
+    canvas.quad(tile(0.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, handle(1));
+    canvas.triangles(points, indices, white, handle(1));
+    canvas.quad(tile(1.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, handle(1));
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 1U);
+    BOOST_CHECK_EQUAL(canvas.batches()[0].indices, 18U);
+
+    canvas.triangles(points, indices, white, handle(2));
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 2U);
+    BOOST_CHECK_EQUAL(canvas.batches()[1].firstIndex, 18U);
+    BOOST_CHECK(canvas.batches()[1].texture == handle(2));
+    BOOST_CHECK(!canvas.batches()[1].field);
+}
+
+/**
+ * A list whose indices are not whole triangles, or name a point it does not have, draws nothing,
+ * so it cannot pair another entry's vertices into its triangles.
+ **/
+BOOST_AUTO_TEST_CASE(a_triangle_list_that_does_not_fit_draws_nothing) {
+    v3d::render::realtime::canvas::World canvas;
+    const std::array<v3d::render::realtime::canvas::World::Point, 3> points{ {
+        { .position = glm::vec3(0.0F), .uv = glm::vec2(0.0F) },
+        { .position = glm::vec3(1.0F, 0.0F, 0.0F), .uv = glm::vec2(1.0F, 0.0F) },
+        { .position = glm::vec3(0.0F, 1.0F, 0.0F), .uv = glm::vec2(0.0F, 1.0F) } } };
+
+    const std::array<uint32_t, 3> outside{ 0, 1, 3 };
+    canvas.triangles(points, outside, white, handle(1));
+    const std::array<uint32_t, 4> partial{ 0, 1, 2, 0 };
+    canvas.triangles(points, partial, white, handle(1));
+    canvas.triangles({}, std::array<uint32_t, 3>{ 0, 1, 2 }, white, handle(1));
+
+    BOOST_CHECK(canvas.empty());
+    BOOST_CHECK_EQUAL(canvas.vertices().size(), 0U);
+    BOOST_CHECK_EQUAL(canvas.batches().size(), 0U);
+}
+
+/**
+ * A quad cut by a convex polygon keeps the triangles inside it, and every corner keeps the uv its
+ * place on the quad gives it. Outside keeps the rest.
+ **/
+BOOST_AUTO_TEST_CASE(a_convex_clip_keeps_what_lies_inside) {
+    using v3d::render::realtime::canvas::PolygonClip;
+    const std::array<glm::vec2, 4> right{ glm::vec2(1.0F, -1.0F), glm::vec2(3.0F, -1.0F), glm::vec2(3.0F, 3.0F), glm::vec2(1.0F, 3.0F) };
+
+    v3d::render::realtime::canvas::World canvas;
+    BOOST_REQUIRE(canvas.clip(right, PolygonClip::Keep::Inside));
+    canvas.quad(upright(), glm::vec2(0.0F), glm::vec2(1.0F), white, handle(1));
+    BOOST_CHECK_CLOSE(drawnArea(canvas), 2.0F, 0.001F);
+    for (const auto& vertex : canvas.vertices()) {
+        BOOST_CHECK_GE(vertex.position.x, 1.0F - 0.0001F);
+        BOOST_CHECK_CLOSE(vertex.uv.x, vertex.position.x / 2.0F, 0.001F);
+        BOOST_CHECK_SMALL(vertex.uv.y - (vertex.position.y / 2.0F), 0.0001F);
+    }
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 1U);
+    BOOST_CHECK_EQUAL(canvas.batches()[0].indices, canvas.indices().size());
+
+    canvas.clear();
+    BOOST_REQUIRE(canvas.clip(right, PolygonClip::Keep::Outside));
+    canvas.quad(upright(), glm::vec2(0.0F), glm::vec2(1.0F), white, handle(1));
+    BOOST_CHECK_CLOSE(drawnArea(canvas), 2.0F, 0.001F);
+    for (const auto& vertex : canvas.vertices()) {
+        BOOST_CHECK_LE(vertex.position.x, 1.0F + 0.0001F);
+    }
+}
+
+/**
+ * A concave polygon clips as its convex pieces do: an L over the quad keeps three of its four
+ * square units inside, and the one in the notch outside.
+ **/
+BOOST_AUTO_TEST_CASE(a_concave_clip_keeps_what_its_pieces_cover) {
+    using v3d::render::realtime::canvas::PolygonClip;
+    const std::array<glm::vec2, 6> ell{ glm::vec2(0.0F, 0.0F), glm::vec2(2.0F, 0.0F), glm::vec2(2.0F, 1.0F), glm::vec2(1.0F, 1.0F),
+        glm::vec2(1.0F, 2.0F), glm::vec2(0.0F, 2.0F) };
+
+    v3d::render::realtime::canvas::World canvas;
+    BOOST_REQUIRE(canvas.clip(ell, PolygonClip::Keep::Inside));
+    canvas.quad(upright(), white);
+    BOOST_CHECK_CLOSE(drawnArea(canvas), 3.0F, 0.001F);
+
+    canvas.clear();
+    BOOST_REQUIRE(canvas.clip(ell, PolygonClip::Keep::Outside));
+    canvas.quad(upright(), white);
+    BOOST_CHECK_CLOSE(drawnArea(canvas), 1.0F, 0.001F);
+    for (const auto& vertex : canvas.vertices()) {
+        BOOST_CHECK_GE(vertex.position.x, 1.0F - 0.0001F);
+        BOOST_CHECK_GE(vertex.position.y, 1.0F - 0.0001F);
+    }
+}
+
+/**
+ * The polygon lies in the plane of the transform it was opened under, so a part placed through
+ * the same transform is cut where it stands. unclip() ends the clip, and a part clipped away
+ * leaves no empty batch behind.
+ **/
+BOOST_AUTO_TEST_CASE(a_clip_follows_its_transform_and_ends) {
+    using v3d::render::realtime::canvas::PolygonClip;
+    const std::array<glm::vec2, 4> left{ glm::vec2(-1.0F, -1.0F), glm::vec2(1.0F, -1.0F), glm::vec2(1.0F, 3.0F), glm::vec2(-1.0F, 3.0F) };
+
+    v3d::render::realtime::canvas::World canvas;
+    canvas.translate(glm::vec3(10.0F, 0.0F, 5.0F));
+    BOOST_REQUIRE(canvas.clip(left, PolygonClip::Keep::Inside));
+    canvas.quad(upright(), white);
+    BOOST_CHECK_CLOSE(drawnArea(canvas), 2.0F, 0.001F);
+    for (const auto& vertex : canvas.vertices()) {
+        BOOST_CHECK_LE(vertex.position.x, 11.0F + 0.0001F);
+    }
+
+    // a part wholly outside draws nothing, and opens no batch
+    canvas.quad(tile(5.0F, 5.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, handle(4));
+    BOOST_CHECK_EQUAL(canvas.batches().size(), 1U);
+
+    canvas.unclip();
+    const std::size_t before = canvas.vertices().size();
+    canvas.quad(upright(), white);
+    BOOST_CHECK_EQUAL(canvas.vertices().size(), before + 4);
+
+    // a polygon that crosses itself is refused and clips nothing
+    const std::array<glm::vec2, 4> bowtie{ glm::vec2(0.0F), glm::vec2(1.0F), glm::vec2(1.0F, 0.0F), glm::vec2(0.0F, 1.0F) };
+    BOOST_CHECK(!canvas.clip(bowtie, PolygonClip::Keep::Inside));
+    canvas.quad(upright(), white);
+    BOOST_CHECK_EQUAL(canvas.vertices().size(), before + 8);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

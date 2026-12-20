@@ -5,11 +5,15 @@
 
 #include "World.h"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/matrix.hpp>
 
 namespace v3d::render::realtime::canvas {
 
@@ -24,6 +28,7 @@ indices(0) {
 /**
  **/
 World::World() :
+    toClip_(1.0F),
     tint_(1.0F) {
 }
 
@@ -35,6 +40,7 @@ void World::clear() {
     batches_.clear();
     transforms_.reset();
     tint_ = glm::vec4(1.0F);
+    clip_.reset();
 }
 
 /**
@@ -77,6 +83,24 @@ const glm::vec4& World::tint() const noexcept {
 
 /**
  **/
+bool World::clip(std::span<const glm::vec2> polygon, PolygonClip::Keep keep, const glm::mat4& plane) {
+    clip_.reset();
+    const glm::mat4 toWorld = transforms_.top() * plane;
+    if (glm::determinant(toWorld) == 0.0F || !clip_.set(polygon, keep)) {
+        return false;
+    }
+    toClip_ = glm::inverse(toWorld);
+    return true;
+}
+
+/**
+ **/
+void World::unclip() noexcept {
+    clip_.reset();
+}
+
+/**
+ **/
 void World::quad(const Corners& corners, const glm::vec4& colour) {
     // the whole of the white texture, so the sample is opaque white wherever it lands
     quad(corners, glm::vec2(0.0F, 0.0F), glm::vec2(1.0F, 1.0F), colour, resource::TextureHandle());
@@ -89,11 +113,39 @@ void World::quad(const Corners& corners, const glm::vec2& uv0, const glm::vec2& 
     open(texture);
 
     const uint32_t first = static_cast<uint32_t>(vertices_.size());
+    const Start from = start();
     vertex({.position = corners[0], .uv = glm::vec2(uv0.x, uv0.y), .colour = colour});
     vertex({.position = corners[1], .uv = glm::vec2(uv1.x, uv0.y), .colour = colour});
     vertex({.position = corners[2], .uv = glm::vec2(uv1.x, uv1.y), .colour = colour});
     vertex({.position = corners[3], .uv = glm::vec2(uv0.x, uv1.y), .colour = colour});
     fan(first);
+    cut(from);
+}
+
+/**
+ **/
+void World::triangles(std::span<const Point> points, std::span<const uint32_t> indices, const glm::vec4& colour,
+    const resource::TextureHandle& texture) {
+    // an index past the list would name a point another entry added, and a partial triangle
+    // would pair the indices of every entry after it wrongly
+    const auto outside = [&points](uint32_t index) {
+        return index >= points.size();
+    };
+    if (points.empty() || indices.empty() || indices.size() % 3 != 0 || std::ranges::any_of(indices, outside)) {
+        return;
+    }
+    open(texture);
+
+    const uint32_t first = static_cast<uint32_t>(vertices_.size());
+    const Start from = start();
+    for (const Point& point : points) {
+        vertex({.position = point.position, .uv = point.uv, .colour = colour});
+    }
+    for (const uint32_t index : indices) {
+        indices_.push_back(first + index);
+    }
+    batches_.back().indices += static_cast<uint32_t>(indices.size());
+    cut(from);
 }
 
 /**
@@ -102,10 +154,12 @@ void World::glyph(const Corners& corners, const Glyph& glyph, const glm::vec4& c
     open(glyph.curveTexture, glyph.bandTexture);
 
     const uint32_t first = static_cast<uint32_t>(vertices_.size());
+    const Start from = start();
     for (std::size_t corner = 0; corner < corners.size(); corner++) {
         vertex({.position = corners[corner], .uv = glyph.em[corner], .colour = colour, .glyph = glyph.bands, .contrast = glyph.contrast});
     }
     fan(first);
+    cut(from);
 }
 
 /**
@@ -115,11 +169,13 @@ void World::field(const Corners& corners, const glm::vec2& uv0, const glm::vec2&
     open(texture, resource::TextureHandle(), true);
 
     const uint32_t first = static_cast<uint32_t>(vertices_.size());
+    const Start from = start();
     vertex({.position = corners[0], .uv = glm::vec2(uv0.x, uv0.y), .colour = colour, .glyph = ramp, .contrast = contrast});
     vertex({.position = corners[1], .uv = glm::vec2(uv1.x, uv0.y), .colour = colour, .glyph = ramp, .contrast = contrast});
     vertex({.position = corners[2], .uv = glm::vec2(uv1.x, uv1.y), .colour = colour, .glyph = ramp, .contrast = contrast});
     vertex({.position = corners[3], .uv = glm::vec2(uv0.x, uv1.y), .colour = colour, .glyph = ramp, .contrast = contrast});
     fan(first);
+    cut(from);
 }
 
 /**
@@ -178,6 +234,59 @@ void World::fan(uint32_t first) {
         indices_.push_back(first + order[index]);
     }
     batches_.back().indices += QUAD_INDICES;
+}
+
+/**
+ **/
+World::Start World::start() const noexcept {
+    return Start{.vertex = vertices_.size(), .index = indices_.size()};
+}
+
+/**
+ **/
+void World::cut(const Start& from) {
+    if (!clip_.active()) {
+        return;
+    }
+    const std::size_t firstVertex = from.vertex;
+    const std::size_t firstIndex = from.index;
+    const std::vector<Vertex> added(vertices_.begin() + static_cast<std::ptrdiff_t>(firstVertex), vertices_.end());
+    const std::vector<uint32_t> triangles(indices_.begin() + static_cast<std::ptrdiff_t>(firstIndex), indices_.end());
+    vertices_.resize(firstVertex);
+    indices_.resize(firstIndex);
+    batches_.back().indices -= static_cast<uint32_t>(triangles.size());
+
+    std::vector<std::vector<PolygonClip::Weights>> kept;
+    for (std::size_t triangle = 0; triangle + 2 < triangles.size(); triangle += 3) {
+        const std::array<const Vertex*, 3> corners{&added[triangles[triangle] - firstVertex], &added[triangles[triangle + 1] - firstVertex],
+            &added[triangles[triangle + 2] - firstVertex]};
+        std::array<glm::vec2, 3> flat{};
+        for (std::size_t corner = 0; corner < corners.size(); corner++) {
+            flat[corner] = glm::vec2(toClip_ * glm::vec4(corners[corner]->position, 1.0F));
+        }
+        clip_.cut(flat, &kept);
+        for (const std::vector<PolygonClip::Weights>& polygon : kept) {
+            // the corners are already in the world and tinted, so they go straight in
+            const uint32_t first = static_cast<uint32_t>(vertices_.size());
+            for (const PolygonClip::Weights& weights : polygon) {
+                Vertex blended = *corners[0];
+                blended.position = (corners[0]->position * weights.x) + (corners[1]->position * weights.y) + (corners[2]->position * weights.z);
+                blended.uv = (corners[0]->uv * weights.x) + (corners[1]->uv * weights.y) + (corners[2]->uv * weights.z);
+                blended.colour = (corners[0]->colour * weights.x) + (corners[1]->colour * weights.y) + (corners[2]->colour * weights.z);
+                vertices_.push_back(blended);
+            }
+            for (uint32_t corner = 1; corner + 1 < polygon.size(); corner++) {
+                indices_.push_back(first);
+                indices_.push_back(first + corner);
+                indices_.push_back(first + corner + 1);
+            }
+            batches_.back().indices += static_cast<uint32_t>((polygon.size() - 2) * 3);
+        }
+    }
+    // a batch this entry opened and the clip emptied draws nothing, so it goes
+    if (batches_.back().indices == 0) {
+        batches_.pop_back();
+    }
 }
 
 };  // namespace v3d::render::realtime::canvas
