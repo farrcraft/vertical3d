@@ -88,6 +88,69 @@ an in and an out slope, in value per frame.
   reason keys cannot make a track: there are none, they are out of order, or one lies outside
   the period. Construction throws for keys it refuses.
 
+### Cut-out rigs
+
+A cut-out figure is painted parts on 2D joints, in `v3d::animation::rig`
+([api/animation/rig/](../../api/animation/rig/)). A `Rig` holds the setup and nothing of a figure
+being played, so many figures share one. A `Pose` is one figure's state. The library reads no file
+and draws nothing.
+
+| Type or function | What it is |
+|---|---|
+| `Joint` | A translation, an angle, a 2D scale, a shear and what it inherits, relative to its parent. Angles are radians, counter-clockwise, with y up. A parent comes before its children. |
+| `Slot` | A place in the draw order on one joint. It names the attachments it can show and shows one or none. It has a colour, an optional dark colour for a two-colour tint, and a blend mode of normal, additive, multiply or screen. |
+| `Skin` | Maps each slot's names to attachments, and owns joints that exist only while it is shown. Skin 0 is the default. |
+| `attachment::Region` | A rectangle of an image placed on the slot's joint by an offset, a turn, a scale and a size. |
+| `attachment::Mesh` | Triangles with uvs, weighted to joints, with targets that deform keys weight. |
+| `attachment::LinkedMesh` | Another mesh's shape with its own images and colour. It bends by its source's deform keys, or by its own. |
+| `attachment::Clipping`, `BoundingBox`, `Point`, `Path` | A clipping polygon, a polygon for hit tests, a place and direction, and a path for constraints. None is drawn. |
+| `Image` | A texture by name and the rectangle of uvs an attachment's 0 to 1 uvs map onto. |
+| `Clip` | Joint channels and tracks of inheritance, colour, attachment, deform, sequence and draw order. |
+| `rest(rig)` | The setup pose. Sample a clip over it. |
+| `sample(rig, clip, time, &pose)` | Writes what the clip keys into the pose. |
+| `blend(from, to, weight)` | Mixes two poses. |
+| `world(rig, pose, &out)` | Each joint's 2D affine matrix in the rig's space. |
+| `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. |
+| `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. |
+
+**Joints.** A joint inherits all of its parent's transform, or only the translation, or all but
+the turn and any mirroring, or all but the scale, or all but the scale and any mirroring. A shear
+turns the joint's x and y axes on their own, after its angle.
+
+**Vertices.** A mesh's, clipping polygon's, bounding box's and path's points are in the rig's space
+with every joint in its setup pose, as a glTF skinned mesh's are. A point with no influences moves
+with its slot's joint. A weighted point moves by each joint's change from its setup pose, times
+its weight. A region and a point stand in their joint's space.
+
+**Sampling.** Joint, colour and deform channels are step, linear or cubic spline, as glTF's are.
+Angles are lerped as they are, so a key a full turn from the last turns a full turn. Inheritance,
+attachment, sequence and draw order tracks hold each key until the next. A time before a track's
+first key holds that key, and one after its last holds the last. A track that names a joint, slot
+or attachment the rig lacks, or holds too few values, is skipped. A draw order key that does not
+list every slot once is skipped too. An empty draw order key is the setup order.
+
+**Sequences.** A sequence track keys an attachment's image by a mode, a starting image and a delay
+for each image. Hold shows the key's image. Once runs forward and stops at the last image, and
+Loop wraps. Pingpong runs forward then back. The three reverse modes run the other way. A sequence
+keyed for one attachment leaves any other attachment the slot shows on its setup image.
+
+**Blending.** `blend()` lerps translations, scales and colours, and turns angles and shears the
+short way round. It lerps the deform weights of one mesh. The attachments, sequence images, draw
+order and inheritance come from `from` at a weight up to one half and from `to` above it.
+
+**Parts.** `parts()` skips a slot that shows nothing, shows an attachment that is not drawn, or
+stands on a joint the skin leaves out. A joint a skin owns is left out while another skin is shown,
+with every joint below it. A slot's name the skin lacks is looked up in skin 0. A region gives four
+corners, bottom left first and counter-clockwise, and two triangles. A mesh gives its vertices
+deformed, then moved by its joints. Each part carries its image, uvs on the image's texture, the
+slot's colour times the attachment's, the dark colour of a slot that has one, and the slot's blend
+mode. A clipping attachment gives a `ClipStart` holding its polygon and whether parts are kept
+outside it. A `ClipEnd` follows its end slot, or the end of the order when it has none or names
+its own slot. One clip is open at a time, and another met while it is open is ignored. `out` is
+reused, so a caller can keep one list across frames.
+
+Background: [ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md)
+
 Background: [ADR-0070](../adr/scene/0070-animation-cpu-sampling-playback-on-the-fixed-step.md)
 
 ## Particle effects

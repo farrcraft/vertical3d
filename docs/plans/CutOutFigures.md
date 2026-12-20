@@ -121,7 +121,7 @@ number with no record, as the ADR index requires.
 | [6](#step-6--groups-in-the-depth-order) | Groups in the depth order | `api/render/realtime/canvas` | 0312 | done |
 | [7](#step-7--blending-in-the-world) | Blending in the world | `api/render/realtime`, `api/image`, imagetool | 0314 | open |
 | [8](#step-8--clipping-in-the-world) | Clipping in the world | `api/render/realtime/canvas` | 0315 | done |
-| [9](#step-9--the-rig) | The rig | `api/animation` | 0313 | open |
+| [9](#step-9--the-rig) | The rig | `api/animation` | 0313 | done |
 | [10](#step-10--rigs-made-in-blender) | Rigs made in Blender | `api/asset/tests` | 0313 | open |
 | [11](#step-11--the-reader) | The reader | `api/asset/media` | 0313 | open |
 | [12](#step-12--drawing-a-rig) | Drawing a rig | `api/render/realtime/canvas` | 0312 to 0315 | open |
@@ -411,7 +411,17 @@ part against a committed reference image.
 
 ### Step 9 — The rig
 
-**Open.** `api/animation` holds what step 2 decides: a rig of 2D joints, slots and attachments,
+**Done.** `v3d::animation::rig` in `api/animation/rig` holds a `Rig` of `Joint`s, `Slot`s,
+`Image`s, attachments and `Skin`s, a `Clip` of tracks, and a `Pose` of one figure.
+`rest()`, `sample()` and `blend()` make poses, `world()` places the joints, `parts()` gives what a
+pose draws, and `outline()` places a bounding box, point or path. The attachments are in
+`rig::attachment`. A mesh's points are in the rig's space at the setup pose, as a glTF skinned
+mesh's are, and move by each joint's change from its setup pose. A deform track weights a mesh's
+targets, as glTF's morph weights do. Sampling and drawing skip an index the rig lacks rather
+than check a rig as a whole, so step 11 refuses a file whose indices do not hold. `RigTest` has
+the cases.
+
+`api/animation` holds what step 2 decides: a rig of 2D joints, slots and attachments,
 skins, and clips. A joint has a translation, one angle, a 2D scale, a shear and a keyable choice
 of what it inherits, and is posed in the rig's own 2D space, not through the `Skeleton`. A clip
 adds attachment, colour, deform, sequence, inheritance and draw order tracks to the joint
@@ -452,8 +462,10 @@ as the test of what Blender writes.
 
 **Open.** `api/asset/media` reads a glTF file and the rig's extensions into a rig, its skins and its
 clips, as a new kind of asset beside the model. A file it cannot read is refused with the reason,
-as the loader refuses other files. A file without the engine's extension reads as the record of
-step 2 says.
+as the loader refuses other files. It refuses a rig whose indices do not hold. A joint's parent
+comes after it, or a slot, skin, attachment or track names what the rig lacks. A mesh's uvs,
+triangles, weights or targets do not match its points, or a linked mesh's source is not a mesh. A
+file without the engine's extension reads as the record of step 2 says.
 
 **Done when** the step 10 fixtures read into rigs whose slots, attachments, skins and tracks match
 what the script made, and play to the poses Blender gives at the same times. A file with a broken
