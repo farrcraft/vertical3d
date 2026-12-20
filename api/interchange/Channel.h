@@ -14,14 +14,22 @@
 namespace v3d::interchange {
 
 /**
- * The keyed values of one part of one node's placement.
+ * The keyed values of one part of one node: its placement, its camera's lens or its light's
+ * emission.
  *
- * A value is a vec4 whatever the part: x, y and z for a translation or a scale, and a
- * quaternion's x, y, z and w for a rotation. Cubic spline keys also carry a tangent on each
- * side, in value per second.
+ * A value is a vec4 whatever the part, and a part uses as many of its numbers as it needs, from
+ * x. A translation or a scale is x, y and z, and a rotation is a quaternion's x, y, z and w. Of a
+ * node's camera, Yfov is its yfov, Magnification its magnification and Clipping its near and far
+ * distances, as Camera holds them. Of a node's light, Colour is its red, green and blue,
+ * Intensity its intensity, and Cone its outer and inner cone, as Light holds them.
+ *
+ * Step keys hold their value until the next key, and linear keys run straight to it. A linear
+ * rotation turns the short way, as a quaternion slerps. Cubic spline keys also carry a tangent
+ * on each side, in value per second, and run between two keys as the cubic Hermite curve of
+ * the first's out tangent and the second's in tangent.
  **/
 struct Channel {
-    enum class Path : std::uint8_t { Translation, Rotation, Scale };
+    enum class Path : std::uint8_t { Translation, Rotation, Scale, Yfov, Magnification, Clipping, Colour, Intensity, Cone };
     enum class Interpolation : std::uint8_t { Step, Linear, CubicSpline };
 
     std::size_t node = 0;

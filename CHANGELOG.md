@@ -47,6 +47,10 @@ that section to its version, and the section becomes the release's notes.
 - The editor's render view and RIB export send moya a mesh's normals, UVs and colours, as `N`,
   `st` and `Cs`, so a smooth mesh renders smooth and a painted one in its colours. A mesh
   whose faces are all flat sends no normals and renders as before.
+- `interchange::Scene` holds a node's rotation order, the timeline's rate and range, and keys on
+  a camera's angle, extent and clipping and on a light's colour, intensity and cone. The editor's
+  import gives an item its node's order and puts those keys on its lens or emission.
+  `interchange::rescale()` scales a camera's extent and clipping keys.
 
 ### Changed
 

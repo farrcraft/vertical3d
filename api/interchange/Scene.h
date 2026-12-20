@@ -15,21 +15,35 @@
 #include "Node.h"
 
 /**
- * Scenes read from glTF in no format's terms: nodes, polygon meshes, cameras, lights, curves and
- * keys.
+ * Scenes read from and written to files in no format's terms: nodes, polygon meshes, cameras,
+ * lights, curves and keys.
  **/
 namespace v3d::interchange {
 
 /**
- * A scene read from a file, in no format's terms. Up is +y.
+ * A scene in no format's terms, read from a file or made to be written to one. Up is +y, and
+ * every length is in metres.
  **/
 struct Scene {
+    /**
+     * How fast the keys were set, and the time the scene plays over.
+     *
+     * rate is the frames a second the keys were set on, and zero when the file does not say, as a
+     * glTF file does not. start and end are the times of the first and last frame, in seconds.
+     **/
+    struct Timeline {
+        float rate = 0.0F;
+        float start = 0.0F;
+        float end = 0.0F;
+    };
+
     std::vector<Node> nodes;
     std::vector<Mesh> meshes;
     std::vector<Camera> cameras;
     std::vector<Light> lights;
     std::vector<Curves> curves;
     std::vector<Channel> channels;
+    Timeline timeline;
 };
 
 };  // namespace v3d::interchange

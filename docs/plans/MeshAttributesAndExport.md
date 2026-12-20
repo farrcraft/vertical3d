@@ -134,7 +134,7 @@ as a number with no record, as the ADR index requires.
 | [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | done |
 | [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | done |
 | [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | done |
-| [12](#step-12--the-editors-scene-as-a-neutral-scene) | The editor's scene as a neutral scene | `api/interchange`, `src/scene` | 0295, 0296 | open |
+| [12](#step-12--the-editors-scene-as-a-neutral-scene) | The editor's scene as a neutral scene | `api/interchange`, `src/scene` | 0295, 0296 | done |
 | [13](#step-13--the-gltf-writer) | The glTF writer | `api/interchange` | 0295 | open |
 | [14](#step-14--the-usd-writer) | The USD writer | `api/interchange/usd` | 0296 | open |
 | [15](#step-15--the-export-commands) | The export commands | `src/app`, `src/document` | 0295, 0296 | open |
@@ -647,7 +647,7 @@ What landed:
 
 ### Step 12 — The editor's scene as a neutral scene
 
-**Open.** A writer reads `interchange::Scene`, so the editor fills one, as import reads one.
+**Done.** A writer reads `interchange::Scene`, so the editor fills one, as import reads one.
 
 * **The neutral scene gains** what records 0295 and 0296 need of it: a node's rotation order, a
   camera's lens in the form both writers take, and channels on lens and emission paths.
@@ -658,10 +658,51 @@ What landed:
 Cases: a scene exported to the neutral scene and imported back gives equal items, placements,
 attributes and keys within the records' tolerances.
 
+What landed:
+
+* **The neutral scene.** `Node::order` holds one of the six rotation orders, and `Scene::timeline`
+  the rate and the start and end times. `Channel::Path` adds `Yfov`, `Magnification` and
+  `Clipping` on a node's camera and `Colour`, `Intensity` and `Cone` on its light. Each is in
+  the terms `Camera` and `Light` already hold, so glTF's `KHR_animation_pointer` targets and
+  USD's attributes both follow from them. `Camera` needed nothing: `yfov`, `aspect` and
+  `magnification` give glTF's lens and USD's apertures alike. `rescale()` scales the
+  magnification and clipping channels. The importer gives an item its node's order and puts
+  these channels on the camera or light item, so the round trip closes.
+* **Exactness is decided once, in the exporter.** A channel keeps its curves' keys when every
+  curve of more than one key is keyed on the same frames and the part is a sum of its curves.
+  Step keys are a step channel, linear keys a linear one, and any mix of linear and Bezier a
+  cubic spline, a linear key's tangents along its line. That is exact, and wider than record
+  0295's "x, y and z keyed at the same frames by the same interpolation": a curve of one key or
+  none is a constant any channel holds. Otherwise the part is sampled on every frame from its
+  first key to its last. A rotation is always sampled, and so is the angle of a picture taller
+  than it is wide, which is no sum of the editor's angle. A Bezier key's handles are always at
+  the thirds, since `animation::Curve` is Hermite on its slopes. The USD writer samples these
+  channels on every frame of the timeline, which is exact since each plays as its curves do.
+* **`scene::exportScene()`** in `src/scene/Export.h`, with `scene::Exporter`, turns cameras and
+  lights half a turn and their children back, as the importer does. It gives every mesh its
+  corner normals from `brep::cornerNormals()`, and its UV and colour layers on the part that
+  holds them. A layer other than those, the creases and the layers the normals already say is
+  noted and left out: the neutral mesh has no field for it. Step 13 adds one for glTF's `_NAME`
+  attributes. `item::acrossShorter()` and `item::vertical()` turn a lens's angle each way, for
+  the importer and the exporter alike.
+* **Cases.** `ExportTest` checks the nodes, the shared mesh, and the winding and attributes of a
+  cube. It plays each kind of channel, kept or sampled, against the scene at every quarter
+  frame. It checks the lens angle of a wide and a tall picture, and the units. Its round trip
+  exports a scene in centimetres at 30 frames a second. A camera sits between a rotated parent
+  and a child, with keys on each and on its angle, near distance and extent. A spot light is
+  keyed on its colour, intensity, cone and soft edge. A smooth, painted, creased cylinder is
+  shared by two items. It imports the
+  result and checks every item's world matrix, lens and emission at every half frame. Exported
+  again, the mesh gives every corner the same position, normal, UV and colour, and the same
+  creases. A build numbers the points in the order the faces name them, so the indices differ.
+
 ### Step 13 — The glTF writer
 
 **Open.** `interchange::writeGltf(scene, path)` writes `.gltf` or `.glb` as record 0295 decides,
-and returns the notes of what it dropped.
+and returns the notes of what it dropped. `interchange::Mesh` gains the numeric layers other than
+UVs, colours and creases, which the writer writes as `_NAME` attributes and the exporter now
+notes and leaves out. The glTF reader reads the `KHR_animation_pointer` channels the writer writes
+into the lens and emission paths of step 12.
 
 Cases: every fixture and the round-trip scene of step 12 written and read back equal; creases
 and lens keys noted. Every file a case writes passes the Khronos glTF validator, run through its
@@ -670,7 +711,11 @@ npm package by a TypeScript test.
 ### Step 14 — The USD writer
 
 **Open.** `usd::write(scene, path)` in `v3dlib_interchange_usd` writes a stage as record 0296
-decides, and returns its notes.
+decides, and returns its notes. The neutral scene is in metres, so the writer scales it into the
+unit it names as `metersPerUnit`. The USD reader reads what the writer adds. A node's rotation
+order comes from its rotate operation, and the timeline from `timeCodesPerSecond` and the
+start and end codes. Samples of a camera's and a light's attributes become the lens and
+emission channels.
 
 Cases: every fixture and the round-trip scene written and read back equal. Each stage a case
 writes is checked by OpenUSD's C++ validators, which the tree's OpenUSD 26.08 builds:

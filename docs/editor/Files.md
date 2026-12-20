@@ -313,7 +313,8 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
 - **Kinds.** Each node becomes one item: a mesh, a camera, a light or a curve when it carries
   one, in that order, and a group when it carries none. A node that carries more than one
   becomes the first, with the others as its children. Each item takes its node's name, with a
-  number after it when another item has it, as [Scene.md](Scene.md#the-scene) says.
+  number after it when another item has it, as [Scene.md](Scene.md#the-scene) says, and its
+  node's rotation order.
 - **Meshes.** A mesh is built with `brep::build::mesh()`. glTF stores only triangles, so each pair
   that was a quad is joined back into it, unless the two hold different values where they meet.
   USD keeps the file's polygons. Nodes that share a mesh give items that share one geometry. A
@@ -341,8 +342,12 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
 - **Keys.** A key at a time in seconds goes on the frame at that time, at the timeline's rate. A
   rotation's keys become Euler angles, each set the one closest to the key before. Linear and
   step keys keep their interpolation. A cubic spline becomes Bezier keys, with the file's
-  tangents as slopes for a translation or a scale, and automatic slopes for a rotation. The
-  timeline's range is not changed.
+  tangents as slopes for a translation or a scale, and automatic slopes for a rotation. Keys on
+  a node's camera or light go on its camera or light item. A yfov goes on `lens.fov`, taken
+  across the picture's shorter side, and a magnification's height on `lens.extent`. A clipping
+  goes on `lens.near` and `lens.far`, and a colour on `emission.red`, `.green` and `.blue`. An
+  intensity goes on `emission.intensity`. A cone goes on `emission.cone` and on
+  `emission.delta`, the outer cone less the inner. The timeline's range is not changed.
 - **Units.** A file is read in metres, a USD stage scaled by its own `metersPerUnit`. Every
   length is then scaled into the document's unit of length by `interchange::rescale()`: points,
   positions, translation keys, curves and their width, and a camera's clipping and extent.
@@ -354,6 +359,38 @@ logged as a warning, one line each, and the outcome counts them. A file that can
 refused, and the document is left as it was.
 
 Background: [ADR-0122](../adr/editor/0122-editor-import-gltf-and-usd-as-scenes-of-items.md)
+
+## The scene an export writes
+
+`editor::exportScene()` in `src/scene/Export.h` makes an `interchange::Scene` from the document,
+for a writer to write. It is the import reversed, so importing the scene it makes gives the
+document's items back, where they were at every frame.
+
+- **Nodes.** Each item becomes one node, parents before their children, with its name, its
+  flags, its placement and its rotation order. A mesh's node names a mesh, a camera's a camera, a
+  light's a light, a curve item's curves, and a group's nothing. Items that share a geometry name
+  one mesh. A camera or a light is turned half a turn about its own y, and its children are
+  turned back.
+- **Meshes.** Faces run counter-clockwise. `normals` gives each corner the normal it is lit by.
+  Each UV and colour layer is carried on the part that holds it, in the mesh's order, so the
+  first UV set and the first colour are first. Creases are carried on their edges and points.
+  Any other layer is left out with a note.
+- **Cameras and lights.** A lens is given for a picture of the render's size. Its angle runs
+  from the bottom of the picture to the top, its aspect is the render's, and an orthographic
+  extent is half the width and half the height. A spot light's cones are its cone, and its cone
+  less its soft edge.
+- **Keys.** A key goes at its frame over the timeline's rate, in seconds, and the timeline's rate,
+  start and end are given. Each part of an item that curves drive is one channel. It keeps the
+  curves' keys when it can hold them exactly: every curve of more than one key is keyed on the
+  same frames, and the part follows from its curves by a sum. Every part does but a rotation, and
+  but the angle of a picture taller than it is wide. Step keys then make a step channel, linear
+  keys a linear one, and any mix of linear and Bezier keys a cubic spline, a linear key's tangents
+  along its line. Otherwise the channel is the part's value on every frame from its first key to
+  its last, as linear keys, and a rotation is always so, as a quaternion.
+- **Units.** Every length is scaled into metres from the document's unit.
+
+Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md),
+[ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md)
 
 ## RIB export
 

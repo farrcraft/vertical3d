@@ -29,6 +29,7 @@
 
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
+#include <glm/vec4.hpp>
 
 namespace v3d::editor::scene {
 
@@ -52,10 +53,11 @@ class Importer final {
     static glm::quat halfTurn();
     /**
      * A file's perspective angle runs from the bottom of the picture to the top, and the editor's
-     * across the shorter side, which is the width when the picture is taller than it is wide.
+     * across the shorter side, as item::acrossShorter() turns it.
      **/
     static item::Camera::Lens lensOf(const v3d::interchange::Camera& camera);
     static item::Light::Emission emissionOf(const v3d::interchange::Light& light);
+    static item::Item::Order orderOf(v3d::interchange::Node::Order order);
 
     /**
      * The turn of a node's parent's item against the parent node's frame, which the node's own
@@ -95,6 +97,45 @@ class Importer final {
     void addChannel(const v3d::interchange::Channel& channel, std::size_t item);
 
     /**
+     * One property of a lens or an emission that a channel of a node's camera or light drives.
+     * Its value is the sum of the channel's numbers by weights, or the angle across the
+     * picture's shorter side of a yfov when angle holds.
+     **/
+    struct Driven final {
+        const char* path;
+        glm::vec4 weights;
+        bool angle;
+    };
+
+    /**
+     * The properties a channel on a camera or a light drives, or none for a placement's.
+     **/
+    static std::vector<Driven> drivenBy(v3d::interchange::Channel::Path path);
+
+    /**
+     * How much a property changes for a change of each of the channel's numbers, at a value.
+     **/
+    static glm::vec4 gradient(const Driven& driven, const glm::vec4& read, float aspect);
+
+    /**
+     * The keys of each property a channel on a camera or a light drives, in the order of driven.
+     **/
+    std::vector<std::vector<v3d::animation::Curve::Key>> propertyKeys(const v3d::interchange::Channel& channel,
+        const std::vector<Driven>& driven, float aspect) const;
+
+    /**
+     * Note the item a node's camera or light became.
+     **/
+    void remember(const item::Item& item, std::size_t node, std::size_t made);
+
+    /**
+     * Curves on a camera's lens or a light's emission from a channel of its node's camera or
+     * light. A file's yfov becomes the lens's angle across the shorter side as lensOf() turns it,
+     * and its tangents with it.
+     **/
+    void addPropertyChannel(const v3d::interchange::Channel& channel);
+
+    /**
      * One key, from its frame, its value and the file's tangents. A file's tangent is a change a
      * second, and a slope a change a frame. A rotation keyed by a cubic spline has automatic
      * slopes, because its tangents are a quaternion's.
@@ -106,6 +147,11 @@ class Importer final {
     std::vector<boost::shared_ptr<v3d::brep::BRep>> meshes_;
     std::vector<bool> built_;
     std::vector<glm::quat> corrections_;
+    /**
+     * The item each node's camera and light became, by node.
+     **/
+    std::vector<std::optional<std::size_t>> cameraOf_;
+    std::vector<std::optional<std::size_t>> lightOf_;
     Import import_;
 };
 

@@ -18,15 +18,19 @@ Background: [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral
 
 ## The scene
 
-`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds six lists.
-Up is +y. Each list holds one kind of record, and each kind has a header of its own beside
-`Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
+`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds six
+lists and a timeline. Up is +y, and every length is in metres. A reader fills one, and the
+editor fills one to export. Each list holds one kind of record, and each kind has a header of
+its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
 
 - **Nodes.** Each has a name, a parent, a placement and up to one mesh, one camera, one light and
   one set of curves, each by its index in the scene. A node with none of them only groups its
   children.
   - The placement is a `type::Transform` in the parent's space, or the scene's when the node has
     no parent.
+  - `order` is the order the node's rotation turns about its axes, one of the six from `XYZ`,
+    which turns about x first, then y, then z. A format that turns by a quaternion or a matrix
+    gives none, and the node is `XYZ`. The placement's rotation is the same whatever the order.
   - A parent always comes before its children in the list, so a walk in order meets every parent
     first.
   - `visible` and `renders` say whether the node is seen at all and whether a render draws it.
@@ -66,17 +70,25 @@ Up is +y. Each list holds one kind of record, and each kind has a header of its 
 - **Curves.** `curve::Curve` values in the node's space, each of any type, and one width for
   all of them in the node's units. The width is zero when the file does not give one.
   [Curves.md](Curves.md) describes the types.
-- **Channels.** The keyed values of one part of one node's placement: its translation, its
-  rotation or its scale.
+- **Channels.** The keyed values of one part of one node: its translation, rotation or scale,
+  its camera's `Yfov`, `Magnification` or `Clipping`, or its light's `Colour`, `Intensity` or
+  `Cone`.
   - Times are in seconds, rising.
-  - A value is a `vec4` for every part: x, y and z for a translation or a scale, and a
-    quaternion's x, y, z and w for a rotation.
-  - Interpolation is step, linear or cubic spline. A cubic spline key also has a tangent on each
-    side, in value per second.
+  - A value is a `vec4` for every part, which uses as many numbers as the part has, from x. A
+    translation, a scale or a colour is x, y and z, and a rotation a quaternion's x, y, z and w.
+    A magnification, a clipping and a cone are two numbers in the order the camera or light
+    holds them, and a yfov or an intensity one.
+  - Interpolation is step, linear or cubic spline. A linear rotation turns the short way. A cubic
+    spline key also has a tangent on each side, in value per second. It runs to the next key as
+    the cubic Hermite curve of its out tangent and the next key's in tangent.
+- **The timeline.** `timeline` holds the frames a second the keys were set on, and the times of
+  the first and last frame in seconds. The rate is zero when the file does not say, as glTF does
+  not.
 
 Both readers give a scene in metres. `interchange::rescale(scene, factor)` in `Rescale.h`
 multiplies every length by a factor, so a caller that measures in another unit can scale the
-scene into it. The lengths are mesh points, node positions, translation keys and their tangents,
+scene into it, and the editor scales a scene the other way to export it. The lengths are mesh
+points, node positions, the keys and tangents of a translation, a magnification or a clipping,
 curve points, handles and widths, and a camera's clipping planes and orthographic extent.
 Rotations, scales, angles, a NURBS curve's weights and knots, and a light's power are kept.
 

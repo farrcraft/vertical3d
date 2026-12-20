@@ -24,6 +24,7 @@ v3d_add_test(vertical3d
 	"scene/CreateItemTest.cxx"
 	"scene/ImportTest.cxx"
 	"scene/ImportAttributesTest.cxx"
+	"scene/ExportTest.cxx"
 	"script/ArgumentsTest.cxx"
 	"script/TextTest.cxx"
 	"script/DeclarationsTest.cxx"

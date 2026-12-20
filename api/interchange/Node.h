@@ -8,6 +8,7 @@
 #include <api/type/Transform.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -23,6 +24,12 @@ namespace v3d::interchange {
  * else. What a node's flags hide, they hide beneath it too.
  **/
 struct Node {
+    /**
+     * The order a rotation turns about the node's three axes, read from the first letter to
+     * the last. XYZ turns about x first, then y, then z, each about the parent's axes.
+     **/
+    enum class Order : std::uint8_t { XYZ, XZY, YXZ, YZX, ZXY, ZYX };
+
     std::string name;
     bool visible = true;   /**< whether the node is seen at all **/
     bool renders = true;   /**< whether a render draws it **/
@@ -31,6 +38,11 @@ struct Node {
      **/
     std::optional<std::size_t> parent;
     v3d::type::Transform placement;
+    /**
+     * The order the file turns the node in. A format that turns by a quaternion or a matrix says
+     * none, and the node is XYZ. The placement's rotation is the same whatever the order.
+     **/
+    Order order = Order::XYZ;
     std::optional<std::size_t> mesh;
     std::optional<std::size_t> camera;
     std::optional<std::size_t> light;

@@ -59,6 +59,7 @@
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/quaternion_trigonometric.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
@@ -204,12 +205,20 @@ Import Importer::run() {
     // the item each node became, and the turn its item has against the node's own frame
     std::vector<std::size_t> itemOf(scene_.nodes.size(), 0);
     corrections_.assign(scene_.nodes.size(), glm::identity<glm::quat>());
+    cameraOf_.assign(scene_.nodes.size(), std::nullopt);
+    lightOf_.assign(scene_.nodes.size(), std::nullopt);
     for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
         itemOf[index] = addNode(scene_.nodes[index], index, itemOf);
     }
     for (const interchange::Channel& channel : scene_.channels) {
-        if (channel.node < scene_.nodes.size()) {
+        if (channel.node >= scene_.nodes.size()) {
+            continue;
+        }
+        if (channel.path == interchange::Channel::Path::Translation || channel.path == interchange::Channel::Path::Rotation ||
+            channel.path == interchange::Channel::Path::Scale) {
             addChannel(channel, itemOf[channel.node]);
+        } else {
+            addPropertyChannel(channel);
         }
     }
     return std::move(import_);
@@ -229,11 +238,7 @@ item::Camera::Lens Importer::lensOf(const interchange::Camera& camera) {
         lens.projection = item::Camera::Projection::Orthographic;
         lens.extent = camera.magnification.y;
     } else {
-        float fov = camera.yfov;
-        if (camera.aspect > 0.0F && camera.aspect < 1.0F) {
-            fov = 2.0F * std::atan(std::tan(fov / 2.0F) * camera.aspect);
-        }
-        lens.fov = glm::degrees(fov);
+        lens.fov = glm::degrees(item::acrossShorter(camera.yfov, camera.aspect));
     }
     lens.clipping.x = camera.clipping.x;
     // a camera with no far plane is given the far plane of a new one
@@ -257,6 +262,26 @@ item::Light::Emission Importer::emissionOf(const interchange::Light& light) {
     emission.colour = light.colour;
     emission.intensity = light.intensity;
     return emission;
+}
+
+/**
+ **/
+item::Item::Order Importer::orderOf(interchange::Node::Order order) {
+    switch (order) {
+        case interchange::Node::Order::XYZ:
+            return item::Item::Order::XYZ;
+        case interchange::Node::Order::XZY:
+            return item::Item::Order::XZY;
+        case interchange::Node::Order::YXZ:
+            return item::Item::Order::YXZ;
+        case interchange::Node::Order::YZX:
+            return item::Item::Order::YZX;
+        case interchange::Node::Order::ZXY:
+            return item::Item::Order::ZXY;
+        case interchange::Node::Order::ZYX:
+            return item::Item::Order::ZYX;
+    }
+    return item::Item::Order::XYZ;
 }
 
 /**
@@ -315,20 +340,32 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
     placement.position = back * placement.position;
     placement.rotation = back * placement.rotation * corrections_[index];
     made.front()->placement(placement);
+    made.front()->order(orderOf(node.order));
     std::optional<std::size_t> parent;
     if (node.parent && *node.parent < itemOf.size()) {
         parent = itemOf[*node.parent];
     }
     const std::size_t first = add(made.front(), parent);
+    remember(*made.front(), index, first);
 
     // the others sit in the first one's frame, turned as their own kind needs
     for (std::size_t other = 1; other < made.size(); other++) {
         v3d::type::Transform beside;
         beside.rotation = glm::inverse(corrections_[index]) * (turned(*made[other]) ? halfTurn() : glm::identity<glm::quat>());
         made[other]->placement(beside);
-        add(made[other], first);
+        remember(*made[other], index, add(made[other], first));
     }
     return first;
+}
+
+/**
+ **/
+void Importer::remember(const item::Item& item, std::size_t node, std::size_t made) {
+    if (item.kind() == item::Item::Kind::Camera) {
+        cameraOf_[node] = made;
+    } else if (item.kind() == item::Item::Kind::Light) {
+        lightOf_[node] = made;
+    }
 }
 
 /**
@@ -527,6 +564,106 @@ void Importer::addChannel(const interchange::Channel& channel, std::size_t item)
             return;
         }
         import_.curves[item][std::string(part) + AXES[axis]] = v3d::animation::Curve(keys[axis]);
+    }
+}
+
+/**
+ **/
+std::vector<Importer::Driven> Importer::drivenBy(interchange::Channel::Path path) {
+    using Path = interchange::Channel::Path;
+    switch (path) {
+        case Path::Yfov:
+            return { { .path = "lens.fov", .weights = glm::vec4(0.0F), .angle = true } };
+        case Path::Magnification:
+            return { { .path = "lens.extent", .weights = glm::vec4(0, 1, 0, 0), .angle = false } };
+        case Path::Clipping:
+            return { { .path = "lens.near", .weights = glm::vec4(1, 0, 0, 0), .angle = false },
+                { .path = "lens.far", .weights = glm::vec4(0, 1, 0, 0), .angle = false } };
+        case Path::Colour:
+            return { { .path = "emission.red", .weights = glm::vec4(1, 0, 0, 0), .angle = false },
+                { .path = "emission.green", .weights = glm::vec4(0, 1, 0, 0), .angle = false },
+                { .path = "emission.blue", .weights = glm::vec4(0, 0, 1, 0), .angle = false } };
+        case Path::Intensity:
+            return { { .path = "emission.intensity", .weights = glm::vec4(1, 0, 0, 0), .angle = false } };
+        case Path::Cone:
+            // the editor's soft edge is the width between the outer cone and the inner one
+            return { { .path = "emission.cone", .weights = glm::vec4(1, 0, 0, 0), .angle = false },
+                { .path = "emission.delta", .weights = glm::vec4(1, -1, 0, 0), .angle = false } };
+        case Path::Translation:
+        case Path::Rotation:
+        case Path::Scale:
+            break;
+    }
+    return {};
+}
+
+/**
+ **/
+glm::vec4 Importer::gradient(const Driven& driven, const glm::vec4& read, float aspect) {
+    if (!driven.angle) {
+        return driven.weights;
+    }
+    float change = 1.0F;
+    if (aspect > 0.0F && aspect < 1.0F) {
+        // the derivative of 2 atan(a tan(y / 2)) in y
+        const float half = std::tan(read.x / 2.0F);
+        change = aspect * (1.0F + (half * half)) / (1.0F + (aspect * aspect * half * half));
+    }
+    return { glm::degrees(change), 0.0F, 0.0F, 0.0F };
+}
+
+/**
+ **/
+std::vector<std::vector<v3d::animation::Curve::Key>> Importer::propertyKeys(const interchange::Channel& channel,
+    const std::vector<Driven>& driven, float aspect) const {
+    const std::size_t count = std::min(channel.times.size(), channel.values.size());
+    const bool cubic = channel.interpolation == interchange::Channel::Interpolation::CubicSpline &&
+        channel.inTangents.size() >= count && channel.outTangents.size() >= count;
+    std::vector<std::vector<v3d::animation::Curve::Key>> keys(driven.size());
+    for (std::size_t index = 0; index < count && !driven.empty(); index++) {
+        const float frame = channel.times[index] * rate_;
+        if (!std::isfinite(frame) || (!keys[0].empty() && frame - keys[0].back().frame < v3d::animation::Curve::SAME_FRAME)) {
+            continue;
+        }
+        const glm::vec4& raw = channel.values[index];
+        for (std::size_t each = 0; each < driven.size(); each++) {
+            v3d::animation::Curve::Key read;
+            read.frame = frame;
+            read.value = driven[each].angle ? glm::degrees(item::acrossShorter(raw.x, aspect)) : glm::dot(driven[each].weights, raw);
+            if (cubic) {
+                const glm::vec4 slope = gradient(driven[each], raw, aspect);
+                read.in = glm::dot(slope, channel.inTangents[index]);
+                read.out = glm::dot(slope, channel.outTangents[index]);
+            }
+            keys[each].push_back(key(channel, read, cubic));
+        }
+    }
+    return keys;
+}
+
+/**
+ **/
+void Importer::addPropertyChannel(const interchange::Channel& channel) {
+    using Path = interchange::Channel::Path;
+    const interchange::Node& node = scene_.nodes[channel.node];
+    const bool lens = channel.path == Path::Yfov || channel.path == Path::Magnification || channel.path == Path::Clipping;
+    const std::optional<std::size_t> item = lens ? cameraOf_[channel.node] : lightOf_[channel.node];
+    if (!item) {
+        import_.notes.push_back("the keys of node " + node.name + " on a " + (lens ? "camera" : "light") + " it does not have are left out");
+        return;
+    }
+    const float aspect = node.camera && *node.camera < scene_.cameras.size() ? scene_.cameras[*node.camera].aspect : 0.0F;
+    const std::vector<Driven> driven = drivenBy(channel.path);
+    const std::vector<std::vector<v3d::animation::Curve::Key>> keys = propertyKeys(channel, driven, aspect);
+    for (std::size_t each = 0; each < driven.size(); each++) {
+        if (keys[each].empty()) {
+            continue;
+        }
+        if (const std::expected<void, v3d::type::Failure> valid = v3d::animation::Curve::validate(keys[each]); !valid) {
+            import_.notes.push_back("the keys of node " + node.name + " are left out, because " + valid.error().reason);
+            return;
+        }
+        import_.curves[*item][driven[each].path] = v3d::animation::Curve(keys[each]);
     }
 }
 
