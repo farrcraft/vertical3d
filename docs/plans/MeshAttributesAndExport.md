@@ -133,7 +133,7 @@ as a number with no record, as the ADR index requires.
 | [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | done |
 | [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | done |
 | [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | done |
-| [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | open |
+| [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | done |
 | [12](#step-12--the-editors-scene-as-a-neutral-scene) | The editor's scene as a neutral scene | `api/interchange`, `src/scene` | 0295, 0296 | open |
 | [13](#step-13--the-gltf-writer) | The glTF writer | `api/interchange` | 0295 | open |
 | [14](#step-14--the-usd-writer) | The USD writer | `api/interchange/usd` | 0296 | open |
@@ -611,7 +611,7 @@ What landed:
 
 ### Step 11 — moya receives them
 
-**Open.** `render::Triangles::of()` gives normals, UVs and colours beside the points.
+**Done.** `render::Triangles::of()` gives normals, UVs and colours beside the points.
 `SceneTranslator::meshOf()` declares them as `N`, `st` and `Cs` at the interpolation where their
 values agree: vertex where every corner of a vertex agrees, face-varying otherwise. The RIB
 export writes the same parameters on `PointsPolygons`. Creases are not sent: moya reads them only
@@ -620,6 +620,30 @@ on a subdivision surface, which M4 brings.
 Cases: the translator's description and the RIB file of a smooth cylinder carry its normals;
 a mesh with no stored attribute other than its faces' normals gives the description and RIB file
 it gave before. A smooth cylinder renders smooth in the render view.
+
+What landed:
+
+* **`render::Triangles::Varying<T>`** holds a value for each point, or for each corner of
+  each triangle in the order of the indices. `Triangles` holds optional `normals`, `uvs` and
+  `colors` of it. Each attribute chooses its own interpolation, so a cube's UVs are face-varying
+  at its seams while a colour on its points stays vertex.
+* **A wholly flat mesh sends no `N`.** Its faces are all flat and none holds a custom normal, so
+  moya lights each triangle by its own normal, as it did. Every primitive is made so, and its
+  description and RIB file change only by its `st`.
+* **`Cs` is the first colour without its alpha**, on corners or points, as the shaded view takes
+  it. RI's `matte` already shades with a geometry's `Cs`.
+* **The translator declares what moya's RIB client declares** of the export's parameters: the
+  same name, type, width and interpolation, with the values as the fallback. A primvar is
+  declared again only when it changes. A scene takes no primvar back, so a mesh that loses one,
+  as a smooth mesh made flat loses `N`, is removed and made again.
+* **Cases.** `RIBExportVisitorTest` checks that a mesh of no attribute writes `P` alone and a
+  primitive `st` alone. A smooth cylinder writes a vertex `N`, and one with a flat face a
+  face-varying `N`. A colour on points or on faces writes `Cs` of each kind, every corner
+  holding its face's.
+  `SceneTranslatorTest` describes a smooth, painted cylinder and a painted cube as the export
+  does, and declares `N` again or makes the mesh again as its faces change. `DelegateTest`
+  renders a smooth cylinder byte for byte as moya.exe renders its export, with no step between
+  neighbouring pixels across it where a flat one steps from face to face.
 
 ### Step 12 — The editor's scene as a neutral scene
 

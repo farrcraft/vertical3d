@@ -44,6 +44,9 @@ that section to its version, and the section becomes the release's notes.
   become smooth and flat faces and sharp edges, and a custom normal on each corner those do not
   account for, which turns with the mesh as its points move. `brep::setNormals()` does the same
   for any mesh, and `brep::cornerNormals()` gives the normal each corner is lit by.
+- The editor's render view and RIB export send moya a mesh's normals, UVs and colours, as `N`,
+  `st` and `Cs`, so a smooth mesh renders smooth and a painted one in its colours. A mesh
+  whose faces are all flat sends no normals and renders as before.
 
 ### Changed
 

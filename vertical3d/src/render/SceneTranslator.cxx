@@ -35,6 +35,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <map>
@@ -81,6 +82,43 @@ build::Parameters meshOf(const Triangles& cut) {
     return build::Mesh{ .points = moya::Value::points(cut.points), .vertices = vertices, .indices = cut.indices }.parameters();
 }
 
+/** A primvar of values for each point or for each corner, as moya's RIB client declares one. **/
+template <typename T>
+moya::Declaration primvarOf(const std::string& name, const Triangles::Varying<T>& varying, moya::Value value, std::uint32_t width = 1) {
+    return moya::Declaration{ .name = name,
+        .type = value.type(),
+        .count = moya::Declaration::kAny,
+        .width = width,
+        .fallback = std::move(value),
+        .interpolation = varying.corners ? moya::Interpolation::FaceVarying : moya::Interpolation::Vertex };
+}
+
+/** A mesh's normals, texture coordinates and colours as N, st and Cs, as the export sends them. **/
+std::vector<moya::Declaration> primvarsOf(const Triangles& cut) {
+    std::vector<moya::Declaration> made;
+    if (cut.normals) {
+        made.push_back(primvarOf("N", *cut.normals, moya::Value::normals(cut.normals->values)));
+    }
+    if (cut.uvs) {
+        std::vector<float> floats;
+        floats.reserve(cut.uvs->values.size() * 2);
+        for (const glm::vec2& uv : cut.uvs->values) {
+            floats.insert(floats.end(), { uv.x, uv.y });
+        }
+        made.push_back(primvarOf("st", *cut.uvs, moya::Value::floats(floats), 2));
+    }
+    if (cut.colors) {
+        made.push_back(primvarOf("Cs", *cut.colors, moya::Value::colours(cut.colors->values)));
+    }
+    return made;
+}
+
+/** Whether two primvars are declared alike, values included. **/
+bool same(const moya::Declaration& left, const moya::Declaration& right) {
+    return left.name == right.name && left.type == right.type && left.count == right.count && left.width == right.width &&
+        left.interpolation == right.interpolation && left.fallback == right.fallback;
+}
+
 };  // namespace
 
 SceneTranslator::Walk::Walk(SceneTranslator* translator, RIBExportVisitor::Geometries shared) : translator_(translator), shared_(std::move(shared)) {
@@ -106,9 +144,7 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Mesh>& it
     if (cut.indices.empty()) {
         return;
     }
-    const moya::Handle prototype = translator_->object("mesh", translator_->unique("mesh", item->name()));
-    translator_->assign(prototype, meshOf(cut));
-    place(prototype, item->name(), placed);
+    place(translator_->mesh(item->name(), cut), item->name(), placed);
 }
 
 v3d::moya::scene::Handle SceneTranslator::Walk::group(const v3d::brep::BRep& geometry, const std::string& name) {
@@ -123,8 +159,7 @@ v3d::moya::scene::Handle SceneTranslator::Walk::group(const v3d::brep::BRep& geo
     }
     // the group, its mesh, then the mesh's instance, in the order moya's RIB client names them
     const moya::Handle made = translator_->object("group", translator_->unique("group", name));
-    const moya::Handle mesh = translator_->object("mesh", translator_->unique("mesh", name));
-    translator_->assign(mesh, meshOf(cut));
+    const moya::Handle mesh = translator_->mesh(name, cut);
     const moya::Handle held = translator_->object("instance", translator_->unique("instance", name));
     // the mesh's instance takes no material, since each instance that places the group gives one
     translator_->assign(held, { { "prototype", moya::Value::handle(mesh) }, { "group", moya::Value::handle(made) },
@@ -252,6 +287,45 @@ void SceneTranslator::assign(const v3d::moya::scene::Handle& object, const v3d::
     }
 }
 
+v3d::moya::scene::Handle SceneTranslator::mesh(const std::string& name, const Triangles& cut) {
+    const std::pair<std::string, std::string> key("mesh", unique("mesh", name));
+    const std::vector<moya::Declaration> wanted = primvarsOf(cut);
+    moya::Handle made = object(key.first, key.second);
+    std::vector<moya::Declaration>* held = &primvars_[{ made.index, made.generation }];
+    // a scene takes no primvar back, so a mesh that loses one is made again
+    const bool lost = std::ranges::any_of(*held, [&wanted](const moya::Declaration& declared) {
+        return std::ranges::none_of(wanted, [&declared](const moya::Declaration& primvar) { return primvar.name == declared.name; });
+    });
+    if (lost) {
+        forget(made);
+        objects_.erase(key);
+        made = object(key.first, key.second);
+        held = &primvars_[{ made.index, made.generation }];
+    }
+    assign(made, meshOf(cut));
+    for (const moya::Declaration& primvar : wanted) {
+        const auto found = std::ranges::find_if(*held, [&primvar](const moya::Declaration& declared) { return declared.name == primvar.name; });
+        if (found != held->end() && same(*found, primvar)) {
+            continue;
+        }
+        scene_->declare(made, primvar);
+        if (found != held->end()) {
+            *found = primvar;
+        } else {
+            held->push_back(primvar);
+        }
+        changed_ = true;
+    }
+    return made;
+}
+
+void SceneTranslator::forget(const v3d::moya::scene::Handle& object) {
+    values_.erase({ object.index, object.generation });
+    primvars_.erase({ object.index, object.generation });
+    scene_->remove(object);
+    changed_ = true;
+}
+
 void SceneTranslator::light(const v3d::moya::scene::build::Light& terms, const std::string& name) {
     const moya::Handle made = object(terms.kind(), unique(terms.kind(), name));
     build::Parameters parameters = terms.parameters();
@@ -318,10 +392,8 @@ bool SceneTranslator::update(const scene::Scene& scene, const scene::Evaluation&
             ++at;
             continue;
         }
-        values_.erase({ at->second.index, at->second.generation });
-        scene_->remove(at->second);
+        forget(at->second);
         at = objects_.erase(at);
-        changed_ = true;
     }
     if (changed_) {
         scene_->commit();

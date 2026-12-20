@@ -68,7 +68,11 @@ namespace v3d::editor::render {
  * "constantwidth".
  *
  * **A mesh is one PointsPolygons**: every vertex of the mesh, and the triangles each face is
- * cut into, since RI draws a polygon only when it is flat and convex.
+ * cut into, since RI draws a polygon only when it is flat and convex. Its normals are a normal
+ * N, its first UV attribute a float[2] st and its first colour a color Cs, as Triangles gives
+ * them. Each is vertex where every corner at a point holds the same value, and facevarying
+ * otherwise. A mesh whose faces are all flat has no N, and RI lights each triangle by its own
+ * normal. Creases are not written, since RI reads them only on a subdivision mesh.
  *
  * **Geometry several items show is written once.** A geometry that share() names is an object:
  * the block of the first item the walk meets that shows it holds an ObjectBegin, the geometry's

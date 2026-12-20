@@ -386,10 +386,11 @@ the offline renderer reads RIB.
   eye, shining the way the camera looks, so that what it sees is lit
 - then the hierarchy, as nested `AttributeBegin` blocks. Each item's block has an identifier
   name, the item's own, and a `ConcatTransform` of its local matrix. A mesh's block then has one
-  `PointsPolygons` of its triangles, and the blocks of the items beneath it follow inside it. A
-  curve item that renders writes its curves as RI `Curves` in its block. A block is written only
-  when a mesh or a curve that renders is inside it, so a camera, a light, or a group with
-  neither beneath it writes none
+  `PointsPolygons` of its triangles, and the blocks of the items beneath it follow inside it.
+  The mesh's normals, UVs and colours are its `N`, `st` and `Cs`, as
+  [Rendering.md](Rendering.md) gives them. A curve item that renders writes its curves as RI
+  `Curves` in its block. A block is written only when a mesh or a curve that renders is inside
+  it, so a camera, a light, or a group with neither beneath it writes none
 - every face is cut into triangles as `brep::triangulateFace()` cuts it, because RI draws a
   polygon only when it is convex and flat, and a face of more than three corners need be
   neither. Each triangle winds as its face's loop does
