@@ -771,15 +771,19 @@ BOOST_AUTO_TEST_CASE(ribexport_a_painted_mesh_writes_its_colours_test) {
     BOOST_CHECK(meshLine(scene).find("\"facevarying color Cs\"") != std::string::npos);
     const v3d::editor::render::Triangles cut = v3d::editor::render::Triangles::of(*box);
     BOOST_REQUIRE(cut.colors.has_value());
-    BOOST_REQUIRE(cut.colors->corners);
-    BOOST_REQUIRE_EQUAL(cut.colors->values.size(), cut.indices.size());
+    if (!cut.colors) {
+        return;
+    }
+    const v3d::editor::render::Triangles::Varying<glm::vec3>& colours = *cut.colors;
+    BOOST_REQUIRE(colours.corners);
+    BOOST_REQUIRE_EQUAL(colours.values.size(), cut.indices.size());
     for (std::size_t triangle = 0; triangle < cut.indices.size() / 3; triangle++) {
         const std::size_t first = triangle * 3;
         // the face of the triangle is the one that faces the same way
-        const glm::vec3 a = cut.points[static_cast<std::size_t>(cut.indices[first])];
-        const glm::vec3 b = cut.points[static_cast<std::size_t>(cut.indices[first + 1])];
-        const glm::vec3 c = cut.points[static_cast<std::size_t>(cut.indices[first + 2])];
-        const glm::vec3 facing = glm::normalize(glm::cross(c - a, b - a));
+        const glm::vec3 one = cut.points[static_cast<std::size_t>(cut.indices[first])];
+        const glm::vec3 two = cut.points[static_cast<std::size_t>(cut.indices[first + 1])];
+        const glm::vec3 three = cut.points[static_cast<std::size_t>(cut.indices[first + 2])];
+        const glm::vec3 facing = glm::normalize(glm::cross(three - one, two - one));
         std::size_t found = box->faceCount();
         for (v3d::brep::Index face = 0; face < box->faceCount(); face++) {
             if (glm::dot(box->face(face)->normal(), facing) > 0.99F) {
@@ -788,7 +792,7 @@ BOOST_AUTO_TEST_CASE(ribexport_a_painted_mesh_writes_its_colours_test) {
         }
         BOOST_REQUIRE_LT(found, box->faceCount());
         for (std::size_t corner = first; corner < first + 3; corner++) {
-            BOOST_CHECK(cut.colors->values[corner] == glm::vec3(static_cast<float>(found) / 8.0F, 0.25F, 0.5F));
+            BOOST_CHECK(colours.values[corner] == glm::vec3(static_cast<float>(found) / 8.0F, 0.25F, 0.5F));
         }
     }
 }
