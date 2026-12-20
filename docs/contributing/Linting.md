@@ -144,9 +144,16 @@ symbol. It checks the tree's own headers and the standard library's. Two pragmas
   when it never names the type, because the destructor needs the type complete. The check does
   not see that use.
 
-Each `tests` directory has a `.clang-tidy` of its own. It inherits the root file and turns off
-`readability-magic-numbers`, because a test's literal is the value it expects. A new tests
-directory needs a copy of that file.
+Each `tests` directory has a `.clang-tidy` of its own. It inherits the root file and turns off two
+things:
+
+- `readability-magic-numbers`, because a test's literal is the value it expects.
+- The `clang-analyzer` family. Every Boost.Test assertion expands into branches, and the analyzer
+  follows each path through them, so it takes most of the time clang-tidy spends on a test file.
+  A test runs its own paths, and `/analyze` still reads them.
+
+A new tests directory needs a copy of that file. A library or app source that a suite compiles
+keeps every check, because clang-tidy reads the `.clang-tidy` nearest the source file.
 
 `V3D_WARNINGS_AS_ERRORS` also decides whether a clang-tidy finding stops the build. Turning
 either analyser on or off changes the compile commands, so ninja rebuilds what it needs to.
@@ -164,20 +171,26 @@ Two traps, both silent:
 
 ### Analysing a change
 
-The `verify` preset runs both analysers. While a change is in progress, build the suite and the
-app it is tested through by name at that preset, as [Build.md](Build.md#what-to-build-while-working)
-describes for the everyday build. Build the whole `verify` tree before a commit, because a change
-to a header can bring a finding into any file that includes it.
+The `verify` preset runs both analysers. A commit analyses the objects of the source files it
+changes, and a branch analyses the whole tree once, before it is pushed for review:
 
-To check the fix for one finding, build only the object of the file it is in:
+- **Each commit.** Build the object of each source file the commit changes in the `verify` tree,
+  and for a changed header, the object of one source that includes it. Run that build in the
+  background while the next piece of work starts. A finding it reports after the commit is
+  fixed in a commit of its own.
+- **Each push.** Build the whole `verify` tree before the branch is pushed, because a change to a
+  header can bring a finding into any file that includes it. It takes long, so run it in the
+  background. A finding stops the push until it is fixed.
+
+The objects are built by name:
 
 ```
 ninja -C out/build/verify C:/code/vertical3d/moya/libmoya/geometry/Motion.cxx^
 ```
 
 The `^` names the object built from that source. The path is absolute, because the build names
-its sources that way. For a fix in a header, name a source that includes it. One object takes
-seconds, where the target that holds it can take minutes.
+its sources that way. For a header, name a source that includes it. One object takes seconds
+to a few minutes, where the target that holds it can take much longer.
 
 In the `verify` build, clang-tidy runs before the compiler in the same command, and a clang-tidy
 finding stops that command. A file's `/analyze` findings are therefore reported only once its

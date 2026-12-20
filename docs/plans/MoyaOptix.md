@@ -219,15 +219,16 @@ documents as it lands.
 ## How every step is verified
 
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
-  clang-tidy and every review gate stay clean. Kernel code passes `kernel.ts`. The verify preset
-  builds on each step.
+  clang-tidy and every review gate stay clean. Kernel code passes `kernel.ts`. Each step builds
+  the objects of the files it changes in the `verify` tree, and the whole tree is analysed before
+  the branch is pushed, as [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
 * **A build without CUDA is unchanged.** The CUDA back end is an option, off unless asked for.
   With it off, the tree configures, builds and tests as before, on Windows and on Linux.
 * **The HIP back end is unchanged.** Every HIP suite case passes on the RX 6600 after each step,
   and the HIP device's pictures give the same bytes before and after step 6.
 * **The suites.** The offline suite, moya's suite, the HIP suite and the editor's suite pass.
-  Each step with code adds cases, and `failsfirst.ts` is run on the change to show that each new
-  case fails without it.
+  Each step with code adds cases, and `failsfirst.ts` is run on the branch before it is pushed,
+  to show that each new case fails without it.
 * **No CPU picture changes.** Every committed reference render in `moya/tests/data/` gives the
   same bytes on the CPU after every step.
 * **The CUDA suite runs on the GPU step 1 chooses.** A step whose cases need an NVIDIA GPU is not

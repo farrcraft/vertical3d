@@ -246,8 +246,9 @@ TypeScript, run by Node.
 A test that passes without the code it claims to test is a weak test.
 [scripts/failsfirst.ts](../../scripts/failsfirst.ts) checks the cases a changeset adds. CI runs it
 on every pull request that changes more than documents, and fails the pull request when a new case
-passes on the base or is not run. Run it on a branch before review, so that CI does not find it
-first:
+passes on the base or is not run. Run it on the branch once before the branch is pushed, so that
+CI does not find a weak test first. It builds in a worktree of its own, so run it in the
+background beside the whole `verify` build:
 
 ```
 node scripts/failsfirst.ts                  # the branch, from its merge base with main

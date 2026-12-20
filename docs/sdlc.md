@@ -81,13 +81,15 @@ commit implements a decision, the message names the ADR.
 tree compiles and links, so a failure belongs to the change until shown otherwise.
 
 **Lint and static analysis.** cpplint runs on every push. `/WX`, `/analyze` and clang-tidy run
-locally. The tree is clean at all four, so every finding is a real one. See
-[Linting.md](contributing/Linting.md).
+locally. The tree is clean at all four, so every finding is a real one. A commit analyses the
+files it changes, and the whole tree is analysed once before a branch is pushed. See
+[Linting.md](contributing/Linting.md#analysing-a-change).
 
 **Tests.** Each api library has a Boost.Test binary, as does each app with logic worth
 covering. Run them with `ctest --test-dir out/build/x64-Debug --output-on-failure`. A change
-with a testable CPU half brings test cases with it. [Testing.md](contributing/Testing.md) records
-what is covered and what cannot be.
+with a testable CPU half brings test cases with it. `failsfirst.ts` checks that each new case
+fails without the change, once before a branch is pushed. [Testing.md](contributing/Testing.md)
+records what is covered and what cannot be.
 
 **Review.** A changeset merges when its review is clean: it introduces no finding at any
 severity. A defect it did not introduce goes in the known-debt list in [TODO.md](TODO.md).

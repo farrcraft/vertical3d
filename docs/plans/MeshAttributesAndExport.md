@@ -168,11 +168,13 @@ needs step 12. Step 15 runs both writers. Step 16 builds the robot with everythi
 ## How every step is verified
 
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
-  clang-tidy and every review gate stay clean. Each step builds the `verify` preset.
+  clang-tidy and every review gate stay clean. Each step builds the objects of the files it
+  changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
+  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_brep`, `v3dtest_interchange`, `v3dtest_interchange_usd` and the
   editor's suites pass. A step that touches `src/render/` runs moya's suites as well. Each step
-  with code adds cases, and `failsfirst.ts` is run on the change to show that each new case fails
-  without it.
+  with code adds cases, and `failsfirst.ts` is run on the branch before it is pushed, to show
+  that each new case fails without it.
 * **Old documents.** A document of every earlier schema version reads, and its meshes keep their
   points and topology, with the attributes the record gives a mesh that stored none.
 * **No picture changes that the record does not name.** A mesh whose corners hold its faces'

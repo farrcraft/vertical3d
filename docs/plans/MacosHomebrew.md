@@ -166,11 +166,13 @@ decides. Step 14 needs a release with a macOS file attached.
   verified by the macOS job of its pull request once step 10 lands. Before then, a workflow the
   step adds runs it. A step that needs a person at a Mac, such as opening
   the installed app past Gatekeeper, says so in its state note and names who checked it.
-* **Nothing else breaks.** Each step builds the whole tree on Windows in x64-Debug and the verify
-  preset, and passes the Linux jobs and the Flatpak in its pull request.
-* **The gates and the analysers.** A step that changes C++ or TypeScript is clean at every gate,
-  at `/W4 /WX`, at `/analyze` and at clang-tidy. A step that adds Boost.Test cases runs
-  `failsfirst.ts` on them.
+* **Nothing else breaks.** Each step builds the whole tree on Windows in x64-Debug, and passes
+  the Linux jobs and the Flatpak in its pull request.
+* **The gates and the analysers.** A step that changes C++ or TypeScript is clean at every gate
+  and at `/W4 /WX`. It builds the objects of the files it changes in the `verify` tree, and the
+  whole tree is analysed before the branch is pushed, as
+  [Linting.md](../contributing/Linting.md#analysing-a-change) has it. Boost.Test cases a step adds
+  are checked by `failsfirst.ts` on the branch before it is pushed.
 * **The changelog.** Each step that changes what a release ships adds its entry under Unreleased.
 
 ---
