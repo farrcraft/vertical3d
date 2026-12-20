@@ -86,6 +86,11 @@ its `count`, in every project.
 Import does with a file you choose. A relative path is read from the project's
 directory, such as `project.import_scene({ file: "pillars.glb" })`.
 
+`project.export_scene()` writes the scene to the file its `file` names, as File > Export does
+with a file you choose. The extension chooses the format: `.glb` or `.gltf` for glTF, `.usda`,
+`.usdc`, `.usd` or `.usdz` for USD, and `.rib` for RIB. A relative path is written in the
+project's directory, such as `project.export_scene({ file: "robot.glb" })`.
+
 The console lists each command you run from a menu or a key as the script line that does the
 same thing. Copy a line from the list to learn a command's script name and arguments.
 

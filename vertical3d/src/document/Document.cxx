@@ -36,6 +36,7 @@
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/CurveKey.h>
+#include <vertical3d/src/scene/Export.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
@@ -545,6 +546,41 @@ Outcome Document::exportRib(const boost::filesystem::path& file, const v3d::type
         return v3d::type::fail("could not write " + file.string() + ": " + written.error().describe());
     }
     return Done{ .message = "exported " + items(scene_->count()) + " to " + file.string() };
+}
+
+Outcome Document::exportScene(const boost::filesystem::path& file) {
+    const std::string name = file.filename().string();
+    std::string extension = file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+    const bool gltf = extension == ".gltf" || extension == ".glb";
+    const bool usd = extension == ".usd" || extension == ".usda" || extension == ".usdc" || extension == ".usdz";
+    if (!gltf && !usd) {
+        return v3d::type::fail("export: " + name + " is neither glTF nor USD");
+    }
+    // a project's directory is made when the project is first saved, so an export before then
+    // makes it
+    boost::system::error_code made;
+    boost::filesystem::create_directories(file.parent_path(), made);
+    const scene::Export exported = scene::exportScene(*scene_);
+    const std::expected<std::vector<std::string>, v3d::type::Failure> written = gltf
+        ? v3d::interchange::writeGltf(exported.scene, file.string())
+        : v3d::interchange::usd::write(exported.scene, file.string(), scene::metres(scene_->length()));
+    if (!written) {
+        return v3d::type::fail("export: " + written.error().describe());
+    }
+    for (const std::string& note : exported.notes) {
+        logger_->get()->warn("export {}: {}", name, note);
+    }
+    for (const std::string& note : *written) {
+        logger_->get()->warn("export {}: {}", name, note);
+    }
+    std::string message = "exported " + items(scene_->count()) + " to " + name;
+    const std::size_t left = exported.notes.size() + written->size();
+    if (left > 0) {
+        message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
+    }
+    return Done{ .message = message };
 }
 
 std::string Document::items(std::size_t count) {

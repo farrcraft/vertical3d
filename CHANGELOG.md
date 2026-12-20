@@ -69,6 +69,10 @@ that section to its version, and the section becomes the release's notes.
   `displayOpacity` and a mesh's other primvars, and shares an instanced mesh. It leaves out a
   root marked `Blender:generated`, and takes a mesh, camera, light or curves prim as part of its
   parent when it is the parent's only child or is marked as holding it.
+- The editor exports glTF and USD. File > Export > glTF and USD write the scene to a file you
+  name, with its meshes' attributes, cameras, lights and keys. `project.export_scene()` writes
+  glTF, USD or RIB from a script, the format chosen by the file's extension, and so does a
+  headless run. What a file cannot hold is counted in the notice and listed in the log.
 - `canvas::World::triangles()` draws a textured triangle list in the world, placed and tinted as a
   quad is, and in one batch with quads of the same texture.
 - `canvas::DepthOrder` sorts triangle lists, and takes a group. Entries added between `group()`
@@ -95,6 +99,9 @@ that section to its version, and the section becomes the release's notes.
   it.
 - The editor turns a rotation into angles that give it back to the precision it was given, close
   to a quarter turn about the middle axis too.
+- File > Export > RIB asks for the file to write, in place of writing `export.rib` in the
+  project, and names the picture beside it. With no view, as in a headless run, the RIB is seen
+  from a scene camera.
 
 ## [0.2.0] - 2026-12-15
 

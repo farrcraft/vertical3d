@@ -136,8 +136,8 @@ as a number with no record, as the ADR index requires.
 | [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | done |
 | [12](#step-12--the-editors-scene-as-a-neutral-scene) | The editor's scene as a neutral scene | `api/interchange`, `src/scene` | 0295, 0296 | done |
 | [13](#step-13--the-gltf-writer) | The glTF writer | `api/interchange` | 0295 | done |
-| [14](#step-14--the-usd-writer) | The USD writer | `api/interchange/usd` | 0296 | open |
-| [15](#step-15--the-export-commands) | The export commands | `src/app`, `src/document` | 0295, 0296 | open |
+| [14](#step-14--the-usd-writer) | The USD writer | `api/interchange/usd` | 0296 | done |
+| [15](#step-15--the-export-commands) | The export commands | `src/app`, `src/document` | 0295, 0296 | done |
 | [16](#step-16--the-robot) | The robot | `data/scripts/examples`, `tests` | — | open |
 | [17](#step-17--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `moya/tests` | — | open |
 | [18](#step-18--the-documents) | The documents | `docs` | — | open |
@@ -799,15 +799,37 @@ What landed:
 
 ### Step 15 — The export commands
 
-**Open.** `project::export::gltf`, `project::export::usd` and `project::export::rib` each take a
-`file`, relative to the project, and are commands a script can run. The File menu's Export entries
-ask for the file. A headless run exports. Notes are logged and counted in the outcome, as import's
-are. A RIB export with no view to take a camera from, and no camera in the scene, is refused as a
-batch is.
+**Done.** File > Export > glTF, USD and RIB ask for the file, and `project::export_scene` takes a
+`file`, relative to the project, and is a command a script can run. A headless run exports. Notes
+are logged and counted in the outcome, as import's are. A RIB export with no view to take a camera
+from, and no camera in the scene, is refused as a batch is.
 
 Cases in `DocumentTest` and `HeadlessTest`: each export from a script writes its file, and the
 RIB export with no view and no camera is refused. The command table's test of commands with no
-views covers all three.
+views covers it.
+
+What landed:
+
+* **One script command, not three.** `project::export::gltf` would be declared as
+  `project.export.gltf()`, and `export` is a reserved word that no namespace may take, so
+  `editor.d.ts` could not declare it. `project::export_scene` takes every format and chooses by
+  the file's extension, as `project::import_scene` reads either. The menu's
+  `project::export::gltf`, `usd` and `rib` open the file chooser in the project's directory,
+  in save mode, with the format's extensions.
+* **`Document::exportScene()`** runs step 12's exporter and the writer the extension names, a
+  stage in the scene's unit and glTF in metres, and logs both lists of notes as import does. It
+  makes the directory, and is not a change, so the history and the dirty flag stay as they were.
+* **The RIB export takes a file**, in place of `export.rib` in the project, and names the
+  picture with the same stem beside it. With no active view it is seen from the one selected
+  camera, else the first, through `render::shotFrom()` as a batch's frames are; with neither it
+  is refused.
+* **Cases.** `DocumentTest` exports an imported `scene.glb` as `.glb`, `.gltf`, `.usda` and
+  `.usdc` into a directory not yet made, and imports each back as the same four items. It counts
+  the curve glTF leaves out, and refuses an `.obj`. `ProjectFilesTest` runs the script command
+  for each format and checks its journal line, and has the RIB export refuse with no camera and
+  then be seen from one. `HeadlessTest` exports all three headless, and fails a run whose RIB
+  export has no camera. `CommandSetTest`'s run of every command with no views takes the new
+  command, and `BindingsTest` holds `editor.d.ts` and the menu to the commands.
 
 ### Step 16 — The robot
 

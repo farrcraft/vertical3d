@@ -36,9 +36,9 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `PlaybackCommands` and
-`RenderCommands`, the select masks, the transform modes, `project::save` and
-`project::import_scene`. A command that takes the whole event, such as a held camera move or an
-area's command, is not one, nor is a dialog's button.
+`RenderCommands`, the select masks, the transform modes, `project::save`,
+`project::import_scene` and `project::export_scene`. A command that takes the whole event, such
+as a held camera move or an area's command, is not one, nor is a dialog's button.
 
 | Command | Takes | Described in |
 |---|---|---|
@@ -58,6 +58,7 @@ area's command, is not one, nor is a dialog's button.
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
 | `render::batch_processes` | `count` | [Rendering.md](Rendering.md#batch-render) |
 | `project::import_scene` | `file` | below |
+| `project::export_scene` | `file` | below |
 | `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` | [Placing an item by value](#placing-an-item-by-value) |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` | [Scene.md](Scene.md#modelling-operations) |
 | `transform::poly::shade_smooth`, `shade_flat`, `mark_sharp`, `clear_sharp`, `clear_crease` | `parts` | [Scene.md](Scene.md#setting-attributes) |
@@ -117,6 +118,14 @@ project's directory, wherever the editor was started, so a script and the files 
 with the project. With no file named it is refused, since there is nothing to fill it from. It
 is on no menu. File > Import > glTF and USD choose a file instead, and are not commands a script
 can run.
+
+**Exporting by name.** `project::export_scene` writes the scene to the file its `file` names,
+as glTF, USD or RIB by its extension, as File > Export does a file chosen. A relative path is
+written in the project's directory. With no file named, or an extension of none of the three,
+it is refused and writes nothing. A RIB file with no active view is seen from a scene camera,
+and a scene with none is refused, as [Files.md](Files.md#rib-export) describes. One command
+takes every format because `export` is a reserved word, so `project.export.gltf()` could not
+be declared. It is on no menu.
 
 Background: [ADR-0152](../adr/editor/0152-editor-scripts-call-named-commands-with-typed-arguments.md)
 

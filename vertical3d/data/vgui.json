@@ -44,6 +44,8 @@
                   "label": "Export",
                   "type": "submenu",
                   "items": [
+                    { "label": "glTF", "type": "action", "context": "project", "command": "export::gltf" },
+                    { "label": "USD", "type": "action", "context": "project", "command": "export::usd" },
                     { "label": "RIB", "type": "action", "context": "project", "command": "export::rib" }
                   ]
                 },

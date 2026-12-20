@@ -33,6 +33,7 @@
 #include <stop_token>
 #include <streambuf>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/filesystem/directory.hpp>
@@ -261,6 +262,26 @@ BOOST_AUTO_TEST_CASE(a_headless_run_waits_for_its_batch) {
     const std::string camera = frames.filename().string();
     BOOST_CHECK(boost::filesystem::exists(frames / (camera + ".0001.png")));
     BOOST_CHECK(boost::filesystem::exists(frames / (camera + ".0002.png")));
+}
+
+/**
+ * A headless run exports the scene its script made, as glTF, USD and RIB, each into the project
+ * by the name the script gives. Its RIB file is seen from the scene's camera, since there is no
+ * view. A RIB export of a scene with no camera is refused, which fails the run.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_exports) {
+    const Scratch scratch("exports");
+    std::ignore = filmed(scratch.project());
+    BOOST_REQUIRE_EQUAL(headless(scratch.script(
+        "project.export_scene({ file: 'out.glb' });\nproject.export_scene({ file: 'out.usda' });\nproject.export_scene({ file: 'out.rib' });\n"),
+        scratch.project()), 0);
+    BOOST_CHECK(boost::filesystem::exists(scratch.project() / "out.glb"));
+    BOOST_CHECK(boost::filesystem::exists(scratch.project() / "out.usda"));
+    BOOST_CHECK(boost::filesystem::exists(scratch.project() / "out.rib"));
+
+    const Scratch empty("exports_no_camera");
+    BOOST_CHECK_NE(headless(empty.script(BUILDS + std::string("project.export_scene({ file: 'out.rib' });\n")), empty.project()), 0);
+    BOOST_CHECK(!boost::filesystem::exists(empty.project() / "out.rib"));
 }
 
 /**

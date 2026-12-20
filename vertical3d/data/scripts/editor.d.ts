@@ -48,6 +48,7 @@ declare namespace edit {
 }
 
 declare namespace project {
+    function export_scene(args?: { file?: string }): void;
     function import_scene(args?: { file?: string }): void;
     function save(): void;
 }

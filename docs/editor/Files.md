@@ -396,13 +396,31 @@ document's items back, where they were at every frame.
 Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md),
 [ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md)
 
+## Exporting
+
+File > Export > glTF (`project::export::gltf`) chooses a `.glb` or `.gltf` file to write, File >
+Export > USD (`project::export::usd`) a `.usda`, `.usdc`, `.usd` or `.usdz` stage, and File >
+Export > RIB (`project::export::rib`) a `.rib` file. The chooser opens in the project's
+directory, asks before it replaces a file, and gives a name typed without one of the format's
+extensions the first of them. An export makes the file's directory when it is missing, which it
+is for a project not yet saved. An export changes nothing in the document, so it is not in the
+history and leaves the project as clean or as changed as it was.
+
+A script exports through `project::export_scene`, whose `file` chooses the format by its
+extension, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes. The menu's three
+entries are not commands a script can run.
+
+`Document::exportScene()` writes glTF and USD. `editor::exportScene()` in `src/scene/Export.h`
+makes an interchange scene, and `interchange::writeGltf()` or `interchange::usd::write()`,
+described in [api/Interchange.md](../api/Interchange.md), writes it. A glTF file is written in
+metres, and a stage in the scene's unit of length. What the scene holds that the file cannot,
+such as a curve in glTF, is logged as a warning, one line each, and the notice counts it.
+
 ## RIB export
 
-File > Export > RIB (`project::export::rib`) writes the scene as RenderMan RIB to
-`export.rib` in the current project's directory, replacing any file already there. The export
-makes the directory when the project has not been saved yet. The export is one-way:
-nothing reads it back into the editor. The scene document stays the editor's own format, and
-the offline renderer reads RIB.
+The RIB export writes the scene as RenderMan RIB, and names the picture rendering it writes
+beside it, with the extension `.png`. The export is one-way: nothing reads it back into the
+editor. The scene document stays the editor's own format, and the offline renderer reads RIB.
 
 `RIBExportVisitor` sends these requests to a RIB handler, and the export's handler is a
 `rib::Writer`:
@@ -410,13 +428,15 @@ the offline renderer reads RIB.
 - RIB's structure comments, which `writeShot()` writes, then the picture: a `Format` of the
   render settings' size, their `PixelSamples` along each axis, and their device as
   `Option "moya" "string device"`, `cpu` or `gpu`, with no `Hider`. A `Display`
-  names the file the picture is written to, which for the export is `export.png` beside it. A
+  names the file the picture is written to, which for the export is the `.png` beside it. A
   `Display` of type `framebuffer` names no file, for a render whose picture stays in the editor
   ([Rendering.md](Rendering.md))
 - the camera as a `Projection` (orthographic or perspective), `ScreenWindow`, `Clipping` and
   `Transform`. When exactly one camera item is selected the export renders from it, through
   `profile_of()`, from where the scene's evaluation puts it. Otherwise it renders from the
-  active view. Either way the camera takes the picture's size and frame aspect
+  active view's shot. With no active view, as in a headless run, it renders from the first
+  camera item, and a scene with none is refused. Either way the camera takes the picture's size
+  and frame aspect
 - `Surface "matte"` after `WorldBegin`, so that the lights shade every surface. RI's default
   surface, `constant`, ignores lights
 - inside `WorldBegin` and `WorldEnd`, every light first, as a `LightSource` of RI's standard

@@ -6,18 +6,26 @@
 #include "ProjectFiles.h"
 
 #include <api/type/Failure.h>
+#include <api/type/camera/Profile.h>
 #include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/render/Shot.h>
+#include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/ViewPort.h>
 
+#include <algorithm>
+#include <cctype>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -44,11 +52,14 @@ void ProjectFiles::registerCommands(CommandTable* table) const {
     table->press("project::chooser::pick", [parts]() { parts.chooser->pick(); });
     table->press("project::chooser::accept", [parts]() { parts.chooser->accept(); });
     table->press("project::chooser::cancel", [parts]() { parts.chooser->close(); });
-    table->press("project::export::rib", [this]() { exportRib(); });
+    table->press("project::export::gltf", [this]() { exportScene({ ".glb", ".gltf" }); });
+    table->press("project::export::usd", [this]() { exportScene({ ".usda", ".usdc", ".usd", ".usdz" }); });
+    table->press("project::export::rib", [this]() { exportScene({ ".rib" }); });
     table->press("project::import::gltf", [this]() { importScene({ ".gltf", ".glb" }); });
     table->press("project::import::usd", [this]() { importScene({ ".usd", ".usda", ".usdc", ".usdz" }); });
     // there is no file to fill when no script names one
     table->script("project::import_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return importNamed(arguments); });
+    table->script("project::export_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return exportNamed(arguments); });
     // the prompt's buttons, in the order its answers are given
     table->press("project::prompt::answer0", [parts]() { parts.prompt->answer(0); });
     table->press("project::prompt::answer1", [parts]() { parts.prompt->answer(1); });
@@ -170,17 +181,61 @@ Ran ProjectFiles::importNamed(script::Arguments* arguments) const {
 
 /**
  **/
-void ProjectFiles::exportRib() const {
-    const boost::shared_ptr<view::ViewPort> active = parts_.places.activeView();
-    if (!active || !active->camera()) {
-        std::ignore = parts_.reporter.refuse("a scene is exported at a view, and there is no active view");
-        return;
+void ProjectFiles::exportScene(const std::vector<std::string>& extensions) const {
+    parts_.chooser->open(v3d::ui::shell::FileChooser::Mode::Save, parts_.document->project()->directory(), extensions,
+        [this](const boost::filesystem::path& chosen) { std::ignore = exportTo(chosen); });
+}
+
+/**
+ **/
+Ran ProjectFiles::exportNamed(script::Arguments* arguments) const {
+    if (!arguments->has("file")) {
+        return parts_.reporter.refuse("export: a file is named, a glTF file, a USD stage or a RIB file");
     }
-    // the export goes in the project's directory, and the picture is named beside it, so
-    // rendering the file writes it there
-    const boost::filesystem::path& directory = parts_.document->project()->directory();
-    std::ignore = parts_.reporter.report(parts_.document->exportRib(directory / "export.rib", view::shot(*parts_.document->scene(), *active),
-        (directory / "export.png").generic_string()));
+    // a relative file is written in the project's directory, wherever the editor was started
+    const boost::filesystem::path named(arguments->text("file", []() { return std::string(); }));
+    return exportTo(named.is_absolute() ? named : parts_.document->project()->directory() / named);
+}
+
+/**
+ **/
+Ran ProjectFiles::exportTo(const boost::filesystem::path& file) const {
+    std::string extension = file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+    if (extension == ".rib") {
+        return exportRib(file);
+    }
+    return parts_.reporter.report(parts_.document->exportScene(file));
+}
+
+/**
+ **/
+Ran ProjectFiles::exportRib(const boost::filesystem::path& file) const {
+    const scene::Scene& scene = *parts_.document->scene();
+    const boost::shared_ptr<view::ViewPort> active = parts_.places.activeView();
+    std::optional<v3d::type::camera::Profile> from;
+    if (active && active->camera()) {
+        from = view::shot(scene, *active);
+    } else {
+        const std::vector<boost::shared_ptr<scene::item::Camera>> selected = scene.selected<scene::item::Camera>();
+        boost::shared_ptr<scene::item::Camera> camera = selected.size() == 1 ? selected.front() : nullptr;
+        for (auto item = scene.items().begin(); !camera && item != scene.items().end(); ++item) {
+            camera = scene::item::as<scene::item::Camera>(*item);
+        }
+        if (camera) {
+            // the picture's size and aspect come from the render settings, so the view the
+            // profile would otherwise keep them from is any view
+            from = render::shotFrom(scene.evaluate(), camera, v3d::type::camera::Profile("view"));
+        }
+    }
+    if (!from) {
+        return parts_.reporter.refuse("a RIB export with no scene camera is seen at a view, and there is no active view");
+    }
+    // the picture is named beside the file, so rendering the file writes it there
+    boost::filesystem::path picture = file;
+    picture.replace_extension(".png");
+    return parts_.reporter.report(parts_.document->exportRib(file, *from, picture.generic_string()));
 }
 
 };  // namespace v3d::editor::app

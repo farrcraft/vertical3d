@@ -302,6 +302,14 @@ class Document final {
     Outcome exportRib(const boost::filesystem::path& file, const v3d::type::camera::Profile& from,
         const std::string& picture);
 
+    /**
+     * Write the scene as a glTF file (.gltf, .glb) or a USD stage (.usda, .usdc, .usd, .usdz),
+     * the format chosen by the file's extension. A stage is written in the scene's unit, and a
+     * glTF file in metres. The directory is made if it is missing. What the scene holds that the
+     * file cannot is logged as a warning, and counted in what the export says.
+     **/
+    Outcome exportScene(const boost::filesystem::path& file);
+
  private:
     /**
      * What an operation is called, which begins what it says when there was nothing to change,
