@@ -41,12 +41,14 @@ for each part of its domain.
   mean, as USD's `texCoord2f` and `color4f` roles do. `values<T>(name)` gives the values as
   `std::vector<T>`, with `bool` for `Bool`, `std::int32_t` for `Int` and `glm::vec2` for a
   `Uv`, or null when the name or the element type does not match.
-- **Names.** A name is unique across every domain. Six names have a meaning brep defines, each a
-  constant on `Attributes`:
+- **Names.** A name is unique across every domain. Seven names have a meaning brep defines, each
+  a constant on `Attributes`:
   - `sharp`, a `Bool` on edges
   - `flat`, a `Bool` on faces
   - `crease`, a `Float` on edges, a sharpness from 0 to 10, where 10 is infinitely sharp
   - `point_crease`, the same on points
+  - `custom_normal`, a `Float2` on corners, a normal set on a corner in place of the one it
+    derives, as [Normals are derived](#meshes) says
   - `uv`, the first texture coordinate set
   - `color`, the first colour
 - **Conventions.** A UV's origin is the bottom left, with v running up. A colour is linear, in
@@ -64,11 +66,37 @@ for each part of its domain.
   made from the values as they were before the call, so a part can be blended into and from at
   once.
 
-**Normals are derived.** No normal is stored for shading. A flat face is lit by its own normal at
-every corner. A corner of a smooth face is lit by the average of the normals of the smooth faces
-round its vertex. The average stops at a sharp edge, a flat face or the boundary on either side.
-A mesh with no `flat` layer has every face flat. An old document's mesh and an imported mesh
-without normals read that way. A mesh with no `sharp` layer has no sharp edge. Background:
+**Normals are derived.** No normal is stored for shading. `brep::cornerNormals()` gives the
+normal each corner is lit by:
+
+- **A flat face** is lit by its own normal at every corner.
+- **A fan** is the corners round a vertex that the surface joins smoothly. It runs from a corner
+  of a smooth face across each edge that is not sharp and has a smooth face beyond it, as far as
+  it can either way. A sharp edge, a flat face or the boundary ends a fan. A
+  corner of a flat face is a fan of its own.
+- **A fan's corners share one normal**, the sum of their faces' normals, each weighted by the
+  face's angle at the vertex, as Blender and Houdini weight them. A face that is a sliver at the
+  vertex counts for little. Where every angle is zero the sum is unweighted, and where the sum
+  cancels each corner takes its own face's normal.
+- **A custom normal** in `custom_normal` lights its corner in place of the derived one. It is
+  held as two numbers relative to the corner's fan, as Blender holds its custom normals. The
+  first is the tilt from the derived normal over the mean angle between that normal and the
+  fan's edges, negative for a tilt beyond that mean. The second is the turn about the derived
+  normal from the fan's first edge over the angle the fan's edges span, negative for a turn
+  beyond its last edge. A fan right round its vertex starts at its lowest numbered corner. (0, 0),
+  the zero a new corner is given, is the derived normal, so a custom normal moves, turns and
+  stretches with its fan. A fan whose first edge lies along its derived normal cannot hold one.
+- **Defaults.** A mesh with no `flat` layer has every face flat. An old document's mesh and an
+  imported mesh without normals read that way. A mesh with no `sharp` layer has no sharp edge,
+  and one with no `custom_normal` layer no custom normal.
+
+`brep::setNormals()` in `api/brep/Assign.h` lights each corner by a normal given for it, as a
+file's normals light its mesh. Two normals are the same within `SAME_NORMAL`, a cosine of
+1 - 10⁻⁴ or about 0.8 degrees, as Blender compares them. A face is flat where every corner's
+normal is the face's own. An edge between two smooth faces is sharp where the normals either
+side of it differ at either end. A corner whose normal still differs from the one those flags
+derive keeps it as a custom normal. A normal that is zero or not a number takes what its corner
+derives. Background:
 [ADR-0294](../adr/editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md)
 
 **Winding.** A face's loop runs clockwise when seen from outside, and its stored normal points
@@ -95,9 +123,16 @@ append exactly what they are given, which an operation on a mesh uses. The one e
   counter-clockwise face is reversed.
 - `build::Options::joinTriangles` joins pairs of triangles back into quads. A pair is joined
   across the edge they share when that edge is the longest of each, the quad is convex, and the
-  normals differ by no more than `joinAngle`. Where a triangle could join either of two
-  neighbours, the flatter pair is joined first. A flat grid of triangulated squares gives back
-  its squares, never one large face.
+  normals differ by no more than `joinAngle`. They are not joined where their corners at either
+  end of that edge hold different values or different normals, since the quad keeps one corner
+  at each point. Where a triangle could join either of two neighbours, the flatter pair is
+  joined first. A flat grid of triangulated squares gives back its squares, never one large face.
+- `build::Polygons::corners` holds attributes on the input's corners, and each half edge keeps
+  the values of the corner it was read from. `Polygons::normals` holds a normal for each
+  corner, or none, and the built mesh is lit by them through `setNormals()`. Without them every
+  face is flat.
+- `build::Built::vertices` says which vertex each input point became, so a caller can put
+  values the input gives by point, such as creases, on the right vertex.
 - A face with fewer than three distinct corners is left out and counted in `Built::skipped`.
 - `Polygons::corners` holds attributes on the input's corners, each on the `Corner` domain with
   one value for each entry of `indices`. Each value stays on the corner it was given for, through
@@ -1139,12 +1174,12 @@ a normal, a texture coordinate from the first `Uv` layer on corners, and a colou
 `Triangles::colors` are empty when the mesh has no such layer. Which normal a corner carries:
 
 - **Smooth shading** asks for `brep::Normals::Stored`, which lights each corner as the mesh's
-  `flat` and `sharp` layers say, by the rule under [Normals are derived](#meshes). A mesh with
-  no `flat` layer is lit flat.
+  `flat`, `sharp` and `custom_normal` layers say, by the rule under
+  [Normals are derived](#meshes). A mesh with no `flat` layer is lit flat.
 - **Flat shading** asks for `brep::Normals::Face`, which lights each corner by its face's normal
   whatever the mesh stores, so every face shows.
 - `brep::Normals::Vertex` lights each corner by the average of the normals of the faces around
-  its vertex. No view asks for it.
+  its vertex, each weighted by its angle there. No view asks for it.
 - A face whose stored normal is zero, as an extrude's ring is until it is moved, takes its
   normal from its points, and +z when those have no area.
 - **A rendered view** shades its meshes smooth until it has a picture. It then draws them filled,

@@ -315,9 +315,22 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
   becomes the first, with the others as its children. Each item takes its node's name, with a
   number after it when another item has it, as [Scene.md](Scene.md#the-scene) says.
 - **Meshes.** A mesh is built with `brep::build::mesh()`. glTF stores only triangles, so each pair
-  that was a quad is joined back into it. USD keeps the file's polygons. Nodes that share a mesh
-  give items that share one geometry. A mesh that cannot be built, such as one with three faces
-  on an edge, leaves its node a group.
+  that was a quad is joined back into it, unless the two hold different values where they meet.
+  USD keeps the file's polygons. Nodes that share a mesh give items that share one geometry. A
+  mesh that cannot be built, such as one with three faces on an edge, leaves its node a group.
+- **Attributes.** Each value a file gives a point, a face or the whole mesh is put on every
+  corner it covers, so welding a file's split points keeps each corner's own.
+  - **Normals** light the mesh as the file lit it, through `brep::setNormals()`: faces flat or
+    smooth, edges sharp, and a custom normal on each corner the flags do not derive. A mesh
+    without normals has every face flat.
+  - **UV sets and colours** are layers on the corners. The first UV set is named `uv` and the
+    first colour `color`, and the others keep the file's names. A colour the file holds on its
+    points or for the whole mesh goes back onto the points when every corner at each point holds
+    the same.
+  - **Creases** go on the edges and vertices the file's points became.
+  - **Left out, with a note:** an attribute that does not hold one value for each part of its
+    domain, and one whose name another attribute of the mesh has. A crease at points no edge
+    joins is left out too.
 - **Cameras and lights.** A file's camera or light points along -z and the editor's along +z, so
   each is turned half a turn about its own y. Its children and its keys are turned back, so they
   stay where the file put them. A perspective angle is taken across the picture's shorter side.

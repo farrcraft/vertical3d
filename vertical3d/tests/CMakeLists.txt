@@ -23,6 +23,7 @@ v3d_add_test(vertical3d
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"
 	"scene/ImportTest.cxx"
+	"scene/ImportAttributesTest.cxx"
 	"script/ArgumentsTest.cxx"
 	"script/TextTest.cxx"
 	"script/DeclarationsTest.cxx"
@@ -104,6 +105,7 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_event
 	v3dlib_image
 	v3dlib_interchange
+	v3dlib_interchange_usd
 	v3dlib_log
 	v3dlib_moya
 	v3dlib_render

@@ -14,6 +14,8 @@
 #include <api/brep/Layer.h>
 #include <api/brep/build/Polygons.h>
 #include <api/brep/Topology.h>
+#include <api/brep/Triangulation.h>
+#include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
@@ -24,6 +26,7 @@
 #include <expected>
 #include <limits>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -355,6 +358,74 @@ BOOST_AUTO_TEST_CASE(builder_refuses_corner_values_that_do_not_fit_test) {
     mistyped.corners.push_back({ .name = "uv", .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Uv,
         .values = std::vector<float>(24, 0.0F) });
     BOOST_CHECK_EQUAL(refusal(v3d::brep::build::mesh(mistyped, Options())), "attribute uv holds values of another type");
+}
+
+BOOST_AUTO_TEST_CASE(builder_refuses_normals_that_do_not_fit_test) {
+    Polygons few = cube(false);
+    few.normals.assign(3, glm::vec3(0.0F, 1.0F, 0.0F));
+    BOOST_CHECK_EQUAL(refusal(v3d::brep::build::mesh(few, Options())), "there are 3 normals for 24 corners");
+}
+
+BOOST_AUTO_TEST_CASE(builder_lights_each_corner_by_its_normal_test) {
+    // a cube of triangles whose normals point out through its vertices joins into six smooth
+    // quads, each corner lit as the file lights it
+    Polygons round = cube(true);
+    for (const std::uint32_t index : round.indices) {
+        round.normals.push_back(glm::normalize(round.points[index]));
+    }
+    const Built built = made(v3d::brep::build::mesh(round, counterClockwise(true)));
+    const v3d::brep::BRep& mesh = *built.mesh;
+    BOOST_CHECK_EQUAL(mesh.faceCount(), 6U);
+    const std::vector<bool>* flat = mesh.attributes().values<bool>(v3d::brep::Attributes::FLAT);
+    BOOST_REQUIRE(flat != nullptr);
+    BOOST_CHECK(std::find(flat->begin(), flat->end(), true) == flat->end());
+    const std::vector<glm::vec3> lit = v3d::brep::cornerNormals(mesh);
+    for (v3d::brep::Index half = 0; half < mesh.edgeCount(); half++) {
+        BOOST_CHECK_SMALL(glm::distance(lit[half], glm::normalize(mesh.vertex(mesh.edge(half)->vertex())->point())), 0.0001F);
+    }
+
+    // without normals every face is flat
+    BOOST_CHECK(made(v3d::brep::build::mesh(cube(true), counterClockwise(true))).mesh->attributes().find(v3d::brep::Attributes::FLAT) == nullptr);
+}
+
+BOOST_AUTO_TEST_CASE(builder_joins_only_triangles_whose_corners_agree_test) {
+    // one square in two triangles, the first running 0, 1, 2 and the second 0, 2, 3. Corners 0
+    // and 3 are at one end of the diagonal, and 2 and 4 at the other
+    const auto faces = [](const Polygons& polygons) {
+        return made(v3d::brep::build::mesh(polygons, counterClockwise(true))).mesh->faceCount();
+    };
+    Polygons agreeing = grid(1, true);
+    agreeing.corners.push_back({ .name = "uv", .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Uv,
+        .values = std::vector<glm::vec2>{ { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } } });
+    agreeing.normals.assign(6, glm::vec3(0.0F, 0.0F, 1.0F));
+    BOOST_CHECK_EQUAL(faces(agreeing), 1U);
+
+    Polygons seam = agreeing;
+    std::get<std::vector<glm::vec2>>(seam.corners[0].values)[3] = glm::vec2(0.5F, 0.0F);
+    BOOST_CHECK_EQUAL(faces(seam), 2U);
+
+    Polygons bent = agreeing;
+    bent.normals[4] = glm::normalize(glm::vec3(0.0F, 0.5F, 1.0F));
+    BOOST_CHECK_EQUAL(faces(bent), 2U);
+
+    // a difference too small to see is the same normal
+    Polygons close = agreeing;
+    close.normals[4] = glm::normalize(glm::vec3(0.0F, 0.001F, 1.0F));
+    BOOST_CHECK_EQUAL(faces(close), 1U);
+}
+
+BOOST_AUTO_TEST_CASE(builder_says_which_vertex_each_point_became_test) {
+    // each face of the cube has points of its own, which weld into eight vertices, and a point
+    // no face names becomes none
+    Polygons polygons = cube(false);
+    polygons.points.push_back(glm::vec3(5.0F));
+    const Built built = made(v3d::brep::build::mesh(polygons, counterClockwise(false)));
+    BOOST_REQUIRE_EQUAL(built.vertices.size(), polygons.points.size());
+    for (std::size_t point = 0; point + 1 < polygons.points.size(); point++) {
+        BOOST_REQUIRE_LT(built.vertices[point], built.mesh->vertexCount());
+        BOOST_CHECK(built.mesh->vertex(built.vertices[point])->point() == polygons.points[point]);
+    }
+    BOOST_CHECK_EQUAL(built.vertices.back(), v3d::brep::INVALID_ID);
 }
 
 };  // namespace

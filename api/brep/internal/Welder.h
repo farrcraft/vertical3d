@@ -27,6 +27,11 @@ class Welder final {
 
     Index vertex(std::uint32_t point);
 
+    /**
+     * @return the vertex each point has become, or INVALID_ID for a point not yet asked for
+     **/
+    const std::vector<Index>& vertices() const noexcept;
+
  private:
     /**
      * A position's exact bits, for finding every point at it in one lookup.

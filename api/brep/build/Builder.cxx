@@ -5,6 +5,7 @@
 
 #include "Builder.h"
 
+#include <api/brep/Assign.h>
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/HalfEdge.h>
@@ -28,6 +29,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "Built.h"
@@ -105,10 +107,56 @@ bool convex(const std::vector<glm::vec3>& positions, const std::array<Index, 4>&
 }
 
 /**
+ * Whether two of the input's corners hold the same values in every corner attribute, and the
+ * same normal.
+ **/
+bool agree(const Polygons& polygons, Index one, Index other) {
+    for (const Layer& layer : polygons.corners) {
+        const bool equal = std::visit([one, other](const auto& values) { return values[one] == values[other]; }, layer.values);
+        if (!equal) {
+            return false;
+        }
+    }
+    if (polygons.normals.empty()) {
+        return true;
+    }
+    const glm::vec3& first = polygons.normals[one];
+    const glm::vec3& second = polygons.normals[other];
+    const float lengths = glm::length(first) * glm::length(second);
+    return !(lengths > 0.0F) || glm::dot(first, second) >= SAME_NORMAL * lengths;
+}
+
+/**
+ * Whether two triangles that share the edge from `from` to `to` are the halves of a quad. The
+ * edge must be the longest of each, as a quad's diagonal is. The quad they make must be convex
+ * about a normal.
+ **/
+bool makesQuad(const internal::Faces& faces, const std::array<std::size_t, 2>& triangles, Index from, Index to, const glm::vec3& normal) {
+    const std::array<Index, 3> one = startingAt(faces.loops[triangles[0]], from);
+    const std::array<Index, 3> other = startingAt(faces.loops[triangles[1]], to);
+    if (!longestEdge(faces.positions, one) || !longestEdge(faces.positions, other)) {
+        return false;
+    }
+    const std::array<Index, 4> quad{ one[1], one[2], one[0], other[2] };
+    return convex(faces.positions, quad, normal);
+}
+
+/**
+ * Whether two triangles hold the same values at both ends of the edge from `from` to `to`,
+ * which the first runs along and the second runs back along. The quad they would make keeps one
+ * corner at each end, so the two must hold the same.
+ **/
+bool agreeAlong(const Polygons& polygons, const internal::Faces& faces, const std::array<std::size_t, 2>& triangles, Index from, Index to) {
+    const std::array<Index, 3> one = turned(faces.sources[triangles[0]], offsetOf(faces.loops[triangles[0]], from));
+    const std::array<Index, 3> other = turned(faces.sources[triangles[1]], offsetOf(faces.loops[triangles[1]], to));
+    return agree(polygons, one[0], other[1]) && agree(polygons, one[1], other[0]);
+}
+
+/**
  * Join pairs of triangles back into quads, in place. A joined pair leaves the quad in the first
  * triangle's place and an empty loop in the second's.
  **/
-void joinTriangles(internal::Faces* faces, float maximum) {
+void joinTriangles(const Polygons& polygons, internal::Faces* faces, float maximum) {
     const std::vector<glm::vec3>& positions = faces->positions;
     std::vector<std::vector<Index>>* loops = &faces->loops;
     std::vector<std::vector<Index>>* sources = &faces->sources;
@@ -151,13 +199,8 @@ void joinTriangles(internal::Faces* faces, float maximum) {
         if (angle > maximum) {
             continue;
         }
-        const std::array<Index, 3> one = startingAt((*loops)[first], from);
-        const std::array<Index, 3> other = startingAt((*loops)[second], to);
-        if (!longestEdge(positions, one) || !longestEdge(positions, other)) {
-            continue;
-        }
-        const std::array<Index, 4> quad{ one[1], one[2], one[0], other[2] };
-        if (!convex(positions, quad, normals[first] + normals[second])) {
+        if (!makesQuad(*faces, { first, second }, from, to, normals[first] + normals[second]) ||
+            !agreeAlong(polygons, *faces, { first, second }, from, to)) {
             continue;
         }
         candidates.push_back({ angle, first, second, from, to });
@@ -206,6 +249,10 @@ std::expected<void, v3d::type::Failure> checkInput(const Polygons& polygons) {
         if (!std::isfinite(position.x) || !std::isfinite(position.y) || !std::isfinite(position.z)) {
             return v3d::type::fail("point " + std::to_string(point) + " is not finite");
         }
+    }
+    if (!polygons.normals.empty() && polygons.normals.size() != polygons.indices.size()) {
+        return v3d::type::fail("there are " + std::to_string(polygons.normals.size()) + " normals for " +
+            std::to_string(polygons.indices.size()) + " corners");
     }
     Attributes corners;
     for (const Layer& layer : polygons.corners) {
@@ -270,6 +317,7 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
         faces->loops.push_back(std::move(loop));
         faces->sources.push_back(std::move(source));
     }
+    faces->vertices = welder.vertices();
     return {};
 }
 
@@ -281,7 +329,7 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
  *
  * @return nothing when every edge is sound, or why two faces cannot share one
  **/
-std::expected<void, v3d::type::Failure> linkFaces(const Polygons& polygons, const internal::Faces& faces, BRep::Snapshot* parts) {
+std::expected<void, v3d::type::Failure> linkFaces(const Polygons& polygons, const internal::Faces& faces, BRep::Snapshot* parts, std::vector<Index>* sources) {
     parts->vertices.reserve(faces.positions.size());
     for (const glm::vec3& position : faces.positions) {
         parts->vertices.emplace_back(position);
@@ -292,8 +340,7 @@ std::expected<void, v3d::type::Failure> linkFaces(const Polygons& polygons, cons
     std::unordered_map<std::uint64_t, Index> edgeFrom;
     edgeFrom.reserve(faces.corners);
     std::vector<glm::vec3> corners;
-    std::vector<Index> sources;
-    sources.reserve(faces.corners);
+    sources->reserve(faces.corners);
     for (std::size_t entry = 0; entry < faces.loops.size(); entry++) {
         const std::vector<Index>& loop = faces.loops[entry];
         const Index face = static_cast<Index>(parts->faces.size());
@@ -319,7 +366,7 @@ std::expected<void, v3d::type::Failure> linkFaces(const Polygons& polygons, cons
                 half.fullEdge(static_cast<Index>(parts->fullEdges++));
             }
             parts->edges.push_back(half);
-            sources.push_back(faces.sources[entry][corner]);
+            sources->push_back(faces.sources[entry][corner]);
             corners.push_back(faces.positions[to]);
         }
         parts->faces.emplace_back(newellNormal(corners), first);
@@ -328,7 +375,7 @@ std::expected<void, v3d::type::Failure> linkFaces(const Polygons& polygons, cons
         // checkInput() has added every layer to attributes of their own, so each adds here
         parts->attributes.add(layer.name, Domain::Corner, layer.type, 0).value()->values = layer.values;
     }
-    parts->attributes.select(Domain::Corner, sources);
+    parts->attributes.select(Domain::Corner, *sources);
     return {};
 }
 
@@ -344,19 +391,30 @@ std::expected<Built, v3d::type::Failure> mesh(const Polygons& polygons, const Op
     }
     Built built;
     built.skipped = faces.skipped;
+    built.vertices = faces.vertices;
     if (options.joinTriangles) {
-        joinTriangles(&faces, options.joinAngle);
+        joinTriangles(polygons, &faces, options.joinAngle);
         faces.loops.erase(std::remove_if(faces.loops.begin(), faces.loops.end(),
             [](const std::vector<Index>& loop) { return loop.empty(); }), faces.loops.end());
         faces.sources.erase(std::remove_if(faces.sources.begin(), faces.sources.end(),
             [](const std::vector<Index>& source) { return source.empty(); }), faces.sources.end());
     }
     BRep::Snapshot parts;
-    if (auto linked = linkFaces(polygons, faces, &parts); !linked) {
+    std::vector<Index> sources;
+    if (auto linked = linkFaces(polygons, faces, &parts, &sources); !linked) {
         return std::unexpected(std::move(linked.error()));
     }
     built.mesh = boost::make_shared<BRep>();
     built.mesh->restore(parts);
+    if (!polygons.normals.empty()) {
+        std::vector<glm::vec3> normals;
+        normals.reserve(sources.size());
+        for (const Index source : sources) {
+            normals.push_back(polygons.normals[source]);
+        }
+        // a new mesh holds no attribute setNormals() could refuse, and the count is its corners
+        std::ignore = setNormals(*built.mesh, normals);
+    }
     return built;
 }
 

@@ -38,14 +38,17 @@ class Attributes final {
      * SHARP is a Bool on edges: a sharp edge splits the normals of the faces either side of it.
      * FLAT is a Bool on faces: a flat face is lit by its own normal at every corner. A mesh with
      * no FLAT attribute has every face flat. EDGE_CREASE is a Float on edges and POINT_CREASE one
-     * on points, each a sharpness from 0 to 10, where 10 is infinitely sharp. UV names the first
-     * texture coordinate set and COLOR the first colour; a reader names further sets after its
-     * file.
+     * on points, each a sharpness from 0 to 10, where 10 is infinitely sharp. CUSTOM_NORMAL is a
+     * Float2 on corners. It holds a normal set on a corner in place of the one the corner
+     * derives, as two numbers relative to the corners it is averaged with. (0, 0) is the derived
+     * normal. UV names the first texture coordinate set and COLOR the first colour; a reader
+     * names further sets after its file.
      **/
     static constexpr std::string_view SHARP = "sharp";
     static constexpr std::string_view FLAT = "flat";
     static constexpr std::string_view EDGE_CREASE = "crease";
     static constexpr std::string_view POINT_CREASE = "point_crease";
+    static constexpr std::string_view CUSTOM_NORMAL = "custom_normal";
     static constexpr std::string_view UV = "uv";
     static constexpr std::string_view COLOR = "color";
 

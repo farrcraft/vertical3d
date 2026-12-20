@@ -14,6 +14,7 @@
 #include "Index.h"
 #include "Layer.h"
 
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::brep {
@@ -33,6 +34,12 @@ inline constexpr glm::vec4 UNPAINTED{ 1.0F, 1.0F, 1.0F, 1.0F };
  * The greatest crease sharpness. A crease of it is infinitely sharp.
  **/
 inline constexpr float GREATEST_CREASE = 10.0F;
+
+/**
+ * Two unit normals whose dot product is at least this are the same normal: they are within
+ * about 0.8 degrees of each other.
+ **/
+inline constexpr float SAME_NORMAL = 1.0F - 1.0e-4F;
 
 /**
  * Make numbered edges sharp, or smooth. A sharp edge splits the normals of the faces either
@@ -60,6 +67,26 @@ inline constexpr float GREATEST_CREASE = 10.0F;
  *         attribute that is not a Bool on faces
  **/
 [[nodiscard]] Assigned setFlat(BRep& mesh, const std::vector<Index>& faces, bool flat);
+
+/**
+ * Light every corner of a mesh by a normal given for it, as a file's normals light its mesh.
+ *
+ * Each face is made flat when every corner's normal is the face's own, and smooth otherwise.
+ * Each edge between two smooth faces is made sharp when the normals either side of it differ
+ * at either end, and every other edge smooth. A corner whose normal still differs from the one
+ * those flags derive is given it in CUSTOM_NORMAL, and every other corner (0, 0). The attribute
+ * is made only when a corner needs it, and removed when none does. Two normals are the same
+ * when they are within SAME_NORMAL. A normal that is zero or not finite is taken to be whatever
+ * the corner derives. cornerNormals() then gives each corner its normal, within SAME_NORMAL,
+ * unless the corner's fan has no space to hold one, as when its first edge lies along its
+ * derived normal.
+ *
+ * @param mesh the mesh to change
+ * @param normals one for each corner, indexed by half edge
+ * @return whether a value changed, or why nothing was: a count of normals other than the
+ *         mesh's corners, or a FLAT, SHARP or CUSTOM_NORMAL of another domain or type
+ **/
+[[nodiscard]] Assigned setNormals(BRep& mesh, const std::vector<glm::vec3>& normals);
 
 /**
  * Give numbered edges or points a crease sharpness, clamped to 0 to GREATEST_CREASE.

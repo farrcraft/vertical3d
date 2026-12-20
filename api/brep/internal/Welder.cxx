@@ -55,4 +55,10 @@ Welder::PositionKey Welder::positionKey(const glm::vec3& point) {
     return { bits(point.x), bits(point.y), bits(point.z) };
 }
 
+/**
+ **/
+const std::vector<Index>& Welder::vertices() const noexcept {
+    return vertexOf_;
+}
+
 };  // namespace v3d::brep::internal

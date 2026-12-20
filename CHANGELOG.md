@@ -40,6 +40,16 @@ that section to its version, and the section becomes the release's notes.
   creases, into `interchange::Mesh`. glTF's v is turned to run up from the bottom. Each reader
   notes what it still leaves out: glTF's materials and tangents, and USD's subdivision scheme,
   holes and primvars of other types.
+- The editor's import keeps a mesh's normals, UV sets, colours and creases. A file's normals
+  become smooth and flat faces and sharp edges, and a custom normal on each corner those do not
+  account for, which turns with the mesh as its points move. `brep::setNormals()` does the same
+  for any mesh, and `brep::cornerNormals()` gives the normal each corner is lit by.
+
+### Changed
+
+- A smooth corner's normal weights each face round it by its angle at the vertex, as Blender and
+  Houdini do, in place of counting every face alike. A mesh whose faces meet at right angles or
+  in an even fan, as every primitive does, is lit as before.
 
 ## [0.2.0] - 2026-12-15
 

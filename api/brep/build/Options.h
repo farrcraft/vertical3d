@@ -23,8 +23,10 @@ enum class Winding : std::uint8_t { Clockwise, CounterClockwise };
  * joinTriangles joins pairs of triangles back into the quads they were cut from, for a format
  * that stores triangles only. Two triangles are joined across an edge they share when three
  * things hold. The edge is the longest of each, as the diagonal of a quad is. The quad they
- * make is convex. Their normals differ by no more than joinAngle, in radians. Where a triangle
- * could join either of two neighbours, the flatter pair is joined first.
+ * make is convex. Their normals differ by no more than joinAngle, in radians. They are not
+ * joined where their corners at either end of the edge hold different values, or normals that
+ * are not the same within SAME_NORMAL, since the quad keeps one corner at each point. Where a
+ * triangle could join either of two neighbours, the flatter pair is joined first.
  **/
 struct Options {
     /**

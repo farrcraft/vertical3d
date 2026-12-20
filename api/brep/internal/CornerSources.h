@@ -14,23 +14,20 @@
 
 #include <glm/vec3.hpp>
 
-#include "Smoothing.h"
-
 namespace v3d::brep::internal {
 
 /**
  * Where the values a mesh's corners carry come from.
  *
- * It holds the normals asked for, the mesh's smoothing and the half edge before each one. It
- * holds each vertex's averaged normal when vertex normals are asked for. uvs and colors are the
- * first UV and colour attributes, or null when the mesh has none.
+ * It holds the normals asked for. It holds each vertex's averaged normal when vertex normals are
+ * asked for, and each corner's normal when stored normals are. uvs and colors are the first UV
+ * and colour attributes, or null when the mesh has none.
  **/
 struct CornerSources {
     const BRep* mesh = nullptr;
     Normals normals = Normals::Face;
-    Smoothing smoothing;
-    std::vector<Index> before;
     std::vector<glm::vec3> averaged;
+    std::vector<glm::vec3> stored;
     const Layer* uvs = nullptr;
     const Layer* colors = nullptr;
 };

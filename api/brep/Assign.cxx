@@ -5,6 +5,7 @@
 
 #include "Assign.h"
 
+#include <api/brep/internal/Fans.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
@@ -24,6 +25,9 @@
 #include "Layer.h"
 #include "Topology.h"
 
+#include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::brep {
@@ -105,6 +109,29 @@ std::vector<Index> cornersAt(const BRep& mesh, const std::vector<Index>& vertice
     return corners;
 }
 
+/**
+ * @return whether the mesh has an attribute of a name that is not of a domain and type
+ **/
+bool misfits(const BRep& mesh, std::string_view name, Domain domain, Type type) {
+    const Layer* layer = mesh.attributes().find(name);
+    return layer != nullptr && (layer->domain != domain || layer->type != type);
+}
+
+/**
+ * @return a normal at unit length, or zero for one that is zero or not finite
+ **/
+glm::vec3 direction(const glm::vec3& normal) {
+    const float length = glm::length(normal);
+    return std::isfinite(length) && length > 0.0F ? normal / length : glm::vec3(0.0F);
+}
+
+/**
+ * @return whether two normals are the same, which a zero normal is with any
+ **/
+bool same(const glm::vec3& one, const glm::vec3& other) {
+    return one == glm::vec3(0.0F) || other == glm::vec3(0.0F) || glm::dot(one, other) >= SAME_NORMAL;
+}
+
 };  // namespace
 
 /**
@@ -121,6 +148,88 @@ Assigned setFlat(BRep& mesh, const std::vector<Index>& faces, bool flat) {
     return inRange(faces, mesh.faceCount(), "face").and_then([&]() {
         return assign<bool>(mesh, Attributes::FLAT, Domain::Face, Type::Bool, mesh.faceCount(), faces, flat, true);
     });
+}
+
+/**
+ **/
+Assigned setNormals(BRep& mesh, const std::vector<glm::vec3>& normals) {
+    if (normals.size() != mesh.edgeCount()) {
+        return v3d::type::fail("there are " + std::to_string(normals.size()) + " normals for the mesh's " + std::to_string(mesh.edgeCount()) +
+            " corners");
+    }
+    if (misfits(mesh, Attributes::FLAT, Domain::Face, Type::Bool) || misfits(mesh, Attributes::SHARP, Domain::Edge, Type::Bool) ||
+        misfits(mesh, Attributes::CUSTOM_NORMAL, Domain::Corner, Type::Float2)) {
+        return v3d::type::fail("the mesh's flat, sharp or custom_normal attribute is of another domain or type");
+    }
+    const Attributes was = mesh.attributes();
+    std::vector<glm::vec3> wanted;
+    wanted.reserve(normals.size());
+    for (const glm::vec3& normal : normals) {
+        wanted.push_back(direction(normal));
+    }
+
+    // a face is flat where every corner has its own normal
+    std::vector<bool> smooth(mesh.faceCount(), false);
+    std::vector<Index> flatFaces;
+    std::vector<Index> smoothFaces;
+    for (Index face = 0; face < mesh.faceCount(); face++) {
+        const glm::vec3 own = internal::faceNormal(mesh, face);
+        const std::vector<Index> loop = faceLoop(mesh, face);
+        smooth[face] = !std::all_of(loop.begin(), loop.end(), [&](Index corner) { return same(wanted[corner], own); });
+        (smooth[face] ? smoothFaces : flatFaces).push_back(face);
+    }
+
+    // an edge between smooth faces is sharp where their normals part at either end
+    std::vector<Index> before(mesh.edgeCount(), INVALID_ID);
+    for (Index edge = 0; edge < mesh.edgeCount(); edge++) {
+        const Index next = mesh.edge(edge)->next();
+        if (next < before.size()) {
+            before[next] = edge;
+        }
+    }
+    std::vector<bool> parts(mesh.fullEdgeCount(), false);
+    for (Index edge = 0; edge < mesh.edgeCount(); edge++) {
+        const HalfEdge* half = mesh.edge(edge);
+        const Index other = half->pair();
+        if (other == INVALID_ID || other < edge || half->face() == INVALID_ID || mesh.edge(other)->face() == INVALID_ID ||
+            !smooth[half->face()] || !smooth[mesh.edge(other)->face()] || before[edge] == INVALID_ID || before[other] == INVALID_ID) {
+            continue;
+        }
+        // this side's corners at the edge's end and start, against the other side's
+        parts[half->fullEdge()] = !same(wanted[edge], wanted[before[other]]) || !same(wanted[before[edge]], wanted[other]);
+    }
+    std::vector<Index> sharpEdges;
+    std::vector<Index> softEdges;
+    for (Index edge = 0; edge < parts.size(); edge++) {
+        (parts[edge] ? sharpEdges : softEdges).push_back(edge);
+    }
+    // every part is in range and every attribute of the right kind, so none of these refuses
+    std::ignore = setFlat(mesh, smoothFaces, false);
+    std::ignore = setFlat(mesh, flatFaces, true);
+    std::ignore = setSharp(mesh, sharpEdges, true);
+    std::ignore = setSharp(mesh, softEdges, false);
+
+    // what the flags do not derive is kept on the corner
+    const internal::Fans fans(mesh);
+    std::vector<glm::vec2> held(mesh.edgeCount(), glm::vec2(0.0F));
+    bool custom = false;
+    for (Index corner = 0; corner < mesh.edgeCount(); corner++) {
+        if (!same(wanted[corner], fans.derived(corner))) {
+            held[corner] = fans.encode(corner, wanted[corner]);
+            custom = custom || held[corner] != glm::vec2(0.0F);
+        }
+    }
+    Attributes& attributes = mesh.attributes();
+    if (custom) {
+        attributes.add(Attributes::CUSTOM_NORMAL, Domain::Corner, Type::Float2, mesh.edgeCount()).value()->values = held;
+    } else {
+        attributes.remove(Attributes::CUSTOM_NORMAL);
+    }
+    const bool changed = attributes != was;
+    if (changed) {
+        mesh.touch();
+    }
+    return changed;
 }
 
 /**

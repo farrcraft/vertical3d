@@ -24,12 +24,16 @@ namespace v3d::brep::build {
  * corners holds attributes on the faces' corners, each on the Corner domain with one value for
  * each entry of indices. mesh() keeps each value on the corner it was given for, so a value a
  * file split a point for stays on its corner when the point is welded.
+ *
+ * normals holds a normal for each entry of indices, or is empty. mesh() lights each corner by
+ * the normal given for it, through setNormals().
  **/
 struct Polygons {
     std::vector<glm::vec3> points;
     std::vector<std::uint32_t> counts;
     std::vector<std::uint32_t> indices;
     std::vector<Layer> corners;
+    std::vector<glm::vec3> normals;
 
     /**
      * @return faces each given as its points in loop order, one point for every corner of

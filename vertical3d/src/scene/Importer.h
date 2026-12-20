@@ -7,10 +7,12 @@
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
+#include <api/brep/build/Polygons.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Light.h>
+#include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -22,6 +24,7 @@
 #include <array>
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -77,6 +80,17 @@ class Importer final {
      * A mesh's geometry, built the first time a node asks for it, or null when it cannot be.
      **/
     boost::shared_ptr<v3d::brep::BRep> mesh(std::size_t index);
+
+    /**
+     * A file's mesh as polygons to build, its normals, UV sets and colours spread onto its
+     * corners. The first UV set is named UV and the first colour COLOR, and the others keep the
+     * file's names. An attribute that does not hold one value for each part of its domain, or
+     * whose name another has, is left out with a note.
+     *
+     * @param onPoints receives the name of each colour the file holds on its points or for the
+     *        whole mesh, which goes back onto the points once the mesh is built
+     **/
+    v3d::brep::build::Polygons polygonsOf(const v3d::interchange::Mesh& source, std::vector<std::string>* onPoints);
 
     void addChannel(const v3d::interchange::Channel& channel, std::size_t item);
 

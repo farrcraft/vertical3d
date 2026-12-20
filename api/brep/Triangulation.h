@@ -22,12 +22,21 @@ namespace v3d::brep {
  * Which normals a mesh's triangles carry: each face's own, so the faces show when lit, one
  * averaged at each vertex, so the surface looks curved, or the ones the mesh's attributes give.
  *
- * Stored lights a flat face's corners by the face's normal. A corner of a smooth face is lit by
- * the average of the normals of the smooth faces round its vertex. The average stops at a sharp
- * edge, a flat face or the boundary on either side. A mesh with no flat attribute has every
- * face flat.
+ * Vertex averages the normals of every face round a vertex, each weighted by its angle there.
+ * Stored gives each corner the normal cornerNormals() does.
  **/
 enum class Normals : std::uint8_t { Face, Vertex, Stored };
+
+/**
+ * The normal each corner of a mesh is lit by, indexed by half edge.
+ *
+ * A corner of a flat face has the face's normal. A corner of a smooth face has the average of
+ * the normals of the smooth faces round its vertex, each weighted by its angle there. The
+ * average stops at a sharp edge, a flat face or the boundary on either side. A mesh with no
+ * flat attribute has every face flat. A corner whose CUSTOM_NORMAL is set has that normal
+ * instead, which is held relative to the corners averaged with it, so it turns as they do.
+ **/
+std::vector<glm::vec3> cornerNormals(const BRep& mesh);
 
 /**
  * A mesh as triangles: a position and a normal per vertex, and three indices per triangle.

@@ -132,7 +132,7 @@ as a number with no record, as the ADR index requires.
 | [7](#step-7--commands-that-set-attributes) | Commands that set attributes | `src/command`, `src/app` | 0294 | done |
 | [8](#step-8--the-views-draw-them) | The views draw them | `src/view` | 0294 | done |
 | [9](#step-9--the-readers-read-them) | The readers read them | `api/interchange` | 0294 | done |
-| [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | open |
+| [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | done |
 | [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | open |
 | [12](#step-12--the-editors-scene-as-a-neutral-scene) | The editor's scene as a neutral scene | `api/interchange`, `src/scene` | 0295, 0296 | open |
 | [13](#step-13--the-gltf-writer) | The glTF writer | `api/interchange` | 0295 | open |
@@ -565,12 +565,47 @@ What landed:
 
 ### Step 10 — Import keeps them
 
-**Open.** `scene::Importer::mesh()` passes the attributes through `brep::build::mesh()`, and shared
+**Done.** `scene::Importer::mesh()` passes the attributes through `brep::build::mesh()`, and shared
 meshes stay shared. A file's normals become what record 0294 stores: sharp edges and flat faces
 where they split, and the custom normal corner layer, held in each corner's fan space, where the
 derived normal differs. The step adds that layer to `api/brep`, and the owner chooses how far a
 normal may differ before it is kept. Cases in `ImportTest`: each fixture of step 9 imports with
 its attributes on the right corners after welding and winding.
+
+What landed:
+
+* **Three choices by the owner, on 2026-12-19.** Two normals are the same within a cosine of
+  1 - 10⁻⁴, about 0.8 degrees, as Blender compares them when it sets custom normals. A custom
+  normal is held as Blender's fan space holds it. It is a `Float2`: the tilt from the derived
+  normal over the fan's mean edge angle, and the turn from the fan's first edge over its span.
+  (0, 0) is the derived normal. That was chosen over a tangent-plane offset, which does not
+  follow a fan a deformer stretches. A derived smooth normal now weights each face by its angle
+  at the vertex, as Blender and Houdini do, in place of a plain sum. A file's normals on an
+  uneven mesh then need no custom normal. The primitives' faces meet at right angles or in even
+  fans, so they light as before.
+* **`brep::setNormals()`** in `Assign.h` lights each corner by a normal given for it. A face is
+  flat where every corner has its own normal. An edge between smooth faces is sharp where the
+  normals part at either end. A corner the flags still do not light keeps a custom normal.
+  `brep::cornerNormals()` in `Triangulation.h` gives each corner's normal, custom ones
+  included, and `Normals::Stored` draws from it. The fans and their spaces are in
+  `api/brep/internal/Fans.h`.
+* **`build::Polygons::normals`** takes a normal for each corner, and `build::mesh()` hands them
+  to `setNormals()`. Two triangles are joined into a quad only where their corners agree at
+  both ends of the shared edge, in every value and normal, since the quad keeps one corner at
+  each point. `build::Built::vertices` gives the vertex each input point became.
+* **The importer** spreads each normal, UV set and colour onto every corner it covers. The first
+  UV set is `uv` and the first colour `color`, and the others keep the file's names. A colour
+  the file holds on points or on the whole mesh goes back onto the points where every corner
+  agrees. Creases go on the edges and vertices the file's points became. An attribute of the
+  wrong count, a name another has, and a crease at points no edge joins are noted.
+* **Cases.** `NormalsTest` in the brep suite checks the angle weighting and flags found from
+  the normals they derive. It finds a sharp edge on a cylinder, keeps scattered normals as
+  custom ones that turn with the mesh, and checks a missing normal and the refusals.
+  `BuilderTest` checks the normals, the joins they and a UV seam stop, and `Built::vertices`.
+  `ImportAttributesTest` in the editor's suite imports `attributes.glb`, `attributes.usda`,
+  `primvars.usda` and `uneven.gltf`. It checks every corner's normal, UVs and colours against
+  the file's corner it came from. It also checks the creases, the custom normal of the left
+  handed square and the notes.
 
 ### Step 11 — moya receives them
 
