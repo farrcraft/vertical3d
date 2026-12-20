@@ -204,15 +204,17 @@ See [Traps](#traps) for what the copy means when you add a fixture.
 
 The asset suite's `data/` holds the documents and the picture its own cases read, and the
 manifests in `manifest/`. Its glTF fixtures are grouped by what each checks. `models/` holds the
-models the loader reads whole, and `skins/` the skinned and animated ones. `flawed/` holds the
-files it refuses or reads with a note. A case names a fixture by its path from `data/`, such as
-`models/two_surfaces.glb`. The generators that write the glTF fixtures are in
-`api/asset/tests/generators/`, outside the copied directory, and each generator's header says why
-its fixture is shaped as it is. A `make_*_fixture.ts` generator writes glTF by hand through
-`gltf_writer.ts`, and Node runs it from the root of the tree:
+models the loader reads whole, `skins/` the skinned and animated ones, and `rigs/` the cut-out
+rigs. `flawed/` holds the files it refuses or reads with a note. A case names a fixture by its
+path from `data/`, such as `models/two_surfaces.glb`. The generators that write the glTF fixtures
+are in `api/asset/tests/generators/`, outside the copied directory, and each generator's header
+says why its fixture is shaped as it is. A `make_*_fixture.ts` generator writes glTF by hand
+through `gltf_writer.ts`, and Node runs it from the root of the tree:
 `node api/asset/tests/generators/make_skin_fixture.ts`. `make_blender_fixture.py` builds a rig in
-Blender and exports it with Blender's own exporter. moya's `make_blender_smoke.py` simulates a
-puff of smoke in Blender and keeps the grid Blender's own OpenVDB cache writes, and
+Blender and exports it with Blender's own exporter. `make_rig_fixtures.py` builds the cut-out
+rigs in Blender, exports them, and adds what Blender's exporter does not write. moya's
+`make_blender_smoke.py` simulates a puff of smoke in Blender and keeps the grid Blender's own
+OpenVDB cache writes, and
 `make_blender_fire.py` does the same for a small fire, whose flame grid lights it.
 `make_blender_scene.py` makes a scene in Blender, saves it as `blender/scene.blend`, and writes it
 with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for Blender is held to.

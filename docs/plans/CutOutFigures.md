@@ -122,7 +122,7 @@ number with no record, as the ADR index requires.
 | [7](#step-7--blending-in-the-world) | Blending in the world | `api/render/realtime`, `api/image`, imagetool | 0314 | open |
 | [8](#step-8--clipping-in-the-world) | Clipping in the world | `api/render/realtime/canvas` | 0315 | done |
 | [9](#step-9--the-rig) | The rig | `api/animation` | 0313 | done |
-| [10](#step-10--rigs-made-in-blender) | Rigs made in Blender | `api/asset/tests` | 0313 | open |
+| [10](#step-10--rigs-made-in-blender) | Rigs made in Blender | `api/asset/tests` | 0313 | done |
 | [11](#step-11--the-reader) | The reader | `api/asset/media` | 0313 | open |
 | [12](#step-12--drawing-a-rig) | Drawing a rig | `api/render/realtime/canvas` | 0312 to 0315 | open |
 | [13](#step-13--the-documents) | The documents | `docs` | — | open |
@@ -441,18 +441,28 @@ inherit its parent's rotation keeps its own.
 
 ### Step 10 — Rigs made in Blender
 
-**Open.** A Blender script beside `api/asset/tests/generators/make_blender_fixture.py` makes the
+**Done.** `api/asset/tests/generators/make_rig_fixtures.py` builds `rigs/figure.glb` and
+`rigs/effects.glb` in Blender 5.3 and exports them with its own exporter. The owner named the
+extension `V3D_rig` on 2026-12-20. A rig's slots and skins are at the top of the file, and a
+joint's or attachment's own fields on its node, as the owner chose and as VRM lays out its own.
+[Models.md](../api/Models.md#cut-out-rigs-in-gltf) states the extension in full. Blender 5.3
+writes no node visibility at all, at rest or keyed, and its bones run along their own y. The script
+writes the rest visibility, and turns each joint a quarter about z so that its x runs along the
+bone, keeping every node, key and inverse bind matrix where it was. The effects rig also has a
+linked mesh, a sequence, a bounding box, a point, a path and a keyed shear and inheritance. Both
+files pass the Khronos validator with no error.
+
+A Blender script beside `api/asset/tests/generators/make_blender_fixture.py` makes the
 fixtures the reader is tested on. It exports them with Blender 5.3's own exporter. The rig has a
 body, a head, and two arms on two-bone chains. One hand has two attachments, and one sleeve is a
 mesh across the elbow. The rig has a second skin, and a clip that swaps the hand, passes the far arm
 behind the body, and keys a slot's colour. A second fixture holds the fields the record adds that
 the first does not show, such as a clipping polygon, a multiply slot and a deform key.
 
-Blender's exporter writes a plane hidden at rest through `KHR_node_visibility`, shape keys as
-morph targets, and its armature's action. It does not key visibility, and it writes nothing of the
-engine's extension. The script writes both after the export, as step 2's record has them. The
-script is the stopgap that [CutOutAuthoring](../roadmap/CutOutAuthoring.md) replaces for a game's
-own rigs. The fixtures stay
+Blender's exporter writes shape keys as morph targets and its armature's action. It writes no
+node visibility, and nothing of the engine's extension. The script writes both after the export,
+as step 2's record has them. The script is the stopgap that
+[CutOutAuthoring](../roadmap/CutOutAuthoring.md) replaces for a game's own rigs. The fixtures stay
 as the test of what Blender writes.
 
 **Done when** the fixtures are committed with the script that makes them, and
@@ -466,6 +476,10 @@ as the loader refuses other files. It refuses a rig whose indices do not hold. A
 comes after it, or a slot, skin, attachment or track names what the rig lacks. A mesh's uvs,
 triangles, weights or targets do not match its points, or a linked mesh's source is not a mesh. A
 file without the engine's extension reads as the record of step 2 says.
+
+Blender writes a joint's rotation keys as quaternions about z, and a turn past half a circle
+wraps, as the figure's raised arm does from 180° to -110°. The reader turns them into angles that
+run on from key to key, as a rig's rotation keys hold them.
 
 **Done when** the step 10 fixtures read into rigs whose slots, attachments, skins and tracks match
 what the script made, and play to the poses Blender gives at the same times. A file with a broken

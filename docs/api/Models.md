@@ -12,6 +12,7 @@ model is in [rendering/](rendering/README.md). Terms are defined in the
 - [model::Model](#modelmodel)
 - [Skeleton](#skeleton)
 - [Loading glTF](#loading-gltf)
+- [Cut-out rigs in glTF](#cut-out-rigs-in-gltf)
 
 ## Three things called a mesh
 
@@ -132,5 +133,116 @@ file as a scene that keeps its nodes, cameras and lights apart, use
 
 A `model::Model` holds no device resources. To draw it, register it with the renderer's
 `MeshRegistry`, which uploads it once per path. [rendering/](rendering/README.md) covers that.
+
+## Cut-out rigs in glTF
+
+A cut-out rig, as [Animation.md](Animation.md) describes it, is stored in glTF. Standard glTF
+holds every fact it can hold exactly, and the engine's extension `V3D_rig` holds the rest. A
+viewer without `V3D_rig` support shows the figure in its setup pose with the attachments it
+shows at rest, and plays its joints.
+
+### What standard glTF holds
+
+- **The rig's space** is the space of the node that holds its root joints. The figure lies in
+  that space's xy plane, with y up and +z toward the viewer.
+- **A joint is a node.** Its translation, rotation and scale are the joint's, read in the xy
+  plane. Its rotation turns about z alone. **A joint's x axis runs along its bone**, so its length
+  is measured along x.
+- **A region is a node with a mesh of one quad**, a child of its slot's joint. The node places
+  it. The quad's extent gives its size, and its uvs give the rectangle of the texture it shows.
+  The material's base colour texture is the texture, and its base colour factor is the
+  attachment's colour.
+- **A mesh is a node with a mesh of triangles**, skinned to the rig's joints, or a child of its
+  slot's joint when it is not weighted. Its uvs, texture and colour are read as a region's. Its
+  morph targets are its deform targets.
+- **Rest visibility is `KHR_node_visibility`.** Every attachment node with a mesh is hidden,
+  but the setup attachments of the first skin.
+- **Each animation is a clip.** A joint's translation, rotation and scale are keyed on its node,
+  and a deform weight by the mesh node's `weights`. Every other key is a
+  `KHR_animation_pointer` channel.
+
+### The extension
+
+`V3D_rig` at the top of the file lists the rigs. Each refers to nodes by index.
+
+```json
+"extensions": { "V3D_rig": { "rigs": [ {
+    "name": "figure",
+    "joints": [ 2, 3, 4 ],
+    "slots": [ { "name": "hand", "joint": 4, "attachment": "open",
+                 "color": [ 1, 1, 1, 1 ], "dark": [ 0, 0, 0 ], "blend": "normal", "order": 0 } ],
+    "skins": [ { "name": "default", "attachments": [ 5, 6 ], "joints": [ ] } ]
+} ] } }
+```
+
+- **`joints`** lists the joint nodes, each parent before its children. A joint's parent is the
+  nearest joint above its node.
+- **`slots`** are in the setup draw order, the back first. `joint` is the slot's joint node.
+  `attachment` names the attachment shown at rest, and is left out for none. `color` defaults to
+  white, and multiplies every part the slot shows in straight RGBA. `dark` is left out for a slot
+  tinted by colour alone. `blend` is `normal`, `additive`, `multiply` or `screen`, and defaults
+  to `normal`. `order` defaults to the slot's index.
+- **`skins`** are the rig's skins, the default first. `attachments` lists the nodes of the
+  attachments the skin gives. `joints` lists the joint nodes the skin owns.
+
+`V3D_rig` on a joint node holds what a node's transform cannot. Each field is optional.
+
+| Field | Holds | Default |
+|---|---|---|
+| `shear` | the turn of the x and y axes, in radians | `[0, 0]` |
+| `inherit` | what the joint takes from its parent: 0 everything, 1 translation only, 2 no rotation or reflection, 3 no scale, 4 no scale or reflection | 0 |
+| `length` | the bone's length along x | 0 |
+
+`V3D_rig` on an attachment node gives its `type`, its `slot` by index, and its `name` among the
+slot's names. A skin gives the slot that name through this node. The other fields depend on the
+type.
+
+| `type` | The node | Its fields |
+|---|---|---|
+| `region` | a mesh of one quad | `sequence` |
+| `mesh` | a mesh of triangles | `sequence` |
+| `linkedMesh` | a mesh, for a viewer, whose material gives the texture and colour | `source`: the mesh node it takes its points, uvs, triangles, weights and targets from. `deform`: whether its source's deform keys bend it, default true. `sequence` |
+| `clipping` | no mesh | `vertices`. `end`: the last slot clipped, by index, or -1 for the end of the order, default -1. `outside`: whether the parts outside are kept, default false |
+| `boundingBox` | no mesh | `vertices` |
+| `point` | no mesh, placed by its transform | none |
+| `path` | no mesh | `vertices`: in handle, point and out handle of each point. `lengths`: each curve's length. `closed`, default false. `constantSpeed`, default true |
+
+- **`vertices`** is an accessor of `VEC2` floats in the node's xy plane. Optional `joints` and
+  `weights` accessors weight them, four to a vertex, as `JOINTS_0` and `WEIGHTS_0` do, with
+  `joints` indexing the rig's `joints`.
+- **`sequence`** holds `frames`, each a `texture` index with the `min` and `max` of its rectangle
+  in uvs. `frame` is the frame shown at rest, `mode` how the frames run, and `delay` the seconds
+  each is shown. The modes are 0 hold, 1 once, 2 loop, 3 pingpong, 4 once reversed, 5 loop
+  reversed and 6 pingpong reversed. The node's own material shows the setup frame.
+- **The space an attachment is placed in is its joint's as the rig poses it**, with the joint's
+  shear and inheritance. A viewer without the extension places it without them.
+
+### What a clip keys through pointers
+
+| Pointer | Type | Keys |
+|---|---|---|
+| `/nodes/{}/extensions/KHR_node_visibility/visible` | bool, `STEP` | the attachment a slot shows. The slot shows the attachment made visible, and none when its shown attachment is hidden |
+| `/extensions/V3D_rig/rigs/{}/slots/{}/color` | float4 | a slot's colour |
+| `/extensions/V3D_rig/rigs/{}/slots/{}/dark` | float3 | a slot's dark colour |
+| `/extensions/V3D_rig/rigs/{}/slots/{}/order` | int, `STEP` | the draw order. The slots are drawn by rising order, and slots of equal order in the setup order |
+| `/nodes/{}/extensions/V3D_rig/shear` | float2 | a joint's shear |
+| `/nodes/{}/extensions/V3D_rig/inherit` | int, `STEP` | what a joint inherits |
+| `/nodes/{}/extensions/V3D_rig/sequence/frame` | int, `STEP` | the frame a sequence starts from |
+| `/nodes/{}/extensions/V3D_rig/sequence/mode` | int, `STEP` | how a sequence's frames run from the key |
+| `/nodes/{}/extensions/V3D_rig/sequence/delay` | float, `STEP` | the seconds each frame is shown |
+
+A bool is keyed as unsigned bytes and an int as any integer type that is not normalized, as
+`KHR_animation_pointer` requires.
+
+### What Blender writes
+
+Blender 5.3's exporter writes the armature, the planes and skinned meshes, their materials and
+textures, shape keys as morph targets, and each NLA track as a clip of the joints' and shape keys'
+keys. It writes no node visibility and nothing of `V3D_rig`, and its bones run along their own y.
+`api/asset/tests/generators/make_rig_fixtures.py` makes the asset suite's rigs in Blender and
+then turns each joint a quarter about z so that x runs along the bone, keeping every node, key
+and inverse bind matrix where it was. It writes the rest visibility, the extension, the nodes of
+the attachments that have no Blender object, and the pointer keys. The editor is to write rigs
+in the same form.
 
 Background: [ADR-0069](../adr/scene/0069-models-material-parts-over-one-vertex-buffer.md)
