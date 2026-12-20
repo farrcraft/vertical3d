@@ -69,6 +69,9 @@ reported, so the table lists only tags in use.
 | [0005](rendering/0005-2d-one-batched-quad-pipeline.md) | 2D: one batched quad pipeline |
 | [0037](rendering/0037-2d-clip-with-a-per-batch-scissor.md) | 2D: clip with a per-batch scissor |
 | [0075](rendering/0075-2d-a-canvas-may-have-its-own-coordinate-space.md) | 2D: a canvas may have its own coordinate space |
+| [0312](rendering/0312-rendering-a-figure-sorts-as-one-group.md) | Rendering: a figure sorts as one group |
+| [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha |
+| [0315](rendering/0315-rendering-world-parts-are-clipped-on-the-cpu.md) | Rendering: world parts are clipped on the CPU |
 
 ### animation
 
@@ -78,6 +81,7 @@ reported, so the table lists only tags in use.
 | [0217](editor/0217-editor-a-change-of-rotation-order-keeps-the-angles-or-the-pose.md) | Editor: a change of rotation order keeps the angles or the pose |
 | [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
+| [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 
 ### apps
 
@@ -99,6 +103,7 @@ reported, so the table lists only tags in use.
 | [0118](engine/0118-assets-a-loader-is-keyed-by-the-kind-it-produces.md) | Assets: a loader is keyed by the kind it produces |
 | [0119](engine/0119-assets-an-apps-document-list-is-an-asset-manifest.md) | Assets: an app's document list is an asset manifest |
 | [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
+| [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 
 ### audio
 
@@ -353,6 +358,7 @@ reported, so the table lists only tags in use.
 | [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0311](project/0311-tooling-a-test-may-import-a-development-dependency.md) | Tooling: a test may import a development dependency |
+| [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 
 ### lighting
 
@@ -605,6 +611,9 @@ reported, so the table lists only tags in use.
 | [0085](rendering/0085-rendering-a-pass-chooses-whether-depth-is-written.md) | Rendering: a pass chooses whether depth is written |
 | [0115](rendering/0115-rendering-cascaded-shadows-in-a-layered-map.md) | Rendering: cascaded shadows in a layered map |
 | [0155](rendering/0155-rendering-one-device-presents-to-every-window.md) | Rendering: one device presents to every window |
+| [0312](rendering/0312-rendering-a-figure-sorts-as-one-group.md) | Rendering: a figure sorts as one group |
+| [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha |
+| [0315](rendering/0315-rendering-world-parts-are-clipped-on-the-cpu.md) | Rendering: world parts are clipped on the CPU |
 
 ### resources
 
@@ -651,6 +660,7 @@ reported, so the table lists only tags in use.
 | ADR | Decision |
 |---|---|
 | [0071](rendering/0071-skinning-joint-matrices-in-one-storage-buffer.md) | Skinning: joint matrices in one storage buffer |
+| [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 
 ### swapchain
 
@@ -701,6 +711,7 @@ reported, so the table lists only tags in use.
 | [0268](offline/0268-offline-a-gpu-runs-a-sample-again-when-a-tile-is-missing.md) | Offline: a GPU runs a sample again when a tile is missing |
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 | [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
+| [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha |
 
 ### tooling
 

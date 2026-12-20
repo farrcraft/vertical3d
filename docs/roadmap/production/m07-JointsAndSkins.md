@@ -46,6 +46,11 @@ games half.
 - **Where the editor's skins live**: `api/animation`'s skeletons and skins, extended, or records
   of the editor's own translated on export. Not surveyed.
 
+## Beside this milestone
+
+[CutOutAuthoring](../CutOutAuthoring.md) builds the editor's cut-out rigs on this milestone's
+joints, skins and weight painting. A 2D mesh is painted with the same tools.
+
 ## Done when
 
 The cat, skinned and posed in the editor, exports a glTF skin that a demo poses as the editor

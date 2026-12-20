@@ -27,7 +27,10 @@ animation scalar curves on item properties.
 
 ## What it needs
 
-- **IK solvers**: two-bone and chain, with a pole target.
+- **IK solvers**: two-bone and chain, with a pole target. One- and two-bone IK, transform
+  constraints and physics are solved by `api/animation`, as
+  [AnimationConstraints](../../plans/AnimationConstraints.md) builds them, and the editor calls the
+  same solvers. IK along a chain of more than two joints is added there as well.
 - **Constraints**: aim, parent and point, each with a weight that can be keyed.
 - **A switch between FK and IK** on a chain, keyed, with the pose matched at the switch.
 - **Baking**: every solver and constraint bakes to keys on joints, over a range.

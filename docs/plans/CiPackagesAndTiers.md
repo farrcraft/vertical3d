@@ -81,10 +81,10 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | **0308** | done |
 | [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | done |
 | [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | done |
-| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | written; deletion waits for main's daily run |
-| [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | run on main; adding the label waits for a pull request |
-| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open |
-| [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | open |
+| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | runs daily; a deletion waits for a version 14 days old |
+| [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | done |
+| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open; over its size |
+| [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | run by hand failed; its fix waits for main |
 | [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
 | [10](#step-10--the-documents) | The documents | `docs` | — | in part |
 
@@ -319,10 +319,13 @@ nothing.
   the records, and those of the Windows versions pushed before `VCPKG_FORCE_DOWNLOADED_BINARIES`
   are in none, so those are what the prune deletes. They were less than a day old, so the dry run
   listed nothing.
+* **`prune` runs on main, 2026-12-19 and 20.** Main's daily runs 50470743042 and 50608262947
+  installed every set and ran `prune`, which passed in under a minute. Each reported "0 of 0
+  versions unused for 14 days deleted". The oldest versions were pushed on 2026-12-17, so none is
+  old enough to delete before 2026-12-31.
 * **Left to verify:** that the job's token can delete a version its workflow pushed, on the first
-  run of `prune` on main. The push of the merge to main skipped `prune`, which runs only on the
-  daily run at 03:23 UTC and by hand. The feed's size and the packages near the cap wait for a
-  month of runs.
+  daily run from 2026-12-31. The feed's size and the packages near the cap wait for a month of
+  runs.
 
 ### Step 6 — The long checks on a label
 
@@ -357,10 +360,15 @@ ones.
   skipped.
 * **A push to main runs every long check.** The push of the merge `87b8c393` ran all of long.yml's
   jobs, in run 50189709424. The Flatpak's was a cold build of its modules.
-* **Left to do:** verify on the next pull request that adding the label starts the long ones.
-  Pull request 36 merged on 2026-12-18 without the label being added. ADR-0307
-  also names a release. A release still calls only ctest.yml and flatpak.yml, and its tag is on a
-  commit whose push to main ran the long checks.
+* **Adding the label starts the long checks.** The label was added to pull request 39 at
+  17:43:56 on 2026-12-18. Run 50352608075 started two seconds later and ran every job of long.yml:
+  hip, cuda, osl, blender, the Flatpak and both `whole` jobs. Run 50352604627, from the push of
+  `dfb5bd77` just before, skipped them all. Some of the long checks failed on the pull request's
+  own change. The label started them as intended.
+* **A release.** ADR-0307 also names a release. A release still calls only ctest.yml and
+  flatpak.yml, and its tag is on a commit whose push to main ran the long checks.
+
+**Done.**
 
 ### Step 7 — The Actions cache within its size
 
@@ -370,6 +378,24 @@ ones.
 
 **Tests:** the cache's size after a week of runs, against its 10 GB.
 
+**State, 2026-12-20.** Open, and over its size three days after the jobs began reading the feed.
+The cache holds 10.12 GB in 7 entries:
+
+| Entry | Ref | Size |
+|---|---|---|
+| `flatpak-builder-a4bec23b…` | pull request 39 | 4.60 GB |
+| `flatpak-builder-d1c05c65…` | pull request 39 | 4.59 GB |
+| `codeql-trap-…` | main | 0.39 GB |
+| `vulkan-sdk-Windows-1.4.370.0` | main | 0.32 GB |
+| `mesa-Windows-26.2.0` | main | 0.21 GB |
+| `fuzz-corpus-50202282648` | main | 4 MB |
+| `nsis-Windows-3.13` | main | 2 MB |
+
+* **The Flatpak's modules are 9.19 GB of it.** Each Flatpak module entry is about 4.6 GB, and one
+  pull request holds two under different keys. A third would push main's tools out.
+* **CodeQL's trap cache is in it too.** The list above leaves it out.
+* **The week of runs ends on 2026-12-24.** Its hit rates are recorded then.
+
 ### Step 8 — The scheduled run on main
 
 `scheduled.yml` fuzzes in long batches and builds as a release does. The step carries the
@@ -377,6 +403,19 @@ verification CI Workflows left open.
 
 * **A run by hand on main passes**, and a run that crashes a fuzz target opens its issue.
 * **The cold build's time is recorded**, since it is the time a release takes.
+
+**State, 2026-12-20.** Run by hand on main once. It failed, and its fix waits for main.
+
+* **Run 50202282648, 2026-12-18, on `87b8c393`.** It ran the fuzz job, ctest's cold build and
+  every long check, and opened issue 38. Every job passed but ctest's `ci-release`. Every suite and
+  the install passed there. Then the step that renders an OSL scene from the install named
+  `data\osl-surfaces.rib`, but the fixture is now in `data\osl\`. Only a cold run takes that step.
+* **The fix is `c14e4b74`**, on pull request 39. Not yet on main.
+* **The cold build's time.** `release-packages` built every package from source in 2 hours 30
+  minutes, 01:34 to 04:04 UTC. The slowest test job after it, `ci, build`, ended at 07:16, 5 hours
+  42 minutes after the start. The fuzz job ran 4 hours 35 minutes beside them.
+* **Left to verify:** a run by hand on main after pull request 39 merges, and a fuzz crash that
+  opens its issue.
 
 ### Step 9 — Required checks
 

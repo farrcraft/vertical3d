@@ -1,0 +1,253 @@
+# Animation Constraints — IK, Physics and Rules That Pose a Skeleton While It Plays
+
+Drafted 2026-12-20 against `6b2b97f5`. When this plan closes, a skeleton or a cut-out rig holds
+constraints that pose its joints each step, after its clips have played. IK puts the end of a
+chain of one or two joints on a target. A transform constraint makes joints follow another joint, or
+drives one property from another. A path constraint lays joints along a curve. A physics constraint
+lets hair, cloth and tails swing, spring back and fall under gravity and wind on the fixed step. A
+slider poses the skeleton with a frame of a clip chosen by a joint's position or turn. A clip can
+key a constraint's weight. The constraints read from glTF with the engine's extension, and the
+editor's IK and constraints use the same solvers.
+
+Spine's runtime solves these each frame, and its licence rules it out for the games built on the
+engine. The production roadmap's [M8](../roadmap/production/m08-ConstraintsIkAndClips.md) gives the
+editor IK and constraints and bakes them to keys. This plan solves them while a game runs, in
+`api/animation`, where the editor can call the same code.
+
+---
+
+## What the survey found
+
+The tree was read at `6b2b97f5`.
+
+**Nothing poses a joint but a clip.** `sample()` writes a clip into a `Pose`, `blend()` mixes two
+poses, and `palette()` makes each joint global and multiplies it by its inverse bind. There is no
+step between the clips and the palette where a solver could change the pose. The editor has no IK
+and no constraint either.
+
+**The engine steps simulation on a fixed step.** An app's `simulate(float step)` runs on the
+`Accumulator` in seconds, and `Previous<>` with `interpolated()` draws between steps.
+`Playback` already steps a clip this way. Nothing in the tree simulates a spring or a body.
+
+**Curves exist for a path.** `api/curve` holds Bezier, Catmull-Rom and NURBS curves with their
+evaluation. It does not give a point at a length along a curve.
+
+**What Spine's constraints do.** Spine 4.3 holds five kinds, each with a weight that a clip can key.
+They are solved in one order the skeleton works out from what each reads and writes.
+
+* **IK** aims one bone at a target, or bends two so the child's tip reaches it. Two-bone IK bends
+  one way or the other, and softens as the chain nears its full reach. One bone can stretch to
+  reach, or compress, and scales its width with its length if asked.
+* **Transform** makes bones follow a target bone's translation, rotation, scale and shear, each
+  with its own weight and offset, in world or local space, matched or added. In 4.3 any property of
+  the source can drive any property of the bone, within limits.
+* **Path** lays bones along a path attachment, by position and spacing, and turns them along its
+  tangent or as a chain.
+* **Physics** springs a bone's translation, rotation, scale and shear towards where its clips put
+  it. Inertia, strength, damping, mass, wind and gravity shape the motion. It steps at a rate of its
+  own and is reset by a key or when a figure jumps.
+* **Slider** poses the skeleton with one frame of a clip. The frame is keyed, or read from a bone's
+  property across a range.
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0318 | How a skeleton holds constraints, the order it solves them in, and where solving sits between the clips and the palette | [1](#step-1--the-record-constraints-on-a-skeleton) |
+| 0319 | How a physics constraint keeps state and steps, and how a game resets it | [2](#step-2--the-record-physics) |
+
+Each record step researches how established tools make the choice, and the owner chooses among the
+options before the record is drafted. A record that a later step shows is not needed is listed as a
+number with no record, as the ADR index requires.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--the-record-constraints-on-a-skeleton) | The record: constraints on a skeleton | `docs/adr` | **0318** | open |
+| [2](#step-2--the-record-physics) | The record: physics | `docs/adr` | **0319** | open |
+| [3](#step-3--solving-in-order) | Solving in order | `api/animation` | 0318 | open |
+| [4](#step-4--ik) | IK | `api/animation` | 0318 | open |
+| [5](#step-5--transform-constraints) | Transform constraints | `api/animation` | 0318 | open |
+| [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | open |
+| [7](#step-7--physics) | Physics | `api/animation` | 0319 | open |
+| [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | open |
+| [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs` | 0318, 0319 | open |
+| [10](#step-10--constraints-from-gltf) | Constraints from glTF | `api/asset/media` | 0318 | open |
+| [11](#step-11--the-documents) | The documents | `docs` | — | open |
+
+## What blocks what
+
+```
+1 ADR ──> 3 Order ──┬──> 4 IK ─────────┐
+                    ├──> 5 Transform ──┤
+                    ├──> 6 Path ───────┤
+2 ADR ──────────────┼──> 7 Physics ────┼──> 9 Entity ──┐
+AnimationMixing 3 ──┴──> 8 Sliders ────┴──> 10 glTF ───┴──> 11 Documents
+```
+
+Step 3 needs its record. Steps 4 to 8 each add a kind of constraint to step 3's order, and can be
+done in any order. Step 7 also needs its own record. Step 8 needs AnimationMixing's additive poses
+for an additive slider. Step 9 puts constraints and their physics state on an entity. Step 10 reads
+every kind from the extension. Step 11 reads the documents as a whole.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. Each commit builds the objects of the files it
+  changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
+  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+* **The suites.** `v3dtest_animation`, `v3dtest_curve`, `v3dtest_ecs` and `v3dtest_asset_media`
+  pass. Each step with code adds cases, and `failsfirst.ts` is run on the branch before it is
+  pushed, to show that each new case fails without it.
+* **Solvers are tested in 2D and in 3D.** A cut-out rig's joints turn about one axis, and a model's
+  turn freely. Every solver has cases of both.
+* **No picture changes.** A skeleton with no constraint poses as before, and every committed
+  reference image still compares byte for byte.
+
+---
+
+## Working beside the open plans
+
+* **CutOutFigures.** That plan's record defines the rig and the engine's glTF extension. The record
+  of step 1 says how constraints sit in a rig, including those a skin owns, and amends
+  CutOutFigures' record to add the extension's constraint fields.
+* **AnimationMixing.** Constraints solve after the mixer has written the pose. A key of a
+  constraint's weight mixes as a joint's key does. A slider samples a clip as a track does.
+* **M8.** The editor's IK, aim, parent and point constraints call this plan's solvers, and bake
+  their results to keys. A rig the editor exports can keep its constraints rather than bake them.
+* **This plan takes ADR-0318 and ADR-0319.**
+* **Each commit names its paths**, with `git commit -- <paths>`.
+
+---
+
+### Step 1 — The record: constraints on a skeleton
+
+**Open.** The record answers four questions. It reads how Spine's update cache, Unity's Animation
+Rigging jobs, Godot's `SkeletonModifier3D` stack, Unreal's Control Rig and Blender's constraint
+stack order and solve constraints.
+
+* **Where solving sits.** Constraints change a `Pose` after the clips and before `palette()`. A
+  solver works on world transforms, so the record says whether a pose gains world transforms
+  worked out as solving needs them, or a separate solved pose holds them.
+* **The order.** An order worked out from what each constraint reads and writes, as Spine's is, or
+  the order the author lists them in, as Blender's stack is. What happens when two constraints
+  write one joint.
+* **2D and 3D.** Whether each solver has one form for a joint that turns about one axis and one for
+  a joint that turns freely, or one form that holds both. A two-bone chain bends in a plane either
+  way, and the record says how a 3D chain names its plane with a pole target, as M8 asks.
+* **Keyed values.** Which of a constraint's values a clip can key: its weights, its target, its
+  bend direction. A skin that owns a constraint turns it on and off.
+
+### Step 2 — The record: physics
+
+**Open.** The record answers three questions. It reads how Spine's physics constraint, Unity's
+Dynamic Bone and Magica Cloth, Unreal's AnimDynamics and Rigid Body node, and Godot's
+`SpringBoneSimulator3D` step their springs.
+
+* **What a constraint holds and what an instance holds.** The settings are shared by every figure
+  that uses a rig. The velocities and the last positions belong to one figure. The record says
+  where each lives, and how two figures that share a rig stay apart.
+* **How it steps.** On the engine's fixed step, or at a rate of its own inside it, as Spine's is.
+  How it is drawn between steps. How the result stays the same on every run, so a replay matches.
+* **How it is reset.** A figure that jumps across the world would swing wildly. The record says how
+  a game resets the springs, and whether a clip can key a reset.
+
+### Step 3 — Solving in order
+
+**Open.** `api/animation` gains a list of constraints for a skeleton, solved in the order step 1
+decides between the clips and the palette. Each constraint has a weight from 0 to 1, where 0 leaves
+the pose as the clips put it.
+
+**Done when** tests find a skeleton with no constraint poses and gives its palette as before. A
+constraint of weight 0 changes nothing. Two constraints, one reading what the other writes, solve
+in the order the record says, whatever order they were added in.
+
+### Step 4 — IK
+
+**Open.** One joint aims at a target. Two joints bend so the tip of the second reaches a target,
+bent one way or the other, and softened as the chain nears its full reach. A single joint can
+stretch to reach, or compress. A 3D chain bends towards a pole target. A weight mixes the solved
+pose with the pose the clips gave.
+
+**Done when** tests find a two-bone arm's tip on a target within reach, and the arm straight
+towards a target out of reach. The bend flips with its direction, and with its pole target in 3D.
+Softness slows the chain as it straightens, without the snap of a hard limit. A stretching joint
+reaches a far target. A weight of a half lands between the two poses.
+
+### Step 5 — Transform constraints
+
+**Open.** Joints follow a target joint's translation, rotation, scale and shear, each with a weight
+and an offset, in world or local space, matched or added to. A mapping drives any one property from
+another, within limits, as Spine 4.3's does.
+
+**Done when** tests find a joint matching its target's rotation at full weight and half way at half
+weight. An offset holds as the target moves. Added mode adds the target's change to the joint's own
+pose. A mapping turns a wheel as its axle moves, and stops at its limit.
+
+### Step 6 — Path constraints
+
+**Open.** Joints lie along a curve from `api/curve`, at a position and spacing given as a length or
+a fraction of the curve. They turn along the curve's tangent, or as a chain that keeps each joint's
+length. `api/curve` gains the point at a length along a curve, which the constraint needs.
+
+**Done when** tests find the point at a length along a straight curve and along a quarter circle
+within a tolerance. A chain of joints on a quarter circle lies on it with even spacing, each turned
+along its tangent. Moving the position slides the chain along the curve.
+
+### Step 7 — Physics
+
+**Open.** A physics constraint springs a joint's translation, rotation, scale and shear towards
+where the clips and earlier constraints put it. Its settings are inertia, strength, damping, mass,
+wind, gravity and a limit on speed, each channel with a weight of its own. It steps and resets as
+step 2 decides.
+
+**Done when** tests find a joint at rest stays at rest. A joint whose parent moves swings and
+settles back where the clips put it. More damping settles it sooner. Gravity and wind pull it down
+and across. Two figures on one rig swing apart. The same steps give the same pose on every run.
+A reset puts the joint where the clips put it, with no velocity.
+
+### Step 8 — Sliders
+
+**Open.** A slider poses the skeleton with one frame of a clip. The frame is keyed, or read from a
+joint's property across a range, in world or local space. A slider can loop, and can add its pose
+on top as an additive track does.
+
+**Done when** tests find a slider driven by a joint's turn picks the clip's frame for that turn. A
+looping slider wraps past the clip's end. An additive slider adds its frame's change to the pose.
+
+### Step 9 — Constraints on an entity
+
+**Open.** `api/ecs` holds each entity's constraint state beside its playback. Constraints solve in
+`simulate()` after the clips, and physics steps there. An entity drawn between steps draws its
+solved pose between steps.
+
+**Done when** tests find an entity's IK holds a foot on a target as its walk plays, and its physics
+swings a tail as it turns, both stepped on the fixed step. The drawn pose changes continuously
+between steps.
+
+### Step 10 — Constraints from glTF
+
+**Open.** `api/asset/media` reads every kind of constraint from the engine's glTF extension into a
+skeleton or a rig, with their keyed weights. A Blender script beside CutOutFigures' writes a fixture
+from Blender's own IK, copy-transform and spline constraints and a spring set up in its extension.
+The record of step 1 says the fields, and amends CutOutFigures' record to add them. A Blender
+constraint with no equal here is written as its baked keys, and the script says which.
+
+**Done when** the fixture reads into a skeleton whose constraints match the script's, and plays to
+the poses Blender gives at the same times for the kinds Blender solves alike. A file with a broken
+constraint is refused with its reason.
+
+### Step 11 — The documents
+
+**Open.** [Animation.md](../api/Animation.md) gains a section on constraints: each kind, its
+settings, the order they solve in, and physics. [ECS.md](../api/ECS.md) describes the state an
+entity holds. [Models.md](../api/Models.md) states what the reader takes from a constraint.
+[Curves.md](../api/Curves.md) describes the point at a length. M8 names the solvers its editor
+constraints call. The changelog records the constraints.
+
+**Done when** each document states its rule in full and the plan moves to `completed/`.
