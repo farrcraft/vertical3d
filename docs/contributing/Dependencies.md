@@ -565,17 +565,24 @@ npm test            # the review gates' own tests
 
 The rules for `package.json`:
 
-- **It holds development dependencies only.** No code that runs imports a package, so a gate or
-  a generator runs with `node <file>.ts` and no install. A package that a gate would import at
-  run time is not added.
+- **It holds development dependencies only.** No gate or generator imports a package, so either
+  runs with `node <file>.ts` and no install. A package that a gate would import at run time is
+  not added.
+- **A test may import one.** A TypeScript file under a `tests` directory runs where the tree is
+  built and its suites run, after `npm ci`. A fixture generator in a tests directory's `data`
+  is a generator, not a test. The Khronos glTF validator, `gltf-validator`, is imported this
+  way, and since it ships no declarations, `api/interchange/tests/gltf-validator.d.ts` declares
+  what the test uses of it.
 - **Every version is exact,** and [package-lock.json](../../package-lock.json) is committed.
   [.npmrc](../../.npmrc) saves exact versions and never runs a package's install scripts.
 - **Every locked package comes from the npm registry** with an integrity hash.
 - **CI installs with `npm ci`** and type-checks in
-  [review-gates.yml](../../.github/workflows/review-gates.yml), next to the gates.
+  [review-gates.yml](../../.github/workflows/review-gates.yml), next to the gates. ctest.yml
+  installs with it too, for the tests that import a package.
 
-`scripts/npm.ts` checks these rules, and that no TypeScript file imports a package at run time.
-An `import type` statement is erased before the file runs, so it may name a package.
+`scripts/npm.ts` checks these rules, and that no TypeScript file but a test imports a package
+at run time. An `import type` statement is erased before the file runs, so it may name a
+package.
 
 Two projects divide the files. [tsconfig.json](../../tsconfig.json) at the root checks every
 `.ts` file that runs on Node, with Node's declarations. It names the directories it leaves out
@@ -590,7 +597,8 @@ least two weeks earlier. Then run `npm run typecheck` and `npm run lint` and com
 with the lockfile. `oxlint-tsgolint` is built for one TypeScript version, so it moves with
 `typescript`. An update to oxfmt is followed by `npm run format`, in the same commit.
 
-Background: [ADR-0158](../adr/project/0158-tooling-typescript-is-type-checked-through-a-package-json.md)
+Background: [ADR-0158](../adr/project/0158-tooling-typescript-is-type-checked-through-a-package-json.md),
+[ADR-0311](../adr/project/0311-tooling-a-test-may-import-a-development-dependency.md)
 
 ## Setting up vcpkg
 

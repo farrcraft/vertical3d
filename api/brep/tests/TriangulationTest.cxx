@@ -112,6 +112,28 @@ BOOST_AUTO_TEST_CASE(triangulate_degenerate_face_test) {
     BOOST_CHECK_EQUAL(v3d::brep::triangulateFace(line, 0).size(), 2U);
 }
 
+/**
+ * A polygon given by its points alone is cut in its own plane, whichever way that faces. An L
+ * in the y = 1 plane, facing +y, is cut into triangles that face +y and cover it.
+ **/
+BOOST_AUTO_TEST_CASE(triangulate_polygon_test) {
+    const std::vector<glm::vec3> points{ glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(0.0F, 1.0F, 2.0F), glm::vec3(1.0F, 1.0F, 2.0F),
+        glm::vec3(1.0F, 1.0F, 1.0F), glm::vec3(2.0F, 1.0F, 1.0F), glm::vec3(2.0F, 1.0F, 0.0F) };
+    const std::vector<std::array<std::size_t, 3>> cut = v3d::brep::triangulatePolygon(points);
+    BOOST_REQUIRE_EQUAL(cut.size(), 4U);
+    float total = 0.0F;
+    for (const std::array<std::size_t, 3>& triangle : cut) {
+        const glm::vec3 facing = glm::cross(points[triangle[1]] - points[triangle[0]], points[triangle[2]] - points[triangle[0]]);
+        BOOST_CHECK_GT(facing.y, 0.0F);
+        total += facing.y * 0.5F;
+    }
+    BOOST_CHECK_CLOSE(total, 3.0F, 0.001F);
+
+    const std::vector<glm::vec3> line{ glm::vec3(0.0F), glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F), glm::vec3(3.0F, 0.0F, 0.0F) };
+    BOOST_CHECK_EQUAL(v3d::brep::triangulatePolygon(line).size(), 2U);
+    BOOST_CHECK(v3d::brep::triangulatePolygon(std::vector<glm::vec3>{ glm::vec3(0.0F), glm::vec3(1.0F) }).empty());
+}
+
 BOOST_AUTO_TEST_CASE(triangulate_flat_normals_test) {
     const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
     const v3d::brep::Triangles flat = v3d::brep::triangulate(*cube, v3d::brep::Normals::Face);

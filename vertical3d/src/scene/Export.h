@@ -37,7 +37,8 @@ struct Export final {
  *
  * A mesh's faces are wound counter-clockwise. Each corner carries the normal it is lit by. Each
  * UV and colour layer is carried on the part it is held on, the first of each kind first, and
- * the creases on the edges and points that hold them. Any other layer is left out with a note.
+ * the creases on the edges and points that hold them. Every other layer on points, faces or
+ * corners is carried among the mesh's others, and one on edges is left out with a note.
  *
  * A camera's lens is given for a picture of the render's size. Its angle of view runs from the
  * bottom of the picture to the top, and an orthographic one sees the render's width.

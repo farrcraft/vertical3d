@@ -95,6 +95,9 @@ v3d_add_test(vertical3d
 	"manipulator/ManipulatorTest.cxx"
 	"manipulator/TargetTest.cxx")
 
+# ExportTest writes a scene as glTF into written, which the glTF validator then checks.
+v3d_validate_gltf(vertical3d)
+
 target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_editor
 	v3dlib_animation

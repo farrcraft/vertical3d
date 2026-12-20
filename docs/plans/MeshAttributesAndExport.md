@@ -135,7 +135,7 @@ as a number with no record, as the ADR index requires.
 | [10](#step-10--import-keeps-them) | Import keeps them | `src/scene` | 0294 | done |
 | [11](#step-11--moya-receives-them) | moya receives them | `src/render` | 0294 | done |
 | [12](#step-12--the-editors-scene-as-a-neutral-scene) | The editor's scene as a neutral scene | `api/interchange`, `src/scene` | 0295, 0296 | done |
-| [13](#step-13--the-gltf-writer) | The glTF writer | `api/interchange` | 0295 | open |
+| [13](#step-13--the-gltf-writer) | The glTF writer | `api/interchange` | 0295 | done |
 | [14](#step-14--the-usd-writer) | The USD writer | `api/interchange/usd` | 0296 | open |
 | [15](#step-15--the-export-commands) | The export commands | `src/app`, `src/document` | 0295, 0296 | open |
 | [16](#step-16--the-robot) | The robot | `data/scripts/examples`, `tests` | — | open |
@@ -698,7 +698,7 @@ What landed:
 
 ### Step 13 — The glTF writer
 
-**Open.** `interchange::writeGltf(scene, path)` writes `.gltf` or `.glb` as record 0295 decides,
+**Done.** `interchange::writeGltf(scene, path)` writes `.gltf` or `.glb` as record 0295 decides,
 and returns the notes of what it dropped. `interchange::Mesh` gains the numeric layers other than
 UVs, colours and creases, which the writer writes as `_NAME` attributes and the exporter now
 notes and leaves out. The glTF reader reads the `KHR_animation_pointer` channels the writer writes
@@ -707,6 +707,44 @@ into the lens and emission paths of step 12.
 Cases: every fixture and the round-trip scene of step 12 written and read back equal; creases
 and lens keys noted. Every file a case writes passes the Khronos glTF validator, run through its
 npm package by a TypeScript test.
+
+What landed:
+
+* **The writer builds the document in Boost.JSON**, with its own buffer and `.glb` container,
+  and cgltf only reads. cgltf 1.15 writes no extension on a node or a channel and has no
+  `pointer` path, so it could write neither `KHR_animation_pointer` nor `KHR_node_visibility`.
+  The owner chose this on 2026-12-20, over cgltf with its output patched and over tinygltf. The
+  writer is `internal::Writer`, and `writeGltf()` is in `Gltf.h` beside `readGltf()`.
+* **Faces are cut by `brep::triangulatePolygon()`**, the ear clipping `triangulateFace()` uses,
+  taken out to work on points alone, since the writer has no `BRep`. `v3dlib_interchange` links
+  `v3dlib_brep`.
+* **`Mesh::others`** holds every attribute but normals, UVs and colours, each an `AnyAttribute`:
+  flags, whole numbers, or one to four floats. glTF writes each as an underscore attribute of
+  floats, as Blender 5.3's exporter does for every type, with a note for a flag or a whole number.
+  The reader reads one back without its underscore. The exporter carries every layer on points,
+  faces and corners, and notes one on edges. The importer makes a layer of its type, on the
+  points where the file had it there.
+* **Lens and emission keys** are a pointer for each glTF property, so `Magnification`,
+  `Clipping` and `Cone` are two each. The reader joins them again, and a number no pointer keys
+  keeps its value at rest, as `zfar` does for a perspective camera with no far plane. A
+  perspective camera's extent has no glTF property, so its keys are noted and left out.
+* **The validator is a test that imports a package**, which ADR-0158 forbade.
+  [ADR-0311](../adr/project/0311-tooling-a-test-may-import-a-development-dependency.md), chosen
+  by the owner on 2026-12-20, amends it: a test may import a development dependency, and gates
+  and generators still may not. `scripts/npm.ts` allows it under a `tests` directory but its
+  `data`. `api/interchange/tests/validate.ts` runs `gltf-validator` 2.0.0-dev.3.10 as the ctest
+  tests `interchange_gltf_valid` and `vertical3d_gltf_valid`, after their suites, and ctest.yml
+  runs `npm ci`. A file passes with no error and no warning. The validator's notes are
+  printed: it leaves `KHR_node_visibility` unchecked and checks `KHR_animation_pointer` only in
+  part.
+* **Cases.** `GltfWriteTest` writes each glTF fixture as a `.glb` and a `.gltf` and reads back
+  every node, corner, camera, light and channel. A hand-made scene holds a square, a concave L
+  and a triangle, every attribute type on every domain, a camera and a light of each kind and
+  every channel path. It reads back with each triangle carrying its polygon's corners and
+  covering its area, and with each note. `ExportTest` writes the round-trip scene of step 12
+  as glTF and imports it, every item where it was at every half frame, and the mesh shared and
+  covering the same area with the same corners. `TriangulationTest` cuts an L given by its
+  points.
 
 ### Step 14 — The USD writer
 

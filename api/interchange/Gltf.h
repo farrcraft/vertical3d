@@ -5,9 +5,14 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+
+#include <expected>
 #include <string>
+#include <vector>
 
 #include "Imported.h"
+#include "Scene.h"
 
 namespace v3d::interchange {
 
@@ -21,15 +26,48 @@ namespace v3d::interchange {
  * apart into a translation, a rotation and a scale.
  *
  * A mesh's primitives are joined into one mesh of triangles. Strips and fans are cut into
- * triangles, and a primitive with no indices takes its points in order. Every channel of every
- * animation that moves, turns or scales a node is read, so a file whose animations each move
- * one node plays as one scene.
+ * triangles, and a primitive with no indices takes its points in order. An attribute whose name
+ * starts with an underscore is read among the mesh's others as floats, named without the
+ * underscore. Every channel of every animation that moves, turns or scales a node is read, so a
+ * file whose animations each move one node plays as one scene. A channel through
+ * KHR_animation_pointer that keys a camera's lens or a light's emission is read as a channel of
+ * every node that holds that camera or light. A number of a property that no pointer keys keeps
+ * its value at rest.
  *
  * Left out, each with a note: primitives of points or lines, skins and morph targets, and a
- * second channel for a part of a node that an earlier channel already keys.
+ * pointer to anything else. A second channel for a part of a node that an earlier channel already
+ * keys is left out too.
  *
  * @return the scene, or why the file cannot be read, parsed or validated
  **/
 [[nodiscard]] Read readGltf(const std::string& path);
+
+/**
+ * Write a scene as a glTF 2.0 file: a .glb, or a .gltf with its buffer in a .bin of the same
+ * name beside it, as the path's extension says. A file that reads back through readGltf() gives
+ * the scene it was written from, within what glTF holds.
+ *
+ * Every node is written, with its name, its parent, its placement and its mesh, camera and light
+ * (KHR_lights_punctual). A node that is not seen is hidden by KHR_node_visibility. The rotation
+ * is a quaternion, so a node reads back turning in the order XYZ.
+ *
+ * A mesh's faces are cut into triangles that keep their winding. Each different set of a point
+ * and its corner's values is one glTF point. Normals are always written, and a mesh without them
+ * is given each face's own. Each UV set is a TEXCOORD_n, with v turned to run down from the top
+ * left. Each colour is a COLOR_n. Each other attribute is written as floats, under its name with
+ * an underscore before it.
+ *
+ * A light's intensity is multiplied by 683 lumens per watt. Each channel is written with its
+ * keys and its interpolation. One that keys a camera's lens or a light's emission is written
+ * through KHR_animation_pointer, a channel for each property it keys.
+ *
+ * Left out, each with a note: creases, curves, a mesh with no face to write, and keys on a camera
+ * or light the node does not have. A node that is seen and not rendered is written as rendered,
+ * with a note.
+ *
+ * @return what the scene held that glTF cannot, one line each, or why the file could not be
+ *         written: its extension is neither .glb nor .gltf, or a file cannot be written
+ **/
+[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> writeGltf(const Scene& scene, const std::string& path);
 
 };  // namespace v3d::interchange

@@ -15,16 +15,22 @@ v3d_add_api_library(interchange
 	"Gltf.h" "Gltf.cxx"
 	"GltfFile.h" "GltfFile.cxx"
 	"CgltfImpl.cxx"
-	"internal/Reader.h" "internal/Reader.cxx")
+	"internal/Reader.h" "internal/Reader.cxx"
+	"internal/Writer.h" "internal/Writer.cxx")
 
 # PUBLIC: a scene places each node by a type::Transform and holds curve::Curve values. glm, for
 # the points and values.
 target_link_libraries(v3dlib_interchange PUBLIC v3dlib_curve v3dlib_type glm::glm)
 
-# PRIVATE: GltfFile reads a document and its buffers through asset::readFile.
+# PRIVATE: GltfFile reads a document and its buffers through asset::readFile, and the glTF
+# writer writes its files through asset::writeFile.
 target_link_libraries(v3dlib_interchange PRIVATE v3dlib_asset)
 
-# PRIVATE: the glTF reader parses the JSON text cgltf keeps for an extension it has no struct for.
+# PRIVATE: the glTF writer cuts each face into triangles through brep::triangulatePolygon.
+target_link_libraries(v3dlib_interchange PRIVATE v3dlib_brep)
+
+# PRIVATE: the glTF reader parses the JSON text cgltf keeps for an extension it has no struct
+# for, and the glTF writer builds its document as JSON.
 target_link_libraries(v3dlib_interchange PRIVATE Boost::json)
 
 # PRIVATE: no header here includes cgltf's. GltfFile.h declares cgltf_data without it, and

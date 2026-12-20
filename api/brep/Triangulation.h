@@ -6,7 +6,9 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "BRep.h"
@@ -66,6 +68,17 @@ struct Triangles {
  * which covers no area either way. A face of fewer than three corners gives nothing.
  **/
 std::vector<std::array<Index, 3>> triangulateFace(const BRep& mesh, Index face);
+
+/**
+ * The triangles a polygon is cut into, as positions in its points, each counter-clockwise seen
+ * from outside.
+ *
+ * The points run counter-clockwise seen from outside, so the side they turn about is the
+ * outside. The polygon is cut by ear clipping in the plane of its Newell normal, as
+ * triangulateFace() cuts a face, and one that ear clipping cannot cut is fanned from its first
+ * point. A polygon of fewer than three points gives nothing.
+ **/
+std::vector<std::array<std::size_t, 3>> triangulatePolygon(std::span<const glm::vec3> points);
 
 /**
  * Every face of a mesh as triangles.

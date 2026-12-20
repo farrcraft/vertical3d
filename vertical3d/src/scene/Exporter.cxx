@@ -42,6 +42,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <type_traits>
 #include <variant>
 #include <vector>
 
@@ -131,11 +132,12 @@ std::vector<v3d::brep::Index> addFaces(const v3d::brep::BRep& geometry, intercha
 }
 
 /**
- * Put a layer onto an interchange mesh: a UV set or a colour on the part it is held on, or the
- * creases on their edges and points. The layers that say how the mesh is lit are carried by its
- * normals.
+ * Put a layer onto an interchange mesh: a UV set, a colour or any other layer on the part it is
+ * held on, or the creases on their edges and points. The layers that say how the mesh is lit are
+ * carried by its normals.
  *
- * @return whether the layer is one the mesh carries
+ * @return whether the layer is one the mesh carries, which is every layer but one on edges that
+ *         is not a crease
  **/
 bool carry(const v3d::brep::Layer& layer, const std::vector<v3d::brep::Index>& corners, const Ends& ends, interchange::Mesh* made) {
     if (layer.name == v3d::brep::Attributes::SHARP || layer.name == v3d::brep::Attributes::FLAT ||
@@ -172,7 +174,17 @@ bool carry(const v3d::brep::Layer& layer, const std::vector<v3d::brep::Index>& c
             .values = ordered(std::get<std::vector<glm::vec4>>(layer.values), layer.domain, corners) });
         return true;
     }
-    return false;
+    if (!domain) {
+        return false;
+    }
+    std::visit(
+        [&](const auto& values) {
+            using Value = std::decay_t<decltype(values)>::value_type;
+            made->others.emplace_back(interchange::Attribute<Value>{ .name = layer.name, .domain = *domain,
+                .values = ordered(values, layer.domain, corners) });
+        },
+        layer.values);
+    return true;
 }
 
 bool turned(const item::Item& item) {
@@ -454,7 +466,7 @@ interchange::Mesh Exporter::meshOf(const v3d::brep::BRep& geometry, const std::s
         .values = ordered(v3d::brep::cornerNormals(geometry), v3d::brep::Domain::Corner, corners) };
     for (const v3d::brep::Layer& layer : geometry.attributes().layers()) {
         if (!carry(layer, corners, ends, &made)) {
-            export_.notes.push_back("attribute " + layer.name + " of mesh " + name + " is not a UV set, a colour or a crease, so it is left out");
+            export_.notes.push_back("attribute " + layer.name + " of mesh " + name + " is on its edges and is not a crease, so it is left out");
         }
     }
     return made;

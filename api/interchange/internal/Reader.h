@@ -16,10 +16,15 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
+#include <string_view>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
+
+#include <glm/vec4.hpp>
 
 // cgltf.h is a C header, and cpplint sorts it with the C system headers rather than with
 // the third party ones.
@@ -111,6 +116,12 @@ class Reader final {
         Dropped* dropped, Convert convert);
 
     /**
+     * Add a primitive's values to the attribute of a name in a mesh's others, which is made when
+     * the primitive is its mesh's first, as floats of the accessor's width.
+     **/
+    static void addOther(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped);
+
+    /**
      * Read an accessor's values onto the end of an attribute, each by convert.
      *
      * @return false, adding nothing, when the attribute does not hold one value for each point
@@ -126,10 +137,105 @@ class Reader final {
     void addAnimation(const cgltf_animation& animation);
 
     /**
+     * The keys of width of the numbers of one part of a node, from first, which a channel through
+     * KHR_animation_pointer gives, before they join the part's channel. Each key's value holds
+     * them from x.
+     **/
+    struct Pointed {
+        std::size_t node;
+        Channel::Path path;
+        std::size_t first;
+        std::size_t width;
+        Channel keys;
+    };
+
+    /**
+     * What a KHR_animation_pointer keys: a node's placement, or one of a camera's or a light's
+     * properties, as the part of every node that names it, from its first number for width
+     * numbers, each times factor.
+     **/
+    struct Target {
+        std::vector<std::size_t> nodes;
+        Channel::Path path;
+        std::size_t first;
+        std::size_t width;
+        float factor;
+    };
+
+    /**
+     * @return the JSON pointer a channel keys through KHR_animation_pointer, or nothing when it
+     *         names none
+     **/
+    static std::optional<std::string> pointerOf(const cgltf_animation_channel& channel);
+
+    /**
+     * @return the whole number a part of a pointer spells, or nothing when it spells none
+     **/
+    static std::optional<std::size_t> indexOf(std::string_view text);
+
+    /**
+     * @return what a pointer keys, or nothing when it is no part of the scene
+     **/
+    std::optional<Target> targetOf(std::string_view pointer) const;
+
+    /**
+     * @param parts the parts of a pointer after "nodes": the node's index and its property
+     **/
+    std::optional<Target> nodeTarget(std::span<const std::string_view> parts) const;
+
+    /**
+     * @param parts the parts of a pointer after "cameras": the camera's index, its projection
+     *        and its property
+     **/
+    std::optional<Target> cameraTarget(std::span<const std::string_view> parts) const;
+
+    /**
+     * @param parts the parts of a pointer after the lights of KHR_lights_punctual: the light's
+     *        index and its property
+     **/
+    std::optional<Target> lightTarget(std::span<const std::string_view> parts) const;
+
+    /**
+     * Read the keys of a channel that KHR_animation_pointer targets, for the part of each node
+     * the pointer names.
+     **/
+    void addPointer(const cgltf_animation_channel& channel, std::string_view pointer);
+
+    /**
+     * Join the numbers of each part that pointers key into one channel for the part. A number no
+     * pointer keys holds its value at rest.
+     **/
+    void joinPointers();
+
+    /**
+     * Put the numbers a pointer keys into the channel of its part, from its first number on.
+     **/
+    static void place(const Pointed& part, Channel* channel);
+
+    /**
+     * @return how many floats a value of an attribute holds
+     **/
+    template <typename T>
+    static constexpr cgltf_size widthOf() {
+        if constexpr (std::is_same_v<T, float>) {
+            return 1;
+        } else {
+            return T::length();
+        }
+    }
+
+    /**
+     * The value at rest of a camera's or light's part of a node.
+     **/
+    glm::vec4 restOf(std::size_t node, Channel::Path path) const;
+
+    /**
      * A cubic spline sampler stores three values a key: the tangent in, the value and the
      * tangent out.
+     *
+     * @param width how many numbers each value has, from x
      **/
-    static void readKeys(const cgltf_animation_sampler& sampler, Channel* channel);
+    static void readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel);
 
     const cgltf_data& data_;
     Scene scene_;
@@ -139,6 +245,7 @@ class Reader final {
     std::unordered_map<const cgltf_camera*, std::size_t> cameras_;
     std::unordered_map<const cgltf_light*, std::size_t> lights_;
     std::set<std::pair<std::size_t, Channel::Path>> keyed_;
+    std::vector<Pointed> pointed_;
 };
 
 };  // namespace v3d::interchange::internal

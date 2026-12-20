@@ -7,7 +7,12 @@
 
 #include <cstdint>
 #include <string>
+#include <variant>
 #include <vector>
+
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace v3d::interchange {
 
@@ -31,5 +36,11 @@ struct Attribute {
 
     bool operator==(const Attribute& other) const = default;
 };
+
+/**
+ * An attribute that is neither a normal, a UV set nor a colour: a flag, a whole number, or one
+ * to four floats on each part.
+ **/
+using AnyAttribute = std::variant<Attribute<bool>, Attribute<std::int32_t>, Attribute<float>, Attribute<glm::vec2>, Attribute<glm::vec3>, Attribute<glm::vec4>>;
 
 };  // namespace v3d::interchange

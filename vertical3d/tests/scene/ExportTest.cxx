@@ -15,6 +15,8 @@
 #include <api/interchange/Attribute.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Crease.h>
+#include <api/interchange/Gltf.h>
+#include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/PointCrease.h>
@@ -38,8 +40,10 @@
 #include <cstdint>
 #include <string>
 #include <tuple>
+#include <variant>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
@@ -222,8 +226,9 @@ BOOST_AUTO_TEST_CASE(items_become_nodes) {
 
 /**
  * A mesh's faces are wound counter-clockwise, so each one's normal points out of the cube. Its
- * corners carry the normals they are lit by and its UVs, a colour stays on the points that hold
- * it, the creases are on their edges and points, and any other layer is noted.
+ * corners carry the normals they are lit by and its UVs, and a colour stays on the points that
+ * hold it. The creases are on their edges and points. Any other layer is carried on its part, and
+ * a layer on edges that is not a crease is noted.
  **/
 BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_attributes) {
     const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
@@ -231,6 +236,8 @@ BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_attributes) {
     std::ignore = v3d::brep::setCrease(*cube, v3d::brep::Domain::Edge, { 0 }, 2.0F);
     std::ignore = v3d::brep::setCrease(*cube, v3d::brep::Domain::Point, { 1 }, 3.0F);
     std::ignore = cube->attributes().add("weight", v3d::brep::Domain::Point, v3d::brep::Type::Float, cube->vertexCount());
+    std::ignore = cube->attributes().add("marked", v3d::brep::Domain::Face, v3d::brep::Type::Bool, cube->faceCount());
+    std::ignore = cube->attributes().add("seam", v3d::brep::Domain::Edge, v3d::brep::Type::Bool, cube->fullEdgeCount());
     scene::Scene made;
     made.add(boost::make_shared<item::Mesh>(cube));
 
@@ -272,8 +279,18 @@ BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_attributes) {
     BOOST_CHECK_EQUAL(mesh.creases.front().sharpness, 2.0F);
     BOOST_REQUIRE_EQUAL(mesh.pointCreases.size(), 1U);
     BOOST_CHECK(mesh.pointCreases.front() == (v3d::interchange::PointCrease{ .point = 1, .sharpness = 3.0F }));
+    BOOST_REQUIRE_EQUAL(mesh.others.size(), 2U);
+    const auto* weight = std::get_if<v3d::interchange::Attribute<float>>(mesh.others.data());
+    BOOST_REQUIRE(weight);
+    BOOST_CHECK_EQUAL(weight->name, "weight");
+    BOOST_CHECK(weight->domain == v3d::interchange::Domain::Point);
+    BOOST_CHECK_EQUAL(weight->values.size(), mesh.points.size());
+    const auto* marked = std::get_if<v3d::interchange::Attribute<bool>>(&mesh.others[1]);
+    BOOST_REQUIRE(marked);
+    BOOST_CHECK(marked->domain == v3d::interchange::Domain::Face);
+    BOOST_CHECK_EQUAL(marked->values.size(), mesh.counts.size());
     BOOST_REQUIRE_EQUAL(exported.notes.size(), 1U);
-    BOOST_CHECK(exported.notes.front().find("weight") != std::string::npos);
+    BOOST_CHECK(exported.notes.front().find("seam") != std::string::npos);
 }
 
 /**
@@ -432,12 +449,13 @@ BOOST_AUTO_TEST_CASE(lengths_are_in_metres) {
 }
 
 /**
- * A scene exported and imported again is the same scene. Each item is where it was at every
- * frame, with its rotation order, its lens and its emission. Each geometry keeps its attributes,
- * which a second export writes as the first did.
+ * A scene in centimetres at 30 frames a second. A camera sits between a rotated parent and a
+ * child, with keys on each and on its angle, near distance and extent. A spot light is keyed on
+ * its colour, intensity, cone and soft edge. A smooth, painted, creased cylinder is shared by
+ * two items.
  **/
-BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
-    scene::Scene made;
+void fillRoundTrip(scene::Scene* into) {
+    scene::Scene& made = *into;
     made.length(scene::Length::Centimetre);
     made.timeline({ .rate = 30.0F, .start = 1, .end = 24, .frame = 1 });
 
@@ -483,18 +501,17 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
     made.curve(lampId, "emission.delta", Curve({ bezier(2, 0.05F, 0, 0), bezier(20, 0.2F, 0.01F, 0) }));
     made.curve(shotId, "lens.near", Curve({ key(1, 1, Curve::Interpolation::Linear), key(12, 5, Curve::Interpolation::Linear) }));
     made.curve(shotId, "lens.extent", Curve({ key(1, 2, Curve::Interpolation::Step), key(6, 3, Curve::Interpolation::Step) }));
+}
 
-    const scene::Export exported = scene::exportScene(made);
-    BOOST_CHECK(exported.notes.empty());
-    const scene::Import imported = scene::importScene(exported.scene, { .rate = 30.0F, .metres = scene::metres(scene::Length::Centimetre) });
-    BOOST_CHECK(imported.notes.empty());
-    scene::Scene back;
-    back.length(scene::Length::Centimetre);
-    back.timeline(made.timeline());
-    putInto(&back, imported);
-
+/**
+ * Every item of a scene read back is where it was at every half frame, with its lens and its
+ * emission.
+ *
+ * @param extent whether the lens's extent is compared, which glTF cannot key on a perspective
+ *        camera
+ **/
+void checkPlayedAlike(const scene::Scene& made, const scene::Scene& back, bool extent) {
     BOOST_REQUIRE_EQUAL(back.items().size(), made.items().size());
-    BOOST_CHECK(named(back, "rig")->order() == item::Item::Order::ZYX);
     for (int half = 0; half <= 50; half++) {
         const float frame = static_cast<float>(half) / 2.0F;
         const scene::Evaluation was = made.evaluate(frame);
@@ -505,8 +522,10 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
             BOOST_TEST_CONTEXT(each->name() << " at frame " << frame) {
                 checkMatrix(now.placed(again->id()).world, was.placed(each->id()).world);
                 BOOST_CHECK_SMALL(now.pose(*again).lens.fov - was.pose(*each).lens.fov, TOLERANCE * 10.0F);
-                checkVector(glm::vec4(now.pose(*again).lens.clipping.x, now.pose(*again).lens.extent, 0.0F, 0.0F),
-                    glm::vec4(was.pose(*each).lens.clipping.x, was.pose(*each).lens.extent, 0.0F, 0.0F));
+                BOOST_CHECK_SMALL(now.pose(*again).lens.clipping.x - was.pose(*each).lens.clipping.x, TOLERANCE);
+                if (extent) {
+                    BOOST_CHECK_SMALL(now.pose(*again).lens.extent - was.pose(*each).lens.extent, TOLERANCE);
+                }
                 BOOST_CHECK_SMALL(now.pose(*again).emission.cone - was.pose(*each).emission.cone, TOLERANCE);
                 BOOST_CHECK_SMALL(now.pose(*again).emission.delta - was.pose(*each).emission.delta, TOLERANCE);
                 checkVector(glm::vec4(now.pose(*again).emission.colour, now.pose(*again).emission.intensity),
@@ -514,6 +533,27 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
             }
         }
     }
+}
+
+/**
+ * A scene exported and imported again is the same scene. Each item is where it was at every
+ * frame, with its rotation order, its lens and its emission. Each geometry keeps its attributes,
+ * which a second export writes as the first did.
+ **/
+BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
+    scene::Scene made;
+    fillRoundTrip(&made);
+    const scene::Export exported = scene::exportScene(made);
+    BOOST_CHECK(exported.notes.empty());
+    const scene::Import imported = scene::importScene(exported.scene, { .rate = 30.0F, .metres = scene::metres(scene::Length::Centimetre) });
+    BOOST_CHECK(imported.notes.empty());
+    scene::Scene back;
+    back.length(scene::Length::Centimetre);
+    back.timeline(made.timeline());
+    putInto(&back, imported);
+
+    BOOST_CHECK(named(back, "rig")->order() == item::Item::Order::ZYX);
+    checkPlayedAlike(made, back, true);
 
     // the geometry is shared again, and written again as it was
     BOOST_CHECK(item::as<item::Mesh>(named(back, "held"))->geometry() == item::as<item::Mesh>(named(back, "twin"))->geometry());
@@ -539,6 +579,96 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
     BOOST_CHECK(second.uvs == first.uvs);
     BOOST_CHECK(second.colors == first.colors);
     BOOST_CHECK(creasesOf(second) == creasesOf(first));
+}
+
+/**
+ * The same scene written as glTF and read back plays as it did, and its geometry is shared
+ * again. glTF holds no crease, no rotation order and no extent of a perspective camera, and the
+ * writer says so.
+ **/
+BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_gltf) {
+    scene::Scene made;
+    fillRoundTrip(&made);
+    const scene::Export exported = scene::exportScene(made);
+    boost::filesystem::create_directories("written");
+    const auto written = v3d::interchange::writeGltf(exported.scene, "written/round trip.glb");
+    BOOST_REQUIRE_MESSAGE(written, (written ? std::string() : written.error().describe()));
+    BOOST_CHECK_EQUAL(written->size(), 2U);
+    BOOST_CHECK(std::ranges::any_of(*written, [](const std::string& note) { return note.find("has creases") != std::string::npos; }));
+    BOOST_CHECK(std::ranges::any_of(*written, [](const std::string& note) { return note.find("the keys of node shot") != std::string::npos; }));
+    const v3d::interchange::Read read = v3d::interchange::readGltf("written/round trip.glb");
+    BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
+    BOOST_CHECK(read->notes.empty());
+    const scene::Import imported = scene::importScene(read->scene, { .rate = 30.0F, .metres = scene::metres(scene::Length::Centimetre) });
+    BOOST_CHECK(imported.notes.empty());
+    scene::Scene back;
+    back.length(scene::Length::Centimetre);
+    back.timeline(made.timeline());
+    putInto(&back, imported);
+
+    checkPlayedAlike(made, back, false);
+
+    // every corner written again carries a position, a normal, a UV and a colour a corner had
+    // before, and the faces cover the same area
+    BOOST_CHECK(item::as<item::Mesh>(named(back, "held"))->geometry() == item::as<item::Mesh>(named(back, "twin"))->geometry());
+    const scene::Export again = scene::exportScene(back);
+    BOOST_REQUIRE_EQUAL(again.scene.meshes.size(), 1U);
+    const v3d::interchange::Mesh& first = exported.scene.meshes.front();
+    const v3d::interchange::Mesh& second = again.scene.meshes.front();
+    BOOST_REQUIRE(first.normals && second.normals);
+    BOOST_REQUIRE_EQUAL(second.uvs.size(), 1U);
+    BOOST_REQUIRE_EQUAL(second.colors.size(), 1U);
+    const auto cornerOf = [](const v3d::interchange::Mesh& mesh, std::size_t corner, std::size_t face) {
+        const auto colourOf = [&](const v3d::interchange::Attribute<glm::vec4>& colours) {
+            switch (colours.domain) {
+                case v3d::interchange::Domain::Face:
+                    return colours.values[face];
+                case v3d::interchange::Domain::Point:
+                    return colours.values[mesh.indices[corner]];
+                case v3d::interchange::Domain::Corner:
+                    return colours.values[corner];
+                case v3d::interchange::Domain::Mesh:
+                    break;
+            }
+            return colours.values.front();
+        };
+        const glm::vec3 point = mesh.points[mesh.indices[corner]];
+        const glm::vec3 normal = mesh.normals->values[corner];
+        const glm::vec2 uv = mesh.uvs.front().values[corner];
+        const glm::vec4 colour = colourOf(mesh.colors.front());
+        return std::vector<float>{ point.x, point.y, point.z, normal.x, normal.y, normal.z, uv.x, uv.y, colour.r, colour.g, colour.b, colour.a };
+    };
+    const auto cornersOf = [&cornerOf](const v3d::interchange::Mesh& mesh) {
+        std::vector<std::vector<float>> corners;
+        std::size_t corner = 0;
+        for (std::size_t face = 0; face < mesh.counts.size(); face++) {
+            for (std::uint32_t each = 0; each < mesh.counts[face]; each++) {
+                corners.push_back(cornerOf(mesh, corner, face));
+                corner++;
+            }
+        }
+        return corners;
+    };
+    const std::vector<std::vector<float>> before = cornersOf(first);
+    for (const std::vector<float>& after : cornersOf(second)) {
+        BOOST_CHECK(std::ranges::any_of(before, [&after](const std::vector<float>& was) {
+            return std::ranges::equal(was, after, [](float one, float other) { return std::abs(one - other) < TOLERANCE; });
+        }));
+    }
+    const auto areaOf = [](const v3d::interchange::Mesh& mesh) {
+        float area = 0.0F;
+        std::size_t start = 0;
+        for (const std::uint32_t count : mesh.counts) {
+            for (std::uint32_t corner = 1; corner + 1 < count; corner++) {
+                const glm::vec3 first = mesh.points[mesh.indices[start]];
+                area += glm::length(glm::cross(mesh.points[mesh.indices[start + corner]] - first,
+                    mesh.points[mesh.indices[start + corner + 1]] - first)) * 0.5F;
+            }
+            start += count;
+        }
+        return area;
+    };
+    BOOST_CHECK_CLOSE(areaOf(second), areaOf(first), 0.01F);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

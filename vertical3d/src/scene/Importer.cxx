@@ -51,8 +51,10 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -114,30 +116,67 @@ std::optional<std::vector<T>> spread(const interchange::Mesh& source, const inte
 }
 
 /**
- * Move a colour from the corners onto the points when every corner at each point holds the same.
+ * Move a layer from the corners onto the points when every corner at each point holds the same.
+ * A point no corner names takes UNPAINTED in a colour, and the type's zero in any other layer.
  **/
 void ontoPoints(v3d::brep::BRep* mesh, std::string_view name) {
     v3d::brep::Layer* layer = mesh->attributes().find(name);
-    const std::vector<glm::vec4>* corners = mesh->attributes().values<glm::vec4>(name);
-    if (layer == nullptr || corners == nullptr) {
+    if (layer == nullptr || layer->domain != v3d::brep::Domain::Corner) {
         return;
     }
-    std::vector<std::optional<glm::vec4>> found(mesh->vertexCount());
-    for (v3d::brep::Index corner = 0; corner < mesh->edgeCount(); corner++) {
-        std::optional<glm::vec4>& at = found[mesh->edge(corner)->vertex()];
-        if (at && *at != (*corners)[corner]) {
-            return;
-        }
-        at = (*corners)[corner];
-    }
-    std::vector<glm::vec4> points;
-    points.reserve(found.size());
-    for (const std::optional<glm::vec4>& at : found) {
-        points.push_back(at.value_or(v3d::brep::UNPAINTED));
+    const bool colour = layer->type == v3d::brep::Type::Color;
+    std::optional<v3d::brep::Values> moved = std::visit(
+        [mesh, colour](const auto& corners) -> std::optional<v3d::brep::Values> {
+            using Value = std::decay_t<decltype(corners)>::value_type;
+            std::vector<std::optional<Value>> found(mesh->vertexCount());
+            for (v3d::brep::Index corner = 0; corner < mesh->edgeCount(); corner++) {
+                std::optional<Value>& at = found[mesh->edge(corner)->vertex()];
+                if (at && *at != corners[corner]) {
+                    return std::nullopt;
+                }
+                at = corners[corner];
+            }
+            const Value unset = [colour] {
+                if constexpr (std::is_same_v<Value, glm::vec4>) {
+                    return colour ? v3d::brep::UNPAINTED : glm::vec4(0.0F);
+                } else {
+                    return Value{};
+                }
+            }();
+            std::vector<Value> points;
+            points.reserve(found.size());
+            for (const std::optional<Value>& at : found) {
+                points.push_back(at.value_or(unset));
+            }
+            return v3d::brep::Values(std::move(points));
+        },
+        layer->values);
+    if (!moved) {
+        return;
     }
     layer->domain = v3d::brep::Domain::Point;
-    layer->values = std::move(points);
+    layer->values = std::move(*moved);
     mesh->touch();
+}
+
+/**
+ * The layer type that holds an interchange attribute's values.
+ **/
+template <typename T>
+v3d::brep::Type typeOf() {
+    if constexpr (std::is_same_v<T, bool>) {
+        return v3d::brep::Type::Bool;
+    } else if constexpr (std::is_same_v<T, std::int32_t>) {
+        return v3d::brep::Type::Int;
+    } else if constexpr (std::is_same_v<T, float>) {
+        return v3d::brep::Type::Float;
+    } else if constexpr (std::is_same_v<T, glm::vec2>) {
+        return v3d::brep::Type::Float2;
+    } else if constexpr (std::is_same_v<T, glm::vec3>) {
+        return v3d::brep::Type::Float3;
+    } else {
+        return v3d::brep::Type::Float4;
+    }
 }
 
 /**
@@ -465,41 +504,42 @@ v3d::brep::build::Polygons Importer::polygonsOf(const interchange::Mesh& source,
     std::set<std::string, std::less<>> taken{ std::string(v3d::brep::Attributes::SHARP), std::string(v3d::brep::Attributes::FLAT),
         std::string(v3d::brep::Attributes::EDGE_CREASE), std::string(v3d::brep::Attributes::POINT_CREASE),
         std::string(v3d::brep::Attributes::CUSTOM_NORMAL) };
-    const auto nameOf = [this, &source, &taken](std::size_t position, std::string_view first, const std::string& name) -> std::optional<std::string> {
-        std::string chosen = position == 0 ? std::string(first) : name;
-        if (chosen.empty() || !taken.insert(chosen).second) {
-            import_.notes.push_back("attribute " + name + " of mesh " + source.name + " has a name another of its attributes has, so it is left out");
-            return std::nullopt;
-        }
-        return chosen;
-    };
+    const Corners corners{ .source = source, .faceOf = faceOf, .taken = &taken, .polygons = &polygons, .onPoints = onPoints };
     for (std::size_t set = 0; set < source.uvs.size(); set++) {
-        const interchange::Attribute<glm::vec2>& uv = source.uvs[set];
-        std::optional<std::vector<glm::vec2>> values = spread(source, uv, faceOf);
-        if (!values) {
-            unfit(uv.name);
-            continue;
-        }
-        if (std::optional<std::string> name = nameOf(set, v3d::brep::Attributes::UV, uv.name)) {
-            polygons.corners.push_back({ .name = *name, .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Uv, .values = std::move(*values) });
-        }
+        addCorners(corners, source.uvs[set], set == 0 ? v3d::brep::Attributes::UV : source.uvs[set].name, v3d::brep::Type::Uv);
     }
     for (std::size_t set = 0; set < source.colors.size(); set++) {
-        const interchange::Attribute<glm::vec4>& colour = source.colors[set];
-        std::optional<std::vector<glm::vec4>> values = spread(source, colour, faceOf);
-        if (!values) {
-            unfit(colour.name);
-            continue;
-        }
-        if (std::optional<std::string> name = nameOf(set, v3d::brep::Attributes::COLOR, colour.name)) {
-            // a colour the file holds on its points, or one for the whole mesh, stays on the points
-            if (colour.domain == interchange::Domain::Point || colour.domain == interchange::Domain::Mesh) {
-                onPoints->push_back(*name);
-            }
-            polygons.corners.push_back({ .name = *name, .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Color, .values = std::move(*values) });
-        }
+        addCorners(corners, source.colors[set], set == 0 ? v3d::brep::Attributes::COLOR : source.colors[set].name, v3d::brep::Type::Color);
+    }
+    for (const interchange::AnyAttribute& other : source.others) {
+        std::visit(
+            [&](const auto& attribute) {
+                using Value = std::decay_t<decltype(attribute.values)>::value_type;
+                addCorners(corners, attribute, attribute.name, typeOf<Value>());
+            },
+            other);
     }
     return polygons;
+}
+
+template <typename T>
+void Importer::addCorners(const Corners& corners, const interchange::Attribute<T>& attribute, std::string_view name, v3d::brep::Type type) {
+    const interchange::Mesh& source = corners.source;
+    std::optional<std::vector<T>> values = spread(source, attribute, corners.faceOf);
+    if (!values) {
+        import_.notes.push_back("attribute " + attribute.name + " of mesh " + source.name + " does not hold one value for each part, so it is left out");
+        return;
+    }
+    if (name.empty() || !corners.taken->emplace(name).second) {
+        import_.notes.push_back("attribute " + attribute.name + " of mesh " + source.name + " has a name another of its attributes has, so it is left out");
+        return;
+    }
+    // an attribute other than a UV set that the file holds on its points, or for the whole mesh,
+    // stays on the points
+    if (type != v3d::brep::Type::Uv && (attribute.domain == interchange::Domain::Point || attribute.domain == interchange::Domain::Mesh)) {
+        corners.onPoints->emplace_back(name);
+    }
+    corners.polygons->corners.push_back({ .name = std::string(name), .domain = v3d::brep::Domain::Corner, .type = type, .values = std::move(*values) });
 }
 
 /**

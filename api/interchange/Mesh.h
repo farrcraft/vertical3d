@@ -29,7 +29,8 @@ namespace v3d::interchange {
  * an attribute that does not. normals point out of the surface, as the file gives them, and a
  * mesh without them is lit flat. Each UV set has v running up from the bottom left. Each colour
  * is linear red, green, blue and alpha. The first UV set and the first colour are the ones the
- * format makes primary: glTF's TEXCOORD_0 and COLOR_0, and USD's st and displayColor.
+ * format makes primary: glTF's TEXCOORD_0 and COLOR_0, and USD's st and displayColor. others
+ * holds every other attribute, each under its own name, which is unique among them.
  **/
 struct Mesh {
     std::string name;
@@ -44,6 +45,7 @@ struct Mesh {
     std::optional<Attribute<glm::vec3>> normals;
     std::vector<Attribute<glm::vec2>> uvs;
     std::vector<Attribute<glm::vec4>> colors;
+    std::vector<AnyAttribute> others;
     std::vector<Crease> creases;
     std::vector<PointCrease> pointCreases;
 };

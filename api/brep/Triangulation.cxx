@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -62,6 +63,22 @@ bool inside(const glm::vec2& point, const std::array<glm::vec2, 3>& triangle) {
         turn(triangle[2], triangle[0], point) >= 0.0F;
 }
 
+/**
+ * Where points land in the plane through the origin with a normal, seen from the side the normal
+ * points to, so a loop counter-clockwise about the normal turns positive in it.
+ **/
+std::vector<glm::vec2> flatten(const std::vector<glm::vec3>& points, const glm::vec3& normal) {
+    const glm::vec3 helper = std::abs(normal.x) < 0.9F ? glm::vec3(1.0F, 0.0F, 0.0F) : glm::vec3(0.0F, 1.0F, 0.0F);
+    const glm::vec3 u = glm::normalize(glm::cross(helper, normal));
+    const glm::vec3 v = glm::cross(normal, u);
+    std::vector<glm::vec2> flat;
+    flat.reserve(points.size());
+    for (const glm::vec3& point : points) {
+        flat.emplace_back(glm::dot(point, u), glm::dot(point, v));
+    }
+    return flat;
+}
+
 internal::Outline outline(const BRep& mesh, Index face) {
     internal::Outline result;
     // a half edge ends at a vertex, so the loop's ends are its corners in loop order. The loop
@@ -69,16 +86,12 @@ internal::Outline outline(const BRep& mesh, Index face) {
     for (const Index edge : faceLoop(mesh, face)) {
         result.corners.insert(result.corners.begin(), mesh.edge(edge)->vertex());
     }
-
-    // the plane is seen from outside, so a counter-clockwise loop turns positive in it
-    const glm::vec3 normal = faceNormal(mesh, face);
-    const glm::vec3 helper = std::abs(normal.x) < 0.9F ? glm::vec3(1.0F, 0.0F, 0.0F) : glm::vec3(0.0F, 1.0F, 0.0F);
-    const glm::vec3 u = glm::normalize(glm::cross(helper, normal));
-    const glm::vec3 v = glm::cross(normal, u);
+    std::vector<glm::vec3> points;
+    points.reserve(result.corners.size());
     for (const Index corner : result.corners) {
-        const glm::vec3 point = mesh.vertex(corner)->point();
-        result.flat.emplace_back(glm::dot(point, u), glm::dot(point, v));
+        points.push_back(mesh.vertex(corner)->point());
     }
+    result.flat = flatten(points, faceNormal(mesh, face));
     return result;
 }
 
@@ -86,23 +99,52 @@ internal::Outline outline(const BRep& mesh, Index face) {
  * Where an ear is among the corners left: one that turns the right way and holds no other
  * corner inside the triangle it makes with its neighbours.
  **/
-std::optional<std::size_t> ear(const internal::Outline& shape, const std::vector<std::size_t>& left) {
+std::optional<std::size_t> ear(const std::vector<glm::vec2>& flat, const std::vector<std::size_t>& left) {
     for (std::size_t index = 0; index < left.size(); index++) {
         const std::size_t before = left[(index + left.size() - 1) % left.size()];
         const std::size_t at = left[index];
         const std::size_t after = left[(index + 1) % left.size()];
-        if (turn(shape.flat[before], shape.flat[at], shape.flat[after]) <= 0.0F) {
+        if (turn(flat[before], flat[at], flat[after]) <= 0.0F) {
             continue;
         }
         const bool empty = std::none_of(left.begin(), left.end(), [&](std::size_t other) {
-            return other != before && other != at && other != after &&
-                inside(shape.flat[other], { shape.flat[before], shape.flat[at], shape.flat[after] });
+            return other != before && other != at && other != after && inside(flat[other], { flat[before], flat[at], flat[after] });
         });
         if (empty) {
             return index;
         }
     }
     return std::nullopt;
+}
+
+/**
+ * The triangles a loop is cut into, as positions in it, by cutting off an ear at a time until
+ * one triangle is left. A loop of fewer than three points gives nothing.
+ **/
+std::vector<std::array<std::size_t, 3>> clip(const std::vector<glm::vec2>& flat) {
+    std::vector<std::array<std::size_t, 3>> triangles;
+    if (flat.size() < 3) {
+        return triangles;
+    }
+    std::vector<std::size_t> left(flat.size());
+    for (std::size_t index = 0; index < left.size(); index++) {
+        left[index] = index;
+    }
+    while (left.size() > 3) {
+        const std::optional<std::size_t> found = ear(flat, left);
+        if (!found) {
+            // nothing turns the right way, so the loop has no area to cut: fan what is left
+            for (std::size_t index = 1; index + 1 < left.size(); index++) {
+                triangles.push_back({ left[0], left[index], left[index + 1] });
+            }
+            return triangles;
+        }
+        const std::size_t index = *found;
+        triangles.push_back({ left[(index + left.size() - 1) % left.size()], left[index], left[(index + 1) % left.size()] });
+        left.erase(left.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+    triangles.push_back({ left[0], left[1], left[2] });
+    return triangles;
 }
 
 /**
@@ -234,33 +276,26 @@ void addCopy(const BRep& mesh, internal::Copies* copies, Index vertex, const int
 /**
  **/
 std::vector<std::array<Index, 3>> triangulateFace(const BRep& mesh, Index face) {
-    std::vector<std::array<Index, 3>> triangles;
     const internal::Outline shape = outline(mesh, face);
-    if (shape.corners.size() < 3) {
-        return triangles;
+    std::vector<std::array<Index, 3>> triangles;
+    for (const std::array<std::size_t, 3>& cut : clip(shape.flat)) {
+        triangles.push_back({ shape.corners[cut[0]], shape.corners[cut[1]], shape.corners[cut[2]] });
     }
-
-    // cut off an ear at a time until one triangle is left
-    std::vector<std::size_t> left(shape.corners.size());
-    for (std::size_t index = 0; index < left.size(); index++) {
-        left[index] = index;
-    }
-    while (left.size() > 3) {
-        const std::optional<std::size_t> found = ear(shape, left);
-        if (!found) {
-            // nothing turns the right way, so the face has no area to cut: fan what is left
-            for (std::size_t index = 1; index + 1 < left.size(); index++) {
-                triangles.push_back({ shape.corners[left[0]], shape.corners[left[index]], shape.corners[left[index + 1]] });
-            }
-            return triangles;
-        }
-        const std::size_t index = *found;
-        triangles.push_back({ shape.corners[left[(index + left.size() - 1) % left.size()]], shape.corners[left[index]],
-            shape.corners[left[(index + 1) % left.size()]] });
-        left.erase(left.begin() + static_cast<std::ptrdiff_t>(index));
-    }
-    triangles.push_back({ shape.corners[left[0]], shape.corners[left[1]], shape.corners[left[2]] });
     return triangles;
+}
+
+/**
+ **/
+std::vector<std::array<std::size_t, 3>> triangulatePolygon(std::span<const glm::vec3> points) {
+    // Newell's normal, which a loop of any shape gives, pointing the way it turns
+    glm::vec3 normal(0.0F);
+    for (std::size_t index = 0; index < points.size(); index++) {
+        const glm::vec3& at = points[index];
+        const glm::vec3& next = points[(index + 1) % points.size()];
+        normal += glm::vec3((at.y - next.y) * (at.z + next.z), (at.z - next.z) * (at.x + next.x), (at.x - next.x) * (at.y + next.y));
+    }
+    normal = glm::length(normal) > SHORTEST ? glm::normalize(normal) : glm::vec3(0.0F, 0.0F, 1.0F);
+    return clip(flatten(std::vector<glm::vec3>(points.begin(), points.end()), normal));
 }
 
 /**

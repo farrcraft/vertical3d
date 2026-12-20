@@ -352,6 +352,7 @@ reported, so the table lists only tags in use.
 | [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
 | [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
+| [0311](project/0311-tooling-a-test-may-import-a-development-dependency.md) | Tooling: a test may import a development dependency |
 
 ### lighting
 
@@ -671,6 +672,7 @@ reported, so the table lists only tags in use.
 | [0298](offline/0298-offline-a-guiding-field-trains-in-doubling-iterations-then-freezes.md) | Offline: a guiding field trains in doubling iterations, then freezes |
 | [0307](project/0307-ci-a-pull-request-runs-the-long-checks-on-a-label.md) | CI: a pull request runs the long checks on a label |
 | [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
+| [0311](project/0311-tooling-a-test-may-import-a-development-dependency.md) | Tooling: a test may import a development dependency |
 
 ### text
 
@@ -710,6 +712,7 @@ reported, so the table lists only tags in use.
 | [0172](project/0172-build-each-build-directory-is-a-cmake-preset.md) | Build: each build directory is a CMake preset |
 | [0184](project/0184-tooling-typescript-is-linted-by-oxlint-and-formatted-by-oxfmt.md) | Tooling: TypeScript is linted by oxlint and formatted by oxfmt |
 | [0258](project/0258-ci-workflows-are-audited-by-zizmor-and-actionlint.md) | CI: workflows are audited by zizmor and actionlint |
+| [0311](project/0311-tooling-a-test-may-import-a-development-dependency.md) | Tooling: a test may import a development dependency |
 
 ### ui
 

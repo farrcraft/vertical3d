@@ -328,6 +328,9 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
     first colour `color`, and the others keep the file's names. A colour the file holds on its
     points or for the whole mesh goes back onto the points when every corner at each point holds
     the same.
+  - **Other attributes** are layers of their own type, flags, whole numbers or one to four
+    floats, under the file's names. One the file holds on its points or for the whole mesh goes
+    back onto the points as a colour does.
   - **Creases** go on the edges and vertices the file's points became.
   - **Left out, with a note:** an attribute that does not hold one value for each part of its
     domain, and one whose name another attribute of the mesh has. A crease at points no edge
@@ -374,7 +377,8 @@ document's items back, where they were at every frame.
 - **Meshes.** Faces run counter-clockwise. `normals` gives each corner the normal it is lit by.
   Each UV and colour layer is carried on the part that holds it, in the mesh's order, so the
   first UV set and the first colour are first. Creases are carried on their edges and points.
-  Any other layer is left out with a note.
+  Every other layer on points, faces or corners is carried on its part among the mesh's others,
+  and one on edges is left out with a note.
 - **Cameras and lights.** A lens is given for a picture of the render's size. Its angle runs
   from the bottom of the picture to the top, its aspect is the render's, and an orthographic
   extent is half the width and half the height. A spot light's cones are its cone, and its cone

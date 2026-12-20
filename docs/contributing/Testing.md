@@ -73,6 +73,13 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   suite's headless device, whose `Headless.cpp` it compiles. It skips where there is no device,
 as that suite does, and CI fails it on a skip, as it does that suite.
 
+- **A check of the glTF files a suite writes**, `<suite>_gltf_valid`, for `interchange` and
+  `vertical3d`. The suite writes each file into `written/` beside its executable, and ctest
+  then runs the Khronos glTF validator over them through
+  `api/interchange/tests/validate.ts`. A file passes with no error and no warning. The validator
+  comes from npm, so the check is added only where `npm ci` has run, and configure says when it
+  is not. `v3d_validate_gltf()` in `cmake/v3dHelpers.cmake` adds it for a suite.
+
 `ctest -N` lists every suite. The test sources are the record of what each suite checks. A change
 with a testable CPU-side part is expected to add test cases.
 

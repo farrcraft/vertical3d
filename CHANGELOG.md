@@ -51,6 +51,14 @@ that section to its version, and the section becomes the release's notes.
   a camera's angle, extent and clipping and on a light's colour, intensity and cone. The editor's
   import gives an item its node's order and puts those keys on its lens or emission.
   `interchange::rescale()` scales a camera's extent and clipping keys.
+- `interchange::writeGltf()` writes a scene as a `.glb` or a `.gltf` that reads back as the
+  scene. It writes polygons cut into triangles, with their normals, UV sets, colours and other
+  attributes. It writes cameras, lights, hidden nodes and every channel, a lens's and a light's
+  keys through `KHR_animation_pointer`. It notes what glTF cannot hold, such as creases.
+  `brep::triangulatePolygon()` cuts a polygon given by its points into triangles.
+- The glTF reader reads an attribute whose name starts with an underscore, and the lens and
+  emission keys of `KHR_animation_pointer`. The editor's import and export keep a mesh's other
+  attributes, flags, whole numbers and floats, as layers on their parts.
 
 ### Changed
 

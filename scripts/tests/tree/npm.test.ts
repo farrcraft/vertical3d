@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { isPackage, manifestFindings, packageImports, scriptsOff } from '../../npm.ts';
+import { isPackage, manifestFindings, mayImport, packageImports, scriptsOff } from '../../npm.ts';
 
 const INTEGRITY = 'sha512-0000';
 
@@ -127,6 +127,14 @@ test('npm reads ignore-scripts from .npmrc, and the last setting wins', () => {
     assert.equal(scriptsOff('ignore-scripts=false\n'), false);
     assert.equal(scriptsOff('ignore-scripts=true\nignore-scripts=false\n'), false);
     assert.equal(scriptsOff('# ignore-scripts=true\n'), false);
+});
+
+test('npm lets a test import a package, and not a gate or a generator', () => {
+    assert.equal(mayImport('api/interchange/tests/validate.ts'), true);
+    assert.equal(mayImport('scripts/tests/tree/npm.test.ts'), true);
+    assert.equal(mayImport('scripts/npm.ts'), false);
+    assert.equal(mayImport('api/asset/tests/data/make_fixture.ts'), false);
+    assert.equal(mayImport('scripts/docs/outside.ts'), false);
 });
 
 test('npm counts a package specifier, and not a built-in or a file', () => {

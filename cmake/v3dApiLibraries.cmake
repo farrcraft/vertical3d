@@ -84,12 +84,13 @@ set(V3D_API_input_PATH "input")
 set(V3D_API_input_REQUIRES event type)
 set(V3D_API_input_PACKAGES SDL3 glm EnTT)
 
-# Scenes read from interchange formats, in no format's terms. It owns cgltf's implementation.
-# asset only for readFile, which every file the api reads goes through, so that one function
-# decides how a file is opened. A leaf library holding it would save interchange only log and
-# Boost.Filesystem.
+# Scenes read from and written to interchange formats, in no format's terms. It owns cgltf's
+# implementation. asset only for readFile and writeFile, which every file the api reads and
+# writes goes through, so that one function decides how a file is opened. A leaf library holding
+# them would save interchange only log and Boost.Filesystem. brep for the ear clipping that cuts a
+# polygon into the triangles glTF holds.
 set(V3D_API_interchange_PATH "interchange")
-set(V3D_API_interchange_REQUIRES asset curve type)
+set(V3D_API_interchange_REQUIRES asset brep curve type)
 set(V3D_API_interchange_PACKAGES cgltf glm)
 
 # Under api/interchange but a separate library: the USD reader, the one library that links

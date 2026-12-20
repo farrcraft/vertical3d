@@ -145,11 +145,12 @@ BOOST_AUTO_TEST_CASE(gltf_leaves_out_what_its_primitives_do_not_share_test) {
     BOOST_CHECK_EQUAL(normals.values.size(), 6U);
     BOOST_CHECK(pair.uvs.empty());
     BOOST_CHECK(pair.colors.empty());
+    BOOST_CHECK(pair.others.empty());
     BOOST_CHECK_EQUAL(imported.notes.size(), 5U);
     BOOST_CHECK(hasNote(imported, "mesh Pair gives COLOR_0 to some of its points and not others"));
     BOOST_CHECK(hasNote(imported, "mesh Pair gives TEXCOORD_0 to some of its points and not others"));
     BOOST_CHECK(hasNote(imported, "mesh Pair has TANGENT, which is left out"));
-    BOOST_CHECK(hasNote(imported, "mesh Pair has _WEIGHT, which is left out"));
+    BOOST_CHECK(hasNote(imported, "mesh Pair gives _WEIGHT to some of its points and not others"));
     BOOST_CHECK(hasNote(imported, "mesh Pair has a material, which is left out"));
 
     BOOST_CHECK(!lone.normals);

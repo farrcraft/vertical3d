@@ -1,7 +1,8 @@
 # Interchange
 
 `api/interchange` (`v3dlib_interchange`, namespace `v3d::interchange`) reads a scene from a file
-another tool wrote, and holds it in terms of no format. It reads glTF.
+another tool wrote, holds it in terms of no format, and writes one for another tool to read. It
+reads and writes glTF.
 `v3dlib_interchange_usd`, in `api/interchange/usd`, reads USD into the same scene, and is the one
 library that links OpenUSD. The editor imports through both. A game that only draws a model
 loads glTF through [asset_media](Models.md#loading-gltf) instead, which merges a file into one
@@ -53,6 +54,9 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
     makes primary: glTF's `TEXCOORD_0` and USD's `st`.
   - **A colour** is linear red, green, blue and alpha. The first is glTF's `COLOR_0` or USD's
     `displayColor`.
+  - **Others.** `others` holds every other attribute, each an `AnyAttribute`: an `Attribute` of
+    flags, whole numbers, or one to four floats on each part. Each has a name no other of them
+    has.
   - **Creases.** `creases` holds each creased edge as the two points it runs between, and
     `pointCreases` each creased point. A sharpness runs from 0 to 10, and 10 is infinitely
     sharp.
@@ -118,21 +122,32 @@ What it reads:
   nodes use is read once, and both nodes name it.
 - **Mesh attributes.** `NORMAL`, every `TEXCOORD_n` and every `COLOR_n`, each on the points
   and named as the file names it. v is turned to run up from the bottom, and a colour without
-  alpha is opaque. glTF has no creases.
+  alpha is opaque. An attribute whose name starts with an underscore, such as `_WEIGHT`, is one
+  of the mesh's others: floats of the accessor's width, named without the underscore. glTF has
+  no creases.
 - **Visibility.** A node `KHR_node_visibility` makes invisible is neither seen nor rendered.
 - **Cameras and lights.** Lights come from `KHR_lights_punctual`. A directional light is a
   distant one. glTF gives a light in candela or lux, which the reader divides by 683 lumens per
   watt.
 - **Animation.** Every channel of every animation that moves, turns or scales a read node. A
   file whose animations each move one node, as Blender writes one, plays as one scene.
+- **Keyed lenses and lights.** A channel through `KHR_animation_pointer` that keys a camera's
+  `yfov`, `xmag`, `ymag`, `znear` or `zfar`, or a light's `color`, `intensity` or spot cone
+  angles, is a channel of every node that holds the camera or light. `xmag` and `ymag` join
+  into one `Magnification` channel, `znear` and `zfar` into one `Clipping` channel and the two
+  cone angles into one `Cone` channel. A number of the pair that no pointer keys holds its value
+  at rest. A pointer to a node's translation, rotation or scale is read as the node's own
+  channel would be.
 
 Left out, each with a note:
 
 - a primitive of points or lines, or one with no positions
 - a skin, whose mesh is read at rest, and morph targets and their keyed weights
-- a mesh's materials, tangents and attributes of its own, whose names start with `_`
+- a mesh's materials and tangents, and an attribute of its own that holds matrices
 - an attribute that some of a mesh's primitives have and others do not
-- a second channel for a part of a node that an earlier channel already keys
+- a second channel for a part of a node that an earlier channel already keys, and the second of
+  a pair of numbers keyed at other times than the first
+- a pointer to anything else, and one whose keys do not each have a value
 
 ```cpp
 const v3d::interchange::Read read = v3d::interchange::readGltf("scene.glb");
@@ -143,6 +158,66 @@ for (const std::string& note : read->notes) {
     logger_->get()->warn("{}", note);
 }
 ```
+
+## Writing glTF
+
+`interchange::writeGltf(scene, path)` ([api/interchange/Gltf.h](../../api/interchange/Gltf.h))
+writes a scene as glTF 2.0, the reverse of `readGltf()`, so the file reads back as the scene it
+was written from within what glTF holds. The path's extension chooses the form: a `.glb` holds
+its buffer, and a `.gltf` names a `.bin` of the same name beside it. It returns a
+`std::expected` of the notes, one line for each thing the scene held that glTF cannot, or a
+`type::Failure` when the extension is neither, or a file cannot be written. The scene is in
+metres, as glTF is, so a caller scales it first, as the editor's export does.
+
+What it writes:
+
+- **Nodes.** Every node, with its name, its parent, its placement as a translation, a quaternion
+  and a scale, and its mesh, camera and light. A node that is not seen is hidden by
+  `KHR_node_visibility`. The rotation order is not written, so a node reads back as `XYZ`, with
+  the same rotation.
+- **Meshes.** Each face is cut into triangles by `brep::triangulatePolygon()`, which clips ears
+  in the face's plane, and keeps its winding. Each different set of a point and its corner's
+  values is one glTF point. A mesh shared by several nodes is written once.
+- **Mesh attributes.** Normals are always written, and a mesh without them is given each face's
+  own. Each UV set is a `TEXCOORD_n` with v turned to run down from the top. Each colour is a
+  `COLOR_n` of four floats. Each of the others is written as floats, under its name with an
+  underscore before it, and a flag is 0 or 1.
+- **Cameras.** A perspective camera's `yfov`, its `aspectRatio` when it has one, and `znear`,
+  with `zfar` when it has a far plane. An orthographic camera's `xmag`, `ymag`, `znear` and
+  `zfar`.
+- **Lights.** `KHR_lights_punctual`, with a point or spot light's power times 683 lumens per
+  watt as candela, and a distant light's as lux.
+- **Animation.** One animation holds every channel, each with its keys and its interpolation. A
+  channel on a camera's lens or a light's emission is written through `KHR_animation_pointer`,
+  one channel for each property it keys. `Magnification` is `xmag` and `ymag`, `Clipping` is
+  `znear` and `zfar`, and `Cone` is the outer and inner cone angles.
+
+Left out, each with a note:
+
+- creases, which glTF cannot hold
+- curves
+- that a node is seen and not rendered, which is written as rendered
+- a flag or a whole number, which is written as floats
+- a mesh whose faces do not match its points, or that has no face of three corners
+- an attribute that does not hold one value for each part
+- keys on a camera or light the node does not have, or on a property its camera or light does
+  not hold, such as the extent of a perspective camera
+- keys that do not each have a value
+
+The files the tests write are checked by the Khronos glTF validator, as
+[Testing.md](../contributing/Testing.md) describes.
+
+```cpp
+const auto written = v3d::interchange::writeGltf(scene, "robot.glb");
+if (!written) {
+    return v3d::type::fail(written.error().reason);
+}
+for (const std::string& note : *written) {
+    logger_->get()->warn("{}", note);
+}
+```
+
+Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md)
 
 ## Reading USD
 

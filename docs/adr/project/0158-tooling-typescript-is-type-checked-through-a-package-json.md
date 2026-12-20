@@ -1,8 +1,9 @@
 # ADR-0158: Tooling: TypeScript is type-checked through a package.json
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-11-02
 **Tags**: tooling
+**Amended by**: ADR-0311
 **Documented in**: docs/contributing/Dependencies.md
 
 ## Context
