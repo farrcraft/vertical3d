@@ -40,7 +40,7 @@ Imported readFile(const std::string& path) {
 /**
  * The mesh of a scene with a name, which the test requires to be there.
  **/
-const Mesh& meshNamed(const Imported& imported, const std::string& name) {
+Mesh meshNamed(const Imported& imported, const std::string& name) {
     const auto found = std::ranges::find(imported.scene.meshes, name, &Mesh::name);
     BOOST_REQUIRE_MESSAGE(found != imported.scene.meshes.end(), "no mesh is named " + name);
     return *found;
@@ -61,7 +61,7 @@ bool hasNote(const Imported& imported, const std::string& text) {
  **/
 BOOST_AUTO_TEST_CASE(gltf_reads_normals_from_blender_test) {
     const Imported imported = readFile("data/attributes.glb");
-    const Mesh& mesh = meshNamed(imported, "BlockMesh");
+    const Mesh mesh = meshNamed(imported, "BlockMesh");
 
     BOOST_CHECK(imported.notes.empty());
     BOOST_REQUIRE(mesh.normals);
@@ -89,7 +89,7 @@ BOOST_AUTO_TEST_CASE(gltf_reads_normals_from_blender_test) {
  **/
 BOOST_AUTO_TEST_CASE(gltf_reads_every_uv_set_with_v_turned_up_test) {
     const Imported imported = readFile("data/attributes.glb");
-    const Mesh& mesh = meshNamed(imported, "BlockMesh");
+    const Mesh mesh = meshNamed(imported, "BlockMesh");
 
     BOOST_REQUIRE_EQUAL(mesh.uvs.size(), 2U);
     BOOST_CHECK_EQUAL(mesh.uvs[0].name, "TEXCOORD_0");
@@ -115,7 +115,7 @@ BOOST_AUTO_TEST_CASE(gltf_reads_every_uv_set_with_v_turned_up_test) {
  **/
 BOOST_AUTO_TEST_CASE(gltf_reads_a_colour_on_each_corner_test) {
     const Imported imported = readFile("data/attributes.glb");
-    const Mesh& mesh = meshNamed(imported, "BlockMesh");
+    const Mesh mesh = meshNamed(imported, "BlockMesh");
 
     BOOST_REQUIRE_EQUAL(mesh.colors.size(), 1U);
     BOOST_CHECK_EQUAL(mesh.colors[0].name, "COLOR_0");
@@ -137,8 +137,8 @@ BOOST_AUTO_TEST_CASE(gltf_reads_a_colour_on_each_corner_test) {
  **/
 BOOST_AUTO_TEST_CASE(gltf_leaves_out_what_its_primitives_do_not_share_test) {
     const Imported imported = readFile("data/uneven.gltf");
-    const Mesh& pair = meshNamed(imported, "Pair");
-    const Mesh& lone = meshNamed(imported, "Lone");
+    const Mesh pair = meshNamed(imported, "Pair");
+    const Mesh lone = meshNamed(imported, "Lone");
 
     BOOST_REQUIRE(pair.normals);
     const auto& normals = *pair.normals;

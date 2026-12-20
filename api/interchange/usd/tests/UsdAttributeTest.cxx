@@ -45,7 +45,7 @@ Imported readFile(const std::string& path) {
 /**
  * The mesh of a scene with a name, which the test requires to be there.
  **/
-const Mesh& meshNamed(const Imported& imported, const std::string& name) {
+Mesh meshNamed(const Imported& imported, const std::string& name) {
     const auto found = std::ranges::find(imported.scene.meshes, name, &Mesh::name);
     BOOST_REQUIRE_MESSAGE(found != imported.scene.meshes.end(), "no mesh is named " + name);
     return *found;
@@ -83,7 +83,7 @@ glm::vec3 faceNormal(const Mesh& mesh, std::size_t first) {
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_what_blender_writes_on_the_corners_test) {
     const Imported imported = readFile("data/attributes.usda");
-    const Mesh& mesh = meshNamed(imported, "BlockMesh");
+    const Mesh mesh = meshNamed(imported, "BlockMesh");
 
     BOOST_CHECK(imported.notes.empty());
     BOOST_REQUIRE(mesh.normals);
@@ -131,7 +131,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_blender_writes_on_the_corners_test) {
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_the_creases_blender_writes_test) {
     const Imported imported = readFile("data/attributes.usda");
-    const Mesh& mesh = meshNamed(imported, "BlockMesh");
+    const Mesh mesh = meshNamed(imported, "BlockMesh");
 
     BOOST_REQUIRE_EQUAL(mesh.creases.size(), 4U);
     for (const Crease& crease : mesh.creases) {
@@ -153,7 +153,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_the_creases_blender_writes_test) {
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_primvars_at_every_interpolation_test) {
     const Imported imported = readFile("data/primvars.usda");
-    const Mesh& mesh = meshNamed(imported, "Turned");
+    const Mesh mesh = meshNamed(imported, "Turned");
 
     BOOST_CHECK(mesh.indices == std::vector<std::uint32_t>({ 2, 1, 0, 3, 2, 0 }));
     BOOST_REQUIRE(mesh.normals);
@@ -192,7 +192,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_primvars_at_every_interpolation_test) {
  **/
 BOOST_AUTO_TEST_CASE(usd_notes_what_it_leaves_out_of_a_mesh_test) {
     const Imported imported = readFile("data/primvars.usda");
-    const Mesh& mesh = meshNamed(imported, "Rough");
+    const Mesh mesh = meshNamed(imported, "Rough");
 
     BOOST_CHECK(!mesh.normals);
     BOOST_CHECK(mesh.uvs.empty());
