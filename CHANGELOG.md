@@ -76,6 +76,13 @@ that section to its version, and the section becomes the release's notes.
   figure of parts from several textures stays whole and in its order.
 - `canvas::World::clip()` cuts what is added after it to a polygon, concave or convex, keeping
   its inside or its outside, until `unclip()`. A `DepthOrder` group can hold a clip.
+- `api/animation` holds cut-out rigs in `v3d::animation::rig`. A rig has 2D joints with a shear
+  and a choice of what each inherits from its parent. It has slots with colours, dark colours and
+  blend modes, and skins. Its attachments are regions, meshes that bend across joints, linked
+  meshes, clipping polygons, bounding boxes, points and paths. A clip keys the joints, colours,
+  attachments, mesh deforms, image sequences and draw order. `sample()` and `blend()` pose a
+  figure, `parts()` gives what it draws in order, and `outline()` places its hit shapes and
+  points.
 
 ### Changed
 
