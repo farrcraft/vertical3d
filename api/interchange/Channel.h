@@ -44,4 +44,13 @@ struct Channel {
     std::vector<glm::vec4> outTangents;
 };
 
+/**
+ * A channel's value at a time in seconds, played as Channel describes its keys.
+ *
+ * Before the first key the value is the first key's, and after the last key the last key's. A
+ * rotation is a unit quaternion at every time: its linear keys are slerped, and its cubic spline
+ * is normalised. A channel with no keys gives zero.
+ **/
+glm::vec4 sample(const Channel& channel, float time);
+
 };  // namespace v3d::interchange

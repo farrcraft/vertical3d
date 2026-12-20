@@ -7,6 +7,8 @@
 
 #include <api/curve/Curve.h>
 #include <api/interchange/Attribute.h>
+#include <api/interchange/Camera.h>
+#include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Light.h>
@@ -57,16 +59,6 @@ class Reader final {
 
  private:
     /**
-     * How a BasisCurves prim's points make its curves: linear or cubic, the cubic basis, and the
-     * wrap.
-     **/
-    struct Form {
-        pxr::TfToken type;
-        pxr::TfToken basis;
-        pxr::TfToken wrap;
-    };
-
-    /**
      * A camera's apertures are in tenths of the stage's unit.
      **/
     static constexpr double APERTURE_UNIT = 0.1;
@@ -81,12 +73,6 @@ class Reader final {
      **/
     static constexpr float SPHERE = 4.0F * glm::pi<float>();
     /**
-     * The order of a cubic curve, and how far apart a cubic Bezier curve's points on the curve
-     * are.
-     **/
-    static constexpr unsigned int CUBIC_ORDER = 4;
-    static constexpr std::size_t BEZIER_STEP = 3;
-    /**
      * The sharpness of an infinitely sharp crease, as OpenSubdiv takes it.
      **/
     static constexpr float SHARPEST = 10.0F;
@@ -95,6 +81,10 @@ class Reader final {
      **/
     static constexpr std::string_view FIRST_UV = "st";
     static constexpr std::string_view FIRST_COLOR = "displayColor";
+    /**
+     * The primvar that holds the alpha of displayColor.
+     **/
+    static constexpr std::string_view OPACITY = "displayOpacity";
 
     /**
      * A GfMatrix4d is row major and turns a row vector, so its rows are glm's columns, and the
@@ -114,37 +104,6 @@ class Reader final {
      * The same values in every key, which leave a part of a placement unkeyed.
      **/
     static bool constant(const std::vector<glm::vec4>& values);
-    /**
-     * Each end point reflected through its neighbour and added beyond the end. A uniform B-spline
-     * or Catmull-Rom curve over the longer list starts and ends on the given end points. USD's
-     * pinned wrap asks for that.
-     **/
-    static std::vector<glm::vec3> pinned(const std::vector<glm::vec3>& points);
-    /**
-     * A point a Bezier curve passes through, with free handles that start on it.
-     **/
-    static v3d::curve::BezierPoint freePoint(const glm::vec3& position);
-    /**
-     * A cubic Bezier curve from its basis curve points: a point on the curve, then its right
-     * handle and the next point's left one, and so on. A periodic curve's last two handles lead
-     * back to its first point.
-     **/
-    static std::optional<v3d::curve::Curve> bezierOf(const std::vector<glm::vec3>& points, bool periodic);
-    /**
-     * An open Catmull-Rom basis curve as the Bezier curve it is. It runs from its second point
-     * to its second to last, and each segment's handles lie a sixth of the way from one of its
-     * neighbours to the other.
-     **/
-    static std::optional<v3d::curve::Curve> catmullRomOf(const std::vector<glm::vec3>& points);
-    /**
-     * An open uniform cubic B-spline basis curve, as a NURBS curve over evenly spaced knots,
-     * which is the same curve.
-     **/
-    static v3d::curve::Curve bsplineOf(const std::vector<glm::vec3>& points);
-    /**
-     * One curve of a BasisCurves prim, or nothing when its form makes no curve of its points.
-     **/
-    static std::optional<v3d::curve::Curve> basisCurveOf(const std::vector<glm::vec3>& points, const Form& form);
     /**
      * @param resets set to whether the prim discards its parent's placement
      **/
@@ -179,7 +138,57 @@ class Reader final {
      **/
     void shownOf(const pxr::UsdPrim& prim, Node* node) const;
 
-    void addPrim(const pxr::UsdPrim& prim);
+    /**
+     * Whether a prim has no transform operations of its own and keeps its parent's placement.
+     **/
+    static bool placesNothing(const pxr::UsdPrim& prim);
+    /**
+     * Whether a prim is invisible, a guide or a proxy.
+     **/
+    bool hidden(const pxr::UsdPrim& prim) const;
+    /**
+     * Whether a prim is a root an exporter made to hold the scene, which places nothing and
+     * is marked as GENERATED says.
+     **/
+    static bool generatedRoot(const pxr::UsdPrim& prim);
+    /**
+     * Whether a prim is a mesh, a camera, a light or curves.
+     **/
+    static bool holdsContent(const pxr::UsdPrim& prim);
+    /**
+     * How many children a prim has, an instance's included.
+     **/
+    static std::size_t childrenOf(const pxr::UsdPrim& prim);
+    /**
+     * The prim whose mesh, camera, light or curves a prim carries: the prim itself, or the one
+     * child of an instance when that child places nothing and is shown. Nothing when the prim
+     * carries none.
+     **/
+    std::optional<pxr::UsdPrim> contentOf(const pxr::UsdPrim& prim) const;
+    /**
+     * The node of a prim's parent, when the prim is read as part of it.
+     *
+     * A prim is part of its parent when it places nothing, is shown, and either is marked as
+     * HOLDS_PARENT says or is its parent's only child, as Blender writes an object's data. The
+     * parent is an Xform whose node carries nothing yet, or, for marked curves, carries only
+     * curves, which the prim's curves join.
+     **/
+    std::optional<std::size_t> holderOf(const pxr::UsdPrim& prim, const pxr::UsdPrim& content) const;
+    /**
+     * The order of the first rotate operation that turns about all three axes, or nothing when
+     * there is none.
+     **/
+    static std::optional<Node::Order> orderOf(const pxr::UsdGeomXformable& xformable);
+    /**
+     * Read a prim as a node, or as part of its parent's.
+     *
+     * @return whether its children are read already, through an instance
+     **/
+    bool addPrim(const pxr::UsdPrim& prim);
+    /**
+     * Give a node the mesh, camera, light or curves of a prim, with their keys.
+     **/
+    void addContent(const pxr::UsdPrim& content, std::size_t node);
     /**
      * The group that turns a keyed prim at the top of a z up stage, made when one is first met.
      **/
@@ -205,8 +214,14 @@ class Reader final {
     /**
      * Add an attribute to a list of sets, when there is one.
      **/
-    template <typename T>
-    static void keep(std::optional<Attribute<T>> attribute, std::vector<Attribute<T>>* sets);
+    template <typename T, typename Set>
+    static void keep(std::optional<Attribute<T>> attribute, std::vector<Set>* sets);
+    /**
+     * Read a primvar of flags, whole numbers, or one to four floats among a mesh's others.
+     *
+     * @return whether the primvar is of such a type
+     **/
+    bool addOther(const pxr::UsdGeomPrimvar& primvar, Mesh* mesh);
     /**
      * @return a sharpness clamped to the range from 0 to 10
      **/
@@ -256,14 +271,41 @@ class Reader final {
      **/
     template <typename Make>
     std::optional<std::size_t> addCurves(const pxr::UsdGeomCurves& source, const std::string& name, Make make);
+    /**
+     * A camera's lens at a time, without its name. A far plane infinitely far away is none.
+     **/
+    static Camera cameraAt(const pxr::UsdGeomCamera& source, pxr::UsdTimeCode time);
     std::size_t addCamera(const pxr::UsdGeomCamera& source, const std::string& name);
+    /**
+     * A light's emission at a time, without its name, or nothing for a light the scene cannot
+     * hold.
+     **/
+    std::optional<Light> lightAt(const pxr::UsdPrim& prim, pxr::UsdTimeCode time) const;
     std::optional<std::size_t> addLight(const pxr::UsdPrim& prim, const std::string& name);
     /**
      * A sphere's power is its radiance times pi times its surface, or times pi alone when it is
      * normalized or has no size. Spread over a sphere of directions, that is watts per steradian.
      **/
-    float sphereIntensity(const pxr::UsdLuxSphereLight& sphere, float radiance, bool normalized) const;
-    void shape(const pxr::UsdPrim& prim, Light* light) const;
+    float sphereIntensity(const pxr::UsdLuxSphereLight& sphere, float radiance, bool normalized, pxr::UsdTimeCode time) const;
+    static void shape(const pxr::UsdPrim& prim, pxr::UsdTimeCode time, Light* light);
+    /**
+     * Every time any of the attributes is sampled at, rising.
+     **/
+    static std::vector<double> timesOf(const std::vector<pxr::UsdAttribute>& attributes);
+    /**
+     * Add a channel of a node to the scene, unless it keeps one value.
+     **/
+    void keepChannel(Channel channel, std::size_t node);
+    /**
+     * A camera's keyed lens, read at each time the stage samples it, as linear keys of its angle
+     * of view or its extent, and of its clipping distances.
+     **/
+    void addLensKeys(const pxr::UsdGeomCamera& source, std::size_t node);
+    /**
+     * A light's keyed emission, read at each time the stage samples it, as linear keys of its
+     * colour, its intensity and its cone.
+     **/
+    void addEmissionKeys(const pxr::UsdPrim& prim, std::size_t node);
     /**
      * A keyed placement, read at every time the stage samples it. A rotation keeps to the same
      * side as the key before, so linear keys turn the short way.
@@ -278,6 +320,10 @@ class Reader final {
     Scene scene_;
     std::vector<std::string> notes_;
     std::unordered_map<pxr::SdfPath, std::size_t, pxr::SdfPath::Hash> nodes_;
+    /**
+     * The scene's mesh for each Mesh prim read, an instance's by the prim in its prototype.
+     **/
+    std::unordered_map<pxr::SdfPath, std::size_t, pxr::SdfPath::Hash> meshes_;
     std::optional<std::size_t> stageGroup_;
 };
 

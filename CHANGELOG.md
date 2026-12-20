@@ -59,6 +59,16 @@ that section to its version, and the section becomes the release's notes.
 - The glTF reader reads an attribute whose name starts with an underscore, and the lens and
   emission keys of `KHR_animation_pointer`. The editor's import and export keep a mesh's other
   attributes, flags, whole numbers and floats, as layers on their parts.
+- `interchange::usd::write()` writes a scene as a `.usda`, `.usdc`, `.usd` or `.usdz` stage in
+  the unit given, which reads back as the scene. It writes each node's placement in its rotation
+  order, a mesh's normals, UV sets, colours, other attributes and creases, cameras, lights,
+  curves and hidden nodes, and samples every key on every frame. A shared mesh is written once
+  and instanced. It notes what USD cannot hold. `interchange::sample()` gives a channel's value
+  at a time.
+- The USD reader reads the rotation order, the timeline, a camera's and a light's keys,
+  `displayOpacity` and a mesh's other primvars, and shares an instanced mesh. It leaves out a
+  root marked `Blender:generated`, and takes a mesh, camera, light or curves prim as part of its
+  parent when it is the parent's only child or is marked as holding it.
 - `canvas::World::triangles()` draws a textured triangle list in the world, placed and tinted as a
   quad is, and in one batch with quads of the same texture.
 - `canvas::DepthOrder` sorts triangle lists, and takes a group. Entries added between `group()`
@@ -72,6 +82,12 @@ that section to its version, and the section becomes the release's notes.
 - A smooth corner's normal weights each face round it by its angle at the vertex, as Blender and
   Houdini do, in place of counting every face alike. A mesh whose faces meet at right angles or
   in an even fan, as every primitive does, is lit as before.
+- The USD reader scales every length of a stage in another unit into metres, in place of
+  scaling the top of the hierarchy, so a node keeps its own placement. Blender's stages import
+  without their root, and each object's data as part of the object rather than a node beneath
+  it.
+- The editor turns a rotation into angles that give it back to the precision it was given, close
+  to a quarter turn about the middle axis too.
 
 ## [0.2.0] - 2026-12-15
 

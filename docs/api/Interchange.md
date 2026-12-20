@@ -3,10 +3,10 @@
 `api/interchange` (`v3dlib_interchange`, namespace `v3d::interchange`) reads a scene from a file
 another tool wrote, holds it in terms of no format, and writes one for another tool to read. It
 reads and writes glTF.
-`v3dlib_interchange_usd`, in `api/interchange/usd`, reads USD into the same scene, and is the one
-library that links OpenUSD. The editor imports through both. A game that only draws a model
-loads glTF through [asset_media](Models.md#loading-gltf) instead, which merges a file into one
-`model::Model`.
+`v3dlib_interchange_usd`, in `api/interchange/usd`, reads USD into the same scene and writes
+it, and is the one library that links OpenUSD. The editor imports through both. A game that
+only draws a model loads glTF through [asset_media](Models.md#loading-gltf) instead, which
+merges a file into one `model::Model`.
 
 The library also owns cgltf's implementation, which is compiled once for every program, and
 opens every glTF file the api reads. `interchange::GltfFile`
@@ -229,16 +229,27 @@ OpenUSD posted while opening it. What OpenUSD throws is caught there and becomes
 What it reads:
 
 - **Which prims.** Every prim that can be placed, and every `Scope`, which groups without
-  placing. Instanced prims are read as copies. A prim that cannot be placed, such as a material
-  or a shader, is left out with everything beneath it. A material left out is noted.
-- **Up and units.** The scene is y up and in metres. A z up stage, or one in another unit, is
-  turned and scaled at its top. A still prim at the top takes the turn into its own placement. A
-  keyed one goes beneath a group named `stage` that holds the turn, so its keys keep their
-  meaning.
+  placing. A prim that cannot be placed, such as a material or a shader, is left out with
+  everything beneath it. A material left out is noted.
+- **The root an exporter adds.** A root that places nothing and whose `customData` marks it
+  `Blender:generated` is the exporter's own, and is left out, so its children are the roots.
+  Blender marks its root so, and so does `write()`.
+- **Data in a prim of its own.** A `Mesh`, camera, light or curves prim is part of its parent's
+  node when it places nothing and is shown, and its parent is an `Xform` that carries nothing
+  else. It must also be its parent's only child, as Blender writes an object's data, or be
+  marked `vertical3d:holdsParent` in its `customData`, as `write()` marks one.
+- **Instances.** An instance whose prototype holds one such prim carries it, and every instance
+  of a prototype shares its one mesh. Other instanced prims are read as copies.
+- **Up and units.** The scene is y up and in metres. A stage in another unit has every length
+  scaled into metres, as `rescale()` scales them. A z up stage is turned at its top. A still
+  prim at the top takes the turn into its own placement. A keyed one goes beneath a group named
+  `stage` that holds the turn, so its keys keep their meaning.
+- **The timeline.** The stage's time codes per second are the rate, and its start and end codes
+  the start and end, when the stage gives them.
 - **Placement.** A prim's local transform at the stage's start time, taken apart as a matrix
-  is. A keyed placement is sampled at every time the stage keys it, as linear keys of its
-  translation, its rotation and its scale. A part that keeps one value is not keyed. Times are
-  in seconds, by the stage's time codes per second.
+  is, with the order of its rotate operation. A keyed placement is sampled at every time the
+  stage keys it, as linear keys of its translation, its rotation and its scale. A part that
+  keeps one value is not keyed. Times are in seconds, by the stage's time codes per second.
 - **Visibility and purpose.** A prim whose `visibility` is `invisible` at the start time is
   neither seen nor rendered. A prim whose `purpose` is `guide` or `proxy` is seen and not
   rendered.
@@ -249,17 +260,23 @@ What it reads:
   `color4f` primvar a colour, a `color3f` one opaque. An indexed primvar is read with its
   indices applied. A primvar's interpolation gives its domain: `constant` the whole mesh,
   `uniform` the faces, `vertex` and `varying` the points, and `faceVarying` the corners. `st`
-  and `displayColor` come first, and the other sets follow by name.
+  and `displayColor` come first, and the other sets follow by name. `displayOpacity` is the
+  alpha of `displayColor`. A primvar of flags, whole numbers, or one to four floats is one of
+  the mesh's others.
 - **Creases.** `creaseIndices`, `creaseLengths` and `creaseSharpnesses`, with one sharpness for
   each crease or one for each edge along them, and `cornerIndices` and `cornerSharpnesses`. A
   sharpness above 10 is read as 10.
-- **Cameras.** The lens at the start time. Apertures are in tenths of the stage's unit.
+- **Cameras.** The lens at the start time. Apertures are in tenths of the stage's unit. A far
+  plane infinitely far away is none. A keyed lens is sampled at every time the stage keys it, as
+  keys of the angle of view or the extent and of the clipping.
 - **Lights.** A `SphereLight` is a point light, or a spot light when it is shaped to a cone
   narrower than a quarter turn. Its outer angle is the cone's angle, and its inner angle is that
   less the cone's softness. A `DistantLight` is a distant light. The power is worked out as
   Blender writes and reads it. A sphere light gives intensity times two to its exposure times pi
   watts when it is normalized or has no radius, and that times its surface area otherwise,
-  spread over a sphere of directions. A distant light's intensity is watts per square metre.
+  spread over a sphere of directions. A distant light's intensity is watts per square metre. A
+  keyed light is sampled at every time the stage keys it, as keys of its colour, intensity and
+  cone.
 - **Curves.** A `BasisCurves` or `NurbsCurves` prim gives its curves at the start time, at the
   mean of its widths. Each is converted to the type that is the same curve:
 
@@ -285,6 +302,7 @@ Left out, each with a note:
 - a mesh's holes, which are read as faces
 - a primvar of any other type, one with more than one value for each part, and one whose values
   do not match its parts
+- a `displayOpacity` with no `displayColor` it fits
 - creases or corners whose sharpnesses do not match them, or that name a point the mesh does
   not have
 - curves of a `hermite` basis, whose prim becomes a node that only groups
@@ -292,3 +310,81 @@ Left out, each with a note:
 - curves' keyed points, which are read at rest
 - a prim's choice to discard its parent's placement, which is placed beneath its parent anyway
 - a material, with its shaders, since the scene holds no materials
+
+## Writing USD
+
+`interchange::usd::write(scene, path, metresPerUnit)`
+([api/interchange/usd/Usd.h](../../api/interchange/usd/Usd.h)) writes a scene as a USD stage,
+the reverse of `read()`, so the stage reads back as the scene it was written from within what
+USD holds. The extension chooses the form: `.usda` is text, `.usdc` and `.usd` are binary, and
+`.usdz` is a package holding a `.usdc`. It returns a `std::expected` of the notes, or a
+`type::Failure` when the extension is none of these, the unit is not above zero, or OpenUSD
+cannot write the file.
+
+What it writes:
+
+- **The stage.** Y up, with `metersPerUnit` the unit given, and every length scaled into it. The
+  time codes per second are the timeline's rate, a code is a frame, and the start and end codes
+  are the timeline's first and last frames. A scene with no rate is written at 24 frames a
+  second over the time its keys span, with a note.
+- **Nodes.** Every node is a prim beneath one root `Xform`, `root`, which is the default prim
+  and is marked `Blender:generated` in its `customData`. `read()` and Blender's importer both
+  leave it out. A name USD refuses has each character it refuses written as an underscore, and
+  siblings of the same name gain `_1`, `_2` and so on. A node is placed by a translate, the
+  rotate of its order and a scale, so the order reads back. A node that is not seen is
+  `invisible`, and one seen and not rendered has the `guide` purpose.
+- **Where the data goes.** A node's prim is its mesh, camera, light or curves where it can be.
+  It cannot be when the mesh or curves are a gprim with children, which USD's validators refuse,
+  or when the mesh is shared. That data goes in a child prim marked `vertical3d:holdsParent`,
+  which `read()` takes as part of its parent. A node with nothing of its own is an `Xform`.
+- **Shared meshes.** A mesh more than one node holds is written once, beneath the abstract prim
+  `Prototypes`, as a `Mesh` within an `Xform`. Each node that holds it has a marked child that
+  is an instanceable reference to it, so the stage shares it as instancing and `read()` gives it
+  back as one mesh. Blender imports each as an instance of one collection.
+- **Meshes.** Polygons wound counter-clockwise, which is USD's `rightHanded`, with
+  `subdivisionScheme` `none` and an `extent`. Normals are the `normals` attribute, at
+  `vertex` interpolation where every corner of a point agrees. The first UV set is `st`, and
+  the first colour `displayColor`, with `displayOpacity` where any colour is not opaque. The
+  other sets and every other attribute are primvars of their own names. An attribute on the
+  corners is indexed, so each different value is stored once. Creases on edges are
+  `creaseIndices`, `creaseLengths` and `creaseSharpnesses`, and creases on points are corners.
+- **Cameras.** A perspective camera's angle of view is its focal length over a vertical aperture
+  of 24 tenths of a unit, with a horizontal aperture from its aspect ratio. An orthographic
+  camera's extent is its apertures. A camera with no far plane has one infinitely far away.
+- **Lights.** A point light is a `SphereLight` of no radius, treated as a point, whose intensity
+  is four times its watts per steradian. A spot light adds `ShapingAPI`, with its outer angle as
+  the cone's angle and the softness from its inner angle. A distant light is a `DistantLight`
+  whose intensity is its watts per square metre.
+- **Curves.** A `BasisCurves` prim for each form the node's curves take: `linear` for poly
+  curves, `bezier` for Bezier curves, `catmullRom` for Catmull-Rom curves, and a periodic
+  `bspline` for a closed uniform cubic NURBS curve. Open NURBS curves are a `NurbsCurves` prim.
+  The first form is the node's prim when it has no children, and each other form is a marked
+  child.
+- **Keys.** Every keyed part is sampled on every frame of the timeline: a placement on its
+  operations, a lens on the camera's attributes and an emission on the light's. The stage plays
+  back the same on each frame, and linearly between them. A rotation's angles keep close to the
+  frame before, so they turn the short way.
+
+Left out, each with a note:
+
+- a closed NURBS curve other than a uniform cubic B-spline
+- an attribute whose values do not match its parts
+- keys on a camera or light the node does not have, or on a lens its camera does not have, such
+  as the extent of a perspective camera
+- a second of a mesh, a camera, a light and curves on one node, which is written as a marked
+  child, and so reads back as a node of its own beneath it
+
+The stages the tests write are checked by OpenUSD's geometry, light and utility validators, as
+[Testing.md](../contributing/Testing.md) describes.
+
+```cpp
+const auto written = v3d::interchange::usd::write(scene, "robot.usdc", 0.01);
+if (!written) {
+    return v3d::type::fail(written.error().reason);
+}
+for (const std::string& note : *written) {
+    logger_->get()->warn("{}", note);
+}
+```
+
+Background: [ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md)

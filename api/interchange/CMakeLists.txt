@@ -1,7 +1,7 @@
 v3d_add_api_library(interchange
 	"Attribute.h"
 	"Camera.h"
-	"Channel.h"
+	"Channel.h" "Channel.cxx"
 	"Crease.h"
 	"Curves.h"
 	"Imported.h"

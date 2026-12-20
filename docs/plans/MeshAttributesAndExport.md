@@ -748,7 +748,7 @@ What landed:
 
 ### Step 14 — The USD writer
 
-**Open.** `usd::write(scene, path)` in `v3dlib_interchange_usd` writes a stage as record 0296
+**Done.** `usd::write(scene, path)` in `v3dlib_interchange_usd` writes a stage as record 0296
 decides, and returns its notes. The neutral scene is in metres, so the writer scales it into the
 unit it names as `metersPerUnit`. The USD reader reads what the writer adds. A node's rotation
 order comes from its rotate operation, and the timeline from `timeCodesPerSecond` and the
@@ -758,6 +758,44 @@ emission channels.
 Cases: every fixture and the round-trip scene written and read back equal. Each stage a case
 writes is checked by OpenUSD's C++ validators, which the tree's OpenUSD 26.08 builds:
 `usdValidation` with the geometry, light and utility validators.
+
+What landed:
+
+* **The root is marked and skipped.** Every node is beneath one root `Xform` marked
+  `Blender:generated` in its `customData`, as Blender marks its own. The reader leaves out a
+  root so marked, as Blender's importer does, so a Blender stage also loses its root node. The
+  owner chose this on 2026-12-20, over a root kept as a node and over no root.
+* **A prim holds its node's data where it can, and a marked child otherwise.** A gprim may not
+  sit beneath a gprim, by the geometry validator, and USD instancing shares only an instanceable
+  prim's descendants. A mesh or curves with children, a shared mesh, and a second kind of data
+  on one node go in a child marked `vertical3d:holdsParent`. A shared mesh is a `Mesh` in an
+  `Xform` beneath the abstract `Prototypes`, and each holder's marked child is an instanceable
+  reference to it, which the reader gives back as one shared mesh. The reader merges a child
+  into an `Xform` parent that carries nothing when the child is marked or is the only child, as
+  Blender's importer merges an object's data. The owner chose this on 2026-12-20, over merging
+  marked children only. A Blender stage reads with each object one node, so `scene.usda` gives
+  four nodes, and the editor imports four items from it.
+* **No face is reversed.** The neutral scene's faces run counter-clockwise, which is USD's
+  `rightHanded`. The editor's clockwise winding is turned by step 12's exporter.
+* **Keys are sampled on every frame** with `interchange::sample()`, declared beside `Channel`,
+  which gives a channel's value at a time by its interpolation. Rotations are written as
+  angles of the node's order, each kept close to the frame before, by `internal::Rotation`.
+* **Lengths are scaled into metres when read**, by `rescale()`, in place of a scale at the top
+  of the hierarchy. A node then reads back with its own placement, and a stage in centimetres
+  adds no `stage` group unless it is z up and keyed at its top.
+* **The editor's angles give a rotation back** near a quarter turn about the middle axis. The
+  middle angle is an `atan2`, and the last is what is left once the first two are taken away.
+  The old `asin` and a lock taken below a sine of 0.99999 moved an item by up to a centimetre
+  through the USD round trip.
+* **Cases.** `UsdWriteTest` writes each USD fixture and `scene.glb` as `.usda`, `.usdc` and
+  `.usdz` and reads back every node, corner, camera, light, curve and channel on every frame. A
+  hand-made scene holds groups, a shared mesh, a mesh with children, every camera, light and
+  curve form, a hidden node and a guide, and keys on every path. Further cases check the
+  instances, the primvar names, sanitized names, centimetres, the notes, the refusals and the
+  root's mark. Every stage passes the geometry, light and utility validators, whose libraries
+  the suite links so their plugins load. `ExportTest` writes the round-trip scene of step 12
+  as USD in centimetres and imports it, every item where it was on every frame, the rig in its
+  order, and the mesh shared with its creases.
 
 ### Step 15 — The export commands
 

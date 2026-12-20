@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -27,6 +28,7 @@
 
 namespace {
 
+using v3d::interchange::Attribute;
 using v3d::interchange::Crease;
 using v3d::interchange::Domain;
 using v3d::interchange::Imported;
@@ -186,9 +188,9 @@ BOOST_AUTO_TEST_CASE(usd_reads_primvars_at_every_interpolation_test) {
 
 /**
  * A mesh that names no subdivision scheme is subdivided, and is read as its polygons with a
- * note, as are its holes. A primitive of a type the scene has no place for, one of the wrong
- * count and one of two values a part are left out with a note. One sharpness serves every edge
- * of its crease.
+ * note, as are its holes. A primitive of floats is read among its others. One of the wrong count
+ * and one of two values a part are left out with a note. One sharpness serves every edge of its
+ * crease.
  **/
 BOOST_AUTO_TEST_CASE(usd_notes_what_it_leaves_out_of_a_mesh_test) {
     const Imported imported = readFile("data/primvars.usda");
@@ -198,10 +200,13 @@ BOOST_AUTO_TEST_CASE(usd_notes_what_it_leaves_out_of_a_mesh_test) {
     BOOST_CHECK(mesh.uvs.empty());
     BOOST_CHECK(mesh.colors.empty());
     BOOST_CHECK(mesh.creases == std::vector<Crease>({ { .from = 0, .to = 1, .sharpness = 2.0F }, { .from = 1, .to = 2, .sharpness = 2.0F } }));
-    BOOST_CHECK_EQUAL(imported.notes.size(), 6U);
+    BOOST_REQUIRE_EQUAL(mesh.others.size(), 1U);
+    const auto& weight = std::get<Attribute<float>>(mesh.others.front());
+    BOOST_CHECK_EQUAL(weight.name, "weight");
+    BOOST_CHECK(weight.values == std::vector<float>({ 1.0F, 2.0F, 3.0F, 4.0F }));
+    BOOST_CHECK_EQUAL(imported.notes.size(), 5U);
     BOOST_CHECK(hasNote(imported, "mesh Rough is subdivided by catmullClark, and is read as its polygons"));
     BOOST_CHECK(hasNote(imported, "mesh Rough has holes, which are read as faces"));
-    BOOST_CHECK(hasNote(imported, "mesh Rough has primvar weight, which is left out"));
     BOOST_CHECK(hasNote(imported, "mesh Rough has st whose values do not match its vertex parts"));
     BOOST_CHECK(hasNote(imported, "mesh Rough has primvar pair with several values for each part"));
 }

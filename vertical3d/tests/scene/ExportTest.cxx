@@ -21,6 +21,7 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/PointCrease.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/usd/Usd.h>
 #include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/Export.h>
 #include <vertical3d/src/scene/Import.h>
@@ -504,15 +505,17 @@ void fillRoundTrip(scene::Scene* into) {
 }
 
 /**
- * Every item of a scene read back is where it was at every half frame, with its lens and its
- * emission.
+ * Every item of a scene read back is where it was at every half frame, or every frame, with its
+ * lens and its emission.
  *
  * @param extent whether the lens's extent is compared, which glTF cannot key on a perspective
  *        camera
+ * @param halves whether half frames are compared too, which a file that samples its keys on
+ *        each frame cannot give back
  **/
-void checkPlayedAlike(const scene::Scene& made, const scene::Scene& back, bool extent) {
+void checkPlayedAlike(const scene::Scene& made, const scene::Scene& back, bool extent, bool halves = true) {
     BOOST_REQUIRE_EQUAL(back.items().size(), made.items().size());
-    for (int half = 0; half <= 50; half++) {
+    for (int half = 0; half <= 50; half += halves ? 1 : 2) {
         const float frame = static_cast<float>(half) / 2.0F;
         const scene::Evaluation was = made.evaluate(frame);
         const scene::Evaluation now = back.evaluate(frame);
@@ -669,6 +672,56 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_gltf) {
         return area;
     };
     BOOST_CHECK_CLOSE(areaOf(second), areaOf(first), 0.01F);
+}
+
+/**
+ * The same scene written as USD in centimetres and read back plays as it did on every frame,
+ * where the stage samples its keys. Its geometry is shared again and written again as it was,
+ * creases included, and the rig keeps its rotation order. A perspective camera's stage holds
+ * no extent, and the writer says so.
+ **/
+BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_usd) {
+    scene::Scene made;
+    fillRoundTrip(&made);
+    const scene::Export exported = scene::exportScene(made);
+    boost::filesystem::create_directories("written");
+    const auto written = v3d::interchange::usd::write(exported.scene, "written/round trip.usda", 0.01);
+    BOOST_REQUIRE_MESSAGE(written, (written ? std::string() : written.error().describe()));
+    BOOST_REQUIRE_EQUAL(written->size(), 1U);
+    BOOST_CHECK(written->front().find("camera shot") != std::string::npos);
+    const v3d::interchange::Read read = v3d::interchange::usd::read("written/round trip.usda");
+    BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
+    BOOST_CHECK(read->notes.empty());
+    const scene::Import imported = scene::importScene(read->scene, { .rate = 30.0F, .metres = scene::metres(scene::Length::Centimetre) });
+    BOOST_CHECK(imported.notes.empty());
+    scene::Scene back;
+    back.length(scene::Length::Centimetre);
+    back.timeline(made.timeline());
+    putInto(&back, imported);
+
+    BOOST_CHECK(named(back, "rig")->order() == item::Item::Order::ZYX);
+    checkPlayedAlike(made, back, false, false);
+
+    BOOST_CHECK(item::as<item::Mesh>(named(back, "held"))->geometry() == item::as<item::Mesh>(named(back, "twin"))->geometry());
+    const scene::Export again = scene::exportScene(back);
+    BOOST_REQUIRE_EQUAL(again.scene.meshes.size(), 1U);
+    const v3d::interchange::Mesh& first = exported.scene.meshes.front();
+    const v3d::interchange::Mesh& second = again.scene.meshes.front();
+    BOOST_CHECK(second.counts == first.counts);
+    BOOST_REQUIRE_EQUAL(second.indices.size(), first.indices.size());
+    for (std::size_t corner = 0; corner < first.indices.size(); corner++) {
+        BOOST_CHECK_SMALL(glm::length(second.points[second.indices[corner]] - first.points[first.indices[corner]]), TOLERANCE);
+    }
+    BOOST_CHECK(first.normals && second.normals);
+    const std::vector<glm::vec3> before = first.normals ? first.normals->values : std::vector<glm::vec3>();
+    const std::vector<glm::vec3> after = second.normals ? second.normals->values : std::vector<glm::vec3>();
+    BOOST_REQUIRE_EQUAL(after.size(), before.size());
+    for (std::size_t corner = 0; corner < before.size(); corner++) {
+        BOOST_CHECK_SMALL(glm::length(after[corner] - before[corner]), TOLERANCE);
+    }
+    BOOST_CHECK(second.uvs == first.uvs);
+    BOOST_CHECK(second.colors == first.colors);
+    BOOST_CHECK(creasesOf(second) == creasesOf(first));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

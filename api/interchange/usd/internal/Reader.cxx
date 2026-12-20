@@ -5,14 +5,13 @@
 
 #include "Reader.h"
 
-#include <api/curve/Bezier.h>
-#include <api/curve/BezierPoint.h>
-#include <api/curve/CatmullRom.h>
+#include <api/interchange/usd/internal/CurveForm.h>
+
 #include <api/curve/Curve.h>
 #include <api/curve/Nurbs.h>
-#include <api/curve/Poly.h>
 #include <api/interchange/Attribute.h>
 #include <api/interchange/Placement.h>
+#include <api/interchange/Rescale.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
@@ -21,6 +20,7 @@
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/usd/internal/Marks.h>
 #include <api/type/Transform.h>
 #include <pxr/base/gf/camera.h>
 #include <pxr/base/gf/matrix4d.h>
@@ -29,8 +29,12 @@
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/token.h>
+#include <pxr/base/tf/type.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/types.h>
+#include <pxr/base/vt/value.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/path.h>
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/sdf/valueTypeName.h>
 #include <pxr/usd/usd/attribute.h>
@@ -51,6 +55,7 @@
 #include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/scope.h>
 #include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usdGeom/xform.h>
 #include <pxr/usd/usdGeom/xformable.h>
 #include <pxr/usd/usdLux/distantLight.h>
 #include <pxr/usd/usdLux/lightAPI.h>
@@ -80,6 +85,9 @@
 
 namespace v3d::interchange::usd::internal {
 
+// OpenUSD makes its token tables on first use and keeps them for the life of the program. The
+// analyzer sees that allocation and no free when a token is only compared, and calls it a leak
+// at the constructor's end
 Reader::Reader(const pxr::UsdStageRefPtr& stage) :
     stage_(stage),
     rest_(stage->HasAuthoredTimeCodeRange() ? pxr::UsdTimeCode(stage->GetStartTimeCode()) : pxr::UsdTimeCode::Default()),
@@ -90,10 +98,16 @@ Reader::Reader(const pxr::UsdStageRefPtr& stage) :
         // a quarter turn about x takes z up to y up, as glTF's exporters turn it
         upright_ = glm::rotate(upright_, -glm::half_pi<float>(), glm::vec3(1.0F, 0.0F, 0.0F));
     }
-    upright_ = glm::scale(glm::mat4(1.0F), glm::vec3(static_cast<float>(metres_))) * upright_;
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
 
 Imported Reader::read() {
+    if (perSecond_ > 0.0 && stage_->HasAuthoredTimeCodeRange()) {
+        scene_.timeline.rate = static_cast<float>(perSecond_);
+        scene_.timeline.start = static_cast<float>(stage_->GetStartTimeCode() / perSecond_);
+        scene_.timeline.end = static_cast<float>(stage_->GetEndTimeCode() / perSecond_);
+    } else if (stage_->GetRootLayer()->HasTimeCodesPerSecond()) {
+        scene_.timeline.rate = static_cast<float>(perSecond_);
+    }
     const pxr::UsdPrimRange range = pxr::UsdPrimRange::Stage(stage_, pxr::UsdTraverseInstanceProxies());
     for (auto prim = range.begin(); prim != range.end(); ++prim) {
         if (!prim->IsA<pxr::UsdGeomXformable>() && !prim->IsA<pxr::UsdGeomScope>()) {
@@ -103,8 +117,16 @@ Imported Reader::read() {
             prim.PruneChildren();
             continue;
         }
-        addPrim(*prim);
+        if (generatedRoot(*prim)) {
+            continue;
+        }
+        if (addPrim(*prim)) {
+            prim.PruneChildren();
+        }
     }
+    // every length is read in the stage's unit and put into metres once, so a node keeps its own
+    // placement and no scale is added above it
+    rescale(&scene_, static_cast<float>(metres_));
     Imported imported;
     imported.scene = std::move(scene_);
     imported.notes = std::move(notes_);
@@ -141,99 +163,6 @@ T Reader::valueOf(const pxr::UsdAttribute& attribute, pxr::UsdTimeCode time, con
 
 bool Reader::constant(const std::vector<glm::vec4>& values) {
     return std::all_of(values.begin(), values.end(), [&values](const glm::vec4& value) { return value == values.front(); });
-}
-
-std::vector<glm::vec3> Reader::pinned(const std::vector<glm::vec3>& points) {
-    std::vector<glm::vec3> extended;
-    extended.reserve(points.size() + 2);
-    extended.push_back((2.0F * points.front()) - points[1]);
-    extended.insert(extended.end(), points.begin(), points.end());
-    extended.push_back((2.0F * points.back()) - points[points.size() - 2]);
-    return extended;
-}
-
-v3d::curve::BezierPoint Reader::freePoint(const glm::vec3& position) {
-    return { .position = position, .left = position, .right = position, .leftType = v3d::curve::Handle::Free,
-        .rightType = v3d::curve::Handle::Free };
-}
-
-std::optional<v3d::curve::Curve> Reader::bezierOf(const std::vector<glm::vec3>& points, bool periodic) {
-    const std::size_t count = points.size();
-    if (periodic ? (count < BEZIER_STEP || count % BEZIER_STEP != 0) : (count < CUBIC_ORDER || (count - 1) % BEZIER_STEP != 0)) {
-        return std::nullopt;
-    }
-    v3d::curve::Bezier bezier;
-    for (std::size_t at = 0; at < count; at += BEZIER_STEP) {
-        v3d::curve::BezierPoint point = freePoint(points[at]);
-        if (at > 0 || periodic) {
-            point.left = points[(at + count - 1) % count];
-        }
-        if (at + 1 < count) {
-            point.right = points[at + 1];
-        }
-        bezier.points.push_back(point);
-    }
-    return v3d::curve::Curve{ .shape = bezier, .closed = periodic };
-}
-
-std::optional<v3d::curve::Curve> Reader::catmullRomOf(const std::vector<glm::vec3>& points) {
-    constexpr float SIXTH = 1.0F / 6.0F;
-    if (points.size() < CUBIC_ORDER) {
-        return std::nullopt;
-    }
-    v3d::curve::Bezier bezier;
-    for (std::size_t at = 1; at + 1 < points.size(); at++) {
-        v3d::curve::BezierPoint point = freePoint(points[at]);
-        if (at > 1) {
-            point.left = points[at] - ((points[at + 1] - points[at - 1]) * SIXTH);
-        }
-        if (at + 2 < points.size()) {
-            point.right = points[at] + ((points[at + 1] - points[at - 1]) * SIXTH);
-        }
-        bezier.points.push_back(point);
-    }
-    return v3d::curve::Curve{ .shape = bezier };
-}
-
-v3d::curve::Curve Reader::bsplineOf(const std::vector<glm::vec3>& points) {
-    v3d::curve::Nurbs nurbs;
-    nurbs.points = points;
-    for (std::size_t knot = 0; knot < points.size() + CUBIC_ORDER; knot++) {
-        nurbs.knots.push_back(static_cast<float>(knot));
-    }
-    return { .shape = nurbs };
-}
-
-std::optional<v3d::curve::Curve> Reader::basisCurveOf(const std::vector<glm::vec3>& points, const Form& form) {
-    const pxr::TfToken& type = form.type;
-    const pxr::TfToken& basis = form.basis;
-    const bool periodic = form.wrap == pxr::UsdGeomTokens->periodic;
-    const bool pin = form.wrap == pxr::UsdGeomTokens->pinned;
-    if (points.size() < 2) {
-        return std::nullopt;
-    }
-    if (type == pxr::UsdGeomTokens->linear) {
-        return v3d::curve::Curve{ .shape = v3d::curve::Poly{ points }, .closed = periodic };
-    }
-    if (basis == pxr::UsdGeomTokens->bezier) {
-        return bezierOf(points, periodic);
-    }
-    if (basis == pxr::UsdGeomTokens->catmullRom) {
-        if (periodic) {
-            return v3d::curve::Curve{ .shape = v3d::curve::CatmullRom{ points }, .closed = true };
-        }
-        return catmullRomOf(pin ? pinned(points) : points);
-    }
-    if (periodic) {
-        v3d::curve::Nurbs nurbs;
-        nurbs.points = points;
-        return v3d::curve::Curve{ .shape = nurbs, .closed = true };
-    }
-    const std::vector<glm::vec3> spline = pin ? pinned(points) : points;
-    if (spline.size() < CUBIC_ORDER) {
-        return std::nullopt;
-    }
-    return bsplineOf(spline);
 }
 
 glm::mat4 Reader::localAt(const pxr::UsdGeomXformable& xformable, pxr::UsdTimeCode time, bool* resets) {
@@ -328,7 +257,115 @@ void Reader::shownOf(const pxr::UsdPrim& prim, Node* node) const {
     }
 }
 
-void Reader::addPrim(const pxr::UsdPrim& prim) {
+bool Reader::placesNothing(const pxr::UsdPrim& prim) {
+    const pxr::UsdGeomXformable xformable(prim);
+    if (!xformable) {
+        return true;
+    }
+    bool resets = false;
+    return xformable.GetOrderedXformOps(&resets).empty() && !resets;
+}
+
+bool Reader::hidden(const pxr::UsdPrim& prim) const {
+    Node shown;
+    shownOf(prim, &shown);
+    return !shown.visible || !shown.renders;
+}
+
+bool Reader::generatedRoot(const pxr::UsdPrim& prim) {
+    if (!prim.GetParent().IsPseudoRoot() || !prim.IsA<pxr::UsdGeomXform>() || !placesNothing(prim)) {
+        return false;
+    }
+    const pxr::VtValue mark = prim.GetCustomDataByKey(pxr::TfToken(std::string(GENERATED)));
+    return mark.IsHolding<bool>() && mark.UncheckedGet<bool>();
+}
+
+bool Reader::holdsContent(const pxr::UsdPrim& prim) {
+    return prim.IsA<pxr::UsdGeomMesh>() || prim.IsA<pxr::UsdGeomCamera>() || prim.HasAPI<pxr::UsdLuxLightAPI>() ||
+        prim.IsA<pxr::UsdGeomBasisCurves>() || prim.IsA<pxr::UsdGeomNurbsCurves>();
+}
+
+std::size_t Reader::childrenOf(const pxr::UsdPrim& prim) {
+    std::size_t count = 0;
+    for (const pxr::UsdPrim& child : prim.GetFilteredChildren(pxr::UsdTraverseInstanceProxies())) {
+        static_cast<void>(child);
+        count++;
+    }
+    return count;
+}
+
+std::optional<pxr::UsdPrim> Reader::contentOf(const pxr::UsdPrim& prim) const {
+    if (holdsContent(prim)) {
+        return prim;
+    }
+    if (!prim.IsInstance() || childrenOf(prim) != 1) {
+        return std::nullopt;
+    }
+    pxr::UsdPrim held = *prim.GetFilteredChildren(pxr::UsdTraverseInstanceProxies()).begin();
+    if (holdsContent(held) && placesNothing(held) && !hidden(held)) {
+        return held;
+    }
+    return std::nullopt;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+std::optional<std::size_t> Reader::holderOf(const pxr::UsdPrim& prim, const pxr::UsdPrim& content) const {
+    const pxr::UsdPrim parent = prim.GetParent();
+    const auto found = nodes_.find(parent.GetPath());
+    if (found == nodes_.end() || !parent.IsA<pxr::UsdGeomXform>() || !placesNothing(prim) || hidden(prim)) {
+        return std::nullopt;
+    }
+    const pxr::VtValue mark = prim.GetCustomDataByKey(pxr::TfToken(std::string(HOLDS_PARENT)));
+    const bool marked = mark.IsHolding<bool>() && mark.UncheckedGet<bool>();
+    if (!marked && childrenOf(parent) != 1) {
+        return std::nullopt;
+    }
+    const Node& holder = scene_.nodes[found->second];
+    const bool empty = !holder.mesh && !holder.camera && !holder.light && !holder.curves;
+    // a writer puts curves of different forms in prims of their own, each marked
+    const bool curves = content.IsA<pxr::UsdGeomBasisCurves>() || content.IsA<pxr::UsdGeomNurbsCurves>();
+    const bool moreCurves = marked && curves && holder.curves && !holder.mesh && !holder.camera && !holder.light;
+    if (!empty && !moreCurves) {
+        return std::nullopt;
+    }
+    return found->second;
+}
+
+std::optional<Node::Order> Reader::orderOf(const pxr::UsdGeomXformable& xformable) {
+    bool resets = false;
+    for (const pxr::UsdGeomXformOp& operation : xformable.GetOrderedXformOps(&resets)) {
+        switch (operation.GetOpType()) {
+            case pxr::UsdGeomXformOp::TypeRotateXYZ:
+                return Node::Order::XYZ;
+            case pxr::UsdGeomXformOp::TypeRotateXZY:
+                return Node::Order::XZY;
+            case pxr::UsdGeomXformOp::TypeRotateYXZ:
+                return Node::Order::YXZ;
+            case pxr::UsdGeomXformOp::TypeRotateYZX:
+                return Node::Order::YZX;
+            case pxr::UsdGeomXformOp::TypeRotateZXY:
+                return Node::Order::ZXY;
+            case pxr::UsdGeomXformOp::TypeRotateZYX:
+                return Node::Order::ZYX;
+            default:
+                break;
+        }
+    }
+    return std::nullopt;
+}
+
+bool Reader::addPrim(const pxr::UsdPrim& prim) {
+    const std::optional<pxr::UsdPrim> content = contentOf(prim);
+    // content beneath an instance is read through it, so the instance's children are skipped
+    const bool through = content && *content != prim;
+    if (content) {
+        if (const std::optional<std::size_t> holder = holderOf(prim, *content)) {
+            nodes_.emplace(prim.GetPath(), *holder);
+            addContent(*content, *holder);
+            return through;
+        }
+    }
+
     Node node;
     node.name = prim.GetName().GetString();
     const auto parent = nodes_.find(prim.GetParent().GetPath());
@@ -351,25 +388,54 @@ void Reader::addPrim(const pxr::UsdPrim& prim) {
         }
     }
     node.placement = placementOf(local);
-    shownOf(prim, &node);
-
-    if (prim.IsA<pxr::UsdGeomMesh>()) {
-        node.mesh = addMesh(pxr::UsdGeomMesh(prim), node.name);
-    } else if (prim.IsA<pxr::UsdGeomCamera>()) {
-        node.camera = addCamera(pxr::UsdGeomCamera(prim), node.name);
-    } else if (prim.HasAPI<pxr::UsdLuxLightAPI>()) {
-        node.light = addLight(prim, node.name);
-    } else if (prim.IsA<pxr::UsdGeomBasisCurves>()) {
-        node.curves = addBasisCurves(pxr::UsdGeomBasisCurves(prim), node.name);
-    } else if (prim.IsA<pxr::UsdGeomNurbsCurves>()) {
-        node.curves = addNurbsCurves(pxr::UsdGeomNurbsCurves(prim), node.name);
+    if (xformable) {
+        node.order = orderOf(xformable).value_or(Node::Order::XYZ);
     }
+    shownOf(prim, &node);
 
     const std::size_t index = scene_.nodes.size();
     nodes_.emplace(prim.GetPath(), index);
     scene_.nodes.push_back(std::move(node));
+    if (content) {
+        addContent(*content, index);
+    }
     if (keyed) {
         addKeys(xformable, index);
+    }
+    return through;
+}
+
+void Reader::addContent(const pxr::UsdPrim& content, std::size_t node) {
+    const std::string name = content.GetName().GetString();
+    if (content.IsA<pxr::UsdGeomMesh>()) {
+        // an instance's mesh is the one in its prototype, read once for every instance
+        const pxr::SdfPath source = content.IsInstanceProxy() ? content.GetPrimInPrototype().GetPath() : content.GetPath();
+        const auto found = meshes_.find(source);
+        const std::size_t mesh = found != meshes_.end() ? found->second : addMesh(pxr::UsdGeomMesh(content), name);
+        meshes_.emplace(source, mesh);
+        scene_.nodes[node].mesh = mesh;
+    } else if (content.IsA<pxr::UsdGeomCamera>()) {
+        const std::size_t camera = addCamera(pxr::UsdGeomCamera(content), name);
+        scene_.nodes[node].camera = camera;
+        addLensKeys(pxr::UsdGeomCamera(content), node);
+    } else if (content.HasAPI<pxr::UsdLuxLightAPI>()) {
+        const std::optional<std::size_t> light = addLight(content, name);
+        scene_.nodes[node].light = light;
+        if (light) {
+            addEmissionKeys(content, node);
+        }
+    } else {
+        const std::optional<std::size_t> added = content.IsA<pxr::UsdGeomBasisCurves>() ? addBasisCurves(pxr::UsdGeomBasisCurves(content), name) :
+                                                                                         addNurbsCurves(pxr::UsdGeomNurbsCurves(content), name);
+        std::optional<std::size_t>& curves = scene_.nodes[node].curves;
+        if (added && curves) {
+            std::vector<v3d::curve::Curve>& into = scene_.curves[*curves].curves;
+            const std::vector<v3d::curve::Curve>& more = scene_.curves[*added].curves;
+            into.insert(into.end(), more.begin(), more.end());
+            scene_.curves.pop_back();
+        } else if (added) {
+            curves = added;
+        }
     }
 }
 
@@ -427,6 +493,7 @@ void Reader::addPrimvars(const pxr::UsdGeomMesh& source, Mesh* mesh) {
     const auto toVector4 = [](const pxr::GfVec4f& value) { return glm::vec4(value[0], value[1], value[2], value[3]); };
     const auto opaque = [](const pxr::GfVec3f& value) { return glm::vec4(value[0], value[1], value[2], 1.0F); };
     const auto toVector2 = [](const pxr::GfVec2f& value) { return glm::vec2(value[0], value[1]); };
+    std::optional<Attribute<float>> opacity;
     for (const pxr::UsdGeomPrimvar& primvar : pxr::UsdGeomPrimvarsAPI(source.GetPrim()).GetPrimvarsWithAuthoredValues()) {
         const std::string name = primvar.GetPrimvarName().GetString();
         const pxr::SdfValueTypeName type = primvar.GetTypeName();
@@ -440,11 +507,25 @@ void Reader::addPrimvars(const pxr::UsdGeomMesh& source, Mesh* mesh) {
             keep(primvarOf<glm::vec4, pxr::GfVec3f>(primvar, *mesh, opaque), &mesh->colors);
         } else if (type == pxr::SdfValueTypeNames->Color4fArray) {
             keep(primvarOf<glm::vec4, pxr::GfVec4f>(primvar, *mesh, toVector4), &mesh->colors);
-        } else {
+        } else if (name == OPACITY && type == pxr::SdfValueTypeNames->FloatArray) {
+            opacity = primvarOf<float, float>(primvar, *mesh, [](float value) { return value; });
+        } else if (!addOther(primvar, mesh)) {
             notes_.push_back("mesh " + mesh->name + " has primvar " + name + ", which is left out");
         }
     }
     orderSets(mesh);
+    if (opacity) {
+        // displayOpacity is the alpha of displayColor, which comes first once the sets are in order
+        const bool matches = !mesh->colors.empty() && mesh->colors.front().name == FIRST_COLOR && mesh->colors.front().domain == opacity->domain &&
+            mesh->colors.front().values.size() == opacity->values.size();
+        if (matches) {
+            for (std::size_t part = 0; part < opacity->values.size(); part++) {
+                mesh->colors.front().values[part].w = opacity->values[part];
+            }
+        } else {
+            notes_.push_back("mesh " + mesh->name + " has displayOpacity that matches no displayColor, and it is left out");
+        }
+    }
     if (!mesh->normals) {
         const pxr::VtArray<pxr::GfVec3f> values = valueOf(source.GetNormalsAttr(), rest_, pxr::VtArray<pxr::GfVec3f>());
         if (!values.empty()) {
@@ -462,11 +543,37 @@ std::optional<Attribute<T>> Reader::primvarOf(const pxr::UsdGeomPrimvar& primvar
     return attributeOf<T>(primvar.GetPrimvarName().GetString(), values, primvar.GetInterpolation(), mesh, convert);
 }
 
-template <typename T>
-void Reader::keep(std::optional<Attribute<T>> attribute, std::vector<Attribute<T>>* sets) {
+template <typename T, typename Set>
+void Reader::keep(std::optional<Attribute<T>> attribute, std::vector<Set>* sets) {
     if (attribute) {
         sets->push_back(std::move(*attribute));
     }
+}
+
+bool Reader::addOther(const pxr::UsdGeomPrimvar& primvar, Mesh* mesh) {
+    const pxr::SdfValueTypeName type = primvar.GetTypeName();
+    // a float2, float3 or float4 of any role holds the same numbers
+    const pxr::TfType held = type.GetType();
+    if (type == pxr::SdfValueTypeNames->BoolArray) {
+        keep(primvarOf<bool, bool>(primvar, *mesh, [](bool value) { return value; }), &mesh->others);
+    } else if (type == pxr::SdfValueTypeNames->IntArray) {
+        keep(primvarOf<std::int32_t, int>(primvar, *mesh, [](int value) { return static_cast<std::int32_t>(value); }), &mesh->others);
+    } else if (type == pxr::SdfValueTypeNames->FloatArray) {
+        keep(primvarOf<float, float>(primvar, *mesh, [](float value) { return value; }), &mesh->others);
+    } else if (held == pxr::SdfValueTypeNames->Float2Array.GetType()) {
+        keep(primvarOf<glm::vec2, pxr::GfVec2f>(primvar, *mesh, [](const pxr::GfVec2f& value) { return glm::vec2(value[0], value[1]); }),
+            &mesh->others);
+    } else if (held == pxr::SdfValueTypeNames->Float3Array.GetType()) {
+        keep(primvarOf<glm::vec3, pxr::GfVec3f>(primvar, *mesh, [](const pxr::GfVec3f& value) { return glm::vec3(value[0], value[1], value[2]); }),
+            &mesh->others);
+    } else if (held == pxr::SdfValueTypeNames->Float4Array.GetType()) {
+        keep(primvarOf<glm::vec4, pxr::GfVec4f>(primvar, *mesh,
+                 [](const pxr::GfVec4f& value) { return glm::vec4(value[0], value[1], value[2], value[3]); }),
+            &mesh->others);
+    } else {
+        return false;
+    }
+    return true;
 }
 
 float Reader::sharpnessOf(float sharpness) {
@@ -556,7 +663,7 @@ std::optional<Attribute<T>> Reader::attributeOf(const std::string& name, const p
 }
 
 std::optional<std::size_t> Reader::addBasisCurves(const pxr::UsdGeomBasisCurves& source, const std::string& name) {
-    const Form form{ .type = valueOf(source.GetTypeAttr(), rest_, pxr::UsdGeomTokens->cubic),
+    const CurveForm form{ .type = valueOf(source.GetTypeAttr(), rest_, pxr::UsdGeomTokens->cubic),
         .basis = valueOf(source.GetBasisAttr(), rest_, pxr::UsdGeomTokens->bezier),
         .wrap = valueOf(source.GetWrapAttr(), rest_, pxr::UsdGeomTokens->nonperiodic) };
     if (form.type == pxr::UsdGeomTokens->cubic && form.basis != pxr::UsdGeomTokens->bezier &&
@@ -565,7 +672,7 @@ std::optional<std::size_t> Reader::addBasisCurves(const pxr::UsdGeomBasisCurves&
         return std::nullopt;
     }
     return addCurves(source, name, [&form](const std::vector<glm::vec3>& points, std::size_t /*curve*/) {
-        return basisCurveOf(points, form);
+        return form.curveOf(points);
     });
 }
 
@@ -645,66 +752,160 @@ std::optional<std::size_t> Reader::addCurves(const pxr::UsdGeomCurves& source, c
     return scene_.curves.size() - 1;
 }
 
-std::size_t Reader::addCamera(const pxr::UsdGeomCamera& source, const std::string& name) {
-    const pxr::GfCamera lens = source.GetCamera(rest_);
+Camera Reader::cameraAt(const pxr::UsdGeomCamera& source, pxr::UsdTimeCode time) {
+    const pxr::GfCamera lens = source.GetCamera(time);
     Camera camera;
-    camera.name = name;
     if (lens.GetProjection() == pxr::GfCamera::Orthographic) {
         camera.projection = Camera::Projection::Orthographic;
-        camera.magnification = glm::vec2(static_cast<float>(lens.GetHorizontalAperture() * APERTURE_UNIT * metres_ / 2.0),
-            static_cast<float>(lens.GetVerticalAperture() * APERTURE_UNIT * metres_ / 2.0));
+        camera.magnification = glm::vec2(static_cast<float>(lens.GetHorizontalAperture() * APERTURE_UNIT / 2.0),
+            static_cast<float>(lens.GetVerticalAperture() * APERTURE_UNIT / 2.0));
     } else {
         camera.yfov = glm::radians(lens.GetFieldOfView(pxr::GfCamera::FOVVertical));
         camera.aspect = lens.GetAspectRatio();
     }
+    // a far plane infinitely far away is no far plane
     const pxr::GfRange1f clipping = lens.GetClippingRange();
-    camera.clipping = glm::vec2(static_cast<float>(clipping.GetMin() * metres_), static_cast<float>(clipping.GetMax() * metres_));
+    const float far = std::isinf(clipping.GetMax()) ? 0.0F : clipping.GetMax();
+    camera.clipping = glm::vec2(clipping.GetMin(), far);
+    return camera;
+}
+
+std::size_t Reader::addCamera(const pxr::UsdGeomCamera& source, const std::string& name) {
+    Camera camera = cameraAt(source, rest_);
+    camera.name = name;
     scene_.cameras.push_back(std::move(camera));
     return scene_.cameras.size() - 1;
 }
 
-std::optional<std::size_t> Reader::addLight(const pxr::UsdPrim& prim, const std::string& name) {
+std::optional<Light> Reader::lightAt(const pxr::UsdPrim& prim, pxr::UsdTimeCode time) const {
     const pxr::UsdLuxLightAPI source(prim);
-    const float exposure = valueOf(source.GetExposureAttr(), rest_, 0.0F);
-    const float power = valueOf(source.GetIntensityAttr(), rest_, 1.0F) * std::exp2(exposure);
-    const pxr::GfVec3f colour = valueOf(source.GetColorAttr(), rest_, pxr::GfVec3f(1.0F));
+    const float exposure = valueOf(source.GetExposureAttr(), time, 0.0F);
+    const float power = valueOf(source.GetIntensityAttr(), time, 1.0F) * std::exp2(exposure);
+    const pxr::GfVec3f colour = valueOf(source.GetColorAttr(), time, pxr::GfVec3f(1.0F));
     Light light;
-    light.name = name;
     light.colour = glm::vec3(colour[0], colour[1], colour[2]);
     if (prim.IsA<pxr::UsdLuxDistantLight>()) {
         light.type = Light::Type::Distant;
         light.intensity = power;
     } else if (prim.IsA<pxr::UsdLuxSphereLight>()) {
-        light.intensity = sphereIntensity(pxr::UsdLuxSphereLight(prim), power, valueOf(source.GetNormalizeAttr(), rest_, false));
-        shape(prim, &light);
+        light.intensity = sphereIntensity(pxr::UsdLuxSphereLight(prim), power, valueOf(source.GetNormalizeAttr(), time, false), time);
+        shape(prim, time, &light);
     } else {
+        return std::nullopt;
+    }
+    return light;
+}
+
+std::optional<std::size_t> Reader::addLight(const pxr::UsdPrim& prim, const std::string& name) {
+    std::optional<Light> light = lightAt(prim, rest_);
+    if (!light) {
         notes_.push_back("light " + name + " is a " + prim.GetTypeName().GetString() + ", which the scene cannot hold");
         return std::nullopt;
     }
-    scene_.lights.push_back(std::move(light));
+    light->name = name;
+    scene_.lights.push_back(std::move(*light));
     return scene_.lights.size() - 1;
 }
 
-float Reader::sphereIntensity(const pxr::UsdLuxSphereLight& sphere, float radiance, bool normalized) const {
-    const auto radius = static_cast<float>(valueOf(sphere.GetRadiusAttr(), rest_, 0.0F) * metres_);
+float Reader::sphereIntensity(const pxr::UsdLuxSphereLight& sphere, float radiance, bool normalized, pxr::UsdTimeCode time) const {
+    const auto radius = static_cast<float>(valueOf(sphere.GetRadiusAttr(), time, 0.0F) * metres_);
     const float area = normalized || radius <= 0.0F ? 1.0F : SPHERE * radius * radius;
     const float watts = radiance * glm::pi<float>() * area;
     return watts / SPHERE;
 }
 
-void Reader::shape(const pxr::UsdPrim& prim, Light* light) const {
+void Reader::shape(const pxr::UsdPrim& prim, pxr::UsdTimeCode time, Light* light) {
     if (!prim.HasAPI<pxr::UsdLuxShapingAPI>()) {
         return;
     }
     const pxr::UsdLuxShapingAPI shaping(prim);
-    const float angle = valueOf(shaping.GetShapingConeAngleAttr(), rest_, WIDEST_SPOT);
+    const float angle = valueOf(shaping.GetShapingConeAngleAttr(), time, WIDEST_SPOT);
     if (angle >= WIDEST_SPOT) {
         return;
     }
-    const float softness = std::clamp(valueOf(shaping.GetShapingConeSoftnessAttr(), rest_, 0.0F), 0.0F, 1.0F);
+    const float softness = std::clamp(valueOf(shaping.GetShapingConeSoftnessAttr(), time, 0.0F), 0.0F, 1.0F);
     light->type = Light::Type::Spot;
     light->outerCone = glm::radians(angle);
     light->innerCone = light->outerCone * (1.0F - softness);
+}
+
+std::vector<double> Reader::timesOf(const std::vector<pxr::UsdAttribute>& attributes) {
+    std::vector<pxr::UsdAttribute> authored;
+    for (const pxr::UsdAttribute& attribute : attributes) {
+        if (attribute) {
+            authored.push_back(attribute);
+        }
+    }
+    std::vector<double> times;
+    pxr::UsdAttribute::GetUnionedTimeSamples(authored, &times);
+    return times;
+}
+
+void Reader::keepChannel(Channel channel, std::size_t node) {
+    if (channel.values.size() > 1 && !constant(channel.values)) {
+        channel.node = node;
+        scene_.channels.push_back(std::move(channel));
+    }
+}
+
+void Reader::addLensKeys(const pxr::UsdGeomCamera& source, std::size_t node) {
+    const std::vector<double> times = timesOf({ source.GetFocalLengthAttr(), source.GetHorizontalApertureAttr(), source.GetVerticalApertureAttr(),
+        source.GetClippingRangeAttr() });
+    if (times.size() < 2) {
+        return;
+    }
+    Channel yfov{ .path = Channel::Path::Yfov };
+    Channel magnification{ .path = Channel::Path::Magnification };
+    Channel clipping{ .path = Channel::Path::Clipping };
+    for (const double time : times) {
+        const Camera camera = cameraAt(source, pxr::UsdTimeCode(time));
+        const auto seconds = static_cast<float>(time / perSecond_);
+        for (Channel* channel : { &yfov, &magnification, &clipping }) {
+            channel->times.push_back(seconds);
+        }
+        yfov.values.emplace_back(camera.yfov, 0.0F, 0.0F, 0.0F);
+        magnification.values.emplace_back(camera.magnification, 0.0F, 0.0F);
+        clipping.values.emplace_back(camera.clipping, 0.0F, 0.0F);
+    }
+    keepChannel(std::move(yfov), node);
+    keepChannel(std::move(magnification), node);
+    keepChannel(std::move(clipping), node);
+}
+
+void Reader::addEmissionKeys(const pxr::UsdPrim& prim, std::size_t node) {
+    const pxr::UsdLuxLightAPI light(prim);
+    std::vector<pxr::UsdAttribute> attributes{ light.GetColorAttr(), light.GetIntensityAttr(), light.GetExposureAttr(), light.GetNormalizeAttr() };
+    if (prim.IsA<pxr::UsdLuxSphereLight>()) {
+        attributes.push_back(pxr::UsdLuxSphereLight(prim).GetRadiusAttr());
+    }
+    if (prim.HasAPI<pxr::UsdLuxShapingAPI>()) {
+        const pxr::UsdLuxShapingAPI shaping(prim);
+        attributes.push_back(shaping.GetShapingConeAngleAttr());
+        attributes.push_back(shaping.GetShapingConeSoftnessAttr());
+    }
+    const std::vector<double> times = timesOf(attributes);
+    if (times.size() < 2) {
+        return;
+    }
+    Channel colour{ .path = Channel::Path::Colour };
+    Channel intensity{ .path = Channel::Path::Intensity };
+    Channel cone{ .path = Channel::Path::Cone };
+    for (const double time : times) {
+        const std::optional<Light> at = lightAt(prim, pxr::UsdTimeCode(time));
+        if (!at) {
+            return;
+        }
+        const auto seconds = static_cast<float>(time / perSecond_);
+        for (Channel* channel : { &colour, &intensity, &cone }) {
+            channel->times.push_back(seconds);
+        }
+        colour.values.emplace_back(at->colour, 0.0F);
+        intensity.values.emplace_back(at->intensity, 0.0F, 0.0F, 0.0F);
+        cone.values.emplace_back(at->outerCone, at->innerCone, 0.0F, 0.0F);
+    }
+    keepChannel(std::move(colour), node);
+    keepChannel(std::move(intensity), node);
+    keepChannel(std::move(cone), node);
 }
 
 void Reader::addKeys(const pxr::UsdGeomXformable& xformable, std::size_t node) {

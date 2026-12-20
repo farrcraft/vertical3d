@@ -79,6 +79,10 @@ as that suite does, and CI fails it on a skip, as it does that suite.
   `api/interchange/tests/validate.ts`. A file passes with no error and no warning. The validator
   comes from npm, so the check is added only where `npm ci` has run, and configure says when it
   is not. `v3d_validate_gltf()` in `cmake/v3dHelpers.cmake` adds it for a suite.
+- **A check of the USD stages the writer writes**, within `interchange_usd` itself. Each case
+  that writes a stage opens it and runs OpenUSD's `usdValidation` over it with every validator
+  of the geometry, light and utility libraries, and fails on each error one reports. The suite
+  links those libraries, so their plugins sit beside it.
 
 `ctest -N` lists every suite. The test sources are the record of what each suite checks. A change
 with a testable CPU-side part is expected to add test cases.
