@@ -15,17 +15,23 @@ function check(all: string[], summary: string): string[] {
     return problems(all, entries(summary)).map(formatFinding);
 }
 
-test('summary reads the Markdown under docs/, but SUMMARY.md and completed records', () => {
+test('summary reads the Markdown under docs/, but SUMMARY.md and the project record', () => {
     const files = [
         'README.md',
         'docs/README.md',
         'docs/SUMMARY.md',
-        'docs/adr/0001-a.md',
-        'docs/adr/template.md',
+        'docs/api/Types.md',
+        'docs/sdlc.md',
+        'docs/TODO.md',
+        'docs/adr/README.md',
+        'docs/adr/editor/0001-a.md',
+        'docs/plans/Open.md',
         'docs/plans/completed/Old.md',
+        'docs/roadmap/production/m01-A.md',
+        'docs/audits/README.md',
         'docs/images/editor.png',
     ];
-    assert.deepEqual(pages(files), ['README.md', 'adr/0001-a.md', 'adr/template.md']);
+    assert.deepEqual(pages(files), ['README.md', 'api/Types.md']);
 });
 
 test('summary reads each link of the summary, without its anchor', () => {

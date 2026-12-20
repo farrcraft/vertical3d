@@ -70,7 +70,7 @@ For anyone working inside a library rather than using it.
 ## The project record
 
 Why things are as they are, and what is planned. These are background reading, not a guide to
-how the code works.
+how the code works. They are not on the documentation site, and a link to one goes to GitHub.
 
 | Document | Covers |
 |---|---|
