@@ -20,9 +20,10 @@ tree on another plan at the same time.
 
 - Change only what your brief says you may. An error in any other file is another agent
   mid-edit. Wait a minute and build again. Never edit it.
-- Take `out\build\build.lock` with `mkdir` before each ninja or ctest run, and remove it after.
-  Build only the targets your step is tested through. Never run a whole-tree build, an analysis
-  tree or `failsfirst.ts`.
+- Run every build and test through the lock: `node scripts/lock.ts -- scripts\build.cmd <target>`
+  and `node scripts/lock.ts -- scripts\test.cmd -R <suite>`. It waits while another agent
+  builds. Never run ninja, ctest, `build.cmd` or `test.cmd` without it. Build only the targets
+  your step is tested through. Never run a whole-tree build, an analysis tree or `failsfirst.ts`.
 - Run no `git stash`, `checkout`, `reset`, `restore`, `add` or `commit`.
 - Write the step's state note in the plan as you go, so another agent can finish the step if you
   stop. The note names the files you changed and what is left.

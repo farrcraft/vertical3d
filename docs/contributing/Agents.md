@@ -115,10 +115,19 @@ tree and a vcpkg install of its own.
 - **Lanes keep apart.** The orchestrator never runs two steps at once that change the same files.
   A reader that both lanes extend, such as the glTF reader in `api/asset/media`, takes one step at
   a time.
-- **Builds take turns.** An agent creates `out\build\build.lock` with `mkdir` before it runs ninja
-  or ctest, and removes it after. A lock left behind when no `ninja.exe` or `cl.exe` is running
-  can be removed. A whole-tree build, the analysis trees and `failsfirst.ts` run only when no step
-  is running.
+- **Builds take turns.** Every ninja and ctest run goes through `scripts/lock.ts`, which holds
+  the lock `out\build\build.lock` while its command runs:
+
+  ```
+  node scripts/lock.ts -- scripts\build.cmd v3dtest_image
+  node scripts/lock.ts -- scripts\test.cmd -R image
+  node scripts/lock.ts --status
+  ```
+
+  A run that finds the lock held waits for it. A lock whose process has ended is taken over, and
+  so is a lock with no record once it is a minute old and nothing is building. A whole-tree
+  build, the analysis trees and `failsfirst.ts` run only when no step is running, and through the
+  lock as well.
 - **An error in another lane's files is that lane mid-edit.** The agent waits and builds again.
   It never edits a file outside its brief.
 - **No agent changes the index or the checkout.** A step agent runs no `git stash`, `checkout`,
