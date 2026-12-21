@@ -47,7 +47,7 @@ Pose moved() {
         const float step = static_cast<float>(joint + 1);
         pose.joints[joint].translation += glm::vec3(0.5F * step, -0.25F, step);
         pose.joints[joint].rotation = turn(0.3F * step, glm::normalize(glm::vec3(1.0F, step, 0.5F)));
-        pose.joints[joint].scale = glm::vec3(1.0F + 0.5F * step, 2.0F, 0.5F);
+        pose.joints[joint].scale = glm::vec3(1.0F + (0.5F * step), 2.0F, 0.5F);
     }
     return pose;
 }

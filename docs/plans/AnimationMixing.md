@@ -215,8 +215,12 @@ before. A mask is a `std::span<const float>`, a joint past its end weighted 0. A
 `Pose`: translation moved, the turn after the reference's taken the short way, and the scale's
 factor. `api/animation/tests/PoseTest.cxx` is new, with twelve cases, listed in
 `api/animation/tests/CMakeLists.txt`. `docs/api/Animation.md` gains the rows and a section on
-masks and additive poses. `v3dtest_animation` and `v3dtest_ecs` pass. Nothing is left but the
-commit; `PoseTest.cxx` is a new file.
+masks and additive poses. `v3dtest_animation` and `v3dtest_ecs` pass. Committed as 43667e05.
+
+**State, 2026-12-21: verify fix, not committed.** The verify tree's clang-tidy found
+`readability-math-missing-parentheses` at `PoseTest.cxx:50`; the product in `moved()` is now
+parenthesised. `Pose.cxx` and `PoseTest.cxx` build clean in `out/build/verify`, and
+`v3dtest_animation` passes in x64-Debug. Nothing is left but the commit.
 
 ### Step 4 — The mixer
 
