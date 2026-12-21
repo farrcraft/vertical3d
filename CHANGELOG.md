@@ -10,6 +10,8 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
 ### Added
 
 - moya's CPU device builds and renders on arm64, with one library for Advanced SIMD in place of
@@ -120,7 +122,6 @@ that section to its version, and the section becomes the release's notes.
   chooses its own. A picture's colour in `canvas::World::vertices()` is premultiplied.
 - `imagetool --unpack` divides a premultiplied sheet's colour back out before it writes the
   sprites.
-
 - The editor sees its world right-handed, with Y up, as glTF, USD and Maya do, so a scene looks
   the same in the editor, in Blender and in moya's render of its USD export. A view down +Z shows
   +X on its left, and a project saved before shows as the mirror of what it showed. The fixed

@@ -39,7 +39,7 @@ endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
-project ("vertical3d" VERSION 0.2.0)
+project ("vertical3d" VERSION 0.2.1)
 
 # The root of this repository. Not CMAKE_SOURCE_DIR, which is the consumer's root once
 # another project adds this one with add_subdirectory. Everything naming a file in this
