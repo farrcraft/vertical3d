@@ -762,7 +762,9 @@ render to moya's committed reference within five standard errors.
 * **glTF** reads `pbrMetallicRoughness`, the normal, occlusion and emissive textures, samplers and
   `KHR_texture_transform`, and every ratified material extension. A mesh's primitives become its
   slots. A draft extension, or retroreflection if cgltf cannot read it, is noted.
-* **OpenUSD is built with MaterialX**, through the overlay port's `materialx` feature.
+* **OpenUSD is built with MaterialX**, through the overlay port's `materialx` feature. The
+  manifest's `usd` feature then carries MaterialX, which only the `moya` feature brings now, so
+  `v3dlib_material_materialx` builds in a tree without moya.
 * **USD** reads `UsdShadeMaterial`s in the `mtlx` context, or else the universal one: OpenPBR and
   Standard Surface nodes, `UsdPreviewSurface`, `UsdUVTexture` and `UsdPrimvarReader`, and a `.mtlx`
   file a stage refers to. A mesh's `materialBind` face sets become its slots. The note that every

@@ -19,6 +19,13 @@ up. None waits for a game, a scene or a second caller to need it first.
 An open plan or roadmap may order entries from here. An entry it orders moves into it and leaves
 this file, and the section the entry left names the plan or roadmap that now holds it.
 
+## Build
+
+[] **The Linux libraries stage leaves out `material`.** `stage_libraries()` in
+`scripts/portable/build.sh` lists the api libraries built with Clang on Linux, and `material`
+needs neither SDL3, Vulkan nor OpenUSD. Add it to the list. `material_materialx` needs
+MaterialX, which the moya stage's packages bring.
+
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.
