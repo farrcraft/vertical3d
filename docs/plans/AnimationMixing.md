@@ -67,10 +67,10 @@ number with no record, as the ADR index requires.
 | [2](#step-2--the-record-events) | The record: events | `docs/adr` | **0317** | done |
 | [3](#step-3--masked-and-additive-poses) | Masked and additive poses | `api/animation` | — | done |
 | [4](#step-4--the-mixer) | The mixer | `api/animation` | 0316 | done |
-| [5](#step-5--event-keys) | Event keys | `api/animation` | 0317 | open |
+| [5](#step-5--event-keys) | Event keys | `api/animation` | 0317 | done |
 | [6](#step-6--the-mixer-on-an-entity) | The mixer on an entity | `api/ecs` | 0316 | open |
 | [7](#step-7--the-mixer-on-a-rig) | The mixer on a rig | `api/animation` | 0316 | open |
-| [8](#step-8--events-from-gltf) | Events from glTF | `api/asset/media` | 0317 | open |
+| [8](#step-8--events-from-gltf) | Events from glTF | `api/asset/media`, `api/model` | 0317 | open |
 | [9](#step-9--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -275,6 +275,31 @@ two loops. An entry fading in reports its first key at once. An entry fading out
 default, and reports while the fade is below an event threshold it is given. A key's values
 override its event's defaults.
 
+**State, 2026-12-21: finished.** `api/animation/Event.h` and `Event.cxx` hold
+`Event`, its `Values`, its `Key`, `at(key)` and the checks of events and of keys. `Clip` and
+`rig::Clip` hold `events`, the keys, and `rig::Rig` holds `events`, the definitions. `Mixer.h` and
+`Mixer.cxx` report the keys: `step(seconds, clips)` takes the clips, `Start` and `Entry` have an
+`eventThreshold`, and a `Fired` notice holds the key's and the event's index. `tests/EventTest.cxx`
+and `tests/MixerEventTest.cxx` are new, `tests/MixerTimingTest.cxx` names the new kind, both
+`CMakeLists.txt` list the files, and `docs/api/Animation.md` has a section on events. What the
+later steps need to know:
+
+* **Step 6** passes the model's clips to `step()`. Without them it reports no events.
+* **Step 7** gives `step()` a form that takes a rig's clips. `Mixer::Stretch` holds an entry's keys
+  as a span of `Event::Key`, which both kinds of clip have. `Entry::share(ahead)` reads a fade
+  part way through a step.
+* **Step 8** gives `model::Model` its event definitions, since `api/model` holds a model's clips. It
+  checks a file's events and keys with `Event::validate()`, and counts an event key in a clip's
+  duration.
+* **An outgoing entry's threshold** is compared with the eased fade above it that has gone
+  furthest, since any fade above it that finishes ends it.
+
+**State, 2026-12-21: verify fix, in the same commit.** The verify tree's clang-tidy found
+`travel()` too complex and an unused using declaration. `Mixer::finishing()` now finds the next
+fade to finish, and `tests/MixerEventTest.cxx` no longer names `Event`. These two and
+`tests/MixerTimingTest.cxx` build clean in `out/build/verify`, and `v3dtest_animation`,
+`v3dtest_ecs` and `v3dtest_asset_media` pass in x64-Debug.
+
 ### Step 6 — The mixer on an entity
 
 **Open.** `api/ecs` gains a component that holds a mixer for an entity, stepped in `simulate()`
@@ -301,7 +326,8 @@ entry is given. Draw order follows the same rule.
 
 ### Step 8 — Events from glTF
 
-**Open.** `api/asset/media` reads events and event keys from the engine's glTF extension into a
+**Open.** `model::Model` gains its event definitions, as `Rig::events` holds a rig's.
+`api/asset/media` reads events and event keys from the engine's glTF extension into a
 model or a rig and its clips: each event's name, values, sound, volume and balance, and each key's
 time and overrides. A fixture made by the Blender script of CutOutFigures step 10 holds events,
 from markers on Blender's timeline. ADR-0317 amends CutOutFigures' record to add the fields.

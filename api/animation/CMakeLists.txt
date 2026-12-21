@@ -3,6 +3,7 @@ v3d_add_api_library(animation
 	"Clip.h" "Clip.cxx"
 	"Clock.h" "Clock.cxx"
 	"Curve.h" "Curve.cxx"
+	"Event.h" "Event.cxx"
 	"Fades.h" "Fades.cxx"
 	"Mixer.h" "Mixer.cxx"
 	"Pose.h" "Pose.cxx"
@@ -33,8 +34,8 @@ v3d_add_api_library(animation
 	"rig/internal/PartList.h"
 )
 
-# PUBLIC: every header here holds glm values, and Curve, Track and SpriteClip return the type
-# library's failure from validate().
+# PUBLIC: every header here holds glm values, and Curve, Event, Track and SpriteClip return the
+# type library's failure from validate().
 target_link_libraries(v3dlib_animation PUBLIC glm::glm v3dlib_type)
 
 if(V3D_BUILD_TESTS)

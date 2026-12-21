@@ -18,6 +18,7 @@
 
 #include "Clip.h"
 #include "Curve.h"
+#include "Event.h"
 #include "Fades.h"
 #include "Pose.h"
 
@@ -74,16 +75,27 @@ Pose posed(const Mixer::Entry& entry, std::span<const Clip> clips, const Pose& b
 
 };  // namespace
 
-float Mixer::Entry::share() const {
-    if (faded >= fade) {
+float Mixer::Entry::share(float ahead) const {
+    if (faded + ahead >= fade) {
         return 1.0F;
     }
-    const float passed = faded / fade;
+    const float passed = (faded + ahead) / fade;
     return easing ? unit(easing->sample(passed)) : passed;
 }
 
 void Mixer::Report::add(Notice::Kind kind, const Entry& entry, float at) const {
     list->push_back(Notice{ .kind = kind, .layer = layer, .entry = entry.id, .clip = entry.clip, .at = at });
+}
+
+void Mixer::Stretch::fire(const Entry& entry, std::size_t key, float at) const {
+    float covered = 0.0F;
+    for (const Entry& over : above) {
+        covered = std::max(covered, over.share(at - from));
+    }
+    if (above.empty() || covered < entry.eventThreshold) {
+        report.list->push_back(Notice{ .kind = Notice::Kind::Fired, .layer = report.layer, .entry = entry.id, .clip = entry.clip,
+            .at = at, .key = key, .event = keys[key].event });
+    }
 }
 
 Mixer::Mixer() = default;
@@ -120,12 +132,12 @@ void Mixer::speed(std::size_t layer, float value) {
     }
 }
 
-void Mixer::step(float seconds) {
+void Mixer::step(float seconds, std::span<const Clip> clips) {
     notices_.clear();
     std::swap(notices_, pending_);
     if (std::isfinite(seconds) && seconds > 0.0F) {
         for (std::size_t layer = 0; layer < layers_.size(); layer++) {
-            travel(Report{ .layer = layer, .list = &notices_ }, seconds);
+            travel(Report{ .layer = layer, .list = &notices_ }, clips, seconds);
         }
     }
     std::ranges::stable_sort(notices_, [](const Notice& one, const Notice& other) {
@@ -154,6 +166,7 @@ Mixer::Entry Mixer::entered(uint32_t id, const Start& start) {
     entry.adds = start.adds;
     entry.mask = start.mask;
     entry.easing = start.easing;
+    entry.eventThreshold = unit(start.eventThreshold);
     return entry;
 }
 
@@ -174,30 +187,72 @@ float Mixer::untilTurn(const Layer& layer) {
     return layer.entries.empty() ? 0.0F : untilEnd(layer.entries.back());
 }
 
-void Mixer::finish(Entry* entry, const Report& report, float at) {
+Mixer::Finishing Mixer::finishing(const Layer& layer) {
+    Finishing first{ .until = never, .covering = 0 };
+    // the lowest entry has nothing before it to fade from
+    for (std::size_t entry = 1; entry < layer.entries.size(); entry++) {
+        const float left = layer.entries[entry].fade - layer.entries[entry].faded;
+        if (left <= first.until) {
+            first = { .until = left, .covering = entry };
+        }
+    }
+    return first;
+}
+
+void Mixer::open(Entry* entry, const Stretch& stretch, float at) {
+    if (entry->opened || (stretch.replaced && at >= stretch.from + stretch.seconds)) {
+        return;
+    }
+    entry->opened = true;
+    for (std::size_t key = 0; key < stretch.keys.size(); key++) {
+        if (stretch.keys[key].time == entry->begin) {
+            stretch.fire(*entry, key, at);
+        }
+    }
+}
+
+void Mixer::pass(Entry* entry, const Stretch& stretch, float time, float at) {
+    for (std::size_t key = 0; key < stretch.keys.size(); key++) {
+        const float keyed = stretch.keys[key].time - entry->begin;
+        if (entry->time < keyed && keyed <= time) {
+            // rounding could put the key just outside the stretch
+            stretch.fire(*entry, key, std::clamp(at - ((time - keyed) / entry->speed), stretch.from, at));
+        }
+    }
+    entry->time = time;
+}
+
+void Mixer::finish(Entry* entry, const Stretch& stretch, float at) {
     // an empty entry has no end to report, and a clip that holds its end reached it once
     if (entry->clip == none || (ended(*entry) && entry->completed > 0)) {
         return;
     }
-    entry->time = entry->loops ? 0.0F : entry->length;
+    pass(entry, stretch, entry->length, at);
+    if (entry->loops) {
+        entry->time = 0.0F;
+        // a still pose has no loop to begin again
+        entry->opened = entry->length <= 0.0F;
+    }
     entry->completed++;
-    report.add(Notice::Kind::Completed, *entry, at);
+    stretch.report.add(Notice::Kind::Completed, *entry, at);
 }
 
-void Mixer::advance(Entry* entry, const Report& report, float at, float seconds) {
-    float left = seconds;
+void Mixer::advance(Entry* entry, const Stretch& stretch) {
+    float left = stretch.seconds;
     // a step can pass the end of a short loop several times
     for (uint32_t ends = 0; untilEnd(*entry) <= left; ends++) {
         if (ends == MOST_ENDS) {
             return;
         }
         left -= untilEnd(*entry);
-        finish(entry, report, at + (seconds - left));
+        const float at = stretch.from + (stretch.seconds - left);
+        finish(entry, stretch, at);
         if (ended(*entry)) {
             return;
         }
+        open(entry, stretch, at);
     }
-    entry->time = std::min(entry->time + (left * entry->speed), entry->length);
+    pass(entry, stretch, std::min(entry->time + (left * entry->speed), entry->length), stretch.from + stretch.seconds);
 }
 
 void Mixer::settle(Layer* layer, std::size_t covering, const Report& report, float at) {
@@ -245,44 +300,48 @@ void Mixer::turn(const Report& report, float at) {
     enter(next, report, at);
 }
 
-void Mixer::travel(const Report& report, float seconds) {
+void Mixer::travel(const Report& report, std::span<const Clip> clips, float seconds) {
     Layer& layer = layers_[report.layer];
     float at = 0.0F;
     // the step is cut at each moment a fade finishes or a queued clip's wait changes, so that
     // each happens at its own time
     for (bool cut = true; cut;) {
-        // the fade that finishes first, and the higher of two that finish together, as it covers
-        // both. The lowest entry has nothing before it to fade from
-        float untilFaded = never;
-        std::size_t covering = 0;
-        for (std::size_t entry = 1; entry < layer.entries.size(); entry++) {
-            const float left = layer.entries[entry].fade - layer.entries[entry].faded;
-            if (left <= untilFaded) {
-                untilFaded = left;
-                covering = entry;
-            }
-        }
+        const Finishing fade = finishing(layer);
         const float untilTurned = untilTurn(layer);
-        const float span = std::min({ std::max(seconds - at, 0.0F), untilFaded, untilTurned });
-        const bool settles = untilFaded <= span;
+        const float span = std::min({ std::max(seconds - at, 0.0F), fade.until, untilTurned });
+        const bool settles = fade.until <= span;
         const bool turns = untilTurned <= span;
         const bool waits = !layer.queued.empty() && layer.queued.front().released;
 
+        for (std::size_t index = 0; index < layer.entries.size(); index++) {
+            Entry& entry = layer.entries[index];
+            const std::span<const Entry> above = std::span<const Entry>(layer.entries).subspan(index + 1);
+            const Stretch stretch{
+                .report = report,
+                .keys = entry.clip < clips.size() ? std::span<const Event::Key>(clips[entry.clip].events) : std::span<const Event::Key>(),
+                .above = above,
+                .from = at,
+                .seconds = span,
+                .replaced = turns && waits && above.empty()
+            };
+            open(&entry, stretch, at);
+            // rounding could leave the entry just short of the end a queued clip waits for
+            if (turns && !waits && above.empty()) {
+                finish(&entry, stretch, at + span);
+            } else {
+                advance(&entry, stretch);
+            }
+        }
+        // the fades move once every entry has read those above it
         for (Entry& entry : layer.entries) {
             entry.faded = std::min(entry.faded + span, entry.fade);
-            // rounding could leave the entry just short of the end a queued clip waits for
-            if (turns && !waits && &entry == &layer.entries.back()) {
-                finish(&entry, report, at + span);
-            } else {
-                advance(&entry, report, at, span);
-            }
         }
         if (waits) {
             layer.queued.front().delay -= span;
         }
         at += span;
         if (settles) {
-            settle(&layer, covering, report, at);
+            settle(&layer, fade.covering, report, at);
         }
         if (turns) {
             turn(report, at);

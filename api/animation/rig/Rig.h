@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/Event.h>
 #include <api/animation/rig/Image.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Skin.h>
@@ -48,6 +49,8 @@ struct Rig final {
      * to the default skin's.
      **/
     std::vector<Skin> skins;
+
+    std::vector<Event> events{};  /**< what its clips' event keys name, each by a name of its own **/
 };
 
 };  // namespace v3d::animation::rig

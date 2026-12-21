@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Channel.h"
+#include "Event.h"
 
 #include <string>
 #include <vector>
@@ -22,8 +23,9 @@ struct Pose;
  **/
 struct Clip final {
     std::string name;
-    float duration{ 0.0F };  /**< the last key of any channel **/
+    float duration{ 0.0F };  /**< the last key of any channel or event **/
     std::vector<Channel> channels;
+    std::vector<Event::Key> events{};  /**< in the order of their times, for a Mixer to report **/
 };
 
 /**

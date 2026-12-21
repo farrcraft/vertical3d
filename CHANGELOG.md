@@ -29,6 +29,14 @@ that section to its version, and the section becomes the release's notes.
   its working space, and its displays and views. A space is named by the configuration's own name
   for it or by its Color Interop Forum ID. moya and the editor share it, and moya's renders are
   unchanged.
+- `api/animation` gains `Mixer`, which plays several clips at once on layers, with weights, joint
+  masks, additive layers, queued clips, chained fades and a list of notices for each step. `Fades`
+  holds the default fade time, a time for each pair of clips and the easing.
+- A clip in `api/animation` keys named events, such as a footstep or a hit. A rig defines each
+  `Event` once, with integer, number and text defaults and an optional sound with a volume and a
+  balance, and a key may override each value. `Mixer::step(seconds, clips)` lists each event a step
+  passed among its notices, by time and then by layer, on every loop. A clip fading out reports none
+  unless its entry's `eventThreshold` is raised.
 
 ## [0.2.1] - 2026-12-20
 

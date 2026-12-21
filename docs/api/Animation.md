@@ -18,7 +18,8 @@ Animation data and arithmetic are in `v3d::animation`
 | Type or function | What it is |
 |---|---|
 | `Channel` | One joint's translation, rotation or scale keyed in time, as glTF stores it. Interpolation is step, linear or cubic spline. |
-| `Clip` | A named set of channels and a duration. |
+| `Clip` | A named set of channels, a duration and [event keys](#events). |
+| `Event` | Something a clip tells the game at a time in it, with a name, default values and an optional sound. |
 | `sample(clip, time, &pose)` | Writes the joints a clip animates into a pose at a time. Joints the clip does not animate are left as they were. Times before the first key hold the first key; times after the last hold the last. A time that is not finite reads as the first key. |
 | `Pose` | Every joint's local translation, rotation and scale, in skeleton order. |
 | `rest(skeleton)` | The skeleton's rest pose. Sample a clip over this. |
@@ -73,7 +74,7 @@ animation::Mixer mixer(fades);
 mixer.play(0, { .clip = walk, .end = clips[walk].duration, .loops = true });
 mixer.play(1, { .clip = wave, .end = clips[wave].duration, .mask = arm });
 ...
-mixer.step(step);                               // in simulate()
+mixer.step(step, clips);                        // in simulate()
 ...
 animation::Pose pose = animation::rest(skeleton);
 animation::sample(mixer, clips, &pose);         // when drawing
@@ -92,6 +93,7 @@ animation::sample(mixer, clips, &pose);         // when drawing
 | `mask` | The joints the clip moves, as [a mask](#masks-and-additive-poses), or null for every joint it keys. |
 | `fade` | The seconds its fade in takes. Without one, the mixer's `Fades` give it. |
 | `easing` | The fade's `Curve`, or null for the easing of the mixer's `Fades`. |
+| `eventThreshold` | How far the clip still reports its [events](#events) while it is faded from, from 0 for never to 1 for until it ends. |
 | `restart` | Whether `play()` starts the clip again when the layer is already playing it. |
 
 - **`play(layer, start)`** starts a clip now and drops what was queued on the layer. Playing the
@@ -122,13 +124,15 @@ keyed 0 at frame 0 and 1 at frame 1. A fade with no curve is a straight line.
   and again therefore holds only the fades still running. An entry replaced before its fade had
   begun shows nothing yet and leaves at once.
 
-**Stepping.** `step(seconds)` moves every layer on. A clip's end, a fade's end and a queued clip's
+**Stepping.** `step(seconds, clips)` moves every layer on, and reads the clips for their event keys
+alone. Without the clips it reports no events. A clip's end, a fade's end and a queued clip's
 start each happen at their own time within the step, so a long step gives what several short ones
 do. A step that is not finite or not above 0 moves nothing.
 
 **Notices.** `notices()` lists what happened in the last step, by time and then by layer. Each holds
-its kind, its layer, the entry's id and clip, and the seconds into the step. What `play()` did since
-the step before is listed at the start of the next one. The next step replaces the list, so a game
+its kind, its layer, the entry's id and clip, and the seconds into the step. A `Fired` one also
+holds the key's place in the clip and the event it names. What `play()` did since the step before
+is listed at the start of the next one. The next step replaces the list, so a game
 reads it after each step.
 
 | Kind | When |
@@ -137,8 +141,53 @@ reads it after each step.
 | `Interrupted` | Another entry started after it on its layer, from `play()` or the queue. |
 | `Ended` | It stopped playing, as an entry above it on its layer had faded in, or it was replaced before its own fade had begun. |
 | `Completed` | It reached its end. A looping entry lists one for each loop, up to 1024 in a step, and an entry being faded from still lists them. A still pose lists one, on its first step. |
+| `Fired` | It passed an event key, as [Events](#events) describes. |
 
 Background: [ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md)
+
+### Events
+
+A clip keys events, such as a footstep, a sound or a hit, and a mixer reports the ones a step
+passes. An `Event` ([api/animation/Event.h](../../api/animation/Event.h)) is defined once by a model
+or a rig, and a rig holds its own in `Rig::events`. Each has a name no other event there has, and
+defaults for an integer, a number and a text value. An audio event also has the path of a sound, and
+its defaults hold the sound's volume, 1 for unchanged, and its balance, from -1 on the left to 1 on
+the right.
+
+A clip's `events` are `Event::Key`s in the order of their times. A key has a time in seconds into
+the clip, the index of its event, and any value it overrides. `Event::at(key)` gives what the
+event carries there: the key's values, and the event's defaults for those it leaves out.
+
+```cpp
+mixer.step(step, clips);
+for (const animation::Mixer::Notice& notice : mixer.notices()) {
+    if (notice.kind == animation::Mixer::Notice::Kind::Fired) {
+        const animation::Event& event = events[notice.event];
+        const animation::Event::Values values = event.at(clips[notice.clip].events[notice.key]);
+        ...
+    }
+}
+```
+
+- **Which keys.** An entry passes the keys in the part of its clip that plays, both ends included.
+  Every layer reports, whatever its weight.
+- **Once.** A step that ends on a key reports it, and the next one does not. A key where the entry
+  begins is reported by its first step.
+- **Loops.** A looping entry reports a key on every loop, up to 1024 loops in a step. Where a loop
+  begins again, the key at its end is listed first, then `Completed`, then the key at its begin. A
+  loop that another entry replaces at that moment leaves out the key at its begin.
+- **Fades.** The clip a layer is playing reports every key, however little of its fade has passed. A
+  clip being faded from reports a key only while the fade is below the entry's `eventThreshold`, at
+  the key's own moment. The fade is read after its easing. In a chain, it is the fade above the
+  entry that has gone furthest. The threshold is 0 unless the entry sets it, so an outgoing clip
+  reports nothing.
+- **Sounds.** The mixer plays none. The game hands an audio event to `api/audio`.
+- **Checking.** `Event::validate(events)` returns the reason events cannot be defined together: one
+  has no name or another's name, or a number that is not finite. `Event::validate(keys, events)`
+  returns the reason keys cannot go in a clip: one names no event, its time is negative or falls, or
+  a number is not finite.
+
+Background: [ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md)
 
 ### Clock
 
@@ -218,7 +267,7 @@ and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#r
 | `attachment::LinkedMesh` | Another mesh's shape with its own images and colour. It bends by its source's deform keys, or by its own. |
 | `attachment::Clipping`, `BoundingBox`, `Point`, `Path` | A clipping polygon, a polygon for hit tests, a place and direction, and a path for constraints. None is drawn. |
 | `Image` | A texture by name and the rectangle of uvs an attachment's 0 to 1 uvs map onto. |
-| `Clip` | Joint channels and tracks of inheritance, colour, attachment, deform, sequence and draw order. |
+| `Clip` | Joint channels, tracks of inheritance, colour, attachment, deform, sequence and draw order, and [event keys](#events). |
 | `rest(rig)` | The setup pose. Sample a clip over it. |
 | `sample(rig, clip, time, &pose)` | Writes what the clip keys into the pose. |
 | `blend(from, to, weight)` | Mixes two poses. |

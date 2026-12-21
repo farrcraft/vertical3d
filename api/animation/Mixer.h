@@ -7,6 +7,7 @@
 
 #include "Clip.h"
 #include "Curve.h"
+#include "Event.h"
 #include "Fades.h"
 #include "Pose.h"
 
@@ -87,6 +88,13 @@ class Mixer final {
          **/
         boost::shared_ptr<const Curve> easing{};
 
+        /**
+         * How far the clip still reports its event keys while it is faded from: while the share of
+         * the entries above it is below this. 0 reports none, and 1 reports them until it ends. The
+         * clip a layer is playing reports every key.
+         **/
+        float eventThreshold = 0.0F;
+
         /** Whether play() starts the clip again when the layer is already playing it. **/
         bool restart = false;
     };
@@ -101,6 +109,7 @@ class Mixer final {
         float length = 0.0F;    /**< seconds of the clip that play, 0 for a still pose **/
         float time = 0.0F;      /**< seconds past begin. A looping entry's is wrapped into its length **/
         uint32_t completed = 0; /**< how many times it has reached its end **/
+        bool opened = false;    /**< whether it has passed the event keys at its begin, in the loop it is on **/
         bool loops = false;
         float weight = 1.0F;
         float speed = 1.0F;
@@ -109,12 +118,14 @@ class Mixer final {
         float fade = 0.0F;      /**< the seconds its fade in takes, 0 when it had none **/
         float faded = 0.0F;     /**< the seconds of the fade that have passed **/
         boost::shared_ptr<const Curve> easing{};
+        float eventThreshold = 0.0F;    /**< as Start::eventThreshold **/
 
         /**
+         * @param ahead reads the share the entry will have after this many more seconds
          * @return how much of the layer is this entry rather than the ones before it, from 0 to 1,
          *         eased
          **/
-        float share() const;
+        float share(float ahead = 0.0F) const;
     };
 
     /**
@@ -140,14 +151,15 @@ class Mixer final {
     };
 
     /**
-     * Something that happened to an entry.
+     * Something that happened to an entry, or an event its clip keys.
      **/
     struct Notice final {
         enum class Kind : std::uint8_t {
             Started,      /**< it began to play **/
             Interrupted,  /**< another entry started after it on its layer **/
             Ended,        /**< it stopped playing, as an entry above it had faded in **/
-            Completed     /**< it reached its end, listed for each loop **/
+            Completed,    /**< it reached its end, listed for each loop **/
+            Fired         /**< it passed an event key, listed for each loop **/
         };
 
         Kind kind = Kind::Started;
@@ -155,6 +167,8 @@ class Mixer final {
         uint32_t entry = 0;     /**< the entry's id **/
         uint32_t clip = none;
         float at = 0.0F;        /**< seconds into the step **/
+        std::size_t key = 0;    /**< for Fired, the key's place in the clip's events **/
+        uint32_t event = 0;     /**< for Fired, the event the key names **/
     };
 
     /**
@@ -205,9 +219,14 @@ class Mixer final {
      * Move every layer on. A clip that ends or a fade that finishes within the step does so at its
      * own time, and a queued clip plays what is left of the step. Call it from simulate().
      *
+     * An entry passes the event keys in the part of its clip that plays, both ends included, once
+     * in each loop. A step that ends on a key passes it, and the next one does not.
+     *
      * @param seconds the step. One that is not finite or not above 0 moves nothing
+     * @param clips the clips the entries index, for their event keys. An entry whose clip lies past
+     *        the end reports none
      **/
-    void step(float seconds);
+    void step(float seconds, std::span<const Clip> clips = {});
 
     /**
      * @return what happened in the last step, by time and then by layer. What play() did since the
@@ -242,6 +261,31 @@ class Mixer final {
         void add(Notice::Kind kind, const Entry& entry, float at) const;
     };
 
+    /**
+     * The stretch of a step that one entry moves through.
+     **/
+    struct Stretch final {
+        Report report;
+        std::span<const Event::Key> keys;   /**< its clip's **/
+        std::span<const Entry> above;       /**< the entries after it on its layer, as they stand at from **/
+        float from;                         /**< seconds into the step **/
+        float seconds;                      /**< how long the stretch is **/
+        bool replaced;                      /**< whether another entry starts after it as the stretch ends **/
+
+        /**
+         * Report one of the entry's keys, unless the entry is faded from and past its threshold.
+         **/
+        void fire(const Entry& entry, std::size_t key, float at) const;
+    };
+
+    /**
+     * The next fade of a layer to finish.
+     **/
+    struct Finishing final {
+        float until;            /**< the seconds until it finishes, and infinity when no entry fades **/
+        std::size_t covering;   /**< the place of the entry fading in, which then covers every entry before it **/
+    };
+
     static Entry entered(uint32_t id, const Start& start);
 
     /**
@@ -257,14 +301,35 @@ class Mixer final {
     static float untilTurn(const Layer& layer);
 
     /**
-     * Put an entry at the end it is about to reach, exactly.
+     * @return the fade that finishes first, and the higher of two that finish together, as it
+     *         covers both
      **/
-    static void finish(Entry* entry, const Report& report, float at);
+    static Finishing finishing(const Layer& layer);
 
     /**
-     * Move an entry on by some seconds, from a time in the step.
+     * Pass the event keys at an entry's begin, once in each loop.
+     *
+     * A loop that starts as another entry replaces this one leaves them for the next stretch, where
+     * the entry is being faded from.
      **/
-    static void advance(Entry* entry, const Report& report, float at, float seconds);
+    static void open(Entry* entry, const Stretch& stretch, float at);
+
+    /**
+     * Move an entry to a time in its loop, passing the event keys on the way.
+     *
+     * @param at when in the step it gets there
+     **/
+    static void pass(Entry* entry, const Stretch& stretch, float time, float at);
+
+    /**
+     * Put an entry at the end it is about to reach, exactly.
+     **/
+    static void finish(Entry* entry, const Stretch& stretch, float at);
+
+    /**
+     * Move an entry through a stretch of the step.
+     **/
+    static void advance(Entry* entry, const Stretch& stretch);
 
     /**
      * Finish the fade of one entry, and end every entry before it, which it now covers.
@@ -281,7 +346,7 @@ class Mixer final {
     /**
      * Move one layer on by a step.
      **/
-    void travel(const Report& report, float seconds);
+    void travel(const Report& report, std::span<const Clip> clips, float seconds);
 
     /**
      * Take a layer's first queued clip through the wait that has just passed: the clip before it

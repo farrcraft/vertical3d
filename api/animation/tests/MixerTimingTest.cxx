@@ -61,6 +61,9 @@ std::string told(const Mixer& mixer) {
             case Mixer::Notice::Kind::Completed:
                 text += 'C';
                 break;
+            case Mixer::Notice::Kind::Fired:
+                text += 'F';
+                break;
         }
         text += std::to_string(notice.layer);
         text += notice.clip == Mixer::none ? "-" : std::to_string(notice.clip);
