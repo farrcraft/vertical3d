@@ -65,7 +65,11 @@ Textures::Textures(const boost::shared_ptr<vulkan::device::Device>& device,
 std::expected<TextureHandle, v3d::type::Failure> Textures::texture(const boost::shared_ptr<v3d::image::Image>& image,
     vulkan::memory::TextureFactory::Encoding encoding, const vulkan::pipeline::Sampler::Spec& sampler) {
     try {
-        return add(factory_->create(image, encoding, sampler));
+        const TextureHandle handle = add(factory_->create(image, encoding, sampler));
+        if (image && image->alpha() == v3d::image::Image::Alpha::Premultiplied) {
+            premultiplied_.insert(handle);
+        }
+        return handle;
     } catch (const vulkan::device::Refused& refused) {
         return v3d::type::fail(refused.what());
     }
@@ -132,7 +136,7 @@ void Textures::requestFrom(const boost::shared_ptr<asset::Manager>& assets, cons
 /**
  **/
 TextureHandle Textures::request(const std::string& path, vulkan::memory::TextureFactory::Encoding encoding,
-    const vulkan::pipeline::Sampler::Spec& sampler) {
+    const vulkan::pipeline::Sampler::Spec& sampler, image::Image::Alpha alpha) {
     if (!assets_ || !worker_) {
         throw std::logic_error("Textures has no asset manager and worker to request " + path + " from");
     }
@@ -144,7 +148,7 @@ TextureHandle Textures::request(const std::string& path, vulkan::memory::Texture
     // until the image arrives the handle names the white texture's image, and has no slot of its
     // own, so slot() gives the white texture's
     const TextureHandle handle = resources_->add(*resources_->texture(white_));
-    requests_[handle] = Request{.path = path, .encoding = encoding, .sampler = sampler};
+    requests_[handle] = Request{.path = path, .encoding = encoding, .sampler = sampler, .alpha = alpha};
     requested_[path] = handle;
     try {
         uploads_.post(worker_.get(), handle, [assets = assets_, path]() {
@@ -200,6 +204,9 @@ std::size_t Textures::fill(const TextureHandle& handle, const boost::shared_ptr<
     // submitted after reads the texture's own
     resources_->replace(handle, texture);
     slots_[handle] = slot;
+    if (request->alpha == image::Image::Alpha::Premultiplied) {
+        premultiplied_.insert(handle);
+    }
     return static_cast<std::size_t>(image->width()) * image->height() * 4;
 }
 
@@ -299,6 +306,12 @@ uint32_t Textures::slot(const TextureHandle& handle) const {
 
 /**
  **/
+bool Textures::premultiplied(const TextureHandle& handle) const {
+    return premultiplied_.contains(handle);
+}
+
+/**
+ **/
 VkDescriptorSetLayout Textures::layout() const noexcept {
     return array_->layout();
 }
@@ -324,6 +337,7 @@ bool Textures::release(const TextureHandle& handle) {
     }
 
     unslotted_.erase(handle);
+    premultiplied_.erase(handle);
     const std::map<TextureHandle, uint32_t>::const_iterator found = slots_.find(handle);
     if (found != slots_.end()) {
         // items queued before the release were given this slot, so it is freed only once the

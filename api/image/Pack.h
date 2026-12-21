@@ -27,6 +27,11 @@ namespace v3d::image {
  * skyline tighter. Every sprite has the atlas's one-texel gutter around it, and the gutter is
  * zero.
  *
+ * A sheet of 32 bits a pixel is premultiplied and marked so, since its sprites are drawn by
+ * filtering across their edges. A straight sprite is premultiplied as it is copied in, and one
+ * already marked premultiplied is copied as it is. A sheet of 8 or 24 bits has no alpha and is
+ * straight.
+ *
  * Sprites are refused, with a reason, when there are none, when one has no image or no
  * pixels, or when two share a name. They are also refused when their depths differ or the
  * depth is not 8, 24 or 32 bits. Last, they are refused when `largest` is under 16, or when
@@ -39,7 +44,8 @@ namespace v3d::image {
 Packing pack(const std::vector<Sprite> & sprites, unsigned int largest, const boost::shared_ptr<v3d::log::Logger> & logger);
 
 /**
- * Cut every placement out of a sheet, through crop().
+ * Cut every placement out of a sheet, through crop(). Each sprite keeps the sheet's alpha mark,
+ * so a sprite cut from a premultiplied sheet is premultiplied.
  *
  * The placements are refused, with a reason, when one is empty or not wholly inside the
  * sheet. Nothing is cut then.

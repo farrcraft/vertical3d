@@ -80,6 +80,9 @@ void Quad::createPipelines(const vulkan::pipeline::Formats & formats) {
     // a quad's colour is the colour that should appear. An _SRGB target encodes what is stored,
     // so for one of those the quad is decoded first and the encode gives the colour back
     const bool linear = vulkan::pipeline::encodesSrgb(colour);
+    // the fragment stage writes premultiplied colour, laid over what is there by its alpha
+    vulkan::pipeline::Builder::Blend over;
+    over.sourceColour = VK_BLEND_FACTOR_ONE;
     pipelines_.emplace(resources_, std::vector<bool>{false, true}, [&](bool depthed) {
         vulkan::pipeline::Builder builder(device_);
         builder.name(depthed ? "quad-depth" : "quad")
@@ -98,7 +101,8 @@ void Quad::createPipelines(const vulkan::pipeline::Formats & formats) {
             .set(uniforms_->layout())
             .set(textures_->layout())
             .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(Push)})
-            .colourFormat(colour);
+            .colourFormat(colour)
+            .blend(over);
         if (depthed) {
             builder.depthFormat(depth);
         }
@@ -161,6 +165,7 @@ void Quad::submit(const canvas::Canvas& canvas, frame::Pass* pass, uint16_t laye
             }
             // an unset texture is the untextured case, drawn against white
             constants.texture = textures_->slot(batch.texture);
+            constants.straight = textures_->premultiplied(batch.texture) ? 0U : 1U;
             std::memcpy(item.push.data(), &constants, sizeof(constants));
             item.pushSize = sizeof(constants);
         }

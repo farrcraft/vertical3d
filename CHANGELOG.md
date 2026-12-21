@@ -98,8 +98,23 @@ that section to its version, and the section becomes the release's notes.
   `load<asset::media::kind::Rig>()` gives each rig of a file with its clips and the decoded
   textures stored in it. A joint's turn keeps running past half a circle, and a file whose
   indices do not hold is refused with the reason.
+- `canvas::World` paints a quad or a triangle list with a `World::Paint`: a colour, a blend
+  mode of normal, additive, multiply or screen, and an optional dark colour that tints the
+  texture's dark parts. Normal and additive pictures share a batch. `DepthOrder` keeps each
+  entry's paint, and an emitter's particles take `component::Particles::blend`.
+- `image::Image::alpha()` says whether an image is premultiplied, and `image::premultiply()`
+  and `unpremultiply()` change one. `image::pack()` and `imagetool --pack` write a sheet with
+  an alpha premultiplied, and `sprites.json` says so. `resource::Textures` records which
+  textures are premultiplied, and `request()` takes the mark for an image file.
 
 ### Changed
+
+- The 2D and world canvases blend premultiplied alpha, so a packed sheet's parts filter
+  cleanly at their edges. A texture stored straight is premultiplied after it is sampled and
+  draws as before. `renderer::World::submit()` no longer takes a blend: each picture's paint
+  chooses its own. A picture's colour in `canvas::World::vertices()` is premultiplied.
+- `imagetool --unpack` divides a premultiplied sheet's colour back out before it writes the
+  sprites.
 
 - The editor sees its world right-handed, with Y up, as glTF, USD and Maya do, so a scene looks
   the same in the editor, in Blender and in moya's render of its USD export. A view down +Z shows

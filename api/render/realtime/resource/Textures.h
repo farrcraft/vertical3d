@@ -82,7 +82,8 @@ class Textures final {
     Textures& operator=(const Textures&) = delete;
 
     /**
-     * Upload an image and register it, so a draw can name it.
+     * Upload an image and register it, so a draw can name it. The texture is premultiplied when
+     * the image is marked so, as premultiplied() says.
      * @param image the decoded image to upload
      * @param encoding how a shader reads it back: as authored, unless the texture is lit
      * @param sampler how a shader reads the image. The default is linear and clamped to the
@@ -164,11 +165,15 @@ class Textures final {
      * @param path relative to the asset manager's root
      * @param encoding how a shader reads it back, as texture() takes it
      * @param sampler how a shader reads the image, as texture() takes it
+     * @param alpha how the file's colours stand to its alpha. An image file cannot say, so a
+     *        sheet image::pack() premultiplied is requested as its document marks it. A path
+     *        asked for again keeps what it was first asked for with
      * @throw std::logic_error if requestFrom() has not been called
      **/
     TextureHandle request(const std::string& path,
         vulkan::memory::TextureFactory::Encoding encoding = vulkan::memory::TextureFactory::Encoding::Display,
-        const vulkan::pipeline::Sampler::Spec& sampler = vulkan::pipeline::Sampler::Spec());
+        const vulkan::pipeline::Sampler::Spec& sampler = vulkan::pipeline::Sampler::Spec(),
+        image::Image::Alpha alpha = image::Image::Alpha::Straight);
 
     /**
      * Upload the requested images whose decoding has finished, in the order they were requested.
@@ -245,6 +250,16 @@ class Textures final {
     uint32_t slot(const TextureHandle& handle) const;
 
     /**
+     * Whether a texture's colours are multiplied by its alpha. The canvases multiply a straight
+     * texture's colours after sampling, and take a premultiplied one as it is. Everything else
+     * samples straight colour.
+     *
+     * @return true for a texture made from an image marked premultiplied, or requested so once
+     *         its image is uploaded. false for any other, an unset handle and one released
+     **/
+    bool premultiplied(const TextureHandle& handle) const;
+
+    /**
      * @return set 1's layout, which every pipeline sampling a texture declares
      **/
     VkDescriptorSetLayout layout() const noexcept;
@@ -277,6 +292,7 @@ class Textures final {
     TextureHandle white_;
     std::map<TextureHandle, uint32_t> slots_;  /**< keyed by the whole handle, so a slot reused after a release never finds the old one **/
     std::set<TextureHandle> unslotted_;        /**< the textures held with no slot, which slot() refuses **/
+    std::set<TextureHandle> premultiplied_;    /**< the textures whose colours are multiplied by their alpha **/
     /**
      * The handle each registered render target image has, by its view. A view cannot be reused
      * while its entry is here, because the registered texture keeps the image alive until it is
@@ -306,6 +322,7 @@ class Textures final {
         std::string path;
         vulkan::memory::TextureFactory::Encoding encoding;
         vulkan::pipeline::Sampler::Spec sampler;
+        image::Image::Alpha alpha = image::Image::Alpha::Straight;
         bool pending = true;
     };
 

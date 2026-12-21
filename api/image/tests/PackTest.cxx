@@ -5,7 +5,9 @@
 
 #include <api/image/Pack.h>
 
+#include <api/image/Channels.h>
 #include <api/image/Compare.h>
+#include <api/image/Crop.h>
 #include <api/image/Image.h>
 #include <api/image/Packing.h>
 #include <api/image/Sprite.h>
@@ -49,7 +51,10 @@ boost::shared_ptr<v3d::log::Logger> logger() {
     return boost::make_shared<v3d::log::Logger>();
 }
 
-/** Pack, then unpack what was packed, and check every sprite comes back as it went in. **/
+/**
+ * Pack, then unpack what was packed, and check every sprite comes back as it went in, but
+ * premultiplied when it has an alpha.
+ **/
 void roundTrip(const std::vector<v3d::image::Sprite> & sprites) {
     const v3d::image::Packing packing = v3d::image::pack(sprites, 256, logger());
     BOOST_REQUIRE_MESSAGE(packing.sheet, packing.refusal);
@@ -63,8 +68,14 @@ void roundTrip(const std::vector<v3d::image::Sprite> & sprites) {
         BOOST_TEST_CONTEXT("sprite " << sprites[i].name) {
             BOOST_CHECK_EQUAL(packing.placements[i].name, sprites[i].name);
             BOOST_CHECK_EQUAL(unpacking.sprites[i].name, sprites[i].name);
-            const v3d::image::Difference difference = v3d::image::compare(*sprites[i].image, *unpacking.sprites[i].image, 0);
+            const v3d::image::Image& given = *sprites[i].image;
+            const boost::shared_ptr<v3d::image::Image> expected = v3d::image::crop(given, 0, 0, given.width(), given.height());
+            v3d::image::premultiply(expected.get());
+            BOOST_CHECK((unpacking.sprites[i].image->alpha() == expected->alpha()));
+            const v3d::image::Difference difference = v3d::image::compare(*expected, *unpacking.sprites[i].image, 0);
             BOOST_CHECK_MESSAGE(difference.match, difference.description());
+            // the sprites given are not changed
+            BOOST_CHECK((given.alpha() == v3d::image::Image::Alpha::Straight));
         }
     }
 }
@@ -90,6 +101,33 @@ BOOST_AUTO_TEST_CASE(pack_then_unpack_a_grey_sheet_test) {
         {.name = "a", .image = painter.painted(glm::uvec2(7, 7), 8)},
         {.name = "b", .image = painter.painted(glm::uvec2(3, 11), 8)},
     });
+}
+
+/**
+ * A sheet with an alpha is marked premultiplied, and one without is straight. A sprite already
+ * premultiplied goes in as it is, beside a straight one that is premultiplied.
+ **/
+BOOST_AUTO_TEST_CASE(pack_premultiplies_a_sheet_with_an_alpha_test) {
+    const boost::shared_ptr<v3d::image::Image> straight = boost::make_shared<v3d::image::Image>(glm::uvec2(1, 1), 32);
+    (*straight)[0] = 200;
+    (*straight)[3] = 128;
+    const boost::shared_ptr<v3d::image::Image> already = boost::make_shared<v3d::image::Image>(glm::uvec2(1, 1), 32);
+    (*already)[0] = 60;
+    (*already)[3] = 128;
+    already->alpha(v3d::image::Image::Alpha::Premultiplied);
+    const v3d::image::Packing packing = v3d::image::pack({{.name = "straight", .image = straight}, {.name = "already", .image = already}}, 256, logger());
+    BOOST_REQUIRE_MESSAGE(packing.sheet, packing.refusal);
+    BOOST_CHECK((packing.sheet->alpha() == v3d::image::Image::Alpha::Premultiplied));
+    const v3d::image::Unpacking unpacking = v3d::image::unpack(*packing.sheet, packing.placements);
+    BOOST_REQUIRE_EQUAL(unpacking.sprites.size(), 2U);
+    BOOST_CHECK_EQUAL((*unpacking.sprites[0].image)[0], 100);
+    BOOST_CHECK_EQUAL((*unpacking.sprites[1].image)[0], 60);
+    BOOST_CHECK_EQUAL((*straight)[0], 200);
+
+    Painter painter;
+    const v3d::image::Packing opaque = v3d::image::pack({{.name = "a", .image = painter.painted(glm::uvec2(2, 2), 24)}}, 256, logger());
+    BOOST_REQUIRE(opaque.sheet);
+    BOOST_CHECK((opaque.sheet->alpha() == v3d::image::Image::Alpha::Straight));
 }
 
 /**

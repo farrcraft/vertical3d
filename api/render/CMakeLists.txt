@@ -106,6 +106,9 @@ v3d_add_shader(v3dlib_render "shaders/world.vert")
 v3d_add_shader(v3dlib_render "shaders/world.frag")
 # The same stage for an _SRGB target, where text's coverage is corrected to its display weight
 v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "encoded_world.frag" DEFINES ENCODED_TARGET)
+# The two-colour pictures, whose vertices carry a dark colour in place of a glyph's data
+v3d_add_shader(v3dlib_render "shaders/world.vert" OUTPUT "dark_world.vert" DEFINES DARK)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "dark_world.frag" DEFINES DARK)
 
 # The lit renderer. The blocks its shaders share are in shaders/lit/lit.glsl.
 v3d_add_shader(v3dlib_render "shaders/lit/mesh.vert")

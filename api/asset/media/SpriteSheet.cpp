@@ -5,6 +5,7 @@
 
 #include "SpriteSheet.h"
 
+#include <api/image/Image.h>
 #include <api/image/Packing.h>
 #include <api/image/Placement.h>
 
@@ -22,7 +23,8 @@ namespace v3d::asset::media {
  **/
 SpriteSheet::SpriteSheet() :
 width_(0),
-height_(0) {
+height_(0),
+premultiplied_(false) {
 }
 
 /**
@@ -31,7 +33,8 @@ SpriteSheet::SpriteSheet(const Spec& spec) :
 name_(spec.name),
 image_(spec.image),
 width_(spec.width),
-height_(spec.height) {
+height_(spec.height),
+premultiplied_(spec.premultiplied) {
 }
 
 /**
@@ -41,7 +44,8 @@ SpriteSheet SpriteSheet::packed(const std::string& name, const std::string& imag
         return SpriteSheet();
     }
     SpriteSheet sheet({.name = name, .image = image,
-        .width = static_cast<int>(packing.sheet->width()), .height = static_cast<int>(packing.sheet->height())});
+        .width = static_cast<int>(packing.sheet->width()), .height = static_cast<int>(packing.sheet->height()),
+        .premultiplied = packing.sheet->alpha() == v3d::image::Image::Alpha::Premultiplied});
     for (const v3d::image::Placement& placement : packing.placements) {
         SpriteRegion region;
         region.x = static_cast<int>(placement.area.x);
@@ -76,6 +80,12 @@ int SpriteSheet::width() const noexcept {
  **/
 int SpriteSheet::height() const noexcept {
     return height_;
+}
+
+/**
+ **/
+bool SpriteSheet::premultiplied() const noexcept {
+    return premultiplied_;
 }
 
 /**

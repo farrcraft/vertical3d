@@ -106,6 +106,41 @@ BOOST_AUTO_TEST_CASE(equal_keys_are_grouped_by_texture) {
 }
 
 /**
+ * A picture keeps its paint through the sort. At equal keys and one texture, pictures sort by the
+ * pipeline that draws them. Normal and additive ones meet in one batch, and a multiply and a
+ * two-coloured one each make one more, whatever order they were added in.
+ **/
+BOOST_AUTO_TEST_CASE(equal_keys_are_grouped_by_how_they_are_painted) {
+    const TextureHandle texture(1);
+    const canvas::World::Paint additive{.colour = white, .blend = canvas::World::Blend::Additive};
+    const canvas::World::Paint multiply{.colour = white, .blend = canvas::World::Blend::Multiply};
+    const canvas::World::Paint dark{.colour = white, .dark = glm::vec3(0.5F)};
+    DepthOrder order;
+    order.quad(5.0F, tile(0.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), multiply, texture);
+    order.quad(5.0F, tile(1.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), white, texture);
+    order.triangles(5.0F, square(2.0F), squareIndices, dark, texture);
+    order.quad(5.0F, tile(3.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), additive, texture);
+    order.quad(5.0F, tile(4.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), multiply, texture);
+
+    canvas::World canvas;
+    order.into(&canvas);
+
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 3U);
+    BOOST_TEST((canvas.batches()[0].blend == canvas::World::Blend::Normal));
+    BOOST_CHECK_EQUAL(canvas.batches()[0].indices, 12U);
+    BOOST_TEST((canvas.batches()[1].blend == canvas::World::Blend::Multiply));
+    BOOST_CHECK_EQUAL(canvas.batches()[1].indices, 12U);
+    BOOST_TEST(canvas.batches()[2].dark);
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 16U);
+    // the normal quad, then the additive one with its alpha 0
+    BOOST_CHECK_EQUAL(quadAt(canvas, 0), 1.0F);
+    BOOST_CHECK_EQUAL(quadAt(canvas, 1), 3.0F);
+    BOOST_CHECK_EQUAL(canvas.vertices()[4].colour.a, 0.0F);
+    BOOST_REQUIRE_EQUAL(canvas.darkVertices().size(), 4U);
+    BOOST_TEST((canvas.darkVertices()[0].dark == glm::vec3(0.5F)));
+}
+
+/**
  * Equal keys and one texture keep the order they were added in, so a caller that gets its
  * keys equal on purpose still decides what is on top.
  **/
@@ -141,7 +176,8 @@ BOOST_AUTO_TEST_CASE(the_canvas_transform_applies) {
 
 /**
  * A depth order handed to a tinted canvas is tinted, since it adds through the canvas. One
- * tint therefore covers every sprite and particle a frame sorts.
+ * tint therefore covers every sprite and particle a frame sorts. The colour is premultiplied,
+ * as every picture's is.
  **/
 BOOST_AUTO_TEST_CASE(an_order_handed_to_a_tinted_canvas_is_tinted) {
     DepthOrder order;
@@ -152,7 +188,7 @@ BOOST_AUTO_TEST_CASE(an_order_handed_to_a_tinted_canvas_is_tinted) {
     order.into(&canvas);
 
     BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 4U);
-    BOOST_TEST((canvas.vertices()[0].colour == glm::vec4(0.25F, 0.5F, 1.0F, 0.5F)));
+    BOOST_TEST((canvas.vertices()[0].colour == glm::vec4(0.125F, 0.25F, 0.5F, 0.5F)));
 }
 
 /**

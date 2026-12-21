@@ -512,9 +512,9 @@ on exit code 77. A skip there means the window or the swapchain stopped working 
 
 ### Realtime references
 
-`api/render/tests/device/data/` holds four reference images: `quad.png`, `textured_quad.png`,
-`world_near_first.png` and `world_far_first.png`. A case compares its capture with
-`checkReference()`, at a tolerance of zero.
+`api/render/tests/device/data/` holds six reference images: `quad.png`, `textured_quad.png`,
+`world_near_first.png`, `world_far_first.png`, `world_clip.png` and `world_paint.png`. A case
+compares its capture with `checkReference()`, at a tolerance of zero.
 
 A reference must be identical on every conformant Vulkan driver, including lavapipe in CI and
 your GPU locally. A reference may therefore contain only output that the Vulkan specification
@@ -523,7 +523,8 @@ fixes exactly:
 - Geometry that is axis-aligned and lies on whole-pixel boundaries, so no pixel is partly
   covered.
 - Colour channels of exactly 0.0 or 1.0, or texels sampled at one texel per pixel.
-- Blending only where the result equals the source, such as an opaque source.
+- Blending only where the result equals the source, such as an opaque source, or where every
+  channel blended and every factor is 0 or 1, so each sum and product is 0 or 1 again.
 
 A reference must not contain any of these, because the specification allows drivers to differ
 on them:

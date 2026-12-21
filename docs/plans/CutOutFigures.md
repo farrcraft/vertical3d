@@ -119,7 +119,7 @@ number with no record, as the ADR index requires.
 | [4](#step-4--the-record-clipping-in-the-world-canvas) | The record: clipping in the world canvas | `docs/adr` | **0315** | done |
 | [5](#step-5--triangle-lists-in-the-world) | Triangle lists in the world | `api/render/realtime/canvas` | — | done |
 | [6](#step-6--groups-in-the-depth-order) | Groups in the depth order | `api/render/realtime/canvas` | 0312 | done |
-| [7](#step-7--blending-in-the-world) | Blending in the world | `api/render/realtime`, `api/image`, imagetool | 0314 | open |
+| [7](#step-7--blending-in-the-world) | Blending in the world | `api/render/realtime`, `api/image`, imagetool | 0314 | done |
 | [8](#step-8--clipping-in-the-world) | Clipping in the world | `api/render/realtime/canvas` | 0315 | done |
 | [9](#step-9--the-rig) | The rig | `api/animation` | 0313 | done |
 | [10](#step-10--rigs-made-in-blender) | Rigs made in Blender | `api/asset/tests` | 0313 | done |
@@ -376,13 +376,20 @@ order. Two groups at one key do not interleave. A triangle list sorts by its key
 
 ### Step 7 — Blending in the world
 
-**Open.** Both canvases blend premultiplied, as step 3 decides. A texture records whether it is
-premultiplied, and the canvases' shared fragment stage premultiplies a straight one after
-sampling and applies the tint premultiplied. `image::Pack` and imagetool's `--pack` premultiply
-what they write and mark it. A world entry takes a blend mode and a dark colour beside its tint.
-Normal and additive share a pipeline, multiply and screen have one each, and a part with a dark
-colour is drawn through the second vertex format. `renderer::World`'s `Blend` for a submission
-becomes the same choice per entry.
+**Done.** `image::Image` carries an alpha mark, and `premultiply()` and `unpremultiply()` change
+an RGBA image and mark it. `image::pack()` premultiplies a sheet of 32 bits, copying a sprite
+already premultiplied as it is, and `SpriteSheet::premultiplied()` writes and reads the mark in
+`sprites.json`. `imagetool --unpack` divides it back out. `resource::Textures::premultiplied()`
+records the mark of an image, or of a request asked for premultiplied. `picture.glsl` is the
+canvases' shared premultiplying, which `quad.frag` and `world.frag` use, and both pipelines
+blend premultiplied. A world picture takes a `World::Paint`, its colour, dark colour and blend,
+and its vertex colour is premultiplied, an additive one with alpha 0. A picture with a dark
+colour goes into `darkVertices()`, drawn by `dark_world.vert` and `dark_world.frag` from the
+same buffer after the plain vertices. `renderer::World` builds twelve pipelines, three blends by
+two formats by depth, and `submit()` takes no blend. `DepthOrder` keeps the paint and groups
+equal keys by pipeline, and `component::Particles::blend` paints an emitter's particles. No
+committed reference image moved. `WorldPaintTest` commits `world_paint.png`, which blends only
+channels and factors of 0 or 1, as Testing.md now allows for a reference.
 
 **Done when** tests find a batch cut where the pipeline or the vertex format changes and nowhere
 else, normal and additive entries in one batch, and a dark colour reach the vertices. A device test

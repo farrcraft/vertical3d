@@ -20,6 +20,10 @@
  * Text's coverage is corrected by text.glsl, so it looks the same weight in a UNORM and an
  * _SRGB target. A quad whose contrast is below 0 is not text.
  *
+ * Everything is written premultiplied, as the pipeline blends. A picture's texel
+ * is premultiplied by picture.glsl when its texture is stored straight, and its
+ * colour is applied premultiplied.
+ *
  * A quad's colour is display-referred: the value written is the value that should appear. An
  * _SRGB target encodes what it stores, so it would show that value a shade too bright. Built
  * with LINEARISE, the stage decodes the colour to linear before writing it, and the target's
@@ -41,6 +45,7 @@ layout(push_constant) uniform Push {
     uint text;
     uint texture;
     uint bands;
+    uint straight;  // not 0 when the batch's texture is stored straight
 } push;
 
 #include "../realtime/renderer/internal/TextModes.h"
@@ -56,43 +61,44 @@ layout(push_constant) uniform Push {
 
 #include "text.glsl"
 #include "colour.glsl"
+#include "picture.glsl"
 
 void main() {
     // the em square's size in pixels, taken here, where every sample of a quad reaches it
     vec2 pixelsPerEm = 1.0 / max(fwidth(fragmentUv), vec2(1.0 / 65536.0));
+    // what is written, straight until the end
+    vec4 straight;
     if (push.text == CURVES && (fragmentGlyph & COLOUR_PROGRAM) != 0u) {
         // a colour glyph in its own colours, the text's colour for a layer that takes it, faded
         // by the text's alpha
         vec4 painted = colourGlyph(push.texture, push.bands, fragmentUv, fragmentGlyph & ~COLOUR_PROGRAM, vec4(fragmentColour.rgb, 1.0), pixelsPerEm);
-        outColour = painted.a > 0.0 ? vec4(painted.rgb / painted.a, painted.a * fragmentColour.a) : vec4(0.0);
-#ifdef LINEARISE
-        outColour.rgb = linear(outColour.rgb);
-#endif
-        return;
-    }
-    if (push.text == CURVES) {
+        straight = painted.a > 0.0 ? vec4(painted.rgb / painted.a, painted.a * fragmentColour.a) : vec4(0.0);
+    } else if (push.text == CURVES) {
         // uv is the sample's place in the glyph, in em units
         float coverage = textCoverage(curveCoverage(push.texture, push.bands, fragmentUv, fragmentGlyph), fragmentColour.rgb, fragmentContrast);
-        outColour = vec4(fragmentColour.rgb, fragmentColour.a * coverage);
-#ifdef LINEARISE
-        outColour.rgb = linear(outColour.rgb);
-#endif
-        return;
-    }
-
-    vec4 texel = texture(textures[push.texture], fragmentUv);
-
-    if (push.text == DISTANCE) {
-        // a glyph's own edge, or an effect drawn from its field, by the quad's ramp
-        float coverage = textCoverage(fieldCoverage(texel.a, fragmentGlyph), fragmentColour.rgb, fragmentContrast);
-        outColour = vec4(fragmentColour.rgb, fragmentColour.a * coverage);
-    } else if (fragmentContrast >= 0.0) {
-        // a coverage glyph, its coverage in alpha
-        outColour = vec4(fragmentColour.rgb, fragmentColour.a * textCoverage(texel.a, fragmentColour.rgb, fragmentContrast));
+        straight = vec4(fragmentColour.rgb, fragmentColour.a * coverage);
     } else {
-        outColour = fragmentColour * texel;
+        vec4 texel = texture(textures[push.texture], fragmentUv);
+        if (push.text == DISTANCE) {
+            // a glyph's own edge, or an effect drawn from its field, by the quad's ramp
+            float coverage = textCoverage(fieldCoverage(texel.a, fragmentGlyph), fragmentColour.rgb, fragmentContrast);
+            straight = vec4(fragmentColour.rgb, fragmentColour.a * coverage);
+        } else if (fragmentContrast >= 0.0) {
+            // a coverage glyph, its coverage in alpha
+            straight = vec4(fragmentColour.rgb, fragmentColour.a * textCoverage(texel.a, fragmentColour.rgb, fragmentContrast));
+        } else {
+            vec4 picture = premultiply(fragmentColour) * premultiplied(texel, push.straight);
+#ifndef LINEARISE
+            outColour = picture;
+            return;
+#else
+            // decoded straight, since the decode is of a colour and not of a colour times its alpha
+            straight = picture.a > 0.0 ? vec4(picture.rgb / picture.a, picture.a) : vec4(0.0);
+#endif
+        }
     }
 #ifdef LINEARISE
-    outColour.rgb = linear(outColour.rgb);
+    straight.rgb = linear(straight.rgb);
 #endif
+    outColour = premultiply(straight);
 }

@@ -92,7 +92,8 @@ void particles(const entt::registry& registry, float alpha, const Billboard& bil
                     length = std::max(size, speed * look.stretch);
                 }
             }
-            order->quad(glm::dot(centre, depthAxis), corners(centre, along, length, side, size), uv0, uv1, colour, look.texture);
+            order->quad(glm::dot(centre, depthAxis), corners(centre, along, length, side, size), uv0, uv1,
+                canvas::World::Paint{.colour = colour, .blend = look.blend}, look.texture);
         }
     }
 }

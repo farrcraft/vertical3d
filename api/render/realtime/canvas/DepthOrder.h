@@ -30,7 +30,8 @@ namespace v3d::render::realtime::canvas {
  * sprite's feet are, which nothing here can compute. A larger key is further away and is drawn
  * first. At equal keys, effects drawn from distance fields come first, by their layer, so that
  * they lie beneath the glyphs they belong to. Otherwise equal keys are drawn grouped by
- * texture, and glyphs by their bands, and otherwise in the order they were added. A caller
+ * texture, then by the pipeline a picture's paint draws it with, and glyphs by their bands,
+ * and otherwise in the order they were added. A caller
  * that needs fewer batch cuts quantises its key, to a tile row for example, and lets
  * the tie-break merge them. A key that is not a number is drawn last.
  *
@@ -75,6 +76,19 @@ class DepthOrder final {
         const glm::vec2& uv1, const glm::vec4& colour, const resource::TextureHandle& texture);
 
     /**
+     * A quad sampling a region of a texture, with its own blend mode and dark colour, with
+     * World::quad's meaning for the rest.
+     * @param key how far away the quad is, in whatever measure the caller sorts by
+     * @param corners the quad's corners in perimeter order
+     * @param uv0 the texture coordinate at the first corner
+     * @param uv1 the texture coordinate at the third
+     * @param paint the quad's colour, dark colour and blend mode
+     * @param texture the texture to sample. An unset handle samples the renderer's white texture
+     **/
+    void quad(float key, const World::Corners& corners, const glm::vec2& uv0,
+        const glm::vec2& uv1, const World::Paint& paint, const resource::TextureHandle& texture);
+
+    /**
      * A triangle list sampling a texture, with World::triangles' meaning for the rest. A list
      * that World would refuse is dropped here.
      * @param key how far away the list is, in whatever measure the caller sorts by
@@ -85,6 +99,18 @@ class DepthOrder final {
      **/
     void triangles(float key, std::span<const World::Point> points, std::span<const uint32_t> indices,
         const glm::vec4& colour, const resource::TextureHandle& texture);
+
+    /**
+     * A triangle list with its own blend mode and dark colour, with World::triangles' meaning for
+     * the rest. A list that World would refuse is dropped here.
+     * @param key how far away the list is, in whatever measure the caller sorts by
+     * @param points the list's points, copied rather than kept
+     * @param indices three per triangle, each naming one of these points
+     * @param paint the list's colour, dark colour and blend mode
+     * @param texture the texture to sample. An unset handle samples the renderer's white texture
+     **/
+    void triangles(float key, std::span<const World::Point> points, std::span<const uint32_t> indices,
+        const World::Paint& paint, const resource::TextureHandle& texture);
 
     /**
      * Open a group under a key. Every entry added until close() belongs to it, and the group's
@@ -155,7 +181,7 @@ class DepthOrder final {
         World::Corners corners;
         glm::vec2 uv0;
         glm::vec2 uv1;
-        glm::vec4 colour;
+        World::Paint paint;               /**< a picture's paint, or text's colour in paint.colour **/
         resource::TextureHandle texture;  /**< unset for an untextured quad **/
         std::optional<World::Glyph> glyph;  /**< set for a glyph drawn from its curves **/
         std::optional<uint32_t> ramp;       /**< set for an effect drawn from a distance field **/
@@ -181,6 +207,12 @@ class DepthOrder final {
      * @return whether the item an entry stands for is drawn before the other's
      **/
     static bool before(const Entry& first, const Entry& second);
+
+    /**
+     * @return an order over the pipelines a picture's paint draws it with, so that pictures
+     *         drawn the same way sort together
+     **/
+    static int pipeline(const World::Paint& paint) noexcept;
 
     /**
      * Key an entry by the open group, and add it.

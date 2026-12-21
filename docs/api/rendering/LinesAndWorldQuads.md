@@ -45,8 +45,9 @@ canvas::World::Corners corners = {a, b, c, d};  // in order around the edge
 world.quad(corners, colour);
 world.quad(corners, uv0, uv1, glm::vec4(1.0F), textureHandle);   // uv0 at the first corner, uv1 at the third
 world.triangles(points, indices, colour, textureHandle);         // World::Point holds a position and a uv
+world.quad(corners, uv0, uv1, {.colour = colour, .dark = glm::vec3(0.2F), .blend = canvas::World::Blend::Additive}, textureHandle);
 
-renderer_->worldQuads()->submit(world, pass.get(), 0, renderer::World::Blend::Alpha);
+renderer_->worldQuads()->submit(world, pass.get());
 ```
 
 - Corners go in perimeter order, as `grid::tileCorners` returns them. Any convex quad comes out
@@ -62,9 +63,32 @@ renderer_->worldQuads()->submit(world, pass.get(), 0, renderer::World::Blend::Al
   is drawn. Use it to light a canvas kept across frames, such as a ground of thousands of tiles
   under the time of day, without building it again. Each submission keeps its own tint, so one
   canvas can be drawn twice in a frame in two lights. The two tints multiply together.
-- `Blend::Alpha` draws straight alpha over what is there. `Blend::Additive` adds the colour
-  scaled by alpha and only ever lightens, so flames and sparks give the same result in any order.
-  A canvas is drawn with one blend, so use one canvas per blend.
+- **A picture is painted.** A quad or a triangle list takes a `World::Paint` in place of its
+  colour: the colour, an optional dark colour, and a blend mode. The plain colour form is a
+  normal paint with no dark colour. Text is always drawn normal.
+- **Everything blends premultiplied.** `Blend::Normal` lays a picture over what is there by its
+  alpha. `Blend::Additive` adds its colour scaled by its alpha and only ever lightens, so flames
+  and sparks give the same result in any order. `Blend::Multiply` multiplies what is there by
+  the colour and only darkens. `Blend::Screen` lightens by the inverse of multiply and never goes
+  past white. Each blend mode leaves the target's alpha as normal would.
+- **A dark colour is a two-colour tint.** The picture takes the dark colour where its texture is
+  black and the colour where it is white, mixing between. A picture with no dark colour leaves
+  dark texels dark.
+- **The batch is cut where the pipeline or the vertex format changes, and nowhere else.** Normal
+  and additive pictures and text share a pipeline, since an additive picture is drawn with its
+  alpha written as 0. Multiply and screen have a pipeline each. A picture with a dark colour is
+  drawn from a second vertex stream, `darkVertices()`, through pipelines of its own. Order the
+  pictures of one texture by their paint where their order does not matter.
+- A picture's vertex colour is premultiplied: its colour times its alpha, after the tint, with
+  an additive picture's alpha 0. Its dark colour is multiplied by the same alpha. Text's colour
+  stays straight.
+- **A texture is premultiplied or straight**, as `resource::Textures::premultiplied()` says. A
+  sheet `image::pack()` packed is premultiplied, and its texture is made premultiplied from the
+  image's mark or requested so from its document. Any other texture is straight and is
+  premultiplied after it is sampled, so it draws as it did with straight blending. Background:
+  [ADR-0314](../../adr/rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md)
+- A particle's paint is its colour and `component::Particles::blend`, so an emitter of sparks
+  is additive and one of smoke normal.
 - A pass with no camera set draws world quads in clip space.
 - World quads are not clipped by a scissor rectangle and are not turned to face the camera.
   For a billboard, build the corners from the camera's right and up vectors. A polygon can clip

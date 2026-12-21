@@ -34,10 +34,13 @@ extension, and a directory's images are packed in name order. A `sprites.json` t
 there is read first, and only the sheet of that name is replaced, so one document can hold
 several sheets. A sheet is at most 4096 pixels a side, and sprites that do not fit are refused.
 Write the sheet as png, tga or bmp: a jpeg sheet changes its pixels, and the sprites no longer
-match the files they came from.
+match the files they came from. A sheet with an alpha is written premultiplied, and its entry in
+`sprites.json` says `"premultiplied": true`.
 
 **An unpack writes one png for each sprite**, to `<sheet>/<sprite>.png` beside the document.
 The sheet's image is read from beside the document, and has to be the size the sheet states. A
+premultiplied sheet's colour is divided back out before the sprites are written, so a sprite
+with little alpha comes back with its colour rounded to a few values. A
 sheet or sprite name with a directory in it is refused.
 
 ## appicon

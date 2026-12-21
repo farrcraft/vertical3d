@@ -45,8 +45,9 @@ class SpriteSheets final {
     /**
      * Read every sheet in the document.
      *
-     * A sheet with no name, no image or no size is skipped, and the rest are kept. A region
-     * outside its sheet is skipped the same way, because SpriteSheet::place() refuses it.
+     * A sheet with no name, no image or no size is skipped, and the rest are kept, as is one
+     * whose premultiplied key is not true or false. A sheet with no such key is straight. A
+     * region outside its sheet is skipped the same way, because SpriteSheet::place() refuses it.
      * CameraProfiles::load() instead stops at the first bad profile.
      *
      * A sheet replaces any sheet of the same name already held, as add() does, and keeps that

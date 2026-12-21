@@ -17,7 +17,7 @@ namespace v3d::image {
  * This is the counterpart of `TextureAtlas::region(area, data, stride)`, which blits a
  * rectangle *into* an image. Use it to cut a sprite back out of a packed sheet.
  *
- * The cut image carries the source's bits per pixel; nothing is converted.
+ * The cut image carries the source's bits per pixel and its alpha mark; nothing is converted.
  *
  * @param source the image to cut from, which is not modified
  * @param x the rectangle's left edge in the source's pixels

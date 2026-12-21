@@ -45,13 +45,27 @@ void DepthOrder::quad(float key, const World::Corners& corners, const glm::vec4&
  **/
 void DepthOrder::quad(float key, const World::Corners& corners, const glm::vec2& uv0,
     const glm::vec2& uv1, const glm::vec4& colour, const resource::TextureHandle& texture) {
-    add(Entry{.key = key, .corners = corners, .uv0 = uv0, .uv1 = uv1, .colour = colour, .texture = texture});
+    quad(key, corners, uv0, uv1, World::Paint{.colour = colour}, texture);
+}
+
+/**
+ **/
+void DepthOrder::quad(float key, const World::Corners& corners, const glm::vec2& uv0,
+    const glm::vec2& uv1, const World::Paint& paint, const resource::TextureHandle& texture) {
+    add(Entry{.key = key, .corners = corners, .uv0 = uv0, .uv1 = uv1, .paint = paint, .texture = texture});
 }
 
 /**
  **/
 void DepthOrder::triangles(float key, std::span<const World::Point> points, std::span<const uint32_t> indices,
     const glm::vec4& colour, const resource::TextureHandle& texture) {
+    triangles(key, points, indices, World::Paint{.colour = colour}, texture);
+}
+
+/**
+ **/
+void DepthOrder::triangles(float key, std::span<const World::Point> points, std::span<const uint32_t> indices,
+    const World::Paint& paint, const resource::TextureHandle& texture) {
     // refused here as World refuses it, so a dropped list leaves no entry in a group
     const auto outside = [&points](uint32_t index) {
         return index >= points.size();
@@ -59,7 +73,7 @@ void DepthOrder::triangles(float key, std::span<const World::Point> points, std:
     if (points.empty() || indices.empty() || indices.size() % 3 != 0 || std::ranges::any_of(indices, outside)) {
         return;
     }
-    Entry entry{.key = key, .corners = {}, .uv0 = glm::vec2(0.0F), .uv1 = glm::vec2(0.0F), .colour = colour, .texture = texture};
+    Entry entry{.key = key, .corners = {}, .uv0 = glm::vec2(0.0F), .uv1 = glm::vec2(0.0F), .paint = paint, .texture = texture};
     entry.firstPoint = points_.size();
     entry.pointCount = points.size();
     entry.firstIndex = indices_.size();
@@ -89,7 +103,7 @@ bool DepthOrder::clip(std::span<const glm::vec2> polygon, PolygonClip::Keep keep
     if (!open_ || glm::determinant(plane) == 0.0F || !check.set(polygon, keep)) {
         return false;
     }
-    Entry entry{.key = *open_, .corners = {}, .uv0 = glm::vec2(0.0F), .uv1 = glm::vec2(0.0F), .colour = glm::vec4(0.0F)};
+    Entry entry{.key = *open_, .corners = {}, .uv0 = glm::vec2(0.0F), .uv1 = glm::vec2(0.0F), .paint = {.colour = glm::vec4(0.0F)}};
     entry.firstPoint = polygons_.size();
     entry.pointCount = polygon.size();
     entry.clip = keep;
@@ -106,7 +120,7 @@ void DepthOrder::unclip() {
     if (!open_) {
         return;
     }
-    Entry entry{.key = *open_, .corners = {}, .uv0 = glm::vec2(0.0F), .uv1 = glm::vec2(0.0F), .colour = glm::vec4(0.0F)};
+    Entry entry{.key = *open_, .corners = {}, .uv0 = glm::vec2(0.0F), .uv1 = glm::vec2(0.0F), .paint = {.colour = glm::vec4(0.0F)}};
     entry.unclip = true;
     marks_++;
     add(entry);
@@ -115,7 +129,7 @@ void DepthOrder::unclip() {
 /**
  **/
 void DepthOrder::glyph(float key, const World::Corners& corners, const World::Glyph& glyph, const glm::vec4& colour) {
-    add(Entry{.key = key, .corners = corners, .uv0 = glm::vec2(0.0F), .uv1 = glm::vec2(0.0F), .colour = colour, .texture = glyph.curveTexture,
+    add(Entry{.key = key, .corners = corners, .uv0 = glm::vec2(0.0F), .uv1 = glm::vec2(0.0F), .paint = {.colour = colour}, .texture = glyph.curveTexture,
         .glyph = glyph});
 }
 
@@ -123,7 +137,7 @@ void DepthOrder::glyph(float key, const World::Corners& corners, const World::Gl
  **/
 void DepthOrder::field(float key, uint32_t layer, const World::Corners& corners, const glm::vec2& uv0, const glm::vec2& uv1,
     const glm::vec4& colour, const resource::TextureHandle& texture, uint32_t ramp, float contrast) {
-    add(Entry{.key = key, .corners = corners, .uv0 = uv0, .uv1 = uv1, .colour = colour, .texture = texture, .ramp = ramp, .layer = layer,
+    add(Entry{.key = key, .corners = corners, .uv0 = uv0, .uv1 = uv1, .paint = {.colour = colour}, .texture = texture, .ramp = ramp, .layer = layer,
         .contrast = contrast});
 }
 
@@ -201,9 +215,22 @@ bool DepthOrder::before(const Entry& first, const Entry& second) {
     if (first.texture != second.texture) {
         return first.texture < second.texture;
     }
+    if (pipeline(first.paint) != pipeline(second.paint)) {
+        return pipeline(first.paint) < pipeline(second.paint);
+    }
     const resource::TextureHandle firstBands = first.glyph ? first.glyph->bandTexture : resource::TextureHandle();
     const resource::TextureHandle secondBands = second.glyph ? second.glyph->bandTexture : resource::TextureHandle();
     return firstBands < secondBands;
+}
+
+/**
+ **/
+int DepthOrder::pipeline(const World::Paint& paint) noexcept {
+    // additive is drawn by the normal pipeline, and a dark colour by pipelines of its own
+    const World::Blend blend = paint.blend == World::Blend::Additive ? World::Blend::Normal : paint.blend;
+    // past every blend, so each blend with a dark colour sorts after every blend without one
+    const int twoColoured = static_cast<int>(World::Blend::Screen) + 1;
+    return static_cast<int>(blend) + (paint.dark ? twoColoured : 0);
 }
 
 /**
@@ -224,14 +251,14 @@ void DepthOrder::draw(const Entry& entry, World* canvas) const {
     } else if (entry.unclip) {
         canvas->unclip();
     } else if (entry.glyph) {
-        canvas->glyph(entry.corners, *entry.glyph, entry.colour);
+        canvas->glyph(entry.corners, *entry.glyph, entry.paint.colour);
     } else if (entry.ramp) {
-        canvas->field(entry.corners, entry.uv0, entry.uv1, entry.colour, entry.texture, *entry.ramp, entry.contrast);
+        canvas->field(entry.corners, entry.uv0, entry.uv1, entry.paint.colour, entry.texture, *entry.ramp, entry.contrast);
     } else if (entry.pointCount > 0) {
         canvas->triangles(std::span<const World::Point>(points_).subspan(entry.firstPoint, entry.pointCount),
-            std::span<const uint32_t>(indices_).subspan(entry.firstIndex, entry.indexCount), entry.colour, entry.texture);
+            std::span<const uint32_t>(indices_).subspan(entry.firstIndex, entry.indexCount), entry.paint, entry.texture);
     } else {
-        canvas->quad(entry.corners, entry.uv0, entry.uv1, entry.colour, entry.texture);
+        canvas->quad(entry.corners, entry.uv0, entry.uv1, entry.paint, entry.texture);
     }
 }
 

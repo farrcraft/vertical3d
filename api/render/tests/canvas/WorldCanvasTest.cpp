@@ -16,6 +16,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace {
@@ -223,8 +225,8 @@ BOOST_AUTO_TEST_CASE(clearing_drops_the_stream_and_the_stack) {
 }
 
 /**
- * Every vertex of a quad added after a tint is its colour times the tint, and a quad added
- * before keeps its own.
+ * Every vertex of a quad added after a tint is its colour times the tint, premultiplied, and a
+ * quad added before keeps its own.
  **/
 BOOST_AUTO_TEST_CASE(a_tint_multiplies_the_quads_after_it) {
     v3d::render::realtime::canvas::World canvas;
@@ -236,7 +238,7 @@ BOOST_AUTO_TEST_CASE(a_tint_multiplies_the_quads_after_it) {
     BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 8U);
     for (std::size_t corner = 0; corner < 4; corner++) {
         BOOST_TEST((canvas.vertices()[corner].colour == red));
-        BOOST_TEST((canvas.vertices()[4 + corner].colour == glm::vec4(0.5F, 0.5F, 0.25F, 0.5F)));
+        BOOST_TEST((canvas.vertices()[4 + corner].colour == glm::vec4(0.25F, 0.25F, 0.125F, 0.5F)));
     }
     BOOST_TEST((canvas.tint() == dusk));
 }
@@ -478,6 +480,113 @@ BOOST_AUTO_TEST_CASE(a_clip_follows_its_transform_and_ends) {
     BOOST_CHECK(!canvas.clip(bowtie, PolygonClip::Keep::Inside));
     canvas.quad(upright(), white);
     BOOST_CHECK_EQUAL(canvas.vertices().size(), before + 8);
+}
+
+/**
+ * Normal and additive pictures of one texture share a batch, and an additive picture's colour is
+ * premultiplied with its alpha written as 0. Multiply, screen and a dark colour each cut a batch,
+ * and so does a return to normal after them. Text is drawn normal and joins nothing else.
+ **/
+BOOST_AUTO_TEST_CASE(a_batch_is_cut_where_the_pipeline_or_vertex_format_changes) {
+    using World = v3d::render::realtime::canvas::World;
+    World canvas;
+    const glm::vec4 half(1.0F, 0.5F, 0.25F, 0.5F);
+    canvas.quad(tile(0.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), World::Paint{.colour = half}, handle(1));
+    canvas.quad(tile(1.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), World::Paint{.colour = half, .blend = World::Blend::Additive}, handle(1));
+    canvas.quad(tile(2.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), World::Paint{.colour = half, .blend = World::Blend::Multiply}, handle(1));
+    canvas.quad(tile(3.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), World::Paint{.colour = half, .blend = World::Blend::Screen}, handle(1));
+    canvas.quad(tile(4.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), World::Paint{.colour = half, .dark = glm::vec3(0.5F)}, handle(1));
+    canvas.quad(tile(5.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), World::Paint{.colour = half, .blend = World::Blend::Additive}, handle(1));
+
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 5U);
+    const std::vector<World::Batch>& batches = canvas.batches();
+    BOOST_TEST((batches[0].blend == World::Blend::Normal));
+    BOOST_CHECK_EQUAL(batches[0].indices, 12U);
+    BOOST_TEST((batches[1].blend == World::Blend::Multiply));
+    BOOST_TEST((batches[2].blend == World::Blend::Screen));
+    BOOST_TEST((batches[3].blend == World::Blend::Normal));
+    BOOST_TEST(batches[3].dark);
+    BOOST_TEST((batches[4].blend == World::Blend::Normal));
+    BOOST_TEST(!batches[4].dark);
+    for (std::size_t batch = 0; batch < batches.size(); batch++) {
+        BOOST_TEST_CONTEXT("batch " << batch) {
+            BOOST_TEST(batches[batch].dark == (batch == 3));
+        }
+    }
+
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 20U);
+    BOOST_TEST((canvas.vertices()[0].colour == glm::vec4(0.5F, 0.25F, 0.125F, 0.5F)));
+    BOOST_TEST((canvas.vertices()[4].colour == glm::vec4(0.5F, 0.25F, 0.125F, 0.0F)));
+    BOOST_TEST((canvas.vertices()[8].colour == glm::vec4(0.5F, 0.25F, 0.125F, 0.5F)));
+
+    const World::Glyph glyph{ .bands = 7, .curveTexture = handle(1), .bandTexture = handle(2), .contrast = 0.0F };
+    canvas.glyph(tile(6.0F, 0.0F), glyph, half);
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 6U);
+    // text keeps its colour straight, for its coverage to be corrected by
+    BOOST_TEST((canvas.vertices()[20].colour == half));
+}
+
+/**
+ * A picture with a dark colour goes into the second stream, its dark colour times the tint and
+ * the light's alpha, even when the picture is additive and its alpha is 0. Its indices name its
+ * own stream, after the pictures already in it.
+ **/
+BOOST_AUTO_TEST_CASE(a_dark_colour_reaches_its_own_vertices) {
+    using World = v3d::render::realtime::canvas::World;
+    World canvas;
+    canvas.tint(glm::vec4(0.5F, 1.0F, 1.0F, 1.0F));
+    canvas.quad(tile(0.0F, 0.0F), red);
+    const World::Paint dark{.colour = glm::vec4(1.0F, 1.0F, 1.0F, 0.5F), .dark = glm::vec3(0.5F, 0.25F, 1.0F), .blend = World::Blend::Additive};
+    canvas.quad(tile(1.0F, 0.0F), glm::vec2(0.0F), glm::vec2(1.0F), dark, handle(1));
+    const std::array<World::Point, 3> points{ World::Point{.position = glm::vec3(0.0F), .uv = glm::vec2(0.0F)},
+        World::Point{.position = glm::vec3(1.0F, 0.0F, 0.0F), .uv = glm::vec2(1.0F, 0.0F)},
+        World::Point{.position = glm::vec3(0.0F, 1.0F, 0.0F), .uv = glm::vec2(0.0F, 1.0F)} };
+    const std::array<uint32_t, 3> indices{ 0, 1, 2 };
+    canvas.triangles(points, indices, dark, handle(1));
+
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 4U);
+    BOOST_REQUIRE_EQUAL(canvas.darkVertices().size(), 7U);
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 2U);
+    BOOST_TEST(canvas.batches()[1].dark);
+    BOOST_CHECK_EQUAL(canvas.batches()[1].indices, 9U);
+    for (const World::DarkVertex& vertex : canvas.darkVertices()) {
+        BOOST_TEST((vertex.colour == glm::vec4(0.25F, 0.5F, 0.5F, 0.0F)));
+        BOOST_TEST((vertex.dark == glm::vec3(0.125F, 0.125F, 0.5F)));
+    }
+    // the quad's two triangles, then the list's one, indexed into the dark stream
+    const std::vector<uint32_t> expected{ 0, 1, 2, 2, 3, 0, 4, 5, 6 };
+    const std::vector<uint32_t> drawn(canvas.indices().begin() + 6, canvas.indices().end());
+    BOOST_TEST(drawn == expected, boost::test_tools::per_element());
+
+    canvas.clear();
+    BOOST_TEST(canvas.darkVertices().empty());
+}
+
+/**
+ * A clip cuts a two-coloured picture in its own stream, and mixes its dark colour across a cut
+ * as it mixes the light one.
+ **/
+BOOST_AUTO_TEST_CASE(a_clip_cuts_a_two_coloured_picture) {
+    using v3d::render::realtime::canvas::PolygonClip;
+    using World = v3d::render::realtime::canvas::World;
+    const std::array<glm::vec2, 4> right{ glm::vec2(1.0F, -1.0F), glm::vec2(3.0F, -1.0F), glm::vec2(3.0F, 3.0F), glm::vec2(1.0F, 3.0F) };
+
+    World canvas;
+    BOOST_REQUIRE(canvas.clip(right, PolygonClip::Keep::Inside));
+    canvas.quad(upright(), glm::vec2(0.0F), glm::vec2(1.0F), World::Paint{.colour = white, .dark = glm::vec3(0.25F)}, handle(1));
+    BOOST_TEST(canvas.vertices().empty());
+    BOOST_REQUIRE(!canvas.darkVertices().empty());
+    BOOST_REQUIRE_EQUAL(canvas.batches().size(), 1U);
+    BOOST_TEST(canvas.batches()[0].dark);
+    BOOST_CHECK_EQUAL(canvas.batches()[0].indices, canvas.indices().size());
+    for (const World::DarkVertex& vertex : canvas.darkVertices()) {
+        BOOST_CHECK_GE(vertex.position.x, 1.0F - 0.0001F);
+        BOOST_CHECK_CLOSE(vertex.uv.x, vertex.position.x / 2.0F, 0.001F);
+        BOOST_TEST((vertex.dark == glm::vec3(0.25F)));
+    }
+    for (const uint32_t index : canvas.indices()) {
+        BOOST_CHECK_LT(index, canvas.darkVertices().size());
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -99,6 +99,12 @@ bool SpriteSheets::load(const boost::json::object& doc) {
             understood = false;
             continue;
         }
+        if (entry.contains("premultiplied") && !entry.at("premultiplied").is_bool()) {
+            logger_->get()->error("Sprite sheet {} says whether it is premultiplied with something other than true or false", sheet.name_);
+            understood = false;
+            continue;
+        }
+        sheet.premultiplied_ = entry.contains("premultiplied") && entry.at("premultiplied").as_bool();
 
         understood = readSprites(entry, &sheet, logger_) && understood;
 
@@ -193,6 +199,11 @@ boost::json::value SpriteSheets::document() const {
         entry["image"] = sheet.image();
         entry["width"] = sheet.width();
         entry["height"] = sheet.height();
+        // a straight sheet leaves the key out, so a document written before premultiplying
+        // keeps its lines
+        if (sheet.premultiplied()) {
+            entry["premultiplied"] = true;
+        }
         entry["sprites"] = regions;
         entries.push_back(entry);
     }

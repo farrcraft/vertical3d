@@ -27,6 +27,7 @@
 
 #include <boost/make_shared.hpp>
 
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::render::realtime::renderer {
@@ -50,6 +51,48 @@ const uint32_t fragmentShader[] =
 const uint32_t encodedFragmentShader[] =
 #include "shaders/encoded_world.frag.inc"
 ;  // NOLINT(whitespace/semicolon)
+
+// the stages of a picture with a dark colour, which draw no text and so need no _SRGB variant
+const uint32_t darkVertexShader[] =
+#include "shaders/dark_world.vert.inc"
+;  // NOLINT(whitespace/semicolon)
+
+const uint32_t darkFragmentShader[] =
+#include "shaders/dark_world.frag.inc"
+;  // NOLINT(whitespace/semicolon)
+
+/**
+ * @return the blend factors of a pipeline drawing premultiplied colour. Normal lays a colour
+ *         over what is there, and an additive picture's alpha of 0 makes the same factors add
+ *         it. Multiply scales what is there by the colour, and screen by its inverse. Each
+ *         covers what is there by the colour's alpha, so the target's alpha is that of normal
+ **/
+vulkan::pipeline::Builder::Blend factors(canvas::World::Blend blend) {
+    vulkan::pipeline::Builder::Blend factors;
+    factors.sourceColour = VK_BLEND_FACTOR_ONE;
+    factors.destinationColour = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    factors.sourceAlpha = VK_BLEND_FACTOR_ONE;
+    factors.destinationAlpha = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    if (blend == canvas::World::Blend::Multiply) {
+        factors.sourceColour = VK_BLEND_FACTOR_DST_COLOR;
+    } else if (blend == canvas::World::Blend::Screen) {
+        factors.destinationColour = VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+    }
+    return factors;
+}
+
+/**
+ * @return the name a pipeline is given, as a validation message or a capture shows it
+ **/
+std::string named(canvas::World::Blend blend, bool dark, bool depth) {
+    std::string name = "world";
+    if (blend == canvas::World::Blend::Multiply) {
+        name += "-multiply";
+    } else if (blend == canvas::World::Blend::Screen) {
+        name += "-screen";
+    }
+    return name + (dark ? "-dark" : "") + (depth ? "-depth" : "");
+}
 
 };  // namespace
 
@@ -77,49 +120,56 @@ World::~World() {
  **/
 void World::createPipelines(const vulkan::pipeline::Formats & formats) {
     const vulkan::pipeline::Formats flat{.colour = formats.colour};
-    const std::vector<Variant> variants{{.depth = false, .blend = Blend::Alpha}, {.depth = true, .blend = Blend::Alpha},
-        {.depth = false, .blend = Blend::Additive}, {.depth = true, .blend = Blend::Additive}};
+    std::vector<Variant> variants;
+    for (const bool depth : {false, true}) {
+        for (const canvas::World::Blend blend : {canvas::World::Blend::Normal, canvas::World::Blend::Multiply, canvas::World::Blend::Screen}) {
+            for (const bool dark : {false, true}) {
+                variants.push_back({.depth = depth, .blend = blend, .dark = dark});
+            }
+        }
+    }
     pipelines_.emplace(resources_, variants, [this, &flat, &formats](const Variant& variant) {
-        const std::string name = std::string(variant.blend == Blend::Additive ? "world-additive" : "world") + (variant.depth ? "-depth" : "");
-        return createPipeline(name, variant.depth ? formats : flat, variant.blend);
+        return createPipeline(named(variant.blend, variant.dark, variant.depth), variant.depth ? formats : flat, variant.blend, variant.dark);
     });
 }
 
 /**
  **/
-vulkan::pipeline::Pipeline World::createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend) {
+vulkan::pipeline::Pipeline World::createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, canvas::World::Blend blend,
+    bool dark) {
     const VkFormat colour = formats.colour;
     const VkFormat depth = formats.depth;
     const bool encoded = vulkan::pipeline::encodesSrgb(colour);
     vulkan::pipeline::Builder builder(device_);
-    builder.name(name)
-        .shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
-        .shader(VK_SHADER_STAGE_FRAGMENT_BIT, encoded ? encodedFragmentShader : fragmentShader,
-            encoded ? sizeof(encodedFragmentShader) : sizeof(fragmentShader))
-        .vertexBinding({.binding = 0, .stride = sizeof(canvas::World::Vertex)})
-        .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::World::Vertex, position)})
-        .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = offsetof(canvas::World::Vertex, uv)})
-        .vertexAttribute({.location = 2, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = offsetof(canvas::World::Vertex, colour)})
-        .vertexAttribute({.location = 3, .binding = 0, .format = VK_FORMAT_R32_UINT, .offset = offsetof(canvas::World::Vertex, glyph)})
-        .vertexAttribute({.location = 4, .binding = 0, .format = VK_FORMAT_R32_SFLOAT, .offset = offsetof(canvas::World::Vertex, contrast)})
+    builder.name(name);
+    if (dark) {
+        builder.shader(VK_SHADER_STAGE_VERTEX_BIT, darkVertexShader, sizeof(darkVertexShader))
+            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, darkFragmentShader, sizeof(darkFragmentShader))
+            .vertexBinding({.binding = 0, .stride = sizeof(canvas::World::DarkVertex)})
+            .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::World::DarkVertex, position)})
+            .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = offsetof(canvas::World::DarkVertex, uv)})
+            .vertexAttribute({.location = 2, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = offsetof(canvas::World::DarkVertex, colour)})
+            .vertexAttribute({.location = 3, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::World::DarkVertex, dark)});
+    } else {
+        builder.shader(VK_SHADER_STAGE_VERTEX_BIT, vertexShader, sizeof(vertexShader))
+            .shader(VK_SHADER_STAGE_FRAGMENT_BIT, encoded ? encodedFragmentShader : fragmentShader,
+                encoded ? sizeof(encodedFragmentShader) : sizeof(fragmentShader))
+            .vertexBinding({.binding = 0, .stride = sizeof(canvas::World::Vertex)})
+            .vertexAttribute({.location = 0, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(canvas::World::Vertex, position)})
+            .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32_SFLOAT, .offset = offsetof(canvas::World::Vertex, uv)})
+            .vertexAttribute({.location = 2, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = offsetof(canvas::World::Vertex, colour)})
+            .vertexAttribute({.location = 3, .binding = 0, .format = VK_FORMAT_R32_UINT, .offset = offsetof(canvas::World::Vertex, glyph)})
+            .vertexAttribute({.location = 4, .binding = 0, .format = VK_FORMAT_R32_SFLOAT, .offset = offsetof(canvas::World::Vertex, contrast)});
+    }
+    builder
         // a quad standing in the world is seen from whichever side the camera is on, and a
         // tile highlight is seen from above and below
         .cull(VK_CULL_MODE_NONE)
         .set(uniforms_->layout())
         .set(textures_->layout())
         .push({.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(Push)})
-        .colourFormat(colour);
-
-    if (blend == Blend::Additive) {
-        // the destination's alpha is kept, so adding light never changes how opaque the
-        // picture is
-        vulkan::pipeline::Builder::Blend adding;
-        adding.sourceColour = VK_BLEND_FACTOR_SRC_ALPHA;
-        adding.destinationColour = VK_BLEND_FACTOR_ONE;
-        adding.sourceAlpha = VK_BLEND_FACTOR_ZERO;
-        adding.destinationAlpha = VK_BLEND_FACTOR_ONE;
-        builder.blend(adding);
-    }
+        .colourFormat(colour)
+        .blend(factors(blend));
 
     // tests, and does not write unless the pass says otherwise. The scene occludes a quad,
     // and a quad does not cut a hole in the one behind it where both are transparent
@@ -131,20 +181,26 @@ vulkan::pipeline::Pipeline World::createPipeline(const std::string& name, const 
 
 /**
  **/
-void World::submit(const canvas::World& canvas, frame::Pass* pass, uint16_t layer, Blend blend, const glm::vec4& tint) {
+void World::submit(const canvas::World& canvas, frame::Pass* pass, uint16_t layer, const glm::vec4& tint) {
     if (pass == nullptr || canvas.empty() || !textures_) {
         return;
     }
 
-    const VkDeviceSize vertexBytes = canvas.vertices().size() * sizeof(canvas::World::Vertex);
+    // the two vertex streams go into one buffer, the two-coloured after the other
+    const VkDeviceSize plainBytes = canvas.vertices().size() * sizeof(canvas::World::Vertex);
+    const VkDeviceSize darkBytes = canvas.darkVertices().size() * sizeof(canvas::World::DarkVertex);
     const VkDeviceSize indexBytes = canvas.indices().size() * sizeof(uint32_t);
-    const vulkan::frame::StreamRing::Geometry claimed = stream_->claim({.vertexBytes = vertexBytes, .indexBytes = indexBytes});
-    claimed.vertices->write(canvas.vertices().data(), vertexBytes);
+    const vulkan::frame::StreamRing::Geometry claimed = stream_->claim({.vertexBytes = plainBytes + darkBytes, .indexBytes = indexBytes});
+    if (plainBytes > 0) {
+        claimed.vertices->write(canvas.vertices().data(), plainBytes);
+    }
+    if (darkBytes > 0) {
+        claimed.vertices->write(canvas.darkVertices().data(), darkBytes, plainBytes);
+    }
     claimed.indices->write(canvas.indices().data(), indexBytes);
 
-    // dynamic rendering matches a pipeline to the pass's attachments, so which of the two
-    // is drawn with follows from whether the pass has a depth buffer
-    const resource::PipelineHandle handle = pipelines_ ? pipelines_->pick({.depth = pass->depth(), .blend = blend}) : resource::PipelineHandle();
+    // a picture's colours are premultiplied, and so is the tint they are multiplied by
+    const glm::vec4 premultipliedTint(glm::vec3(tint) * tint.a, tint.a);
 
     for (const canvas::World::Batch& batch : canvas.batches()) {
         if (batch.indices == 0) {
@@ -156,14 +212,22 @@ void World::submit(const canvas::World& canvas, frame::Pass* pass, uint16_t laye
         if (batch.field) {
             mode = internal::DISTANCE;
         }
-        const Push constants{.tint = tint, .texture = textures_->slot(batch.texture), .bands = batch.bands.valid() ? textures_->slot(batch.bands) : 0U,
-            .mode = mode};
+        const bool picture = mode == internal::PICTURE;
+        const Push constants{.tint = picture ? premultipliedTint : tint, .texture = textures_->slot(batch.texture),
+            .bands = batch.bands.valid() ? textures_->slot(batch.bands) : 0U, .mode = mode,
+            .straight = picture && !textures_->premultiplied(batch.texture) ? 1U : 0U};
+
+        // dynamic rendering matches a pipeline to the pass's attachments, so whether the pass has
+        // a depth buffer chooses among the pipelines as the batch's blend and format do
+        const resource::PipelineHandle handle =
+            pipelines_ ? pipelines_->pick({.depth = pass->depth(), .blend = batch.blend, .dark = batch.dark}) : resource::PipelineHandle();
 
         frame::DrawItem item;
         item.key.layer = layer;
         item.pipeline = handle;
         item.material = textures_->material();
         item.vertexBuffer = claimed.vertices->handle();
+        item.vertexBufferOffset = batch.dark ? plainBytes : 0;
         item.indexBuffer = claimed.indices->handle();
         item.indexType = VK_INDEX_TYPE_UINT32;
         item.indices = batch.indices;
