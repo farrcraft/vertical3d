@@ -6,14 +6,11 @@
 #pragma once
 
 #include <api/asset/Loader.h>
-#include <api/image/Image.h>
-#include <api/type/Failure.h>
+#include <api/log/Logger.h>
 
-#include <expected>
-#include <string>
 #include <string_view>
 
-struct cgltf_image;
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::asset::media::loader {
 /**
@@ -61,29 +58,5 @@ class Gltf final : public Loader {
      *         geometry
      **/
     [[nodiscard]] Loaded load(std::string_view name) override;
-
- private:
-    // the marker that ends the header of a base64 data uri
-    static constexpr std::string_view BASE64_MARKER = ";base64";
-
-    /**
-     * Which reader decodes an embedded image, from the mime type the file gave it or, when it gave
-     * none, from the type a data uri states.
-     *
-     * glTF allows only png and jpeg for an embedded image. Any other type is outside the
-     * specification, and the bytes are not inspected to guess a format.
-     *
-     * @return the key api/image registers its readers under, or nothing
-     **/
-    static std::string readerFor(const cgltf_image& image);
-
-    /**
-     * Decode an image stored inside the file.
-     *
-     * @return the pixels, never null, or why not: the format is one glTF does not allow
-     *         embedded, or there are no bytes, or they do not decode. The model then loads
-     *         without that texture, and notes why.
-     **/
-    static std::expected<boost::shared_ptr<v3d::image::Image>, v3d::type::Failure> decodeEmbedded(const cgltf_image& image);
 };
 };  // namespace v3d::asset::media::loader

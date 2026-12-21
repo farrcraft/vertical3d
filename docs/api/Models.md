@@ -234,6 +234,72 @@ type.
 A bool is keyed as unsigned bytes and an int as any integer type that is not normalized, as
 `KHR_animation_pointer` requires.
 
+### Reading a rig
+
+`asset::media::registerLoaders()` registers `loader::GltfRig` for `.gltf` and `.glb` beside the
+model loader. A caller reads a file's rigs by asking for a `kind::Rig`; `load(name)` with no
+kind reads the same file as a `kind::Model`.
+
+```cpp
+auto loaded = assets()->load<v3d::asset::media::kind::Rig>("figure.glb");
+const auto& figure = loaded.value()->figures()[0];   // .rig, .clips
+```
+
+- **Each rig in `V3D_rig` is one `kind::Rig::Figure`**, an `animation::rig::Rig` and its clips, in
+  the order the extension lists them. Its attachments are the nodes its skins list, each read
+  once however many skins list it.
+- **A joint's setup is its node's translation, rotation and scale** where its node is a child of
+  its parent joint's or of the rig's space, and the transform between the two otherwise. Only the
+  first form plays the node's keys. The keys of a joint with a node between it and its parent
+  are left out, and noted.
+- **Every point is in the rig's space at the setup pose.** A skinned mesh's points are skinned as
+  glTF skins them. Any other point, and a region or a point attachment, is placed in its slot's
+  joint's space by the file, and that space is the joint's as the rig sets it up, shear
+  included. A deform target's offsets turn with their points.
+- **A region's image is the rectangle its quad's uvs span.** The quad's least x and greatest y
+  show the image's top left, as a texture's rows run down, and a region whose uvs run another way
+  is refused. A mesh's image is the rectangle its uvs span, and each point's uvs run from 0 to 1
+  across it, so a linked mesh shows its own rectangle through its own mesh's uvs. A sequence's
+  frames give its images instead.
+- **A texture is named by its uri**, for a texture in another file, **or else by its image's
+  name**, or "image N" for the file's image N when it has none. The pixels of a texture stored in
+  the file arrive decoded on `kind::Rig::texture(name)`.
+- **Each animation that keys a rig is one clip of it**, under the animation's name. A joint's
+  rotation keys become angles about z. Each is turned the short way from the one before, and the
+  first from the setup angle. A turn past half a circle so runs on, from 180° to 250° rather
+  than to -110°.
+- **A slot shows the attachment a visibility key makes visible**, and none once the one it shows
+  is hidden. Where a key makes two of a slot's attachments visible at one time, the slot shows
+  the one listed last. **The slots' order keys become one key of the whole draw order** at each
+  of their times, each slot holding its last order key, or its order at rest before its first.
+  A sequence's mode, frame and delay keys become one key at each of their times in the same way.
+- **What no rig holds is left out and noted.** That is a key of a node that is not a joint or
+  an attachment, and a node's own keys of anything but a joint's transform or a mesh's weights.
+  It is also a pointer outside `V3D_rig` and `KHR_node_visibility`. Each note is on
+  `kind::Rig::notes()`.
+
+A file is refused with the reason, and loads as nothing, when:
+
+- it has no `V3D_rig`, or a field of it is of the wrong type
+- a joint comes before its parent, is listed twice, or the root joints do not share one parent
+- a slot stands on a node that is not a joint, shows at rest a name no skin gives it, or has an
+  order at rest below the slot before it
+- a skin lists a node with no attachment, gives a slot two attachments of one name, or owns a
+  node that is not a joint
+- an attachment is on a slot the rig lacks, has a type the rig does not hold, or a clipping
+  polygon ends at a slot the rig lacks
+- a region is not one quad of one primitive, or a mesh is not one primitive of triangles with
+  positions and uvs
+- a mesh's triangles, weights or targets do not match its points, or it is weighted to a node
+  that is not a joint. A count that does not match is found by the file's own check first.
+- a linked mesh's source is not one of the rig's meshes
+- a sequence shows a texture the file lacks, or at rest a frame it lacks
+- a key names a slot or a node the file lacks, or keys `V3D_rig` on a node that is not a joint
+  or an attachment with a sequence
+- a key holds an inheritance, a mode, a frame or an order out of range, or keys a whole number
+  or a choice as a cubic spline
+- a channel's times do not rise, or its values are not the width its pointer keys
+
 ### What Blender writes
 
 Blender 5.3's exporter writes the armature, the planes and skinned meshes, their materials and

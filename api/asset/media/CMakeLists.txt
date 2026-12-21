@@ -5,23 +5,32 @@ v3d_add_api_library(asset_media
 	"SpriteSheets.h" "SpriteSheets.cpp"
 	"kind/Image.h" "kind/Image.cpp"
 	"kind/Model.h" "kind/Model.cpp"
+	"kind/Rig.h" "kind/Rig.cpp"
 	"loader/Gltf.h" "loader/Gltf.cpp"
+	"loader/GltfRig.h" "loader/GltfRig.cpp"
 	"loader/Image.h" "loader/Image.cpp"
 	"internal/Attributes.h"
 	"internal/Bucket.h"
 	"internal/Dropped.h"
+	"internal/Embedded.h" "internal/Embedded.cpp"
+	"internal/GltfData.h" "internal/GltfData.cpp"
 	"internal/Placed.h"
 	"internal/Rig.h"
+	"internal/RigAnimation.h" "internal/RigAnimation.cpp"
+	"internal/RigFields.h" "internal/RigFields.cpp"
+	"internal/RigFile.h"
+	"internal/RigNodes.h"
+	"internal/RigReader.h" "internal/RigReader.cpp"
 	"internal/Span.h")
 
 # PUBLIC: the kinds derive from asset::Asset and the loaders from asset::Loader, and each kind
-# names the payload it carries - an image::Image or a model::Model. glm, because SpriteSheet.h
-# hands out a region as a uv pair. type, for the failure the glTF loader's decode returns.
-target_link_libraries(v3dlib_asset_media PUBLIC v3dlib_log v3dlib_asset v3dlib_image v3dlib_model v3dlib_type glm::glm)
+# names the payload it carries - an image::Image, a model::Model, or an animation::rig::Rig and
+# its clips. glm, because SpriteSheet.h hands out a region as a uv pair.
+target_link_libraries(v3dlib_asset_media PUBLIC v3dlib_log v3dlib_asset v3dlib_image v3dlib_model v3dlib_animation glm::glm)
 
-# PRIVATE: the gltf loader builds the skeleton and the clips, and no header here names them
-# apart from the model that holds them.
-target_link_libraries(v3dlib_asset_media PRIVATE v3dlib_animation)
+# PRIVATE: the readers return a type::Failure, and the rig loader reads the JSON of the
+# extensions cgltf keeps as text.
+target_link_libraries(v3dlib_asset_media PRIVATE v3dlib_type Boost::json)
 
 # PRIVATE: only the gltf loader includes the header. No public header here names a cgltf type.
 # The internal/ headers do, and only this library's own sources include them. The loader opens

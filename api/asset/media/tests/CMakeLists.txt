@@ -3,6 +3,7 @@
 v3d_add_test(asset_media
 	"TestMain.cpp"
 	"GltfTest.cpp"
+	"GltfRigTest.cpp"
 	"MediaTest.cpp"
 	"ThreadTest.cpp"
 	"SheetPackingTest.cpp"
@@ -16,6 +17,7 @@ target_link_libraries(v3dtest_asset_media PRIVATE
 	v3dlib_image
 	v3dlib_model
 	${Boost_LIBRARIES}
+	Boost::json
 	${PNG_LIBRARIES}
 	JPEG::JPEG)
 

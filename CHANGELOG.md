@@ -94,9 +94,16 @@ that section to its version, and the section becomes the release's notes.
   attachments, mesh deforms, image sequences and draw order. `sample()` and `blend()` pose a
   figure, `parts()` gives what it draws in order, and `outline()` places its hit shapes and
   points.
+- `asset::media` reads cut-out rigs from glTF with the `V3D_rig` extension.
+  `load<asset::media::kind::Rig>()` gives each rig of a file with its clips and the decoded
+  textures stored in it. A joint's turn keeps running past half a circle, and a file whose
+  indices do not hold is refused with the reason.
 
 ### Changed
 
+- `asset::Manager::load<T>()` takes the loader of kind `T` where several loaders read a file's
+  extension, so one extension can be read as several kinds. `load(name)` still takes the one
+  registered last.
 - A smooth corner's normal weights each face round it by its angle at the vertex, as Blender and
   Houdini do, in place of counting every face alike. A mesh whose faces meet at right angles or
   in an even fan, as every primitive does, is lit as before.

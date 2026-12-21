@@ -8,6 +8,7 @@
 #include <api/asset/Manager.h>
 #include <api/asset/kind/Json.h>
 #include <api/asset/kind/Text.h>
+#include <api/asset/loader/Json.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 
@@ -161,7 +162,8 @@ BOOST_AUTO_TEST_CASE(manager_kind_without_extension_test) {
 
 /**
  * A typed load refuses a file of another kind rather than return the wrong object, and says so,
- * so the refusal does not look like a missing file. The extension wins over the kind.
+ * so the refusal does not look like a missing file. The extension wins over a kind none of its
+ * loaders produce.
  **/
 BOOST_AUTO_TEST_CASE(manager_typed_load_test) {
     auto assets = manager();
@@ -172,6 +174,29 @@ BOOST_AUTO_TEST_CASE(manager_typed_load_test) {
 
     BOOST_TEST(!assets->load<v3d::asset::kind::Text>("document.json"));
     BOOST_TEST(!assets->load<v3d::asset::kind::Json>("absent.json"));
+}
+
+/**
+ * Two loaders of different kinds can read one extension. A caller that names a kind reaches the
+ * loader of that kind, and a caller that names none reaches the one registered last.
+ **/
+BOOST_AUTO_TEST_CASE(manager_two_kinds_for_one_extension_test) {
+    auto assets = manager();
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+
+    auto probe = boost::make_shared<Probe>(logger);
+    assets->registerLoader(probe, {".json"});
+    assets->registerLoader(boost::make_shared<v3d::asset::loader::Json>(logger), {".json"});
+
+    auto untyped = assets->load("document.json");
+    BOOST_TEST(static_cast<bool>(boost::dynamic_pointer_cast<v3d::asset::kind::Json>(untyped.value_or(nullptr))));
+    BOOST_TEST(probe->asked_.empty());
+
+    BOOST_TEST(assets->load<v3d::asset::kind::Json>("document.json").has_value());
+    BOOST_TEST(probe->asked_.empty());
+
+    std::ignore = assets->load<v3d::asset::kind::Text>("document.json");
+    BOOST_TEST(probe->asked_.find("document.json") != std::string::npos);
 }
 
 /**

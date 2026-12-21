@@ -123,7 +123,7 @@ number with no record, as the ADR index requires.
 | [8](#step-8--clipping-in-the-world) | Clipping in the world | `api/render/realtime/canvas` | 0315 | done |
 | [9](#step-9--the-rig) | The rig | `api/animation` | 0313 | done |
 | [10](#step-10--rigs-made-in-blender) | Rigs made in Blender | `api/asset/tests` | 0313 | done |
-| [11](#step-11--the-reader) | The reader | `api/asset/media` | 0313 | open |
+| [11](#step-11--the-reader) | The reader | `api/asset/media` | 0313 | done |
 | [12](#step-12--drawing-a-rig) | Drawing a rig | `api/render/realtime/canvas` | 0312 to 0315 | open |
 | [13](#step-13--the-documents) | The documents | `docs` | — | open |
 
@@ -470,7 +470,20 @@ as the test of what Blender writes.
 
 ### Step 11 — The reader
 
-**Open.** `api/asset/media` reads a glTF file and the rig's extensions into a rig, its skins and its
+**Done.** `asset::media::loader::GltfRig` reads a file's `V3D_rig` rigs and their clips into a
+`kind::Rig`, registered for `.gltf` and `.glb` beside the model loader. A manager now takes,
+for `load<T>()`, the loader of kind `T` among those registered for an extension, so a rig's file
+is a model to `load(name)` and a rig to `load<kind::Rig>(name)`. Every point is taken into the
+rig's space at the setup pose, through the joint as the rig sets it up, shear included. A
+region's image is the rectangle its quad's uvs span and a mesh's the rectangle its uvs span, so a
+linked mesh shows its own. A texture stored in the file is named by its image's name and arrives
+decoded. Rotation keys run on from key to key. Visibility keys become a slot's attachment track,
+the slots' order keys one key of the whole order at each time, and sequence keys one track. A
+count that does not match its points is found by the file's own check before the reader's.
+`GltfRigTest` reads both fixtures, plays them to the poses the script keyed, and refuses twelve
+broken files. [Models.md](../api/Models.md#reading-a-rig) states the rules.
+
+`api/asset/media` reads a glTF file and the rig's extensions into a rig, its skins and its
 clips, as a new kind of asset beside the model. A file it cannot read is refused with the reason,
 as the loader refuses other files. It refuses a rig whose indices do not hold. A joint's parent
 comes after it, or a slot, skin, attachment or track names what the rig lacks. A mesh's uvs,

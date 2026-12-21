@@ -39,13 +39,15 @@ if (!doc) {
 }
 auto png = assets()->load<v3d::asset::media::kind::Image>("units.png");
 auto model = assets()->load<v3d::asset::media::kind::Model>("knight.glb");
+auto figure = assets()->load<v3d::asset::media::kind::Rig>("figure.glb");
 ```
 
 - `load<T>(name)` picks the loader from the file's extension, which is matched in lower case,
-  and returns `std::expected<boost::shared_ptr<T>, v3d::type::Failure>`. A file whose extension
-  no loader reads, or that has none, is loaded by the loader registered for `T`.
+  and returns `std::expected<boost::shared_ptr<T>, v3d::type::Failure>`. Where several loaders
+  read the extension, it takes the one that produces `T`. A file whose extension no loader
+  reads, or that has none, is loaded by the loader registered for `T`.
 - `load(name)` returns `asset::Loaded`, the asset as an `asset::Asset` or the failure, and needs
-  an extension a loader reads.
+  an extension a loader reads. Where several loaders read it, it takes the one registered last.
 - `path(name)` returns the full path a name resolves to, for code that opens the file itself.
 - **Every failure returns its reason, and nothing is logged.** A missing file, a file that does
   not decode, an extension nothing is registered for, and a file of a different kind than `T`
@@ -106,7 +108,7 @@ for the class of asset it produces, its kind, and a list of extensions.
 | Every `Manager`, in its constructor | `.json` | `asset::kind::Json` |
 | | `.txt` | `asset::kind::Text` |
 | `asset::media::registerLoaders()` (`v3d::asset_media`) | `.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp` | `asset::media::kind::Image` |
-| | `.gltf`, `.glb` | `asset::media::kind::Model` |
+| | `.gltf`, `.glb` | `asset::media::kind::Model`, or `asset::media::kind::Rig` when asked for |
 | `audio::registerLoaders()` (`v3d::audio`) | `.wav` | `audio::kind::Sound` |
 
 - **An app registers the loaders for each kind it reads,** in its `start()`, on the manager the
@@ -132,7 +134,9 @@ manager.registerLoader(boost::make_shared<MyLoader>(logger), {".lvl"});
 - A loader passes its kind to the `Loader` constructor, as `typeid(MyLevel)`, and every asset
   it returns is of that class. Any library or app can add a kind.
 - Extensions include the dot and are lower case. An extension registered again moves to the new
-  loader.
+  loader for `load(name)`. A loader of another kind keeps it for `load<T>(name)` of its own kind,
+  so one extension can be read as several kinds: a `.glb` is a `kind::Model` to `load(name)`
+  and a `kind::Rig` to `load<kind::Rig>(name)`.
 - **A second loader of one kind** keeps the extensions it was registered with, and takes over the
   files whose extension no loader reads. The first keeps its own extensions.
 - **`load()` returns `asset::Loaded`: the asset, never null, or a `v3d::type::Failure` whose
