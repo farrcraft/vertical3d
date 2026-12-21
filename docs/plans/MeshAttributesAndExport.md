@@ -21,11 +21,11 @@ The plan follows four accepted records:
 * [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md):
   geometry is a record that mesh items refer to. Its attributes are saved once, with it.
 
-The plan keeps the milestone's item, with six changes:
+The plan keeps the milestone's item, with seven changes:
 
 * **glTF has no creases.** The milestone's round trip through Blender keeps creases. glTF cannot
   carry them, so creases go through USD only, and the glTF writer notes each one it drops.
-  [Step 17](#step-17--the-milestones-checks).
+  [Step 19](#step-19--the-milestones-checks).
 * **Creases reach moya in M4.** moya reads creases only on a subdivision surface. The editor's
   meshes stay polygons until [M4](../roadmap/production/m04-UvsAndSubdivision.md) brings
   subdivision. This plan sends normals, UVs and colours, and saves and exports creases.
@@ -42,6 +42,11 @@ The plan keeps the milestone's item, with six changes:
 * **The robot is a script.** The milestone's check names a robot modelled in the editor. Nothing
   in the tree holds one, so an example script builds it, and a test runs the script.
   [Step 16](#step-16--the-robot).
+* **The editor sees its world right-handed.** The checks found every export to be the mirror
+  image of what the editor shows: the editor's cameras look at the world left-handed, and glTF
+  and USD are right-handed. The owner chose on 2026-12-20 to turn the editor's view, not to
+  mirror at the file boundary. [Steps 17](#step-17--the-record-the-hand-of-the-world) and
+  [18](#step-18--the-editor-seen-right-handed).
 
 ## What the survey found
 
@@ -112,6 +117,7 @@ The tree was read at `30f6d3b7`.
 | 0294 | How a mesh stores its attributes, which parts hold them, and how normals are kept | [1](#step-1--the-record-mesh-attributes) |
 | 0295 | What the suite writes for glTF | [2](#step-2--the-record-gltf) |
 | 0296 | What the suite writes for USD | [3](#step-3--the-record-usd) |
+| 0320 | Which hand the editor sees its world in | [17](#step-17--the-record-the-hand-of-the-world) |
 
 Each record step researches how established tools make the choice, and the owner chooses among
 the options before the record is drafted. A record that a later step shows is not needed is listed
@@ -139,8 +145,10 @@ as a number with no record, as the ADR index requires.
 | [14](#step-14--the-usd-writer) | The USD writer | `api/interchange/usd` | 0296 | done |
 | [15](#step-15--the-export-commands) | The export commands | `src/app`, `src/document` | 0295, 0296 | done |
 | [16](#step-16--the-robot) | The robot | `data/scripts/examples`, `src/app`, `src/document`, `tests` | — | done |
-| [17](#step-17--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `moya/tests` | — | open |
-| [18](#step-18--the-documents) | The documents | `docs` | — | open |
+| [17](#step-17--the-record-the-hand-of-the-world) | The record: the hand of the world | `docs/adr` | **0320** | done |
+| [18](#step-18--the-editor-seen-right-handed) | The editor seen right-handed | `src/view`, `src/render`, `data` | 0320 | open |
+| [19](#step-19--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `moya/tests` | — | open |
+| [20](#step-20--the-documents) | The documents | `docs` | — | open |
 
 Paths without a root are under `vertical3d/`.
 
@@ -155,15 +163,17 @@ Paths without a root are under `vertical3d/`.
 3 ADR ──┴──> 12 Neutral scene (after 4) ──┬──> 13 glTF writer ──┐
                                           └──> 14 USD writer ───┴──> 15 Commands
 
-(6, 7, 10, 11, 15) ──> 16 Robot ──> 17 Checks ──> 18 Documents
+(6, 7, 10, 11, 15) ──> 16 Robot ──┐
+17 ADR ──> 18 Right-handed ───────┴──> 19 Checks ──> 20 Documents
 ```
 
 Steps 1 to 3 depend on nothing. Step 4 needs its record, and step 5 keeps what step 4 adds through
 every operation, so each later step finds attributes that survive an edit. Steps 6, 7, 9 and 11
 each need meshes that keep their attributes, and step 8 draws what step 7 sets. Step 10 needs the
 readers of step 9. Step 12 needs both interchange records and the mesh of step 4, and each writer
-needs step 12. Step 15 runs both writers. Step 16 builds the robot with everything before it, step
-17 holds the robot to the milestone's check, and step 18 reads the documents as a whole.
+needs step 12. Step 15 runs both writers. Step 16 builds the robot with everything before it. Step
+18 turns the editor's view as step 17 decides, so that the exports show what the editor shows.
+Step 19 holds the robot to the milestone's check, and step 20 reads the documents as a whole.
 
 ## How every step is verified
 
@@ -195,7 +205,7 @@ Neither changes `api/brep`, `api/interchange` or the editor's source.
   from RIB and from Hydra. Step 17 adds a test case in moya's suite and a committed render.
 * **The new suites' cases run in the jobs that run their suites now.** A case that needs OpenUSD
   goes in `v3dtest_interchange_usd`, which runs with the other OpenUSD suites.
-* **This plan takes ADR-0294 to ADR-0296.** A plan drafted after it numbers from 0297.
+* **This plan takes ADR-0294 to ADR-0296, and ADR-0320.**
 * **This plan takes geometry version 2** of the scene document, and a schema version only if
   step 6 needs a table.
 * **Each commit names its paths.** The roadmap's documents are often staged while in progress, so
@@ -863,7 +873,43 @@ What landed:
   items, the faces of the body and the head, the creases, sharp edges and colour, every key, and
   both exports.
 
-### Step 17 — The milestone's checks
+### Step 17 — The record: the hand of the world
+
+**Done.** Step 19's first renders found every export to be the mirror image of the editor's
+view. The editor's cameras use the profile's default hand, whose right is up × direction, so a
+view down +z shows +x on its right, as a left-handed world would. RIB's camera space is
+left-handed, so the RIB export shows what the editor shows. glTF and USD are right-handed, and
+Blender and moya's Hydra delegate draw them so. A cube at +x seen down +z is on the right of the
+RIB render and on the left of the USD render. Nothing the editor stores depends on the hand,
+since a face's normal is computed from its points and the readers and writers turn each loop.
+
+The record weighed three answers. Unity's and Unreal's importers mirror one axis at the file
+boundary, so the engine keeps its hand. Blender, Maya and Houdini are right-handed, and draw a
+file as its format defines it. The third was to keep the mirror and document it.
+
+**Decided, on 2026-12-20**, in
+[ADR-0320](../adr/editor/0320-editor-the-world-is-seen-right-handed.md): the editor sees its
+world right-handed, with y up, as glTF, USD and Maya do.
+
+### Step 18 — The editor seen right-handed
+
+**Open.** Every camera the editor makes takes the profile's other hand, whose right is
+direction × up.
+
+* **The views.** Viewports, a view through a scene camera, and the shot a render takes. Picking,
+  the manipulators and navigation work from the profile's right and its matrices, and both
+  follow the hand. A case drags or picks on the side of +x for each.
+* **The stock views.** `data/cameras.json` places them as Maya does: Front looks from +z, Back
+  from -z, Right from +x, Left from -x, Top from +y with -z up, and Bottom from -y with +z up. The
+  perspective view starts in front of the origin, at +z.
+* **The renders.** The RIB export and the interactive render hand moya a camera in its
+  left-handed camera space, so each carries the mirror the view matrix holds. A RIB export and a
+  USD export of one frame render alike.
+* **The realtime views.** The lit pass and its shadows take the hand.
+* **Pictures.** The editor's committed pictures and the manual's screenshots are taken again,
+  and each change is named in the commit.
+
+### Step 19 — The milestone's checks
 
 **Open.** The robot is held to [the milestone's check](../roadmap/production/m01-MeshAttributesAndExport.md#done-when).
 
@@ -872,12 +918,17 @@ What landed:
 * **moya renders its USD.** moya.exe renders `robot.usda` through the Hydra delegate. A case in
   moya's suite holds that render to the editor's RIB export of the same frame, by the comparison
   the path scenes use, and commits the reference.
+* **A distant light in USD is the editor's.** The USD writer leaves a `DistantLight` at
+  UsdLux's angle of 0.53 degrees, unnormalized, so moya spreads its intensity as a radiance over
+  that cone and `robot.usda` renders black. The editor's distant light has no angle, and its
+  intensity is the irradiance it gives, so the writer sets `inputs:angle` to 0, and a case in
+  `v3dtest_interchange_usd` reads it.
 * **A round trip through Blender keeps its attributes.** A Blender fixture generator imports
   `robot.glb` and `robot.usda` into Blender 5.3 and exports each again. The results are committed,
   and a case in the editor's suite imports them and compares them with the robot: UVs, normals
   and keys through both, creases through USD.
 
-### Step 18 — The documents
+### Step 20 — The documents
 
 **Open.** The documents state the new rules in full.
 

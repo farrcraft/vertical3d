@@ -162,6 +162,7 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0012](scene/0012-camera-projection-targets-vulkan-clip-space.md) | Camera: projection targets Vulkan clip space |
 | [0052](scene/0052-camera-selectable-handedness.md) | Camera: selectable handedness |
+| [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 
 ### ci
 
@@ -286,6 +287,7 @@ reported, so the table lists only tags in use.
 | [0256](editor/0256-editor-a-rendered-view-has-its-own-session-and-raster-depth.md) | Editor: a rendered view has its own session and raster depth |
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 | [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
+| [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 
 ### files
 
@@ -359,6 +361,7 @@ reported, so the table lists only tags in use.
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0311](project/0311-tooling-a-test-may-import-a-development-dependency.md) | Tooling: a test may import a development dependency |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 
 ### lighting
 
@@ -550,6 +553,7 @@ reported, so the table lists only tags in use.
 | [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 | [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
+| [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 
 ### particles
 
