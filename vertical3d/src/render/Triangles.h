@@ -14,6 +14,8 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
+#include "Varying.h"
+
 namespace v3d::editor::render {
 
 /**
@@ -21,19 +23,6 @@ namespace v3d::editor::render {
  * normals, texture coordinates and colours the mesh holds.
  **/
 struct Triangles {
-    /**
-     * Values a mesh gives its triangles: one for each point, where every corner at a point holds
-     * the same value, or else one for each corner of each triangle, in the order of the indices.
-     **/
-    template <typename T>
-    struct Varying {
-        std::vector<T> values;
-        /** Whether there is a value for each corner rather than for each point. **/
-        bool corners = false;
-
-        bool operator==(const Varying& other) const = default;
-    };
-
     std::vector<glm::vec3> points;
     std::vector<std::int32_t> indices;
     /**

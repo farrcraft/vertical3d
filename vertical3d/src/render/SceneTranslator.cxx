@@ -84,7 +84,7 @@ build::Parameters meshOf(const Triangles& cut) {
 
 /** A primvar of values for each point or for each corner, as moya's RIB client declares one. **/
 template <typename T>
-moya::Declaration primvarOf(const std::string& name, const Triangles::Varying<T>& varying, const moya::Value& value, std::uint32_t width = 1) {
+moya::Declaration primvarOf(const std::string& name, const Varying<T>& varying, const moya::Value& value, std::uint32_t width = 1) {
     return moya::Declaration{ .name = name,
         .type = value.type(),
         .count = moya::Declaration::kAny,

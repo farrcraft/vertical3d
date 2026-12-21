@@ -774,7 +774,7 @@ BOOST_AUTO_TEST_CASE(ribexport_a_painted_mesh_writes_its_colours_test) {
     if (!cut.colors) {
         return;
     }
-    const v3d::editor::render::Triangles::Varying<glm::vec3>& colours = *cut.colors;
+    const v3d::editor::render::Varying<glm::vec3>& colours = *cut.colors;
     BOOST_REQUIRE(colours.corners);
     BOOST_REQUIRE_EQUAL(colours.values.size(), cut.indices.size());
     for (std::size_t triangle = 0; triangle < cut.indices.size() / 3; triangle++) {

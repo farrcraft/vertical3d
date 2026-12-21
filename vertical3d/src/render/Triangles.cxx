@@ -52,16 +52,16 @@ bool faceted(const brep::BRep& mesh) {
  * @param values one for each entry of the indices
  **/
 template <typename T>
-Triangles::Varying<T> spread(std::vector<T> values, const std::vector<std::int32_t>& indices, std::size_t points) {
+Varying<T> spread(std::vector<T> values, const std::vector<std::int32_t>& indices, std::size_t points) {
     std::vector<std::optional<T>> atPoint(points);
     for (std::size_t at = 0; at < indices.size(); at++) {
         std::optional<T>& held = atPoint[static_cast<std::size_t>(indices[at])];
         if (held && *held != values[at]) {
-            return Triangles::Varying<T>{ .values = std::move(values), .corners = true };
+            return Varying<T>{ .values = std::move(values), .corners = true };
         }
         held = values[at];
     }
-    Triangles::Varying<T> made;
+    Varying<T> made;
     made.values.reserve(points);
     for (const std::optional<T>& held : atPoint) {
         made.values.push_back(held.value_or(T(0.0F)));
@@ -123,7 +123,7 @@ Triangles Triangles::of(const brep::BRep& mesh) {
     });
     if (colours != mesh.attributes().layers().end()) {
         const std::vector<glm::vec3> values = opaque(std::get<std::vector<glm::vec4>>(colours->values));
-        made.colors = colours->domain == brep::Domain::Point ? Triangles::Varying<glm::vec3>{ .values = values }
+        made.colors = colours->domain == brep::Domain::Point ? Varying<glm::vec3>{ .values = values }
                                                                         : spread(atCorners(values, corners), made.indices, made.points.size());
     }
     return made;
