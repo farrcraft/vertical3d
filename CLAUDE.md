@@ -35,7 +35,8 @@ is SDL3.
 | The documentation site, `docs/SUMMARY.md`, the API reference | [Conventions.md](docs/contributing/Conventions.md#the-documentation-site) |
 | `api/engine`, `event`, `input`, `audio`, `log`, `window`, `shell` | [docs/api/engine/](docs/api/engine/README.md) |
 | `api/type`, `api/animation`, `api/model`, `api/grid`, `api/ecs`, `api/curve` | [docs/api/Types.md](docs/api/Types.md), [Cameras.md](docs/api/Cameras.md), [Models.md](docs/api/Models.md), [Animation.md](docs/api/Animation.md), [Grid.md](docs/api/Grid.md), [ECS.md](docs/api/ECS.md), [Curves.md](docs/api/Curves.md) |
-| `api/asset`, `api/image`, `api/font` | [docs/api/Assets.md](docs/api/Assets.md), [Images.md](docs/api/Images.md), [Fonts.md](docs/api/Fonts.md) |
+| `api/asset`, `api/image`, `api/image/production`, `api/font` | [docs/api/Assets.md](docs/api/Assets.md), [Images.md](docs/api/Images.md), [ProductionImages.md](docs/api/ProductionImages.md), [Fonts.md](docs/api/Fonts.md) |
+| `api/colour`, `api/material` | [docs/api/Colour.md](docs/api/Colour.md), [Materials.md](docs/api/Materials.md) |
 | `api/interchange` | [docs/api/Interchange.md](docs/api/Interchange.md) |
 | `api/database` | [docs/api/Database.md](docs/api/Database.md) |
 | `api/script` | [docs/api/Scripting.md](docs/api/Scripting.md) |
