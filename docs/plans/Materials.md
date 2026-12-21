@@ -1,0 +1,661 @@
+# Materials — A Look on Every Surface
+
+Drafted 2026-12-20 against `a75d91b0`. This plan takes up
+[milestone 2](../roadmap/production/m02-Materials.md) of
+[the production suite roadmap](../roadmap/ProductionSuite.md). When it closes, the editor's scene
+holds materials. A material is a record of OpenPBR's parameters with textures on its inputs. It
+is assigned to an item or to faces of a mesh, with undo, and the scene document saves it. The
+Shading workspace edits it. A texture set from an outside painter is read in and becomes a
+material. moya renders each material, from the interactive view, from a batch and from the RIB
+export. glTF and USD import read materials, and both exports write them.
+
+The plan follows five accepted records:
+
+* [ADR-0190](../adr/offline/0190-offline-materials-are-a-bsdf-library-and-materialx-graphs.md)
+  and [ADR-0202](../adr/offline/0202-offline-a-material-is-a-network-of-shading-nodes.md): moya's
+  materials are MaterialX networks over a BSDF library arranged as OpenPBR Surface, and moya's
+  scene does not interpret them.
+* [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral-scene.md): file readers
+  fill a neutral scene, and the writers read one. A feature of one format waits until the neutral
+  scene can describe it.
+* [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md):
+  geometry is a record that mesh items refer to. A material record is shaped the same way.
+* [ADR-0294](../adr/editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md): a mesh
+  holds named layers on its parts. A face's material can be one.
+
+The plan keeps the milestone's items, with six changes:
+
+* **moya binds a material to faces.** An instance in moya's scene names one material, and the
+  Hydra delegate drops a material bound to a `GeomSubset` with a warning. A mesh with materials on
+  its faces cannot be rendered until moya can. [Step 3](#step-3--the-record-assignment) decides
+  how, and [step 11](#step-11--moya-binds-materials-to-faces) builds it.
+* **`api/image` reads what painters write.** It reads 8-bit PNG, JPEG, BMP and TGA, and holds no
+  colour space. A painter writes 16-bit PNG and EXR, and the editor has to show and check what it
+  reads. The roadmap moves EXR and OpenColorIO down from moya to `api/image`; this plan does that
+  for reading. Deep images and layers stay with [M18](../roadmap/production/m18-SlapCompsAndExr.md).
+  [Steps 4](#step-4--the-record-images) and [8](#step-8--images-and-colour).
+* **The interface gains widgets.** `api/ui` has no colour picker, no file dialog and no node
+  graph. The Shading workspace needs all three. [Step 14](#step-14--widgets-for-a-look).
+* **The views draw a material's base colour.** The shaded view draws a mesh in its first colour
+  layer or one grey. Without materials in it, an assignment cannot be seen until a render.
+  Textures and lobes in the views stay with [M3](../roadmap/production/m03-OneLookInBothRenderers.md).
+  [Step 15](#step-15--the-shading-workspace).
+* **The texture set is made by Blender, in Painter's names.** Substance Painter is closed and
+  sold by subscription, and nothing in the tree can run it. Blender 5.3 bakes the robot's set and
+  writes it with the file names and channels Painter's export presets give. A set exported from
+  Painter itself is read by the same code, since only the names are read.
+  [Step 21](#step-21--the-robot-in-colour). The owner confirms this when the plan is reviewed.
+* **Games read no more of a material.** `api/asset`'s glTF loader reads the base colour and its
+  texture, and the realtime lit pass draws an albedo. What else a game reads of a material is
+  [M3](../roadmap/production/m03-OneLookInBothRenderers.md)'s, since it follows how the realtime
+  renderer evaluates one. This plan's glTF export is checked by `api/interchange`'s reader and
+  by Blender.
+
+## What the survey found
+
+The tree was read at `a75d91b0`.
+
+**The editor:**
+
+* **There is no material.** `scene::Kind` is mesh, camera, light, group and curve
+  (`src/scene/item/Item.h`). A new kind is added through the switches the compiler finds, in
+  the visitor, the codecs, the properties, the exporter, the outliner, the properties editor and
+  the picker.
+* **Shared geometry is a record, not an item.** A `Mesh` holds a `boost::shared_ptr<brep::BRep>`,
+  and sharing is pointer identity. `store::Records` maps record ids to pointers both ways, and a
+  mesh's payload is `{"geometry": id}`. A write gives each geometry an id, writes only those that
+  changed and deletes those no item names. A read refuses a geometry no mesh names.
+* **The document is at schema version 6**, geometry version 2 and payload version 2 for every
+  item kind. Migration chains SQL from each older version. A read takes an old file as it is,
+  and the first write migrates it.
+* **A face can hold an integer.** `brep` layers are bool, int, float, vectors, UV and colour, on
+  points, edges, faces or corners. No face integer layer is used. An operation copies a face's
+  value to the faces it makes, and an integer blended from several takes the value of the
+  greatest weight. Attribute edits undo through `command::Attribute`, which swaps whole
+  attribute sets.
+* **There is no general property system.** `scene::Properties` covers the float paths a curve can
+  drive: placement, `lens.*` and `emission.*`. The properties editor writes each kind's panel by
+  hand. A colour is three drag fields.
+* **Script commands are registered by name** with typed parameters: boolean, number, integer,
+  vector, text, item, items, parts and keys. `data/scripts/editor.d.ts` is generated from them
+  and a test holds the two together.
+* **The Shading workspace** is a perspective view shaded smooth beside the properties
+  (`data/layout.json`). Panels are registered in `src/control/Panels.cxx`.
+* **`api/ui` has no colour picker, no file dialog and no node graph.** It has drag fields,
+  sliders, combos, images, tables and a drawing surface. The graph editor is the animation
+  curve editor.
+* **The shaded view draws one colour.** `ShadedPass` draws a mesh's first colour layer, or the
+  grey `{0.62, 0.64, 0.68}`, and reads nothing else of an item.
+
+**Rendering from the editor:**
+
+* **Every render uses RI's matte.** `SceneTranslator::material()` makes one `shader` of language
+  `ri` named `matte`, with white `Cs` and `Os`, in one `material`. Every placing instance names
+  it, double sided. The RIB export writes `Surface "matte"` once after `WorldBegin`.
+* **Primvars are `N`, `st` and `Cs`**, from the first UV layer and the first colour layer
+  (`src/render/Triangles.h`). Nothing is sent per face.
+* **A batch writes a RIB file a frame** and runs `moya.exe` on each.
+
+**moya:**
+
+* **A material is a network the scene does not interpret.** A `shader` names a MaterialX
+  definition such as `ND_open_pbr_surface_surfaceshader`, with its inputs declared as primvars of
+  the same name. A `connection` joins an output to an input, and a `material` names a surface, a
+  displacement and a volume. Every OpenPBR input but `geometry_thin_walled` reaches the program.
+  A colour constant carries its colour space and is converted to ACEScg.
+* **UsdPreviewSurface, Standard Surface and glTF's PBR are rewritten onto OpenPBR** before a
+  network is flattened.
+* **An instance names one material.** There is no face set in the scene interface. The Hydra
+  delegate drops a `GeomSubset` bound to a material with a warning. A mesh can carry uniform
+  primvars, and a material can read one through `geompropvalue`.
+* **The texture cache reads tiled, mipmapped EXR**, and makes one from EXR or an 8-bit PNG,
+  JPEG, TGA or BMP, kept in a cache directory by a hash of its bytes and space. A 16-bit PNG and
+  a TIFF make no texture. A file names its colour space on its string value; otherwise an EXR
+  follows its chromaticities and an 8-bit image is sRGB. `<UDIM>` names tiles 1001 to 1100.
+* **RIB names a network** through `Pattern` and `Bxdf` with MaterialX definitions, and
+  `reference` parameters. `Bxdf "materialx"` reads a `.mtlx` document. RIB has no way to name a
+  colour space on an inline `Pattern`'s file.
+* **The Hydra delegate reads the `mtlx` context, or else the universal one.** `UsdUVTexture`'s
+  `sourceColorSpace` becomes a colour space.
+* **The statistical oracle** is `moya/libmoya/film/Compare.h`, with
+  `moya/tests/support/References.h`. `Stages.cxx` holds a USD stage rendered through `moya.exe`
+  to its RIB render on the CPU within five standard errors. The editor's suite compares the
+  robot's two renders by the brightness of sixteen blocks.
+
+**Files:**
+
+* **The neutral scene has no material, texture or image.** The glTF reader notes a primitive's
+  material as left out. The USD reader notes each `UsdShadeMaterial` as left out.
+* **The glTF writer writes no material.** The USD writer binds one diffuse `UsdPreviewSurface`,
+  coloured by `displayColor`, at `root/_materials/Surface`, in a scope marked
+  `vertical3d:surface`. The reader leaves out a scope so marked.
+* **OpenUSD is built without MaterialX.** The overlay port has a `materialx` feature that
+  `vcpkg.json` does not ask for, so `usdMtlx` is not built. The USD write test drops OpenUSD's
+  shader compliance check because its registry has no `UsdPreviewSurface`.
+* **MaterialX 1.39.5, OpenColorIO 2.6.0 and OpenEXR 3.5.3 are moya's.** They are found only when
+  moya or the apps are built, and only `v3dlib_moya` and moya's suites link them. No api library
+  links MaterialX.
+* **`api/image` reads 8-bit PNG, JPEG, BMP and TGA**, and holds no colour space. moya's texture
+  maker reads through it, and reads EXR itself.
+* **No fixture holds a texture set**, a glTF material extension or a `UsdUVTexture` in a scene.
+  moya's `materials-surfaces` scene reads `blocks.png` into an OpenPBR base colour in RIB and USD.
+
+**The robot:**
+
+* **`data/scripts/examples/robot.ts`** builds six meshes from cubes and a cylinder, two groups, a
+  camera and a sun, keyed over frames 1 to 49. The antenna's tip is painted orange. It exports
+  `robot.glb` and `robot.usda`.
+* **The meshes have UVs from their primitives**, one island to a face. A baked texture set needs
+  UVs that do not overlap. M4's unwrap comes later, so the robot's UVs are laid out by the
+  script.
+* **`HeadlessTest` holds both exports to committed files byte for byte**, reads Blender's round
+  trips of them, and renders the USD and RIB exports and compares their blocks. Its comment says
+  both carry the same matte surface.
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0321 | What a material is: its parameters, its textures, its patterns and where the code lives | [1](#step-1--the-record-what-a-material-is) |
+| 0322 | How a scene is composed, drafted and left proposed | [2](#step-2--the-record-composition-drafted) |
+| 0323 | How a material is assigned to items and faces, and how moya binds one to faces | [3](#step-3--the-record-assignment) |
+| 0324 | Which images `api/image` reads, and where colour is managed | [4](#step-4--the-record-images) |
+| 0325 | How a texture set's files map onto a material's inputs | [5](#step-5--the-record-texture-sets) |
+| 0326 | What the suite writes and reads for materials in glTF and USD | [6](#step-6--the-record-materials-in-gltf-and-usd) |
+
+Each record step researches how established tools make the choice, and the owner chooses among
+the options before the record is drafted. A record that a later step shows is not needed is listed
+as a number with no record, as the ADR index requires. Record 0322 is drafted and left proposed:
+[M5](../roadmap/production/m05-ShotsFromSharedAssets.md) accepts or changes it.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--the-record-what-a-material-is) | The record: what a material is | `docs/adr` | **0321** | open |
+| [2](#step-2--the-record-composition-drafted) | The record: composition, drafted | `docs/adr` | **0322** | open |
+| [3](#step-3--the-record-assignment) | The record: assignment | `docs/adr` | **0323** | open |
+| [4](#step-4--the-record-images) | The record: images | `docs/adr` | **0324** | open |
+| [5](#step-5--the-record-texture-sets) | The record: texture sets | `docs/adr` | **0325** | open |
+| [6](#step-6--the-record-materials-in-gltf-and-usd) | The record: materials in glTF and USD | `docs/adr` | **0326** | open |
+| [7](#step-7--the-material-library) | The material library | `api/` | 0321 | open |
+| [8](#step-8--images-and-colour) | Images and colour | `api/image`, `moya/libmoya` | 0324 | open |
+| [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | open |
+| [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | open |
+| [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0323 | open |
+| [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | open |
+| [13](#step-13--texture-sets-read-in) | Texture sets read in | `api/`, `src/command`, `src/app` | 0325 | open |
+| [14](#step-14--widgets-for-a-look) | Widgets for a look | `api/ui` | — | open |
+| [15](#step-15--the-shading-workspace) | The Shading workspace | `src/control`, `src/view`, `data` | 0321, 0323 | open |
+| [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | open |
+| [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | open |
+| [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | open |
+| [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | open |
+| [20](#step-20--commands-and-scripts) | Commands and scripts | `src/app`, `data/scripts` | — | open |
+| [21](#step-21--the-robot-in-colour) | The robot in colour | `data/scripts/examples`, `tests/fixtures` | — | open |
+| [22](#step-22--the-milestones-checks) | The milestone's checks | `tests`, `moya/tests` | — | open |
+| [23](#step-23--the-documents) | The documents | `docs` | — | open |
+
+Paths without a root are under `vertical3d/`.
+
+## What blocks what
+
+```
+1 ADR ──┬──> 7 Library ──┬──> 9 Document ──> 10 Assignment ──┬──> 12 moya renders (after 11)
+2 ADR ──┘                │                                    ├──> 15 Workspace (after 14) ──> 16 Graph
+                         │                                    └──> 18 Import (after 17)
+3 ADR ──> 11 moya faces ─┘
+4 ADR ──> 8 Images ──> 13 Texture sets (after 5, 9)
+5 ADR ──┘
+6 ADR ──> 17 Readers (after 7) ──> 18 Import
+      └─> 19 Writers (after 7, 10)
+
+(10, 12, 13, 19) ──> 20 Commands ──> 21 Robot ──> 22 Checks ──> 23 Documents
+14 Widgets depends on nothing
+```
+
+Steps 1 to 6 depend on nothing, and step 14 needs no record. The library of step 7 needs record
+0321, and record 0322 shapes the identity it gives a material. The document of step 9 stores the
+library's records, and assignment in step 10 needs both. moya's face binding in step 11 needs only
+its record, and step 12 sends the editor's materials through it. Step 8 reads the images that
+texture sets hold, so step 13 needs it, with its record and the document. The workspace of step 15
+edits what step 10 assigns, with the widgets of step 14, and the graph of step 16 extends it. The
+readers of step 17 fill the library's records, import in step 18 keeps them, and the writers of
+step 19 write them. Step 20 gives scripts every command, step 21 builds the robot with them, step
+22 holds it to the milestone's check, and step 23 reads the documents as a whole.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. Each step builds the objects of the files it
+  changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
+  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+* **The suites.** The new library's suite, `v3dtest_image`, `v3dtest_interchange`,
+  `v3dtest_interchange_usd`, `v3dtest_ui` and the editor's suites pass. A step that touches
+  `moya/` or `src/render/` runs moya's suites. Each step with code adds cases, and `failsfirst.ts`
+  is run on the branch before it is pushed, to show that each new case fails without it.
+* **Old documents.** A document of schema version 6 reads, and every mesh in it renders as it did:
+  white matte, coloured by its colour layer.
+* **No picture changes that a record does not name.** Every committed reference render in
+  `moya/tests/data/` still compares within five standard errors. A scene with no material
+  renders as before. A translator description or RIB file a test commits changes only where a
+  step adds materials, and the step says which.
+* **A script and a menu agree.** Each new command is run from a script and from the command
+  table, and both give the same scene and the same history.
+* **A dependency is linked where it is used.** A library that gains MaterialX, OpenEXR or
+  OpenColorIO links it itself, and an app names only the `v3dlib_*` targets it uses, as
+  [Build.md](../contributing/Build.md#linking-rules) has it. A game's build gains no new package
+  unless a record says why.
+
+---
+
+## Working beside the open plans
+
+[AnimationConstraints](AnimationConstraints.md), [AnimationMixing](AnimationMixing.md),
+[CiPackagesAndTiers](CiPackagesAndTiers.md), [MacosHomebrew](MacosHomebrew.md) and
+[MoyaOptix](MoyaOptix.md) are open.
+
+* **Step 11 changes moya's scene interface**, which MoyaOptix's devices read. A face's material
+  reaches the devices through the same stages as an instance's, and the HIP device's suite runs
+  in the `hip` tree. An OptiX build is compiled before the step is committed.
+* **Steps 4 and 8 change what `api/image` links.** CiPackagesAndTiers builds vcpkg's packages
+  into one feed, and MacosHomebrew packages for macOS. A package a record moves into the default
+  features is added to both.
+* **The animation plans change `api/animation` and `api/asset`.** This plan changes neither.
+* **This plan takes ADR-0321 to ADR-0326**, and schema version 7 of the scene document.
+* **Each commit names its paths.** The roadmap's documents are often staged while in progress, so
+  a commit of this plan's work is made with `git commit -- <paths>` and takes nothing else.
+
+---
+
+### Step 1 — The record: what a material is
+
+The record answers six questions.
+
+* **Parameters or a graph.** A material can be OpenPBR's parameters stored directly, with a
+  texture or a pattern on any input, as Painter's texture sets, glTF's materials and Blender's
+  Principled BSDF are shaped. Or every material can be a MaterialX graph whose surface is an
+  OpenPBR node, as Omniverse and Houdini's Karma hold them. The record weighs undo, scripting
+  and the properties panel against what a graph can express, and what M3's realtime evaluation
+  will read.
+* **What an input holds.** A constant, a texture, or a pattern. For a texture: its file, its
+  colour space, its UV layer, its wrap and filter, a transform of its UVs, and a channel of a
+  packed image. Whether a normal map is an input of its own, since OpenPBR's normal is a
+  geometry input that MaterialX feeds through `normalmap`.
+* **Patterns.** Whether a pattern is a MaterialX node graph held in the record, a `.mtlx` file the
+  record names, as RIB's `Bxdf "materialx"` reads, or both. What a pattern's inputs are bound to,
+  and how far M2's Shading workspace edits one.
+* **Which OpenPBR.** Version 1.1, and the parameter names, ranges and defaults of its
+  specification. Whether a parameter outside it, such as `geometry_thin_walled`, displacement or
+  a volume, belongs to the material.
+* **A material's identity.** A name unique in its scene, as items are, and an id that record 0322
+  can refer to across documents.
+* **Where the code lives.** The roadmap's shared foundations name a materials library used by the
+  editor, moya and the realtime renderer. Whether it is a new `api/` library with no MaterialX,
+  holding parameters and texture inputs, with MaterialX in a library beside it for graphs, as
+  `api/interchange/usd` sits beside `api/interchange`. What a game links to read a material.
+
+### Step 2 — The record: composition, drafted
+
+The record is drafted now and left proposed, because a material is the first record an asset
+publishes. [M5](../roadmap/production/m05-ShotsFromSharedAssets.md) accepts or changes it.
+
+* **References in the document or USD layers as the document.** The
+  [survey](../roadmap/ProductionSuiteSurvey.md#composition-and-evaluation) points to references
+  and overrides in the editor's document, with USD as the format a published asset is written in.
+  No USD editor gets undo from USD, and translating DCCs lose data on the round trip.
+* **What it asks of a material now.** A material can be named from another document: its id is
+  stable across saves, and an assignment names the material rather than copying it. An override
+  of one input of a referenced material is a change to that input alone, so the record holds its
+  inputs by name.
+* **What it asks of a mesh's faces.** A face's material is named by something that survives a
+  reference: a slot on the geometry that the item maps to a material, or the material's id.
+  Record 0323 decides which, and this record says what each allows.
+
+### Step 3 — The record: assignment
+
+The record answers four questions.
+
+* **Where a mesh's materials live.** Blender holds an ordered list of slots on the mesh's data or
+  on the object, and a face holds a slot's index. Maya assigns shading groups to an object or to
+  a set of its faces, for each instance. USD binds a material to a prim or to a `GeomSubset` of
+  its faces, and glTF gives each primitive one material. The record says whether slots belong to
+  the shared geometry or to the item, so two items sharing a geometry can differ. It says how a
+  face's slot is held: an integer face layer named `material`, as Blender holds it, or a set of
+  faces for each material.
+* **Defaults.** What an item with no material renders as, and what a face with no slot, or a slot
+  past the end, takes. The record says whether the white matte of today stays the default.
+* **What operations do.** A new face takes its source's slot, as `brep` copies a face's value. A
+  merge of two meshes with different slot lists maps one list onto the other. Deleting a
+  material or a slot leaves faces with a number that names nothing.
+* **How moya binds a material to faces.** moya's instance names one material. moya can gain a
+  face set: a kind that names a mesh's faces and a material, as USD's `GeomSubset` and Hydra's
+  `HdGeomSubset` hold them. Or the editor can split a mesh into one mesh a material, as glTF's
+  primitives are split and as some Hydra delegates do. Or a material can switch on a uniform
+  primvar. The record weighs what RIB and the Hydra delegate read, what the devices pay, and what
+  an edit to one face costs in an interactive render.
+
+### Step 4 — The record: images
+
+The record answers three questions.
+
+* **What `api/image` reads.** A painter writes 8-bit and 16-bit PNG, 16-bit and 32-bit float EXR,
+  and TIFF. The editor needs to read them to show a texture, check a set's size and depth, and
+  hand moya a file it can make into a texture. The record says which formats and depths
+  `api/image` reads, and whether an `Image` holds 16-bit and float channels or a second type
+  does.
+* **Where colour is managed.** OpenColorIO is moya's. The editor shows textures, and the colour
+  pickers of step 14 work in a space. The record says whether OpenColorIO moves down to an api
+  library, as the roadmap's shared foundations have it, and which configuration the editor and
+  moya share. It says what names a texture's colour space: moya's names now, OpenColorIO's
+  roles, or USD's `sourceColorSpace` values.
+* **What a game links.** `api/image` is linked by every game. The record says whether EXR and
+  OpenColorIO join it, behind an option, or sit in a library beside it as `api/interchange/usd`
+  sits beside `api/interchange`, so a game's build does not grow. Whether moya's 16-bit PNG and
+  TIFF gaps close through the same reader.
+
+### Step 5 — The record: texture sets
+
+The record answers three questions. It may be reference material rather than a decision, and if
+the research shows that, the step lists 0325 as a number with no record and states the mapping in
+the reference document.
+
+* **How a set is found.** Painter names a set's files by mesh, set and channel through its export
+  presets. Mari names channels as its artist does. Both write UDIM tiles with `<UDIM>` or
+  `1001`-style numbers. The record says what the editor reads: a folder, one file of the set, or a
+  pattern of names, and how it groups files into sets.
+* **How a channel maps onto an input.** Base colour, metallic, roughness, normal, height,
+  emissive, opacity, ambient occlusion, and Painter's OpenPBR channels. Packed images such as
+  glTF's occlusion, roughness and metallic in one image. Which colour space each channel is
+  read in, and which normal convention, since Painter writes OpenGL or DirectX normals. What
+  becomes of a channel OpenPBR has no input for, such as ambient occlusion.
+* **A table or a preset.** Whether the mapping is a fixed table of Painter's and Mari's default
+  names, a preset file a project can change, or both, as Blender's add-ons and Houdini's
+  importers have it.
+
+### Step 6 — The record: materials in glTF and USD
+
+The record amends [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md)
+and [ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md). It
+answers five questions.
+
+* **The neutral scene's material.** Record 0123 lets the neutral scene hold only what both formats
+  and the editor share. The record says what `interchange` holds: the material of record 0321, or
+  a subset both files carry, and how a mesh's faces name one.
+* **glTF.** `pbrMetallicRoughness` and the material extensions: `KHR_materials_clearcoat`,
+  `sheen`, `transmission`, `volume`, `ior`, `specular`, `emissive_strength`, `iridescence`,
+  `anisotropy`, `dispersion` and `diffuse_transmission`. No ratified mapping onto OpenPBR exists.
+  The record fixes one in both directions, and says what is dropped with a note. It says how
+  textures are packed for glTF's channels, and whether images are written beside the file or
+  embedded in a `.glb`. It says how a mesh is split into primitives by material.
+* **USD.** An OpenPBR node in the `mtlx` render context, a `UsdPreviewSurface` in the universal
+  context, or both on one material, as Painter and Blender write it. How a face's material is a
+  `GeomSubset` with a binding. Where materials are written, and what becomes of the white surface
+  and the `vertical3d:surface` mark. Whether OpenUSD is built with MaterialX, so the shader
+  compliance check and `usdMtlx` can read what is written.
+* **Reading.** What import reads from each: OpenPBR and Standard Surface in MaterialX,
+  `UsdPreviewSurface`, glTF's materials and extensions, and what it notes. How it maps a
+  `UsdPreviewSurface` or a glTF material onto OpenPBR, which moya already does for rendering.
+* **Files.** Where an imported texture lives: named where it is, or copied into the project. How
+  a written texture is named, and whether a path is relative to the file.
+
+### Step 7 — The material library
+
+A library holds a material as record 0321 defines it, in the namespace its directory gives.
+
+* **A material** holds its name, its id and its inputs by OpenPBR's names, each a constant, a
+  texture or a pattern. Each input has OpenPBR 1.1's type, range and default, and a value outside
+  its range is reported.
+* **A texture input** holds what record 0321 lists, and a colour space by record 0324's names.
+* **A pattern** is held as record 0321 says.
+* **It writes a MaterialX document** for a material, and reads one whose surface is an OpenPBR
+  node, if the record puts MaterialX in or beside the library. moya's compiler is the reader the
+  document is checked against.
+
+Cases build a material of each input kind, read and write it, compare defaults against the
+specification's table, and report each value out of range.
+
+### Step 8 — Images and colour
+
+`api/image` reads what record 0324 lists, and colour is managed where it says.
+
+* **The readers** read 16-bit PNG and EXR at the depths the record names, and TIFF if it names
+  it, with each file's colour space when the file states one.
+* **OpenColorIO** moves where the record puts it. moya's colour configuration reads through the
+  same code, so the editor and moya name and convert spaces alike.
+* **moya's texture maker** reads through `api/image`, so it makes textures from every format the
+  editor reads. A texture moya made before keeps its hash.
+
+Cases read a fixture of each format and depth, and compare its texels and its space. moya's
+texture suite makes a texture from each. Every committed moya render still compares within five
+standard errors.
+
+### Step 9 — Materials in the document
+
+The scene holds materials, and the document saves them.
+
+* **The scene holds a list of materials** by id and by name, as record 0321 shapes them, with
+  names unique in the scene. A material is not an item: it has no placement and no place in the
+  hierarchy, and the outliner lists it apart.
+* **Commands create, rename, duplicate and delete a material, and set an input**, with undo.
+  Deleting a material that is assigned leaves what record 0323 says.
+* **The document is at schema version 7.** A `materials` table holds each material's id, name,
+  type version and inputs. A material no item names is kept, as a library of looks is. A version
+  6 document reads, with no materials, and is migrated on its first write.
+* **Ids are stable across saves**, as record 0322 asks.
+
+Cases save and reload every input kind, undo each command, read a version 6 document and its
+migration, and keep an unassigned material.
+
+### Step 10 — Assignment
+
+A material is assigned to an item and to faces of a mesh, as record 0323 says.
+
+* **An item names its materials**, or its geometry does, with the slots the record gives.
+* **A face's slot** is held as the record says. If it is a face layer, `brep`'s operations already
+  carry it, and cases hold each operation to it.
+* **Commands assign a material** to the selected items, and to the selected faces of each selected
+  mesh, with undo. A geometry shared by several items keeps its sharing unless the record makes
+  slots the item's.
+* **Make unique, merge, import and delete** keep each face's material, or say what they do with it.
+
+Cases assign to an item and to faces, and run every modelling operation on a mesh with two
+materials. They undo and redo each, and save and reload. If the record allows it, they share a
+geometry between items that name different materials.
+
+### Step 11 — moya binds materials to faces
+
+moya renders a mesh whose faces take different materials, as record 0323 says.
+
+* **The scene interface** gains what the record names, with `admits()` and edits while
+  rendering, so an interactive change of a face's material reaches the picture without a rebuild
+  of the mesh's hierarchy.
+* **RIB** names it, in moya's syntax, as RIB names every other kind.
+* **The Hydra delegate** binds a material to a `GeomSubset` in place of dropping it, and the
+  warning goes.
+* **Every device** shades each face with its own material: the CPU, HIP and, compiled, OptiX.
+
+A scene of one mesh with two materials on its faces is committed in RIB and USD, and its renders
+are held to each other within five standard errors. A case changes one face's material while
+rendering. The `hip` tree runs its suite.
+
+### Step 12 — moya renders the editor's materials
+
+The editor sends its materials in place of the one matte surface.
+
+* **`SceneTranslator`** creates a network for each material: an OpenPBR `shader` with its inputs,
+  a `shader` for each texture with its file and space, and the connections. Each instance names
+  its material, and faces are bound as step 11 allows. An edit to an input updates the network
+  while the view renders.
+* **Primvars** send every UV layer a texture input names, by name, not only the first.
+* **The RIB export** writes the same networks through `Pattern` and `Bxdf`, so a batch renders
+  what the view shows.
+* **An item with no material** renders as record 0323's default, and an old document renders as
+  before.
+
+Cases compare the translator's description of a scene with materials with its RIB export's, as
+`SceneTranslatorTest` does now, and render a textured cube through both within five standard
+errors.
+
+### Step 13 — Texture sets read in
+
+A texture set becomes a material, as record 0325 says.
+
+* **A function finds the sets** in a folder or from one file, groups their files, and maps each
+  channel onto an input with its colour space. It notes a channel it cannot place, a set with
+  mismatched sizes and a missing UDIM tile.
+* **A command** reads a set into a new material, or into the inputs of an existing one, with undo,
+  and can assign it to the selection.
+* **The mapping** lives where record 0325 puts it: in the material library, so a pipeline tool
+  can read a set without the editor, or in the editor.
+
+Fixtures are sets in Painter's default names for two presets, with a UDIM set and a packed image.
+Cases read each and check every input, space and note.
+
+### Step 14 — Widgets for a look
+
+`api/ui` gains three widgets, each with its keyboard and scaling rules as
+[docs/api/ui/](../api/ui/README.md) has them for the others.
+
+* **A colour picker**: a swatch that opens a picker of hue, saturation and value, with fields for
+  each channel, working in the space the caller names.
+* **A file dialog**: SDL3's open and save dialogs, behind a call that runs on the UI thread and
+  hands back a path. A headless run gets no dialog and a script passes a path.
+* **A node graph**: nodes with named inputs and outputs, links between them, selection, moving
+  and panning, drawn on the existing surface.
+
+Cases in `v3dtest_ui` drive each widget: a colour set by its fields and by
+dragging, a link made and removed, a node selected and moved.
+
+### Step 15 — The Shading workspace
+
+The Shading workspace edits materials.
+
+* **A materials panel** lists the scene's materials, with create, rename, duplicate, delete and
+  assign to the selection.
+* **The material editor** shows the selected item's materials and their slots. It shows each
+  input grouped by OpenPBR's lobes: base, specular, metalness, transmission, subsurface, coat,
+  fuzz, thin film, emission and geometry. Each input is a field, a slider or a colour picker,
+  with a texture chosen through the file dialog, and each change is one undo entry.
+* **The shaded view draws a material's base colour**, on every face that takes it, so an
+  assignment is seen without a render. A face's colour layer still shows where no material is
+  set.
+* **The layout** places a rendered view beside the shaded one in the Shading workspace, so a
+  change is seen in moya as it is made.
+
+Cases run each panel's commands, check the colour the shaded view gives a face, and take the
+workspace's picture for the manual.
+
+### Step 16 — The pattern graph
+
+The Shading workspace shows and edits a material's patterns, as far as record 0321 says, through
+the node graph of step 14. Nodes are MaterialX's standard library, listed from its definitions.
+Each edit is one undo entry and reaches a rendering view as step 12 sends it.
+
+Cases build the pattern of moya's `materials-patterns.mtlx` through commands, and hold its
+render to moya's committed reference within five standard errors.
+
+### Step 17 — The readers read materials
+
+`interchange` holds materials as record 0326 says, and both readers fill them.
+
+* **glTF** reads `pbrMetallicRoughness`, the normal, occlusion and emissive textures, samplers and
+  `KHR_texture_transform`, and the material extensions the record maps. Each extension it drops
+  is noted.
+* **USD** reads `UsdShadeMaterial`s in the `mtlx` and universal contexts: OpenPBR and Standard
+  Surface nodes, `UsdPreviewSurface`, `UsdUVTexture` and `UsdPrimvarReader`, and bindings to a mesh
+  and to a `GeomSubset`. The note that every material is left out goes.
+* **Both** map onto OpenPBR as the record says, and note what they drop.
+
+Fixtures are written by Blender 5.3's exporters, by the generators in
+`api/interchange/tests/data`: a mesh with two materials on its faces, textures on each lobe Blender
+writes, and glTF's extensions. A hand-written file covers what no exporter writes. Cases read each
+and compare every input.
+
+### Step 18 — Import keeps them
+
+Import creates a material in the scene for each the file holds, named as the file names it, and
+assigns it to items and faces. A texture's file is kept as record 0326 says. A material imported
+twice is two materials, as a mesh is.
+
+Cases import each fixture of step 17 and check the scene's materials and assignment.
+
+### Step 19 — The writers write them
+
+The editor's scene becomes a neutral scene with its materials, and both writers write them.
+
+* **glTF** writes each material as record 0326 maps it, with its textures, and splits a mesh into
+  primitives by material.
+* **USD** writes each material in the contexts the record names, binds it to a mesh or to a
+  `GeomSubset`, and writes the record's default where an item has none. The white surface goes, or
+  stays as the default, as the record says.
+* **Each writer reads back** what it wrote as the scene it was given, as records 0295 and 0296
+  require.
+
+Cases write a scene of every input kind and read it back. OpenUSD's validators check the stage,
+with the shader compliance check restored if the record builds OpenUSD with MaterialX. Blender
+imports both exports in a fixture generator, and a case compares what it reads.
+
+### Step 20 — Commands and scripts
+
+Every material command of steps 9, 10 and 13 is a script command with typed arguments, so a
+script and a headless run can build a look. A material is a new parameter type if a name is not
+enough. `editor.d.ts` is regenerated and its test passes. The console's completion lists the new
+commands.
+
+Cases run each command from a script and from the command table, and compare scenes and history.
+
+### Step 21 — The robot in colour
+
+The robot gains a look.
+
+* **`robot.ts` lays out UVs** for each part that do not overlap, so a set can be baked onto it.
+* **A texture set** is made by a Blender 5.3 generator in `tests/fixtures`: base colour, metallic,
+  roughness, normal and emission baked onto the robot's UVs, written in the names and channels of
+  Painter's default OpenPBR export. The generator is committed beside its output, as the Blender
+  fixtures are.
+* **`robot.ts` reads the set** into a material, assigns it to the body, and assigns plain
+  materials to faces of the head, so the robot holds both kinds of assignment.
+* **The committed exports** of the robot are made again: `robot.glb` in the diorama, with its
+  textures, and `tests/fixtures/robot.usda`.
+
+### Step 22 — The milestone's checks
+
+The robot is held to [the milestone's check](../roadmap/production/m02-Materials.md#done-when).
+
+* **moya renders it from the editor with every map.** A case renders the robot through the
+  `SceneTranslator` and through the RIB export, and holds the two within five standard errors.
+  It renders it again with each map of the set left out in turn, and each picture differs by more
+  than five standard errors, so every map is shown to reach the render.
+* **Its USD export renders the same in the Hydra delegate.** `moya.exe` renders the USD export,
+  and the statistical oracle holds it to the RIB render within five standard errors, as moya's
+  `Stages.cxx` holds its stages. The block comparison of today's case is replaced by the oracle.
+* **Its glTF export reads back.** The diorama loads `robot.glb` and its base colour texture
+  through `api/asset`, and `api/interchange` reads every map. Blender's round trip keeps each
+  material and its maps.
+
+### Step 23 — The documents
+
+The documents state the new rules in full.
+
+* The material library's reference document, new, with its row in
+  [api/README.md](../api/README.md).
+* [api/Images.md](../api/Images.md): the formats, depths and colour spaces.
+* [api/Interchange.md](../api/Interchange.md): materials in each reader and writer.
+* [editor/Scene.md](../editor/Scene.md) and [editor/Files.md](../editor/Files.md): materials,
+  assignment, schema version 7, and texture sets.
+* [offline/Scene.md](../offline/Scene.md), [offline/Rib.md](../offline/Rib.md) and
+  [offline/Hydra.md](../offline/Hydra.md): materials on faces.
+* [api/ui/](../api/ui/README.md): the three widgets.
+* The editor's manual: the Shading workspace, materials, texture sets and the new commands.
+* The changelog, the milestone's document and the roadmap's table and gaps.
+
+---
+
+## Outcome
+
+Written when the plan closes.

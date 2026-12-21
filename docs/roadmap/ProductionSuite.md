@@ -190,7 +190,7 @@ production that says when it is done. When a milestone starts, it gets a plan in
 | # | Milestone | What it builds | Gated by | Needs |
 |---|---|---|---|---|
 | M1 | [Mesh attributes and export](completed/m01-MeshAttributesAndExport.md), done by [MeshAttributesAndExport](../plans/completed/MeshAttributesAndExport.md) | UVs, normals, colours and creases on a mesh; glTF and USD export | How a mesh stores its attributes; glTF and USD | Nothing |
-| M2 | [Materials](production/m02-Materials.md) | OpenPBR records, the Shading workspace, texture sets, materials in moya | What a material is; composition, drafted | M1 |
+| M2 | [Materials](production/m02-Materials.md), built by [Materials](../plans/Materials.md) | OpenPBR records, the Shading workspace, texture sets, materials in moya | What a material is; composition, drafted | M1 |
 | M3 | [One look in both renderers](production/m03-OneLookInBothRenderers.md) | The viewports on the lit passes, held to moya by a test | Realtime material evaluation | M2 |
 | M4 | [UVs and subdivision](production/m04-UvsAndSubdivision.md) | xatlas unwrap, a UV view, UDIMs, subdivision surfaces | Nothing | M1 |
 | M5 | [Shots from shared assets](production/m05-ShotsFromSharedAssets.md) | References, overrides, publishing, a resolver, the pipeline command line | Composition; where versions live | M2 |

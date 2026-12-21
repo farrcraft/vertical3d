@@ -9,6 +9,7 @@ from outside painters, and rendered by moya. A render of the editor's scene stop
 - **Needs**: [M1](../completed/m01-MeshAttributesAndExport.md), for UVs.
 - **Leads to**: [M3](m03-OneLookInBothRenderers.md), [M5](m05-ShotsFromSharedAssets.md) and
   [M10](m10-LightsAndTimeOfDay.md).
+- **Plan**: [Materials](../../plans/Materials.md).
 
 ## What exists
 
