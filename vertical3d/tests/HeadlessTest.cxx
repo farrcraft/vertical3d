@@ -30,6 +30,7 @@
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Project.h>
+#include <vertical3d/tests/support/Exports.h>
 
 #include <algorithm>
 #include <array>
@@ -40,6 +41,7 @@
 #include <ios>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <sstream>
 #include <stop_token>
@@ -507,18 +509,27 @@ BOOST_AUTO_TEST_CASE(the_pillars_example_saves_and_renders_its_scene) {
 }
 
 /**
- * The contents of a file, as bytes.
+ * Checks that an export is the file committed from it but for rounding, and leaves the export in
+ * data_out/ when it is not, to be copied over the committed file.
+ *
+ * @param then what else to do once the export is copied over the committed file
  **/
-std::string bytesOf(const boost::filesystem::path& file) {
-    std::ifstream stream(file.string(), std::ios::binary);
-    return { std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+void checkExport(const boost::filesystem::path& exported, const boost::filesystem::path& committed, const std::string& what, const std::string& then) {
+    const std::optional<std::string> differs = exported.extension() == ".glb" ? v3d::editor::exports::glbDiffers(exported, committed)
+                                                                               : v3d::editor::exports::usdaDiffers(exported, committed);
+    if (differs) {
+        boost::filesystem::create_directory("data_out");
+        boost::filesystem::copy_file(exported, boost::filesystem::path("data_out") / exported.filename(), boost::filesystem::copy_options::overwrite_existing);
+    }
+    BOOST_CHECK_MESSAGE(!differs, what << " is not what robot.ts exports: " << differs.value_or("") << ". Copy data_out/" << exported.filename().string()
+                                       << " over it" << then);
 }
 
 /**
  * The robot example models its parts from primitives, and gives the body hard, creased edges and
  * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, and
  * saves and exports the scene. Its glTF export is the one the diorama demo places, and its USD
- * export the one the Blender fixtures are made from, each byte for byte.
+ * export the one the Blender fixtures are made from, each but for the rounding of its numbers.
  **/
 BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     const Scratch scratch("robot");
@@ -576,10 +587,8 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     for (const char* const file : { "robot.glb", "robot.usda" }) {
         BOOST_CHECK_MESSAGE(boost::filesystem::exists(scratch.project() / file), file);
     }
-    BOOST_CHECK_MESSAGE(bytesOf(scratch.project() / "robot.glb") == bytesOf(V3D_DIORAMA_ROBOT),
-        "the diorama's robot.glb is not what robot.ts exports: copy the export over it");
-    BOOST_CHECK_MESSAGE(bytesOf(scratch.project() / "robot.usda") == bytesOf("fixtures/robot.usda"),
-        "fixtures/robot.usda is not what robot.ts exports: copy the export over it, and make the Blender fixtures again");
+    checkExport(scratch.project() / "robot.glb", V3D_DIORAMA_ROBOT, "the diorama's robot.glb", "");
+    checkExport(scratch.project() / "robot.usda", "fixtures/robot.usda", "fixtures/robot.usda", ", and make the Blender fixtures again");
 }
 
 std::vector<Corner> cornersOf(const v3d::brep::BRep& mesh) {

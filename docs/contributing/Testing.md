@@ -221,7 +221,10 @@ with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for
 The editor's `vertical3d/tests/fixtures/make_blender_robot.py` imports the robot example's two
 exports into Blender and exports each again with Blender's own exporters. The two exports are the
 diorama's `robot.glb` and `fixtures/robot.usda`, and the editor's suite fails when either is not
-what the example exports now. After copying a new export over either, run the generator again.
+what the example exports now. It compares everything but the numbers exactly. Each number must lie
+within a hundred-thousandth of the larger or a millionth, whichever is more. Two compilers or maths
+libraries may round a sine, a cosine or an arc tangent apart in the last bit. A failing case
+leaves the export in `data_out/`. After copying a new export over either, run the generator again.
 Each generator's header gives the command line. The moya manual's data files in
 `docs/manual/moya/scenes/data/` have generators of the same kind. `make_blender_sky.py` renders
 Blender's sky to `sky.exr`, the image a dome light reads in the manual's pictures.

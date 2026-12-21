@@ -389,8 +389,9 @@ node demos/diorama/assets/make_sounds.ts
 ```
 
 `models/robot.glb` is the editor's export of `vertical3d/data/scripts/examples/robot.ts`. The
-editor's suite runs the example and fails when the export differs from the committed file.
-Copy the export over it after changing the example or the glTF writer. The `diorama` suite reads
+editor's suite runs the example and fails when the export differs from the committed file by more
+than the rounding of its numbers, and leaves the export in `data_out/`. Copy the export over it
+after changing the example or the glTF writer. The `diorama` suite reads
 it through `api/asset` and checks its normals, UVs and winding.
 
 **What the diorama is the reference for:**
