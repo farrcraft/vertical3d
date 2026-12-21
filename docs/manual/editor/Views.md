@@ -43,6 +43,9 @@ Choose **View > Camera** and then **Front**, **Back**, **Left**, **Right**, **To
 or **Perspective**. A viewport's header has the same items in its first view menu, named for the
 camera the view shows.
 
+The world is right-handed with Y up, as glTF, USD and Maya are. Front looks from +Z with X to the
+right, Right looks from +X, and Top looks down from +Y with X to the right and -Z up the view.
+
 To switch a view between orthographic and perspective, press P, or choose
 **View > Camera > Orthographic**. The item is checked while the view is orthographic. The
 camera stays where it is.
@@ -75,8 +78,8 @@ named for how the view draws: Flat, Smooth, Rendered, Wireframe or Points.
 
 | Item | What it does | Default |
 |---|---|---|
-| Flat | Lights each face evenly | Chosen |
-| Smooth | Blends the light across the faces around each vertex | |
+| Smooth | Shades each mesh as it is shaded: smooth faces blend the light, and flat faces and sharp edges show | Chosen |
+| Flat | Lights each face evenly, whatever the mesh's shading | |
 | Rendered | Shows the scene as moya renders it, from the view's camera | |
 | Front Facing > Points, Lines, Fill | Draws the outward side of each face as its corners, its edges, or filled | Fill |
 | Back Facing > Points, Lines, Fill | The same, for the inward side | Fill |

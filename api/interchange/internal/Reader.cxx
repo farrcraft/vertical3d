@@ -5,6 +5,7 @@
 
 #include "Reader.h"
 
+#include <api/interchange/Attribute.h>
 #include <api/interchange/Placement.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
@@ -15,13 +16,21 @@
 #include <api/interchange/Scene.h>
 #include <api/type/Transform.h>
 
+#include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <numeric>
 #include <optional>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // cgltf.h is a C header, and cpplint sorts it with the C system headers rather than with
@@ -32,6 +41,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -47,6 +57,7 @@ Imported Reader::read() {
     for (cgltf_size index = 0; index < data_.animations_count; index++) {
         addAnimation(data_.animations[index]);
     }
+    joinPointers();
     Imported imported;
     imported.scene = std::move(scene_);
     imported.notes = std::move(notes_);
@@ -140,8 +151,27 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     Mesh mesh;
     mesh.name = nameOf(source.name);
     mesh.triangulated = true;
+    Dropped dropped;
     for (cgltf_size index = 0; index < source.primitives_count; index++) {
-        addPrimitive(source.primitives[index], &mesh);
+        addPrimitive(source.primitives[index], &mesh, &dropped);
+    }
+    const auto uneven = [&dropped](const auto& attribute) { return dropped.uneven.contains(attribute.name); };
+    if (mesh.normals && uneven(*mesh.normals)) {
+        mesh.normals.reset();
+    }
+    std::erase_if(mesh.uvs, uneven);
+    std::erase_if(mesh.colors, uneven);
+    std::erase_if(mesh.others, [&uneven](const AnyAttribute& other) { return std::visit(uneven, other); });
+    // the file's name for an attribute of its own starts with an underscore, which the scene's
+    // does not
+    for (AnyAttribute& other : mesh.others) {
+        std::visit([](auto& attribute) { attribute.name.erase(0, 1); }, other);
+    }
+    for (const std::string& name : dropped.uneven) {
+        notes_.push_back("mesh " + mesh.name + " gives " + name + " to some of its points and not others, and it is left out");
+    }
+    for (const std::string& what : dropped.unread) {
+        notes_.push_back("mesh " + mesh.name + " has " + what + ", which is left out");
     }
     const std::size_t index = scene_.meshes.size();
     meshes_.emplace(&source, index);
@@ -149,7 +179,7 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     return index;
 }
 
-void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh) {
+void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Dropped* dropped) {
     if (primitive.type != cgltf_primitive_type_triangles && primitive.type != cgltf_primitive_type_triangle_strip &&
         primitive.type != cgltf_primitive_type_triangle_fan) {
         notes_.push_back("mesh " + mesh->name + " has a primitive of points or lines, which is left out");
@@ -163,7 +193,13 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh) {
     if (primitive.targets_count > 0) {
         notes_.push_back("mesh " + mesh->name + " has morph targets, which are left out");
     }
+    if (primitive.material != nullptr) {
+        dropped->unread.insert("a material");
+    }
     const auto base = static_cast<std::uint32_t>(mesh->points.size());
+    for (cgltf_size index = 0; index < primitive.attributes_count; index++) {
+        addAttribute(primitive.attributes[index], positions->count, base, mesh, dropped);
+    }
     for (cgltf_size index = 0; index < positions->count; index++) {
         glm::vec3 point(0.0F);
         cgltf_accessor_read_float(positions, index, glm::value_ptr(point), 3);
@@ -173,6 +209,154 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh) {
         mesh->indices.push_back(base + corner);
     }
     mesh->counts.resize(mesh->indices.size() / 3, 3);
+    // an attribute this primitive did not have is now short of the mesh's points
+    const auto checkSize = [mesh, dropped](const auto& attribute) {
+        if (attribute.values.size() != mesh->points.size()) {
+            dropped->uneven.insert(attribute.name);
+        }
+    };
+    if (mesh->normals) {
+        checkSize(*mesh->normals);
+    }
+    std::ranges::for_each(mesh->uvs, checkSize);
+    std::ranges::for_each(mesh->colors, checkSize);
+    for (const AnyAttribute& other : mesh->others) {
+        std::visit(checkSize, other);
+    }
+}
+
+void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped) {
+    const std::string name = nameOf(source.name);
+    if (source.data == nullptr) {
+        dropped->uneven.insert(name);
+        return;
+    }
+    switch (source.type) {
+    case cgltf_attribute_type_normal: {
+        if (!mesh->normals) {
+            if (base > 0) {
+                dropped->uneven.insert(name);
+                return;
+            }
+            mesh->normals = Attribute<glm::vec3>{ .name = name, .domain = Domain::Point, .values = {} };
+        }
+        const bool added = append(*source.data, count, base, &*mesh->normals, [](const cgltf_accessor& accessor, cgltf_size index) {
+            glm::vec3 normal(0.0F);
+            cgltf_accessor_read_float(&accessor, index, glm::value_ptr(normal), 3);
+            return normal;
+        });
+        if (!added) {
+            dropped->uneven.insert(name);
+        }
+        return;
+    }
+    case cgltf_attribute_type_texcoord:
+        addToSet(source, count, base, &mesh->uvs, dropped, [](const cgltf_accessor& accessor, cgltf_size index) {
+            glm::vec2 uv(0.0F);
+            cgltf_accessor_read_float(&accessor, index, glm::value_ptr(uv), 2);
+            // glTF's v runs down from the top left
+            return glm::vec2(uv.x, 1.0F - uv.y);
+        });
+        return;
+    case cgltf_attribute_type_color:
+        addToSet(source, count, base, &mesh->colors, dropped, [](const cgltf_accessor& accessor, cgltf_size index) {
+            glm::vec4 colour(0.0F, 0.0F, 0.0F, 1.0F);
+            cgltf_accessor_read_float(&accessor, index, glm::value_ptr(colour), std::min<cgltf_size>(cgltf_num_components(accessor.type), 4));
+            return colour;
+        });
+        return;
+    case cgltf_attribute_type_custom:
+        if (name.starts_with('_') && name.size() > 1) {
+            addOther(source, count, base, mesh, dropped);
+        } else {
+            dropped->unread.insert(name);
+        }
+        return;
+    case cgltf_attribute_type_tangent:
+        dropped->unread.insert(name);
+        return;
+    default:
+        // a position is the primitive's points, and joints and weights are its skin, which is
+        // noted on its node
+        return;
+    }
+}
+
+template <typename T, typename Convert>
+void Reader::addToSet(const cgltf_attribute& source, cgltf_size count, std::size_t base, std::vector<Attribute<T>>* sets,
+    Dropped* dropped, Convert convert) {
+    const std::string name = nameOf(source.name);
+    auto set = std::ranges::find(*sets, name, &Attribute<T>::name);
+    if (set == sets->end()) {
+        if (base > 0) {
+            dropped->uneven.insert(name);
+            return;
+        }
+        set = sets->insert(sets->end(), Attribute<T>{ .name = name, .domain = Domain::Point, .values = {} });
+    }
+    if (!append(*source.data, count, base, &*set, convert)) {
+        dropped->uneven.insert(name);
+    }
+}
+
+void Reader::addOther(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped) {
+    const std::string name = nameOf(source.name);
+    const cgltf_type type = source.data->type;
+    if (type != cgltf_type_scalar && type != cgltf_type_vec2 && type != cgltf_type_vec3 && type != cgltf_type_vec4) {
+        dropped->unread.insert(name);
+        return;
+    }
+    auto found = std::ranges::find_if(mesh->others,
+        [&name](const AnyAttribute& other) { return std::visit([](const auto& attribute) { return attribute.name; }, other) == name; });
+    if (found == mesh->others.end()) {
+        if (base > 0) {
+            dropped->uneven.insert(name);
+            return;
+        }
+        if (type == cgltf_type_scalar) {
+            mesh->others.emplace_back(Attribute<float>{ .name = name, .domain = Domain::Point, .values = {} });
+        } else if (type == cgltf_type_vec2) {
+            mesh->others.emplace_back(Attribute<glm::vec2>{ .name = name, .domain = Domain::Point, .values = {} });
+        } else if (type == cgltf_type_vec3) {
+            mesh->others.emplace_back(Attribute<glm::vec3>{ .name = name, .domain = Domain::Point, .values = {} });
+        } else {
+            mesh->others.emplace_back(Attribute<glm::vec4>{ .name = name, .domain = Domain::Point, .values = {} });
+        }
+        found = std::prev(mesh->others.end());
+    }
+    AnyAttribute& other = *found;
+    const bool added = std::visit(
+        [&source, count, base](auto& attribute) {
+            using Value = std::decay_t<decltype(attribute.values)>::value_type;
+            if constexpr (std::is_same_v<Value, float> || std::is_same_v<Value, glm::vec2> || std::is_same_v<Value, glm::vec3> ||
+                std::is_same_v<Value, glm::vec4>) {
+                if (cgltf_num_components(source.data->type) != widthOf<Value>()) {
+                    return false;
+                }
+                return append(*source.data, count, base, &attribute, [](const cgltf_accessor& accessor, cgltf_size index) {
+                    Value value{};
+                    cgltf_accessor_read_float(&accessor, index, reinterpret_cast<float*>(&value), widthOf<Value>());
+                    return value;
+                });
+            } else {
+                return false;
+            }
+        },
+        other);
+    if (!added) {
+        dropped->uneven.insert(name);
+    }
+}
+
+template <typename T, typename Convert>
+bool Reader::append(const cgltf_accessor& accessor, cgltf_size count, std::size_t base, Attribute<T>* attribute, Convert convert) {
+    if (attribute->values.size() != base || accessor.count != count) {
+        return false;
+    }
+    for (cgltf_size index = 0; index < count; index++) {
+        attribute->values.push_back(convert(accessor, index));
+    }
+    return true;
 }
 
 std::size_t Reader::camera(const cgltf_camera& source) {
@@ -224,8 +408,18 @@ std::size_t Reader::light(const cgltf_light& source) {
 void Reader::addAnimation(const cgltf_animation& animation) {
     for (cgltf_size index = 0; index < animation.channels_count; index++) {
         const cgltf_animation_channel& channel = animation.channels[index];
+        if (channel.sampler == nullptr) {
+            continue;
+        }
+        if (channel.target_node == nullptr) {
+            const std::optional<std::string> pointer = pointerOf(channel);
+            if (pointer) {
+                addPointer(channel, pointer.value());
+            }
+            continue;
+        }
         const auto node = nodes_.find(channel.target_node);
-        if (node == nodes_.end() || channel.sampler == nullptr) {
+        if (node == nodes_.end()) {
             continue;
         }
         Channel read;
@@ -245,12 +439,248 @@ void Reader::addAnimation(const cgltf_animation& animation) {
                 " has a part keyed by more than one channel, and only the first is read");
             continue;
         }
-        readKeys(*channel.sampler, &read);
+        readKeys(*channel.sampler, read.path == Channel::Path::Rotation ? 4 : 3, &read);
         scene_.channels.push_back(std::move(read));
     }
 }
 
-void Reader::readKeys(const cgltf_animation_sampler& sampler, Channel* channel) {
+std::optional<std::string> Reader::pointerOf(const cgltf_animation_channel& channel) {
+    // cgltf keeps an extension it has no struct for as JSON text
+    for (cgltf_size extension = 0; extension < channel.extensions_count; extension++) {
+        const cgltf_extension& found = channel.extensions[extension];
+        if (found.name == nullptr || found.data == nullptr || std::string_view(found.name) != "KHR_animation_pointer") {
+            continue;
+        }
+        boost::system::error_code error;
+        const boost::json::value parsed = boost::json::parse(found.data, error);
+        const boost::json::value* pointer = !error && parsed.is_object() ? parsed.as_object().if_contains("pointer") : nullptr;
+        if (pointer != nullptr && pointer->is_string()) {
+            return std::string(pointer->as_string());
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> Reader::indexOf(std::string_view text) {
+    std::size_t index = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), index);
+    if (error != std::errc() || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return index;
+}
+
+std::optional<Reader::Target> Reader::targetOf(std::string_view pointer) const {
+    if (!pointer.starts_with('/')) {
+        return std::nullopt;
+    }
+    std::vector<std::string_view> parts;
+    for (std::size_t start = 1; start <= pointer.size();) {
+        const std::size_t end = std::min(pointer.find('/', start), pointer.size());
+        parts.push_back(pointer.substr(start, end - start));
+        start = end + 1;
+    }
+    const std::span<const std::string_view> all(parts);
+    if (parts.size() >= 2 && parts[0] == "nodes") {
+        return nodeTarget(all.subspan(1));
+    }
+    if (parts.size() >= 2 && parts[0] == "cameras") {
+        return cameraTarget(all.subspan(1));
+    }
+    if (parts.size() >= 3 && parts[0] == "extensions" && parts[1] == "KHR_lights_punctual" && parts[2] == "lights") {
+        return lightTarget(all.subspan(3));
+    }
+    return std::nullopt;
+}
+
+std::optional<Reader::Target> Reader::nodeTarget(std::span<const std::string_view> parts) const {
+    const std::optional<std::size_t> index = parts.size() == 2 ? indexOf(parts[0]) : std::nullopt;
+    if (!index || index.value() >= data_.nodes_count || !nodes_.contains(&data_.nodes[index.value()])) {
+        return std::nullopt;
+    }
+    Target target{ .nodes = { nodes_.at(&data_.nodes[index.value()]) }, .path = Channel::Path::Translation, .first = 0, .width = 3, .factor = 1.0F };
+    if (parts[1] == "scale") {
+        target.path = Channel::Path::Scale;
+    } else if (parts[1] == "rotation") {
+        target.path = Channel::Path::Rotation;
+        target.width = 4;
+    } else if (parts[1] != "translation") {
+        return std::nullopt;
+    }
+    return target;
+}
+
+std::optional<Reader::Target> Reader::cameraTarget(std::span<const std::string_view> parts) const {
+    const std::optional<std::size_t> index = parts.size() == 3 ? indexOf(parts[0]) : std::nullopt;
+    if (!index || index.value() >= data_.cameras_count || !cameras_.contains(&data_.cameras[index.value()])) {
+        return std::nullopt;
+    }
+    const cgltf_camera& source = data_.cameras[index.value()];
+    const bool perspective = source.type != cgltf_camera_type_orthographic;
+    if (parts[1] != (perspective ? "perspective" : "orthographic")) {
+        return std::nullopt;
+    }
+    const std::string_view property = parts[2];
+    Target target{ .nodes = {}, .path = Channel::Path::Clipping, .first = 0, .width = 1, .factor = 1.0F };
+    if (perspective && property == "yfov") {
+        target.path = Channel::Path::Yfov;
+    } else if (!perspective && (property == "xmag" || property == "ymag")) {
+        target.path = Channel::Path::Magnification;
+        target.first = property == "xmag" ? 0 : 1;
+    } else if (property == "znear" || property == "zfar") {
+        target.first = property == "znear" ? 0 : 1;
+    } else {
+        return std::nullopt;
+    }
+    const std::size_t camera = cameras_.at(&source);
+    for (std::size_t node = 0; node < scene_.nodes.size(); node++) {
+        if (scene_.nodes[node].camera == camera) {
+            target.nodes.push_back(node);
+        }
+    }
+    return target;
+}
+
+std::optional<Reader::Target> Reader::lightTarget(std::span<const std::string_view> parts) const {
+    const std::optional<std::size_t> index = parts.size() >= 2 ? indexOf(parts[0]) : std::nullopt;
+    if (!index || index.value() >= data_.lights_count || !lights_.contains(&data_.lights[index.value()])) {
+        return std::nullopt;
+    }
+    const cgltf_light& source = data_.lights[index.value()];
+    const std::span<const std::string_view> property = parts.subspan(1);
+    Target target{ .nodes = {}, .path = Channel::Path::Cone, .first = 0, .width = 1, .factor = 1.0F };
+    if (property.size() == 1 && property[0] == "color") {
+        target.path = Channel::Path::Colour;
+        target.width = 3;
+    } else if (property.size() == 1 && property[0] == "intensity") {
+        target.path = Channel::Path::Intensity;
+        target.factor = 1.0F / LUMENS_PER_WATT;
+    } else if (source.type == cgltf_light_type_spot && property.size() == 2 && property[0] == "spot" &&
+        (property[1] == "outerConeAngle" || property[1] == "innerConeAngle")) {
+        target.first = property[1] == "outerConeAngle" ? 0 : 1;
+    } else {
+        return std::nullopt;
+    }
+    const std::size_t light = lights_.at(&source);
+    for (std::size_t node = 0; node < scene_.nodes.size(); node++) {
+        if (scene_.nodes[node].light == light) {
+            target.nodes.push_back(node);
+        }
+    }
+    return target;
+}
+
+void Reader::addPointer(const cgltf_animation_channel& channel, std::string_view pointer) {
+    const std::optional<Target> target = targetOf(pointer);
+    if (!target) {
+        notes_.push_back("the keys of " + std::string(pointer) + " are left out, since the scene holds nothing they key");
+        return;
+    }
+    // cgltf checks the counts of a channel that names a node, and of no other
+    const cgltf_animation_sampler& sampler = *channel.sampler;
+    const cgltf_size each = sampler.interpolation == cgltf_interpolation_type_cubic_spline ? 3 : 1;
+    if (sampler.input == nullptr || sampler.output == nullptr || cgltf_num_components(sampler.output->type) != target->width ||
+        sampler.output->count != sampler.input->count * each) {
+        notes_.push_back("the keys of " + std::string(pointer) + " do not each have a value, so they are left out");
+        return;
+    }
+    Channel keys;
+    keys.path = target->path;
+    readKeys(sampler, target->width, &keys);
+    for (auto* values : { &keys.values, &keys.inTangents, &keys.outTangents }) {
+        for (glm::vec4& value : *values) {
+            value *= target->factor;
+        }
+    }
+    for (const std::size_t node : target->nodes) {
+        const bool whole = target->path == Channel::Path::Translation || target->path == Channel::Path::Rotation ||
+            target->path == Channel::Path::Scale;
+        const bool again = whole ? !keyed_.insert({ node, target->path }).second :
+            std::ranges::any_of(pointed_, [&](const Pointed& other) {
+                return other.node == node && other.path == target->path && other.first == target->first;
+            });
+        if (again) {
+            notes_.push_back("node " + scene_.nodes[node].name + " has a part keyed by more than one channel, and only the first is read");
+            continue;
+        }
+        if (whole) {
+            Channel read = keys;
+            read.node = node;
+            scene_.channels.push_back(std::move(read));
+        } else {
+            pointed_.push_back({ .node = node, .path = target->path, .first = target->first, .width = target->width, .keys = keys });
+        }
+    }
+}
+
+void Reader::joinPointers() {
+    std::set<std::pair<std::size_t, Channel::Path>> joined;
+    for (const Pointed& first : pointed_) {
+        if (!joined.insert({ first.node, first.path }).second) {
+            continue;
+        }
+        const std::size_t count = first.keys.times.size();
+        const bool cubic = first.keys.interpolation == Channel::Interpolation::CubicSpline;
+        Channel channel;
+        channel.node = first.node;
+        channel.path = first.path;
+        channel.interpolation = first.keys.interpolation;
+        channel.times = first.keys.times;
+        // a number no pointer keys holds its value at rest
+        channel.values.assign(count, restOf(first.node, first.path));
+        if (cubic) {
+            channel.inTangents.assign(count, glm::vec4(0.0F));
+            channel.outTangents.assign(count, glm::vec4(0.0F));
+        }
+        for (const Pointed& part : pointed_) {
+            if (part.node != first.node || part.path != first.path) {
+                continue;
+            }
+            if (part.keys.times != first.keys.times || part.keys.interpolation != first.keys.interpolation) {
+                notes_.push_back("node " + scene_.nodes[first.node].name +
+                    " has a part whose numbers are keyed at different times, and only the first is read");
+                continue;
+            }
+            place(part, &channel);
+        }
+        scene_.channels.push_back(std::move(channel));
+    }
+}
+
+void Reader::place(const Pointed& part, Channel* channel) {
+    const bool cubic = channel->interpolation == Channel::Interpolation::CubicSpline;
+    for (std::size_t key = 0; key < channel->times.size(); key++) {
+        for (std::size_t index = 0; index < part.width; index++) {
+            const auto to = static_cast<glm::length_t>(part.first + index);
+            const auto from = static_cast<glm::length_t>(index);
+            channel->values[key][to] = part.keys.values[key][from];
+            if (cubic) {
+                channel->inTangents[key][to] = part.keys.inTangents[key][from];
+                channel->outTangents[key][to] = part.keys.outTangents[key][from];
+            }
+        }
+    }
+}
+
+glm::vec4 Reader::restOf(std::size_t node, Channel::Path path) const {
+    const Node& at = scene_.nodes[node];
+    if (at.camera) {
+        const Camera& camera = scene_.cameras[*at.camera];
+        if (path == Channel::Path::Magnification) {
+            return glm::vec4(camera.magnification, 0.0F, 0.0F);
+        }
+        if (path == Channel::Path::Clipping) {
+            return glm::vec4(camera.clipping, 0.0F, 0.0F);
+        }
+    }
+    if (at.light && path == Channel::Path::Cone) {
+        const Light& light = scene_.lights[*at.light];
+        return glm::vec4(light.outerCone, light.innerCone, 0.0F, 0.0F);
+    }
+    return glm::vec4(0.0F);
+}
+
+void Reader::readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel) {
     if (sampler.interpolation == cgltf_interpolation_type_step) {
         channel->interpolation = Channel::Interpolation::Step;
     } else if (sampler.interpolation == cgltf_interpolation_type_cubic_spline) {
@@ -260,7 +690,6 @@ void Reader::readKeys(const cgltf_animation_sampler& sampler, Channel* channel) 
     for (cgltf_size key = 0; key < sampler.input->count; key++) {
         cgltf_accessor_read_float(sampler.input, key, &channel->times[key], 1);
     }
-    const cgltf_size width = channel->path == Channel::Path::Rotation ? 4 : 3;
     std::vector<glm::vec4> outputs(sampler.output->count, glm::vec4(0.0F));
     for (cgltf_size value = 0; value < outputs.size(); value++) {
         cgltf_accessor_read_float(sampler.output, value, glm::value_ptr(outputs[value]), width);

@@ -287,6 +287,23 @@ function(v3d_test_parts lib)
 	endforeach()
 endfunction()
 
+# A suite that writes glTF files puts them in "written" beside its executable, and the Khronos
+# glTF validator checks each one after the suite has run, as the ctest test <lib>_gltf_valid.
+# The validator is a development dependency that npm ci installs. Without node or the package
+# the check is not added, and configure says so.
+function(v3d_validate_gltf lib)
+	find_program(V3D_NODE node)
+	if(NOT V3D_NODE OR NOT EXISTS "${V3D_ROOT}/node_modules/gltf-validator/package.json")
+		message(STATUS "The glTF files the ${lib} suite writes are not validated: it needs node and npm ci's packages")
+		return()
+	endif()
+	set_tests_properties(${lib} PROPERTIES FIXTURES_SETUP ${lib}_gltf_written)
+	add_test(NAME ${lib}_gltf_valid
+		COMMAND "${V3D_NODE}" "${V3D_ROOT}/api/interchange/tests/validate.ts" written
+		WORKING_DIRECTORY $<TARGET_FILE_DIR:v3dtest_${lib}>)
+	set_tests_properties(${lib}_gltf_valid PROPERTIES FIXTURES_REQUIRED ${lib}_gltf_written)
+endfunction()
+
 # Tests live next to the library they cover, in api/<lib>/tests, and each directory builds
 # one Boost.Test binary. v3d_add_test wires up what every one of them needs: the framework,
 # /EHsc and /utf-8 under MSVC, and a working directory beside the executable. The framework's

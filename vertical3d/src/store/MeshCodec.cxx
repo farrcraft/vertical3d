@@ -5,21 +5,29 @@
 
 #include "MeshCodec.h"
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <numeric>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "Blob.h"
@@ -33,9 +41,195 @@
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace v3d::editor::store {
+namespace {
+
+/**
+ * The domains and types as a blob stores them: each is stored as its place in the list.
+ **/
+constexpr std::array<v3d::brep::Domain, 4> DOMAINS = { v3d::brep::Domain::Point, v3d::brep::Domain::Edge, v3d::brep::Domain::Face, v3d::brep::Domain::Corner };
+constexpr std::array<v3d::brep::Type, 8> TYPES = { v3d::brep::Type::Bool, v3d::brep::Type::Int, v3d::brep::Type::Float, v3d::brep::Type::Float2,
+v3d::brep::Type::Float3, v3d::brep::Type::Float4, v3d::brep::Type::Uv, v3d::brep::Type::Color };
+
+/**
+ * The blob role of the attribute at a place in the mesh's order.
+ **/
+std::string attributeRole(std::size_t place) {
+    return "attribute " + std::to_string(place);
+}
+
+/**
+ * @return a code's place in a list, or the list's size when the code is not in it
+ **/
+template <typename T, std::size_t N>
+std::uint32_t codeOf(const std::array<T, N>& list, T value) {
+    return static_cast<std::uint32_t>(std::ranges::find(list, value) - list.begin());
+}
+
+/**
+ * @return how many bytes one value of a type takes in a blob
+ **/
+std::size_t valueSize(v3d::brep::Type type) {
+    switch (type) {
+        case v3d::brep::Type::Bool:
+            return 1;
+        case v3d::brep::Type::Int:
+        case v3d::brep::Type::Float:
+            return sizeof(float);
+        case v3d::brep::Type::Float2:
+        case v3d::brep::Type::Uv:
+            return 2 * sizeof(float);
+        case v3d::brep::Type::Float3:
+            return 3 * sizeof(float);
+        default:
+            return 4 * sizeof(float);
+    }
+}
+
+/**
+ * Write one value of each element in an order.
+ **/
+void putValues(std::vector<std::byte>* bytes, const v3d::brep::Values& values, const std::vector<v3d::brep::Index>& order) {
+    std::visit([&](const auto& held) {
+        using Element = std::decay_t<decltype(held)>::value_type;
+        for (const v3d::brep::Index at : order) {
+            const Element value = held[at];
+            if constexpr (std::is_same_v<Element, bool>) {
+                put(bytes, static_cast<std::uint8_t>(value ? 1 : 0));
+            } else if constexpr (std::is_same_v<Element, std::int32_t> || std::is_same_v<Element, float>) {
+                put(bytes, value);
+            } else {
+                for (glm::length_t component = 0; component < Element::length(); component++) {
+                    put(bytes, value[component]);
+                }
+            }
+        }
+    }, values);
+}
+
+/**
+ * Read count values into values, which holds none of the alternative its type gives.
+ **/
+std::expected<void, v3d::type::Failure> readValues(Cursor* cursor, std::size_t count, v3d::brep::Values* values) {
+    return std::visit([&](auto& held) -> std::expected<void, v3d::type::Failure> {
+        using Element = std::decay_t<decltype(held)>::value_type;
+        held.reserve(count);
+        for (std::size_t entry = 0; entry < count; entry++) {
+            if constexpr (std::is_same_v<Element, bool>) {
+                const std::uint8_t flag = cursor->next<std::uint8_t>();
+                if (flag > 1) {
+                    return v3d::type::fail("a flag is neither 0 nor 1");
+                }
+                held.push_back(flag == 1);
+            } else if constexpr (std::is_same_v<Element, std::int32_t>) {
+                held.push_back(cursor->next<std::int32_t>());
+            } else if constexpr (std::is_same_v<Element, float>) {
+                const float value = cursor->next<float>();
+                if (!std::isfinite(value)) {
+                    return v3d::type::fail("a value is not finite");
+                }
+                held.push_back(value);
+            } else {
+                Element value(0.0F);
+                for (glm::length_t component = 0; component < Element::length(); component++) {
+                    value[component] = cursor->next<float>();
+                    if (!std::isfinite(value[component])) {
+                        return v3d::type::fail("a value is not finite");
+                    }
+                }
+                held.push_back(value);
+            }
+        }
+        return {};
+    }, *values);
+}
+
+/**
+ * The numbered edges in the order BRep::numberEdges() would number them: entry i is the number
+ * the mesh gives the edge that a read numbers i.
+ **/
+std::vector<v3d::brep::Index> readOrder(const v3d::brep::BRep& mesh) {
+    std::vector<v3d::brep::Index> order;
+    std::vector<bool> seen(mesh.edgeCount(), false);
+    for (v3d::brep::Index id = 0; id < mesh.edgeCount(); id++) {
+        if (seen[id]) {
+            continue;
+        }
+        seen[id] = true;
+        order.push_back(mesh.edge(id)->fullEdge());
+        const v3d::brep::Index pair = mesh.edge(id)->pair();
+        if (pair < mesh.edgeCount()) {
+            seen[pair] = true;
+        }
+    }
+    return order;
+}
+
+/**
+ * One attribute's blob: its domain, type and name, then its values.
+ *
+ * @param order the parts whose values are written, in order
+ **/
+Buffer encodeAttribute(std::size_t place, const v3d::brep::Layer& layer, const std::vector<v3d::brep::Index>& order) {
+    Buffer buffer{ .role = attributeRole(place), .count = order.size() };
+    put(&buffer.data, codeOf(DOMAINS, layer.domain));
+    put(&buffer.data, codeOf(TYPES, layer.type));
+    put(&buffer.data, static_cast<std::uint32_t>(layer.name.size()));
+    for (const char letter : layer.name) {
+        put(&buffer.data, letter);
+    }
+    putValues(&buffer.data, layer.values, order);
+    return buffer;
+}
+
+/**
+ * Add the attribute one blob holds to a mesh.
+ **/
+std::expected<void, v3d::type::Failure> decodeAttribute(const Blob& blob, v3d::brep::BRep* mesh) {
+    constexpr std::size_t HEADER = 3 * sizeof(std::uint32_t);
+    if (blob.data.size() < HEADER || blob.count < 0) {
+        return v3d::type::fail("an attribute's blob is too short to name it");
+    }
+    Cursor cursor(blob.data);
+    const std::uint32_t domain = cursor.next<std::uint32_t>();
+    const std::uint32_t type = cursor.next<std::uint32_t>();
+    const std::uint32_t length = cursor.next<std::uint32_t>();
+    if (domain >= DOMAINS.size() || type >= TYPES.size()) {
+        return v3d::type::fail("an attribute's domain or type is not one there is");
+    }
+    const std::size_t count = static_cast<std::size_t>(blob.count);
+    const std::size_t size = valueSize(TYPES.at(type));
+    if (length > blob.data.size() - HEADER || count > (blob.data.size() - HEADER - length) / size ||
+        HEADER + length + (count * size) != blob.data.size()) {
+        return v3d::type::fail("an attribute does not fill its blob exactly");
+    }
+    std::string name(length, '\0');
+    for (char& letter : name) {
+        letter = cursor.next<char>();
+    }
+    v3d::brep::Attributes& attributes = mesh->attributes();
+    if (attributes.find(name) != nullptr) {
+        return v3d::type::fail("two attributes are named " + name);
+    }
+    v3d::brep::Values values = v3d::brep::Attributes::zeros(TYPES.at(type), 0);
+    const std::expected<void, v3d::type::Failure> read = readValues(&cursor, count, &values);
+    if (!read) {
+        return v3d::type::fail("attribute " + name + ": " + read.error().reason);
+    }
+    const std::expected<v3d::brep::Layer*, v3d::type::Failure> added = attributes.add(name, DOMAINS.at(domain), TYPES.at(type), 0);
+    if (!added) {
+        return std::unexpected(added.error());
+    }
+    (*added)->values = std::move(values);
+    return {};
+}
+
+};  // namespace
+
 /**
  **/
 std::vector<Buffer> MeshCodec::encode(const v3d::brep::BRep& mesh) {
@@ -57,14 +251,37 @@ std::vector<Buffer> MeshCodec::encode(const v3d::brep::BRep& mesh) {
         put(&faces.data, face->normal());
         put(&faces.data, face->edge());
     }
-    return { vertices, edges, faces };
+    std::vector<Buffer> buffers = { vertices, edges, faces };
+
+    // an attribute's values are written for the parts as a read numbers them
+    const auto identity = [](std::size_t count) {
+        std::vector<v3d::brep::Index> order(count);
+        std::iota(order.begin(), order.end(), v3d::brep::Index{ 0 });
+        return order;
+    };
+    const v3d::brep::Attributes::Counts counts = mesh.counts();
+    const std::vector<v3d::brep::Index> numbered = readOrder(mesh);
+    const std::vector<v3d::brep::Layer>& layers = mesh.attributes().layers();
+    for (std::size_t place = 0; place < layers.size(); place++) {
+        const v3d::brep::Layer& layer = layers[place];
+        buffers.push_back(encodeAttribute(place, layer,
+            layer.domain == v3d::brep::Domain::Edge ? numbered : identity(counts.at(static_cast<std::size_t>(layer.domain)))));
+    }
+    return buffers;
 }
 
 /**
  **/
-std::expected<void, v3d::type::Failure> MeshCodec::decode(const Blobs& blobs, v3d::brep::BRep* mesh) {
-    if (blobs.size() != 3 || !blobs.contains("vertices") || !blobs.contains("edges") || !blobs.contains("faces")) {
-        return v3d::type::fail("it does not have exactly its vertices, edges and faces");
+std::expected<void, v3d::type::Failure> MeshCodec::decode(std::int64_t version, const Blobs& blobs, v3d::brep::BRep* mesh) {
+    if (!blobs.contains("vertices") || !blobs.contains("edges") || !blobs.contains("faces")) {
+        return v3d::type::fail("it does not have its vertices, edges and faces");
+    }
+    // a geometry at version 1 has no attributes, and one at version 2 has them in their order
+    const std::size_t attributes = blobs.size() - 3;
+    for (std::size_t place = 0; place < attributes; place++) {
+        if (version < 2 || !blobs.contains(attributeRole(place))) {
+            return v3d::type::fail("it has blobs its version does not define");
+        }
     }
     const Blob& vertices = blobs.at("vertices");
     const Blob& edges = blobs.at("edges");
@@ -101,6 +318,15 @@ std::expected<void, v3d::type::Failure> MeshCodec::decode(const Blobs& blobs, v3
             return v3d::type::fail("a face's normal is not finite");
         }
         mesh->addFace(v3d::brep::Face(normal, first));
+    }
+
+    // the blobs hold no edge numbers, so the pairs give them
+    mesh->numberEdges();
+
+    for (std::size_t place = 0; place < attributes; place++) {
+        if (auto added = decodeAttribute(blobs.at(attributeRole(place)), mesh); !added) {
+            return added;
+        }
     }
 
     // a reference out of range would make the wireframe and the picker index past the end of
@@ -146,7 +372,7 @@ boost::json::object MeshCodec::payload(const scene::item::Item& item, const Reco
 Decoded MeshCodec::read(std::int64_t version, const boost::json::object& payload, const Blobs& blobs, const Records& records) const {
     if (version == 1) {
         const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>();
-        return exactly(payload, {}).and_then([&]() { return decode(blobs, geometry.get()); })
+        return exactly(payload, {}).and_then([&]() { return decode(1, blobs, geometry.get()); })
             .transform([&]() -> boost::shared_ptr<scene::item::Item> { return boost::make_shared<scene::item::Mesh>(geometry); });
     }
     if (auto fields = exactly(payload, { "geometry" }); !fields) {

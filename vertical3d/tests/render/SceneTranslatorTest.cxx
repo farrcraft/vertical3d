@@ -3,6 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Assign.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Primitives.h>
 #include <api/curve/CatmullRom.h>
 #include <api/curve/Curves.h>
@@ -37,6 +41,7 @@
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace {
 
@@ -344,6 +349,64 @@ BOOST_FIXTURE_TEST_CASE(translator_a_shared_mesh_keeps_in_step_test, Shared) {
     made.apply();
     BOOST_TEST(moya::describe(made) == translated(editor));
     BOOST_TEST(made.objects("group").size() == 1U);
+}
+
+/** Every face of a mesh. **/
+std::vector<v3d::brep::Index> everyFace(const v3d::brep::BRep& mesh) {
+    std::vector<v3d::brep::Index> faces(mesh.faceCount());
+    for (v3d::brep::Index face = 0; face < mesh.faceCount(); face++) {
+        faces[face] = face;
+    }
+    return faces;
+}
+
+BOOST_AUTO_TEST_CASE(translator_a_mesh_of_attributes_describes_as_the_rib_export_does_test) {
+    // a smooth cylinder with a painted point, and a cube with a painted face
+    const boost::shared_ptr<v3d::brep::BRep> round = v3d::brep::cylinder();
+    BOOST_REQUIRE(v3d::brep::setFlat(*round, everyFace(*round), false).has_value());
+    BOOST_REQUIRE(v3d::brep::setColor(*round, v3d::brep::Domain::Point, { 0 }, glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)).has_value());
+    const boost::shared_ptr<v3d::brep::BRep> box = v3d::brep::cube();
+    BOOST_REQUIRE(v3d::brep::setColor(*box, v3d::brep::Domain::Face, { 2 }, glm::vec4(0.0F, 1.0F, 0.0F, 1.0F)).has_value());
+    scene::Scene editor;
+    editor.add(boost::make_shared<scene::item::Mesh>(round));
+    const boost::shared_ptr<scene::item::Mesh> boxed = boost::make_shared<scene::item::Mesh>(box);
+    boxed->translation(glm::vec3(3.0F, 0.0F, 0.0F));
+    editor.add(boxed);
+
+    const std::string direct = translated(editor);
+    BOOST_TEST(direct == exported(editor));
+    BOOST_TEST_MESSAGE(direct);
+    BOOST_TEST(direct.find("    N normal[") != std::string::npos);
+    BOOST_TEST(direct.find("    st float2[") != std::string::npos);
+    BOOST_TEST(direct.find("    Cs colour[") != std::string::npos);
+}
+
+BOOST_AUTO_TEST_CASE(translator_a_mesh_that_loses_a_primvar_is_made_again_test) {
+    scene::Scene editor;
+    const boost::shared_ptr<v3d::brep::BRep> round = v3d::brep::cylinder();
+    BOOST_REQUIRE(v3d::brep::setFlat(*round, everyFace(*round), false).has_value());
+    editor.add(boost::make_shared<scene::item::Mesh>(round));
+    moya::Scene made(moya::kinds());
+    v3d::editor::render::SceneTranslator translator(&made);
+    translator.update(editor, editor.evaluate(), view(), output());
+    made.apply();
+    std::uint64_t built = made.version();
+
+    // one flat face parts the normals at its corners, which declares N again
+    BOOST_REQUIRE(v3d::brep::setFlat(*round, { 0 }, true).has_value());
+    BOOST_TEST(translator.update(editor, editor.evaluate(), view(), output()));
+    made.apply();
+    BOOST_TEST(moya::describe(made) == translated(editor));
+    BOOST_TEST(changes(made, built) == (std::vector<std::string> { "mesh modified N" }), boost::test_tools::per_element());
+    built = made.version();
+
+    // every face flat leaves no N, and the mesh is made again without it
+    BOOST_REQUIRE(v3d::brep::setFlat(*round, everyFace(*round), true).has_value());
+    BOOST_TEST(translator.update(editor, editor.evaluate(), view(), output()));
+    made.apply();
+    BOOST_TEST(moya::describe(made) == translated(editor));
+    BOOST_TEST(moya::describe(made).find("    N normal[") == std::string::npos);
+    BOOST_TEST(made.objects("mesh").size() == 1U);
 }
 
 BOOST_AUTO_TEST_CASE(translator_the_moya_delegate_keeps_its_scene_in_step_test) {

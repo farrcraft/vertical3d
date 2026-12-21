@@ -1,8 +1,8 @@
 # Projects and files
 
 How to create, open and save a project, get back work an autosave kept, bring in a glTF or USD
-file, and export the scene as RIB. [Concepts.md](Concepts.md#projects-and-scenes) defines a
-project.
+file, and export the scene as glTF, USD or RIB.
+[Concepts.md](Concepts.md#projects-and-scenes) defines a project.
 
 ## The file chooser
 
@@ -112,11 +112,19 @@ Anything the editor cannot hold, such as a skin, is left out. The notice says ho
 were left out, and the log lists them. A file the editor cannot read changes nothing, and the
 notice says why.
 
-## Export RIB
+## Export
 
-Choose **File > Export > RIB**. The editor writes the scene as a RIB file named `export.rib`
-in the project's folder, and replaces any file already there. RIB is the scene format moya reads.
+Choose **File > Export > glTF**, **USD** or **RIB**, then name the file in the project's folder
+or another. The editor asks before it replaces a file already there. A name you type without the
+format's extension is given one: `.glb` for glTF, `.usda` for USD and `.rib` for RIB. An export
+changes nothing in the project.
 
-The file renders the current frame, as a render would, from the same camera and with the same
-render settings. Rendering it with moya writes `export.png` beside it. The editor cannot read a
-RIB file back.
+- **glTF and USD** hold the whole scene: its items and their parents, meshes with their normals,
+  UVs and colours, cameras, lights and animation keys. USD also holds creases, which glTF
+  cannot. A game engine or another 3D program reads them. Anything the format cannot hold, such
+  as a curve or a crease in glTF, is left out. The notice says
+  how many things were left out, and the log lists them. A USD file keeps the scene's unit of
+  length, and a glTF file is in metres.
+- **RIB** is the scene format moya reads. The file renders the current frame, as a render would,
+  with the same render settings, from the selected camera, else from the view. Rendering it with
+  moya writes a `.png` of the same name beside it. The editor cannot read a RIB file back.

@@ -15,7 +15,9 @@
  *   install-scripts     .npmrc does not turn off install scripts with ignore-scripts=true.
  *   package-import      a TypeScript file imports a package at run time. A specifier that starts
  *                       with node:, ./, ../ or / is not a package. An import type or export type
- *                       statement is erased before the file runs, so it may name one.
+ *                       statement is erased before the file runs, so it may name one. A file
+ *                       under a tests directory is a test, which may import a package, but for
+ *                       one under its data, which is a fixture generator.
  *
  * Imports are found by reading statements that start a line, so an import inside a comment or a
  * string is not counted. A statement that starts after other code on its line is not read.
@@ -29,7 +31,7 @@ import * as path from 'node:path';
 import { type Finding, options, report, runGate } from './lib/cli.ts';
 import { tracked } from './lib/git.ts';
 import { codeOnly } from './lib/script.ts';
-import { ROOT } from './lib/tree.ts';
+import { isTestPath, ROOT } from './lib/tree.ts';
 
 /** The npm registry, which every package in the lockfile has to come from. */
 const REGISTRY = 'https://registry.npmjs.org/';
@@ -176,6 +178,14 @@ export function packageImports(text: string): Array<{ line: number; specifier: s
 }
 
 /** A JSON file under the root, parsed, or null when it does not exist. */
+/**
+ * Whether a file may import a package at run time: a test may, and a gate or a generator may not.
+ * A fixture generator sits in a tests directory's data, and is not a test.
+ */
+export function mayImport(file: string): boolean {
+    return isTestPath(file) && !/(^|\/)tests\/data\//.test(file);
+}
+
 function readJson(name: string): unknown {
     const file = path.join(ROOT, name);
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
@@ -194,7 +204,7 @@ function main(): number {
             message: 'install scripts are not turned off with ignore-scripts=true',
         });
     }
-    for (const file of tracked('*.ts')) {
+    for (const file of tracked('*.ts').filter((name) => !mayImport(name))) {
         for (const { line, specifier } of packageImports(readFileSync(path.join(ROOT, file), 'utf8'))) {
             findings.push({ path: file, line, rule: 'package-import', message: `imports ${specifier} at run time` });
         }

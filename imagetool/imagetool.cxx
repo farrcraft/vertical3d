@@ -7,6 +7,7 @@
 #include <api/asset/media/SpriteSheet.h>
 #include <api/asset/media/SpriteSheets.h>
 #include <api/image/Factory.h>
+#include <api/image/Channels.h>
 #include <api/image/Crop.h>
 #include <api/image/Image.h>
 #include <api/image/Pack.h>
@@ -167,6 +168,11 @@ int unpackSheet(const boost::filesystem::path & document, const v3d::asset::medi
             std::cout << "error: the sprite name \"" << sprite << "\" cannot name a file\n";
             return EXIT_FAILURE;
         }
+    }
+    // a png holds straight colour, so a premultiplied sheet's sprites are divided back out
+    if (sheet.premultiplied()) {
+        image->alpha(v3d::image::Image::Alpha::Premultiplied);
+        v3d::image::unpremultiply(image.get());
     }
     const v3d::image::Unpacking unpacking = v3d::image::unpack(*image, sheet.placements());
     if (!unpacking.refusal.empty()) {

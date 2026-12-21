@@ -4,7 +4,8 @@
   "description": "Open Shading Language: its shading system, which compiles a group of shaders through LLVM while running, its compiler oslc, oslinfo and the standard headers, built without a texture system of its own and with its operations compiled to LLVM bitcode, which it inlines into each group, with OptiX in the optix feature and batched execution in the batched feature",
   "homepage": "https://github.com/AcademySoftwareFoundation/OpenShadingLanguage",
   "license": "BSD-3-Clause",
-  "supports": "x64 & (windows | linux) & !uwp",
+  "port-version": 1,
+  "supports": "((x64 & (windows | linux)) | (arm64 & osx)) & !uwp",
   "dependencies": [
     "imath",
     {
@@ -12,9 +13,24 @@
       "default-features": false,
       "features": [
         "clang",
-        "target-x86",
         "tools"
       ]
+    },
+    {
+      "name": "llvm",
+      "default-features": false,
+      "features": [
+        "target-x86"
+      ],
+      "platform": "x64"
+    },
+    {
+      "name": "llvm",
+      "default-features": false,
+      "features": [
+        "target-aarch64"
+      ],
+      "platform": "arm64"
     },
     {
       "name": "openimageio",

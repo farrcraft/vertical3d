@@ -173,6 +173,7 @@ BOOST_AUTO_TEST_CASE(rain_falls_in_a_lit_scene) {
     rain.description.colour = v3d::animation::Track<glm::vec4>(glm::vec4(0.6F, 0.7F, 0.9F, 0.5F));
     v3d::render::realtime::component::Particles look;
     look.facing = v3d::render::realtime::component::Particles::Facing::Velocity;
+    look.blend = v3d::render::realtime::canvas::World::Blend::Additive;
     look.stretch = 0.04F;
     registry.emplace<v3d::render::realtime::component::Particles>(shower, look);
 
@@ -209,7 +210,7 @@ BOOST_AUTO_TEST_CASE(rain_falls_in_a_lit_scene) {
         pass->camera(camera.view(), camera.projection());
         pass->scene(lit.scene(lighting::pack(settings, glm::mat4(1.0F), 0.0F)));
         v3d::render::realtime::entity::meshes(registry, 1.0F, meshes, &lit, settings.outline, pass.get());
-        world.submit(drops, pass.get(), 0, World::Blend::Additive);
+        world.submit(drops, pass.get());
 
         frames.push_back(headless.picture(frame, *target, "data_out/rain_" + std::to_string(shot) + ".png"));
         BOOST_REQUIRE(frames.back());

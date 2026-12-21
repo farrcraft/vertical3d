@@ -49,6 +49,7 @@ A command's script name is its name with dots between the parts. Each one is a f
 | Animate > Set Key | `timeline.set({ items: ["Cube"], frame: 24 })` |
 | Animate > Auto Key | `timeline.auto_key({ on: true })` |
 | Modify > Extrude Face | `transform.poly.extrude_face({ parts: ["Cube.f[2]"] })` |
+| Modify > Shade Smooth | `transform.poly.shade_smooth({ parts: ["Cube.f[0:5]"] })` |
 | Edit > Undo | `edit.undo()` |
 | Edit > Hide | `edit.hide({ items: ["Cube"] })` |
 | File > Save | `project.save()` |
@@ -64,6 +65,39 @@ item's parent, as the properties editor shows them. Give `space: "scene"` to mea
 scene instead. A rotation or a scale in the scene is refused under a parent stretched more on
 one axis than another.
 
+`edit.set()` sets one number on items, named by its `path` as a key names it: `translation.y`,
+`rotation.x`, `scale.z`, a camera's `lens.fov`, `lens.extent`, `lens.near` and `lens.far`, and a
+light's `emission.intensity`, `emission.red`, `emission.green`, `emission.blue`, `emission.cone`
+and `emission.delta`. With auto key on, the number is keyed at the current frame. A path the item
+does not have, or a value its lens or light cannot take, is refused.
+
+`edit.rename()` gives one item a new `name`. It renames the `item` you name, or the one item
+selected when you leave `item` out, so a line straight after a create command names what it
+made. A name another item has gets a number after it, as `Body.001`.
+
+`timeline.range()` sets the timeline's first and last frames and its frame rate, as its `start`,
+`end` and `rate`. One left out keeps what the timeline has.
+
+`transform.poly.move()` moves the vertices, edges or faces you name by its `offset`, three
+numbers measured in the item's own space, before the item is placed, turned or scaled. It is
+not on a menu, since the manipulators move parts by hand. An extruded face has not moved until
+it is moved:
+
+```
+transform.poly.extrude_face({ parts: ["Cube.f[2]"] });
+transform.poly.move({ parts: ["Cube.f[2]"], offset: [0, 0.5, 0] });
+```
+
+`transform.poly.crease()` gives edges or vertices a crease, as its `sharpness` from 0 to 10,
+where 10 is fully sharp. `transform.poly.color()` paints vertices or faces, as its `color` of
+three numbers: linear red, green and blue, from 0 up. Neither is on a menu, and neither can leave
+its value out. The parts you name say which kind it works on:
+
+```
+transform.poly.crease({ parts: ["Cube.e[0:3]"], sharpness: 2 });
+transform.poly.color({ parts: ["Cube.f[2]"], color: [1, 0.2, 0] });
+```
+
 `timeline.interpolation()` sets how a curve leaves a key: `"step"`, `"linear"` or `"bezier"`.
 Name the key by `items`, `path` and `frame`, or leave all three out for the key chosen in the
 graph editor. A frame where the item has no key is refused.
@@ -74,6 +108,11 @@ its `count`, in every project.
 `project.import_scene()` adds the scene of the glTF or USD file its `file` names, as File >
 Import does with a file you choose. A relative path is read from the project's
 directory, such as `project.import_scene({ file: "pillars.glb" })`.
+
+`project.export_scene()` writes the scene to the file its `file` names, as File > Export does
+with a file you choose. The extension chooses the format: `.glb` or `.gltf` for glTF, `.usda`,
+`.usdc`, `.usd` or `.usdz` for USD, and `.rib` for RIB. A relative path is written in the
+project's directory, such as `project.export_scene({ file: "robot.glb" })`.
 
 The console lists each command you run from a menu or a key as the script line that does the
 same thing. Copy a line from the list to learn a command's script name and arguments.
@@ -110,7 +149,7 @@ try {
 
 ## Example scripts
 
-The directory `data/vertical3d/scripts/examples/` beside the program holds four scripts to read
+The directory `data/vertical3d/scripts/examples/` beside the program holds five scripts to read
 and copy from:
 
 | File | What it does |
@@ -119,6 +158,7 @@ and copy from:
 | `primitives.ts` | Makes a plane, a cylinder and a cone, then undoes the cone |
 | `refusals.ts` | Keys a list of items, and catches the refusal for each item the scene lacks |
 | `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
+| `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, keys it rising and falling, its head turning and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.

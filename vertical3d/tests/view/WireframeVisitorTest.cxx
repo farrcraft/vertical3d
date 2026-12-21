@@ -3,12 +3,15 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Assign.h>
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
+#include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/Layer.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/Curves.h>
@@ -26,8 +29,12 @@
 #include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/src/view/WireframeVisitor.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
+#include <map>
+#include <tuple>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -45,7 +52,7 @@ boost::shared_ptr<v3d::editor::scene::item::Mesh> quad() {
     points.push_back(glm::vec3(1.0F, 0.0F, 0.0F));
     points.push_back(glm::vec3(1.0F, 1.0F, 0.0F));
     points.push_back(glm::vec3(0.0F, 1.0F, 0.0F));
-    mesh->geometry()->restore(v3d::brep::build(v3d::brep::Polygons::of({ points }), v3d::brep::BuildOptions{}).value().mesh->snapshot());
+    mesh->geometry()->restore(v3d::brep::build::mesh(v3d::brep::build::Polygons::of({ points }), v3d::brep::build::Options{}).value().mesh->snapshot());
     return mesh;
 }
 
@@ -60,6 +67,17 @@ v3d::editor::scene::Placed at(const boost::shared_ptr<T>& item) {
         placed.world = placed.local;
     }
     return placed;
+}
+
+/**
+ * How many line vertices are drawn in each colour.
+ **/
+std::map<std::tuple<float, float, float, float>, unsigned int> byColour(const v3d::render::realtime::canvas::Line& canvas) {
+    std::map<std::tuple<float, float, float, float>, unsigned int> counted;
+    for (const v3d::render::realtime::canvas::Line::Vertex& vertex : canvas.vertices()) {
+        counted[{ vertex.colour.r, vertex.colour.g, vertex.colour.b, vertex.colour.a }]++;
+    }
+    return counted;
 }
 
 BOOST_AUTO_TEST_CASE(wireframe_single_face_test) {
@@ -133,6 +151,56 @@ BOOST_AUTO_TEST_CASE(wireframe_selection_colour_test) {
         }
     }
     BOOST_CHECK_EQUAL(highlighted, 2U);
+}
+
+/**
+ * Where the view marks edges, an unselected creased edge is drawn in one colour and an
+ * unselected sharp edge in another. A creased sharp edge is drawn as creased. A selected edge is
+ * drawn in the selection's colour whatever it holds. A view that does not mark edges draws them
+ * all alike.
+ **/
+BOOST_AUTO_TEST_CASE(wireframe_marks_sharp_and_creased_edges_test) {
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    v3d::brep::BRep& mesh = *cube->geometry();
+    BOOST_REQUIRE(v3d::brep::setSharp(mesh, { 0, 2, 3 }, true).has_value());
+    BOOST_REQUIRE(v3d::brep::setCrease(mesh, v3d::brep::Domain::Edge, { 1, 2 }, 2.5F).has_value());
+    v3d::brep::Index third = v3d::brep::INVALID_ID;
+    for (v3d::brep::Index half = 0; half < mesh.edgeCount(); half++) {
+        if (mesh.edge(half)->fullEdge() == 3) {
+            third = half;
+        }
+    }
+    BOOST_REQUIRE(third != v3d::brep::INVALID_ID);
+    v3d::editor::scene::item::Components picked;
+    picked.select(cube->id(), v3d::editor::scene::item::Component::Edge, third, true);
+
+    v3d::render::realtime::canvas::Line canvas;
+    v3d::editor::view::WireframeVisitor plain(&canvas, v3d::editor::view::ViewPort::Visible{}, &picked);
+    plain.visit(cube, at(cube));
+    const std::map<std::tuple<float, float, float, float>, unsigned int> unmarked = byColour(canvas);
+    BOOST_REQUIRE_EQUAL(unmarked.size(), 2U);
+    const unsigned int first = unmarked.begin()->second;
+    const unsigned int second = std::next(unmarked.begin())->second;
+    BOOST_CHECK_EQUAL(std::min(first, second), 2U);
+    BOOST_CHECK_EQUAL(std::max(first, second), 22U);
+
+    canvas.clear();
+    v3d::editor::view::WireframeVisitor marking(&canvas, { .marked = true }, &picked);
+    marking.visit(cube, at(cube));
+    const std::map<std::tuple<float, float, float, float>, unsigned int> marked = byColour(canvas);
+    BOOST_REQUIRE_EQUAL(marked.size(), 4U);
+    std::vector<unsigned int> counts;
+    counts.reserve(marked.size());
+    for (const auto& entry : marked) {
+        counts.push_back(entry.second);
+    }
+    std::ranges::sort(counts);
+    // one sharp edge, one selected, two creased of which one is also sharp, and eight plain
+    BOOST_CHECK((counts == std::vector<unsigned int>{ 2U, 2U, 4U, 16U }));
+    // the selected edge and the plain ones keep their colours
+    for (const auto& entry : unmarked) {
+        BOOST_CHECK(marked.contains(entry.first));
+    }
 }
 
 /**

@@ -1,0 +1,104 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/animation/rig/Rig.h>
+
+#include <cstdint>
+#include <vector>
+
+#include <glm/mat3x3.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace v3d::animation::rig {
+
+struct Clip;
+
+/**
+ * One figure's state at a time: its joints, what its slots show and in which colours, and the
+ * order they are drawn in. Sampling a clip gives one.
+ **/
+struct Pose final {
+    /**
+     * A joint's place relative to its parent, as Joint holds it.
+     **/
+    struct Joint final {
+        glm::vec2 translation{ 0.0F };
+        float rotation{ 0.0F };
+        glm::vec2 scale{ 1.0F };
+        glm::vec2 shear{ 0.0F };
+        rig::Joint::Inherit inherit{ rig::Joint::Inherit::Normal };
+    };
+
+    /**
+     * What a slot shows.
+     **/
+    struct Slot final {
+        std::int32_t attachment{ -1 };  /**< the index into the slot's names, or -1 for none **/
+        glm::vec4 colour{ 1.0F };
+        glm::vec3 dark{ 0.0F };
+
+        /**
+         * The mesh the deform weights are for, an index into the rig's attachments, or -1 for
+         * none. They bend that mesh only while the slot shows it.
+         **/
+        std::int32_t deformed{ -1 };
+        std::vector<float> deform;
+
+        /**
+         * The attachment the sequence image is for, or -1 for none. Any other attachment shows
+         * its setup image.
+         **/
+        std::int32_t sequenced{ -1 };
+        std::uint32_t image{ 0 };  /**< the index into that attachment's images **/
+    };
+
+    std::vector<Joint> joints;
+    std::vector<Slot> slots;
+    std::vector<std::uint16_t> order;  /**< every slot once, the back first **/
+};
+
+/**
+ * @return the rig in its setup pose, the base a clip that keys only some of it is sampled over
+ **/
+Pose rest(const Rig& rig);
+
+/**
+ * Sample a clip, overwriting what it keys and leaving the rest of the pose as it is.
+ *
+ * A time before a track's first key holds that key, and one after its last holds the last. A
+ * track that is malformed, or names a joint, slot or attachment the pose or rig lacks, is
+ * skipped. A draw order key that does not list every slot once is skipped.
+ *
+ * @param rig the slots' names and the attachments, which the tracks index
+ * @param clip the tracks to sample
+ * @param time a time within the clip, in seconds
+ * @param pose written to, sized by the caller, usually from rest()
+ **/
+void sample(const Rig& rig, const Clip& clip, float time, Pose* pose);
+
+/**
+ * Two poses mixed. Translations, scales, shears and colours are lerped, angles are mixed the
+ * short way round, and deform weights for the same mesh are lerped. The attachments, the images
+ * of a sequence, the draw order and what each joint inherits cannot be mixed. Each comes from
+ * the pose with more weight: from at a weight up to one half, and to above it. Poses of
+ * different sizes give the first.
+ **/
+Pose blend(const Pose& from, const Pose& to, float weight);
+
+/**
+ * Each joint's transform in the rig's space, as a 2D affine matrix: the first two columns are
+ * the joint's x and y axes and the third its origin.
+ *
+ * @param rig the joints, their parents and their setup transforms
+ * @param pose the local transforms. A joint past its end uses its setup transform.
+ * @param out resized to the rig's joints, so a caller can reuse one across frames
+ **/
+void world(const Rig& rig, const Pose& pose, std::vector<glm::mat3>* out);
+
+};  // namespace v3d::animation::rig

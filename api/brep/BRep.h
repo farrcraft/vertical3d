@@ -12,6 +12,7 @@
 #include <expected>
 #include <vector>
 
+#include "Attributes.h"
 #include "Vertex.h"
 #include "HalfEdge.h"
 #include "Face.h"
@@ -34,7 +35,14 @@ namespace v3d::brep {
  * It counts its changes. Adding a part and restoring a snapshot each add one to changes(), and
  * so does every function in Operations.h, which work through them. A part changed in place,
  * through the pointer vertex(), edge() or face() returns, is not counted, so the code changing
- * it calls touch().
+ * it calls touch(). Code that changes an attribute's values through attributes() calls it too.
+ *
+ * Its edges are numbered. Both half edges of a pair name one numbered edge, and a half edge
+ * with no pair names one of its own. An attribute on edges holds a value for each number.
+ *
+ * Its attributes are named values on its points, edges, faces and corners. Adding a part gives
+ * every attribute on that part's domain the type's zero, which the operation adding it replaces
+ * where it has a better value.
  **/
 class BRep {
  public:
@@ -56,9 +64,10 @@ class BRep {
 
         /**
          * Whether every reference the mesh holds is to something it holds. A half edge's
-         * vertex and a face's edge must always be valid. A half edge's face, pair and next
-         * may also be INVALID_ID. A next chain that does not close is allowed: an unfinished
-         * modelling operation leaves one, and faceLoop() stops on it.
+         * vertex and numbered edge, and a face's edge, must always be valid. A half edge's face,
+         * pair and next may also be INVALID_ID. A next chain that does not close is allowed:
+         * an unfinished modelling operation leaves one, and faceLoop() stops on it. Every
+         * attribute must hold one value for each part of its domain.
          *
          * @return nothing, or what is wrong, for a caller to report
          **/
@@ -67,7 +76,8 @@ class BRep {
         /**
          * Whether the mesh is sound enough for an operation that changes its topology to be
          * checked against. It checks everything validate() checks. It also checks that every
-         * pair is mutual and every face's next chain closes. Every half edge in a face's loop
+         * pair is mutual and names one numbered edge, which no other half edge names, and that
+         * every face's next chain closes. Every half edge in a face's loop
          * must name that face, and no two half edges of one face may run between the same two
          * vertices. An edge with no pair is allowed, because an open mesh has a boundary.
          *
@@ -78,20 +88,22 @@ class BRep {
         v3d::type::geometry::AABBox bound(void) const;
 
         /**
-         * The mesh's three arrays as they stand. A topology command keeps one from before an
-         * operation and one from after it, and puts either back whole, so an undo restores the
-         * numbering as well as the shape.
+         * The mesh's parts and attributes as they stand. A topology command keeps one from
+         * before an operation and one from after it, and puts either back whole, so an undo
+         * restores the numbering and the attributes as well as the shape.
          **/
         struct Snapshot {
             std::vector<Vertex> vertices;
             std::vector<HalfEdge> edges;
             std::vector<Face> faces;
+            std::size_t fullEdges = 0;
+            Attributes attributes;
         };
 
         Snapshot snapshot(void) const;
 
         /**
-         * Replace all three arrays with a snapshot's.
+         * Replace the parts and the attributes with a snapshot's.
          **/
         void restore(const Snapshot & snapshot);
 
@@ -109,9 +121,39 @@ class BRep {
         size_t edgeCount(void) const;
         size_t faceCount(void) const;
 
+        /**
+         * @return how many numbered edges there are
+         **/
+        size_t fullEdgeCount(void) const;
+
+        /**
+         * How many parts each attribute domain has, for Attributes::add() and validate().
+         **/
+        Attributes::Counts counts(void) const;
+
         Index addVertex(const Vertex & v);
-        Index addEdge(const HalfEdge & newEdge);
         Index addFace(const Face & newFace);
+
+        /**
+         * Add a half edge. One that names no numbered edge is given a new one.
+         **/
+        Index addEdge(const HalfEdge & newEdge);
+
+        /**
+         * Add a numbered edge for half edges to name.
+         **/
+        Index addFullEdge(void);
+
+        /**
+         * Number the edges from the pairs alone, one number for each pair and for each half
+         * edge without one, in the order of their half edges. It is for a mesh whose numbering
+         * was not kept, and gives every attribute on edges the type's zero. A pair the mesh does
+         * not hold counts as none.
+         **/
+        void numberEdges(void);
+
+        const Attributes & attributes(void) const noexcept;
+        Attributes & attributes(void) noexcept;
 
  private:
         /**
@@ -121,7 +163,8 @@ class BRep {
         static bool refers(Index reference, std::size_t count, bool optional);
 
         /**
-         * Whether every half edge that has a pair is that pair's pair, and not its own.
+         * Whether every half edge that has a pair is that pair's pair, and not its own, and the
+         * two name one numbered edge that no other half edge names.
          **/
         static std::expected<void, v3d::type::Failure> pairsMutual(const BRep & mesh);
 
@@ -135,6 +178,8 @@ class BRep {
         std::vector<Vertex> vertices_;
         std::vector<Face> faces_;
         std::vector<HalfEdge> edges_;
+        std::size_t fullEdges_ = 0;
+        Attributes attributes_;
         std::uint64_t changes_ = 0;
 };
 

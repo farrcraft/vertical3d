@@ -3,13 +3,16 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Assign.h>
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
 #include <api/brep/Face.h>
+#include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/Layer.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
@@ -24,6 +27,7 @@
 #include <api/render/tests/device/support/Headless.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/view/ShadedPass.h>
@@ -50,7 +54,8 @@ constexpr glm::vec4 background(0.0F, 0.0F, 0.0F, 1.0F);
 
 /**
  * A perspective camera at z of -5 looking along +z at the origin, as the editor's views are
- * made: through a camera profile, so the case draws with the editor's own conventions.
+ * made: through a camera profile seen right-handed, so the case draws with the editor's own
+ * conventions.
  **/
 v3d::type::camera::Camera camera() {
     v3d::type::camera::Profile profile("view");
@@ -60,7 +65,7 @@ v3d::type::camera::Camera camera() {
     profile.lookat(glm::vec3(0.0F));
     profile.size(glm::uvec2(size, size));
     profile.pixelAspect(1.0F);
-    v3d::type::camera::Camera result(profile);
+    v3d::type::camera::Camera result(v3d::editor::scene::item::rightHanded(profile));
     result.createProjection();
     result.createView();
     return result;
@@ -78,7 +83,7 @@ boost::shared_ptr<v3d::brep::BRep> facing() {
             for (const v3d::brep::Index edge : v3d::brep::faceLoop(*cube, face)) {
                 points.push_back(cube->vertex(cube->edge(edge)->vertex())->point());
             }
-            return v3d::brep::build(v3d::brep::Polygons::of({ points }), v3d::brep::BuildOptions{}).value().mesh;
+            return v3d::brep::build::mesh(v3d::brep::build::Polygons::of({ points }), v3d::brep::build::Options{}).value().mesh;
         }
     }
     return nullptr;
@@ -86,10 +91,10 @@ boost::shared_ptr<v3d::brep::BRep> facing() {
 
 /**
  * Draw a scene through the shaded pass into a fresh target, as a view of that display would,
- * and read back the pixel at the middle.
+ * and read back the pixel at the middle, or that many pixels to its right.
  **/
 glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* shaded, const v3d::editor::scene::Scene& scene,
-    const v3d::editor::view::ViewPort::Display& display, const std::string& name) {
+    const v3d::editor::view::ViewPort::Display& display, const std::string& name, std::size_t right = 0) {
     using v3d::render::realtime::vulkan::frame::Capture;
     using v3d::render::realtime::frame::Recorder;
     using v3d::render::realtime::frame::RenderTarget;
@@ -131,9 +136,21 @@ glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* s
     v3d::image::reader::Png png;
     const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture != nullptr);
-    const std::size_t centre = ((static_cast<std::size_t>(size / 2) * size) + (size / 2)) * 4;
+    const std::size_t centre = ((static_cast<std::size_t>(size / 2) * size) + (size / 2) + right) * 4;
     const unsigned char* texel = picture->data() + centre;
     return glm::vec4(texel[0], texel[1], texel[2], texel[3]) / 255.0F;
+}
+
+/**
+ * The first face of a mesh whose normal points along a direction.
+ **/
+v3d::brep::Index facingAlong(const v3d::brep::BRep& mesh, const glm::vec3& direction) {
+    for (v3d::brep::Index face = 0; face < mesh.faceCount(); face++) {
+        if (glm::dot(mesh.face(face)->normal(), direction) > 0.5F) {
+            return face;
+        }
+    }
+    return v3d::brep::INVALID_ID;
 }
 
 bool lit(const glm::vec4& colour) {
@@ -173,7 +190,9 @@ BOOST_AUTO_TEST_CASE(a_face_toward_the_view_is_its_front) {
 
 /**
  * Drawn as its edges or its corners, a face leaves its middle bare, where the device can draw
- * that way. Each fill and each shading draws without a validation message.
+ * that way. Each fill and each shading draws without a validation message. The pixel read is a
+ * little right of the middle, inside the face and off both of its diagonals, since an edge
+ * that splits it may run through the middle itself.
  **/
 BOOST_AUTO_TEST_CASE(every_fill_and_shading_draws_cleanly) {
     v3d::test::Headless headless(colourFormat, size, size);
@@ -189,7 +208,7 @@ BOOST_AUTO_TEST_CASE(every_fill_and_shading_draws_cleanly) {
             display.cull = v3d::editor::view::ViewPort::Cull::None;
             display.front = fill;
             display.back = fill;
-            const glm::vec4 centre = middle(&headless, &shaded, scene, display, "shaded_fill");
+            const glm::vec4 centre = middle(&headless, &shaded, scene, display, "shaded_fill", 3);
             if (fill == v3d::editor::view::ViewPort::Fill::Fill || !shaded.nonSolid()) {
                 BOOST_CHECK(lit(centre));
             } else {
@@ -225,15 +244,80 @@ BOOST_AUTO_TEST_CASE(a_mesh_is_uploaded_again_only_when_it_changes) {
     item->geometry()->touch();
     middle(&headless, &shaded, scene, display, "shaded_upload");
     BOOST_CHECK_EQUAL(shaded.built(), 2U);
-    v3d::editor::view::ViewPort::Display smooth;
-    smooth.shading = v3d::editor::view::Shading::Smooth;
-    middle(&headless, &shaded, scene, smooth, "shaded_upload");
+    v3d::editor::view::ViewPort::Display flat;
+    flat.shading = v3d::editor::view::Shading::Flat;
+    middle(&headless, &shaded, scene, flat, "shaded_upload");
     BOOST_CHECK_EQUAL(shaded.built(), 3U);
 
     // a frame that draws none of them lets them all go
     BOOST_CHECK_EQUAL(shaded.uploaded(), 1U);
     shaded.collect();
     BOOST_CHECK_EQUAL(shaded.uploaded(), 0U);
+}
+
+/**
+ * Smooth shading lights a mesh by the normals its flat and sharp attributes give. Here a cube's
+ * face toward the view and one face beside it are smooth, and the rest flat. The light bends
+ * across their shared edge, so the middle of the face toward the view is darker than the surface
+ * colour. A sharp shared edge, or flat shading, lights the face by its own normal again.
+ **/
+BOOST_AUTO_TEST_CASE(smooth_shading_lights_by_the_stored_normals) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
+    const v3d::brep::Index front = facingAlong(*cube, glm::vec3(0.0F, 0.0F, -1.0F));
+    const v3d::brep::Index side = facingAlong(*cube, glm::vec3(1.0F, 0.0F, 0.0F));
+    BOOST_REQUIRE(front != v3d::brep::INVALID_ID && side != v3d::brep::INVALID_ID);
+    BOOST_REQUIRE(v3d::brep::setFlat(*cube, { front, side }, false).has_value());
+    v3d::editor::scene::Scene scene;
+    scene.add(boost::make_shared<v3d::editor::scene::item::Mesh>(cube));
+
+    v3d::editor::view::ViewPort::Display display;
+    display.shading = v3d::editor::view::Shading::Smooth;
+    const glm::vec4 bent = middle(&headless, &shaded, scene, display, "shaded_stored_smooth");
+    BOOST_CHECK(lit(bent));
+    BOOST_CHECK_LT(bent.r, v3d::editor::view::ShadedPass::surface.r * 0.97F);
+
+    display.shading = v3d::editor::view::Shading::Flat;
+    const glm::vec4 faceted = middle(&headless, &shaded, scene, display, "shaded_stored_flat");
+    BOOST_CHECK_CLOSE(faceted.r, v3d::editor::view::ShadedPass::surface.r, 2.0F);
+
+    v3d::brep::Index shared = v3d::brep::INVALID_ID;
+    for (const v3d::brep::Index half : v3d::brep::faceLoop(*cube, front)) {
+        const v3d::brep::Index pair = cube->edge(half)->pair();
+        if (pair != v3d::brep::INVALID_ID && cube->edge(pair)->face() == side) {
+            shared = cube->edge(half)->fullEdge();
+        }
+    }
+    BOOST_REQUIRE(shared != v3d::brep::INVALID_ID);
+    BOOST_REQUIRE(v3d::brep::setSharp(*cube, { shared }, true).has_value());
+    cube->touch();
+    display.shading = v3d::editor::view::Shading::Smooth;
+    const glm::vec4 split = middle(&headless, &shaded, scene, display, "shaded_stored_sharp");
+    BOOST_CHECK_CLOSE(split.r, v3d::editor::view::ShadedPass::surface.r, 2.0F);
+}
+
+/**
+ * A mesh with a colour attribute is drawn in its colours, lit as the surface colour is, and
+ * without their alpha.
+ **/
+BOOST_AUTO_TEST_CASE(a_painted_mesh_is_drawn_in_its_colours) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    const boost::shared_ptr<v3d::brep::BRep> face = facing();
+    BOOST_REQUIRE(v3d::brep::setColor(*face, v3d::brep::Domain::Face, { 0 }, glm::vec4(0.8F, 0.2F, 0.1F, 0.25F)).has_value());
+    v3d::editor::scene::Scene scene;
+    scene.add(boost::make_shared<v3d::editor::scene::item::Mesh>(face));
+
+    for (const v3d::editor::view::Shading shading : { v3d::editor::view::Shading::Flat, v3d::editor::view::Shading::Smooth }) {
+        v3d::editor::view::ViewPort::Display display;
+        display.shading = shading;
+        const glm::vec4 painted = middle(&headless, &shaded, scene, display, "shaded_painted");
+        BOOST_CHECK_CLOSE(painted.r, 0.8F, 2.0F);
+        BOOST_CHECK_CLOSE(painted.g, 0.2F, 3.0F);
+        BOOST_CHECK_CLOSE(painted.b, 0.1F, 5.0F);
+        BOOST_CHECK_CLOSE(painted.a, 1.0F, 1.0F);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

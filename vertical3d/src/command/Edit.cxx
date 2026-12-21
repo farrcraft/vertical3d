@@ -12,6 +12,7 @@
 #include <vertical3d/src/scene/Properties.h>
 
 #include <string>
+#include <vector>
 
 #include "Placement.h"
 
@@ -67,25 +68,32 @@ bool Edit::same(const Values& first, const Values& second) {
 /**
  **/
 Edit::Edit(const boost::shared_ptr<scene::item::Item>& item, const Values& before, const std::string& what) :
-    item_(item),
-    before_(before),
-    after_(item ? of(*item) : before),
+    what_(what) {
+    if (item) {
+        changes_.push_back({ .item = item, .before = before, .after = of(*item) });
+    }
+}
+
+/**
+ **/
+Edit::Edit(const std::vector<Change>& changes, const std::string& what) :
+    changes_(changes),
     what_(what) {
 }
 
 /**
  **/
 void Edit::undo() {
-    if (item_) {
-        apply(item_.get(), before_);
+    for (const Change& change : changes_) {
+        apply(change.item.get(), change.before);
     }
 }
 
 /**
  **/
 void Edit::redo() {
-    if (item_) {
-        apply(item_.get(), after_);
+    for (const Change& change : changes_) {
+        apply(change.item.get(), change.after);
     }
 }
 

@@ -290,7 +290,8 @@ BOOST_AUTO_TEST_CASE(a_renderer_releases_the_pipelines_it_built) {
 
     boost::shared_ptr<v3d::render::realtime::renderer::World> world = boost::make_shared<v3d::render::realtime::renderer::World>(
         headless.context->services(), v3d::render::realtime::renderer::World::Spec{.colour = colourFormat, .depth = headless.context->depthFormat()});
-    BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 4);
+    // three blends, each for plain and two-coloured vertices, each with and without depth
+    BOOST_CHECK_EQUAL(resources->pipelineCount(), before + 12);
     world.reset();
 
     for (uint32_t turn = 0; turn <= headless.context->ring()->framesInFlight(); turn++) {

@@ -120,7 +120,7 @@ AreaViews::State AreaViews::State::of(const boost::json::object& state) {
     read.camera = v3d::asset::readString(state, CAMERA).value_or(std::string());
     read.through = v3d::asset::readInt(state, THROUGH).value_or(0);
     read.locked = v3d::asset::readBool(state, LOCKED).value_or(false);
-    read.shading = view::shading(v3d::asset::readString(state, SHADING).value_or("")).value_or(Shading::Flat);
+    read.shading = view::shading(v3d::asset::readString(state, SHADING).value_or("")).value_or(Shading::Smooth);
     read.pixelSize = static_cast<unsigned int>(std::clamp(v3d::asset::readInt(state, PIXEL_SIZE).value_or(1), 1, static_cast<int>(MOST_PIXELS)));
     return read;
 }

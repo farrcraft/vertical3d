@@ -4,7 +4,7 @@
 #
 # @param FROM moya_osl's directory
 # @param TO the directory of the executable that loads it
-file(GLOB libraries "${FROM}/*.dll" "${FROM}/*.so")
+file(GLOB libraries "${FROM}/*.dll" "${FROM}/*.so" "${FROM}/*.dylib")
 foreach(library IN LISTS libraries)
 	get_filename_component(name "${library}" NAME)
 	file(COPY_FILE "${library}" "${TO}/${name}" ONLY_IF_DIFFERENT)

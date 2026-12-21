@@ -9,6 +9,7 @@
 #include <api/type/Checked.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -31,7 +32,7 @@ ViewPort::ViewPort(const std::string& name, const v3d::type::camera::Profile& pr
     name_(name),
     region_(0.0F, 0.0F, 0.0F, 0.0F),
     showFlags_(SHOW_GRID | SHOW_MESH | SHOW_CAMERA | SHOW_LIGHT | SHOW_HANDLE) {
-    camera_ = boost::make_shared<v3d::type::camera::Camera>(profile);
+    camera_ = boost::make_shared<v3d::type::camera::Camera>(scene::item::rightHanded(profile));
 }
 
 /**
@@ -63,7 +64,7 @@ void ViewPort::resize(const glm::vec4& region) {
 /**
  **/
 void ViewPort::look(const v3d::type::camera::Profile& profile) {
-    camera_->profile() = profile;
+    camera_->profile() = scene::item::rightHanded(profile);
     resize(region_);
 }
 
@@ -162,7 +163,7 @@ ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
     // a curve's control points are shown while they can be picked
     const bool controls = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle;
     return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .controls = controls,
-        .handles = controls && shows(SHOW_HANDLE), .manipulator = shows(SHOW_HANDLE), .through = looking_ };
+        .handles = controls && shows(SHOW_HANDLE), .marked = mask == selection::SelectMask::Edge, .manipulator = shows(SHOW_HANDLE), .through = looking_ };
 }
 
 /**

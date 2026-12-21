@@ -51,7 +51,7 @@ void scaleCurve(v3d::curve::Curve* curve, float factor) {
 }
 
 void scaleValues(std::vector<glm::vec4>* values, float factor) {
-    // only x, y and z are a translation's; w is unused
+    // a translation uses x, y and z, and a magnification or a clipping x and y. The rest are 0
     for (glm::vec4& value : *values) {
         value = glm::vec4(glm::vec3(value) * factor, value.w);
     }
@@ -70,7 +70,8 @@ void rescale(Scene* scene, float factor) {
         node.placement.position *= factor;
     }
     for (Channel& channel : scene->channels) {
-        if (channel.path == Channel::Path::Translation) {
+        if (channel.path == Channel::Path::Translation || channel.path == Channel::Path::Magnification ||
+            channel.path == Channel::Path::Clipping) {
             scaleValues(&channel.values, factor);
             scaleValues(&channel.inTangents, factor);
             scaleValues(&channel.outTangents, factor);

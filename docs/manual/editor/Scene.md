@@ -60,7 +60,8 @@ Select one item. The properties editor shows it under three tabs:
   - **Item** holds its name, its parent and **Shown in renders**.
 - **Mesh**, for a mesh, counts its vertices and faces. For a mesh that shares its shape with
   other items, it says how many share it and has a **Make Unique** button, which gives the mesh
-  a copy of its own.
+  a copy of its own. Under the counts it shows the crease and the colour of the selected parts,
+  as [Modelling.md](Modelling.md#crease-edges-and-vertices) describes.
 - **Keys** lists each property that has keys, with how many it has.
 
 The Item tab shows these values:

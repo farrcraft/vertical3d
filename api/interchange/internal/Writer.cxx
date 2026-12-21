@@ -1,0 +1,698 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "Writer.h"
+
+#include <api/brep/Triangulation.h>
+#include <api/interchange/Attribute.h>
+#include <api/interchange/Camera.h>
+#include <api/interchange/Channel.h>
+#include <api/interchange/Light.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/Node.h>
+#include <api/interchange/Scene.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <unordered_map>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <boost/json.hpp>
+#include <glm/geometric.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace v3d::interchange::internal {
+
+namespace {
+
+/**
+ * The numbers glTF gives the kinds of data a buffer view holds.
+ **/
+constexpr std::int64_t ARRAY_BUFFER = 34962;
+constexpr std::int64_t ELEMENT_ARRAY_BUFFER = 34963;
+
+/**
+ * The numbers glTF gives an accessor's component types.
+ **/
+constexpr std::int64_t FLOAT = 5126;
+constexpr std::int64_t UNSIGNED_INT = 5125;
+
+/**
+ * A normal shorter than this has no direction.
+ **/
+constexpr float SHORTEST = 1.0e-6F;
+
+std::string_view typeOf(std::size_t width) {
+    switch (width) {
+        case 2:
+            return "VEC2";
+        case 3:
+            return "VEC3";
+        case 4:
+            return "VEC4";
+        default:
+            return "SCALAR";
+    }
+}
+
+std::string_view interpolationOf(Channel::Interpolation interpolation) {
+    switch (interpolation) {
+        case Channel::Interpolation::Step:
+            return "STEP";
+        case Channel::Interpolation::CubicSpline:
+            return "CUBICSPLINE";
+        case Channel::Interpolation::Linear:
+            break;
+    }
+    return "LINEAR";
+}
+
+/**
+ * How many parts of a mesh an attribute on a domain gives a value for.
+ **/
+std::size_t partsOf(const Mesh& mesh, Domain domain) {
+    switch (domain) {
+        case Domain::Face:
+            return mesh.counts.size();
+        case Domain::Point:
+            return mesh.points.size();
+        case Domain::Corner:
+            return mesh.indices.size();
+        case Domain::Mesh:
+            break;
+    }
+    return 1;
+}
+
+/**
+ * The numbers of one value, from x, as glTF stores them.
+ **/
+template <typename T>
+void appendNumbers(const T& value, std::vector<float>* numbers) {
+    if constexpr (std::is_same_v<T, bool>) {
+        numbers->push_back(value ? 1.0F : 0.0F);
+    } else if constexpr (std::is_same_v<T, std::int32_t>) {
+        numbers->push_back(static_cast<float>(value));
+    } else if constexpr (std::is_same_v<T, float>) {
+        numbers->push_back(value);
+    } else {
+        for (glm::length_t index = 0; index < T::length(); index++) {
+            numbers->push_back(value[index]);
+        }
+    }
+}
+
+template <typename T>
+constexpr std::size_t widthOf() {
+    if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, std::int32_t> || std::is_same_v<T, float>) {
+        return 1;
+    } else {
+        return static_cast<std::size_t>(T::length());
+    }
+}
+
+/**
+ * The Newell normal of a face, which points the way its corners turn, or +y when it has no
+ * area.
+ **/
+glm::vec3 faceNormal(const Mesh& mesh, std::size_t start, std::size_t count) {
+    glm::vec3 normal(0.0F);
+    for (std::size_t index = 0; index < count; index++) {
+        const glm::vec3& at = mesh.points[mesh.indices[start + index]];
+        const glm::vec3& next = mesh.points[mesh.indices[start + ((index + 1) % count)]];
+        normal += glm::vec3((at.y - next.y) * (at.z + next.z), (at.z - next.z) * (at.x + next.x), (at.x - next.x) * (at.y + next.y));
+    }
+    return glm::length(normal) > SHORTEST ? glm::normalize(normal) : glm::vec3(0.0F, 1.0F, 0.0F);
+}
+
+/**
+ * The part of a mesh whose value a corner takes, for an attribute on a domain.
+ *
+ * @param faceOf the face of each corner
+ **/
+std::size_t partOf(const Mesh& mesh, const std::vector<std::size_t>& faceOf, Domain domain, std::size_t corner) {
+    switch (domain) {
+        case Domain::Face:
+            return faceOf[corner];
+        case Domain::Point:
+            return mesh.indices[corner];
+        case Domain::Corner:
+            return corner;
+        case Domain::Mesh:
+            break;
+    }
+    return 0;
+}
+
+/**
+ * The glTF path of a channel of a node's placement.
+ **/
+std::string_view placementPathOf(Channel::Path path) {
+    switch (path) {
+        case Channel::Path::Rotation:
+            return "rotation";
+        case Channel::Path::Scale:
+            return "scale";
+        default:
+            return "translation";
+    }
+}
+
+/**
+ * Whether a channel holds a value for each of its times, and tangents too when it is a spline.
+ **/
+bool evenKeys(const Channel& channel) {
+    const std::size_t count = channel.times.size();
+    if (channel.values.size() != count) {
+        return false;
+    }
+    return channel.interpolation != Channel::Interpolation::CubicSpline || (channel.inTangents.size() == count && channel.outTangents.size() == count);
+}
+
+boost::json::array arrayOf(std::span<const float> numbers) {
+    boost::json::array made;
+    for (const float number : numbers) {
+        made.emplace_back(number);
+    }
+    return made;
+}
+
+};  // namespace
+
+Writer::Writer(const Scene& scene) : scene_(scene) {
+}
+
+void Writer::run() {
+    document_["asset"] = boost::json::object{ { "version", "2.0" }, { "generator", "Vertical3D" } };
+    for (const Mesh& mesh : scene_.meshes) {
+        meshes_.push_back(addMesh(mesh));
+    }
+    addCameras();
+    addLights();
+    addNodes();
+    addAnimation();
+    if (!bytes_.empty()) {
+        bytes_.append((4 - (bytes_.size() % 4)) % 4, '\0');
+        document_["buffers"] = boost::json::array{ boost::json::object{ { "byteLength", bytes_.size() } } };
+    }
+}
+
+boost::json::object& Writer::document() {
+    return document_;
+}
+
+const std::string& Writer::bytes() const {
+    return bytes_;
+}
+
+const std::vector<std::string>& Writer::notes() const {
+    return notes_;
+}
+
+void Writer::use(std::string_view extension) {
+    boost::json::array& used = document_["extensionsUsed"].is_array() ? document_["extensionsUsed"].as_array() :
+        document_["extensionsUsed"].emplace_array();
+    if (std::ranges::find(used, boost::json::value(extension)) == used.end()) {
+        used.emplace_back(extension);
+    }
+}
+
+std::size_t Writer::addView(std::string_view data, std::optional<std::int64_t> target) {
+    bytes_.append((4 - (bytes_.size() % 4)) % 4, '\0');
+    boost::json::object view{ { "buffer", 0 }, { "byteOffset", bytes_.size() }, { "byteLength", data.size() } };
+    if (target) {
+        view["target"] = *target;
+    }
+    bytes_.append(data);
+    boost::json::value& views = document_["bufferViews"];
+    boost::json::array& list = views.is_array() ? views.as_array() : views.emplace_array();
+    list.push_back(std::move(view));
+    return list.size() - 1;
+}
+
+std::size_t Writer::addFloats(const std::vector<float>& values, std::size_t width, std::optional<std::int64_t> target, bool bounds) {
+    const std::string_view data(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(float));
+    const std::size_t view = addView(data, target);
+    boost::json::object accessor{ { "bufferView", view }, { "componentType", FLOAT }, { "count", values.size() / width },
+        { "type", typeOf(width) } };
+    if (bounds) {
+        std::vector<float> least(width, std::numeric_limits<float>::max());
+        std::vector<float> most(width, std::numeric_limits<float>::lowest());
+        for (std::size_t index = 0; index < values.size(); index++) {
+            least[index % width] = std::min(least[index % width], values[index]);
+            most[index % width] = std::max(most[index % width], values[index]);
+        }
+        accessor["min"] = arrayOf(least);
+        accessor["max"] = arrayOf(most);
+    }
+    boost::json::value& accessors = document_["accessors"];
+    boost::json::array& list = accessors.is_array() ? accessors.as_array() : accessors.emplace_array();
+    list.push_back(std::move(accessor));
+    return list.size() - 1;
+}
+
+std::size_t Writer::addIndices(const std::vector<std::uint32_t>& indices) {
+    const std::string_view data(reinterpret_cast<const char*>(indices.data()), indices.size() * sizeof(std::uint32_t));
+    const std::size_t view = addView(data, ELEMENT_ARRAY_BUFFER);
+    boost::json::value& accessors = document_["accessors"];
+    boost::json::array& list = accessors.is_array() ? accessors.as_array() : accessors.emplace_array();
+    list.push_back(boost::json::object{ { "bufferView", view }, { "componentType", UNSIGNED_INT }, { "count", indices.size() },
+        { "type", "SCALAR" } });
+    return list.size() - 1;
+}
+
+template <typename T, typename Convert>
+void Writer::addColumn(const Mesh& mesh, const std::vector<std::size_t>& faceOf, const std::string& name, const Attribute<T>& attribute,
+    Convert convert, std::vector<Column>* columns) {
+    if (attribute.values.size() != partsOf(mesh, attribute.domain)) {
+        notes_.push_back("attribute " + attribute.name + " of mesh " + mesh.name + " does not hold one value for each part, so it is left out");
+        return;
+    }
+    Column column{ .name = name, .width = widthOf<T>(), .numbers = {} };
+    column.numbers.reserve(mesh.indices.size() * column.width);
+    for (std::size_t corner = 0; corner < mesh.indices.size(); corner++) {
+        // Read as T, since std::vector<bool> gives a proxy for an element where libc++ is used.
+        const T value = attribute.values[partOf(mesh, faceOf, attribute.domain, corner)];
+        appendNumbers(convert(value), &column.numbers);
+    }
+    columns->push_back(std::move(column));
+}
+
+Writer::Column Writer::flatNormals(const Mesh& mesh) {
+    Column flat{ .name = "NORMAL", .width = 3, .numbers = {} };
+    flat.numbers.reserve(mesh.indices.size() * 3);
+    std::size_t start = 0;
+    for (const std::uint32_t count : mesh.counts) {
+        const glm::vec3 normal = faceNormal(mesh, start, count);
+        for (std::uint32_t corner = 0; corner < count; corner++) {
+            appendNumbers(normal, &flat.numbers);
+        }
+        start += count;
+    }
+    return flat;
+}
+
+std::vector<Writer::Column> Writer::columnsOf(const Mesh& mesh, const std::vector<std::size_t>& faceOf) {
+    std::vector<Column> columns;
+    const auto same = [](const auto& value) { return value; };
+    Column positions{ .name = "POSITION", .width = 3, .numbers = {} };
+    positions.numbers.reserve(mesh.indices.size() * 3);
+    for (const std::uint32_t point : mesh.indices) {
+        appendNumbers(mesh.points[point], &positions.numbers);
+    }
+    columns.push_back(std::move(positions));
+    if (mesh.normals) {
+        addColumn(mesh, faceOf, "NORMAL", mesh.normals.value(), [](const glm::vec3& normal) {
+            return glm::length(normal) > SHORTEST ? glm::normalize(normal) : glm::vec3(0.0F, 1.0F, 0.0F);
+        }, &columns);
+    }
+    if (columns.size() == 1) {
+        // a mesh without normals is lit flat, each face by its own
+        columns.push_back(flatNormals(mesh));
+    }
+    for (std::size_t index = 0; index < mesh.uvs.size(); index++) {
+        // glTF's v runs down from the top left
+        addColumn(mesh, faceOf, "TEXCOORD_" + std::to_string(index), mesh.uvs[index],
+            [](const glm::vec2& uv) { return glm::vec2(uv.x, 1.0F - uv.y); }, &columns);
+    }
+    for (std::size_t index = 0; index < mesh.colors.size(); index++) {
+        addColumn(mesh, faceOf, "COLOR_" + std::to_string(index), mesh.colors[index], same, &columns);
+    }
+    for (const AnyAttribute& other : mesh.others) {
+        std::visit(
+            [&](const auto& attribute) {
+                using Value = std::decay_t<decltype(attribute.values)>::value_type;
+                if (attribute.name.empty()) {
+                    notes_.push_back("an attribute of mesh " + mesh.name + " has no name, so it is left out");
+                    return;
+                }
+                if constexpr (std::is_same_v<Value, bool> || std::is_same_v<Value, std::int32_t>) {
+                    notes_.push_back("attribute " + attribute.name + " of mesh " + mesh.name + " is written as floats, since glTF holds no " +
+                        (std::is_same_v<Value, bool> ? "flags" : "whole numbers") + " on a point");
+                }
+                addColumn(mesh, faceOf, "_" + attribute.name, attribute, same, &columns);
+            },
+            other);
+    }
+    return columns;
+}
+
+std::vector<std::uint32_t> Writer::rowsOf(const std::vector<Column>& columns, std::size_t corners, std::vector<std::vector<float>>* streams) {
+    std::unordered_map<std::string, std::uint32_t> made;
+    std::vector<std::uint32_t> rowOf(corners);
+    streams->assign(columns.size(), {});
+    for (std::size_t corner = 0; corner < corners; corner++) {
+        std::string key;
+        for (const Column& column : columns) {
+            key.append(reinterpret_cast<const char*>(column.numbers.data() + (corner * column.width)), column.width * sizeof(float));
+        }
+        const auto [found, added] = made.try_emplace(std::move(key), static_cast<std::uint32_t>(made.size()));
+        rowOf[corner] = found->second;
+        if (!added) {
+            continue;
+        }
+        for (std::size_t index = 0; index < columns.size(); index++) {
+            const Column& column = columns[index];
+            const auto begin = column.numbers.begin() + static_cast<std::ptrdiff_t>(corner * column.width);
+            (*streams)[index].insert((*streams)[index].end(), begin, begin + static_cast<std::ptrdiff_t>(column.width));
+        }
+    }
+    return rowOf;
+}
+
+std::vector<std::uint32_t> Writer::trianglesOf(const Mesh& mesh, const std::vector<std::size_t>& startOf, const std::vector<std::uint32_t>& rowOf) {
+    std::vector<std::uint32_t> triangles;
+    std::size_t skipped = 0;
+    for (std::size_t face = 0; face < mesh.counts.size(); face++) {
+        if (mesh.counts[face] < 3) {
+            skipped++;
+            continue;
+        }
+        std::vector<glm::vec3> points;
+        points.reserve(mesh.counts[face]);
+        for (std::uint32_t corner = 0; corner < mesh.counts[face]; corner++) {
+            points.push_back(mesh.points[mesh.indices[startOf[face] + corner]]);
+        }
+        for (const std::array<std::size_t, 3>& triangle : v3d::brep::triangulatePolygon(points)) {
+            for (const std::size_t corner : triangle) {
+                triangles.push_back(rowOf[startOf[face] + corner]);
+            }
+        }
+    }
+    if (skipped > 0) {
+        notes_.push_back("mesh " + mesh.name + " has " + std::to_string(skipped) + " faces of fewer than three corners, which are left out");
+    }
+    return triangles;
+}
+
+std::optional<std::size_t> Writer::addMesh(const Mesh& mesh) {
+    const std::string what = "mesh " + mesh.name;
+    std::vector<std::size_t> faceOf;
+    std::vector<std::size_t> startOf;
+    startOf.reserve(mesh.counts.size());
+    for (std::size_t face = 0; face < mesh.counts.size(); face++) {
+        startOf.push_back(faceOf.size());
+        faceOf.insert(faceOf.end(), mesh.counts[face], face);
+    }
+    if (faceOf.size() != mesh.indices.size() ||
+        std::ranges::any_of(mesh.indices, [&mesh](std::uint32_t point) { return point >= mesh.points.size(); })) {
+        notes_.push_back(what + " has faces that do not match its points, so it is left out");
+        return std::nullopt;
+    }
+    // one column for each attribute, each holding the value of every corner
+    const std::vector<Column> columns = columnsOf(mesh, faceOf);
+    // a glTF point is each different set of a corner's values
+    std::vector<std::vector<float>> streams;
+    const std::vector<std::uint32_t> rowOf = rowsOf(columns, mesh.indices.size(), &streams);
+    const std::vector<std::uint32_t> triangles = trianglesOf(mesh, startOf, rowOf);
+    if (!mesh.creases.empty() || !mesh.pointCreases.empty()) {
+        notes_.push_back(what + " has creases, which glTF cannot hold, so they are left out");
+    }
+    if (triangles.empty()) {
+        notes_.push_back(what + " has no face, so it is left out");
+        return std::nullopt;
+    }
+
+    boost::json::object attributes;
+    for (std::size_t index = 0; index < columns.size(); index++) {
+        attributes[columns[index].name] = addFloats(streams[index], columns[index].width, ARRAY_BUFFER, index == 0);
+    }
+    boost::json::object primitive{ { "attributes", std::move(attributes) }, { "indices", addIndices(triangles) } };
+    boost::json::object written{ { "primitives", boost::json::array{ std::move(primitive) } } };
+    if (!mesh.name.empty()) {
+        written["name"] = mesh.name;
+    }
+    boost::json::value& meshes = document_["meshes"];
+    boost::json::array& list = meshes.is_array() ? meshes.as_array() : meshes.emplace_array();
+    list.push_back(std::move(written));
+    return list.size() - 1;
+}
+
+void Writer::addCameras() {
+    if (scene_.cameras.empty()) {
+        return;
+    }
+    boost::json::array cameras;
+    for (const Camera& camera : scene_.cameras) {
+        boost::json::object written;
+        if (camera.projection == Camera::Projection::Orthographic) {
+            written["type"] = "orthographic";
+            written["orthographic"] = boost::json::object{ { "xmag", camera.magnification.x }, { "ymag", camera.magnification.y },
+                { "znear", camera.clipping.x }, { "zfar", camera.clipping.y } };
+        } else {
+            boost::json::object lens{ { "yfov", camera.yfov }, { "znear", camera.clipping.x } };
+            if (camera.clipping.y > 0.0F) {
+                lens["zfar"] = camera.clipping.y;
+            }
+            if (camera.aspect > 0.0F) {
+                lens["aspectRatio"] = camera.aspect;
+            }
+            written["type"] = "perspective";
+            written["perspective"] = std::move(lens);
+        }
+        if (!camera.name.empty()) {
+            written["name"] = camera.name;
+        }
+        cameras.push_back(std::move(written));
+    }
+    document_["cameras"] = std::move(cameras);
+}
+
+void Writer::addLights() {
+    if (scene_.lights.empty()) {
+        return;
+    }
+    boost::json::array lights;
+    for (const Light& light : scene_.lights) {
+        boost::json::object written{ { "color", boost::json::array{ light.colour.r, light.colour.g, light.colour.b } },
+            { "intensity", light.intensity * LUMENS_PER_WATT } };
+        switch (light.type) {
+            case Light::Type::Distant:
+                written["type"] = "directional";
+                break;
+            case Light::Type::Spot:
+                written["type"] = "spot";
+                written["spot"] = boost::json::object{ { "innerConeAngle", light.innerCone }, { "outerConeAngle", light.outerCone } };
+                break;
+            case Light::Type::Point:
+                written["type"] = "point";
+                break;
+        }
+        if (!light.name.empty()) {
+            written["name"] = light.name;
+        }
+        lights.push_back(std::move(written));
+    }
+    use("KHR_lights_punctual");
+    document_["extensions"].emplace_object()["KHR_lights_punctual"] = boost::json::object{ { "lights", std::move(lights) } };
+}
+
+void Writer::addNodes() {
+    boost::json::array nodes;
+    std::vector<boost::json::array> children(scene_.nodes.size());
+    boost::json::array roots;
+    for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
+        const Node& node = scene_.nodes[index];
+        if (node.parent && *node.parent < index) {
+            children[*node.parent].emplace_back(index);
+        } else {
+            roots.emplace_back(index);
+        }
+        nodes.push_back(nodeOf(node));
+    }
+    for (std::size_t index = 0; index < nodes.size(); index++) {
+        if (!children[index].empty()) {
+            nodes[index].as_object()["children"] = std::move(children[index]);
+        }
+    }
+    boost::json::object scene;
+    if (!roots.empty()) {
+        scene["nodes"] = std::move(roots);
+    }
+    document_["scene"] = 0;
+    document_["scenes"] = boost::json::array{ std::move(scene) };
+    if (!nodes.empty()) {
+        document_["nodes"] = std::move(nodes);
+    }
+}
+
+boost::json::object Writer::nodeOf(const Node& node) {
+    boost::json::object written;
+    if (!node.name.empty()) {
+        written["name"] = node.name;
+    }
+    const glm::vec3& position = node.placement.position;
+    if (position != glm::vec3(0.0F)) {
+        written["translation"] = boost::json::array{ position.x, position.y, position.z };
+    }
+    const glm::quat rotation = glm::normalize(node.placement.rotation);
+    if (rotation != glm::identity<glm::quat>()) {
+        written["rotation"] = boost::json::array{ rotation.x, rotation.y, rotation.z, rotation.w };
+    }
+    const glm::vec3& scale = node.placement.scale;
+    if (scale != glm::vec3(1.0F)) {
+        written["scale"] = boost::json::array{ scale.x, scale.y, scale.z };
+    }
+    if (node.mesh && *node.mesh < meshes_.size() && meshes_[*node.mesh]) {
+        written["mesh"] = *meshes_[*node.mesh];
+    }
+    if (node.camera && *node.camera < scene_.cameras.size()) {
+        written["camera"] = *node.camera;
+    }
+    boost::json::object extensions;
+    if (node.light && *node.light < scene_.lights.size()) {
+        extensions["KHR_lights_punctual"] = boost::json::object{ { "light", *node.light } };
+    }
+    if (!node.visible) {
+        use("KHR_node_visibility");
+        extensions["KHR_node_visibility"] = boost::json::object{ { "visible", false } };
+    } else if (!node.renders) {
+        notes_.push_back("node " + node.name + " is seen and not rendered, which glTF cannot say, so it is written as rendered");
+    }
+    if (!extensions.empty()) {
+        written["extensions"] = std::move(extensions);
+    }
+    if (node.curves) {
+        notes_.push_back("node " + node.name + " holds curves, which glTF cannot hold, so they are left out");
+    }
+    return written;
+}
+
+std::vector<Writer::Pointer> Writer::pointersOf(const Channel& channel) const {
+    const Node& node = scene_.nodes[channel.node];
+    if (node.camera && *node.camera < scene_.cameras.size()) {
+        std::vector<Pointer> pointers = lensPointersOf(channel.path, scene_.cameras[*node.camera], *node.camera);
+        if (!pointers.empty()) {
+            return pointers;
+        }
+    }
+    if (node.light && *node.light < scene_.lights.size()) {
+        return emissionPointersOf(channel.path, scene_.lights[*node.light], *node.light);
+    }
+    return {};
+}
+
+std::vector<Writer::Pointer> Writer::lensPointersOf(Channel::Path path, const Camera& camera, std::size_t index) {
+    const bool perspective = camera.projection == Camera::Projection::Perspective;
+    const std::string lens = "/cameras/" + std::to_string(index) + (perspective ? "/perspective/" : "/orthographic/");
+    switch (path) {
+        case Channel::Path::Yfov:
+            if (perspective) {
+                return { { lens + "yfov", 0, 1, 1.0F } };
+            }
+            break;
+        case Channel::Path::Magnification:
+            if (!perspective) {
+                return { { lens + "xmag", 0, 1, 1.0F }, { lens + "ymag", 1, 1, 1.0F } };
+            }
+            break;
+        case Channel::Path::Clipping:
+            // a perspective camera with no far plane has no zfar to key
+            if (perspective && camera.clipping.y <= 0.0F) {
+                return { { lens + "znear", 0, 1, 1.0F } };
+            }
+            return { { lens + "znear", 0, 1, 1.0F }, { lens + "zfar", 1, 1, 1.0F } };
+        default:
+            break;
+    }
+    return {};
+}
+
+std::vector<Writer::Pointer> Writer::emissionPointersOf(Channel::Path path, const Light& light, std::size_t index) {
+    const std::string emission = "/extensions/KHR_lights_punctual/lights/" + std::to_string(index) + "/";
+    switch (path) {
+        case Channel::Path::Colour:
+            return { { emission + "color", 0, 3, 1.0F } };
+        case Channel::Path::Intensity:
+            return { { emission + "intensity", 0, 1, LUMENS_PER_WATT } };
+        case Channel::Path::Cone:
+            if (light.type == Light::Type::Spot) {
+                return { { emission + "spot/outerConeAngle", 0, 1, 1.0F }, { emission + "spot/innerConeAngle", 1, 1, 1.0F } };
+            }
+            break;
+        default:
+            break;
+    }
+    return {};
+}
+
+std::size_t Writer::addSampler(const Channel& channel, std::size_t times, std::size_t first, std::size_t width, float factor,
+    boost::json::array* samplers) {
+    const bool cubic = channel.interpolation == Channel::Interpolation::CubicSpline;
+    std::vector<float> values;
+    const auto add = [&values, first, width, factor](const glm::vec4& value) {
+        for (std::size_t index = first; index < first + width; index++) {
+            values.push_back(value[static_cast<glm::length_t>(index)] * factor);
+        }
+    };
+    for (std::size_t key = 0; key < channel.times.size(); key++) {
+        if (cubic) {
+            add(channel.inTangents[key]);
+        }
+        add(channel.values[key]);
+        if (cubic) {
+            add(channel.outTangents[key]);
+        }
+    }
+    samplers->push_back(boost::json::object{ { "input", times }, { "output", addFloats(values, width, std::nullopt, false) },
+        { "interpolation", interpolationOf(channel.interpolation) } });
+    return samplers->size() - 1;
+}
+
+void Writer::addAnimation() {
+    using Path = Channel::Path;
+    boost::json::array samplers;
+    boost::json::array channels;
+    for (const Channel& channel : scene_.channels) {
+        if (channel.node >= scene_.nodes.size() || channel.times.empty()) {
+            continue;
+        }
+        const std::string& name = scene_.nodes[channel.node].name;
+        if (!evenKeys(channel)) {
+            notes_.push_back("the keys of node " + name + " do not each have a value, so they are left out");
+            continue;
+        }
+        if (channel.path == Path::Translation || channel.path == Path::Rotation || channel.path == Path::Scale) {
+            const std::size_t times = addFloats(channel.times, 1, std::nullopt, true);
+            const std::size_t width = channel.path == Path::Rotation ? 4 : 3;
+            const std::size_t sampler = addSampler(channel, times, 0, width, 1.0F, &samplers);
+            channels.push_back(boost::json::object{ { "sampler", sampler },
+                { "target", { { "node", channel.node }, { "path", placementPathOf(channel.path) } } } });
+            continue;
+        }
+        const std::vector<Pointer> pointers = pointersOf(channel);
+        if (pointers.empty()) {
+            notes_.push_back("the keys of node " + name + " on a camera or light that cannot hold them are left out");
+            continue;
+        }
+        use("KHR_animation_pointer");
+        const std::size_t times = addFloats(channel.times, 1, std::nullopt, true);
+        for (const Pointer& pointer : pointers) {
+            const std::size_t sampler = addSampler(channel, times, pointer.first, pointer.width, pointer.factor, &samplers);
+            const boost::json::object target{ { "path", "pointer" },
+                { "extensions", { { "KHR_animation_pointer", { { "pointer", pointer.path } } } } } };
+            channels.push_back(boost::json::object{ { "sampler", sampler }, { "target", target } });
+        }
+    }
+    if (!channels.empty()) {
+        document_["animations"] = boost::json::array{ boost::json::object{ { "channels", std::move(channels) },
+            { "samplers", std::move(samplers) } } };
+    }
+}
+
+};  // namespace v3d::interchange::internal

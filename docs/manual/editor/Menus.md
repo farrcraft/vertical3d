@@ -35,7 +35,9 @@ The first menu shows the editor's mark.
 | Save As | | Saves the scene as a new project, in a new directory, and makes it the open project |
 | Import > glTF | | Adds the scene of a `.gltf` or `.glb` file |
 | Import > USD | | Adds the scene of a `.usd`, `.usda`, `.usdc` or `.usdz` file |
-| Export > RIB | | Writes the scene as `export.rib` in the project's folder |
+| Export > glTF | | Writes the scene as a `.glb` or `.gltf` file you name |
+| Export > USD | | Writes the scene as a `.usda`, `.usdc`, `.usd` or `.usdz` file you name |
+| Export > RIB | | Writes the scene as a `.rib` file you name, for moya to render |
 | Quit | Escape | Closes the editor, as on the Vertical3D menu |
 
 [Projects.md](Projects.md) describes each of these.
@@ -98,8 +100,14 @@ selecting.
 | Split Face | | Joins two selected vertices of one face with an edge. Needs the Vertex mask |
 | Split Edge | | Splits each selected edge at its middle. Needs the Edge mask |
 | Merge Vertices | J | Merges the selected vertices into one. Needs the Vertex mask |
+| Shade Smooth | | Shades the selected faces smooth. Needs the Face mask |
+| Shade Flat | | Shades the selected faces flat. Needs the Face mask |
+| Mark Sharp | | Makes the selected edges sharp. Needs the Edge mask |
+| Clear Sharp | | Makes the selected edges smooth again. Needs the Edge mask |
+| Clear Crease | | Takes the crease off the selected edges or vertices. Needs the Edge or Vertex mask |
 
-[Modelling.md](Modelling.md#change-a-meshs-shape) describes the operations.
+[Modelling.md](Modelling.md#change-a-meshs-shape) describes the operations, and
+[Modelling.md](Modelling.md#shade-smooth-or-flat) the items that follow them.
 
 ### View
 
@@ -110,7 +118,7 @@ Every item acts on one view, and each view keeps its own settings.
 |---|---|---|
 | Camera > Front, Back, Left, Right, Top, Bottom, Perspective | | Shows that fixed view |
 | Camera > Orthographic | P | Switches the view between orthographic and perspective |
-| Shading > Flat, Smooth, Rendered | | Lights each face evenly, blends the light across faces, or shows moya's render |
+| Shading > Flat, Smooth, Rendered | | Lights each face evenly, shades each mesh as it is shaded, or shows moya's render |
 | Shading > Front Facing > Points, Lines, Fill | | Draws the outward side of faces as corners, edges, or filled |
 | Shading > Back Facing > Points, Lines, Fill | | Draws the inward side of faces as corners, edges, or filled |
 | Shading > Cull > None, Front, Back, Both | | Leaves out no side of the faces, the outward side, the inward side, or both |

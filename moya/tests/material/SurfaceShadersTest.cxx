@@ -102,7 +102,7 @@ kernel::surface::OpenPbr parametersOf(const std::string & definition, const Inpu
 }
 /** The sphere's picture on a count of threads, zero for all, by an instruction set at most. **/
 /** The sphere's picture, on a count of threads or every one, by an instruction set at most. **/
-film::Snapshot sphereOf(const std::string & definition, const Inputs & inputs, unsigned int threads = 0, cpu::Isa newest = cpu::Isa::Avx512) {
+film::Snapshot sphereOf(const std::string & definition, const Inputs & inputs, unsigned int threads = 0, cpu::Isa newest = cpu::kNewestIsa) {
     scene::Scene scene(scene::kinds());
     buildSphere(scene, definition, inputs);
     CpuDevice device(threads, newest);
@@ -254,7 +254,7 @@ BOOST_AUTO_TEST_CASE(moya_shaders_a_dispersive_glass_gives_the_same_bytes_on_eve
     BOOST_TEST(film::furthest(first, plain).sigmas < 6.0F);
     BOOST_TEST(sphereOf(kOpenPbr, dispersive).values == first.values, boost::test_tools::per_element());
     BOOST_TEST(sphereOf(kOpenPbr, dispersive, 1).values == first.values, boost::test_tools::per_element());
-    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2 }) {
+    for (const cpu::Isa isa : older()) {
         BOOST_TEST(sphereOf(kOpenPbr, dispersive, 0, isa).values == first.values, boost::test_tools::per_element());
     }
 }

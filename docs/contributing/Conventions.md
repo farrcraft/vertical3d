@@ -367,10 +367,13 @@ script fetches mdBook at a pinned version and checks it against a pinned SHA-256
 
 - **The site holds the pages [SUMMARY.md](../SUMMARY.md) lists.** A new page is added there, under
   its reader's group and after the page that leads to it. `scripts/summary.ts` reports a page under
-  `docs/` that is not listed, other than the records under a `completed/` directory.
+  `docs/` that is not listed.
+- **The project record is not on the site.** `sdlc.md`, `TODO.md` and everything under `adr/`,
+  `plans/`, `roadmap/` and `audits/` are read on GitHub. SUMMARY.md does not list them, and
+  `scripts/summary.ts` reports an entry that names one.
 - **A document is written for GitHub, and the site follows it.** Links stay relative. On the
-  site, a link to a file outside `docs/`, or to a record under `completed/`, goes to that file on
-  GitHub. A link to a directory goes to its README.
+  site, a link to a file outside `docs/`, or to a document of the project record, goes to that
+  file on GitHub. A link to a directory goes to its README.
 - **A link that names nothing stops the build.** Anchors are not checked.
 - **The API reference is built from the public headers**, by Doxygen at a pinned version, into
   `reference/` in the site. A header under `internal/` or `tests/` is left out.

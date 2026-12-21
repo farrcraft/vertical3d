@@ -5,9 +5,11 @@
 
 #include "WireframeVisitor.h"
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
 #include <api/curve/Curve.h>
@@ -28,6 +30,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -40,11 +43,39 @@
 
 namespace v3d::editor::view {
 
+namespace {
+
+/**
+ * The values of an attribute on edges, or null when the mesh has no such attribute of the type.
+ **/
+template <typename T>
+const std::vector<T>* onEdges(const v3d::brep::BRep& mesh, std::string_view name) {
+    const v3d::brep::Layer* layer = mesh.attributes().find(name);
+    if (layer == nullptr || layer->domain != v3d::brep::Domain::Edge) {
+        return nullptr;
+    }
+    return std::get_if<std::vector<T>>(&layer->values);
+}
+
+};  // namespace
+
 /**
  **/
 float WireframeVisitor::markerSize(const glm::vec3& extent, float scale) {
     const float size = std::max(std::max(extent.x, extent.y), extent.z) * scale;
     return size > 0.0F ? size : scale;
+}
+
+/**
+ **/
+glm::vec4 WireframeVisitor::Marks::colour(v3d::brep::Index edge, const glm::vec4& otherwise) const {
+    if (creases != nullptr && edge < creases->size() && (*creases)[edge] > 0.0F) {
+        return crease;
+    }
+    if (sharp != nullptr && edge < sharp->size() && (*sharp)[edge]) {
+        return WireframeVisitor::sharp;
+    }
+    return otherwise;
 }
 
 /**
@@ -83,6 +114,9 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
     // a selected face is drawn as its boundary, there being no filled primitive to shade it
     // with. An edge is drawn once, by one of its two halves, so it is highlighted when the face
     // on either side of it is selected
+    const Marks marks = visible_.marked ? Marks{ .sharp = onEdges<bool>(*mesh, v3d::brep::Attributes::SHARP),
+        .creases = onEdges<float>(*mesh, v3d::brep::Attributes::EDGE_CREASE) } : Marks{};
+
     const unsigned int id = item->id();
     const auto faceSelected = [this, &mesh, id](v3d::brep::Index edge) {
         const v3d::brep::HalfEdge* half = mesh->edge(edge);
@@ -111,7 +145,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
             const v3d::brep::Index pair = mesh->edge(current)->pair();
             const bool selected = faceSelected(current) || (pair != v3d::brep::INVALID_ID && faceSelected(pair)) ||
                 (components_ != nullptr && components_->edge(id, *mesh, current));
-            canvas_->line(from, to, selected ? component_ : base);
+            canvas_->line(from, to, selected ? component_ : marks.colour(mesh->edge(current)->fullEdge(), base));
         }
     }
 

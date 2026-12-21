@@ -43,13 +43,15 @@ class SpriteSheet final {
         std::string image;   /**< the image the sprites are cut from **/
         int width = 0;
         int height = 0;
+        bool premultiplied = false;  /**< whether the image's colours are multiplied by its alpha **/
     };
 
     explicit SpriteSheet(const Spec& spec);
 
     /**
-     * The sheet for what image::pack() packed: the packed image's size, and each placement as a
-     * sprite under its name, in the order pack() was given the sprites.
+     * The sheet for what image::pack() packed: the packed image's size, whether it is
+     * premultiplied, and each placement as a sprite under its name, in the order pack() was
+     * given the sprites.
      *
      * @param name the sheet's name
      * @param image the file the packed image is written to, which the sheet names
@@ -73,6 +75,13 @@ class SpriteSheet final {
      **/
     int width() const noexcept;
     int height() const noexcept;
+
+    /**
+     * @return whether the image's colours are multiplied by its alpha, as image::pack() writes a
+     *         sheet with an alpha. The image file cannot say so, so the app marks the texture it
+     *         makes from the image by this
+     **/
+    bool premultiplied() const noexcept;
 
     /**
      * @return whether a sprite of that name is in the sheet
@@ -123,6 +132,7 @@ class SpriteSheet final {
     std::string image_;
     int width_;
     int height_;
+    bool premultiplied_;
     std::map<std::string, SpriteRegion> regions_;
     std::vector<std::string> sprites_;
 };

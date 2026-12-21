@@ -1,0 +1,61 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/interchange/Scene.h>
+
+#include <string>
+#include <vector>
+
+#include "Scene.h"
+
+namespace v3d::editor::scene {
+
+/**
+ * A scene as an interchange scene, ready for a writer, with what it could not hold.
+ **/
+struct Export final {
+    v3d::interchange::Scene scene;
+    /**
+     * What the scene held that the interchange scene cannot, one line each.
+     **/
+    std::vector<std::string> notes;
+};
+
+/**
+ * Make an interchange scene from a scene, the reverse of importScene(), so that importing it
+ * gives the scene back.
+ *
+ * Each item becomes one node, parents before their children, keeping its name, its flags, its
+ * placement and its rotation order. A mesh item's node names a mesh, a camera's a camera, a
+ * light's a light and a curve item's curves, and a group's names nothing. Items that share a
+ * geometry name one mesh. An editor camera or light points along +z, and a file's along -z, so
+ * each one is turned half a turn about its own y, and its children are turned back.
+ *
+ * A mesh's faces are wound counter-clockwise. Each corner carries the normal it is lit by. Each
+ * UV and colour layer is carried on the part it is held on, the first of each kind first, and
+ * the creases on the edges and points that hold them. Every other layer on points, faces or
+ * corners is carried among the mesh's others, and one on edges is left out with a note.
+ *
+ * A camera's lens is given for a picture of the render's size. Its angle of view runs from the
+ * bottom of the picture to the top, and an orthographic one sees the render's width.
+ *
+ * A key on a frame is put at that frame over the timeline's rate, in seconds. Each part of an
+ * item that a curve drives becomes one channel: its translation, its rotation, its scale, its
+ * lens's angle, extent and clipping, or its emission's colour, intensity and cone. A channel is
+ * keyed as its curves are when it can be. Every curve of more than one key must have its keys
+ * on the same frames, and the part must be a sum of its curves' values. Every part is such a sum
+ * but a rotation and the angle of a picture taller than it is wide. Step keys are then a step
+ * channel, linear ones a linear channel, and any mix of linear and Bezier keys a cubic spline
+ * channel, a linear key's tangents along its line. Otherwise, and for every rotation, the
+ * channel is the part's value on every frame from its first key to its last, as linear keys. A
+ * rotation is a quaternion, which turns the short way between frames.
+ *
+ * Every length is put into metres from the scene's unit.
+ **/
+Export exportScene(const Scene& scene);
+
+};  // namespace v3d::editor::scene

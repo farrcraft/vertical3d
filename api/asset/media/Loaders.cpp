@@ -7,6 +7,7 @@
 
 #include <api/asset/Manager.h>
 #include <api/asset/media/loader/Gltf.h>
+#include <api/asset/media/loader/GltfRig.h>
 #include <api/asset/media/loader/Image.h>
 #include <api/image/Factory.h>
 #include <api/log/Logger.h>
@@ -24,6 +25,8 @@ void registerLoaders(Manager& manager, const boost::shared_ptr<v3d::log::Logger>
         pictures.push_back("." + kind);
     }
     manager.registerLoader(boost::make_shared<loader::Image>(logger), pictures);
+    // a file read as no kind in particular is a model, and a rig is read when asked for
+    manager.registerLoader(boost::make_shared<loader::GltfRig>(logger), {".gltf", ".glb"});
     manager.registerLoader(boost::make_shared<loader::Gltf>(logger), {".gltf", ".glb"});
 }
 

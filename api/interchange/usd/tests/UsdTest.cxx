@@ -80,22 +80,23 @@ Scene readScene(const std::string& path) {
 }
 
 /**
- * Blender writes each object as a prim with its data as a child prim, and the stage z up. The
- * box comes out where the glTF reader puts it, one unit above the rig along y.
+ * Blender writes each object as a prim with its data as its only child, beneath a root it marks
+ * as its own, and the stage z up. The root is left out, and each object is one node carrying its
+ * data. The box comes out where the glTF reader puts it, one unit above the rig along y.
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_the_hierarchy_y_up_test) {
     const Scene scene = readScene("data/scene.usda");
 
-    BOOST_REQUIRE_EQUAL(scene.nodes.size(), 8U);
-    const std::size_t root = nodeNamed(scene, "root");
+    BOOST_REQUIRE_EQUAL(scene.nodes.size(), 4U);
     const std::size_t rig = nodeNamed(scene, "Rig");
     const std::size_t box = nodeNamed(scene, "Box");
-    const std::size_t mesh = nodeNamed(scene, "BoxMesh");
-    BOOST_CHECK(!scene.nodes[root].parent);
-    BOOST_CHECK_EQUAL(*scene.nodes[rig].parent, root);
+    BOOST_CHECK(!scene.nodes[rig].parent);
+    BOOST_CHECK(!scene.nodes[nodeNamed(scene, "Lamp")].parent);
+    BOOST_CHECK(!scene.nodes[nodeNamed(scene, "Shot")].parent);
     BOOST_CHECK_EQUAL(*scene.nodes[box].parent, rig);
-    BOOST_CHECK_EQUAL(*scene.nodes[mesh].parent, box);
-    checkVector(glm::vec3(world(scene, mesh)[3]), glm::vec3(2.0F, 1.0F, 0.0F));
+    BOOST_REQUIRE(scene.nodes[box].mesh);
+    BOOST_CHECK_EQUAL(scene.meshes[*scene.nodes[box].mesh].name, "BoxMesh");
+    checkVector(glm::vec3(world(scene, box)[3]), glm::vec3(2.0F, 1.0F, 0.0F));
 }
 
 /**
@@ -104,7 +105,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_the_hierarchy_y_up_test) {
 BOOST_AUTO_TEST_CASE(usd_reads_a_mesh_as_polygons_test) {
     const Scene scene = readScene("data/scene.usda");
 
-    const Node& node = scene.nodes[nodeNamed(scene, "BoxMesh")];
+    const Node& node = scene.nodes[nodeNamed(scene, "Box")];
     BOOST_REQUIRE(node.mesh);
     const v3d::interchange::Mesh& mesh = scene.meshes[*node.mesh];
     BOOST_CHECK(!mesh.triangulated);
@@ -118,7 +119,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_a_mesh_as_polygons_test) {
 BOOST_AUTO_TEST_CASE(usd_reads_a_camera_as_gltf_does_test) {
     const Scene scene = readScene("data/scene.usda");
 
-    const std::size_t lens = nodeNamed(scene, "ShotLens");
+    const std::size_t lens = nodeNamed(scene, "Shot");
     BOOST_REQUIRE(scene.nodes[lens].camera);
     const Camera& camera = scene.cameras[*scene.nodes[lens].camera];
     BOOST_CHECK(camera.projection == Camera::Projection::Perspective);
@@ -136,7 +137,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_a_camera_as_gltf_does_test) {
 BOOST_AUTO_TEST_CASE(usd_reads_a_spot_light_as_gltf_does_test) {
     const Scene scene = readScene("data/scene.usda");
 
-    const std::size_t beam = nodeNamed(scene, "LampBeam");
+    const std::size_t beam = nodeNamed(scene, "Lamp");
     BOOST_REQUIRE(scene.nodes[beam].light);
     const Light& light = scene.lights[*scene.nodes[beam].light];
     BOOST_CHECK(light.type == Light::Type::Spot);
@@ -168,9 +169,16 @@ BOOST_AUTO_TEST_CASE(usd_reads_keyed_translation_test) {
 }
 
 /**
- * A keyed prim at the top of a z up stage goes beneath a group that turns and scales it, so its
- * keys keep their meaning. A still one takes the turn and the scale into its own placement.
+ * The stage's frames a second and its start and end codes are the scene's timeline.
  **/
+BOOST_AUTO_TEST_CASE(usd_reads_the_timeline_test) {
+    const Scene scene = readScene("data/scene.usda");
+
+    BOOST_CHECK_CLOSE(scene.timeline.rate, 24.0F, 0.01F);
+    BOOST_CHECK_CLOSE(scene.timeline.start, 1.0F / 24.0F, 0.01F);
+    BOOST_CHECK_CLOSE(scene.timeline.end, 25.0F / 24.0F, 0.01F);
+}
+
 /**
  * An invisible prim is neither seen nor rendered, and a guide or a proxy is seen and not
  * rendered. A prim beneath an invisible one keeps its own values, and a prim with the render
@@ -196,6 +204,11 @@ BOOST_AUTO_TEST_CASE(usd_reads_visibility_and_purpose_test) {
     }
 }
 
+/**
+ * Every length of a stage in centimetres is read in metres. A keyed prim at the top of a z up
+ * stage goes beneath a group that turns it, so its keys keep their meaning. A still one takes the
+ * turn into its own placement.
+ **/
 BOOST_AUTO_TEST_CASE(usd_turns_a_z_up_stage_in_centimetres_test) {
     const Scene scene = readScene("data/keyed_root.usda");
 
@@ -203,15 +216,17 @@ BOOST_AUTO_TEST_CASE(usd_turns_a_z_up_stage_in_centimetres_test) {
     const std::size_t mover = nodeNamed(scene, "Mover");
     BOOST_CHECK_EQUAL(*scene.nodes[mover].parent, stage);
     BOOST_REQUIRE_EQUAL(scene.channels.size(), 1U);
-    BOOST_CHECK_CLOSE(scene.channels[0].values.back().x, 100.0F, 0.01F);
-    BOOST_CHECK_CLOSE(scene.channels[0].times.back(), 1.0F, 0.01F);
     // a hundred centimetres along x is a metre along x
-    checkVector(glm::vec3(scene.nodes[stage].placement.matrix() * glm::vec4(100.0F, 0.0F, 0.0F, 1.0F)), glm::vec3(1.0F, 0.0F, 0.0F));
+    BOOST_CHECK_CLOSE(scene.channels[0].values.back().x, 1.0F, 0.01F);
+    BOOST_CHECK_CLOSE(scene.channels[0].times.back(), 1.0F, 0.01F);
+    checkVector(glm::vec3(scene.nodes[stage].placement.matrix() * glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)), glm::vec3(1.0F, 0.0F, 0.0F));
 
     const std::size_t fin = nodeNamed(scene, "Fin");
     BOOST_CHECK(!scene.nodes[fin].parent);
-    // a centimetre up z is a centimetre up y
-    checkVector(glm::vec3(world(scene, fin) * glm::vec4(0.0F, 0.0F, 1.0F, 0.0F)), glm::vec3(0.0F, 0.01F, 0.0F));
+    // up z is up y, and a centimetre along the stage's y is a centimetre toward -z
+    checkVector(glm::vec3(world(scene, fin) * glm::vec4(0.0F, 0.0F, 1.0F, 0.0F)), glm::vec3(0.0F, 1.0F, 0.0F));
+    const v3d::interchange::Mesh& mesh = scene.meshes[*scene.nodes[fin].mesh];
+    checkVector(glm::vec3(world(scene, fin) * glm::vec4(mesh.points[2], 1.0F)), glm::vec3(0.0F, 0.0F, -0.01F));
 }
 
 /**

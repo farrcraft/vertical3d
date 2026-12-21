@@ -156,7 +156,7 @@ void build(scene::Scene & scene, const Ball & ball) {
 }
 
 /** The glass ball's picture, on a number of threads and an instruction set at most. **/
-film::Snapshot ballOf(const Ball & ball, unsigned int threads = 0, cpu::Isa newest = cpu::Isa::Avx512) {
+film::Snapshot ballOf(const Ball & ball, unsigned int threads = 0, cpu::Isa newest = cpu::kNewestIsa) {
     scene::Scene scene(scene::kinds());
     build(scene, ball);
     CpuDevice device(threads, newest);
@@ -278,7 +278,7 @@ BOOST_AUTO_TEST_CASE(moya_caustics_a_walked_render_is_the_same_on_every_run_test
     const Ball ball { .radius = 0.02F, .point = true, .samples = 16 };
     const film::Snapshot every = ballOf(ball);
     BOOST_TEST(sameBytes(ballOf(ball, 1), every));
-    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2 }) {
+    for (const cpu::Isa isa : older()) {
         BOOST_TEST(sameBytes(ballOf(ball, 0, isa), every));
     }
 }

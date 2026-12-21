@@ -50,6 +50,9 @@ namespace v3d::render::realtime::renderer {
  * Every 2D thing in the engine draws through Quad: a rectangle, a sprite and a glyph differ
  * only in which texture is bound and what the vertex colour is.
  *
+ * Everything is blended premultiplied. A texture stored straight is premultiplied after it is
+ * sampled, so it draws as it would blended straight.
+ *
  * An app fills a canvas::Canvas on the CPU during a tick. submit() uploads its geometry into
  * buffers of the frame about to be recorded, and turns each of its batches into a draw item
  * on a pass. The buffers are per frame in flight, because the device may still be reading
@@ -126,6 +129,7 @@ class Quad final {
         uint32_t text;       /**< how the batch is drawn, one of internal/TextModes.h **/
         uint32_t texture;
         uint32_t bands = 0;  /**< a curve batch's bands **/
+        uint32_t straight = 0;  /**< 1 when the batch's texture is stored straight, and is premultiplied after sampling **/
     };
 
     /**

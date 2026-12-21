@@ -4,8 +4,15 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/brep/Assign.h>
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Layer.h>
+#include <api/brep/Triangulation.h>
 #include <api/engine/Application.h>
 #include <api/engine/Launch.h>
+#include <api/image/Factory.h>
+#include <api/image/Image.h>
 #include <api/event/Commands.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
@@ -23,16 +30,25 @@
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Project.h>
+#include <vertical3d/tests/support/Exports.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
 #include <expected>
 #include <fstream>
 #include <ios>
 #include <iostream>
+#include <iterator>
+#include <optional>
+#include <ranges>
 #include <sstream>
 #include <stop_token>
 #include <streambuf>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/directory.hpp>
@@ -45,8 +61,14 @@
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace {
+
+/**
+ * Each corner of a mesh's triangles: its position, its normal and its texture coordinate.
+ **/
+using Corner = std::array<float, 8>;
 
 /**
  * A directory in the temporary directory, removed before and after the test, holding a script
@@ -264,6 +286,26 @@ BOOST_AUTO_TEST_CASE(a_headless_run_waits_for_its_batch) {
 }
 
 /**
+ * A headless run exports the scene its script made, as glTF, USD and RIB, each into the project
+ * by the name the script gives. Its RIB file is seen from the scene's camera, since there is no
+ * view. A RIB export of a scene with no camera is refused, which fails the run.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_exports) {
+    const Scratch scratch("exports");
+    std::ignore = filmed(scratch.project());
+    BOOST_REQUIRE_EQUAL(headless(scratch.script(
+        "project.export_scene({ file: 'out.glb' });\nproject.export_scene({ file: 'out.usda' });\nproject.export_scene({ file: 'out.rib' });\n"),
+        scratch.project()), 0);
+    BOOST_CHECK(boost::filesystem::exists(scratch.project() / "out.glb"));
+    BOOST_CHECK(boost::filesystem::exists(scratch.project() / "out.usda"));
+    BOOST_CHECK(boost::filesystem::exists(scratch.project() / "out.rib"));
+
+    const Scratch empty("exports_no_camera");
+    BOOST_CHECK_NE(headless(empty.script(BUILDS + std::string("project.export_scene({ file: 'out.rib' });\n")), empty.project()), 0);
+    BOOST_CHECK(!boost::filesystem::exists(empty.project() / "out.rib"));
+}
+
+/**
  * A frame that fails makes the run exit with a failure.
  **/
 BOOST_AUTO_TEST_CASE(a_failed_frame_fails_the_run) {
@@ -464,6 +506,245 @@ BOOST_AUTO_TEST_CASE(the_pillars_example_saves_and_renders_its_scene) {
     for (const char* const frame : { ".0001.png", ".0002.png", ".0003.png" }) {
         BOOST_CHECK(boost::filesystem::exists(scratch.project() / "renders" / camera / (camera + frame)));
     }
+}
+
+/**
+ * Checks that an export is the file committed from it but for rounding, and leaves the export in
+ * data_out/ when it is not, to be copied over the committed file.
+ *
+ * @param then what else to do once the export is copied over the committed file
+ **/
+void checkExport(const boost::filesystem::path& exported, const boost::filesystem::path& committed, const std::string& what, const std::string& then) {
+    const std::optional<std::string> differs = exported.extension() == ".glb" ? v3d::editor::exports::glbDiffers(exported, committed)
+                                                                               : v3d::editor::exports::usdaDiffers(exported, committed);
+    if (differs) {
+        boost::filesystem::create_directory("data_out");
+        boost::filesystem::copy_file(exported, boost::filesystem::path("data_out") / exported.filename(), boost::filesystem::copy_options::overwrite_existing);
+    }
+    BOOST_CHECK_MESSAGE(!differs, what << " is not what robot.ts exports: " << differs.value_or("") << ". Copy data_out/" << exported.filename().string()
+                                       << " over it" << then);
+}
+
+/**
+ * The robot example models its parts from primitives, and gives the body hard, creased edges and
+ * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, and
+ * saves and exports the scene. Its glTF export is the one the diorama demo places, and its USD
+ * export the one the Blender fixtures are made from, each but for the rounding of its numbers.
+ **/
+BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
+    const Scratch scratch("robot");
+    boost::filesystem::create_directories(scratch.project());
+    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
+    BOOST_TEST_INFO(ran.printed);
+    BOOST_REQUIRE(ran.succeeded);
+
+    const boost::shared_ptr<v3d::editor::document::Document> document = saved(scratch.project());
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = document->scene();
+    for (const char* const name : { "Robot", "HeadTurn", "Body", "Head", "Antenna", "Tip", "ArmLeft", "ArmRight", "Shot", "Sun" }) {
+        BOOST_CHECK_MESSAGE(scene->named(name), name);
+    }
+    BOOST_CHECK_EQUAL(scene->timeline().end, 49);
+    const auto mesh = [&scene](const char* name) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> found = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(scene->named(name));
+        BOOST_REQUIRE(found);
+        return found->geometry();
+    };
+
+    // a cube, with an inset and an extrude on top, two underneath and one in front
+    const boost::shared_ptr<v3d::brep::BRep> body = mesh("Body");
+    BOOST_CHECK_EQUAL(body->faceCount(), 38U);
+    const std::vector<float>* const creases = body->attributes().values<float>(v3d::brep::Attributes::EDGE_CREASE);
+    const std::vector<bool>* const sharp = body->attributes().values<bool>(v3d::brep::Attributes::SHARP);
+    BOOST_REQUIRE(creases);
+    BOOST_REQUIRE(sharp);
+    BOOST_CHECK_GE(std::ranges::count(*creases, 2.0F), 12);
+    BOOST_CHECK_GE(std::ranges::count(*sharp, true), 12);
+    // the head's front is split in two, and one half is set in
+    BOOST_CHECK_EQUAL(mesh("Head")->faceCount(), 15U);
+    BOOST_CHECK((v3d::brep::colorOf(*mesh("Tip"), v3d::brep::Domain::Face, { 0 }) == glm::vec4(1.0F, 0.2F, 0.05F, 1.0F)));
+
+    // each key, at its frame
+    const auto keys = [&scene](const char* name, const char* path) {
+        const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene->named(name);
+        BOOST_REQUIRE(item);
+        std::vector<std::pair<float, float>> each;
+        for (const v3d::animation::Curve::Key& key : scene->curves(item->id()).at(path).keys()) {
+            each.emplace_back(key.frame, key.value);
+        }
+        return each;
+    };
+    const auto check = [](const std::vector<std::pair<float, float>>& keyed, const std::vector<std::pair<float, float>>& wanted) {
+        BOOST_REQUIRE_EQUAL(keyed.size(), wanted.size());
+        for (std::size_t index = 0; index < wanted.size(); index++) {
+            BOOST_CHECK_EQUAL(keyed[index].first, wanted[index].first);
+            BOOST_CHECK_SMALL(keyed[index].second - wanted[index].second, 1e-4F);
+        }
+    };
+    check(keys("Robot", "translation.y"), { { 1.0F, 1.0F }, { 25.0F, 1.2F }, { 49.0F, 1.0F } });
+    check(keys("HeadTurn", "rotation.y"), { { 1.0F, 0.0F }, { 13.0F, 35.0F }, { 37.0F, -35.0F }, { 49.0F, 0.0F } });
+    check(keys("Shot", "lens.fov"), { { 1.0F, 40.0F }, { 49.0F, 28.0F } });
+
+    for (const char* const file : { "robot.glb", "robot.usda" }) {
+        BOOST_CHECK_MESSAGE(boost::filesystem::exists(scratch.project() / file), file);
+    }
+    checkExport(scratch.project() / "robot.glb", V3D_DIORAMA_ROBOT, "the diorama's robot.glb", "");
+    checkExport(scratch.project() / "robot.usda", "fixtures/robot.usda", "fixtures/robot.usda", ", and make the Blender fixtures again");
+}
+
+std::vector<Corner> cornersOf(const v3d::brep::BRep& mesh) {
+    const v3d::brep::Triangles triangles = v3d::brep::triangulate(mesh, v3d::brep::Normals::Stored);
+    std::vector<Corner> corners;
+    for (std::size_t vertex = 0; vertex < triangles.positions.size(); vertex++) {
+        const glm::vec3& at = triangles.positions[vertex];
+        const glm::vec3& normal = triangles.normals[vertex];
+        const glm::vec2 uv = vertex < triangles.uvs.size() ? triangles.uvs[vertex] : glm::vec2(-1.0F);
+        corners.push_back({ at.x, at.y, at.z, normal.x, normal.y, normal.z, uv.x, uv.y });
+    }
+    return corners;
+}
+
+/**
+ * How many corners of one mesh have no corner of the other within a thousandth in every value.
+ **/
+std::size_t unmatched(const std::vector<Corner>& from, const std::vector<Corner>& in) {
+    return static_cast<std::size_t>(std::ranges::count_if(from, [&in](const Corner& corner) {
+        return std::ranges::none_of(in, [&corner](const Corner& other) {
+            return std::ranges::all_of(std::views::iota(std::size_t{ 0 }, corner.size()),
+                [&](std::size_t value) { return std::fabs(corner.at(value) - other.at(value)) < 1.0e-3F; });
+        });
+    }));
+}
+
+/**
+ * Blender imports the robot's glTF and USD exports and exports each again, and the editor reads
+ * back what Blender wrote. Every part keeps its positions, normals and UVs through both. The
+ * robot's rise and fall and its head's turn keep their values on every frame through both. The
+ * camera's angle and the body's creases keep theirs through USD, as glTF holds no creases.
+ **/
+BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
+    const Scratch scratch("robot_blender");
+    boost::filesystem::create_directories(scratch.project());
+    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
+    BOOST_TEST_INFO(ran.printed);
+    BOOST_REQUIRE(ran.succeeded);
+    const boost::shared_ptr<v3d::editor::document::Document> robot = saved(scratch.project());
+
+    const auto geometry = [](const v3d::editor::scene::Scene& scene, const char* name) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> found = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(scene.named(name));
+        BOOST_REQUIRE_MESSAGE(found, name);
+        return found->geometry();
+    };
+    const auto value = [](const v3d::editor::scene::Scene& scene, const char* name, const char* path, float frame) {
+        const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene.named(name);
+        BOOST_REQUIRE_MESSAGE(item, name);
+        const auto curves = scene.curves(item->id());
+        const auto found = curves.find(path);
+        BOOST_REQUIRE_MESSAGE(found != curves.end(), std::string(name) + " has no " + path);
+        return found->second.sample(frame);
+    };
+
+    for (const char* const file : { "blender_robot.glb", "blender_robot.usda" }) {
+        BOOST_TEST_CONTEXT(file) {
+            v3d::editor::document::Document read(boost::make_shared<v3d::log::Logger>(), scratch.project() / file);
+            BOOST_REQUIRE(read.importScene(boost::filesystem::path("fixtures") / file).has_value());
+            const v3d::editor::scene::Scene& theirs = *read.scene();
+            const v3d::editor::scene::Scene& ours = *robot->scene();
+            for (const char* const part : { "Body", "Head", "Antenna", "Tip", "ArmLeft", "ArmRight" }) {
+                BOOST_TEST_CONTEXT(part) {
+                    const std::vector<Corner> made = cornersOf(*geometry(ours, part));
+                    const std::vector<Corner> back = cornersOf(*geometry(theirs, part));
+                    BOOST_TEST(unmatched(made, back) == 0U);
+                    BOOST_TEST(unmatched(back, made) == 0U);
+                }
+            }
+            for (const float frame : { 1.0F, 7.0F, 13.0F, 25.0F, 37.0F, 49.0F }) {
+                BOOST_TEST_CONTEXT("frame " << frame) {
+                    BOOST_TEST(std::fabs(value(theirs, "Robot", "translation.y", frame) - value(ours, "Robot", "translation.y", frame)) < 1.0e-3F);
+                    BOOST_TEST(std::fabs(value(theirs, "HeadTurn", "rotation.y", frame) - value(ours, "HeadTurn", "rotation.y", frame)) < 1.0e-2F);
+                }
+            }
+        }
+    }
+
+    v3d::editor::document::Document read(boost::make_shared<v3d::log::Logger>(), scratch.project() / "usd");
+    BOOST_REQUIRE(read.importScene(boost::filesystem::path("fixtures") / "blender_robot.usda").has_value());
+    for (const float frame : { 1.0F, 25.0F, 49.0F }) {
+        BOOST_TEST(std::fabs(value(*read.scene(), "Shot", "lens.fov", frame) - value(*robot->scene(), "Shot", "lens.fov", frame)) < 1.0e-2F);
+    }
+    const auto creased = [](const v3d::brep::BRep& mesh) {
+        const std::vector<float>* const creases = mesh.attributes().values<float>(v3d::brep::Attributes::EDGE_CREASE);
+        return creases ? std::ranges::count_if(*creases, [](float crease) { return std::fabs(crease - 2.0F) < 1.0e-3F; }) : 0;
+    };
+    BOOST_TEST(creased(*geometry(*read.scene(), "Body")) == creased(*geometry(*robot->scene(), "Body")));
+    BOOST_TEST(creased(*geometry(*robot->scene(), "Body")) >= 12);
+}
+
+/**
+ * The mean brightness of each block of a picture cut into a grid of four by four, from 0 to 1.
+ **/
+std::array<float, 16> blocksOf(const v3d::image::Image& picture) {
+    std::array<float, 16> sums{};
+    std::array<unsigned int, 16> counts{};
+    const unsigned int channels = picture.bpp() / 8U;
+    for (unsigned int row = 0; row < picture.height(); row++) {
+        for (unsigned int column = 0; column < picture.width(); column++) {
+            const unsigned int at = ((row * picture.width()) + column) * channels;
+            const float grey = (static_cast<float>(picture[at]) + static_cast<float>(picture[at + 1]) + static_cast<float>(picture[at + 2])) / (3.0F * 255.0F);
+            const std::size_t block = ((row * 4U / picture.height()) * 4U) + (column * 4U / picture.width());
+            sums.at(block) += grey;
+            counts.at(block)++;
+        }
+    }
+    for (std::size_t block = 0; block < sums.size(); block++) {
+        sums.at(block) /= static_cast<float>(std::max(counts.at(block), 1U));
+    }
+    return sums;
+}
+
+/**
+ * moya.exe renders the robot's USD export as it renders the RIB export of the same frame: the
+ * same framing, the same hand, the same light and the same matte surface. Each block of the two
+ * pictures is as bright, to the noise of their few samples, and the light falls from the left in
+ * both, so a mirrored export would differ.
+ **/
+BOOST_AUTO_TEST_CASE(the_robot_renders_alike_through_its_usd_and_rib_exports) {
+    const Scratch scratch("robot_renders");
+    boost::filesystem::create_directories(scratch.project());
+    std::ifstream example("data/scripts/examples/robot.ts", std::ios::binary);
+    BOOST_REQUIRE(example.is_open());
+    const std::string source((std::istreambuf_iterator<char>(example)), std::istreambuf_iterator<char>());
+    const Ran ran = headlessHere(scratch.script(source + "\ntimeline.playback.last();\nproject.export_scene({ file: 'robot.rib' });\n"), scratch.project());
+    BOOST_TEST_INFO(ran.printed);
+    BOOST_REQUIRE(ran.succeeded);
+
+    const std::stop_source never;
+    const auto render = [&](const std::string& file, const std::vector<std::string>& more) -> boost::shared_ptr<v3d::image::Image> {
+        const boost::filesystem::path picture = scratch.project() / (file + ".png");
+        std::vector<std::string> arguments{ "--silent", "--file", (scratch.project() / file).string(), "--width", "160", "--height", "120",
+            "--output", picture.string() };
+        arguments.insert(arguments.end(), more.begin(), more.end());
+        BOOST_REQUIRE_EQUAL(v3d::editor::render::runProgram(boost::filesystem::path(V3D_MOYA), arguments, never.get_token()), 0);
+        v3d::image::Factory factory;
+        return factory.read(picture.string()).value_or(nullptr);
+    };
+    const boost::shared_ptr<v3d::image::Image> usd = render("robot.usda", { "--frame", "49" });
+    const boost::shared_ptr<v3d::image::Image> rib = render("robot.rib", {});
+    BOOST_REQUIRE(usd && rib);
+    BOOST_REQUIRE_EQUAL(usd->width(), rib->width());
+    BOOST_REQUIRE_EQUAL(usd->height(), rib->height());
+
+    const std::array<float, 16> ours = blocksOf(*usd);
+    const std::array<float, 16> theirs = blocksOf(*rib);
+    for (std::size_t block = 0; block < ours.size(); block++) {
+        BOOST_TEST_INFO("block " << block << ": " << ours.at(block) << " against " << theirs.at(block));
+        BOOST_CHECK_LE(std::fabs(ours.at(block) - theirs.at(block)), 0.02F + (0.1F * theirs.at(block)));
+    }
+    // the sun stands at -x, so the picture's left half, toward -x, is the brighter
+    const auto side = [](const std::array<float, 16>& blocks, std::size_t from) {
+        return blocks.at(from + 4) + blocks.at(from + 8) + blocks.at(from + 12);
+    };
+    BOOST_CHECK_GT(side(ours, 1), side(ours, 2));
+    BOOST_CHECK_GT(side(theirs, 1), side(theirs, 2));
 }
 
 };  // namespace

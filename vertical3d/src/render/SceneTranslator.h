@@ -9,6 +9,7 @@
 #include <api/type/camera/Profile.h>
 #include <moya/libmoya/scene/build/Light.h>
 #include <moya/libmoya/scene/build/Parameters.h>
+#include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
@@ -30,6 +31,7 @@
 #include <vector>
 
 #include "RIBExportVisitor.h"
+#include "Triangles.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -56,7 +58,11 @@ namespace v3d::editor::render {
  * them, as moya's RIB client numbers it. Each run of a curve after the first, and a mesh named as
  * one of them, then each keep an instance of their own.
  * Moving one item sets its instance's transformation alone. An object no item makes any more is
- * removed. An update that changes anything commits once.
+ * removed. A primvar is declared again only when it changes. A scene takes no primvar back, so a
+ * mesh that loses one is removed and made again. An update that changes anything commits once.
+ *
+ * **A mesh carries its normals, texture coordinates and colours** as the primvars N, st and Cs,
+ * declared as moya's RIB client declares the RIB export's parameters of the same names.
  **/
 class SceneTranslator final {
  public:
@@ -133,6 +139,15 @@ class SceneTranslator final {
      **/
     void assign(const v3d::moya::scene::Handle& object, const v3d::moya::scene::build::Parameters& parameters);
 
+    /**
+     * The mesh of a geometry's triangles, named for the item that makes it, with the primvars the
+     * RIB export's parameters declare through moya's RIB client.
+     **/
+    v3d::moya::scene::Handle mesh(const std::string& name, const Triangles& cut);
+
+    /** Remove an object from the scene, and what is held of its values and primvars. **/
+    void forget(const v3d::moya::scene::Handle& object);
+
     /** The light of some terms, named for the item that makes it. **/
     void light(const v3d::moya::scene::build::Light& terms, const std::string& name);
 
@@ -144,6 +159,8 @@ class SceneTranslator final {
     std::map<std::pair<std::string, std::string>, v3d::moya::scene::Handle> objects_;
     /** The values set on each object, by its handle's index and generation. **/
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::map<std::string, v3d::moya::scene::Value>> values_;
+    /** The primvars declared on each object, by its handle's index and generation. **/
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<v3d::moya::scene::Declaration>> primvars_;
     std::set<std::pair<std::string, std::string>> seen_;
     bool changed_ = false;
 };

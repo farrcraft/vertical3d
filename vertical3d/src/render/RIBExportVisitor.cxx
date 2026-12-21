@@ -56,6 +56,40 @@ const Declaration UNIFORM_FLOAT(Declaration::Storage::UNIFORM, Declaration::Type
 const Declaration UNIFORM_POINT(Declaration::Storage::UNIFORM, Declaration::Type::POINT, 1);
 const Declaration UNIFORM_STRING(Declaration::Storage::UNIFORM, Declaration::Type::STRING, 1);
 
+/** The storage class of values for each point or for each corner. **/
+Declaration::Storage storageOf(bool corners) {
+    return corners ? Declaration::Storage::FACEVARYING : Declaration::Storage::VERTEX;
+}
+
+/** Vectors as their floats, one after another. **/
+template <typename T>
+std::vector<float> flattened(const std::vector<T>& values) {
+    std::vector<float> floats;
+    floats.reserve(values.size() * T::length());
+    for (const T& value : values) {
+        for (typename T::length_type at = 0; at < T::length(); at++) {
+            floats.push_back(value[at]);
+        }
+    }
+    return floats;
+}
+
+/** A mesh's points, and its normals, texture coordinates and colours as N, st and Cs. **/
+ParameterList parametersOf(const Triangles& cut) {
+    ParameterList list;
+    list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), flattened(cut.points), {});
+    if (cut.normals) {
+        list.add("N", Declaration(storageOf(cut.normals->corners), Declaration::Type::NORMAL, 1), flattened(cut.normals->values), {});
+    }
+    if (cut.uvs) {
+        list.add("st", Declaration(storageOf(cut.uvs->corners), Declaration::Type::FLOAT, 2), flattened(cut.uvs->values), {});
+    }
+    if (cut.colors) {
+        list.add("Cs", Declaration(storageOf(cut.colors->corners), Declaration::Type::COLOR, 1), flattened(cut.colors->values), {});
+    }
+    return list;
+}
+
 };  // namespace
 
 RIBExportVisitor::Geometries RIBExportVisitor::shared(const scene::Scene& scene) {
@@ -118,7 +152,8 @@ void RIBExportVisitor::begin(const v3d::type::camera::Camera& camera, const Outp
     send(handler_->clipping({.hither = clipping.x, .yon = clipping.y}));
 
     // the transform set between Projection and WorldBegin is the world to camera
-    // transformation, which a view matrix already is
+    // transformation, which a view matrix already is. RIB's camera space is
+    // left-handed, and a right-handed view's matrix holds the mirror into it
     send(handler_->transform(camera.view()));  // NOLINT(build/include_what_you_use)
 
     send(handler_->worldBegin());
@@ -211,13 +246,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
     v3d::rib::requests::PointsPolygons faces;
     faces.counts.assign(cut.indices.size() / 3, 3U);
     faces.indices.assign(cut.indices.begin(), cut.indices.end());
-    std::vector<float> points;
-    points.reserve(cut.points.size() * 3);
-    for (const glm::vec3& point : cut.points) {
-        points.insert(points.end(), { point.x, point.y, point.z });
-    }
-    ParameterList list;
-    list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), points, {});
+    const ParameterList list = parametersOf(cut);
     if (!shared_.contains(geometry)) {
         send(body_.pointsPolygons(faces, list));
         return;

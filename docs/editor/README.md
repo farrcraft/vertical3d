@@ -20,7 +20,7 @@ notices over the same canvas.
 | [Scripting.md](Scripting.md) | Let a script run a command, place an item by value, run with no window, or change what the console lists |
 | [Animation.md](Animation.md) | Key item properties, and play them back with the Animate menu |
 | [Rendering.md](Rendering.md) | Render the scene with moya, into the render view or as a batch of frames |
-| [Files.md](Files.md) | Change the project layout, the scene document format, importing, or the RIB export |
+| [Files.md](Files.md) | Change the project layout, the scene document format, importing, or the glTF, USD and RIB exports |
 
 ## Running it
 

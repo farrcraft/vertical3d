@@ -7,6 +7,8 @@
 
 #include <cstddef>
 
+#include "Image.h"
+
 namespace v3d::image {
 
 /**
@@ -22,5 +24,25 @@ struct Run {
 };
 
 void swapRedBlue(const unsigned char* from, unsigned char* to, const Run& run);
+
+
+/**
+ * Multiply each colour channel of a straight image by its alpha, rounded to the nearest
+ * value, and mark the image premultiplied. A texel with no alpha becomes black. An image
+ * already premultiplied, or with no alpha channel, is left as it is.
+ *
+ * @param image the image to change in place
+ **/
+void premultiply(Image* image);
+
+/**
+ * Divide each colour channel of a premultiplied image by its alpha, rounded to the nearest
+ * value, and mark the image straight. A texel with no alpha stays black. The colour of a
+ * texel with little alpha comes back to a few values, since premultiplying kept only that
+ * many. An image already straight, or with no alpha channel, is left as it is.
+ *
+ * @param image the image to change in place
+ **/
+void unpremultiply(Image* image);
 
 };  // namespace v3d::image

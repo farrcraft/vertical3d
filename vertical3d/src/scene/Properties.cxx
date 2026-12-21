@@ -272,27 +272,37 @@ glm::quat fromEuler(const glm::vec3& degrees, item::Item::Order order) {
  **/
 glm::vec3 eulerNear(const glm::quat& rotation, const glm::vec3& near, item::Item::Order order) {
     // the matrix is the last turn times the middle times the first, indexed by column and then
-    // row. The middle angle comes from the sine in the last axis's row of the first axis's
-    // column, and the other two from the rest of that row and column. An order that is not a
-    // cyclic turn of x, y and z flips the signs of the sines it reads
+    // row. The sine of the middle angle is in the last axis's row of the first axis's column,
+    // and the first angle comes from the rest of that row. An order that is not a cyclic turn
+    // of x, y and z flips the signs of the sines it reads
     const Turns axes = turns(order);
     const glm::length_t first = axes[0];
     const glm::length_t middle = axes[1];
     const glm::length_t last = axes[2];
     const float sign = cyclic(axes) ? 1.0F : -1.0F;
-    const glm::mat3 matrix = glm::mat3_cast(glm::normalize(rotation));
-    const float sine = glm::clamp(-sign * matrix[first][last], -1.0F, 1.0F);
+    const glm::quat unit = glm::normalize(rotation);
+    const glm::mat3 matrix = glm::mat3_cast(unit);
+    const float sine = -sign * matrix[first][last];
+    const float cosine = std::hypot(matrix[middle][last], matrix[last][last]);
     glm::vec3 radians(0.0F);
-    radians[middle] = std::asin(sine);
-    // close to a quarter turn about the middle axis, the first and last turn about the same
-    // line, so the last is taken as 0
-    constexpr float locked = 0.99999F;
-    if (std::fabs(sine) < locked) {
+    radians[middle] = std::atan2(sine, cosine);
+    // at a quarter turn about the middle axis, the first and last turn about the same line, so
+    // the first takes the whole of it and the last is 0
+    constexpr float locked = 1.0e-6F;
+    if (cosine > locked) {
         radians[first] = std::atan2(sign * matrix[middle][last], matrix[last][last]);
-        radians[last] = std::atan2(sign * matrix[first][middle], matrix[first][first]);
     } else {
         radians[first] = std::atan2(-sign * matrix[last][middle], matrix[middle][middle]);
     }
+    // the last angle is what is left once the first and middle turns are taken away, so the
+    // three angles give the rotation back however close it is to a quarter turn
+    const auto about = [](float angle, glm::length_t axis) {
+        glm::vec3 line(0.0F);
+        line[axis] = 1.0F;
+        return glm::angleAxis(angle, line);
+    };
+    const glm::quat left = unit * glm::inverse(about(radians[middle], middle) * about(radians[first], first));
+    radians[last] = 2.0F * std::atan2(glm::vec3(left.x, left.y, left.z)[last], left.w);
     const glm::vec3 read = glm::degrees(radians);
     // the same rotation is given by half a turn more about the first and last axes, with the
     // middle one mirrored

@@ -3,20 +3,24 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Operations.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -25,7 +29,9 @@
 #include <boost/test/unit_test.hpp>
 
 #include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace {
 
@@ -37,10 +43,10 @@ std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
 }
 
 /**
- * Make a mesh hold what build() makes of faces, each its points in loop order.
+ * Make a mesh hold what build::mesh() makes of faces, each its points in loop order.
  **/
 void faces(v3d::brep::BRep* mesh, const std::vector<std::vector<glm::vec3>>& loops) {
-    const std::expected<v3d::brep::Built, v3d::type::Failure> made = v3d::brep::build(v3d::brep::Polygons::of(loops), v3d::brep::BuildOptions{});
+    const std::expected<v3d::brep::build::Built, v3d::type::Failure> made = v3d::brep::build::mesh(v3d::brep::build::Polygons::of(loops), v3d::brep::build::Options{});
     BOOST_REQUIRE(made.has_value());
     mesh->restore(made->mesh->snapshot());
 }
@@ -454,6 +460,269 @@ BOOST_AUTO_TEST_CASE(brep_extrude_refused_test) {
     BOOST_CHECK_EQUAL(refusal(v3d::brep::extrudeFaces(mesh, {0, 40})), "the mesh holds no face 40");
     BOOST_CHECK_EQUAL(refusal(v3d::brep::insetFaces(mesh, {0, 9}, 0.25F)), "the mesh holds no face 9");
     BOOST_CHECK(same(mesh.snapshot(), before));
+}
+
+/**
+ * A cube with an attribute on each domain, whose values on its edges and points are their own
+ * numbers, so a test can tell which value a part kept.
+ **/
+void tagged(v3d::brep::BRep* mesh) {
+    cube(mesh);
+    v3d::brep::Attributes& attributes = mesh->attributes();
+    const v3d::brep::Attributes::Counts counts = mesh->counts();
+    BOOST_REQUIRE(attributes.add("id", v3d::brep::Domain::Point, v3d::brep::Type::Int, counts[0]).has_value());
+    BOOST_REQUIRE(attributes.add("crease", v3d::brep::Domain::Edge, v3d::brep::Type::Float, counts[1]).has_value());
+    BOOST_REQUIRE(attributes.add("flat", v3d::brep::Domain::Face, v3d::brep::Type::Bool, counts[2]).has_value());
+    BOOST_REQUIRE(attributes.add("uv", v3d::brep::Domain::Corner, v3d::brep::Type::Uv, counts[3]).has_value());
+    for (v3d::brep::Index point = 0; point < mesh->vertexCount(); point++) {
+        (*attributes.values<std::int32_t>("id"))[point] = static_cast<std::int32_t>(point);
+    }
+    for (v3d::brep::Index edge = 0; edge < mesh->fullEdgeCount(); edge++) {
+        (*attributes.values<float>("crease"))[edge] = static_cast<float>(edge);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(brep_operations_keep_edge_numbers_and_attributes_test) {
+    // a closed mesh has as many edges as its points and faces less two, and every operation
+    // leaves each pair naming one numbered edge and each attribute a value for each part
+    const auto check = [](const v3d::brep::BRep& mesh) {
+        sound(mesh);
+        BOOST_CHECK_EQUAL(mesh.fullEdgeCount() + 2, mesh.vertexCount() + mesh.faceCount());
+    };
+
+    v3d::brep::BRep split;
+    tagged(&split);
+    BOOST_REQUIRE(v3d::brep::splitEdge(split, 0));
+    check(split);
+    BOOST_CHECK_EQUAL(split.fullEdgeCount(), 13U);
+    // the edges that were there keep their numbers and their values
+    for (v3d::brep::Index edge = 0; edge < 12; edge++) {
+        BOOST_CHECK_EQUAL(split.attributes().values<float>("crease")->at(edge), static_cast<float>(edge));
+    }
+
+    v3d::brep::BRep cut;
+    tagged(&cut);
+    BOOST_REQUIRE(v3d::brep::splitFace(cut, 0, 0, at(cut, glm::vec3(1.0F, 1.0F, 0.0F))));
+    check(cut);
+
+    v3d::brep::BRep extruded;
+    tagged(&extruded);
+    BOOST_REQUIRE(v3d::brep::extrudeFaces(extruded, { 1 }));
+    check(extruded);
+    BOOST_CHECK_EQUAL(extruded.fullEdgeCount(), 20U);
+
+    v3d::brep::BRep region;
+    tagged(&region);
+    BOOST_REQUIRE(v3d::brep::extrudeFaces(region, { 1, 2 }));
+    check(region);
+
+    v3d::brep::BRep inset;
+    tagged(&inset);
+    BOOST_REQUIRE(v3d::brep::insetFaces(inset, { 0, 1 }, 0.25F));
+    check(inset);
+    BOOST_CHECK_EQUAL(inset.fullEdgeCount(), 28U);
+}
+
+BOOST_AUTO_TEST_CASE(brep_merge_compacts_attributes_test) {
+    // merging the two ends of an edge removes the edge and a point, and the values of the parts
+    // left are the ones they had
+    v3d::brep::BRep mesh;
+    tagged(&mesh);
+    const v3d::brep::Index far = at(mesh, glm::vec3(1.0F, 0.0F, 0.0F));
+    const glm::vec3 kept = mesh.vertex(7)->point();
+    BOOST_REQUIRE(v3d::brep::mergeVertices(mesh, { 0, far }));
+    sound(mesh);
+    BOOST_CHECK_EQUAL(mesh.vertexCount(), 7U);
+    BOOST_CHECK_EQUAL(mesh.fullEdgeCount(), 11U);
+    const std::vector<std::int32_t>& ids = *mesh.attributes().values<std::int32_t>("id");
+    BOOST_REQUIRE_EQUAL(ids.size(), 7U);
+    BOOST_CHECK_EQUAL(ids[0], 0);
+    BOOST_CHECK((mesh.vertex(6)->point() == kept));
+    BOOST_CHECK_EQUAL(ids[6], 7);
+
+    // each edge left keeps the value it had, so none repeats
+    std::vector<float> creases = *mesh.attributes().values<float>("crease");
+    std::sort(creases.begin(), creases.end());
+    BOOST_CHECK(std::adjacent_find(creases.begin(), creases.end()) == creases.end());
+}
+
+BOOST_AUTO_TEST_CASE(brep_merge_weld_numbers_the_joined_edge_once_test) {
+    // two quads a gap apart, merged across it, share one numbered edge between them
+    v3d::brep::BRep mesh;
+    faces(&mesh, { { glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) },
+        { glm::vec3(1.5F, 0.0F, 0.0F), glm::vec3(1.5F, 1.0F, 0.0F), glm::vec3(2.0F, 1.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F) } });
+    BOOST_CHECK_EQUAL(mesh.fullEdgeCount(), 8U);
+    BOOST_REQUIRE(v3d::brep::mergeVertices(mesh, {at(mesh, glm::vec3(1.0F, 0.0F, 0.0F)), at(mesh, glm::vec3(1.5F, 0.0F, 0.0F))}));
+    BOOST_REQUIRE(v3d::brep::mergeVertices(mesh, {at(mesh, glm::vec3(1.0F, 1.0F, 0.0F)), at(mesh, glm::vec3(1.5F, 1.0F, 0.0F))}));
+    sound(mesh);
+    BOOST_CHECK_EQUAL(mesh.fullEdgeCount(), 7U);
+}
+
+/**
+ * The UV a painted mesh's corner holds: a sum of its point's coordinates and its face's tag, so a
+ * value blended between corners of one face is the UV of the blended point.
+ **/
+glm::vec2 paintedUv(const glm::vec3& point, std::int32_t tag) {
+    return glm::vec2(point.x + (2.0F * point.y) + (10.0F * static_cast<float>(tag)), point.z - point.y);
+}
+
+/**
+ * The colour a painted mesh's point holds: its coordinates.
+ **/
+glm::vec4 paintedColor(const glm::vec3& point) {
+    return glm::vec4(point, 1.0F);
+}
+
+/**
+ * A cube whose corners' UVs and points' colours follow from where they are, by paintedUv() and
+ * paintedColor(), and whose faces are tagged with their numbers and edges with their numbers
+ * plus one.
+ **/
+void painted(v3d::brep::BRep* mesh) {
+    cube(mesh);
+    v3d::brep::Attributes& attributes = mesh->attributes();
+    const v3d::brep::Attributes::Counts counts = mesh->counts();
+    BOOST_REQUIRE(attributes.add("tag", v3d::brep::Domain::Face, v3d::brep::Type::Int, counts[2]).has_value());
+    BOOST_REQUIRE(attributes.add("crease", v3d::brep::Domain::Edge, v3d::brep::Type::Float, counts[1]).has_value());
+    BOOST_REQUIRE(attributes.add("uv", v3d::brep::Domain::Corner, v3d::brep::Type::Uv, counts[3]).has_value());
+    BOOST_REQUIRE(attributes.add("color", v3d::brep::Domain::Point, v3d::brep::Type::Color, counts[0]).has_value());
+    for (v3d::brep::Index face = 0; face < mesh->faceCount(); face++) {
+        (*attributes.values<std::int32_t>("tag"))[face] = static_cast<std::int32_t>(face);
+        for (const v3d::brep::Index edge : v3d::brep::faceLoop(*mesh, face)) {
+            (*attributes.values<glm::vec2>("uv"))[edge] = paintedUv(mesh->vertex(mesh->edge(edge)->vertex())->point(), static_cast<std::int32_t>(face));
+        }
+    }
+    for (v3d::brep::Index edge = 0; edge < mesh->fullEdgeCount(); edge++) {
+        (*attributes.values<float>("crease"))[edge] = static_cast<float>(edge + 1);
+    }
+    for (v3d::brep::Index point = 0; point < mesh->vertexCount(); point++) {
+        (*attributes.values<glm::vec4>("color"))[point] = paintedColor(mesh->vertex(point)->point());
+    }
+}
+
+/**
+ * Whether every corner's UV and every point's colour still follow from where it is, and its
+ * face's tag, as painted() made them.
+ **/
+void stillPainted(const v3d::brep::BRep& mesh) {
+    const std::vector<std::int32_t>& tags = *mesh.attributes().values<std::int32_t>("tag");
+    const std::vector<glm::vec2>& uvs = *mesh.attributes().values<glm::vec2>("uv");
+    const std::vector<glm::vec4>& colors = *mesh.attributes().values<glm::vec4>("color");
+    for (v3d::brep::Index face = 0; face < mesh.faceCount(); face++) {
+        for (const v3d::brep::Index edge : v3d::brep::faceLoop(mesh, face)) {
+            const glm::vec3 point = mesh.vertex(mesh.edge(edge)->vertex())->point();
+            BOOST_CHECK_MESSAGE(glm::distance(uvs[edge], paintedUv(point, tags[face])) < 0.0001F,
+                "corner " + std::to_string(edge) + " of face " + std::to_string(face));
+        }
+    }
+    for (v3d::brep::Index point = 0; point < mesh.vertexCount(); point++) {
+        BOOST_CHECK_MESSAGE(glm::distance(colors[point], paintedColor(mesh.vertex(point)->point())) < 0.0001F, "point " + std::to_string(point));
+    }
+}
+
+/**
+ * The crease a painted mesh's half edge's numbered edge holds.
+ **/
+float creaseOf(const v3d::brep::BRep& mesh, v3d::brep::Index edge) {
+    return mesh.attributes().values<float>("crease")->at(mesh.edge(edge)->fullEdge());
+}
+
+BOOST_AUTO_TEST_CASE(brep_split_edge_blends_attributes_test) {
+    // the new point and the new corners either side of it take the values halfway along, and
+    // both parts of the edge keep its crease
+    v3d::brep::BRep mesh;
+    painted(&mesh);
+    const float crease = creaseOf(mesh, 0);
+    const v3d::brep::Index pair = mesh.edge(0)->pair();
+    const std::expected<v3d::brep::Index, v3d::type::Failure> middle = v3d::brep::splitEdge(mesh, 0);
+    BOOST_REQUIRE(middle);
+    sound(mesh);
+    stillPainted(mesh);
+    BOOST_CHECK_EQUAL(creaseOf(mesh, 0), crease);
+    BOOST_CHECK_EQUAL(creaseOf(mesh, mesh.edge(0)->next()), crease);
+    BOOST_CHECK_EQUAL(creaseOf(mesh, pair), crease);
+}
+
+BOOST_AUTO_TEST_CASE(brep_split_boundary_edge_blends_attributes_test) {
+    // an edge with one face splits its corners in that face alone
+    v3d::brep::BRep mesh;
+    faces(&mesh, { { glm::vec3(0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) } });
+    BOOST_REQUIRE(mesh.attributes().add("uv", v3d::brep::Domain::Corner, v3d::brep::Type::Uv, mesh.counts()[3]).has_value());
+    for (const v3d::brep::Index edge : v3d::brep::faceLoop(mesh, 0)) {
+        (*mesh.attributes().values<glm::vec2>("uv"))[edge] = paintedUv(mesh.vertex(mesh.edge(edge)->vertex())->point(), 0);
+    }
+    BOOST_REQUIRE(v3d::brep::splitEdge(mesh, 0));
+    for (const v3d::brep::Index edge : v3d::brep::faceLoop(mesh, 0)) {
+        BOOST_CHECK_SMALL(glm::distance(mesh.attributes().values<glm::vec2>("uv")->at(edge), paintedUv(mesh.vertex(mesh.edge(edge)->vertex())->point(), 0)),
+            0.0001F);
+    }
+}
+
+BOOST_AUTO_TEST_CASE(brep_split_face_blends_attributes_test) {
+    // the new face takes the face's tag, each corner of the new edge the face's corner at its
+    // vertex, and the new edge no crease
+    v3d::brep::BRep mesh;
+    painted(&mesh);
+    const std::expected<v3d::brep::Index, v3d::type::Failure> added = v3d::brep::splitFace(mesh, 1, at(mesh, glm::vec3(0.0F, 1.0F, 1.0F)),
+        at(mesh, glm::vec3(1.0F, 0.0F, 1.0F)));
+    BOOST_REQUIRE(added);
+    sound(mesh);
+    BOOST_CHECK_EQUAL(mesh.attributes().values<std::int32_t>("tag")->at(added.value_or(0)), 1);
+    stillPainted(mesh);
+    BOOST_CHECK_EQUAL(creaseOf(mesh, mesh.face(added.value_or(0))->edge()), 0.0F);
+}
+
+BOOST_AUTO_TEST_CASE(brep_extrude_blends_attributes_test) {
+    // each quad of the ring takes the tag and the corners of the face it grows from. The edge
+    // along the faces takes the outline's crease, and the edges up the extrusion none
+    for (const std::vector<v3d::brep::Index>& chosen : { std::vector<v3d::brep::Index>{ 1 }, std::vector<v3d::brep::Index>{ 1, 2 } }) {
+        v3d::brep::BRep mesh;
+        painted(&mesh);
+        const std::expected<std::vector<v3d::brep::Index>, v3d::type::Failure> ring = v3d::brep::extrudeFaces(mesh, chosen);
+        BOOST_REQUIRE(ring);
+        sound(mesh);
+        stillPainted(mesh);
+        for (const v3d::brep::Index quad : ring.value_or(std::vector<v3d::brep::Index>{})) {
+            // a quad's sides run along the faces, down, along the outline and up
+            const std::vector<v3d::brep::Index> sides = v3d::brep::faceLoop(mesh, quad);
+            BOOST_REQUIRE_EQUAL(sides.size(), 4U);
+            BOOST_CHECK_GT(creaseOf(mesh, sides[2]), 0.0F);
+            BOOST_CHECK_EQUAL(creaseOf(mesh, sides[0]), creaseOf(mesh, sides[2]));
+            BOOST_CHECK_EQUAL(creaseOf(mesh, sides[1]), 0.0F);
+            BOOST_CHECK_EQUAL(creaseOf(mesh, sides[3]), 0.0F);
+        }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(brep_inset_blends_attributes_test) {
+    // the copy's points and corners move their values toward the face's averages as far as the
+    // points move toward its centre, and the ring follows them
+    v3d::brep::BRep mesh;
+    painted(&mesh);
+    BOOST_REQUIRE(v3d::brep::insetFaces(mesh, { 0, 1 }, 0.25F));
+    sound(mesh);
+    stillPainted(mesh);
+}
+
+BOOST_AUTO_TEST_CASE(brep_merge_averages_point_attributes_test) {
+    // the merged point's colour is the average of the merged points', and the corners of the
+    // faces that keep them keep their values
+    v3d::brep::BRep mesh;
+    painted(&mesh);
+    const v3d::brep::Index far = at(mesh, glm::vec3(1.0F, 1.0F, 1.0F));
+    const std::expected<v3d::brep::Index, v3d::type::Failure> merged = v3d::brep::mergeVertices(mesh, { at(mesh, glm::vec3(1.0F, 1.0F, 0.0F)), far });
+    BOOST_REQUIRE(merged);
+    sound(mesh);
+    BOOST_CHECK_SMALL(glm::distance(mesh.attributes().values<glm::vec4>("color")->at(merged.value_or(0)), glm::vec4(1.0F, 1.0F, 0.5F, 1.0F)), 0.0001F);
+    const std::vector<glm::vec2>& uvs = *mesh.attributes().values<glm::vec2>("uv");
+    const std::vector<std::int32_t>& tags = *mesh.attributes().values<std::int32_t>("tag");
+    for (v3d::brep::Index face = 0; face < mesh.faceCount(); face++) {
+        for (const v3d::brep::Index edge : v3d::brep::faceLoop(mesh, face)) {
+            if (mesh.edge(edge)->vertex() != merged.value_or(0)) {
+                BOOST_CHECK_SMALL(glm::distance(uvs[edge], paintedUv(mesh.vertex(mesh.edge(edge)->vertex())->point(), tags[face])), 0.0001F);
+            }
+        }
+    }
 }
 
 };  // namespace

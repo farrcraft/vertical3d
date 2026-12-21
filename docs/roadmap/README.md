@@ -39,6 +39,7 @@ roadmap has none of these. It is not a schedule and it has no dates.
 
 | Roadmap | What it covers |
 |---|---|
+| [CutOutAuthoring.md](CutOutAuthoring.md) | Cut-out rigs made in the editor with no other tool: rigs in the scene, layered images in, meshes traced from images, weights, the keys a rig needs with a dopesheet and onion skin, constraints solved live, a preview that plays as a game does, and rigs exported with a packed atlas |
 | [MoyaRebuild.md](MoyaRebuild.md) | moya rebuilt as a spectral path tracer: a kernel source for every device, a retained scene interface, its own BVH, a BSDF library fed by MaterialX, physically based lights, compositing output, volumes, HIP and OptiX back ends, Hydra and OSL |
 | [ProductionSuite.md](ProductionSuite.md) | Vertical3D from storyboard to master: the editor's gaps, the tools of the suite, the libraries they share, the decisions it needs, and twenty milestones in order, each a document in `production/`. [ProductionSuiteSurvey.md](ProductionSuiteSurvey.md) holds the survey of established tools it is drawn from |
 
@@ -46,6 +47,7 @@ roadmap has none of these. It is not a schedule and it has no dates.
 
 | Roadmap | What it covered | Done by |
 |---|---|---|
+| [m01-MeshAttributesAndExport.md](completed/m01-MeshAttributesAndExport.md) | Milestone 1 of [ProductionSuite.md](ProductionSuite.md): UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD | [MeshAttributesAndExport](../plans/completed/MeshAttributesAndExport.md), 2026-12-20 |
 | [EditorScripting.md](completed/EditorScripting.md) | Scenes a script can finish: a rotation order for each item, shared meshes in a scene document, commands to place an item and set a key's interpolation, a headless mode, and batches in parallel | [EditorScripting](../plans/completed/EditorScripting.md), 2026-12-09 |
 | [Releases.md](completed/Releases.md) | Versioned releases of the apps: running from an install, a version in every app, install rules, a changelog and a release workflow, a Windows installer, the apps on Linux, and a Flatpak | [Releases](../plans/completed/Releases.md), 2026-11-06 |
 | [EditorModelling.md](completed/EditorModelling.md) | The editor: a dirty flag, multiple selection, modelling operations, the fixed views and resizable panes. The other menu command groups are in [TODO.md](../TODO.md#editor) | [EditorModelling](../plans/completed/EditorModelling.md), 2026-10-24 |

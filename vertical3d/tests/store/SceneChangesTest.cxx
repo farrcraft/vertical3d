@@ -31,7 +31,7 @@ BOOST_AUTO_TEST_CASE(store_rewrite_test) {
     BOOST_REQUIRE(store.write(scratch.path(), *scene).has_value());
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items"), 3);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 1);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 3);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 4);
 
     v3d::editor::scene::Scene read;
     BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
@@ -88,7 +88,7 @@ BOOST_AUTO_TEST_CASE(store_removes_and_moves_rows_test) {
     BOOST_CHECK_EQUAL(store.written().geometries, 1U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items"), 3);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 1);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 3);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 4);
 
     // putting it back, as a redone creation does, writes it again with its id
     scene->add(cube);

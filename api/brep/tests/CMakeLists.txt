@@ -1,7 +1,10 @@
 v3d_add_test(brep
 	"TestMain.cxx"
+	"AssignTest.cxx"
+	"AttributesTest.cxx"
 	"BRepTest.cxx"
 	"BuilderTest.cxx"
+	"NormalsTest.cxx"
 	"OperationsTest.cxx"
 	"PrimitivesTest.cxx"
 	"TriangulationTest.cxx"

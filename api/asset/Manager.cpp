@@ -80,6 +80,7 @@ void Manager::registerLoader(const boost::shared_ptr<Loader>& loader, const std:
     loaders_[loader->kind()] = loader;
     for (const std::string& extension : extensions) {
         extensions_[extension] = loader;
+        kindExtensions_[{ extension, loader->kind() }] = loader;
     }
 }
 
@@ -119,6 +120,16 @@ boost::shared_ptr<Loader> Manager::forExtension(std::string_view name) const {
 
 /**
  **/
+boost::shared_ptr<Loader> Manager::forExtension(std::string_view name, std::type_index kind) const {
+    auto found = kindExtensions_.find({ extensionOf(name), kind });
+    if (found == kindExtensions_.end()) {
+        return boost::shared_ptr<Loader>();
+    }
+    return found->second;
+}
+
+/**
+ **/
 Loaded Manager::load(std::string_view name) {
     const boost::shared_ptr<Loader> loader = forExtension(name);
     if (!loader) {
@@ -130,7 +141,10 @@ Loaded Manager::load(std::string_view name) {
 /**
  **/
 Loaded Manager::load(std::string_view name, std::type_index kind) {
-    boost::shared_ptr<Loader> loader = forExtension(name);
+    boost::shared_ptr<Loader> loader = forExtension(name, kind);
+    if (!loader) {
+        loader = forExtension(name);
+    }
     if (!loader) {
         loader = resolveLoader(kind);
     }

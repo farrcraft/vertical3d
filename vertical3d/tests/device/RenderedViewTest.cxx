@@ -85,7 +85,7 @@ std::string middleOf(v3d::test::Headless* headless, bool behind, const std::stri
     pass->camera(view.camera()->view(), view.camera()->projection());
 
     v3d::editor::view::ShadedPass shaded(headless->context);
-    shaded.submit(scene, { .shading = v3d::editor::view::Shading::Flat, .cull = v3d::editor::view::ViewPort::Cull::None }, pass.get());
+    shaded.submit(scene, { .shading = v3d::editor::view::Shading::Smooth, .cull = v3d::editor::view::ViewPort::Cull::None }, pass.get());
     canvas::Canvas quad;
     v3d::editor::view::RenderedViews::cover(view, picture, &quad);
     headless->context->quads()->submit(quad, pass.get());

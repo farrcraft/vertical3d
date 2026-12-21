@@ -53,25 +53,14 @@ namespace v3d::render::realtime::renderer {
  * through the same set 1 layout as a ui quad, so an atlas uploaded once serves both and there
  * is one descriptor pool rather than two. What differs is the vertex stage, which reads the
  * pass camera at set 0 instead of pushing a projection of its own.
+ *
+ * **Every quad blends premultiplied.** A batch names its blend and vertex format, which choose
+ * its pipeline. Normal and additive pictures and text share one, and multiply and screen have
+ * one each. Each of the three has a two-colour twin for pictures with a dark colour. A batch
+ * whose texture is stored straight is premultiplied after sampling.
  **/
 class World final {
  public:
-    /**
-     * How a canvas's quads combine with what is already drawn.
-     **/
-    enum class Blend : std::uint8_t {
-        /**
-         * Straight alpha over what is there: smoke, a sprite, a tinted fog.
-         **/
-        Alpha,
-
-        /**
-         * Added to what is there by the quad's alpha, so it only ever lightens: a flame, a
-         * spark, a flash. Two additive quads give the same picture in either order.
-         **/
-        Additive
-    };
-
     /**
      * What the world quad pipelines are built against.
      **/
@@ -110,14 +99,11 @@ class World final {
      *        drawn through, so a pass that never had one set draws them in clip space
      * @param layer the layer the items' sort key carries, which only has an effect in a
      *        pass that sorts
-     * @param blend how the canvas's quads combine with what the pass has already drawn. A
-     *        canvas is one blend, so a game fills a canvas of smoke and another of flame
      * @param tint multiplied into the colour of every quad in the canvas as it is drawn. It
      *        lights a canvas kept across frames without building it again, and two submissions
      *        of one canvas can be lit differently. White leaves the colours alone
      **/
-    void submit(const canvas::World& canvas, frame::Pass* pass, uint16_t layer = 0, Blend blend = Blend::Alpha,
-        const glm::vec4& tint = glm::vec4(1.0F));
+    void submit(const canvas::World& canvas, frame::Pass* pass, uint16_t layer = 0, const glm::vec4& tint = glm::vec4(1.0F));
 
  private:
     /**
@@ -129,6 +115,7 @@ class World final {
         uint32_t texture;
         uint32_t bands = 0;   /**< a curve batch's bands **/
         uint32_t mode = 0;    /**< 0 for a picture, 1 for glyphs drawn from their curves, 2 for a distance field **/
+        uint32_t straight = 0;  /**< 1 when a picture's texture is stored straight **/
     };
 
     /**
@@ -138,9 +125,9 @@ class World final {
     static constexpr VkDeviceSize initialIndexBytes = 16ULL * 1024;
 
     /**
-     * Compile the world quad pipeline for each blend twice: once for a pass with a depth
-     * attachment and once for a pass without. Dynamic rendering matches a pipeline to the
-     * attachments of the pass it draws into.
+     * Compile the world quad pipeline for each blend and vertex format twice: once for a pass
+     * with a depth attachment and once for a pass without. Dynamic rendering matches a pipeline
+     * to the attachments of the pass it draws into.
      *
      * The ones built for a pass with depth **test without writing**. Solid geometry in front
      * of a quad hides it, and two blended quads do not cut holes in each other where their
@@ -153,16 +140,21 @@ class World final {
      *
      * @param formats the attachment formats. A depth format of VK_FORMAT_UNDEFINED is for a
      *        pass without depth, and anything else is tested against.
+     * @param blend Normal, Multiply or Screen. Additive is drawn by Normal's
+     * @param dark whether the vertices carry a dark colour
      **/
-    vulkan::pipeline::Pipeline createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, Blend blend);
+    vulkan::pipeline::Pipeline createPipeline(const std::string& name, const vulkan::pipeline::Formats & formats, canvas::World::Blend blend,
+        bool dark);
 
     /**
-     * What tells the world quad pipelines apart: whether the pass has a depth attachment, which
-     * one with depth tests against without writing, and how a quad is put on what is there.
+     * What tells the world quad pipelines apart. The first is whether the pass has a depth
+     * attachment, which one with depth tests against without writing. The others are how a quad
+     * is put on what is there, and whether its vertices carry a dark colour.
      **/
     struct Variant final {
         bool depth = false;
-        Blend blend = Blend::Alpha;
+        canvas::World::Blend blend = canvas::World::Blend::Normal;
+        bool dark = false;
 
         auto operator<=>(const Variant&) const = default;
     };

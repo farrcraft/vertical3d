@@ -80,7 +80,7 @@ class Scene final {
     /**
      * The version of a geometry's blobs, which a geometry's row stores beside them.
      **/
-    static constexpr std::int64_t GEOMETRY_VERSION = 1;
+    static constexpr std::int64_t GEOMETRY_VERSION = 2;
 
     /**
      * What the last write did.
@@ -150,11 +150,13 @@ class Scene final {
     using SavedCurves = std::map<std::pair<std::int64_t, std::string>, v3d::animation::Curve>;
 
     /**
-     * A geometry as the document holds it: the BRep, and how many changes it had counted.
+     * A geometry as the document holds it: the BRep, how many changes it had counted, and
+     * whether its row is at GEOMETRY_VERSION. A row at an earlier version is written again.
      **/
     struct SavedGeometry {
         boost::weak_ptr<v3d::brep::BRep> geometry;
         std::uint64_t changes = 0;
+        bool current = true;
     };
 
     /**

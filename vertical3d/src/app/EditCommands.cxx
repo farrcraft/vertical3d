@@ -19,6 +19,7 @@
 #include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -35,6 +36,9 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::app {
 
@@ -152,7 +156,9 @@ EditCommands::EditCommands(const Parts& parts) :
 void EditCommands::registerCommands(CommandTable* table) const {
     registerCreate(table);
     registerModelling(table);
+    registerAttributes(table);
     registerInterpolation(table);
+    registerValues(table);
     const Parts parts = parts_;
     table->script("timeline::set", { { "items", script::Type::Items }, { "frame", script::Type::Integer } }, [parts](script::Arguments* arguments) {
         return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "set key").and_then([parts, arguments](const scene::Items& items) {
@@ -265,6 +271,53 @@ void EditCommands::registerInterpolation(CommandTable* table) const {
 
 /**
  **/
+void EditCommands::registerValues(CommandTable* table) const {
+    const Parts parts = parts_;
+    // a value left out is the timeline's, which fills it. With none given there is nothing to set
+    table->script("timeline::range", { { "start", script::Type::Integer }, { "end", script::Type::Integer }, { "rate", script::Type::Number } },
+        [parts](script::Arguments* arguments) -> Ran {
+            if (!arguments->has("start") && !arguments->has("end") && !arguments->has("rate")) {
+                return parts.reporter.refuse("range: give a start, an end or a rate");
+            }
+            const scene::Timeline timeline = parts.document->scene()->timeline();
+            const int start = arguments->integer("start", [&timeline]() { return timeline.start; });
+            const int end = arguments->integer("end", [&timeline]() { return timeline.end; });
+            const float rate = static_cast<float>(arguments->number("rate", [&timeline]() { return script::decimal(timeline.rate); }));
+            return parts.reporter.report(parts.document->timing(rate, start, end));
+        });
+    // the item renamed is the one a script names, or the one selected item, which then fills
+    // the parameter. There is no name to fill when no script gives one
+    table->script("edit::rename", { { "item", script::Type::Item }, { "name", script::Type::Text } }, [parts](script::Arguments* arguments) -> Ran {
+        const scene::Scene& scene = *parts.document->scene();
+        if (!arguments->has("item") && scene.selection().size() != 1) {
+            return parts.reporter.refuse("rename: one item is renamed, so name it or select it alone");
+        }
+        const std::string named = arguments->text("item", [&scene]() { return scene.selection().front()->name(); });
+        const boost::shared_ptr<scene::item::Item> item = scene.named(named);
+        if (!item) {
+            return parts.reporter.refuse("rename: there is no item called " + named);
+        }
+        if (!arguments->has("name")) {
+            return parts.reporter.refuse("rename: a name is given");
+        }
+        return parts.reporter.report(parts.document->rename(item, arguments->text("name", []() { return std::string(); })));
+    });
+    // there is no path or value to fill when no script gives one
+    table->script("edit::set", { { "items", script::Type::Items }, { "path", script::Type::Text }, { "value", script::Type::Number } },
+        [parts](script::Arguments* arguments) -> Ran {
+            if (!arguments->has("path") || !arguments->has("value")) {
+                return parts.reporter.refuse("set: a path, such as lens.fov, and a value are given");
+            }
+            return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "set").and_then([parts, arguments](const scene::Items& items) {
+                const std::string path = arguments->text("path", []() { return std::string(); });
+                const float value = static_cast<float>(arguments->number("value", []() { return 0.0; }));
+                return parts.document->set(items, path, value);
+            }));
+        });
+}
+
+/**
+ **/
 void EditCommands::registerCreate(CommandTable* table) const {
     const Parts parts = parts_;
     for (const auto& [name, primitive] : std::vector<std::pair<const char*, document::Document::Primitive>>{
@@ -305,21 +358,75 @@ void EditCommands::registerCreate(CommandTable* table) const {
 /**
  **/
 void EditCommands::registerModelling(CommandTable* table) const {
-    const Parts parts = parts_;
-    // each modelling operation takes the parts it works on, under the mask that selects them
-    const auto operation = [&parts, table](const std::string& name, selection::SelectMask mask, const std::string& what,
-        const std::function<document::Outcome(document::Document* document)>& run) {
-        table->script(name, { { "parts", script::Type::Parts } }, [parts, mask, what, run](script::Arguments* arguments) {
-            return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, mask, what,
-                [&parts, &run]() { return run(parts.document.get()); });
-        });
-    };
-    operation("transform::poly::split_edge", selection::SelectMask::Edge, "split edge", [](document::Document* document) { return document->splitEdges(); });
-    operation("transform::poly::split_face", selection::SelectMask::Vertex, "split face", [](document::Document* document) { return document->splitFace(); });
-    operation("transform::poly::extrude_face", selection::SelectMask::Face, "extrude face", [](document::Document* document) { return document->extrudeFaces(); });
-    operation("transform::poly::inset_face", selection::SelectMask::Face, "inset face", [](document::Document* document) { return document->insetFaces(); });
-    operation("transform::poly::merge_vertices", selection::SelectMask::Vertex, "merge vertices",
+    onParts(table, "transform::poly::split_edge", selection::SelectMask::Edge, "split edge", [](document::Document* document) { return document->splitEdges(); });
+    onParts(table, "transform::poly::split_face", selection::SelectMask::Vertex, "split face", [](document::Document* document) { return document->splitFace(); });
+    onParts(table, "transform::poly::extrude_face", selection::SelectMask::Face, "extrude face", [](document::Document* document) { return document->extrudeFaces(); });
+    onParts(table, "transform::poly::inset_face", selection::SelectMask::Face, "inset face", [](document::Document* document) { return document->insetFaces(); });
+    onParts(table, "transform::poly::merge_vertices", selection::SelectMask::Vertex, "merge vertices",
         [](document::Document* document) { return document->mergeVertices(); });
+
+    // an offset has no value to fill when a script gives none, and is refused before the parts
+    // are selected
+    const Parts parts = parts_;
+    const std::vector<selection::SelectMask> moved{ selection::SelectMask::Vertex, selection::SelectMask::Edge, selection::SelectMask::Face,
+        selection::SelectMask::Handle };
+    table->script("transform::poly::move", { { "parts", script::Type::Parts }, { "offset", script::Type::Vector } },
+        [parts, moved](script::Arguments* arguments) -> Ran {
+            if (!arguments->has("offset")) {
+                return parts.reporter.refuse("move: an offset is given as three numbers in the item's own space");
+            }
+            const glm::vec3 offset = arguments->vector("offset", []() { return glm::vec3(0.0F); });
+            return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, moved, "move",
+                [&parts, offset](scene::item::Component kind) { return parts.document->moveParts(kind, offset); });
+        });
+}
+
+/**
+ **/
+void EditCommands::onParts(CommandTable* table, const std::string& name, selection::SelectMask mask, const std::string& what,
+    const std::function<document::Outcome(document::Document* document)>& run) const {
+    const Parts parts = parts_;
+    table->script(name, { { "parts", script::Type::Parts } }, [parts, mask, what, run](script::Arguments* arguments) {
+        return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, mask, what,
+            [&parts, &run]() { return run(parts.document.get()); });
+    });
+}
+
+/**
+ **/
+void EditCommands::registerAttributes(CommandTable* table) const {
+    const Parts parts = parts_;
+    onParts(table, "transform::poly::shade_smooth", selection::SelectMask::Face, "shade smooth", [](document::Document* document) { return document->shade(false); });
+    onParts(table, "transform::poly::shade_flat", selection::SelectMask::Face, "shade flat", [](document::Document* document) { return document->shade(true); });
+    onParts(table, "transform::poly::mark_sharp", selection::SelectMask::Edge, "mark sharp", [](document::Document* document) { return document->sharpen(true); });
+    onParts(table, "transform::poly::clear_sharp", selection::SelectMask::Edge, "clear sharp", [](document::Document* document) { return document->sharpen(false); });
+
+    // a crease and a colour have no value to fill when a script gives none, and are refused
+    // before the parts are selected
+    const std::vector<selection::SelectMask> creased{ selection::SelectMask::Edge, selection::SelectMask::Vertex };
+    table->script("transform::poly::crease", { { "parts", script::Type::Parts }, { "sharpness", script::Type::Number } },
+        [parts, creased](script::Arguments* arguments) -> Ran {
+            if (!arguments->has("sharpness")) {
+                return parts.reporter.refuse("crease: a sharpness from 0 to 10 is given");
+            }
+            const float sharpness = static_cast<float>(arguments->number("sharpness", []() { return 0.0; }));
+            return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, creased, "crease",
+                [&parts, sharpness](scene::item::Component kind) { return parts.document->crease(kind, sharpness); });
+        });
+    table->script("transform::poly::clear_crease", { { "parts", script::Type::Parts } }, [parts, creased](script::Arguments* arguments) {
+        return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, creased, "clear crease",
+            [&parts](scene::item::Component kind) { return parts.document->crease(kind, 0.0F); });
+    });
+    const std::vector<selection::SelectMask> painted{ selection::SelectMask::Vertex, selection::SelectMask::Face };
+    table->script("transform::poly::color", { { "parts", script::Type::Parts }, { "color", script::Type::Vector } },
+        [parts, painted](script::Arguments* arguments) -> Ran {
+            if (!arguments->has("color")) {
+                return parts.reporter.refuse("color: a color is given as its linear red, green and blue");
+            }
+            const glm::vec3 colour = arguments->vector("color", []() { return glm::vec3(1.0F); });
+            return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, painted, "color",
+                [&parts, colour](scene::item::Component kind) { return parts.document->colour(kind, colour); });
+        });
 }
 
 };  // namespace v3d::editor::app

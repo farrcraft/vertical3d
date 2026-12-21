@@ -341,8 +341,12 @@ std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* da
         const auto failed = [id](const std::string& reason) {
             return v3d::type::fail("geometry " + std::to_string(id) + ": " + reason);
         };
-        if (auto known = current("geometry", rows.integer(1), Scene::GEOMETRY_VERSION); !known) {
+        const std::int64_t geometryVersion = rows.integer(1);
+        if (auto known = current("geometry", geometryVersion, Scene::GEOMETRY_VERSION); !known) {
             return failed(known.error().reason);
+        }
+        if (geometryVersion < Scene::GEOMETRY_VERSION) {
+            loaded->olderGeometry.insert(id);
         }
         if (!buffers.reset() || !buffers.bindInteger(1, id)) {
             return v3d::type::fail(buffers.error());
@@ -357,7 +361,7 @@ std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* da
         }
         read += blobs.size();
         const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>();
-        if (auto decoded = MeshCodec::decode(blobs, geometry.get()); !decoded) {
+        if (auto decoded = MeshCodec::decode(geometryVersion, blobs, geometry.get()); !decoded) {
             return failed(decoded.error().reason);
         }
         loaded->records.geometry(id, geometry);
@@ -659,7 +663,7 @@ bool storeGeometry(internal::Writes* writes, const scene::Scene& scene, const Sc
         const std::int64_t id = known ? found->second : next++;
         records->geometry(id, geometry);
         (*after)[id] = Scene::SavedGeometry{ .geometry = geometry, .changes = geometry->changes() };
-        if (known && saved.at(id).changes == geometry->changes()) {
+        if (known && saved.at(id).current && saved.at(id).changes == geometry->changes()) {
             continue;
         }
         // a deleted geometry's row takes its blobs with it
@@ -867,11 +871,13 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
         saved_[item->documentId()] = Saved{ .item = held, .revision = item->revision(), .position = position++,
             .parent = above == loaded.parents.end() ? 0 : above->second };
     }
+    // a geometry at an earlier version keeps its id, and the next write rewrites it at this one
     geometries_.clear();
     for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
         const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
         if (const std::int64_t id = mesh ? loaded.records.idOf(*mesh->geometry()) : 0; id != 0) {
-            geometries_[id] = SavedGeometry{ .geometry = mesh->geometry(), .changes = mesh->geometry()->changes() };
+            geometries_[id] = SavedGeometry{ .geometry = mesh->geometry(), .changes = mesh->geometry()->changes(),
+                .current = !loaded.olderGeometry.contains(id) };
         }
     }
     logger_->get()->info("read {} items from {}", scene->count(), path);

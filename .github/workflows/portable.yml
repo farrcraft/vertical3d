@@ -3,8 +3,12 @@
 # under the sanitizers, through scripts/portable/build.sh. Its four stages run as a job each: the
 # libraries and their suites, moya and its suite, moya's RGB build and its suite, and the fuzz
 # targets, each fuzzed. Their vcpkg packages are Clang's, from the feed that packages.yml fills.
+# The arm64 job runs the moya stage on an arm64 runner, so moya's CPU device builds there and its
+# suite passes against the references the x86-64 jobs check. The macos job runs the libraries
+# stage on macOS, with Apple's Clang and libc++, outside the image.
 # whole.yml, one of the long checks, builds the whole tree with Clang and with GCC. The rest of CI
-# builds with MSVC on Windows. Every job runs in the image scripts/portable/Dockerfile defines.
+# builds with MSVC on Windows. Every job but macos runs in the image scripts/portable/Dockerfile
+# defines.
 # scripts\portable.cmd runs the builds locally in the same image.
 name: portable
 
@@ -74,3 +78,64 @@ jobs:
         run: |
           docker run --rm -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN \
             -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable "$STAGE"
+
+  # build.sh's moya stage on arm64, from Clang's packages for arm64-linux, which packages.yml's
+  # linux-arm64 job builds. The CPU device there has one library, for Advanced SIMD.
+  arm64:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 75
+
+    # packages: read lets vcpkg read the feed
+    permissions:
+      contents: read
+      packages: read
+
+    env:
+      WORK_DIR: ${{ github.workspace }}/out/build/portable
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build -t v3d-portable scripts/portable
+
+      - name: Build and test
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm -e V3D_FEED -e V3D_FEED_USER -e V3D_FEED_TOKEN \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$WORK_DIR:/work" v3d-portable bash /usr/local/bin/v3d-portable moya
+
+  # build.sh's libraries stage on macOS, with Apple's Clang and libc++ in place of libstdc++, from
+  # the packages for arm64-osx, which packages.yml's macos job builds. No image runs on macOS, so
+  # the script runs on the runner, with the tree at V3D_SRC and its build under V3D_WORK.
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    # packages: read lets vcpkg read the feed
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # nuget.exe runs under Mono. The script needs a newer bash than macOS's own 3.2.
+      - name: Install the tools
+        run: brew install bash mono ninja
+
+      - name: Build and test
+        env:
+          V3D_FEED_TOKEN: ${{ github.token }}
+          # vcpkg puts the version of CMake it runs into every package's ABI, and would take
+          # Homebrew's CMake here, so it downloads the version its baseline pins, as packages.yml's
+          # macos job does. The packages then have the ABI the feed holds them under.
+          VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
+          V3D_SRC: ${{ github.workspace }}
+          V3D_WORK: ${{ runner.temp }}/portable
+        run: bash scripts/portable/build.sh libraries

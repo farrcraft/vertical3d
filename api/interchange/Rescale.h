@@ -11,12 +11,12 @@ namespace v3d::interchange {
 
 /**
  * Multiply every length a scene holds by a factor, so a scene read in metres can be put into a
- * scene measured in another unit.
+ * scene measured in another unit, and one measured in another unit put into metres.
  *
- * The lengths are a mesh's points, a node's position, a translation channel's values and
- * tangents, a curve's points and handles and its width, and a camera's clipping planes and
- * orthographic extent. Rotations, scales, angles, a NURBS curve's weights and knots, and a
- * light's power are not lengths, and are kept.
+ * The lengths are a mesh's points and a node's position. They are the values and tangents of a
+ * translation, a magnification or a clipping channel. They are a curve's points, handles and
+ * width, and a camera's clipping planes and orthographic extent. Rotations, scales, angles, a
+ * NURBS curve's weights and knots, and a light's power are not lengths, and are kept.
  **/
 void rescale(Scene* scene, float factor);
 

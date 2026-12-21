@@ -12,14 +12,25 @@
  * distance fields draws the effects beneath it, each where the quad's ramp says. The branch is
  * uniform across a draw.
  *
+ * Everything is written premultiplied. A picture's colour arrives premultiplied, with an
+ * additive picture's alpha 0, so the one blend adds it rather than laying it over. Text's colour
+ * arrives straight and is premultiplied once its coverage is known.
+ *
  * Text's coverage is corrected by text.glsl, as quad.frag's is. Built with ENCODED_TARGET, for
  * an _SRGB target, a quad's colour is in linear light.
+ *
+ * Built with DARK, the stage draws only pictures, with a two-colour tint: the texture's colour
+ * moves from the dark colour where it is black to the light colour where it is white.
  **/
 
 layout(location = 0) in vec2 fragmentUv;
 layout(location = 1) in vec4 fragmentColour;
+#ifdef DARK
+layout(location = 2) in vec3 fragmentDark;
+#else
 layout(location = 2) flat in uint fragmentGlyph;
 layout(location = 3) flat in float fragmentContrast;
+#endif
 
 layout(location = 0) out vec4 outColour;
 
@@ -31,7 +42,21 @@ layout(push_constant) uniform Push {
     uint texture;
     uint bands;
     uint mode;
+    uint straight;  // not 0 when the batch's texture is stored straight
 } push;
+
+#include "picture.glsl"
+
+#ifdef DARK
+
+void main() {
+    vec4 texel = premultiplied(texture(textures[push.texture], fragmentUv), push.straight);
+    // texel.a - texel.rgb is how dark the texel is, premultiplied
+    outColour.rgb = ((texel.a - texel.rgb) * fragmentDark) + (texel.rgb * fragmentColour.rgb);
+    outColour.a = texel.a * fragmentColour.a;
+}
+
+#else
 
 #include "../realtime/renderer/internal/TextModes.h"
 
@@ -63,23 +88,26 @@ void main() {
         // a colour glyph's colours are as they are displayed, and so is the text's colour it may
         // take. An _SRGB target is given them in linear light
         vec4 painted = colourGlyph(push.texture, push.bands, fragmentUv, fragmentGlyph & ~COLOUR_PROGRAM, vec4(shown(fragmentColour.rgb), 1.0), pixelsPerEm);
-        outColour = painted.a > 0.0 ? vec4(painted.rgb / painted.a, painted.a * fragmentColour.a) : vec4(0.0);
+        vec4 straight = painted.a > 0.0 ? vec4(painted.rgb / painted.a, painted.a * fragmentColour.a) : vec4(0.0);
 #ifdef ENCODED_TARGET
-        outColour.rgb = linear(outColour.rgb);
+        straight.rgb = linear(straight.rgb);
 #endif
+        outColour = premultiply(straight);
         return;
     }
     if (push.mode == CURVES) {
         // uv is the sample's place in the glyph, in em units
         float coverage = textCoverage(curveCoverage(push.texture, push.bands, fragmentUv, fragmentGlyph), shown(fragmentColour.rgb), fragmentContrast);
-        outColour = vec4(fragmentColour.rgb, fragmentColour.a * coverage);
+        outColour = premultiply(vec4(fragmentColour.rgb, fragmentColour.a * coverage));
         return;
     }
     vec4 texel = texture(textures[push.texture], fragmentUv);
     if (push.mode == DISTANCE) {
         float coverage = textCoverage(fieldCoverage(texel.a, fragmentGlyph), shown(fragmentColour.rgb), fragmentContrast);
-        outColour = vec4(fragmentColour.rgb, fragmentColour.a * coverage);
+        outColour = premultiply(vec4(fragmentColour.rgb, fragmentColour.a * coverage));
         return;
     }
-    outColour = fragmentColour * texel;
+    outColour = fragmentColour * premultiplied(texel, push.straight);
 }
+
+#endif

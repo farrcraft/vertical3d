@@ -8,6 +8,8 @@
 #include <api/type/Failure.h>
 #include <api/type/geometry/AABBox.h>
 
+#include "Attributes.h"
+#include "Layer.h"
 #include "Face.h"
 #include "HalfEdge.h"
 #include "Index.h"
@@ -75,10 +77,22 @@ bool BRep::refers(Index reference, std::size_t count, bool optional) {
 }
 
 std::expected<void, v3d::type::Failure> BRep::pairsMutual(const BRep& mesh) {
+    std::vector<std::size_t> sides(mesh.fullEdgeCount(), 0);
     for (Index id = 0; id < mesh.edgeCount(); id++) {
         const Index pair = mesh.edge(id)->pair();
         if (pair != INVALID_ID && (pair == id || mesh.edge(pair)->pair() != id)) {
             return v3d::type::fail("edge " + std::to_string(id) + "'s pair " + std::to_string(pair) + " does not pair it back");
+        }
+        if (pair != INVALID_ID && mesh.edge(pair)->fullEdge() != mesh.edge(id)->fullEdge()) {
+            return v3d::type::fail("edge " + std::to_string(id) + " and its pair " + std::to_string(pair) + " name different numbered edges");
+        }
+        sides[mesh.edge(id)->fullEdge()]++;
+    }
+    for (Index id = 0; id < mesh.edgeCount(); id++) {
+        const std::size_t expected = mesh.edge(id)->pair() == INVALID_ID ? 1 : 2;
+        if (sides[mesh.edge(id)->fullEdge()] != expected) {
+            return v3d::type::fail("numbered edge " + std::to_string(mesh.edge(id)->fullEdge()) + " is named by " +
+                std::to_string(sides[mesh.edge(id)->fullEdge()]) + " half edges");
         }
     }
     return {};
@@ -121,7 +135,8 @@ std::expected<void, v3d::type::Failure> BRep::validate(void) const {
     for (std::size_t id = 0; id < edges_.size(); id++) {
         const HalfEdge & edge = edges_[id];
         if (!refers(edge.vertex(), vertices_.size(), false) || !refers(edge.face(), faces_.size(), true) ||
-            !refers(edge.pair(), edges_.size(), true) || !refers(edge.next(), edges_.size(), true)) {
+            !refers(edge.pair(), edges_.size(), true) || !refers(edge.next(), edges_.size(), true) ||
+            !refers(edge.fullEdge(), fullEdges_, false)) {
             return v3d::type::fail("edge " + std::to_string(id) + " names something the mesh does not hold");
         }
     }
@@ -130,7 +145,7 @@ std::expected<void, v3d::type::Failure> BRep::validate(void) const {
             return v3d::type::fail("face " + std::to_string(id) + " names an edge the mesh does not hold");
         }
     }
-    return {};
+    return attributes_.validate(counts());
 }
 
 size_t BRep::vertexCount(void) const {
@@ -145,22 +160,76 @@ size_t BRep::faceCount(void) const {
     return faces_.size();
 }
 
+size_t BRep::fullEdgeCount(void) const {
+    return fullEdges_;
+}
+
+Attributes::Counts BRep::counts(void) const {
+    Attributes::Counts counts{};
+    counts[static_cast<std::size_t>(Domain::Point)] = vertices_.size();
+    counts[static_cast<std::size_t>(Domain::Edge)] = fullEdges_;
+    counts[static_cast<std::size_t>(Domain::Face)] = faces_.size();
+    counts[static_cast<std::size_t>(Domain::Corner)] = edges_.size();
+    return counts;
+}
+
 Index BRep::addVertex(const Vertex& v) {
     changes_++;
     vertices_.push_back(v);
+    attributes_.grow(Domain::Point);
     return static_cast<Index>(vertices_.size() - 1);
 }
 
 Index BRep::addEdge(const HalfEdge& newEdge) {
     changes_++;
     edges_.push_back(newEdge);
-    return static_cast<Index>(edges_.size() - 1);
+    attributes_.grow(Domain::Corner);
+    const Index added = static_cast<Index>(edges_.size() - 1);
+    if (edges_[added].fullEdge() == INVALID_ID) {
+        edges_[added].fullEdge(addFullEdge());
+    }
+    return added;
+}
+
+Index BRep::addFullEdge(void) {
+    changes_++;
+    attributes_.grow(Domain::Edge);
+    return static_cast<Index>(fullEdges_++);
 }
 
 Index BRep::addFace(const Face& newFace) {
     changes_++;
     faces_.push_back(newFace);
+    attributes_.grow(Domain::Face);
     return static_cast<Index>(faces_.size() - 1);
+}
+
+void BRep::numberEdges(void) {
+    changes_++;
+    fullEdges_ = 0;
+    for (HalfEdge& edge : edges_) {
+        edge.fullEdge(INVALID_ID);
+    }
+    for (std::size_t id = 0; id < edges_.size(); id++) {
+        if (edges_[id].fullEdge() != INVALID_ID) {
+            continue;
+        }
+        const Index number = static_cast<Index>(fullEdges_++);
+        edges_[id].fullEdge(number);
+        const Index pair = edges_[id].pair();
+        if (pair < edges_.size() && pair != id && edges_[pair].fullEdge() == INVALID_ID) {
+            edges_[pair].fullEdge(number);
+        }
+    }
+    attributes_.reset(Domain::Edge, fullEdges_);
+}
+
+const Attributes& BRep::attributes(void) const noexcept {
+    return attributes_;
+}
+
+Attributes& BRep::attributes(void) noexcept {
+    return attributes_;
 }
 
 std::uint64_t BRep::changes(void) const noexcept {
@@ -176,6 +245,8 @@ BRep::Snapshot BRep::snapshot(void) const {
     snapshot.vertices = vertices_;
     snapshot.edges = edges_;
     snapshot.faces = faces_;
+    snapshot.fullEdges = fullEdges_;
+    snapshot.attributes = attributes_;
     return snapshot;
 }
 
@@ -184,6 +255,8 @@ void BRep::restore(const Snapshot& snapshot) {
     vertices_ = snapshot.vertices;
     edges_ = snapshot.edges;
     faces_ = snapshot.faces;
+    fullEdges_ = snapshot.fullEdges;
+    attributes_ = snapshot.attributes;
 }
 
 std::expected<void, v3d::type::Failure> BRep::validateStrict(void) const {

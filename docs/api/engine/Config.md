@@ -100,6 +100,10 @@ named rectangles in an image. It is in `v3d::asset_media`, so a tool reads it wi
 }
 ```
 
+- `"premultiplied": true` says the image's colour is multiplied by its alpha, as
+  `image::pack()` writes a sheet with one. A sheet without the key is straight, and one whose
+  value is not true or false is rejected. `SpriteSheet::premultiplied()` reads it, and an app
+  passes it to `resource::Textures::request()` so the canvases take the texture as it is.
 - Rectangles are in pixels, and each sheet states its own size. `SpriteSheet::uv()` divides one
   by the other to give the uv pair a canvas takes.
 - A sheet with no name, image or size is rejected and the others are kept. A sprite whose

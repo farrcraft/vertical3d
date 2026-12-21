@@ -15,9 +15,7 @@ import {
     type Record,
     removedNumbers,
     splice,
-    spliceSummary,
     START,
-    summaryEntries,
     tagOf,
     tagPart,
     vocabulary,
@@ -158,23 +156,7 @@ test('adr indexes the records by area, in number order, with each status naming 
     assert.match(index, /\| Rendering \| \[rendering\/\]\(rendering\/\) \| /);
 });
 
-test('adr replaces only the text between its markers, and only the entries under the index in the summary', () => {
+test('adr replaces only the text between its markers', () => {
     assert.equal(splice(`a\n${START}\nold\n${END}\nb`, 'new'), `a\n${START}\n\nnew\n\n${END}\nb`);
     assert.equal(splice('no markers', 'new'), null);
-    const records = [record('editor', '0001', 'Editor: c', 'accepted', ['**Tags**: editor'])];
-    const summary =
-        '- [Docs](README.md)\n- [Architecture Decision Records](adr/README.md)\n    - [Old](adr/0001-c.md)\n- [Plans](plans/README.md)';
-    const written = spliceSummary(summary, summaryEntries(records));
-    assert.equal(
-        written,
-        [
-            '- [Docs](README.md)',
-            '- [Architecture Decision Records](adr/README.md)',
-            '    - [ADR-NNNN: Area: choice in a few plain words](adr/template.md)',
-            '    - [Decision record tags](adr/tags.md)',
-            '    - [ADR-0001: Editor: c](adr/editor/0001-editor-c.md)',
-            '- [Plans](plans/README.md)',
-        ].join('\n'),
-    );
-    assert.equal(spliceSummary('- [Docs](README.md)', []), null);
 });

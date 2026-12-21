@@ -33,6 +33,17 @@ class Image {
             RGBA = 4
         };
 
+        /**
+         * How an image's colour channels stand to its alpha. A straight image keeps each colour
+         * whole and its alpha beside it, as a png or a tga file does. A premultiplied image keeps
+         * each colour already multiplied by its alpha, so a filter that mixes texels mixes them
+         * as they are drawn. An image with no alpha channel is straight.
+         */
+        enum class Alpha : std::uint8_t {
+            Straight,
+            Premultiplied
+        };
+
         Image();
         /**
          * Constructor
@@ -73,6 +84,18 @@ class Image {
 
         Format format() const;
 
+        /**
+         * @return whether the colour channels are multiplied by the alpha. Nothing reads it from a
+         *         file, so an image is straight until it is marked
+         */
+        Alpha alpha() const;
+
+        /**
+         * Mark how the colour channels stand to the alpha, without changing a byte. premultiply()
+         * changes the bytes and marks them.
+         */
+        void alpha(Alpha mark);
+
         unsigned char & operator[] (unsigned int index);
         unsigned char operator[] (unsigned int index) const;
 
@@ -91,6 +114,7 @@ class Image {
         // every constructor also sets this. formatOf() gives RGB for a depth no format
         // describes, so the value is always one of the three
         Format format_ = Format::RGB;
+        Alpha alpha_ = Alpha::Straight;
 };
 
 };  // namespace v3d::image

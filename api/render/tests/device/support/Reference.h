@@ -16,10 +16,11 @@ namespace v3d::test {
  * committed under the same name.
  *
  * A reference may contain only output the Vulkan specification fixes exactly, so any
- * conformant driver produces it bit for bit. That means axis aligned geometry on integer pixel
- * boundaries, channel values of 0 or 1 or texels copied one per pixel, and no blend other than
- * an opaque one. A case that draws anything else checks individual pixels and an empty
- * validation log instead, and has no committed picture.
+ * conformant driver produces it bit for bit. Its geometry is axis aligned on integer pixel
+ * boundaries, and its channel values are 0 or 1 or texels copied one per pixel. It blends only
+ * an opaque source, or channels and factors that are all 0 or 1. A case that draws anything
+ * else checks individual pixels and an empty validation log instead, and has no committed
+ * picture.
  *
  * The comparison is exact, so a case that breaks the rule fails on any device other than the
  * one that produced its reference.

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/render/realtime/canvas/World.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/animation/SpriteClip.h>
 
@@ -54,6 +55,12 @@ struct Particles final {
      * spans. The quad is never shorter than it is wide.
      **/
     float stretch{ DEFAULT_STRETCH };
+
+    /**
+     * How the particles are put on what is drawn: normal for smoke or rain, additive for a
+     * flame or sparks, which only lighten.
+     **/
+    canvas::World::Blend blend{ canvas::World::Blend::Normal };
 };
 
 };  // namespace v3d::render::realtime::component

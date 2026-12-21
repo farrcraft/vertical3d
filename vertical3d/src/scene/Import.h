@@ -40,7 +40,7 @@ struct Import final {
  *
  * Each node becomes one item: a mesh, a camera or a light when it carries one, in that order,
  * and a group when it carries none. A node that carries more than one becomes the first, with
- * the others as its children. A mesh is built with brep::build(), joining triangles back into
+ * the others as its children. A mesh is built with brep::build::mesh(), joining triangles back into
  * quads when the format stores only triangles. Nodes that share a mesh give items that share
  * one geometry. A mesh that cannot be built is noted, and its node becomes a group.
  *

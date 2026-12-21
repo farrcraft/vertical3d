@@ -22,9 +22,10 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 
 | Plan | Area | What it delivers |
 |---|---|---|
+| [AnimationConstraints](AnimationConstraints.md) | Animation, ECS, assets | Constraints that pose a skeleton or a cut-out rig while it plays: IK of one and two joints, transform, path and physics constraints and sliders, solved in order after the clips with weights a clip can key, on the fixed step, read from glTF, and shared with the editor's IK |
+| [AnimationMixing](AnimationMixing.md) | Animation, ECS, assets | Several clips on one skeleton or rig at once: a mixer of tracks with fades for each pair of clips, queued clips, masked and additive tracks, and event keys with values, on an entity and read from glTF |
 | [CiPackagesAndTiers](CiPackagesAndTiers.md) | CI, build | Pull requests that never build a package and wait about an hour: vcpkg's packages built by one workflow into a NuGet feed on GitHub Packages, every other job reading it, the long checks on a label, required checks, and the caches within their bounds |
 | [MacosHomebrew](MacosHomebrew.md) | Releases, build, CI, realtime rendering, moya | A release for macOS on Apple Silicon installed with `brew install`: every app built and tested on a macOS runner, rendering on a Vulkan portability driver, moya's CPU device on arm64, app bundles, the release workflow's macOS file, and a Homebrew package that moves with each release |
-| [MeshAttributesAndExport](MeshAttributesAndExport.md) | Editor, brep, interchange | Production milestone 1: UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD by commands a script can run |
 | [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
 
 ## Completed plans
@@ -33,6 +34,8 @@ Newest first.
 
 | Plan | Area | Closed | What it delivered |
 |---|---|---|---|
+| [CutOutFigures](completed/CutOutFigures.md) | Animation, assets, realtime rendering | 2026-12-20 | 2D figures animated as painted parts on a skeleton: a cut-out rig of slots, attachments and skins with clips that swap parts and reorder them, read from glTF with the engine's `V3D_rig` extension and drawn by `canvas::Figure` through triangle lists, groups that keep a figure whole in the world's depth order, premultiplied alpha, four blend modes, a two-colour tint and clipping polygons |
+| [MeshAttributesAndExport](completed/MeshAttributesAndExport.md) | Editor, brep, interchange | 2026-12-20 | Production milestone 1: UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, the editor seen right-handed, and its scene exported as glTF and USD by commands a script can run |
 | [TestLayout](completed/TestLayout.md) | Tests, review gates | 2026-12-17 | Tests held to the tree's size rules: each suite's sources in subdirectories that mirror what they test, no test file over 1000 lines, fixtures split by group, and the gates checking tests as they check the rest with no exemption |
 | [CiWorkflows](completed/CiWorkflows.md) | CI, testing, security | 2026-12-16 | moya's suite made cheaper and split, the Linux and Windows jobs split across runners, the workflows audited by zizmor and actionlint, a release that restores nothing from the cache, a scheduled run that fuzzes and builds as a release does, and CI.md; its open steps moved to CiPackagesAndTiers |
 | [MoyaGallery](completed/MoyaGallery.md) | Offline rendering, documents | 2026-12-15 | A gallery page in the moya manual of ten pictures: materials, glass, lights, volumes, subsurface scattering, hair, the camera and displacement, each rendered by `pictures.ts` from a scene in the manual with the data files it reads, and every manual scene held to rendering by a test

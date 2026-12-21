@@ -100,6 +100,10 @@ canvas.fade(0.5F);
 canvas.unfade();
 ```
 
+- **The canvas blends premultiplied.** A texture stored straight is premultiplied after it is
+  sampled and drawn as it would be with straight blending. A premultiplied texture, as
+  `resource::Textures::premultiplied()` reports for a sheet `image::pack()` packed, is taken as
+  it is, so its edges filter without darkening. A rectangle's colour is applied premultiplied.
 - Each vertex's alpha is multiplied by the opacity as it is added, so text and textured quads
   fade with everything else.
 - A fade inside a fade multiplies, and `unfade()` goes back to the opacity before the matching

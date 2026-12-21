@@ -9,7 +9,9 @@
 #include <moya/libmoya/device/cpu/Node.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 
+#if defined(MOYA_CPU_SSE42) || defined(MOYA_CPU_AVX2) || defined(MOYA_CPU_AVX512)
 #include <immintrin.h>
+#endif
 
 #include <cstddef>
 #include <cstdint>
@@ -127,7 +129,7 @@ inline std::uint32_t reach(const Node & node, const Reach & ray, float start, fl
     return mask;
 }
 
-#else
+#elif defined(MOYA_CPU_AVX2) || defined(MOYA_CPU_AVX512)
 
 /**
  * The children of a node whose boxes the ray enters within [start, end], one bit each, with the
@@ -151,6 +153,47 @@ inline std::uint32_t reach(const Node & node, const Reach & ray, float start, fl
     }
     _mm256_storeu_ps(entry, enter);
     return static_cast<std::uint32_t>(_mm256_movemask_ps(_mm256_cmp_ps(enter, leave, _CMP_LE_OQ)));
+}
+
+#else
+
+/**
+ * The children of a node whose boxes the ray enters within [start, end], one bit each, with the
+ * distance it enters each at. An empty child's near plane lies beyond its far one, so no ray
+ * reaches it. A product that is not a number, from a ray on a box's plane running along it, is
+ * passed over by each maximum and minimum, which keep their second operand.
+ *
+ * It uses no intrinsics, and the compiler vectorises its loops over the children with the
+ * processor's own instructions. Each maximum and minimum is a comparison that keeps its second
+ * operand when it fails, as the x86 instructions do, so every instruction set reaches the same
+ * children at the same distances.
+ **/
+inline std::uint32_t reach(const Node & node, const Reach & ray, float start, float end, float * entry) {
+    float enter[kWidth];
+    float leave[kWidth];
+    for (std::uint32_t slot = 0; slot < kWidth; ++slot) {
+        enter[slot] = start;
+        leave[slot] = end;
+    }
+    for (int axis = 0; axis < 3; ++axis) {
+        const float * near = nullptr;
+        const float * far = nullptr;
+        planes(node, axis, ray.backwards[axis], near, far);
+        const float origin = ray.origin[axis];
+        const float inverse = ray.inverse[axis];
+        for (std::uint32_t slot = 0; slot < kWidth; ++slot) {
+            const float nearT = (near[slot] - origin) * inverse;
+            const float farT = ((far[slot] - origin) * inverse) * kFarScale;
+            enter[slot] = nearT > enter[slot] ? nearT : enter[slot];
+            leave[slot] = farT < leave[slot] ? farT : leave[slot];
+        }
+    }
+    std::uint32_t mask = 0;
+    for (std::uint32_t slot = 0; slot < kWidth; ++slot) {
+        entry[slot] = enter[slot];
+        mask |= (enter[slot] <= leave[slot] ? 1U : 0U) << slot;
+    }
+    return mask;
 }
 
 #endif

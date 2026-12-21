@@ -45,6 +45,14 @@ Image::Format Image::format() const {
     return format_;
 }
 
+Image::Alpha Image::alpha() const {
+    return alpha_;
+}
+
+void Image::alpha(Alpha mark) {
+    alpha_ = mark;
+}
+
 unsigned char& Image::operator[] (unsigned int index) {
     assert(index < (width_* height_* (bpp_ / 8)));
     assert(data_ != 0);

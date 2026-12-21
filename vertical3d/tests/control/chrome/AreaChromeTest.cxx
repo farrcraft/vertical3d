@@ -355,7 +355,7 @@ BOOST_FIXTURE_TEST_CASE(a_rendered_viewports_header_names_it_rendered, Chrome) {
     BOOST_REQUIRE(rendered);
     BOOST_CHECK(rendered->checked());
     BOOST_CHECK(number(rendered->event()) == static_cast<int>(layout.areas()[1].id));
-    BOOST_CHECK(!bar->find("view::shade::flat")->checked());
+    BOOST_CHECK(!bar->find("view::shade::smooth")->checked());
 }
 
 /**
@@ -363,15 +363,15 @@ BOOST_FIXTURE_TEST_CASE(a_rendered_viewports_header_names_it_rendered, Chrome) {
  * commands with the area's id, and mark what the view holds.
  **/
 BOOST_FIXTURE_TEST_CASE(a_viewports_header_names_its_camera_and_shading, Chrome) {
-    views->of(1)->display().shading = v3d::editor::view::Shading::Smooth;
+    views->of(1)->display().shading = v3d::editor::view::Shading::Flat;
     sync();
     const boost::shared_ptr<v3d::ui::component::menu::Bar> bar = header(1);
     BOOST_REQUIRE_EQUAL(bar->count(), 5U);
     BOOST_CHECK_EQUAL(bar->label(1), "Top");
-    BOOST_CHECK_EQUAL(bar->label(2), "Smooth");
+    BOOST_CHECK_EQUAL(bar->label(2), "Flat");
 
     const int id = static_cast<int>(layout.areas()[1].id);
-    for (const char* command : { "view::camera::front", "view::camera::perspective", "view::camera::orthographic", "view::shade::flat",
+    for (const char* command : { "view::camera::front", "view::camera::perspective", "view::camera::orthographic", "view::shade::smooth",
         "view::rendermode::front::lines", "view::rendermode::back::points", "view::cull::both" }) {
         const boost::shared_ptr<v3d::ui::component::menu::Item> found = bar->find(command);
         BOOST_REQUIRE_MESSAGE(found, command);
@@ -379,8 +379,8 @@ BOOST_FIXTURE_TEST_CASE(a_viewports_header_names_its_camera_and_shading, Chrome)
     }
     BOOST_CHECK(bar->find("view::camera::top")->checked());
     BOOST_CHECK(!bar->find("view::camera::front")->checked());
-    BOOST_CHECK(bar->find("view::shade::smooth")->checked());
-    BOOST_CHECK(!bar->find("view::shade::flat")->checked());
+    BOOST_CHECK(bar->find("view::shade::flat")->checked());
+    BOOST_CHECK(!bar->find("view::shade::smooth")->checked());
     BOOST_CHECK(bar->find("view::cull::back")->checked());
     BOOST_CHECK(bar->find("view::camera::orthographic")->checked() == views->of(1)->camera()->orthographic());
 
@@ -498,9 +498,9 @@ BOOST_FIXTURE_TEST_CASE(a_new_camera_renames_the_header, Chrome) {
  **/
 BOOST_AUTO_TEST_CASE(the_shading_menu_names_the_front_fill_or_the_shading) {
     ViewPort::Display display;
-    BOOST_CHECK_EQUAL(Area::shading(display), "Flat");
-    display.shading = v3d::editor::view::Shading::Smooth;
     BOOST_CHECK_EQUAL(Area::shading(display), "Smooth");
+    display.shading = v3d::editor::view::Shading::Flat;
+    BOOST_CHECK_EQUAL(Area::shading(display), "Flat");
     display.front = ViewPort::Fill::Lines;
     BOOST_CHECK_EQUAL(Area::shading(display), "Wireframe");
     display.front = ViewPort::Fill::Points;

@@ -11,6 +11,7 @@
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/frame/RenderTarget.h>
 #include <api/render/realtime/renderer/World.h>
+#include <api/render/realtime/resource/Handle.h>
 #include <api/render/tests/device/support/Headless.h>
 
 #include <cstddef>
@@ -22,6 +23,7 @@
 #include <boost/test/unit_test.hpp>
 
 #include <glm/mat4x4.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -29,7 +31,6 @@ using v3d::render::realtime::frame::Frame;
 using v3d::render::realtime::frame::Pass;
 using v3d::render::realtime::vulkan::frame::Capture;
 using v3d::render::realtime::frame::RenderTarget;
-using v3d::render::realtime::renderer::World;
 
 namespace canvas = v3d::render::realtime::canvas;
 
@@ -63,12 +64,12 @@ canvas::World::Corners rect(float minX, float maxX) {
 
 /**
  * Clear to a colour every channel of which is a whole number of 8-bit steps, draw a canvas over
- * it with a blend, and read the picture back.
+ * it, and read the picture back.
  *
  * @param tints one submission of the canvas for each, in order, all in the one pass
  **/
 boost::shared_ptr<v3d::image::Image> blended(v3d::test::Headless* headless, const canvas::World& canvas,
-    World::Blend blend, const std::string& name, const std::vector<glm::vec4>& tints = {glm::vec4(1.0F)}) {
+    const std::string& name, const std::vector<glm::vec4>& tints = {glm::vec4(1.0F)}) {
     const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless->context,
         RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = false});
 
@@ -78,7 +79,7 @@ boost::shared_ptr<v3d::image::Image> blended(v3d::test::Headless* headless, cons
     pass->clearColour(glm::vec4(0.2F, 0.4F, 0.0F, 1.0F));
     pass->camera(glm::mat4x4(1.0F), pixels());
     for (const glm::vec4& tint : tints) {
-        headless->context->worldQuads()->submit(canvas, pass.get(), 0, blend, tint);
+        headless->context->worldQuads()->submit(canvas, pass.get(), 0, tint);
     }
 
     Capture capture(headless->device, headless->context->ring(), headless->logger);
@@ -114,18 +115,25 @@ BOOST_AUTO_TEST_SUITE(world_blend_test)
 BOOST_AUTO_TEST_CASE(an_additive_quad_adds_to_what_is_there) {
     v3d::test::Headless headless(colourFormat, width, height);
 
+    const glm::vec2 whole(0.0F);
+    const glm::vec2 ends(1.0F);
+    canvas::World additive;
+    additive.quad(rect(0.0F, 16.0F), whole, ends, canvas::World::Paint{.colour = glm::vec4(0.4F, 0.4F, 0.8F, 1.0F), .blend = canvas::World::Blend::Additive},
+        v3d::render::realtime::resource::TextureHandle());
+    additive.quad(rect(16.0F, 32.0F), whole, ends, canvas::World::Paint{.colour = glm::vec4(0.4F, 0.4F, 0.8F, 0.5F), .blend = canvas::World::Blend::Additive},
+        v3d::render::realtime::resource::TextureHandle());
     canvas::World canvas;
     canvas.quad(rect(0.0F, 16.0F), glm::vec4(0.4F, 0.4F, 0.8F, 1.0F));
     canvas.quad(rect(16.0F, 32.0F), glm::vec4(0.4F, 0.4F, 0.8F, 0.5F));
 
-    const boost::shared_ptr<v3d::image::Image> added = blended(&headless, canvas, World::Blend::Additive, "world_additive");
+    const boost::shared_ptr<v3d::image::Image> added = blended(&headless, additive, "world_additive");
     BOOST_CHECK(headless.silent());
     BOOST_REQUIRE(added);
     BOOST_TEST((at(added.get(), 8) == glm::ivec4(153, 204, 204, 255)));
     BOOST_TEST((at(added.get(), 24) == glm::ivec4(102, 153, 102, 255)));
 
     // the same canvas blended over covers the clear with its own colour at full alpha
-    const boost::shared_ptr<v3d::image::Image> over = blended(&headless, canvas, World::Blend::Alpha, "world_over");
+    const boost::shared_ptr<v3d::image::Image> over = blended(&headless, canvas, "world_over");
     BOOST_CHECK(headless.silent());
     BOOST_REQUIRE(over);
     BOOST_TEST((at(over.get(), 8) == glm::ivec4(102, 102, 204, 255)));
@@ -143,7 +151,7 @@ BOOST_AUTO_TEST_CASE(a_tint_lights_a_canvas_as_it_is_drawn) {
     canvas.quad(rect(0.0F, 16.0F), glm::vec4(1.0F));
     canvas.quad(rect(16.0F, 32.0F), glm::vec4(0.5F, 0.5F, 0.5F, 1.0F));
 
-    const boost::shared_ptr<v3d::image::Image> blue = blended(&headless, canvas, World::Blend::Alpha, "world_tint_blue",
+    const boost::shared_ptr<v3d::image::Image> blue = blended(&headless, canvas, "world_tint_blue",
         {glm::vec4(0.4F, 0.4F, 0.8F, 1.0F)});
     BOOST_CHECK(headless.silent());
     BOOST_REQUIRE(blue);
@@ -151,7 +159,7 @@ BOOST_AUTO_TEST_CASE(a_tint_lights_a_canvas_as_it_is_drawn) {
     BOOST_TEST((glm::ivec3(at(blue.get(), 24)) == glm::ivec3(51, 51, 102)));
 
     // the same canvas, untouched, in another light
-    const boost::shared_ptr<v3d::image::Image> red = blended(&headless, canvas, World::Blend::Alpha, "world_tint_red",
+    const boost::shared_ptr<v3d::image::Image> red = blended(&headless, canvas, "world_tint_red",
         {glm::vec4(0.8F, 0.4F, 0.4F, 1.0F)});
     BOOST_CHECK(headless.silent());
     BOOST_REQUIRE(red);
@@ -170,7 +178,7 @@ BOOST_AUTO_TEST_CASE(two_submissions_of_a_canvas_keep_their_own_tints) {
     canvas::World canvas;
     canvas.quad(rect(0.0F, 32.0F), glm::vec4(1.0F));
 
-    const boost::shared_ptr<v3d::image::Image> mixed = blended(&headless, canvas, World::Blend::Alpha, "world_tint_twice",
+    const boost::shared_ptr<v3d::image::Image> mixed = blended(&headless, canvas, "world_tint_twice",
         {glm::vec4(1.0F, 0.0F, 0.0F, 1.0F), glm::vec4(0.0F, 0.0F, 1.0F, 0.4F)});
     BOOST_CHECK(headless.silent());
     BOOST_REQUIRE(mixed);

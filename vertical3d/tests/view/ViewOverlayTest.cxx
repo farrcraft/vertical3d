@@ -38,11 +38,11 @@ constexpr float CLOSE = 1e-4F;
 
 /**
  * A view of a profile looking at the origin from an eye, over a 400 by 300 region at 10, 20, its
- * matrices built as a frame builds them. An eye on the y axis has z for up, as the Top view does,
- * and any other y.
+ * matrices built as a frame builds them. An eye on the y axis has -z for up, as the Top view
+ * does, and any other y.
  **/
 ViewPort view(const glm::vec3& eye, bool orthographic) {
-    const glm::vec3 up = eye.x == 0.0F && eye.z == 0.0F ? glm::vec3(0.0F, 0.0F, 1.0F) : glm::vec3(0.0F, 1.0F, 0.0F);
+    const glm::vec3 up = eye.x == 0.0F && eye.z == 0.0F ? glm::vec3(0.0F, 0.0F, -1.0F) : glm::vec3(0.0F, 1.0F, 0.0F);
     v3d::type::camera::Profile profile("Test");
     profile.orthographic(orthographic);
     profile.orthoZoom(10.0F);
@@ -68,11 +68,11 @@ const AxisEnd& find(const std::vector<AxisEnd>& ends, std::size_t axis, bool pos
 BOOST_AUTO_TEST_SUITE(view_overlay_test)
 
 /**
- * Seen from the front, x runs right and y up the screen, and z points straight away, so its end
- * sits on the centre and is drawn first.
+ * Seen from the front, x runs right and y up the screen, and z points straight at the viewer, so
+ * its end sits on the centre and is drawn last.
  **/
 BOOST_AUTO_TEST_CASE(the_front_sees_x_right_and_y_up) {
-    const ViewPort front = view(glm::vec3(0.0F, 0.0F, -10.0F), true);
+    const ViewPort front = view(glm::vec3(0.0F, 0.0F, 10.0F), true);
     const glm::vec2 centre(100.0F, 100.0F);
     const std::vector<AxisEnd> ends = v3d::editor::view::axisEnds(*front.camera(), centre, 20.0F, false);
     BOOST_REQUIRE_EQUAL(ends.size(), 3U);
@@ -81,17 +81,19 @@ BOOST_AUTO_TEST_CASE(the_front_sees_x_right_and_y_up) {
     BOOST_CHECK_SMALL(find(ends, 0, true).point.y - 100.0F, CLOSE);
     BOOST_CHECK_CLOSE(find(ends, 1, true).point.y, 80.0F, CLOSE);
     BOOST_CHECK_SMALL(glm::distance(find(ends, 2, true).point, centre), CLOSE);
-    BOOST_CHECK_CLOSE(find(ends, 2, true).depth, -1.0F, CLOSE);
-    BOOST_CHECK_EQUAL(ends.front().axis, 2U);
+    BOOST_CHECK_CLOSE(find(ends, 2, true).depth, 1.0F, CLOSE);
+    BOOST_CHECK_EQUAL(ends.back().axis, 2U);
 }
 
 /**
- * Seen from the top, z runs up the screen and y points at the viewer, so its end is drawn last.
+ * Seen from the top, x runs right, z runs down the screen and y points at the viewer, so its end
+ * is drawn last.
  **/
-BOOST_AUTO_TEST_CASE(the_top_sees_z_up_and_y_toward_the_viewer) {
+BOOST_AUTO_TEST_CASE(the_top_sees_x_right_z_down_and_y_toward_the_viewer) {
     const ViewPort top = view(glm::vec3(0.0F, 10.0F, 0.0F), true);
     const std::vector<AxisEnd> ends = v3d::editor::view::axisEnds(*top.camera(), glm::vec2(0.0F), 10.0F, false);
-    BOOST_CHECK_CLOSE(find(ends, 2, true).point.y, -10.0F, CLOSE);
+    BOOST_CHECK_CLOSE(find(ends, 0, true).point.x, 10.0F, CLOSE);
+    BOOST_CHECK_CLOSE(find(ends, 2, true).point.y, 10.0F, CLOSE);
     BOOST_CHECK_CLOSE(find(ends, 1, true).depth, 1.0F, CLOSE);
     BOOST_CHECK_EQUAL(ends.back().axis, 1U);
 }
@@ -135,7 +137,7 @@ BOOST_AUTO_TEST_CASE(the_marker_and_the_gizmo_sit_in_opposite_corners) {
  **/
 BOOST_AUTO_TEST_CASE(a_ball_of_the_gizmo_is_found_under_the_cursor) {
     const OverlayMetrics metrics;
-    const ViewPort perspective = view(glm::vec3(0.0F, 0.0F, -10.0F), false);
+    const ViewPort perspective = view(glm::vec3(0.0F, 0.0F, 10.0F), false);
     BOOST_REQUIRE(v3d::editor::view::hasGizmo(perspective));
     const glm::vec2 centre = v3d::editor::view::gizmoCentre(perspective.region(), metrics);
 
@@ -144,15 +146,15 @@ BOOST_AUTO_TEST_CASE(a_ball_of_the_gizmo_is_found_under_the_cursor) {
     BOOST_CHECK_EQUAL(right.value_or(AxisEnd{ .axis = 9 }).axis, 0U);
     BOOST_CHECK(right.value_or(AxisEnd{ .positive = false }).positive);
 
-    // both ends of z sit on the centre, and the negative one faces the viewer
+    // both ends of z sit on the centre, and the positive one faces the viewer
     const std::optional<AxisEnd> middle = v3d::editor::view::gizmoAt(perspective, metrics, centre);
     BOOST_REQUIRE(middle.has_value());
     BOOST_CHECK_EQUAL(middle.value_or(AxisEnd{ .axis = 9 }).axis, 2U);
-    BOOST_CHECK(!middle.value_or(AxisEnd{ .positive = true }).positive);
+    BOOST_CHECK(middle.value_or(AxisEnd{ .positive = false }).positive);
 
     BOOST_CHECK(!v3d::editor::view::gizmoAt(perspective, metrics, centre + glm::vec2(metrics.gizmo * 0.5F, metrics.gizmo * 0.5F)));
 
-    const ViewPort front = view(glm::vec3(0.0F, 0.0F, -10.0F), true);
+    const ViewPort front = view(glm::vec3(0.0F, 0.0F, 10.0F), true);
     BOOST_CHECK(!v3d::editor::view::hasGizmo(front));
     BOOST_CHECK(!v3d::editor::view::gizmoAt(front, metrics, centre));
 }
@@ -170,10 +172,11 @@ BOOST_AUTO_TEST_CASE(looking_along_an_axis_keeps_the_distance) {
     BOOST_CHECK_SMALL(glm::distance(camera->profile().eye(), glm::vec3(distance, 0.0F, 0.0F)), 1e-3F);
     BOOST_CHECK_SMALL(glm::distance(camera->profile().direction(), glm::vec3(-1.0F, 0.0F, 0.0F)), 1e-4F);
 
-    // looking down y has z for up, as the Top view does
+    // looking down from +y has -z for up, as the Top view does, so x runs right
     v3d::editor::view::lookAlong(camera, { .axis = 1, .positive = true });
     BOOST_CHECK_SMALL(glm::distance(camera->profile().eye(), glm::vec3(0.0F, distance, 0.0F)), 1e-3F);
-    BOOST_CHECK_SMALL(glm::distance(camera->profile().up(), glm::vec3(0.0F, 0.0F, 1.0F)), 1e-4F);
+    BOOST_CHECK_SMALL(glm::distance(camera->profile().up(), glm::vec3(0.0F, 0.0F, -1.0F)), 1e-4F);
+    BOOST_CHECK_SMALL(glm::distance(camera->profile().right(), glm::vec3(1.0F, 0.0F, 0.0F)), 1e-4F);
 
     v3d::editor::view::lookAlong(camera, { .axis = 2, .positive = false });
     BOOST_CHECK_SMALL(glm::distance(camera->profile().eye(), glm::vec3(0.0F, 0.0F, -distance)), 1e-3F);

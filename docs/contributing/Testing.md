@@ -73,6 +73,17 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   suite's headless device, whose `Headless.cpp` it compiles. It skips where there is no device,
 as that suite does, and CI fails it on a skip, as it does that suite.
 
+- **A check of the glTF files a suite writes**, `<suite>_gltf_valid`, for `interchange` and
+  `vertical3d`. The suite writes each file into `written/` beside its executable, and ctest
+  then runs the Khronos glTF validator over them through
+  `api/interchange/tests/validate.ts`. A file passes with no error and no warning. The validator
+  comes from npm, so the check is added only where `npm ci` has run, and configure says when it
+  is not. `v3d_validate_gltf()` in `cmake/v3dHelpers.cmake` adds it for a suite.
+- **A check of the USD stages the writer writes**, within `interchange_usd` itself. Each case
+  that writes a stage opens it and runs OpenUSD's `usdValidation` over it with every validator
+  of the geometry, light and utility libraries, and fails on each error one reports. The suite
+  links those libraries, so their plugins sit beside it.
+
 `ctest -N` lists every suite. The test sources are the record of what each suite checks. A change
 with a testable CPU-side part is expected to add test cases.
 
@@ -193,18 +204,27 @@ See [Traps](#traps) for what the copy means when you add a fixture.
 
 The asset suite's `data/` holds the documents and the picture its own cases read, and the
 manifests in `manifest/`. Its glTF fixtures are grouped by what each checks. `models/` holds the
-models the loader reads whole, and `skins/` the skinned and animated ones. `flawed/` holds the
-files it refuses or reads with a note. A case names a fixture by its path from `data/`, such as
-`models/two_surfaces.glb`. The generators that write the glTF fixtures are in
-`api/asset/tests/generators/`, outside the copied directory, and each generator's header says why
-its fixture is shaped as it is. A `make_*_fixture.ts` generator writes glTF by hand through
-`gltf_writer.ts`, and Node runs it from the root of the tree:
+models the loader reads whole, `skins/` the skinned and animated ones, and `rigs/` the cut-out
+rigs. `flawed/` holds the files it refuses or reads with a note. A case names a fixture by its
+path from `data/`, such as `models/two_surfaces.glb`. The generators that write the glTF fixtures
+are in `api/asset/tests/generators/`, outside the copied directory, and each generator's header
+says why its fixture is shaped as it is. A `make_*_fixture.ts` generator writes glTF by hand
+through `gltf_writer.ts`, and Node runs it from the root of the tree:
 `node api/asset/tests/generators/make_skin_fixture.ts`. `make_blender_fixture.py` builds a rig in
-Blender and exports it with Blender's own exporter. moya's `make_blender_smoke.py` simulates a
-puff of smoke in Blender and keeps the grid Blender's own OpenVDB cache writes, and
+Blender and exports it with Blender's own exporter. `make_rig_fixtures.py` builds the cut-out
+rigs in Blender, exports them, and adds what Blender's exporter does not write. moya's
+`make_blender_smoke.py` simulates a puff of smoke in Blender and keeps the grid Blender's own
+OpenVDB cache writes, and
 `make_blender_fire.py` does the same for a small fire, whose flame grid lights it.
 `make_blender_scene.py` makes a scene in Blender, saves it as `blender/scene.blend`, and writes it
 with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for Blender is held to.
+The editor's `vertical3d/tests/fixtures/make_blender_robot.py` imports the robot example's two
+exports into Blender and exports each again with Blender's own exporters. The two exports are the
+diorama's `robot.glb` and `fixtures/robot.usda`, and the editor's suite fails when either is not
+what the example exports now. It compares everything but the numbers exactly. Each number must lie
+within a hundred-thousandth of the larger or a millionth, whichever is more. Two compilers or maths
+libraries may round a sine, a cosine or an arc tangent apart in the last bit. A failing case
+leaves the export in `data_out/`. After copying a new export over either, run the generator again.
 Each generator's header gives the command line. The moya manual's data files in
 `docs/manual/moya/scenes/data/` have generators of the same kind. `make_blender_sky.py` renders
 Blender's sky to `sky.exr`, the image a dome light reads in the manual's pictures.
@@ -246,8 +266,9 @@ TypeScript, run by Node.
 A test that passes without the code it claims to test is a weak test.
 [scripts/failsfirst.ts](../../scripts/failsfirst.ts) checks the cases a changeset adds. CI runs it
 on every pull request that changes more than documents, and fails the pull request when a new case
-passes on the base or is not run. Run it on a branch before review, so that CI does not find it
-first:
+passes on the base or is not run. Run it on the branch once before the branch is pushed, so that
+CI does not find a weak test first. It builds in a worktree of its own, so run it in the
+background beside the whole `verify` build:
 
 ```
 node scripts/failsfirst.ts                  # the branch, from its merge base with main
@@ -498,9 +519,9 @@ on exit code 77. A skip there means the window or the swapchain stopped working 
 
 ### Realtime references
 
-`api/render/tests/device/data/` holds four reference images: `quad.png`, `textured_quad.png`,
-`world_near_first.png` and `world_far_first.png`. A case compares its capture with
-`checkReference()`, at a tolerance of zero.
+`api/render/tests/device/data/` holds six reference images: `quad.png`, `textured_quad.png`,
+`world_near_first.png`, `world_far_first.png`, `world_clip.png` and `world_paint.png`. A case
+compares its capture with `checkReference()`, at a tolerance of zero.
 
 A reference must be identical on every conformant Vulkan driver, including lavapipe in CI and
 your GPU locally. A reference may therefore contain only output that the Vulkan specification
@@ -509,7 +530,8 @@ fixes exactly:
 - Geometry that is axis-aligned and lies on whole-pixel boundaries, so no pixel is partly
   covered.
 - Colour channels of exactly 0.0 or 1.0, or texels sampled at one texel per pixel.
-- Blending only where the result equals the source, such as an opaque source.
+- Blending only where the result equals the source, such as an opaque source, or where every
+  channel blended and every factor is 0 or 1, so each sum and product is 0 or 1 again.
 
 A reference must not contain any of these, because the specification allows drivers to differ
 on them:
@@ -691,17 +713,17 @@ committed.
 
 `moya_bench` times moya's hierarchies over fixed scenes, as
 [Traversal.md](../offline/Traversal.md#speed) describes. The suite runs one short pass of it,
-`--quick` at SSE4.2, in every build and checks that each scene and each room are timed, so it
-keeps working. It checks that each scene of the table of sampling differs in error from its twin
-with guiding or walks off. It checks that the Hydra delegate syncs each scene's stage, and that
-each edit to the painted room's stage rebuilds what the same edit rebuilds in a session. The OSL
-suite runs the same pass in a build with OSL, and checks that the OSL room and its twin in
-MaterialX are timed, and that each one's materials compile in a time. Each GPU suite runs the
-same pass where its GPU is present, and checks that GPU's tables, which a build with a GPU
-back end prints after the CPU's. It holds the rays a sample the
-GPU counts to the CPU's, since a sample makes the same choices on both. The textured room is
-the exception, since a path that misses a page of texture traces again. The benchmark's numbers mean
-something only in a Release build, `x64-Release` or one with a GPU back end. Compare a change
+`--quick` at the architecture's oldest instruction set, SSE4.2 on x86-64, in every build. It
+checks that each scene and each room are timed, so it keeps working. It checks that each scene of
+the table of sampling differs in error from its twin with guiding or walks off. It checks that the
+Hydra delegate syncs each scene's stage, and that each edit to the painted room's stage rebuilds
+what the same edit rebuilds in a session. The OSL suite runs the same pass in a build with OSL,
+and checks that the OSL room and its twin in MaterialX are timed, and that each one's materials
+compile in a time. Each GPU suite runs the same pass where its GPU is present, and checks that
+GPU's tables, which a build with a GPU back end prints after the CPU's. It holds the rays a sample
+the GPU counts to the CPU's, since a sample makes the same choices on both. The textured room is
+the exception, since a path that misses a page of texture traces again. The benchmark's numbers
+mean something only in a Release build, `x64-Release` or one with a GPU back end. Compare a change
 against `moya/bench/Baseline.md` on the machine it names, and write that file again from a fresh
 run when a change moves the numbers on purpose.
 

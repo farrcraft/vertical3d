@@ -12,7 +12,9 @@ v3d_add_api_library(render
 	"realtime/canvas/ClipStack.h" "realtime/canvas/ClipStack.cpp"
 	"realtime/canvas/Line.h" "realtime/canvas/Line.cpp"
 	"realtime/canvas/World.h" "realtime/canvas/World.cpp"
+	"realtime/canvas/PolygonClip.h" "realtime/canvas/PolygonClip.cpp"
 	"realtime/canvas/DepthOrder.h" "realtime/canvas/DepthOrder.cpp" "realtime/canvas/FieldRamp.h"
+	"realtime/canvas/Figure.h" "realtime/canvas/Figure.cpp"
 	"realtime/entity/Billboard.h"
 	"realtime/entity/Sprites.h" "realtime/entity/Sprites.cpp"
 	"realtime/entity/Particles.h" "realtime/entity/Particles.cpp"
@@ -105,6 +107,9 @@ v3d_add_shader(v3dlib_render "shaders/world.vert")
 v3d_add_shader(v3dlib_render "shaders/world.frag")
 # The same stage for an _SRGB target, where text's coverage is corrected to its display weight
 v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "encoded_world.frag" DEFINES ENCODED_TARGET)
+# The two-colour pictures, whose vertices carry a dark colour in place of a glyph's data
+v3d_add_shader(v3dlib_render "shaders/world.vert" OUTPUT "dark_world.vert" DEFINES DARK)
+v3d_add_shader(v3dlib_render "shaders/world.frag" OUTPUT "dark_world.frag" DEFINES DARK)
 
 # The lit renderer. The blocks its shaders share are in shaders/lit/lit.glsl.
 v3d_add_shader(v3dlib_render "shaders/lit/mesh.vert")

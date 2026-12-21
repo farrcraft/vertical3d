@@ -4,6 +4,7 @@ v3d_add_test(vertical3d
 	"TestMain.cxx"
 	"BindingsTest.cxx"
 	"HeadlessTest.cxx"
+	"support/Exports.h" "support/Exports.cxx"
 
 	"view/AreaLayoutTest.cxx"
 	"view/AreaViewsTest.cxx"
@@ -23,6 +24,8 @@ v3d_add_test(vertical3d
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"
 	"scene/ImportTest.cxx"
+	"scene/ImportAttributesTest.cxx"
+	"scene/ExportTest.cxx"
 	"script/ArgumentsTest.cxx"
 	"script/TextTest.cxx"
 	"script/DeclarationsTest.cxx"
@@ -36,6 +39,7 @@ v3d_add_test(vertical3d
 	"store/SceneChangesTest.cxx"
 	"store/SceneFailuresTest.cxx"
 	"store/SceneVersionsTest.cxx"
+	"command/AttributeTest.cxx"
 	"command/ModellingTest.cxx"
 
 	"document/DocumentTest.cxx"
@@ -92,6 +96,9 @@ v3d_add_test(vertical3d
 	"manipulator/ManipulatorTest.cxx"
 	"manipulator/TargetTest.cxx")
 
+# ExportTest writes a scene as glTF into written, which the glTF validator then checks.
+v3d_validate_gltf(vertical3d)
+
 target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_editor
 	v3dlib_animation
@@ -103,6 +110,7 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_event
 	v3dlib_image
 	v3dlib_interchange
+	v3dlib_interchange_usd
 	v3dlib_log
 	v3dlib_moya
 	v3dlib_render
@@ -118,6 +126,14 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA="$<TARGET_FILE:mo
 # data and the moya.exe a batch runs
 add_dependencies(v3dtest_vertical3d vertical3d-headless)
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>")
+
+# the diorama demo places the robot example's glTF export, and the robot case holds that file
+# to what the example exports now
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_DIORAMA_ROBOT="${CMAKE_SOURCE_DIR}/demos/diorama/data/models/robot.glb")
+
+# make_blender_robot.py writes blender_robot.glb and blender_robot.usda in Blender, from the
+# robot's two exports: the diorama's robot.glb and robot.usda beside the script
+v3d_copy_directory(v3dtest_vertical3d fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures" "fixtures")
 
 # the delegate's cases render through moya's CPU device, which loads its libraries from beside
 # the suite, and read materials against MaterialX's standard libraries, which it finds there too

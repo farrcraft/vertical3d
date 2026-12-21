@@ -21,6 +21,7 @@
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
@@ -77,6 +78,7 @@ BOOST_AUTO_TEST_CASE(sprite_sheet_holds_what_was_packed_test) {
     BOOST_TEST(sheet.image() == "units.png");
     BOOST_TEST(sheet.width() == static_cast<int>(packing.sheet->width()));
     BOOST_TEST(sheet.height() == static_cast<int>(packing.sheet->height()));
+    BOOST_TEST(sheet.premultiplied());
     BOOST_TEST(sheet.sprites() == std::vector<std::string>({"tall", "wide"}), boost::test_tools::per_element());
     for (const v3d::image::Placement& placement : packing.placements) {
         BOOST_TEST_CONTEXT(placement.name) {
@@ -170,9 +172,35 @@ BOOST_AUTO_TEST_CASE(sprite_sheets_read_then_add_keeps_the_other_sheets_test) {
 }
 
 /**
+ * A premultiplied sheet says so in its document and reads back premultiplied. A straight one
+ * leaves the key out and reads back straight.
+ **/
+BOOST_AUTO_TEST_CASE(sprite_sheets_keep_whether_a_sheet_is_premultiplied_test) {
+    const Sandbox sandbox("premultiplied");
+    const boost::filesystem::path document = sandbox.file("sprites.json");
+    const v3d::image::Packing packing = v3d::image::pack({sprite("archer", 8, 8)}, 256, logger());
+    BOOST_REQUIRE(packing.sheet);
+    {
+        v3d::asset::media::SpriteSheets sheets(logger());
+        BOOST_REQUIRE(sheets.add(v3d::asset::media::SpriteSheet::packed("units", "units.png", packing)));
+        BOOST_REQUIRE(sheets.add(v3d::asset::media::SpriteSheet({.name = "terrain", .image = "terrain.png", .width = 16, .height = 16})));
+        const boost::json::value written = sheets.document();
+        const boost::json::array& entries = written.at("sheets").as_array();
+        BOOST_TEST(entries.at(0).as_object().at("premultiplied").as_bool());
+        BOOST_TEST(!entries.at(1).as_object().contains("premultiplied"));
+        BOOST_REQUIRE(v3d::asset::writeDocument(document, written));
+    }
+    v3d::asset::media::SpriteSheets sheets(logger());
+    BOOST_REQUIRE(sheets.read(document));
+    BOOST_TEST(sheets.get("units").premultiplied());
+    BOOST_TEST(!sheets.get("terrain").premultiplied());
+}
+
+/**
  * A file that is there and cannot be read whole is refused, so writing it back cannot lose part
- * of it. The three are a file that is not JSON, one that is not an object, and one holding a
- * sheet with no image.
+ * of it. The four are a file that is not JSON, one that is not an object, and one holding a
+ * sheet with no image, and one
+ * whose premultiplied key is not true or false.
  **/
 BOOST_AUTO_TEST_CASE(sprite_sheets_read_refuses_a_file_it_cannot_keep_test) {
     const Sandbox sandbox("refuse");
@@ -180,6 +208,7 @@ BOOST_AUTO_TEST_CASE(sprite_sheets_read_refuses_a_file_it_cannot_keep_test) {
         "{\"sheets\": [",
         "[1, 2, 3]",
         "{\"sheets\": [{\"name\": \"units\", \"width\": 16, \"height\": 16, \"sprites\": []}]}",
+        "{\"sheets\": [{\"name\": \"units\", \"image\": \"units.png\", \"width\": 16, \"height\": 16, \"premultiplied\": 1, \"sprites\": []}]}",
     };
     for (const char* const text : documents) {
         BOOST_TEST_CONTEXT(text) {

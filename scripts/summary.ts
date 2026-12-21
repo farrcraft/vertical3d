@@ -2,11 +2,12 @@
  * Check that docs/SUMMARY.md lists each page of the documentation site once.
  *
  * The site holds the pages SUMMARY.md lists, so a page it leaves out is not on the site. Every
- * Markdown file under docs/ is a page, except SUMMARY.md itself and the records under a
- * completed/ directory, which are frozen. The check reports:
+ * Markdown file under docs/ is a page, except SUMMARY.md itself and the project record: the
+ * lifecycle, the decision records, the plans, the roadmaps, the audits and the TODO list. Those
+ * are read on GitHub, and a link to one from a page goes there. The check reports:
  *
  *   unlisted      a page that SUMMARY.md does not list.
- *   no-page       an entry that names a file that is not a page.
+ *   no-page       an entry that names a file that is not a page, a record among them.
  *   second-entry  a page that SUMMARY.md lists twice.
  *
  * Usage: node scripts/summary.ts
@@ -21,12 +22,23 @@ import { ROOT } from './lib/tree.ts';
 
 const SUMMARY = 'docs/SUMMARY.md';
 
+/** The files of the project record, relative to docs/. */
+const RECORD_FILES = new Set(['sdlc.md', 'TODO.md']);
+
+/** The directories of the project record, relative to docs/. */
+const RECORD_DIRECTORIES = ['adr/', 'plans/', 'roadmap/', 'audits/'];
+
+/** Whether a file, relative to docs/, belongs to the project record rather than the site. */
+function isRecord(file: string): boolean {
+    return RECORD_FILES.has(file) || RECORD_DIRECTORIES.some((directory) => file.startsWith(directory));
+}
+
 /** Each page of the site, relative to docs/, from a list of files relative to the root. */
 export function pages(files: readonly string[]): string[] {
     return files
         .filter((file) => file.startsWith('docs/') && file.endsWith('.md') && file !== SUMMARY)
-        .filter((file) => !file.split('/').includes('completed'))
         .map((file) => file.slice('docs/'.length))
+        .filter((file) => !isRecord(file))
         .toSorted();
 }
 

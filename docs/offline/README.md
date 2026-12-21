@@ -159,7 +159,8 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
   area heuristic with spatial splits. Each geometry and each group of a scene has one, and the
   world has one over its instances. [Traversal.md](Traversal.md#the-hierarchy)
 - **The CPU's traversal** tests a node's eight children at once. It is built once for each of
-  SSE4.2, AVX2 and AVX-512, and the CPU device loads the newest build its processor runs.
+  SSE4.2, AVX2 and AVX-512 on x86-64, and once for Advanced SIMD on arm64. The CPU device loads
+  the newest build its processor runs.
   [Traversal.md](Traversal.md#the-cpus-traversal)
 - **On a GPU, HIP RT or OptiX traverses the scene**, and its hardware tests boxes and triangles.
   Every other primitive is tested by moya's own code, the test the CPU runs.

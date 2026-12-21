@@ -1,13 +1,19 @@
 v3d_add_api_library(interchange_usd
 	"Usd.h" "Usd.cxx"
-	"internal/Reader.h" "internal/Reader.cxx")
+	"internal/CurveForm.h" "internal/CurveForm.cxx"
+	"internal/Reader.h" "internal/Reader.cxx"
+	"internal/Rotation.h" "internal/Rotation.cxx"
+	"internal/Marks.h"
+	"internal/Writer.h" "internal/Writer.cxx")
 
-# PUBLIC: the reader returns an interchange::Scene. glm, for the scene's points and values.
-target_link_libraries(v3dlib_interchange_usd PUBLIC v3dlib_interchange glm::glm)
+# PUBLIC: the reader returns an interchange::Scene, the writer takes one, and the writer says why
+# it failed by a type::Failure. glm, for the scene's points and values.
+target_link_libraries(v3dlib_interchange_usd PUBLIC v3dlib_interchange v3dlib_type glm::glm)
 
-# PRIVATE: the reader places nodes by type::Transform and builds curve::Curve values. Usd.h names
-# no OpenUSD type. internal/Reader.h does, and only this library's own sources include it.
-target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_curve v3dlib_type usd usdGeom usdLux usdShade)
+# PRIVATE: the reader builds curve::Curve values. Usd.h names no OpenUSD type. internal/Reader.h
+# and internal/Writer.h do, and only this library's own sources include them. usdUtils packages
+# a .usdz, and Boost.Filesystem names the layer it packages.
+target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_curve usd usdGeom usdLux usdShade usdUtils Boost::filesystem)
 
 # OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
 # a build that treats warnings as errors. The warning is OpenUSD's, so it is off for this library.

@@ -19,14 +19,15 @@
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
 /**
  * The project's files: opening a project, saving it under a new name, importing a scene into
- * it, exporting it as RIB, and the questions asked before unsaved changes are lost or an
- * autosave is recovered. The file chooser and the prompt carry out the asking.
+ * it and exporting it as glTF, USD or RIB. It also asks before unsaved changes are lost, and
+ * offers to recover an autosave. The file chooser and the prompt carry out the asking.
  **/
 class ProjectFiles final {
  public:
@@ -97,9 +98,30 @@ class ProjectFiles final {
     [[nodiscard]] Ran importNamed(script::Arguments* arguments) const;
 
     /**
-     * Write the scene as RIB beside the executable, seen from the shot's camera.
+     * Choose a file to export the scene to, of the extensions one format is written as. A name
+     * typed with none of them is given the first.
      **/
-    void exportRib() const;
+    void exportScene(const std::vector<std::string>& extensions) const;
+
+    /**
+     * Export the scene to the file a script names, as Export does a file chosen. A relative file
+     * is in the project's directory.
+     * @return nothing, or why nothing was written: no file is named, its format is not one the
+     *         editor writes, or it cannot be written
+     **/
+    [[nodiscard]] Ran exportNamed(script::Arguments* arguments) const;
+
+    /**
+     * Write the scene to a file, as glTF, USD or RIB by its extension.
+     **/
+    [[nodiscard]] Ran exportTo(const boost::filesystem::path& file) const;
+
+    /**
+     * Write the scene as RIB, with the picture rendering it writes named beside it. It is seen
+     * from the active view's shot. With no active view it is seen from the one selected scene
+     * camera, else the first scene camera, and with neither it is refused.
+     **/
+    [[nodiscard]] Ran exportRib(const boost::filesystem::path& file) const;
 
     Parts parts_;
     WorkspaceSwitcher* workspaces_;

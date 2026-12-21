@@ -3,6 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/engine/CameraProfiles.h>
+#include <api/log/Logger.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <api/render/realtime/canvas/Line.h>
@@ -12,6 +14,11 @@
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
 
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
@@ -32,7 +39,7 @@ BOOST_AUTO_TEST_CASE(viewport_look_test) {
 
     v3d::type::camera::Profile front("Front");
     front.orthographic(true);
-    front.eye(glm::vec3(0.0F, 0.0F, -10.0F));
+    front.eye(glm::vec3(0.0F, 0.0F, 10.0F));
     front.lookat(glm::vec3(0.0F));
     front.pixelAspect(1.33F);
     view.look(front);
@@ -41,10 +48,53 @@ BOOST_AUTO_TEST_CASE(viewport_look_test) {
     BOOST_CHECK(view.camera() == camera);
     BOOST_CHECK_EQUAL(camera->profile().name(), "Front");
     BOOST_CHECK(camera->orthographic());
-    BOOST_CHECK_SMALL(glm::distance(camera->profile().eye(), glm::vec3(0.0F, 0.0F, -10.0F)), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(camera->profile().eye(), glm::vec3(0.0F, 0.0F, 10.0F)), 0.0001F);
     BOOST_CHECK(camera->profile().size() == glm::uvec2(400U, 200U));
     BOOST_CHECK_CLOSE(camera->profile().pixelAspect(), 2.0F, 0.0001F);
     BOOST_CHECK(view.region() == glm::vec4(10.0F, 20.0F, 400.0F, 200.0F));
+}
+
+/**
+ * Each stock view the editor ships sees the world right-handed and is placed as Maya places its
+ * views. Front looks from +z with x to its right, Right from +x with -z to its right, and Top
+ * from +y with x to its right and -z up it. Back, Left and Bottom look the other way. A screen's
+ * y runs down, so up the view is a smaller y.
+ **/
+BOOST_AUTO_TEST_CASE(every_stock_view_sees_as_mayas_do_test) {
+    const std::ifstream cameras("data/cameras.json");
+    BOOST_REQUIRE(cameras.is_open());
+    std::stringstream text;
+    text << cameras.rdbuf();
+    v3d::engine::CameraProfiles profiles(boost::make_shared<v3d::log::Logger>());
+    BOOST_REQUIRE(profiles.load(boost::json::parse(text.str()).as_object()));
+
+    struct Seen {
+        std::string name;
+        glm::vec3 right;
+        glm::vec3 up;
+    };
+    const Seen views[] = { { "Front", glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F) },
+        { "Back", glm::vec3(-1.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F) },
+        { "Right", glm::vec3(0.0F, 0.0F, -1.0F), glm::vec3(0.0F, 1.0F, 0.0F) },
+        { "Left", glm::vec3(0.0F, 0.0F, 1.0F), glm::vec3(0.0F, 1.0F, 0.0F) },
+        { "Top", glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(0.0F, 0.0F, -1.0F) },
+        { "Bottom", glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(0.0F, 0.0F, 1.0F) } };
+    const int region[4] = { 0, 0, 400, 400 };
+    for (const Seen& seen : views) {
+        BOOST_TEST_CONTEXT(seen.name) {
+            v3d::editor::view::ViewPort view(seen.name, profiles.get(seen.name));
+            view.resize(glm::vec4(0.0F, 0.0F, 400.0F, 400.0F));
+            view.camera()->createProjection();
+            view.camera()->createView();
+            const glm::vec3 centre = view.camera()->project(glm::vec3(0.0F), region);
+            const glm::vec3 along = view.camera()->project(seen.right, region);
+            const glm::vec3 above = view.camera()->project(seen.up, region);
+            BOOST_CHECK_GT(along.x, centre.x + 1.0F);
+            BOOST_CHECK_SMALL(along.y - centre.y, 0.01F);
+            BOOST_CHECK_LT(above.y, centre.y - 1.0F);
+            BOOST_CHECK_SMALL(above.x - centre.x, 0.01F);
+        }
+    }
 }
 
 BOOST_AUTO_TEST_CASE(viewport_shows_cameras_and_lights_test) {
@@ -79,15 +129,15 @@ BOOST_AUTO_TEST_CASE(viewport_display_test) {
     v3d::editor::view::ViewPort first("first", profile);
     const v3d::editor::view::ViewPort second("second", profile);
 
-    // a view shades flat, fills the front of a surface and leaves its back out
-    BOOST_CHECK(first.display().shading == v3d::editor::view::Shading::Flat);
+    // a view shades smooth, fills the front of a surface and leaves its back out
+    BOOST_CHECK(first.display().shading == v3d::editor::view::Shading::Smooth);
     BOOST_CHECK(first.display().cull == v3d::editor::view::ViewPort::Cull::Back);
     BOOST_CHECK(first.display().front == v3d::editor::view::ViewPort::Fill::Fill);
 
     // and each view keeps its own
-    first.display().shading = v3d::editor::view::Shading::Smooth;
+    first.display().shading = v3d::editor::view::Shading::Flat;
     first.display().cull = v3d::editor::view::ViewPort::Cull::None;
-    BOOST_CHECK(second.display().shading == v3d::editor::view::Shading::Flat);
+    BOOST_CHECK(second.display().shading == v3d::editor::view::Shading::Smooth);
     BOOST_CHECK(second.display().cull == v3d::editor::view::ViewPort::Cull::Back);
 }
 

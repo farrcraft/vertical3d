@@ -23,15 +23,15 @@ namespace v3d::editor::render {
 
 /**
  * The camera a scene camera is, with the placement and the lens an evaluation of its scene
- * found.
+ * found, or the view when there is no camera.
  **/
 v3d::type::camera::Profile shotFrom(const scene::Evaluation& evaluation, const boost::shared_ptr<scene::item::Camera>& camera,
     const v3d::type::camera::Profile& view);
 
 /**
- * The camera a render looks through: the camera given, with the picture's size and frame
- * aspect from the settings, so the picture is not stretched whatever the shape of the view it
- * came from.
+ * The camera a render looks through: the camera given, seen right-handed. It takes the picture's
+ * size and frame aspect from the settings, so the picture is not stretched whatever the shape of
+ * the view it came from.
  **/
 v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, const scene::RenderSettings& settings);
 

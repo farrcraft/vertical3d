@@ -39,7 +39,7 @@ endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
-project ("vertical3d" VERSION 0.2.0)
+project ("vertical3d" VERSION 0.2.1)
 
 # The root of this repository. Not CMAKE_SOURCE_DIR, which is the consumer's root once
 # another project adds this one with add_subdirectory. Everything naming a file in this
@@ -115,9 +115,20 @@ if(MSVC)
 	# added, the warning names every switch that has to handle it. A switch with a default
 	# label is not reported.
 	add_compile_options("/w14062")
+
+	# no multiply and add is fused into one rounding, so every compiler rounds alike. cl fuses
+	# only under /fp:contract or /fp:fast, which the tree never gives. clang-cl takes Clang's
+	# flag through /clang:
+	if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+		add_compile_options("/clang:-ffp-contract=off")
+	endif()
 else()
 	# the warnings /W4 asks MSVC for. -Wall carries -Wswitch, which is C4062
 	add_compile_options("-Wall" "-Wextra")
+	# no multiply and add is fused into one rounding, as MSVC fuses none. Clang fuses by default
+	# where the target has a fused instruction, as arm64 does, and its results then differ from
+	# the other builds' in the last bits
+	add_compile_options("-ffp-contract=off")
 	# The tree's initializers leave out the fields whose members have a default, or which are to be
 	# zero. -Wextra reports each field left out, under Clang only in a designated initializer and
 	# under GCC in any. MSVC reports neither.

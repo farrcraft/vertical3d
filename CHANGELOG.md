@@ -10,6 +10,140 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
+### Added
+
+- moya's CPU device builds and renders on arm64, with one library for Advanced SIMD in place of
+  the three for x86-64. It renders the same picture as on x86-64.
+- `api/brep` meshes hold named, typed attributes on their points, edges, faces and corners, and
+  number their edges so an attribute on an edge has one value for both its sides. `build()` keeps
+  the values a file gives each corner. `triangulate()` gives texture coordinates and colours, and
+  with `Normals::Stored` it derives normals from sharp edges and flat faces. The cube, plane,
+  cylinder and cone are made with texture coordinates.
+- The modelling operations give new parts attributes from their neighbours. A split edge's new
+  point and corners are halfway along it. A split face's new face and corners copy the face's. An
+  extrude's ring takes the face it grows from, and an inset moves the copy's values toward the
+  face's average. A merge averages the merged points.
+- The editor saves a mesh's attributes in the scene document, among them the primitives' texture
+  coordinates. A document saved by an earlier build opens with every face flat, and its next save
+  writes its meshes in the new form.
+- The editor sets a mesh's shading, creases and colours. Modify > Shade Smooth and Shade Flat
+  shade the selected faces, Mark Sharp and Clear Sharp the selected edges, and Clear Crease takes
+  the crease off edges or vertices. The properties editor's Mesh tab shows the crease of the
+  selected edges and vertices and the colour of the selected vertices and faces, and a drag sets
+  them. `transform.poly.crease()` and `transform.poly.color()` set them from a script, and each
+  menu item has a command of its name. Undo keeps the parts selected.
+- The editor's views draw the shading and colours a mesh holds. Smooth shading, now the default,
+  lights each mesh by its smooth faces and sharp edges, and Flat lights every face by its own
+  normal. A painted mesh is drawn in its colours. Under the Edge mask a sharp edge is drawn cyan
+  and a creased one magenta.
+- `api/interchange`'s readers read a mesh's normals, UV sets and colours, and the USD reader its
+  creases, into `interchange::Mesh`. glTF's v is turned to run up from the bottom. Each reader
+  notes what it still leaves out: glTF's materials and tangents, and USD's subdivision scheme,
+  holes and primvars of other types.
+- The editor's import keeps a mesh's normals, UV sets, colours and creases. A file's normals
+  become smooth and flat faces and sharp edges, and a custom normal on each corner those do not
+  account for, which turns with the mesh as its points move. `brep::setNormals()` does the same
+  for any mesh, and `brep::cornerNormals()` gives the normal each corner is lit by.
+- The editor's render view and RIB export send moya a mesh's normals, UVs and colours, as `N`,
+  `st` and `Cs`, so a smooth mesh renders smooth and a painted one in its colours. A mesh
+  whose faces are all flat sends no normals and renders as before.
+- `interchange::Scene` holds a node's rotation order, the timeline's rate and range, and keys on
+  a camera's angle, extent and clipping and on a light's colour, intensity and cone. The editor's
+  import gives an item its node's order and puts those keys on its lens or emission.
+  `interchange::rescale()` scales a camera's extent and clipping keys.
+- `interchange::writeGltf()` writes a scene as a `.glb` or a `.gltf` that reads back as the
+  scene. It writes polygons cut into triangles, with their normals, UV sets, colours and other
+  attributes. It writes cameras, lights, hidden nodes and every channel, a lens's and a light's
+  keys through `KHR_animation_pointer`. It notes what glTF cannot hold, such as creases.
+  `brep::triangulatePolygon()` cuts a polygon given by its points into triangles.
+- The glTF reader reads an attribute whose name starts with an underscore, and the lens and
+  emission keys of `KHR_animation_pointer`. The editor's import and export keep a mesh's other
+  attributes, flags, whole numbers and floats, as layers on their parts.
+- `interchange::usd::write()` writes a scene as a `.usda`, `.usdc`, `.usd` or `.usdz` stage in
+  the unit given, which reads back as the scene. It writes each node's placement in its rotation
+  order, a mesh's normals, UV sets, colours, other attributes and creases, cameras, lights,
+  curves and hidden nodes, and samples every key on every frame. A shared mesh is written once
+  and instanced. A distant light has no angle, so it lights as the editor's does, and every mesh
+  is drawn with one white matte coloured by its `displayColor`. It notes what USD cannot hold.
+  `interchange::sample()` gives a channel's value at a time.
+- The USD reader reads the rotation order, the timeline, a camera's and a light's keys,
+  `displayOpacity` and a mesh's other primvars, and shares an instanced mesh. It leaves out a
+  root marked `Blender:generated`, and takes a mesh, camera, light or curves prim as part of its
+  parent when it is the parent's only child or is marked as holding it.
+- The editor exports glTF and USD. File > Export > glTF and USD write the scene to a file you
+  name, with its meshes' attributes, cameras, lights and keys. `project.export_scene()` writes
+  glTF, USD or RIB from a script, the format chosen by the file's extension, and so does a
+  headless run. What a file cannot hold is counted in the notice and listed in the log.
+- A script renames an item with `edit.rename()`, and sets any number a key can drive by its path
+  with `edit.set()`, such as a camera's `lens.fov`. `timeline.range()` sets the timeline's range
+  and rate. `transform.poly.move()` moves vertices, edges or faces by an offset in their item's
+  own space, so a script can pull out a face it extruded.
+- The example `robot.ts` models a hovering robot from primitives, gives it hard, creased edges
+  and a coloured tip, keys it, its head and its camera over two seconds, and exports it as glTF
+  and USD. It faces +z, as a glTF asset does. The diorama places its glTF export in the village,
+  and moya renders its USD export as it renders the RIB export.
+- `canvas::World::triangles()` draws a textured triangle list in the world, placed and tinted as a
+  quad is, and in one batch with quads of the same texture.
+- `canvas::DepthOrder` sorts triangle lists, and takes a group. Entries added between `group()`
+  and `close()` sort as one item under one key and are drawn in the order they were added. A
+  figure of parts from several textures stays whole and in its order.
+- `canvas::World::clip()` cuts what is added after it to a polygon, concave or convex, keeping
+  its inside or its outside, until `unclip()`. A `DepthOrder` group can hold a clip.
+- `api/animation` holds cut-out rigs in `v3d::animation::rig`. A rig has 2D joints with a shear
+  and a choice of what each inherits from its parent. It has slots with colours, dark colours and
+  blend modes, and skins. Its attachments are regions, meshes that bend across joints, linked
+  meshes, clipping polygons, bounding boxes, points and paths. A clip keys the joints, colours,
+  attachments, mesh deforms, image sequences and draw order. `sample()` and `blend()` pose a
+  figure, `parts()` gives what it draws in order, and `outline()` places its hit shapes and
+  points.
+- `asset::media` reads cut-out rigs from glTF with the `V3D_rig` extension.
+  `load<asset::media::kind::Rig>()` gives each rig of a file with its clips and the decoded
+  textures stored in it. A joint's turn keeps running past half a circle, and a file whose
+  indices do not hold is refused with the reason.
+- `canvas::Figure` draws a posed cut-out rig's parts in the world, placed by a matrix. A region
+  is a quad and a mesh a triangle list, each painted as its slot, and a clipping attachment cuts
+  the parts it covers. In a `DepthOrder` the figure is one group under its key.
+- `canvas::World` paints a quad or a triangle list with a `World::Paint`: a colour, a blend
+  mode of normal, additive, multiply or screen, and an optional dark colour that tints the
+  texture's dark parts. Normal and additive pictures share a batch. `DepthOrder` keeps each
+  entry's paint, and an emitter's particles take `component::Particles::blend`.
+- `image::Image::alpha()` says whether an image is premultiplied, and `image::premultiply()`
+  and `unpremultiply()` change one. `image::pack()` and `imagetool --pack` write a sheet with
+  an alpha premultiplied, and `sprites.json` says so. `resource::Textures` records which
+  textures are premultiplied, and `request()` takes the mark for an image file.
+
+### Changed
+
+- The 2D and world canvases blend premultiplied alpha, so a packed sheet's parts filter
+  cleanly at their edges. A texture stored straight is premultiplied after it is sampled and
+  draws as before. `renderer::World::submit()` no longer takes a blend: each picture's paint
+  chooses its own. A picture's colour in `canvas::World::vertices()` is premultiplied.
+- `imagetool --unpack` divides a premultiplied sheet's colour back out before it writes the
+  sprites.
+- The editor sees its world right-handed, with Y up, as glTF, USD and Maya do, so a scene looks
+  the same in the editor, in Blender and in moya's render of its USD export. A view down +Z shows
+  +X on its left, and a project saved before shows as the mirror of what it showed. The fixed
+  views are placed as Maya's are: Front looks from +Z, and Top looks down with -Z up. The RIB
+  export, the batch and the interactive render see the same way, and the Rotate manipulator
+  turns an object the way the cursor sweeps.
+- `asset::Manager::load<T>()` takes the loader of kind `T` where several loaders read a file's
+  extension, so one extension can be read as several kinds. `load(name)` still takes the one
+  registered last.
+- A smooth corner's normal weights each face round it by its angle at the vertex, as Blender and
+  Houdini do, in place of counting every face alike. A mesh whose faces meet at right angles or
+  in an even fan, as every primitive does, is lit as before.
+- The USD reader scales every length of a stage in another unit into metres, in place of
+  scaling the top of the hierarchy, so a node keeps its own placement. Blender's stages import
+  without their root, and each object's data as part of the object rather than a node beneath
+  it.
+- The editor turns a rotation into angles that give it back to the precision it was given, close
+  to a quarter turn about the middle axis too.
+- File > Export > RIB asks for the file to write, in place of writing `export.rib` in the
+  project, and names the picture beside it. With no view, as in a headless run, the RIB is seen
+  from a scene camera.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

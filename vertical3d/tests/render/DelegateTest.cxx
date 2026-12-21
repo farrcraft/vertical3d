@@ -4,6 +4,9 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/brep/Assign.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Index.h>
 #include <api/brep/Primitives.h>
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
@@ -17,10 +20,12 @@
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <cstdlib>
 #include <string>
 #include <thread>
 #include <vector>
@@ -319,6 +324,42 @@ BOOST_FIXTURE_TEST_CASE(delegate_picture_is_moyas_render_of_the_export_test, Cub
     BOOST_CHECK(!same(*rendered, *edited));
 }
 
+/**
+ * A view down +z sees +x on its left, as a right-handed world is seen, in the editor's render
+ * and in moya.exe's render of the RIB export alike. A cube moved along +x has the middle of its
+ * lit span left of the picture's middle.
+ **/
+BOOST_FIXTURE_TEST_CASE(delegate_sees_x_on_the_left_looking_down_z_test, Cube) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const Scratch scratch("side");
+    scene.timeline({ .start = 1, .end = 1, .frame = 1 });
+    mesh->translate(glm::vec3(0.25F, 0.0F, 0.0F));
+    const auto middleOf = [](const v3d::image::Image& picture) {
+        const unsigned int row = picture.height() / 2;
+        unsigned int first = picture.width();
+        unsigned int last = 0;
+        for (unsigned int column = 0; column < picture.width(); column++) {
+            if (red(picture, column, row) > 0) {
+                first = std::min(first, column);
+                last = column;
+            }
+        }
+        BOOST_REQUIRE_LE(first, last);
+        return (first + last) / 2U;
+    };
+
+    v3d::editor::render::MoyaDelegate delegate(logger);
+    delegate.render(scene, view, settings);
+    BOOST_REQUIRE(settle(delegate).state == v3d::editor::render::Delegate::State::Finished);
+    const boost::shared_ptr<v3d::image::Image> rendered = delegate.picture(v3d::editor::render::Delegate::Channel::Beauty);
+    BOOST_REQUIRE(rendered);
+    BOOST_CHECK_LT(middleOf(*rendered), rendered->width() / 2U);
+
+    const boost::shared_ptr<v3d::image::Image> written = exported(logger, scene, view, settings, scratch.path() / "side");
+    BOOST_REQUIRE(written);
+    BOOST_CHECK_LT(middleOf(*written), written->width() / 2U);
+}
+
 // a render asked of the GPU gives the bytes of moya.exe's render of the export, which asks the
 // GPU too. It runs on the GPU, or on the CPU with the reason where no GPU opens
 BOOST_FIXTURE_TEST_CASE(delegate_picture_on_the_gpu_is_moyas_render_of_the_export_test, Cube) {
@@ -383,6 +424,67 @@ BOOST_FIXTURE_TEST_CASE(delegate_a_shared_mesh_renders_as_two_copies_test, Cube)
     // both are in the picture
     other->shown({ .views = true, .renders = false });
     BOOST_CHECK(!same(*shared, *rendered(scene)));
+}
+
+/**
+ * A smooth cylinder renders smooth: its normals reach the render view and moya.exe's render of
+ * the export alike. Across its middle row a flat one steps from face to face, and a smooth one
+ * makes no step larger than the noise.
+ **/
+BOOST_FIXTURE_TEST_CASE(delegate_a_smooth_cylinder_renders_smooth_test, Cube) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const Scratch scratch("smooth");
+    const boost::shared_ptr<v3d::brep::BRep> round = v3d::brep::cylinder();
+    mesh->geometry(round);
+    // wide enough that each face it shows covers several pixels
+    mesh->scale(glm::vec3(1.6F, 1.0F, 1.6F));
+    scene.timeline({ .start = 1, .end = 1, .frame = 1 });
+    settings.samples = 8;
+    const auto rendered = [&logger, this]() {
+        v3d::editor::render::MoyaDelegate delegate(logger);
+        delegate.render(scene, view, settings);
+        BOOST_REQUIRE(settle(delegate).state == v3d::editor::render::Delegate::State::Finished);
+        return delegate.picture(v3d::editor::render::Delegate::Channel::Beauty);
+    };
+    // the steps larger than the noise between neighbouring pixels across the middle row. The
+    // pixels near the silhouette are left out, since a smooth surface turns from the light there
+    // too fast to tell from a step
+    const auto steps = [](const v3d::image::Image& picture) {
+        constexpr int noise = 12;
+        constexpr unsigned int edge = 4;
+        const unsigned int row = picture.height() / 2;
+        unsigned int first = picture.width();
+        unsigned int last = 0;
+        for (unsigned int column = 0; column < picture.width(); column++) {
+            if (red(picture, column, row) > 0) {
+                first = std::min(first, column);
+                last = column;
+            }
+        }
+        unsigned int found = 0;
+        for (unsigned int column = first + edge + 1; column + edge <= last; column++) {
+            if (std::abs(red(picture, column, row) - red(picture, column - 1, row)) > noise) {
+                found++;
+            }
+        }
+        return found;
+    };
+
+    const boost::shared_ptr<v3d::image::Image> flat = rendered();
+    BOOST_REQUIRE(flat);
+    std::vector<v3d::brep::Index> faces(round->faceCount());
+    for (v3d::brep::Index face = 0; face < round->faceCount(); face++) {
+        faces[face] = face;
+    }
+    BOOST_REQUIRE(v3d::brep::setFlat(*round, faces, false).has_value());
+    const boost::shared_ptr<v3d::image::Image> smooth = rendered();
+    BOOST_REQUIRE(smooth);
+    const boost::shared_ptr<v3d::image::Image> written = exported(logger, scene, view, settings, scratch.path());
+    BOOST_REQUIRE(written);
+    BOOST_CHECK(same(*written, *smooth));
+    BOOST_TEST_MESSAGE("steps flat " << steps(*flat) << ", smooth " << steps(*smooth));
+    BOOST_CHECK_GE(steps(*flat), 2U);
+    BOOST_CHECK_EQUAL(steps(*smooth), 0U);
 }
 
 // a render asked of a GPU that does not open renders on the CPU, gives the CPU's picture, and

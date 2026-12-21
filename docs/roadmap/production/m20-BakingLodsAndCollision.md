@@ -1,7 +1,7 @@
 # M20. Baking, Levels of Detail and Collision
 
 Milestone 20 of the [production suite roadmap](../ProductionSuite.md). The games half's share of
-the editor's work, beyond the exports of [M1](m01-MeshAttributesAndExport.md) and
+the editor's work, beyond the exports of [M1](../completed/m01-MeshAttributesAndExport.md) and
 [M7](m07-JointsAndSkins.md). moya bakes detail onto a game mesh, and an asset carries its levels
 of detail and its collision shapes to a game.
 

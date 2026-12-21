@@ -14,6 +14,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
@@ -47,6 +48,19 @@ namespace v3d::editor::app {
  **/
 Ran masked(const Reporter& reporter, const Tools& tools, scene::Scene* scene, script::Arguments* arguments,
     selection::SelectMask mask, const std::string& name, const std::function<document::Outcome()>& operation);
+
+/**
+ * Run an operation that works on more than one kind of part, as masked() runs one that works
+ * on one. The parts a command names are of the kind the first of them names, and must all be of
+ * it. When it names none, the select mask in force must be one of the masks, and the operation
+ * runs on the parts it selects.
+ * @param masks the masks that select the kinds it works on, the first the kind a refusal names
+ * @param operation given the kind of part it runs on
+ * @return nothing, or why it refused
+ **/
+Ran masked(const Reporter& reporter, const Tools& tools, scene::Scene* scene, script::Arguments* arguments,
+    const std::vector<selection::SelectMask>& masks, const std::string& name,
+    const std::function<document::Outcome(scene::item::Component kind)>& operation);
 
 /**
  * The keys a command's "keys" names, or those fill gives when it names none, which then fill

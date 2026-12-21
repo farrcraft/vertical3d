@@ -44,6 +44,8 @@
                   "label": "Export",
                   "type": "submenu",
                   "items": [
+                    { "label": "glTF", "type": "action", "context": "project", "command": "export::gltf" },
+                    { "label": "USD", "type": "action", "context": "project", "command": "export::usd" },
                     { "label": "RIB", "type": "action", "context": "project", "command": "export::rib" }
                   ]
                 },
@@ -135,7 +137,13 @@
                 { "label": "Inset Face", "type": "action", "context": "transform", "command": "poly::inset_face" },
                 { "label": "Split Face", "type": "action", "context": "transform", "command": "poly::split_face" },
                 { "label": "Split Edge", "type": "action", "context": "transform", "command": "poly::split_edge" },
-                { "label": "Merge Vertices", "type": "action", "context": "transform", "command": "poly::merge_vertices" }
+                { "label": "Merge Vertices", "type": "action", "context": "transform", "command": "poly::merge_vertices" },
+                { "type": "separator" },
+                { "label": "Shade Smooth", "type": "action", "context": "transform", "command": "poly::shade_smooth" },
+                { "label": "Shade Flat", "type": "action", "context": "transform", "command": "poly::shade_flat" },
+                { "label": "Mark Sharp", "type": "action", "context": "transform", "command": "poly::mark_sharp" },
+                { "label": "Clear Sharp", "type": "action", "context": "transform", "command": "poly::clear_sharp" },
+                { "label": "Clear Crease", "type": "action", "context": "transform", "command": "poly::clear_crease" }
               ]
             },
             {

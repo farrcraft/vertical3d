@@ -19,17 +19,17 @@ namespace {
 
 using tracing::benched::Run;
 
-/** The CPU's rows of a scene in what moya_bench printed, those at SSE4.2. **/
+/** The CPU's rows of a scene in what moya_bench printed, those at the oldest instruction set. **/
 std::vector<std::vector<std::string>> rowsOf(const std::string & printed, const std::string & scene) {
-    return tracing::benched::rowsOf(printed, scene, "sse42");
+    return tracing::benched::rowsOf(printed, scene, tracing::benched::oldestIsa());
 }
 
 /**
- * One short pass at SSE4.2, run by the first case that asks for it. Each case that reads the
- * short pass's table reads this one, since every run prints the same rows.
+ * One short pass at the oldest instruction set, run by the first case that asks for it. Each
+ * case that reads the short pass's table reads this one, since every run prints the same rows.
  **/
 const Run & shortPass() {
-    static const Run run = tracing::benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa sse42");
+    static const Run run = tracing::benched::bench(V3D_MOYA_BENCH_EXECUTABLE, "--quick --isa " + tracing::benched::oldestIsa());
     return run;
 }
 
@@ -45,7 +45,7 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_every_scene_test) {
         // rate and hits, incoherent rate and hits
         const std::vector<std::string> & cells = rows.front();
         BOOST_TEST_REQUIRE(cells.size() >= 11U, scene);
-        BOOST_TEST(cells[2] == "sse42", scene);
+        BOOST_TEST(cells[2] == tracing::benched::oldestIsa(), scene);
         BOOST_TEST(std::stod(cells[3]) > 0.0, scene);
         BOOST_TEST(std::stod(cells[7]) > 0.0, scene);
         BOOST_TEST(std::stod(cells[9]) > 0.0, scene);
@@ -64,7 +64,7 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_the_room_with_outputs_test) {
     // share, and the shares in coverage and in deep lists
     const std::vector<std::string> & cells = rows.front();
     BOOST_TEST_REQUIRE(cells.size() >= 7U);
-    BOOST_TEST(cells[2] == "sse42");
+    BOOST_TEST(cells[2] == tracing::benched::oldestIsa());
     BOOST_TEST(std::stod(cells[3]) > 0.0);
     BOOST_TEST(std::stod(cells[4]) > 0.0);
     for (std::size_t i = 5; i < 7U; ++i) {
@@ -85,7 +85,7 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_the_lit_room_test) {
     // and rays a second, rays per sample, and the share in traversal
     const std::vector<std::string> & cells = rows.front();
     BOOST_TEST_REQUIRE(cells.size() >= 10U);
-    BOOST_TEST(cells[2] == "sse42");
+    BOOST_TEST(cells[2] == tracing::benched::oldestIsa());
     BOOST_TEST(std::stod(cells[3]) > 0.0);
     BOOST_TEST(std::stod(cells[4]) == 256.0);
     BOOST_TEST(std::stod(cells[5]) == 4.0);
@@ -160,7 +160,7 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_each_edit_test) {
     std::map<std::string, std::vector<std::string>> byEdit;
     for (const std::vector<std::string> & cells : rows) {
         BOOST_TEST_REQUIRE(cells.size() >= 13U);
-        BOOST_TEST(cells[2] == "sse42");
+        BOOST_TEST(cells[2] == tracing::benched::oldestIsa());
         BOOST_TEST(std::stod(cells[12]) > 0.0, cells[3]);
         byEdit[cells[3]] = cells;
     }

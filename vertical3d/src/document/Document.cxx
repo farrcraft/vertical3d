@@ -16,11 +16,14 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Create.h>
+#include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Group.h>
 #include <vertical3d/src/command/Import.h>
 #include <vertical3d/src/command/Key.h>
+#include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
@@ -32,29 +35,38 @@
 #include <vertical3d/src/command/Timeline.h>
 #include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
+#include <vertical3d/src/command/Vertex.h>
+#include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/CurveKey.h>
+#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/Export.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <expected>
 #include <format>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -63,6 +75,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/system/error_code.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::document {
 
@@ -398,6 +411,120 @@ Outcome Document::place(const scene::Items& items, const command::Placing& placi
     return Done{ .message = "placed " + Document::items(items.size()) + space, .undoable = true };
 }
 
+Outcome Document::rename(const boost::shared_ptr<scene::item::Item>& item, const std::string& name) {
+    if (!item) {
+        return v3d::type::fail("rename: an item is renamed, and none was given");
+    }
+    if (name.empty()) {
+        return v3d::type::fail("rename: a name is given");
+    }
+    const std::string was = item->name();
+    const std::string unique = scene_->available(name, *item);
+    if (unique == was) {
+        return Done{ .message = "rename: " + was + " has that name already", .undoable = false };
+    }
+    const command::Edit::Values before = command::Edit::of(*item);
+    item->name(unique);
+    history_->push(boost::make_shared<command::Edit>(item, before, "rename"));
+    return Done{ .message = "renamed " + was + " to " + unique, .undoable = true };
+}
+
+Outcome Document::set(const scene::Items& items, const std::string& path, float value) {
+    if (items.empty()) {
+        return v3d::type::fail("set: a value is set on items, and none was given");
+    }
+    if (!std::isfinite(value)) {
+        return v3d::type::fail("set: " + path + " takes a finite number");
+    }
+    // every item is checked before any is set, so a refusal sets nothing
+    struct Planned final {
+        boost::shared_ptr<scene::item::Item> item;
+        scene::Pose from;
+        scene::Pose to;
+    };
+    const scene::Evaluation shown = scene_->evaluate();
+    std::vector<Planned> planned;
+    bool changes = false;
+    for (const boost::shared_ptr<scene::item::Item>& item : items) {
+        const bool given = std::ranges::any_of(planned, [&item](const Planned& each) { return each.item == item; });
+        if (!item || given) {
+            continue;
+        }
+        if (!scene::declares(item->kind(), path)) {
+            return v3d::type::fail("set: " + item->name() + " has no " + path);
+        }
+        const scene::Pose from = shown.pose(*item);
+        const std::map<std::string, float> was = scene::values(item->kind(), from, glm::vec3(0.0F));
+        std::map<std::string, float> wanted = was;
+        wanted[path] = value;
+        const scene::Pose to = scene::posed(item->kind(), from, wanted);
+        if (!to.lens.valid() || !to.emission.valid()) {
+            return v3d::type::fail("set: " + std::format("{}", value) + " is not a " + path + " " + item->name() + " can take");
+        }
+        changes = changes || !scene::changed(was, scene::values(item->kind(), to, glm::vec3(0.0F))).empty();
+        planned.push_back({ .item = item, .from = from, .to = to });
+    }
+    if (!changes) {
+        return Done{ .message = "set: everything given holds that " + path + " already", .undoable = false };
+    }
+    std::vector<command::Edit::Change> edits;
+    std::vector<command::Keyed::Change> keyed;
+    for (const Planned& each : planned) {
+        const command::Edit::Values before = command::Edit::of(*each.item);
+        command::Edit::Values after = before;
+        after.pose = each.to;
+        command::Edit::apply(each.item.get(), after);
+        edits.push_back({ .item = each.item, .before = before, .after = command::Edit::of(*each.item) });
+        keyed.push_back({ .item = each.item, .before = each.from, .after = scene::pose(*each.item) });
+    }
+    history_->push(command::Keyed::record(scene_, boost::make_shared<command::Edit>(edits, "set " + path), keyed));
+    return Done{ .message = "set " + path + " on " + Document::items(planned.size()), .undoable = true };
+}
+
+Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset) {
+    selection::SelectMask mask = selection::SelectMask::Vertex;
+    switch (kind) {
+        case scene::item::Component::Vertex:
+            break;
+        case scene::item::Component::Edge:
+            mask = selection::SelectMask::Edge;
+            break;
+        case scene::item::Component::Face:
+            mask = selection::SelectMask::Face;
+            break;
+        case scene::item::Component::Handle:
+            mask = selection::SelectMask::Handle;
+            break;
+    }
+    manipulator::Target target = manipulator::Target::selected(*scene_, mask);
+    if (target.empty()) {
+        return v3d::type::fail("move: no parts are selected");
+    }
+    if (!std::isfinite(offset.x) || !std::isfinite(offset.y) || !std::isfinite(offset.z)) {
+        return v3d::type::fail("move: an offset is three finite numbers");
+    }
+    if (offset == glm::vec3(0.0F)) {
+        return Done{ .message = "move: an offset of nothing moves nothing", .undoable = false };
+    }
+    std::vector<command::Vertex::Change> changes;
+    for (const manipulator::Target::Part& part : target.parts()) {
+        changes.push_back({ .part = part, .before = command::Vertex::Shape::of(part), .after = {} });
+    }
+    std::vector<command::Vertex::CurveChange> curves;
+    for (const manipulator::Target::CurvePart& part : target.curves()) {
+        curves.push_back({ .part = part, .before = command::Vertex::Outline::of(part), .after = {} });
+    }
+    target.offset(offset);
+    for (command::Vertex::Change& change : changes) {
+        change.after = command::Vertex::Shape::of(change.part);
+    }
+    for (command::Vertex::CurveChange& change : curves) {
+        change.after = command::Vertex::Outline::of(change.part);
+    }
+    history_->push(boost::make_shared<command::Vertex>(changes, curves, "move"));
+    return Done{ .message = "moved the selected parts", .undoable = true };
+}
+
 Outcome Document::splitEdges() {
     return record(history_.get(), command::splitEdges(scene_), {.name = "split edge", .done = "split the selected edges"});
 }
@@ -416,6 +543,29 @@ Outcome Document::extrudeFaces() {
 
 Outcome Document::insetFaces() {
     return record(history_.get(), command::insetFaces(scene_), {.name = "inset face", .done = "inset the selected faces"});
+}
+
+Outcome Document::shade(bool flat) {
+    return flat ? record(history_.get(), command::shade(scene_, true), {.name = "shade flat", .done = "made the selected faces flat"}) :
+        record(history_.get(), command::shade(scene_, false), {.name = "shade smooth", .done = "made the selected faces smooth"});
+}
+
+Outcome Document::sharpen(bool sharp) {
+    return sharp ? record(history_.get(), command::sharpen(scene_, true), {.name = "mark sharp", .done = "made the selected edges sharp"}) :
+        record(history_.get(), command::sharpen(scene_, false), {.name = "clear sharp", .done = "made the selected edges smooth"});
+}
+
+Outcome Document::crease(scene::item::Component kind, float sharpness) {
+    const std::string parts = kind == scene::item::Component::Vertex ? "vertices" : "edges";
+    if (sharpness <= 0.0F) {
+        return record(history_.get(), command::crease(scene_, kind, 0.0F), {.name = "clear crease", .done = "cleared the crease of the selected " + parts});
+    }
+    return record(history_.get(), command::crease(scene_, kind, sharpness), {.name = "crease", .done = "creased the selected " + parts});
+}
+
+Outcome Document::colour(scene::item::Component kind, const glm::vec3& colour) {
+    const std::string parts = kind == scene::item::Component::Face ? "faces" : "vertices";
+    return record(history_.get(), command::colour(scene_, kind, colour), {.name = "color", .done = "painted the selected " + parts});
 }
 
 Outcome Document::undo() {
@@ -522,6 +672,41 @@ Outcome Document::exportRib(const boost::filesystem::path& file, const v3d::type
     return Done{ .message = "exported " + items(scene_->count()) + " to " + file.string() };
 }
 
+Outcome Document::exportScene(const boost::filesystem::path& file) {
+    const std::string name = file.filename().string();
+    std::string extension = file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+    const bool gltf = extension == ".gltf" || extension == ".glb";
+    const bool usd = extension == ".usd" || extension == ".usda" || extension == ".usdc" || extension == ".usdz";
+    if (!gltf && !usd) {
+        return v3d::type::fail("export: " + name + " is neither glTF nor USD");
+    }
+    // a project's directory is made when the project is first saved, so an export before then
+    // makes it
+    boost::system::error_code made;
+    boost::filesystem::create_directories(file.parent_path(), made);
+    const scene::Export exported = scene::exportScene(*scene_);
+    const std::expected<std::vector<std::string>, v3d::type::Failure> written = gltf
+        ? v3d::interchange::writeGltf(exported.scene, file.string())
+        : v3d::interchange::usd::write(exported.scene, file.string(), scene::metres(scene_->length()));
+    if (!written) {
+        return v3d::type::fail("export: " + written.error().describe());
+    }
+    for (const std::string& note : exported.notes) {
+        logger_->get()->warn("export {}: {}", name, note);
+    }
+    for (const std::string& note : *written) {
+        logger_->get()->warn("export {}: {}", name, note);
+    }
+    std::string message = "exported " + items(scene_->count()) + " to " + name;
+    const std::size_t left = exported.notes.size() + written->size();
+    if (left > 0) {
+        message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
+    }
+    return Done{ .message = message };
+}
+
 std::string Document::items(std::size_t count) {
     return counted(count, "item", "items");
 }
@@ -550,6 +735,17 @@ Outcome Document::commit(const boost::shared_ptr<command::Command>& command, con
 
 Outcome Document::commit(const boost::shared_ptr<command::Command>& command, const std::string& said) {
     return commit(command, [&said]() { return said; });
+}
+
+Outcome Document::record(command::Stack* history, const command::Assigned& assigned, const Said& said) {
+    if (!assigned) {
+        return v3d::type::fail(said.name + ": " + assigned.error().reason);
+    }
+    if (!*assigned) {
+        return Done{ .message = said.name + ": the selected parts hold the value already", .undoable = false };
+    }
+    history->push(*assigned);
+    return Done{ .message = said.done, .undoable = true };
 }
 
 Outcome Document::record(command::Stack* history, const command::Modelled& modelled, const Said& said) {

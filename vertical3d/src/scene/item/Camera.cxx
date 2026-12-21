@@ -37,6 +37,24 @@ Camera::Lens Camera::Lens::clamped() const {
 
 /**
  **/
+float acrossShorter(float vertical, float aspect) {
+    if (aspect > 0.0F && aspect < 1.0F) {
+        return 2.0F * std::atan(std::tan(vertical / 2.0F) * aspect);
+    }
+    return vertical;
+}
+
+/**
+ **/
+float vertical(float shorter, float aspect) {
+    if (aspect > 0.0F && aspect < 1.0F) {
+        return 2.0F * std::atan(std::tan(shorter / 2.0F) / aspect);
+    }
+    return shorter;
+}
+
+/**
+ **/
 Camera::Camera() {
 }
 

@@ -5,9 +5,14 @@
 
 #include "PropertiesEditor.h"
 
+#include <api/brep/Assign.h>
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Reorder.h>
@@ -18,6 +23,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -31,11 +37,14 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -94,6 +103,12 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
     // an edit whose item is no longer shown cannot end at its field, so it ends here
     if (pending_ && (selected.size() != 1 || selected.front() != pending_->item)) {
         finish();
+    }
+    if (painting_) {
+        const boost::shared_ptr<scene::item::Mesh> shown = selected.size() == 1 ? scene::item::as<scene::item::Mesh>(selected.front()) : nullptr;
+        if (!shown || shown->geometry() != painting_->mesh) {
+            finishAttributes();
+        }
     }
     if (selected.empty()) {
         sceneSettings(ui, scene);
@@ -326,6 +341,60 @@ void PropertiesEditor::meshCounts(v3d::ui::Immediate* ui, const scene::Scene& sc
             run(document_->makeUnique({ item }));
         }
     }
+    meshAttributes(ui, scene, *mesh);
+}
+
+/**
+ **/
+void PropertiesEditor::meshAttributes(v3d::ui::Immediate* ui, const scene::Scene& scene, const scene::item::Mesh& item) {
+    const boost::shared_ptr<v3d::brep::BRep>& mesh = item.geometry();
+    using Component = scene::item::Component;
+    for (const auto& [kind, singular, plural] : { std::tuple{ Component::Vertex, "vertex", "vertices" }, std::tuple{ Component::Edge, "edge", "edges" },
+        std::tuple{ Component::Face, "face", "faces" } }) {
+        const std::vector<v3d::brep::Index> parts = command::attributeParts(scene, item, kind);
+        if (parts.empty()) {
+            continue;
+        }
+        ui->separator();
+        ui->pushId(plural);
+        ui->text(document::counted(parts.size(), singular, plural) + " selected");
+        if (kind != Component::Face) {
+            const v3d::brep::Domain domain = kind == Component::Edge ? v3d::brep::Domain::Edge : v3d::brep::Domain::Point;
+            const Field named{ .group = "Crease", .label = "Crease", .speed = CREASE_SPEED };
+            attributeNumber(ui, mesh, named, v3d::brep::creaseOf(*mesh, domain, parts), "crease",
+                [&mesh, domain, &parts](float value) { std::ignore = v3d::brep::setCrease(*mesh, domain, parts, value); });
+        }
+        if (kind != Component::Edge) {
+            const v3d::brep::Domain domain = kind == Component::Vertex ? v3d::brep::Domain::Point : v3d::brep::Domain::Face;
+            const glm::vec4 shown = v3d::brep::colorOf(*mesh, domain, parts);
+            ui->text("Colour");
+            for (const auto& [channel, label] : { std::pair{ 0, "Red" }, std::pair{ 1, "Green" }, std::pair{ 2, "Blue" } }) {
+                const Field named{ .group = "Colour", .label = label, .speed = COLOUR_SPEED };
+                attributeNumber(ui, mesh, named, shown[channel], "color", [&mesh, domain, &parts, shown, channel](float value) {
+                    glm::vec4 painted = shown;
+                    painted[channel] = value;
+                    std::ignore = v3d::brep::setColor(*mesh, domain, parts, painted);
+                });
+            }
+        }
+        ui->popId();
+    }
+}
+
+/**
+ **/
+void PropertiesEditor::attributeNumber(v3d::ui::Immediate* ui, const boost::shared_ptr<v3d::brep::BRep>& mesh, const Field& named, float value,
+    const std::string& what, const std::function<void(float value)>& write) {
+    ui->pushId(named.label);
+    float dragged = value;
+    if (ui->dragFloat(named.label, &dragged, named.speed)) {
+        beginAttributes(mesh, what);
+        write(dragged);
+    }
+    if (ui->itemFinished()) {
+        finishAttributes();
+    }
+    ui->popId();
 }
 
 /**
@@ -442,6 +511,31 @@ void PropertiesEditor::finish() {
         history_->push(command::Keyed::record(pending_->scene, boost::make_shared<command::Edit>(pending_->item, pending_->before, pending_->what), { change }));
     }
     pending_.reset();
+}
+
+/**
+ **/
+void PropertiesEditor::beginAttributes(const boost::shared_ptr<v3d::brep::BRep>& mesh, const std::string& what) {
+    if (painting_ && painting_->mesh != mesh) {
+        finishAttributes();
+    }
+    if (!painting_) {
+        painting_ = PendingAttributes{ .mesh = mesh, .before = mesh->attributes(), .what = what, .clears = history_ ? history_->clears() : 0 };
+    }
+}
+
+/**
+ **/
+void PropertiesEditor::finishAttributes() {
+    if (!painting_) {
+        return;
+    }
+    const bool cleared = history_ && history_->clears() != painting_->clears;
+    if (!cleared && history_ && !(painting_->mesh->attributes() == painting_->before)) {
+        const command::Attribute::Change change{ .mesh = painting_->mesh, .before = painting_->before, .after = painting_->mesh->attributes() };
+        history_->push(boost::make_shared<command::Attribute>(std::vector<command::Attribute::Change>{ change }, painting_->what));
+    }
+    painting_.reset();
 }
 
 /**

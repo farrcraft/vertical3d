@@ -4,8 +4,12 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
+#include <api/brep/Layer.h>
+#include <api/brep/Operations.h>
 #include <api/brep/Primitives.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -24,7 +28,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <string>
+#include <string_view>
+#include <type_traits>
+#include <variant>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -79,12 +87,13 @@ BOOST_AUTO_TEST_CASE(store_written_form_test) {
     BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
 
     // a row per item, each at its kind's version, and a geometry for each mesh, which the mesh
-    // refers to. The geometry holds three blobs, whose counts match the mesh, and the mesh none
+    // refers to. The geometry holds its three blobs and one for its texture coordinates, whose
+    // counts match the mesh, and the mesh none
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items"), 4);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'mesh' AND type_version = 2"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 1"), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 2"), 2);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM buffers"), 0);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 6);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 8);
     BOOST_CHECK_EQUAL(query(scratch,
         "SELECT count FROM geometry_buffers JOIN items ON items.payload ->> '$.geometry' = geometry_buffers.geometry "
         "WHERE position = 0 AND role = 'edges'"),
@@ -93,6 +102,15 @@ BOOST_AUTO_TEST_CASE(store_written_form_test) {
         "SELECT length(data) FROM geometry_buffers JOIN items ON items.payload ->> '$.geometry' = geometry_buffers.geometry "
         "WHERE position = 0 AND role = 'vertices'"),
         static_cast<std::int64_t>(v3d::brep::cube()->vertexCount() * 12));
+
+    // the texture coordinates are a corner's two floats after the attribute's domain, type and
+    // name: 3, the corner, 6, a Uv, and 2, the length of "uv"
+    const std::string corners = "SELECT %s FROM geometry_buffers JOIN items ON items.payload ->> '$.geometry' = geometry_buffers.geometry "
+        "WHERE position = 0 AND role = 'attribute 0'";
+    const auto of = [&corners](const std::string& column) { return std::string(corners).replace(corners.find("%s"), 2, column); };
+    BOOST_CHECK_EQUAL(query(scratch, of("count")), static_cast<std::int64_t>(v3d::brep::cube()->edgeCount()));
+    BOOST_CHECK_EQUAL(query(scratch, of("length(data)")), static_cast<std::int64_t>(14 + (v3d::brep::cube()->edgeCount() * 8)));
+    BOOST_CHECK_EQUAL(query(scratch, of("hex(substr(data, 1, 14)) = '0300000006000000020000007576'")), 1);
 
     // every item's payload holds its rotation order by name
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE payload ->> '$.order' = 'XYZ'"), 4);
@@ -242,7 +260,8 @@ BOOST_AUTO_TEST_CASE(store_shared_geometry_round_trip_test) {
     BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 2U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 6);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 8);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers WHERE role = 'attribute 0'"), 2);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(DISTINCT payload ->> '$.geometry') FROM items"), 2);
 
     v3d::editor::scene::Scene read;
@@ -256,6 +275,7 @@ BOOST_AUTO_TEST_CASE(store_shared_geometry_round_trip_test) {
     BOOST_CHECK(first->geometry() != third->geometry());
     BOOST_CHECK_EQUAL(read.sharing(first->geometry().get()).size(), 2U);
     sameGeometry(*shared, *first->geometry());
+    sameAttributes(*shared, *first->geometry());
 
     // an edit of the shared geometry writes its record once, and the row of each item that shows it
     first->geometry()->vertex(0)->point(glm::vec3(3.0F));
@@ -285,7 +305,81 @@ BOOST_AUTO_TEST_CASE(store_shared_geometry_round_trip_test) {
     BOOST_REQUIRE(store.write(scratch.path(), read).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 1U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 6);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 8);
+}
+
+/**
+ * A mesh holding an attribute of every type, on every domain, reads back with each in its
+ * order and with its values. The mesh is extruded first, so its edges are not numbered as a
+ * read numbers them.
+ **/
+BOOST_AUTO_TEST_CASE(store_attributes_round_trip_test) {
+    const Scratch scratch("attributes");
+    const boost::shared_ptr<v3d::brep::BRep> mesh = v3d::brep::cube();
+    BOOST_REQUIRE(v3d::brep::extrudeFaces(*mesh, { 1 }).has_value());
+    v3d::brep::Attributes& attributes = mesh->attributes();
+    const v3d::brep::Attributes::Counts counts = mesh->counts();
+    const auto add = [&](std::string_view name, v3d::brep::Domain domain, v3d::brep::Type type) {
+        const std::expected<v3d::brep::Layer*, v3d::type::Failure> added =
+            attributes.add(name, domain, type, counts.at(static_cast<std::size_t>(domain)));
+        BOOST_REQUIRE(added.has_value());
+        return *added;
+    };
+    // every value differs from its neighbours, so a value written for the wrong part is found
+    const auto fill = [](v3d::brep::Layer* layer) {
+        std::visit([](auto& values) {
+            using Element = std::decay_t<decltype(values)>::value_type;
+            for (std::size_t part = 0; part < values.size(); part++) {
+                const float value = static_cast<float>(part) + 0.25F;
+                if constexpr (std::is_same_v<Element, bool>) {
+                    values[part] = part % 3 == 1;
+                } else if constexpr (std::is_same_v<Element, std::int32_t>) {
+                    values[part] = static_cast<std::int32_t>(part) - 7;
+                } else if constexpr (std::is_same_v<Element, float>) {
+                    values[part] = value;
+                } else {
+                    values[part] = Element(value);
+                    values[part][0] = -value;
+                }
+            }
+        }, layer->values);
+    };
+    fill(add(v3d::brep::Attributes::SHARP, v3d::brep::Domain::Edge, v3d::brep::Type::Bool));
+    fill(add(v3d::brep::Attributes::FLAT, v3d::brep::Domain::Face, v3d::brep::Type::Bool));
+    fill(add(v3d::brep::Attributes::EDGE_CREASE, v3d::brep::Domain::Edge, v3d::brep::Type::Float));
+    fill(add(v3d::brep::Attributes::POINT_CREASE, v3d::brep::Domain::Point, v3d::brep::Type::Float));
+    fill(add(v3d::brep::Attributes::COLOR, v3d::brep::Domain::Corner, v3d::brep::Type::Color));
+    fill(add("material", v3d::brep::Domain::Face, v3d::brep::Type::Int));
+    fill(add("weight", v3d::brep::Domain::Point, v3d::brep::Type::Float4));
+    fill(add("rest", v3d::brep::Domain::Point, v3d::brep::Type::Float3));
+    fill(add("offset", v3d::brep::Domain::Edge, v3d::brep::Type::Float2));
+    fill(add("uv_ao", v3d::brep::Domain::Corner, v3d::brep::Type::Uv));
+    fill(attributes.find(v3d::brep::Attributes::UV));
+    mesh->touch();
+
+    v3d::editor::scene::Scene written;
+    written.add(item(mesh));
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 14);
+
+    v3d::editor::scene::Scene read;
+    BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
+    BOOST_REQUIRE_EQUAL(read.count(), 1U);
+    same(written.items()[0], read.items()[0]);
+    const v3d::brep::BRep& again = *v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(read.items()[0])->geometry();
+    BOOST_CHECK(again.validateStrict().has_value());
+
+    // a change to an attribute alone writes the geometry again
+    v3d::brep::BRep& shown = *v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(read.items()[0])->geometry();
+    (*shown.attributes().values<float>(v3d::brep::Attributes::POINT_CREASE))[2] = 10.0F;
+    shown.touch();
+    BOOST_REQUIRE(store.write(scratch.path(), read).has_value());
+    BOOST_CHECK_EQUAL(store.written().geometries, 1U);
+    v3d::editor::store::Scene reader(logger());
+    v3d::editor::scene::Scene changed;
+    BOOST_REQUIRE(reader.read(scratch.path(), &changed).has_value());
+    same(read.items()[0], changed.items()[0]);
 }
 
 BOOST_AUTO_TEST_CASE(store_curve_round_trip_test) {

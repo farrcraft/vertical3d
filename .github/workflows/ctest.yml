@@ -450,12 +450,17 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "V3D_VCPKG_OPTIONS=-DVCPKG_INSTALL_OPTIONS=--only-binarycaching"
 
       # Node runs the notices check, the install's notices and the fails-first harness directly,
-      # with no install, at the version the other gates run on in review-gates.yml. It comes before
-      # Configure, which records the node on the PATH for the install to run.
+      # at the version the other gates run on in review-gates.yml. It comes before Configure,
+      # which records the node on the PATH for the install to run. npm ci installs the glTF
+      # validator. ctest runs it over the glTF files the suites write, and Configure adds that
+      # check only when the package is there.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
+
+      - name: Install the npm packages
+        run: npm ci
 
       # The ci presets configure with the vcpkg checkout above, and with a job pool that holds
       # linking to one edge at a time. A link edge does more than link: vcpkg's applocal
@@ -675,7 +680,7 @@ jobs:
           }
           $picture = "$env:RUNNER_TEMP\from-install\osl-surfaces.exr"
           Push-Location moya\tests
-          & "$env:INSTALL_DIR\moya.exe" --file "data\osl-surfaces.rib" --output $picture --silent
+          & "$env:INSTALL_DIR\moya.exe" --file "data\osl\osl-surfaces.rib" --output $picture --silent
           $exit = $LASTEXITCODE
           Pop-Location
           if ($exit -ne 0 -or -not (Test-Path $picture)) { throw "moya, given OSL shaders, exited $exit" }

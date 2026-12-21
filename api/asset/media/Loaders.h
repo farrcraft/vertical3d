@@ -17,8 +17,9 @@
 namespace v3d::asset::media {
 
 /**
- * Register the loaders for pictures and models with a manager, and the extensions each is
- * found by.
+ * Register the loaders for pictures, models and cut-out rigs with a manager, and the extensions
+ * each is found by. A .gltf or .glb loads as a kind::Model, or as a kind::Rig when the caller
+ * asks for one.
  *
  * An app that reads pictures or models calls this in its start(), on the manager the engine
  * builds. Nothing calls it for an app, and a manager loads none of these types until it is

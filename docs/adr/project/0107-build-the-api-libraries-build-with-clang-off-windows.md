@@ -3,7 +3,7 @@
 **Status**: amended
 **Date**: 2026-10-25
 **Tags**: build
-**Amended by**: [ADR-0159](0159-build-the-portable-job-runs-in-an-image-built-locally-too.md), [ADR-0160](0160-build-the-portable-job-uses-the-oldest-supported-clang.md)
+**Amended by**: [ADR-0159](0159-build-the-portable-job-runs-in-an-image-built-locally-too.md), [ADR-0160](0160-build-the-portable-job-uses-the-oldest-supported-clang.md), [ADR-0310](0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md)
 **Documented in**: [contributing/Build.md](../../contributing/Build.md)
 
 ## Context

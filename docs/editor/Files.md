@@ -1,7 +1,7 @@
-# Projects, scene documents, importing and RIB export
+# Projects, scene documents, importing and exporting
 
-How a project is laid out, how its scene is saved and loaded, how another tool's scene is
-imported, and how a scene is exported for the offline renderer.
+How a project is laid out, and how its scene is saved and loaded. How another tool's scene is
+imported, and how a scene is exported as glTF, as USD, and as RIB for the offline renderer.
 
 ## Projects
 
@@ -76,7 +76,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `count` | How many keys it has |
 | | `keys` | 20 bytes a key: the frame, value, in slope and out slope as floats, then the interpolation (0 step, 1 linear, 2 Bezier) and whether it is automatic as a byte each, then two bytes of padding |
 | `geometry` | `id` | The geometry's id, which a mesh's payload names, the primary key |
-| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 1 |
+| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 2 |
 | `geometry_buffers` | `geometry` | The geometry the blob belongs to. Deleting the geometry deletes its blobs |
 | | `role`, `count`, `data` | As in `buffers`: what the blob is, how many entries it holds, and the entries |
 
@@ -102,10 +102,19 @@ from `codecOf()`. `codecOf()` switches on every kind, so a kind with no codec do
 
 **A mesh's geometry is a record of its own.** Each `BRep` the scene's mesh items show is one row
 of `geometry`, and each mesh item's payload names it. Mesh items that share a `BRep` name one
-record, and read back sharing one `BRep`. A geometry no mesh item shows is not written. A geometry
-is three blobs: `vertices`, 3 floats each, the point. `edges`, 4 unsigned 32-bit integers each,
-the vertex, face, pair and next. `faces`, 3 floats and an unsigned 32-bit integer each, the
-normal and the first half edge.
+record, and read back sharing one `BRep`. A geometry no mesh item shows is not written, and a
+shared one saves its attributes once. A geometry is these blobs:
+
+- `vertices`: 3 floats each, the point.
+- `edges`: 4 unsigned 32-bit integers each, the vertex, face, pair and next.
+- `faces`: 3 floats and an unsigned 32-bit integer each, the normal and the first half edge.
+- `attribute 0`, `attribute 1` and on: one blob for each of the mesh's attributes, numbered in
+  the order the mesh holds them. Each starts with three unsigned 32-bit integers. The first is
+  the domain: 0 point, 1 edge, 2 face, 3 corner. The second is the type: 0 Bool, 1 Int, 2 Float,
+  3 Float2, 4 Float3, 5 Float4, 6 Uv, 7 Color. The third is the length of the name in bytes. The
+  name follows, in UTF-8. Then come the values, `count` of them, one for each part of the
+  domain. A Bool is a byte of 0 or 1, an Int a signed 32-bit integer, and the others 1, 2, 3 or 4
+  floats.
 
 **Each curve item stores its own curves.** Two items that share a `curve::Curves` are written
 with a copy each, and read back as two.
@@ -114,8 +123,11 @@ with a copy each, and read back as two.
 still name it while that happens, so the reference is `DEFERRABLE INITIALLY DEFERRED`. The placement
 in a row is the item's local placement, which is measured in its parent's space.
 
-**Topology is stored index for index.** The three blobs are the geometry's own arrays, so a save
-and an open renumber nothing. `BRep::INVALID_ID` is stored as it is.
+**Topology is stored index for index.** The vertices, edges and faces are the geometry's own
+arrays, so a save and an open renumber no vertex, half edge or face. `BRep::INVALID_ID` is stored
+as it is. The edges' numbers are not stored: an open numbers them from the pairs with
+`BRep::numberEdges()`. An attribute on edges is written in that order, so each value reads back
+on the edge it was on.
 
 **Not stored:**
 
@@ -137,8 +149,13 @@ the item or curve at fault, then what is wrong with it. A null scene is a caller
 - a payload is missing a field its version defines, has one it does not define, or has a value
   of the wrong type or out of range. An `order` that is not one of the six is out of range
 - a mesh names a geometry the document does not hold, or a mesh at version 2 has blobs of its own
-- a geometry does not have exactly its three blobs, a blob's `count` does not fill it exactly,
-  a number in it is not finite, or the geometry fails `BRep::validate()`
+- a geometry lacks one of its three blobs, or has a blob its version does not define. An
+  attribute's blob that is out of the numbering counts as one
+- a blob's `count` does not fill it exactly, a number in it is not finite, or a Bool is neither 0
+  nor 1
+- an attribute's domain or type is not one there is, its name is empty or another attribute's,
+  or it does not hold one value for each part of its domain
+- the geometry fails `BRep::validate()`
 - a geometry is one no mesh names, or a blob belongs to no geometry
 - a curve item's blobs do not hold as many points, handles, weights and knots as its curves say,
   a type or handle type is not one there is, or `curve::validate()` refuses a curve
@@ -202,12 +219,14 @@ and every item of a version 1 to 4 document is shown in the views and in renders
 write to it adds what it lacks and sets the version to 6, in the same transaction as the rest of
 the write.
 
-Every kind is at version 2, and the curves and the geometry are at version 1. A row at version 1
-of its kind has no `order` in its payload, and its item turns in `XYZ`. A mesh at version 1 has
-an empty payload and holds its geometry's three blobs in `buffers`, so each one reads back with
-geometry of its own. A read takes such a row as it is. The first write to the document writes
-every such row again at version 2, whether its item changed or not, so the write leaves no row
-at version 1.
+Every kind and the geometry are at version 2, and the curves at version 1. A geometry at
+version 1 has its three blobs alone, and reads with no attributes, so every face is flat. The
+first write to the document writes every such geometry again at version 2, under its id, whether
+it changed or not. A row at version 1 of its kind has no `order` in its payload, and its item
+turns in `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in
+`buffers`, so each one reads back with geometry of its own. A read takes such a row as it is. The
+first write to the document writes every such row again at version 2, whether its item changed
+or not, so the write leaves no row at version 1.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,
 and no edit is pending. A read changes no item's values, which
@@ -293,11 +312,28 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
 - **Kinds.** Each node becomes one item: a mesh, a camera, a light or a curve when it carries
   one, in that order, and a group when it carries none. A node that carries more than one
   becomes the first, with the others as its children. Each item takes its node's name, with a
-  number after it when another item has it, as [Scene.md](Scene.md#the-scene) says.
-- **Meshes.** A mesh is built with `brep::build()`. glTF stores only triangles, so each pair
-  that was a quad is joined back into it. USD keeps the file's polygons. Nodes that share a mesh
-  give items that share one geometry. A mesh that cannot be built, such as one with three faces
-  on an edge, leaves its node a group.
+  number after it when another item has it, as [Scene.md](Scene.md#the-scene) says, and its
+  node's rotation order.
+- **Meshes.** A mesh is built with `brep::build::mesh()`. glTF stores only triangles, so each pair
+  that was a quad is joined back into it, unless the two hold different values where they meet.
+  USD keeps the file's polygons. Nodes that share a mesh give items that share one geometry. A
+  mesh that cannot be built, such as one with three faces on an edge, leaves its node a group.
+- **Attributes.** Each value a file gives a point, a face or the whole mesh is put on every
+  corner it covers, so welding a file's split points keeps each corner's own.
+  - **Normals** light the mesh as the file lit it, through `brep::setNormals()`: faces flat or
+    smooth, edges sharp, and a custom normal on each corner the flags do not derive. A mesh
+    without normals has every face flat.
+  - **UV sets and colours** are layers on the corners. The first UV set is named `uv` and the
+    first colour `color`, and the others keep the file's names. A colour the file holds on its
+    points or for the whole mesh goes back onto the points when every corner at each point holds
+    the same.
+  - **Other attributes** are layers of their own type, flags, whole numbers or one to four
+    floats, under the file's names. One the file holds on its points or for the whole mesh goes
+    back onto the points as a colour does.
+  - **Creases** go on the edges and vertices the file's points became.
+  - **Left out, with a note:** an attribute that does not hold one value for each part of its
+    domain, and one whose name another attribute of the mesh has. A crease at points no edge
+    joins is left out too.
 - **Cameras and lights.** A file's camera or light points along -z and the editor's along +z, so
   each is turned half a turn about its own y. Its children and its keys are turned back, so they
   stay where the file put them. A perspective angle is taken across the picture's shorter side.
@@ -308,8 +344,12 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
 - **Keys.** A key at a time in seconds goes on the frame at that time, at the timeline's rate. A
   rotation's keys become Euler angles, each set the one closest to the key before. Linear and
   step keys keep their interpolation. A cubic spline becomes Bezier keys, with the file's
-  tangents as slopes for a translation or a scale, and automatic slopes for a rotation. The
-  timeline's range is not changed.
+  tangents as slopes for a translation or a scale, and automatic slopes for a rotation. Keys on
+  a node's camera or light go on its camera or light item. A yfov goes on `lens.fov`, taken
+  across the picture's shorter side, and a magnification's height on `lens.extent`. A clipping
+  goes on `lens.near` and `lens.far`, and a colour on `emission.red`, `.green` and `.blue`. An
+  intensity goes on `emission.intensity`. A cone goes on `emission.cone` and on
+  `emission.delta`, the outer cone less the inner. The timeline's range is not changed.
 - **Units.** A file is read in metres, a USD stage scaled by its own `metersPerUnit`. Every
   length is then scaled into the document's unit of length by `interchange::rescale()`: points,
   positions, translation keys, curves and their width, and a camera's clipping and extent.
@@ -322,13 +362,64 @@ refused, and the document is left as it was.
 
 Background: [ADR-0122](../adr/editor/0122-editor-import-gltf-and-usd-as-scenes-of-items.md)
 
+## The scene an export writes
+
+`editor::exportScene()` in `src/scene/Export.h` makes an `interchange::Scene` from the document,
+for a writer to write. It is the import reversed, so importing the scene it makes gives the
+document's items back, where they were at every frame.
+
+- **Nodes.** Each item becomes one node, parents before their children, with its name, its
+  flags, its placement and its rotation order. A mesh's node names a mesh, a camera's a camera, a
+  light's a light, a curve item's curves, and a group's nothing. Items that share a geometry name
+  one mesh. A camera or a light is turned half a turn about its own y, and its children are
+  turned back.
+- **Meshes.** Faces run counter-clockwise. `normals` gives each corner the normal it is lit by.
+  Each UV and colour layer is carried on the part that holds it, in the mesh's order, so the
+  first UV set and the first colour are first. Creases are carried on their edges and points.
+  Every other layer on points, faces or corners is carried on its part among the mesh's others,
+  and one on edges is left out with a note.
+- **Cameras and lights.** A lens is given for a picture of the render's size. Its angle runs
+  from the bottom of the picture to the top, its aspect is the render's, and an orthographic
+  extent is half the width and half the height. A spot light's cones are its cone, and its cone
+  less its soft edge.
+- **Keys.** A key goes at its frame over the timeline's rate, in seconds, and the timeline's rate,
+  start and end are given. Each part of an item that curves drive is one channel. It keeps the
+  curves' keys when it can hold them exactly: every curve of more than one key is keyed on the
+  same frames, and the part follows from its curves by a sum. Every part does but a rotation, and
+  but the angle of a picture taller than it is wide. Step keys then make a step channel, linear
+  keys a linear one, and any mix of linear and Bezier keys a cubic spline, a linear key's tangents
+  along its line. Otherwise the channel is the part's value on every frame from its first key to
+  its last, as linear keys, and a rotation is always so, as a quaternion.
+- **Units.** Every length is scaled into metres from the document's unit.
+
+Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md),
+[ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md)
+
+## Exporting
+
+File > Export > glTF (`project::export::gltf`) chooses a `.glb` or `.gltf` file to write, File >
+Export > USD (`project::export::usd`) a `.usda`, `.usdc`, `.usd` or `.usdz` stage, and File >
+Export > RIB (`project::export::rib`) a `.rib` file. The chooser opens in the project's
+directory, asks before it replaces a file, and gives a name typed without one of the format's
+extensions the first of them. An export makes the file's directory when it is missing, which it
+is for a project not yet saved. An export changes nothing in the document, so it is not in the
+history and leaves the project as clean or as changed as it was.
+
+A script exports through `project::export_scene`, whose `file` chooses the format by its
+extension, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes. The menu's three
+entries are not commands a script can run.
+
+`Document::exportScene()` writes glTF and USD. `editor::exportScene()` in `src/scene/Export.h`
+makes an interchange scene, and `interchange::writeGltf()` or `interchange::usd::write()`,
+described in [api/Interchange.md](../api/Interchange.md), writes it. A glTF file is written in
+metres, and a stage in the scene's unit of length. What the scene holds that the file cannot,
+such as a curve in glTF, is logged as a warning, one line each, and the notice counts it.
+
 ## RIB export
 
-File > Export > RIB (`project::export::rib`) writes the scene as RenderMan RIB to
-`export.rib` in the current project's directory, replacing any file already there. The export
-makes the directory when the project has not been saved yet. The export is one-way:
-nothing reads it back into the editor. The scene document stays the editor's own format, and
-the offline renderer reads RIB.
+The RIB export writes the scene as RenderMan RIB, and names the picture rendering it writes
+beside it, with the extension `.png`. The export is one-way: nothing reads it back into the
+editor. The scene document stays the editor's own format, and the offline renderer reads RIB.
 
 `RIBExportVisitor` sends these requests to a RIB handler, and the export's handler is a
 `rib::Writer`:
@@ -336,13 +427,15 @@ the offline renderer reads RIB.
 - RIB's structure comments, which `writeShot()` writes, then the picture: a `Format` of the
   render settings' size, their `PixelSamples` along each axis, and their device as
   `Option "moya" "string device"`, `cpu` or `gpu`, with no `Hider`. A `Display`
-  names the file the picture is written to, which for the export is `export.png` beside it. A
+  names the file the picture is written to, which for the export is the `.png` beside it. A
   `Display` of type `framebuffer` names no file, for a render whose picture stays in the editor
   ([Rendering.md](Rendering.md))
 - the camera as a `Projection` (orthographic or perspective), `ScreenWindow`, `Clipping` and
   `Transform`. When exactly one camera item is selected the export renders from it, through
   `profile_of()`, from where the scene's evaluation puts it. Otherwise it renders from the
-  active view. Either way the camera takes the picture's size and frame aspect
+  active view's shot. With no active view, as in a headless run, it renders from the first
+  camera item, and a scene with none is refused. Either way the camera takes the picture's size
+  and frame aspect
 - `Surface "matte"` after `WorldBegin`, so that the lights shade every surface. RI's default
   surface, `constant`, ignores lights
 - inside `WorldBegin` and `WorldEnd`, every light first, as a `LightSource` of RI's standard
@@ -353,10 +446,11 @@ the offline renderer reads RIB.
   eye, shining the way the camera looks, so that what it sees is lit
 - then the hierarchy, as nested `AttributeBegin` blocks. Each item's block has an identifier
   name, the item's own, and a `ConcatTransform` of its local matrix. A mesh's block then has one
-  `PointsPolygons` of its triangles, and the blocks of the items beneath it follow inside it. A
-  curve item that renders writes its curves as RI `Curves` in its block. A block is written only
-  when a mesh or a curve that renders is inside it, so a camera, a light, or a group with
-  neither beneath it writes none
+  `PointsPolygons` of its triangles, and the blocks of the items beneath it follow inside it.
+  The mesh's normals, UVs and colours are its `N`, `st` and `Cs`, as
+  [Rendering.md](Rendering.md) gives them. A curve item that renders writes its curves as RI
+  `Curves` in its block. A block is written only when a mesh or a curve that renders is inside
+  it, so a camera, a light, or a group with neither beneath it writes none
 - every face is cut into triangles as `brep::triangulateFace()` cuts it, because RI draws a
   polygon only when it is convex and flat, and a face of more than three corners need be
   neither. Each triangle winds as its face's loop does
@@ -367,8 +461,9 @@ the offline renderer reads RIB.
 RI lights only what is declared after a light, so the lights come before every mesh whatever
 the scene's order. RI also turns a light off when the block it was declared in ends, so a light
 is written at world level from its world matrix rather than inside its parent's block. A camera
-item is never written as an item. The export writes no materials, so every surface is matte in
-its default colour. [offline/](../offline/README.md) covers what moya does with the file.
+item is never written as an item. The export writes no materials, so every surface is matte, in
+the colours its `Cs` gives, or white without them. [offline/](../offline/README.md) covers what
+moya does with the file.
 
 A request the handler refuses ends the export. The handler is sent nothing after it, and
 `shoot()` and `writeShot()` return the refusal. A file that cannot be written is such a

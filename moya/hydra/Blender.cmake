@@ -69,8 +69,9 @@ target_link_libraries(hdMoya_blender PRIVATE v3dlib_moya v3dlib_log v3dlib_type 
 set(addon "${CMAKE_CURRENT_BINARY_DIR}/blender/addons/moya")
 file(GENERATE OUTPUT "${module_directory}/plugInfo.json" INPUT "${CMAKE_CURRENT_SOURCE_DIR}/blender/plugInfo.json.in")
 set(stamp "${CMAKE_CURRENT_BINARY_DIR}/moya_blender.stamp")
+get_property(isas GLOBAL PROPERTY V3D_MOYA_CPU_ISAS)
 set(copies "")
-foreach(isa "sse42" "avx2" "avx512")
+foreach(isa IN LISTS isas)
 	list(APPEND copies "$<TARGET_FILE:moya_cpu_${isa}>")
 endforeach()
 add_custom_command(OUTPUT "${stamp}"
@@ -91,4 +92,7 @@ add_custom_command(OUTPUT "${stamp}"
 add_custom_target(moya_blender ALL DEPENDS "${stamp}")
 # the directory BLENDER_USER_SCRIPTS names for Blender to load the add-on in place
 set_target_properties(moya_blender PROPERTIES V3D_SCRIPTS "${CMAKE_CURRENT_BINARY_DIR}/blender")
-add_dependencies(moya_blender hdMoya_blender moya_cpu_sse42 moya_cpu_avx2 moya_cpu_avx512)
+add_dependencies(moya_blender hdMoya_blender)
+foreach(isa IN LISTS isas)
+	add_dependencies(moya_blender "moya_cpu_${isa}")
+endforeach()

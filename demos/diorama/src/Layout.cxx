@@ -26,6 +26,9 @@ constexpr glm::vec3 EAST_HOUSE(2.5F, 0.0F, -2.5F);
 constexpr float EAST_HOUSE_YAW = -0.6F;
 constexpr float WELL_YAW = 0.4F;
 
+/** Where the robot hovers, facing the village's front. **/
+constexpr glm::vec3 ROBOT(-0.5F, 0.0F, 2.0F);
+
 /** How many trees stand in the ring around the village, and how far out. **/
 constexpr int TREES = 9;
 constexpr float RING = 6.0F;
@@ -38,6 +41,7 @@ std::vector<Placement> layout() {
         {.model = "models/house.glb", .position = WEST_HOUSE, .yaw = WEST_HOUSE_YAW},
         {.model = "models/house.glb", .position = EAST_HOUSE, .yaw = EAST_HOUSE_YAW},
         {.model = "models/well.glb", .position = WELL, .yaw = WELL_YAW},
+        {.model = "models/robot.glb", .position = ROBOT},
     };
     for (int tree = 0; tree < TREES; tree++) {
         const float around = (static_cast<float>(tree) + 0.5F) * glm::two_pi<float>() / static_cast<float>(TREES);

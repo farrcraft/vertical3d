@@ -2,6 +2,7 @@ v3d_add_test(image
 	"TestMain.cxx"
 	"CompareTest.cxx"
 	"ImageTest.cxx"
+	"AlphaTest.cxx"
 	"ImageReaderTest.cxx"
 	"ImageWriterTest.cxx"
 	"TextureAtlasTest.cxx"

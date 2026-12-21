@@ -126,7 +126,8 @@ BOOST_AUTO_TEST_CASE(a_particle_takes_its_colour_and_frame) {
     draw(registry, 1.0F, &byAge);
     BOOST_REQUIRE_EQUAL(byAge.vertices().size(), 4U);
     BOOST_TEST((byAge.vertices()[0].uv == glm::vec2(0.5F, 0.0F)));
-    BOOST_TEST((byAge.vertices()[0].colour == glm::vec4(1.0F, 1.0F, 1.0F, 0.75F)));
+    // premultiplied, as every picture's colour is
+    BOOST_TEST((byAge.vertices()[0].colour == glm::vec4(0.75F, 0.75F, 0.75F, 0.75F)));
     BOOST_TEST((byAge.batches()[0].texture == TextureHandle(3)));
 
     // a quarter of the way through its life, over a clip of a second and a half, is the first

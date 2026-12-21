@@ -78,4 +78,18 @@ class Camera final : public Item {
     Lens lens_;
 };
 
+/**
+ * The angle of view across the shorter side of a picture, from the angle from its bottom to its
+ * top. A lens holds the first, and a file the second. Both are in radians. aspect is the
+ * picture's width over its height, and the shorter side is the width when it is below 1. An
+ * aspect that is not above zero is taken as 1.
+ **/
+float acrossShorter(float vertical, float aspect);
+
+/**
+ * The angle of view from the bottom of a picture to its top, from the angle across its shorter
+ * side, as acrossShorter() turns it back.
+ **/
+float vertical(float shorter, float aspect);
+
 };  // namespace v3d::editor::scene::item

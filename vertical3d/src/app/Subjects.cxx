@@ -27,6 +27,7 @@
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <optional>
@@ -59,26 +60,49 @@ std::expected<scene::Items, v3d::type::Failure> items(const scene::Scene& scene,
  **/
 Ran masked(const Reporter& reporter, const Tools& tools, scene::Scene* scene, script::Arguments* arguments,
     selection::SelectMask mask, const std::string& name, const std::function<document::Outcome()>& operation) {
-    const std::optional<scene::item::Component> kind = selection::componentOf(mask);
-    if (!kind) {
+    return masked(reporter, tools, scene, arguments, std::vector<selection::SelectMask>{ mask }, name,
+        [&operation](scene::item::Component /*kind*/) { return operation(); });
+}
+
+/**
+ **/
+Ran masked(const Reporter& reporter, const Tools& tools, scene::Scene* scene, script::Arguments* arguments,
+    const std::vector<selection::SelectMask>& masks, const std::string& name, const std::function<document::Outcome(scene::item::Component kind)>& operation) {
+    const auto selectsParts = [](selection::SelectMask mask) { return selection::componentOf(mask).has_value(); };
+    if (masks.empty() || !std::ranges::all_of(masks, selectsParts)) {
         return reporter.refuse(name + " works on no kind of part");
     }
     if (arguments->has("parts")) {
-        // the mask changes before the parts are selected, since a change of mask deselects
+        // the parts are of the kind the first of them names, when one of the masks selects it.
+        // The mask changes before the parts are selected, since a change of mask deselects
         // every part. A refusal changes neither.
         const std::vector<std::string> parts = arguments->names("parts", {});
-        if (const std::optional<std::string> problem = script::refusal(*scene, parts, *kind)) {
+        selection::SelectMask mask = masks.front();
+        if (const std::optional<script::Part> first = parts.empty() ? std::nullopt : script::part(parts.front())) {
+            const auto found = std::ranges::find_if(masks, [&first](selection::SelectMask each) { return selection::componentOf(each) == first->kind; });
+            mask = found == masks.end() ? mask : *found;
+        }
+        const scene::item::Component kind = *selection::componentOf(mask);
+        if (const std::optional<std::string> problem = script::refusal(*scene, parts, kind)) {
             return reporter.refuse(name + ": " + *problem);
         }
         tools.selectMask(mask);
-        std::ignore = script::select(scene, parts, *kind);
-    } else {
-        if (tools.select->mask() != mask) {
-            return reporter.refuse(name + " needs the " + selectMaskName(mask) + " select mask");
-        }
-        arguments->names("parts", [scene]() { return script::selectedParts(*scene, scene->selection()); });
+        std::ignore = script::select(scene, parts, kind);
+        return reporter.report(operation(kind));
     }
-    return reporter.report(operation());
+    const selection::SelectMask current = tools.select->mask();
+    if (std::ranges::find(masks, current) == masks.end()) {
+        std::string named;
+        for (std::size_t at = 0; at < masks.size(); at++) {
+            if (at > 0) {
+                named += at + 1 == masks.size() ? " or " : ", ";
+            }
+            named += selectMaskName(masks[at]);
+        }
+        return reporter.refuse(name + " needs the " + named + " select mask");
+    }
+    arguments->names("parts", [scene]() { return script::selectedParts(*scene, scene->selection()); });
+    return reporter.report(operation(*selection::componentOf(current)));
 }
 
 /**

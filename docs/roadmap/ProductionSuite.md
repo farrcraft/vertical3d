@@ -86,8 +86,9 @@ missing command.
 1. **A project holds one scene and refers to nothing.** A film shares each asset across many
    shots, and each shot changes some of it locally. The editor can only import a copy. This
    blocks every stage after asset building.
-2. **A scene has no look.** There are no materials, no UVs and no attributes on a mesh beyond
-   its points. A render shows grey geometry, and a game asset cannot carry a texture.
+2. **A scene has no look.** A mesh holds UVs, normals, colours and creases, but there are no
+   materials. A render shows matte geometry in its vertex colours, and a game asset cannot carry
+   a texture.
 3. **Items are five fixed kinds with fixed keyable paths.** Deformers, constraints and particles
    each need inputs, outputs and an order of evaluation. Nothing in the editor evaluates one
    item from another.
@@ -96,8 +97,8 @@ missing command.
 5. **The viewports draw their own shaded pass.** The realtime renderer has lit, shadowed and
    skinned passes. A view that used them would show the materials a game sees, and would serve
    as previz.
-6. **The only way out is RIB.** There is no glTF or USD export, so the games half receives
-   nothing from the editor, and no other tool can read a scene the editor made.
+6. **The ways out carry no look.** The editor exports glTF, USD and RIB, but with no materials,
+   so the games half and other tools receive shapes, keys and vertex colours alone.
 
 ## The pipeline, stage by stage
 
@@ -111,8 +112,8 @@ each stage outside the suite stays outside.
 | Concept, script | Text, pictures, a beat sheet | Outside tools | Nothing needed | None |
 | Storyboards | Panels with notes, numbered by shot | Outside tools, read as OTIO. Rough boards drawn over the scene in the editor | Nothing | [M19](production/m19-Boards.md) |
 | Animatic | Panels timed against scratch audio, as an edit | Outside tools, read as OTIO | Nothing | [M19](production/m19-Boards.md) |
-| Asset modelling | Subdivision modelling, UVs, instancing | Editor | Polygon basics | [M1](production/m01-MeshAttributesAndExport.md), [M4](production/m04-UvsAndSubdivision.md), [M11](production/m11-ScenesAtScale.md) |
-| Sculpting | Detail beyond what subdivision gives | Outside tools, imported. In the editor is open | glTF and USD import | [M1](production/m01-MeshAttributesAndExport.md) carries the detail in |
+| Asset modelling | Subdivision modelling, UVs, instancing | Editor | Polygon modelling, with UVs, normals, colours and creases | [M1](completed/m01-MeshAttributesAndExport.md), [M4](production/m04-UvsAndSubdivision.md), [M11](production/m11-ScenesAtScale.md) |
+| Sculpting | Detail beyond what subdivision gives | Outside tools, imported. In the editor is open | glTF and USD import | [M1](completed/m01-MeshAttributesAndExport.md) carries the detail in |
 | Lookdev | OpenPBR materials, textures, UDIMs, a lookdev light rig | Editor, moya | moya's OpenPBR BSDF and MaterialX graphs. Nothing in the editor | [M2](production/m02-Materials.md), [M3](production/m03-OneLookInBothRenderers.md), [M4](production/m04-UvsAndSubdivision.md) |
 | Texture painting | Painted texture sets | Outside tools, imported. In the editor is open | Nothing | [M2](production/m02-Materials.md) reads them in |
 | Rigging | Joints, skins, constraints, IK, deformers | Editor | Nothing | [M6](production/m06-EvaluationAndDeformers.md), [M7](production/m07-JointsAndSkins.md), [M8](production/m08-ConstraintsIkAndClips.md) |
@@ -188,7 +189,7 @@ production that says when it is done. When a milestone starts, it gets a plan in
 
 | # | Milestone | What it builds | Gated by | Needs |
 |---|---|---|---|---|
-| M1 | [Mesh attributes and export](production/m01-MeshAttributesAndExport.md), planned in [MeshAttributesAndExport](../plans/MeshAttributesAndExport.md) | UVs, normals, colours and creases on a mesh; glTF and USD export | How a mesh stores its attributes; glTF and USD | Nothing |
+| M1 | [Mesh attributes and export](completed/m01-MeshAttributesAndExport.md), done by [MeshAttributesAndExport](../plans/completed/MeshAttributesAndExport.md) | UVs, normals, colours and creases on a mesh; glTF and USD export | How a mesh stores its attributes; glTF and USD | Nothing |
 | M2 | [Materials](production/m02-Materials.md) | OpenPBR records, the Shading workspace, texture sets, materials in moya | What a material is; composition, drafted | M1 |
 | M3 | [One look in both renderers](production/m03-OneLookInBothRenderers.md) | The viewports on the lit passes, held to moya by a test | Realtime material evaluation | M2 |
 | M4 | [UVs and subdivision](production/m04-UvsAndSubdivision.md) | xatlas unwrap, a UV view, UDIMs, subdivision surfaces | Nothing | M1 |

@@ -182,10 +182,13 @@ constexpr double kMilliseconds = 1000.0;
 
 /**
  * The processor's leaves that name it: the one that gives the highest extended leaf, and the
- * first of the three that hold the name, sixteen characters each.
+ * first of the three that hold the name, sixteen characters each. Only an x86 processor has
+ * them, so only an x86 build reads them.
  **/
+#if defined(_MSC_VER) || defined(__x86_64__) || defined(__i386__)
 constexpr unsigned int kExtended = 0x80000000U;
 constexpr unsigned int kBrand = 0x80000002U;
+#endif
 constexpr unsigned int kBrandLeaves = 3;
 
 /**
@@ -310,7 +313,7 @@ std::string fixed(double value, int places) {
 /** The instruction sets to time: the one named, or every one the processor runs. **/
 std::vector<cpu::Isa> isasOf(const std::string & named) {
     std::vector<cpu::Isa> out;
-    for (const cpu::Isa isa : { cpu::Isa::Sse42, cpu::Isa::Avx2, cpu::Isa::Avx512 }) {
+    for (const cpu::Isa isa : cpu::kIsas) {
         if (isa <= device::newestIsa() && (named.empty() || named == device::isaName(isa))) {
             out.push_back(isa);
         }

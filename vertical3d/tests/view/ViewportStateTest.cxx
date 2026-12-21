@@ -37,7 +37,7 @@ BOOST_AUTO_TEST_CASE(a_state_is_read_with_its_defaults) {
     BOOST_CHECK(empty.camera.empty());
     BOOST_CHECK_EQUAL(empty.through, 0);
     BOOST_CHECK(!empty.locked);
-    BOOST_CHECK(empty.shading == v3d::editor::view::Shading::Flat);
+    BOOST_CHECK(empty.shading == v3d::editor::view::Shading::Smooth);
     BOOST_CHECK_EQUAL(empty.pixelSize, 1U);
 
     BOOST_CHECK_EQUAL(State::of(boost::json::parse(R"({"pixelSize": 99})").as_object()).pixelSize, State::MOST_PIXELS);

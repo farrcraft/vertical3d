@@ -3,11 +3,15 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Assign.h>
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
+#include <api/brep/build/Polygons.h>
+#include <api/brep/Face.h>
+#include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Primitives.h>
 #include <api/curve/CatmullRom.h>
 #include <api/curve/Curves.h>
@@ -30,6 +34,8 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
+#include <vertical3d/src/render/Triangles.h>
+#include <vertical3d/src/render/Varying.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -54,6 +60,7 @@
 
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace {
 
@@ -359,9 +366,9 @@ BOOST_AUTO_TEST_CASE(ribexport_round_trip_test) {
 BOOST_AUTO_TEST_CASE(ribexport_concave_face_test) {
     // an L of six corners, which a Polygon of six would draw across its notch. A face is built
     // clockwise seen from where it faces, which is +z here
-    const v3d::brep::Polygons ell = v3d::brep::Polygons::of({ { glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(0.0F, 2.0F, 0.0F), glm::vec3(1.0F, 2.0F, 0.0F),
+    const v3d::brep::build::Polygons ell = v3d::brep::build::Polygons::of({ { glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(0.0F, 2.0F, 0.0F), glm::vec3(1.0F, 2.0F, 0.0F),
         glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(2.0F, 1.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F) } });
-    const boost::shared_ptr<v3d::brep::BRep> shape = v3d::brep::build(ell, v3d::brep::BuildOptions{}).value().mesh;
+    const boost::shared_ptr<v3d::brep::BRep> shape = v3d::brep::build::mesh(ell, v3d::brep::build::Options{}).value().mesh;
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     scene->add(boost::make_shared<v3d::editor::scene::item::Mesh>(shape));
 
@@ -685,6 +692,110 @@ BOOST_AUTO_TEST_CASE(ribexport_curves_test) {
     // and it reads back as RIB
     ImportHandler handler;
     BOOST_CHECK(reimport(written, &handler));
+}
+
+/** The line of the first PointsPolygons a scene's export writes. **/
+std::string meshLine(const boost::shared_ptr<v3d::editor::scene::Scene> & scene) {
+    const std::string written = exportScene(scene, false);
+    ImportHandler handler;
+    BOOST_CHECK(reimport(written, &handler));
+    const std::size_t begins = written.find("PointsPolygons");
+    BOOST_REQUIRE(begins != std::string::npos);
+    return written.substr(begins, written.find('\n', begins) - begins);
+}
+
+/** Every face of a mesh. **/
+std::vector<v3d::brep::Index> everyFace(const v3d::brep::BRep & mesh) {
+    std::vector<v3d::brep::Index> faces(mesh.faceCount());
+    for (v3d::brep::Index face = 0; face < mesh.faceCount(); face++) {
+        faces[face] = face;
+    }
+    return faces;
+}
+
+/**
+ * A mesh that holds no attribute writes its points alone, as every mesh did before meshes held
+ * attributes.
+ **/
+BOOST_AUTO_TEST_CASE(ribexport_a_mesh_of_no_attribute_writes_its_points_alone_test) {
+    const v3d::brep::build::Polygons square = v3d::brep::build::Polygons::of({ { glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F),
+        glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) } });
+    const boost::shared_ptr<v3d::brep::BRep> shape = v3d::brep::build::mesh(square, v3d::brep::build::Options{}).value().mesh;
+    BOOST_REQUIRE(shape->attributes().layers().empty());
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    scene->add(boost::make_shared<v3d::editor::scene::item::Mesh>(shape));
+    BOOST_CHECK_EQUAL(meshLine(scene), "PointsPolygons [ 3 3 ] [ 0 2 3 2 0 1 ] \"P\" [ 0 0 0 0 1 0 1 1 0 1 0 0 ]");
+}
+
+/**
+ * A mesh's normals are N, at vertex where every corner at a point holds the same one and
+ * facevarying otherwise. A mesh whose faces are all flat writes none, and its UVs are st.
+ **/
+BOOST_AUTO_TEST_CASE(ribexport_a_smooth_mesh_writes_its_normals_test) {
+    const boost::shared_ptr<v3d::brep::BRep> round = v3d::brep::cylinder();
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    scene->add(boost::make_shared<v3d::editor::scene::item::Mesh>(round));
+
+    // a primitive is made flat, with UVs a seam splits
+    std::string line = meshLine(scene);
+    BOOST_CHECK(line.find("normal N") == std::string::npos);
+    BOOST_CHECK(line.find("\"facevarying float[2] st\"") != std::string::npos);
+
+    BOOST_REQUIRE(v3d::brep::setFlat(*round, everyFace(*round), false).has_value());
+    line = meshLine(scene);
+    BOOST_CHECK(line.find("\"vertex normal N\"") != std::string::npos);
+
+    // one flat face parts the normals at its corners
+    BOOST_REQUIRE(v3d::brep::setFlat(*round, { 0 }, true).has_value());
+    line = meshLine(scene);
+    BOOST_CHECK(line.find("\"facevarying normal N\"") != std::string::npos);
+    BOOST_CHECK(line.find("Cs") == std::string::npos);
+}
+
+/**
+ * A colour on points is a vertex Cs, and one on corners is facevarying where the corners at a
+ * point differ. Each corner's value is the one its face holds.
+ **/
+BOOST_AUTO_TEST_CASE(ribexport_a_painted_mesh_writes_its_colours_test) {
+    const boost::shared_ptr<v3d::brep::BRep> box = v3d::brep::cube();
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    scene->add(boost::make_shared<v3d::editor::scene::item::Mesh>(box));
+
+    BOOST_REQUIRE(v3d::brep::setColor(*box, v3d::brep::Domain::Point, { 0 }, glm::vec4(1.0F, 0.0F, 0.0F, 0.5F)).has_value());
+    BOOST_CHECK(meshLine(scene).find("\"vertex color Cs\"") != std::string::npos);
+
+    // each face a colour of its own, which every corner of each of its triangles holds
+    for (v3d::brep::Index face = 0; face < box->faceCount(); face++) {
+        const glm::vec4 colour(static_cast<float>(face) / 8.0F, 0.25F, 0.5F, 1.0F);
+        BOOST_REQUIRE(v3d::brep::setColor(*box, v3d::brep::Domain::Face, { face }, colour).has_value());
+    }
+    BOOST_CHECK(meshLine(scene).find("\"facevarying color Cs\"") != std::string::npos);
+    const v3d::editor::render::Triangles cut = v3d::editor::render::Triangles::of(*box);
+    BOOST_REQUIRE(cut.colors.has_value());
+    if (!cut.colors) {
+        return;
+    }
+    const v3d::editor::render::Varying<glm::vec3>& colours = *cut.colors;
+    BOOST_REQUIRE(colours.corners);
+    BOOST_REQUIRE_EQUAL(colours.values.size(), cut.indices.size());
+    for (std::size_t triangle = 0; triangle < cut.indices.size() / 3; triangle++) {
+        const std::size_t first = triangle * 3;
+        // the face of the triangle is the one that faces the same way
+        const glm::vec3 one = cut.points[static_cast<std::size_t>(cut.indices[first])];
+        const glm::vec3 two = cut.points[static_cast<std::size_t>(cut.indices[first + 1])];
+        const glm::vec3 three = cut.points[static_cast<std::size_t>(cut.indices[first + 2])];
+        const glm::vec3 facing = glm::normalize(glm::cross(three - one, two - one));
+        std::size_t found = box->faceCount();
+        for (v3d::brep::Index face = 0; face < box->faceCount(); face++) {
+            if (glm::dot(box->face(face)->normal(), facing) > 0.99F) {
+                found = face;
+            }
+        }
+        BOOST_REQUIRE_LT(found, box->faceCount());
+        for (std::size_t corner = first; corner < first + 3; corner++) {
+            BOOST_CHECK(colours.values[corner] == glm::vec3(static_cast<float>(found) / 8.0F, 0.25F, 0.5F));
+        }
+    }
 }
 
 };  // namespace

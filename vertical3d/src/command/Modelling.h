@@ -23,6 +23,12 @@ namespace v3d::editor::command {
 using Modelled = std::expected<boost::shared_ptr<Topology>, v3d::type::Failure>;
 
 /**
+ * Every selected mesh item whose geometry no earlier one shows, in scene order. Two items may
+ * share one mesh, and an operation runs on it once, with the selection of the first of them.
+ **/
+scene::Meshes selectedMeshes(const scene::Scene& scene);
+
+/**
  * Split every selected edge of every selected mesh at its middle.
  *
  * The two parts of each split edge are selected after it, so the operation can be repeated.

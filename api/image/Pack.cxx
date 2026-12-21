@@ -17,6 +17,7 @@
 #include <boost/shared_ptr.hpp>
 #include <glm/vec4.hpp>
 
+#include "Channels.h"
 #include "Crop.h"
 #include "Image.h"
 #include "Packing.h"
@@ -70,10 +71,20 @@ bool packInto(const std::vector<v3d::image::Sprite> & sprites, const std::vector
         if (area.x < 0) {
             return false;
         }
-        atlas.region(area, sprite.image->data(), sprite.image->width() * depth);
+        // a straight sprite is premultiplied on its way in, and one already premultiplied goes in
+        // as it is
+        boost::shared_ptr<v3d::image::Image> copied = sprite.image;
+        if (sprite.image->format() == v3d::image::Image::Format::RGBA && sprite.image->alpha() == v3d::image::Image::Alpha::Straight) {
+            copied = v3d::image::crop(*sprite.image, 0, 0, sprite.image->width(), sprite.image->height());
+            v3d::image::premultiply(copied.get());
+        }
+        atlas.region(area, copied->data(), copied->width() * depth);
         packing->placements[index] = {.name = sprite.name, .area = glm::uvec4(area)};
     }
     packing->sheet = atlas.image();
+    if (packing->sheet->format() == v3d::image::Image::Format::RGBA) {
+        packing->sheet->alpha(v3d::image::Image::Alpha::Premultiplied);
+    }
     return true;
 }
 

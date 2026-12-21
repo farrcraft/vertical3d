@@ -9,6 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Place.h>
@@ -16,6 +17,7 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -38,6 +40,7 @@
 
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::document {
 
@@ -211,6 +214,21 @@ class Document final {
     Outcome place(const scene::Items& items, const command::Placing& placing);
 
     /**
+     * Give an item a name, as one change. A name another item has takes the lowest free number
+     * after a dot, as Scene::available() makes it. A name the item has already changes nothing,
+     * and that is not a refusal.
+     **/
+    Outcome rename(const boost::shared_ptr<scene::item::Item>& item, const std::string& name);
+
+    /**
+     * Set one number a curve can drive on items, by its path, as one change, keyed when auto key
+     * is on. Each item starts from what the current frame shows. Every item must declare the
+     * path, and every lens or emission must be valid with the value, or nothing is set. Items
+     * that hold the value already change nothing, and that is not a refusal.
+     **/
+    Outcome set(const scene::Items& items, const std::string& path, float value);
+
+    /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their
      * middles, split a face between its two selected vertices, merge the selected vertices,
      * and extrude or inset the selected faces.
@@ -220,6 +238,24 @@ class Document final {
     Outcome mergeVertices();
     Outcome extrudeFaces();
     Outcome insetFaces();
+
+    /**
+     * Move the selected parts of one kind by an offset in each item's own space, as one change,
+     * as a manipulator's drag moves them. An edge brings its two vertices and a face its loop's,
+     * and each vertex moves once. The faces around a moved vertex take their new normals.
+     **/
+    Outcome moveParts(scene::item::Component kind, const glm::vec3& offset);
+
+    /**
+     * The attribute operations, on the scene's selected parts. They make faces flat or smooth,
+     * make edges sharp or smooth, give edges or vertices a crease sharpness, and paint vertices
+     * or faces an opaque, linear colour. Parts that hold the value already change nothing, and
+     * that is not a refusal.
+     **/
+    Outcome shade(bool flat);
+    Outcome sharpen(bool sharp);
+    Outcome crease(scene::item::Component kind, float sharpness);
+    Outcome colour(scene::item::Component kind, const glm::vec3& colour);
 
     /**
      * Step the history one command back or forward.
@@ -288,6 +324,14 @@ class Document final {
     Outcome exportRib(const boost::filesystem::path& file, const v3d::type::camera::Profile& from,
         const std::string& picture);
 
+    /**
+     * Write the scene as a glTF file (.gltf, .glb) or a USD stage (.usda, .usdc, .usd, .usdz),
+     * the format chosen by the file's extension. A stage is written in the scene's unit, and a
+     * glTF file in metres. The directory is made if it is missing. What the scene holds that the
+     * file cannot is logged as a warning, and counted in what the export says.
+     **/
+    Outcome exportScene(const boost::filesystem::path& file);
+
  private:
     /**
      * What an operation is called, which begins what it says when there was nothing to change,
@@ -339,6 +383,12 @@ class Document final {
      * changed the mesh by the time it hands its record back.
      **/
     static Outcome record(command::Stack* history, const command::Modelled& modelled, const Said& said);
+
+    /**
+     * Record an attribute operation's change, or say why there was none. The values are set by
+     * the time it hands its record back, and none to record means the parts held them already.
+     **/
+    static Outcome record(command::Stack* history, const command::Assigned& assigned, const Said& said);
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<scene::Scene> scene_;

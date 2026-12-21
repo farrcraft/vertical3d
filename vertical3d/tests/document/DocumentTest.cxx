@@ -538,9 +538,10 @@ BOOST_AUTO_TEST_CASE(a_gltf_file_imports_as_one_change) {
 }
 
 /**
- * A USD stage comes in the same way. Blender writes each object as a prim with its data
- * beneath it, so the box is a group holding a mesh of six quads. The stage's z up is turned to
- * y up at its top.
+ * A USD stage comes in the same way. Blender writes each object as a prim with its data as its
+ * only child, beneath a root of its own. The root is left out and each object is one item, so
+ * the box is a keyed mesh of six quads beneath the rig. The stage's z up is turned to y up at
+ * its top.
  **/
 BOOST_AUTO_TEST_CASE(a_usd_stage_imports_as_one_change) {
     const Scratch scratch("usd");
@@ -548,7 +549,7 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_imports_as_one_change) {
 
     const v3d::editor::document::Outcome imported = edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "scene.usda");
     BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
-    BOOST_CHECK_EQUAL(said(imported), "imported 8 items from scene.usda");
+    BOOST_CHECK_EQUAL(said(imported), "imported 4 items from scene.usda");
 
     const boost::shared_ptr<v3d::editor::scene::Scene>& scene = edited.scene();
     boost::shared_ptr<v3d::editor::scene::item::Mesh> box;
@@ -559,9 +560,10 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_imports_as_one_change) {
     }
     BOOST_REQUIRE(box);
     BOOST_CHECK_EQUAL(box->geometry()->faceCount(), 6U);
-    const boost::shared_ptr<v3d::editor::scene::item::Item> holder = scene->parent(box->id());
-    BOOST_REQUIRE(holder);
-    BOOST_CHECK_EQUAL(scene->curves(holder->id()).count("translation.x"), 1U);
+    const boost::shared_ptr<v3d::editor::scene::item::Item> rig = scene->parent(box->id());
+    BOOST_REQUIRE(rig);
+    BOOST_CHECK_EQUAL(rig->name(), "Rig");
+    BOOST_CHECK_EQUAL(scene->curves(box->id()).count("translation.x"), 1U);
     BOOST_CHECK(edited.undo().has_value());
     BOOST_CHECK_EQUAL(scene->count(), 0U);
 }
@@ -577,6 +579,66 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_says_it_left_its_materials_out) {
     const v3d::editor::document::Outcome imported = edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "osl_material.usda");
     BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
     BOOST_CHECK_EQUAL(said(imported), "imported 2 items from osl_material.usda - 1 thing left out, which the log lists");
+}
+
+/**
+ * A scene exports as glTF or as USD by the file's extension, into a project directory not yet
+ * made, and changes nothing in the document. Each file imports back as the same four items, the
+ * box a keyed mesh of six quads beneath the rig.
+ **/
+BOOST_AUTO_TEST_CASE(a_scene_exports_as_gltf_and_usd) {
+    const Scratch scratch("export_scene");
+    v3d::editor::document::Document edited = document(scratch.path() / "project");
+    BOOST_REQUIRE(edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "scene.glb").has_value());
+    const std::size_t depth = edited.history()->undoDepth();
+
+    for (const char* const name : { "scene.glb", "scene.gltf", "scene.usda", "scene.usdc" }) {
+        BOOST_TEST_CONTEXT(name) {
+            const boost::filesystem::path file = edited.project()->directory() / "exports" / name;
+            const v3d::editor::document::Outcome exported = edited.exportScene(file);
+            BOOST_REQUIRE_MESSAGE(exported.has_value(), said(exported));
+            BOOST_CHECK_EQUAL(said(exported), std::string("exported 4 items to ") + name);
+            BOOST_CHECK(!exported->undoable);
+            BOOST_CHECK(boost::filesystem::exists(file));
+
+            v3d::editor::document::Document read = document(scratch.path() / "read");
+            const v3d::editor::document::Outcome imported = read.importScene(file);
+            BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
+            BOOST_CHECK_EQUAL(said(imported), std::string("imported 4 items from ") + name);
+            boost::shared_ptr<v3d::editor::scene::item::Mesh> box;
+            for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item : read.scene()->items()) {
+                if (item->kind() == v3d::editor::scene::item::Item::Kind::Mesh) {
+                    box = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(item);
+                }
+            }
+            BOOST_REQUIRE(box);
+            BOOST_CHECK_EQUAL(box->geometry()->faceCount(), 6U);
+            const boost::shared_ptr<v3d::editor::scene::item::Item> rig = read.scene()->parent(box->id());
+            BOOST_REQUIRE(rig);
+            BOOST_CHECK_EQUAL(rig->name(), "Rig");
+            BOOST_CHECK_EQUAL(read.scene()->curves(box->id()).count("translation.x"), 1U);
+        }
+    }
+    BOOST_CHECK_EQUAL(edited.history()->undoDepth(), depth);
+}
+
+/**
+ * What a file cannot hold is counted in what the export says: glTF holds no curves, so a curve
+ * item is left out of it. A file that is neither glTF nor USD is refused, and nothing is written.
+ **/
+BOOST_AUTO_TEST_CASE(an_export_counts_what_it_left_out) {
+    const Scratch scratch("export_notes");
+    v3d::editor::document::Document edited = document(scratch.path());
+    BOOST_REQUIRE(edited.createCurve(v3d::editor::scene::item::CurveType::Nurbs).has_value());
+
+    const v3d::editor::document::Outcome exported = edited.exportScene(scratch.path() / "curve.glb");
+    BOOST_REQUIRE_MESSAGE(exported.has_value(), said(exported));
+    BOOST_CHECK_EQUAL(said(exported), "exported 1 item to curve.glb - 1 thing left out, which the log lists");
+
+    const v3d::editor::document::Outcome wrong = edited.exportScene(scratch.path() / "curve.obj");
+    BOOST_REQUIRE(!wrong.has_value());
+    BOOST_CHECK_EQUAL(said(wrong), "export: curve.obj is neither glTF nor USD");
+    BOOST_CHECK(!boost::filesystem::exists(scratch.path() / "curve.obj"));
 }
 
 /**

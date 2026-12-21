@@ -1,0 +1,273 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/curve/Curve.h>
+#include <api/interchange/Camera.h>
+#include <api/interchange/Channel.h>
+#include <api/interchange/Curves.h>
+#include <api/interchange/Light.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/Node.h>
+#include <api/interchange/Scene.h>
+#include <pxr/base/tf/token.h>
+#include <pxr/base/vt/types.h>
+#include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/common.h>
+#include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usdGeom/camera.h>
+#include <pxr/usd/usdGeom/curves.h>
+#include <pxr/usd/usdGeom/mesh.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
+#include <pxr/usd/usdGeom/xformable.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace v3d::interchange::usd::internal {
+
+/**
+ * Fills a stage in memory from a scene, as usd::write() describes. A writer runs once.
+ **/
+class Writer final {
+ public:
+    /**
+     * @param metresPerUnit how many metres the stage's unit of length is
+     **/
+    Writer(const Scene& scene, double metresPerUnit);
+
+    /**
+     * @return the stage, held in memory, for the caller to save
+     **/
+    pxr::UsdStageRefPtr run();
+
+    /**
+     * @return what the scene held that the stage cannot, one line each
+     **/
+    const std::vector<std::string>& notes() const;
+
+ private:
+    /**
+     * A camera's vertical aperture, in tenths of the stage's unit. Its focal length is set from
+     * it, so only the ratio of the two holds the angle of view.
+     **/
+    static constexpr double APERTURE = 24.0;
+    /**
+     * A camera's apertures are in tenths of the stage's unit.
+     **/
+    static constexpr double APERTURE_UNIT = 0.1;
+    /**
+     * The width over the height of a picture whose camera does not say, which is 35 mm film's.
+     **/
+    static constexpr double FILM_ASPECT = 1.5;
+    /**
+     * USD's frame rate when the scene gives none.
+     **/
+    static constexpr double DEFAULT_RATE = 24.0;
+    /**
+     * A sphere light's intensity, times pi, is the watts it gives out. Spread over a whole
+     * sphere of directions, that is a quarter of its intensity in watts per steradian.
+     **/
+    static constexpr float SPHERE_RADIANCE = 4.0F;
+
+    /**
+     * How a BasisCurves prim's points make its curves.
+     **/
+    struct Form {
+        pxr::TfToken type;
+        pxr::TfToken basis;
+        pxr::TfToken wrap;
+
+        bool operator<(const Form& other) const;
+    };
+
+    /**
+     * How many points a cubic Bezier curve's BasisCurves prim holds for each point on the curve.
+     **/
+    static constexpr std::size_t BEZIER_STEP = 3;
+    /**
+     * The most frames a timeline samples keys on, eleven and a half hours at 24 frames a second.
+     **/
+    static constexpr std::uint32_t MOST_FRAMES = 1000000;
+
+    /**
+     * The curves of a node that one prim holds: a BasisCurves prim of one form, or a
+     * NurbsCurves prim.
+     **/
+    struct CurveGroup {
+        std::optional<Form> form;
+        std::vector<std::size_t> curves;
+    };
+
+    /**
+     * A name a prim or a primvar can take. A name USD takes is kept as it is. Otherwise each
+     * character USD refuses becomes an underscore, and a leading digit gains one before it. An
+     * empty name becomes the fallback.
+     **/
+    static std::string identifierOf(const std::string& name, std::string_view fallback);
+    /**
+     * A name for a prim beneath a parent that no other child of it has, made by adding _1, _2
+     * and so on.
+     **/
+    std::string childName(const pxr::SdfPath& parent, const std::string& name, std::string_view fallback);
+    /**
+     * Each frame of the timeline, as a time code.
+     **/
+    std::vector<double> frames() const;
+    /**
+     * Set the stage's axes, unit and timeline.
+     **/
+    void addMetadata();
+    /**
+     * Write each mesh more than one node holds once, beneath the abstract prim Prototypes.
+     **/
+    void addPrototypes();
+    /**
+     * Write the one surface every mesh is drawn with, beneath the root's _materials scope, and
+     * bind it to the root so each mesh and instance takes it. It is the editor's matte: white,
+     * diffuse only, and coloured by a mesh's displayColor where it has one.
+     **/
+    void addSurface(const pxr::UsdPrim& root);
+    /**
+     * Which of a mesh, a camera, a light and curves a node holds, and its curves' groups.
+     **/
+    struct Contents {
+        bool mesh = false;
+        bool camera = false;
+        bool light = false;
+        bool curves = false;
+        std::vector<CurveGroup> groups;
+    };
+
+    Contents contentsOf(std::size_t index);
+    void addNode(std::size_t index);
+    /**
+     * Write the first of a node's contents that its own prim can hold into it.
+     *
+     * @return whether the prim holds it
+     **/
+    bool addOwn(const pxr::SdfPath& path, std::size_t index, const Contents& contents);
+    /**
+     * Write each of a node's contents its prim does not hold as a marked child, and note each
+     * that reads back as a node of its own.
+     **/
+    void addHeld(const pxr::SdfPath& path, std::size_t index, const Contents& contents, bool holds);
+    /**
+     * Note each lens or emission channel on a node that has no camera or light for it.
+     **/
+    void noteMissingKeys(std::size_t index, const Contents& contents);
+    /**
+     * Mark a prim as holding its parent's mesh, camera, light or curves.
+     **/
+    static void markHolder(const pxr::UsdPrim& prim);
+    /**
+     * Write a node's placement as a translate, the rotate of its order, and a scale, each sampled
+     * on every frame when the node's channels key it.
+     **/
+    void place(const pxr::UsdGeomXformable& xformable, std::size_t node);
+    /**
+     * Set a node's visibility and purpose.
+     **/
+    static void show(const pxr::UsdPrim& prim, const Node& node);
+    /**
+     * Write a node's mesh at a path, or a reference to its prototype when it is shared.
+     **/
+    void addMeshPrim(const pxr::SdfPath& path, std::size_t mesh, bool holder);
+    void fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
+    /**
+     * Write each of a mesh's normals, UV sets, colours and other attributes as a primvar, or as
+     * the normals attribute.
+     **/
+    void addPrimvars(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
+    /**
+     * Write the normals attribute, on the points where every corner of a point agrees.
+     **/
+    static void addNormals(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
+    /**
+     * Write the first colour as displayColor, with displayOpacity where any is not opaque, and
+     * each other colour as a primvar of its name.
+     **/
+    void addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, std::set<std::string>* taken);
+    /**
+     * Write each of a mesh's other attributes as a primvar of its type.
+     **/
+    void addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, std::set<std::string>* taken);
+    static void addCreases(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
+    /**
+     * Write an attribute as a primvar of a type, its values converted by convert. One on the
+     * corners is indexed, so each different value is stored once.
+     **/
+    template <typename T, typename Usd, typename Convert>
+    void addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const Attribute<T>& attribute,
+        const pxr::SdfValueTypeName& type, Convert convert);
+    /**
+     * Whether an attribute holds one value for each part of its domain. One that does not is
+     * noted.
+     **/
+    template <typename T>
+    bool fits(const Mesh& mesh, const Attribute<T>& attribute);
+    /**
+     * A name for a primvar that the mesh's other primvars do not have.
+     **/
+    static std::string primvarName(const std::string& name, std::set<std::string>* taken);
+    void addCamera(const pxr::SdfPath& path, std::size_t camera, std::size_t node);
+    void addLight(const pxr::SdfPath& path, std::size_t light, std::size_t node);
+    /**
+     * Sort a node's curves into the groups one prim each can hold, and note each curve USD
+     * cannot hold.
+     **/
+    std::vector<CurveGroup> groupsOf(const Curves& curves);
+    /**
+     * Write a group of curves as a BasisCurves prim of its form, or a NurbsCurves prim.
+     **/
+    void addCurvesPrim(const pxr::SdfPath& path, const Curves& curves, const CurveGroup& group);
+    /**
+     * The points a BasisCurves prim holds for a curve: its own points, or a Bezier curve's
+     * points on the curve with the handles between them.
+     **/
+    static std::vector<glm::vec3> basisPointsOf(const v3d::curve::Curve& curve);
+    /**
+     * Write a group of open NURBS curves as a NurbsCurves prim, with clamped uniform knots for
+     * a curve that has none.
+     **/
+    void addNurbsPrim(const pxr::SdfPath& path, const Curves& curves, const CurveGroup& group);
+    /**
+     * Set a curves prim's points, counts, constant width when it has one, and extent.
+     **/
+    static void finishCurves(pxr::UsdGeomCurves prim, const pxr::VtVec3fArray& points, const pxr::VtIntArray& counts, float width);
+    /**
+     * The channel that keys a node's part, or nothing when none does.
+     **/
+    const Channel* channelOf(std::size_t node, Channel::Path path) const;
+
+    Scene scene_;
+    double metres_;
+    double rate_;
+    double startCode_;
+    double endCode_;
+    /**
+     * How many frames the timeline runs past its first.
+     **/
+    std::uint32_t steps_ = 0;
+    pxr::UsdStageRefPtr stage_;
+    std::vector<std::string> notes_;
+    std::vector<pxr::SdfPath> paths_;
+    std::vector<std::size_t> users_;
+    std::vector<pxr::SdfPath> prototypes_;
+    std::vector<bool> parents_;
+    std::unordered_map<pxr::SdfPath, std::set<std::string>, pxr::SdfPath::Hash> taken_;
+};
+
+};  // namespace v3d::interchange::usd::internal

@@ -6,7 +6,7 @@ from outside painters, and rendered by moya. A render of the editor's scene stop
 
 - **Gated by**: what a material is. How a scene is composed, drafted, because a material is the
   first record an asset publishes.
-- **Needs**: [M1](m01-MeshAttributesAndExport.md), for UVs.
+- **Needs**: [M1](../completed/m01-MeshAttributesAndExport.md), for UVs.
 - **Leads to**: [M3](m03-OneLookInBothRenderers.md), [M5](m05-ShotsFromSharedAssets.md) and
   [M10](m10-LightsAndTimeOfDay.md).
 
@@ -18,6 +18,10 @@ from outside painters, and rendered by moya. A render of the editor's scene stop
   [vertical3d/src/render/SceneTranslator.cxx](../../../vertical3d/src/render/SceneTranslator.cxx)
   makes a RenderMan `matte` surface in white and assigns it to every instance. The RIB export
   writes `Surface "matte"` once.
+- **The exports carry no material.** The USD export binds one diffuse `UsdPreviewSurface`,
+  coloured by `displayColor`, to every mesh, so a USD renderer shades it as the RIB export is
+  shaded. The glTF export writes no material. [api/Interchange.md](../../api/Interchange.md)
+  describes both.
 - **The Shading workspace** is a perspective view shaded smooth, with the properties beside it.
 - **moya renders OpenPBR.** [moya/libmoya/material/](../../../moya/libmoya/material/) compiles
   MaterialX graphs into a node program every device runs, with OpenPBR Surface as its surface.
@@ -43,8 +47,8 @@ decide moya's side.
 - **moya renders the materials** through the `SceneTranslator` in place of the one matte surface,
   and through the RIB export for a batch.
 - **glTF and USD carry materials**: import reads them, and the exports of
-  [M1](m01-MeshAttributesAndExport.md) write them. glTF's material extensions map onto OpenPBR's
-  lobes.
+  [M1](../completed/m01-MeshAttributesAndExport.md) write them. glTF's material extensions map
+  onto OpenPBR's lobes.
 
 ## Decisions
 

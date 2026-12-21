@@ -4,7 +4,7 @@
 **Date**: 2026-09-07
 **Tags**: rendering
 **Amends**: [ADR-0005](0005-2d-one-batched-quad-pipeline.md)
-**Amended by**: [ADR-0082](0082-textures-owned-by-the-device-context.md)
+**Amended by**: [ADR-0082](0082-textures-owned-by-the-device-context.md), [ADR-0315](0315-rendering-world-parts-are-clipped-on-the-cpu.md)
 **Documented in**: [api/rendering/LinesAndWorldQuads.md](../../api/rendering/LinesAndWorldQuads.md)
 
 ## Context

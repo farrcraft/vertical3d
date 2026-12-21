@@ -16,6 +16,13 @@ a height and a bit depth.
   texture upload and the atlas packer all expect it.
 - **`format()` is the channel count:** `Format::Grey` (1), `RGB` (3) or `RGBA` (4). It follows
   the depth.
+- **`alpha()` says whether the colour is premultiplied:** `Alpha::Straight` or
+  `Alpha::Premultiplied`. No reader sets it, since an image file holds straight colour, so an
+  image is straight until it is marked. `alpha(mark)` marks it without changing a byte.
+  `premultiply()` and `unpremultiply()` in [api/image/Channels.h](../../api/image/Channels.h)
+  change the bytes of an RGBA image and mark it, rounding to the nearest value, and leave an image
+  already so, or one with no alpha, alone. A texel with no alpha is black once premultiplied, and
+  the colour of a texel with little alpha comes back to only a few values.
 - **An `Image` cannot be copied.** It owns its buffer. Hold one through
   `boost::shared_ptr<Image>`, and use `image::crop()` to make a copy of all or part of one.
 
@@ -92,7 +99,8 @@ rather than decoded.
 
 ## Other functions
 
-- `crop(source, x, y, width, height)` cuts a rectangle into a new image at the same depth. It
+- `crop(source, x, y, width, height)` cuts a rectangle into a new image at the same depth and
+  alpha mark. It
   returns null when the rectangle is empty or not wholly inside the source. Use it to cut a
   sprite back out of a packed sheet.
 - `swapRedBlue(from, to, {.pixels, .channels})` swaps the first and third bytes of each pixel, for
@@ -168,5 +176,10 @@ v3d::image::Unpacking cut = v3d::image::unpack(*packing.sheet, packing.placement
   a sprite with no pixels, and two sprites of one name. It refuses sprites of different depths,
   or of a depth other than 8, 24 or 32 bits. It refuses a largest side under 16, and sprites
   that do not fit in the largest side.
+- **A sheet of 32 bits is premultiplied and marked so**, since its sprites are drawn by filtering
+  across their edges. A straight sprite is premultiplied as it is copied in, and one already
+  marked premultiplied is copied as it is. The sprites given are not changed. A sheet of 8 or 24
+  bits has no alpha and is straight.
 - `unpack()` crops each placement out of the sheet. A placement that is empty or not wholly
-  inside the sheet refuses the whole call, with a reason, and nothing is cut.
+  inside the sheet refuses the whole call, with a reason, and nothing is cut. Each sprite keeps
+  the sheet's alpha mark.

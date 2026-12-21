@@ -5,6 +5,7 @@
 
 #include <api/event/Commands.h>
 #include <api/log/Logger.h>
+#include <api/type/camera/Profile.h>
 #include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/CommandTable.h>
@@ -12,6 +13,7 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/ProjectFiles.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Journal.h>
@@ -19,6 +21,7 @@
 
 #include <deque>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <tuple>
 
@@ -138,6 +141,54 @@ BOOST_FIXTURE_TEST_CASE(an_import_reads_the_file_a_script_names, Files) {
     BOOST_REQUIRE(!missing);
     BOOST_CHECK_NE(missing.error().reason.find("missing.glb"), std::string::npos);
     BOOST_CHECK_EQUAL(document->scene()->count(), 2U);
+}
+
+/**
+ * An export a script runs writes the file it names, a relative one into the project's directory,
+ * as glTF, USD or RIB by its extension, and is listed as the line that runs it again. With no
+ * file named, or a format the editor does not write, it is refused and writes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_export_writes_the_file_a_script_names, Files) {
+    const v3d::editor::app::Ran unnamed = table.run("project::export_scene", boost::json::object());
+    BOOST_REQUIRE(!unnamed);
+    BOOST_CHECK_EQUAL(unnamed.error().reason, "export: a file is named, a glTF file, a USD stage or a RIB file");
+
+    std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    std::ignore = document->createCamera(v3d::type::camera::Profile("front"), v3d::editor::scene::item::Camera::Projection::Perspective);
+    for (const char* const name : { "robot.glb", "robot.usda", "robot.rib" }) {
+        BOOST_TEST_CONTEXT(name) {
+            BOOST_REQUIRE(table.run("project::export_scene", { { "file", name } }));
+            BOOST_CHECK(boost::filesystem::exists(project / name));
+            const std::deque<v3d::editor::script::Journal::Entry>& entries = table.journal()->entries();
+            BOOST_REQUIRE_GE(entries.size(), 2U);
+            BOOST_CHECK_EQUAL(entries[entries.size() - 2].text, std::string("project.export_scene({ file: \"") + name + "\" })");
+        }
+    }
+
+    const v3d::editor::app::Ran wrong = table.run("project::export_scene", { { "file", "robot.obj" } });
+    BOOST_REQUIRE(!wrong);
+    BOOST_CHECK_EQUAL(wrong.error().reason, "export: robot.obj is neither glTF nor USD");
+    BOOST_CHECK(!boost::filesystem::exists(project / "robot.obj"));
+}
+
+/**
+ * With no active view a RIB export is seen from a scene camera, and names the picture beside the
+ * file, which rendering it writes. With no view and no camera it has nothing to be seen from: it
+ * is refused, and writes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_rib_export_with_no_view_is_seen_from_a_scene_camera, Files) {
+    std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    const v3d::editor::app::Ran refused = table.run("project::export_scene", { { "file", "shot.rib" } });
+    BOOST_REQUIRE(!refused);
+    BOOST_CHECK_EQUAL(refused.error().reason, "a RIB export with no scene camera is seen at a view, and there is no active view");
+    BOOST_CHECK(!boost::filesystem::exists(project / "shot.rib"));
+
+    std::ignore = document->createCamera(v3d::type::camera::Profile("front"), v3d::editor::scene::item::Camera::Projection::Perspective);
+    BOOST_REQUIRE(table.run("project::export_scene", { { "file", "shot.rib" } }));
+    std::ifstream file((project / "shot.rib").string());
+    BOOST_REQUIRE(file.is_open());
+    const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    BOOST_CHECK_NE(text.find((project / "shot.png").generic_string()), std::string::npos);
 }
 
 /**

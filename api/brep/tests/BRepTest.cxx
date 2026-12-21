@@ -4,14 +4,14 @@
  */
 
 #include <api/brep/BRep.h>
-#include <api/brep/Builder.h>
-#include <api/brep/BuildOptions.h>
-#include <api/brep/Built.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Built.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Operations.h>
-#include <api/brep/Polygons.h>
+#include <api/brep/build/Polygons.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
@@ -43,7 +43,7 @@ std::string reason(const std::expected<void, v3d::type::Failure>& checked) {
  * A mesh built from faces, each its points in loop order. A point two faces share is one vertex.
  **/
 boost::shared_ptr<v3d::brep::BRep> built(const std::vector<std::vector<glm::vec3>>& faces) {
-    const std::expected<v3d::brep::Built, v3d::type::Failure> made = v3d::brep::build(v3d::brep::Polygons::of(faces), v3d::brep::BuildOptions{});
+    const std::expected<v3d::brep::build::Built, v3d::type::Failure> made = v3d::brep::build::mesh(v3d::brep::build::Polygons::of(faces), v3d::brep::build::Options{});
     BOOST_REQUIRE(made.has_value());
     return made->mesh;
 }
@@ -301,7 +301,7 @@ BOOST_AUTO_TEST_CASE(brep_strict_face_test) {
 
 BOOST_AUTO_TEST_CASE(brep_strict_span_test) {
     // a face that goes out to a vertex and comes straight back runs twice between the same
-    // two vertices. Its half edges pair with each other, so only this check finds it. build()
+    // two vertices. Its half edges pair with each other, so only this check finds it. build::mesh()
     // refuses such a face, so its parts are laid by hand
     v3d::brep::BRep mesh;
     mesh.addVertex(v3d::brep::Vertex(glm::vec3(0.0F, 0.0F, 0.0F)));
@@ -318,6 +318,7 @@ BOOST_AUTO_TEST_CASE(brep_strict_span_test) {
     mesh.edge(1)->pair(0);
     mesh.edge(2)->pair(3);
     mesh.edge(3)->pair(2);
+    mesh.numberEdges();
     mesh.addFace(v3d::brep::Face(glm::vec3(0.0F, 0.0F, 1.0F), 0));
     BOOST_CHECK(mesh.validate().has_value());
     BOOST_CHECK_EQUAL(reason(mesh.validateStrict()), "face 0 has two edges between vertices 0 and 1");

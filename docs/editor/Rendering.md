@@ -126,6 +126,15 @@ gives the camera both a shot and the translator look through.
   `camera light`.
 - **A mesh is one `PointsPolygons`**: every vertex, and the triangles each face is cut into,
   since RI draws a polygon only when it is flat and convex.
+- **A mesh carries its normals, UVs and colours.** Its normals are a `normal N`, each corner's
+  as `brep::cornerNormals()` gives it. Its first UV attribute is a `float[2] st`, and its first
+  colour on corners or points a `color Cs` without its alpha, which RI's `matte` shades with.
+  Each is `vertex` where every corner at a point holds the same value, and `facevarying`
+  otherwise, one value for each corner of each triangle. A mesh whose faces are all flat, with
+  no custom normal, has no `N`, and RI lights each triangle by its own normal. Creases are not
+  sent, since RI and moya read them only on a subdivision mesh. The translator declares the same
+  three as primvars of moya's mesh, as moya's RIB client declares the export's parameters. A
+  scene takes no primvar back, so a mesh that loses one is made again in the retained scene.
 - **Geometry two or more rendered items show is written once**, as an object. The block of the
   first item the walk meets that shows it holds `ObjectBegin`, the geometry's `PointsPolygons`
   and `ObjectEnd`, then `ObjectInstance`, and the block of each later item holds `ObjectInstance`
@@ -164,7 +173,7 @@ own, and the controller ticks it with every view each window shows.
   replaces the meshes' colour and leaves their depth, so a line behind a surface is hidden as it
   is in a shaded view. The handles are drawn over all of it, as in any view. Where moya renders
   what the view does not rasterise, such as displacement or a volume, the lines meet the
-  rasterised surface. Until its first picture, a rendered view is shaded flat.
+  rasterised surface. Until its first picture, a rendered view is shaded smooth.
 
 Background: [ADR-0256](../adr/editor/0256-editor-a-rendered-view-has-its-own-session-and-raster-depth.md)
 

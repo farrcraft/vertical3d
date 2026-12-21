@@ -630,17 +630,17 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
  **/
 void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
     v3d::render::realtime::frame::Pass* pass) {
-    // a rendered view shades its surfaces flat until its first picture. Once it has one, it
-    // draws them for their depth alone and its picture over them, so the lines are tested
-    // against the depth of the scene the picture shows
+    // a rendered view shades its surfaces smooth, as its meshes store them, until its first
+    // picture. Once it has one, it draws them for their depth alone and its picture over them,
+    // so the lines are tested against the depth of the scene the picture shows
     const bool rendered = view.display().shading == view::Shading::Rendered;
     const auto found = rendered ? pictures_.find(view.name()) : pictures_.end();
     if (shaded_ && view.visible().meshes) {
         view::ViewPort::Display surfaces = view.display();
         if (found != pictures_.end()) {
-            surfaces = { .shading = view::Shading::Flat, .cull = view::ViewPort::Cull::None };
+            surfaces = { .shading = view::Shading::Smooth, .cull = view::ViewPort::Cull::None };
         } else if (rendered) {
-            surfaces.shading = view::Shading::Flat;
+            surfaces.shading = view::Shading::Smooth;
         }
         shaded_->submit(scene, surfaces, pass);
     }

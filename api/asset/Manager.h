@@ -9,11 +9,13 @@
 #include <api/type/Failure.h>
 
 #include <expected>
+#include <map>
 #include <string>
 #include <string_view>
 #include <typeindex>
 #include <typeinfo>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Asset.h"
@@ -40,9 +42,11 @@ namespace v3d::asset {
  * loader for sound is in api/audio. An app calls the registerLoaders() of each kind it reads,
  * and nothing registers them for it.
  *
- * A file's extension picks its loader. A caller that names a kind is refused when that loader
- * produces another kind, and a file whose extension no loader reads is loaded by the loader
- * registered for the kind named.
+ * A file's extension picks its loader. Several loaders, each of another kind, can read one
+ * extension: a caller that names a kind gets the one of that kind, and a caller that names none
+ * gets the one registered last. A caller that names a kind no loader of the extension produces is
+ * refused, and a file whose extension no loader reads is loaded by the loader registered for the
+ * kind named.
  *
  * **Every way of loading reports a failure the same way: it returns the reason.** That covers a
  * missing file, a file that does not decode, a kind with no registered loader, an unregistered
@@ -71,7 +75,8 @@ class Manager final {
     [[nodiscard]] Loaded load(std::string_view name);
 
     /**
-     * Load an asset as the kind the caller holds it as.
+     * Load an asset as the kind the caller holds it as, through the loader of that kind
+     * registered for its extension, or else the one registered last for the extension.
      *
      * @return the asset, or why it was not loaded. A file that loads as a kind other than T is
      *         refused with a reason that says so, so it does not look like a missing file
@@ -84,7 +89,9 @@ class Manager final {
     /**
      * Load through a loader for the kind it produces, and resolve a file to it by any of the
      * extensions given. A second loader of the same kind replaces the first for a file whose
-     * extension no loader reads, and an extension registered again moves to the new loader.
+     * extension no loader reads, and an extension registered again moves to the new loader for a
+     * caller that names no kind. A loader of another kind keeps the extension for a caller that
+     * names its kind.
      *
      * @param loader the loader, shared with the manager
      * @param extensions with the dot and in lower case, as ".png"; a file's own extension is
@@ -116,8 +123,8 @@ class Manager final {
 
  private:
     /**
-     * Load through the loader for the extension, or for the kind when no loader reads the
-     * extension.
+     * Load through the loader of the kind for the extension, else the extension's last, else the
+     * kind's when no loader reads the extension.
      **/
     Loaded load(std::string_view name, std::type_index kind);
 
@@ -125,6 +132,11 @@ class Manager final {
      * @return the loader registered for the extension of a name, or null
      **/
     boost::shared_ptr<Loader> forExtension(std::string_view name) const;
+
+    /**
+     * @return the loader of a kind registered for the extension of a name, or null
+     **/
+    boost::shared_ptr<Loader> forExtension(std::string_view name, std::type_index kind) const;
 
     /**
      * @return the asset as a T, or why not: it did not load, or it is of another kind
@@ -143,7 +155,8 @@ class Manager final {
 
     std::vector<boost::filesystem::path> roots_;
     std::unordered_map<std::type_index, boost::shared_ptr<Loader>> loaders_;
-    std::unordered_map<std::string, boost::shared_ptr<Loader>> extensions_;
+    std::unordered_map<std::string, boost::shared_ptr<Loader>> extensions_;  /**< the last registered for each **/
+    std::map<std::pair<std::string, std::type_index>, boost::shared_ptr<Loader>> kindExtensions_;
     boost::shared_ptr<v3d::log::Logger> logger_;
 };
 
