@@ -160,10 +160,11 @@ The tree was read at `a75d91b0`.
 |---|---|---|
 | 0321 | What a material is: its parameters, its textures, its patterns and where the code lives | [1](#step-1--the-record-what-a-material-is) |
 | 0322 | How a scene is composed, drafted and left proposed | [2](#step-2--the-record-composition-drafted) |
-| 0323 | How a material is assigned to items and faces, and how moya binds one to faces | [3](#step-3--the-record-assignment) |
+| 0323 | Where a mesh's materials live, and how a face holds one | [3](#step-3--the-record-assignment) |
 | 0324 | Which images `api/image` reads, and where colour is managed | [4](#step-4--the-record-images) |
 | 0325 | How a texture set's files map onto a material's inputs | [5](#step-5--the-record-texture-sets) |
 | 0326 | What the suite writes and reads for materials in glTF and USD | [6](#step-6--the-record-materials-in-gltf-and-usd) |
+| 0327 | How moya binds materials to a mesh's faces | [3](#step-3--the-record-assignment) |
 
 Each record step researches how established tools make the choice, and the owner chooses among
 the options before the record is drafted. A record that a later step shows is not needed is listed
@@ -178,15 +179,15 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 |---|---|---|---|---|
 | [1](#step-1--the-record-what-a-material-is) | The record: what a material is | `docs/adr` | **0321** | done |
 | [2](#step-2--the-record-composition-drafted) | The record: composition, drafted | `docs/adr` | **0322** | done |
-| [3](#step-3--the-record-assignment) | The record: assignment | `docs/adr` | **0323** | open |
-| [4](#step-4--the-record-images) | The record: images | `docs/adr` | **0324** | open |
+| [3](#step-3--the-record-assignment) | The record: assignment | `docs/adr` | **0323**, **0327** | done |
+| [4](#step-4--the-record-images) | The record: images | `docs/adr` | **0324** | done |
 | [5](#step-5--the-record-texture-sets) | The record: texture sets | `docs/adr` | **0325** | open |
 | [6](#step-6--the-record-materials-in-gltf-and-usd) | The record: materials in glTF and USD | `docs/adr` | **0326** | open |
 | [7](#step-7--the-material-library) | The material library | `api/` | 0321 | open |
-| [8](#step-8--images-and-colour) | Images and colour | `api/image`, `moya/libmoya` | 0324 | open |
+| [8](#step-8--images-and-colour) | Images and colour | `api/`, `moya/libmoya` | 0324 | open |
 | [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | open |
 | [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | open |
-| [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0323 | open |
+| [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | open |
 | [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | open |
 | [13](#step-13--texture-sets-read-in) | Texture sets read in | `api/`, `src/command`, `src/app` | 0325 | open |
 | [14](#step-14--widgets-for-a-look) | Widgets for a look | `api/ui` | — | open |
@@ -262,11 +263,11 @@ step 19 write them. Step 20 gives scripts every command, step 21 builds the robo
 * **Step 11 changes moya's scene interface**, which MoyaOptix's devices read. A face's material
   reaches the devices through the same stages as an instance's, and the HIP device's suite runs
   in the `hip` tree. An OptiX build is compiled before the step is committed.
-* **Steps 4 and 8 change what `api/image` links.** CiPackagesAndTiers builds vcpkg's packages
-  into one feed, and MacosHomebrew packages for macOS. A package a record moves into the default
-  features is added to both.
+* **Step 8 adds OpenImageIO to the editor's and moya's dependencies.** CiPackagesAndTiers builds
+  vcpkg's packages into one feed, and MacosHomebrew packages for macOS. OpenImageIO, built now
+  only for OSL, is added to both wherever the editor and moya are built.
 * **The animation plans change `api/animation` and `api/asset`.** This plan changes neither.
-* **This plan takes ADR-0321 to ADR-0326**, and schema version 7 of the scene document.
+* **This plan takes ADR-0321 to ADR-0327**, and schema version 7 of the scene document.
 * **Each commit names its paths.** The roadmap's documents are often staged while in progress, so
   a commit of this plan's work is made with `git commit -- <paths>` and takes nothing else.
 
@@ -382,6 +383,31 @@ The record answers four questions.
   primvar. The record weighs what RIB and the Hydra delegate read, what the devices pay, and what
   an edit to one face costs in an interactive render.
 
+**Decided, on 2026-12-20**, in two records, since moya's binding has rivals and readers of its
+own:
+
+* **[ADR-0323](../adr/editor/0323-editor-items-map-a-geometrys-slots-to-materials.md): items map
+  a geometry's slots to materials.** A geometry holds an ordered list of named slots, and each
+  face holds its slot's number in an integer face layer named `material`, which every operation
+  and undo already keep. Each item maps the slots to materials, so items sharing a geometry wear
+  different looks, and a shot overrides one slot on one item without editing the geometry.
+* **Defaults.** A slot mapped to nothing, or a number that names no slot, has no material. It
+  renders as moya's surface for none, and an export writes no material for it. The white matte
+  stops being every surface's default.
+* **Operations.** A new face takes its source's slot. A merge matches slots by name, appends the
+  rest and renumbers the incoming faces. Deleting a material empties the mappings that name it.
+  Deleting a slot renumbers the layer, and every sharing item's mapping drops it.
+* **[ADR-0327](../adr/offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md): an
+  instance lists the materials of its slots**, as Arnold, Cycles, OSPRay and OptiX hold them. A
+  mesh holds a uniform integer slot for each face, and a hit takes that entry of the nearest
+  instance that names a list, as it takes a single material now. A USD mesh's face sets become
+  its slots and their bindings the list. Cut-outs, the build without spatial splits and
+  displacement are decided per slot.
+* **Rejected**: slots and materials on the geometry, materials listed on the item alone, Blender's
+  per-slot links, a material's id on each face, and sets of faces in the editor. In moya: a kind
+  for a set of faces, a mesh split by material, one material switching on a face's value, and
+  HdPrman's copy of the mesh for each material.
+
 ### Step 4 — The record: images
 
 The record answers three questions.
@@ -400,6 +426,26 @@ The record answers three questions.
   OpenColorIO join it, behind an option, or sit in a library beside it as `api/interchange/usd`
   sits beside `api/interchange`, so a game's build does not grow. Whether moya's 16-bit PNG and
   TIFF gaps close through the same reader.
+
+**Decided, on 2026-12-20**, in
+[ADR-0324](../adr/scene/0324-images-production-formats-through-openimageio-colour-apart.md):
+
+* **An image holds 8 or 16-bit integer, half or float channels.** A deep image and a layered file
+  are types of their own, which [M18](../roadmap/production/m18-SlapCompsAndExr.md) adds.
+* **`api/image` reads the formats games ship**, and PNG at 16 bits.
+* **A library beside it reads and writes the production formats through OpenImageIO**: TIFF, EXR,
+  PSD and HDR among them. The editor, imagetool and moya's texture maker read through it, so
+  moya makes textures from 16-bit PNG and TIFF. moya's tiled texture files stay on OpenEXR, as
+  ADR-0225 has them; that record rejected OpenImageIO's texture system, not its readers.
+* **OpenColorIO moves from moya to a colour library of its own**, shared by the editor and moya,
+  since pickers, constants and lights need colour with no image.
+* **Colour spaces are named by the ASWF Color Interop Forum's ids**, such as `lin_ap1_scene`,
+  `srgb_rec709_scene` and `data`, which OpenColorIO 2.5, OpenUSD and MaterialX share. That is
+  reference material for [offline/Colour.md](../offline/Colour.md) and
+  [api/Images.md](../api/Images.md), not a decision. A studio configuration read through `$OCIO`
+  would amend ADR-0198.
+* **Rejected**: one library with production formats behind a build option, readers of the tree's
+  own, and OpenImageIO as `api/image`.
 
 ### Step 5 — The record: texture sets
 
@@ -448,34 +494,40 @@ answers five questions.
 
 ### Step 7 — The material library
 
-A library holds a material as record 0321 defines it, in the namespace its directory gives.
+Two libraries hold a material as record 0321 defines it, each in the namespace its directory
+gives.
 
-* **A material** holds its name, its id and its inputs by OpenPBR's names, each a constant, a
-  texture or a pattern. Each input has OpenPBR 1.1's type, range and default, and a value outside
-  its range is reported.
-* **A texture input** holds what record 0321 lists, and a colour space by record 0324's names.
-* **A pattern** is held as record 0321 says.
-* **It writes a MaterialX document** for a material, and reads one whose surface is an OpenPBR
-  node, if the record puts MaterialX in or beside the library. moya's compiler is the reader the
-  document is checked against.
+* **The core, with no MaterialX.** A material holds its name, its id, its terminals and the
+  inputs an artist set, by OpenPBR's names, each a constant, a texture, a mesh attribute or a
+  pattern's output. OpenPBR 1.1's table gives each input's type, range and default, and a value
+  outside its range is reported. A texture holds what record 0321 lists, with a colour space by
+  the names record 0324 gives. A pattern is a graph of named nodes held as data.
+* **The MaterialX library beside it** writes a material as a MaterialX document and reads one
+  back, converting a surface other than OpenPBR onto OpenPBR. It checks a pattern's nodes
+  against MaterialX's definitions. moya's compiler is the reader its documents are checked
+  against.
 
-Cases build a material of each input kind, read and write it, compare defaults against the
-specification's table, and report each value out of range.
+Cases build a material of each input kind and read and write it. They report each value out of
+range, and hold the core's table to `ND_open_pbr_surface_surfaceshader` in MaterialX's library.
 
 ### Step 8 — Images and colour
 
-`api/image` reads what record 0324 lists, and colour is managed where it says.
+Images and colour take the shape record 0324 gives them.
 
-* **The readers** read 16-bit PNG and EXR at the depths the record names, and TIFF if it names
-  it, with each file's colour space when the file states one.
-* **OpenColorIO** moves where the record puts it. moya's colour configuration reads through the
-  same code, so the editor and moya name and convert spaces alike.
-* **moya's texture maker** reads through `api/image`, so it makes textures from every format the
-  editor reads. A texture moya made before keeps its hash.
+* **`Image` gains a channel type**: 8 or 16-bit integer, half or float. Every operation on an
+  image says which types it takes, and a game's image is 8-bit as before.
+* **`api/image` reads PNG at 16 bits**, with libpng as now.
+* **The production library** reads and writes through OpenImageIO, with each file's colour space
+  where the file states one. What it does with each format is written down.
+* **The colour library** holds moya's OpenColorIO code, with spaces named by the interop ids and
+  a configuration's own names accepted. moya reads its configuration through it, so the editor and
+  moya name and convert spaces alike.
+* **moya's texture maker and imagetool** read through the production library. A texture moya
+  made before keeps its hash.
 
-Cases read a fixture of each format and depth, and compare its texels and its space. moya's
-texture suite makes a texture from each. Every committed moya render still compares within five
-standard errors.
+Cases read a fixture of each format and depth through each library, and compare its texels and
+its space. moya's texture suite makes a texture from each. Every committed moya render still
+compares within five standard errors. A game's build is checked to link neither library.
 
 ### Step 9 — Materials in the document
 
@@ -512,14 +564,20 @@ geometry between items that name different materials.
 
 ### Step 11 — moya binds materials to faces
 
-moya renders a mesh whose faces take different materials, as record 0323 says.
+moya renders a mesh whose faces take different materials, as record 0327 says.
 
-* **The scene interface** gains what the record names, with `admits()` and edits while
-  rendering, so an interactive change of a face's material reaches the picture without a rebuild
-  of the mesh's hierarchy.
-* **RIB** names it, in moya's syntax, as RIB names every other kind.
-* **The Hydra delegate** binds a material to a `GeomSubset` in place of dropping it, and the
-  warning goes.
+* **The scene interface.** A mesh declares a uniform integer slot for each face, and an
+  instance's `material` takes a list. A single material stays a list of one. Both are edited
+  while rendering, so a change of a face's slot or of a slot's material reaches the picture
+  without a rebuild of the hierarchy.
+* **Each hit** finds its face's slot and the entry of the nearest instance that names a list. A
+  slot with no entry has no material.
+* **Per slot**: the cut-out flag, the build without spatial splits, displacement, the GPU's sort
+  by material and Cryptomatte's material layer.
+* **RIB** names the list on an instance in moya's syntax, as RIB names every other kind.
+* **The Hydra delegate** turns a mesh's `materialBind` face sets into its slots and their
+  bindings into the instance's list, in place of dropping them, and the warning goes. Faces in no
+  set take the mesh's own binding.
 * **Every device** shades each face with its own material: the CPU, HIP and, compiled, OptiX.
 
 A scene of one mesh with two materials on its faces is committed in RIB and USD, and its renders

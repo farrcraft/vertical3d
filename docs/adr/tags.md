@@ -27,6 +27,7 @@ reported, so the table lists only tags in use.
 | `files` | writing documents, and reading old versions of them |
 | `frames` | frames in flight and what each holds |
 | `grid` | grids, their cells, and searches over them |
+| `images` | reading and writing image files, and the pixels they hold |
 | `includes` | how headers are named in an include |
 | `input` | devices, key events, bindings and commands |
 | `interchange` | reading and writing scenes in other tools' formats |
@@ -156,6 +157,7 @@ reported, so the table lists only tags in use.
 | [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
 | [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
 | [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 
 ### camera
 
@@ -205,6 +207,7 @@ reported, so the table lists only tags in use.
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 
 ### compositing
 
@@ -291,6 +294,8 @@ reported, so the table lists only tags in use.
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
+| [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 
 ### files
 
@@ -304,6 +309,7 @@ reported, so the table lists only tags in use.
 | [0276](offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md) | Offline: a scene asks for a GPU, the machine picks which |
 | [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
+| [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
 
 ### frames
 
@@ -319,6 +325,12 @@ reported, so the table lists only tags in use.
 | [0062](scene/0062-grid-parse-terrain-not-map-files.md) | Grid: parse terrain, not map files |
 | [0087](scene/0087-grid-a-region-is-a-grid-placed-by-its-corner.md) | Grid: a region is a grid placed by its corner |
 | [0111](scene/0111-grid-a-search-may-span-a-set-of-placed-grids.md) | Grid: a search may span a set of placed grids |
+
+### images
+
+| ADR | Decision |
+|---|---|
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 
 ### includes
 
@@ -368,6 +380,7 @@ reported, so the table lists only tags in use.
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
+| [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
 
 ### lighting
 
@@ -418,6 +431,8 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
+| [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
+| [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
 
 ### memory
 
@@ -568,6 +583,8 @@ reported, so the table lists only tags in use.
 | [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
 
 ### particles
 
@@ -731,6 +748,7 @@ reported, so the table lists only tags in use.
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 | [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
 | [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 
 ### tooling
 
