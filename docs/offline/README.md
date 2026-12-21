@@ -135,6 +135,8 @@ Background: [ADR-0186](../adr/offline/0186-offline-moya-renders-by-path-tracing-
 - **The film** holds each pixel's weighted sums: the beauty in ACEScg and named channels beside
   it. A camera sample's place is drawn from the pixel filter, and the sample is added to its own
   pixel alone. [Film.md](Film.md)
+- **Images are read** for textures through OpenImageIO, by the api library `image_production`, in
+  every format [ProductionImages.md](../api/ProductionImages.md) lists.
 - **Colour management** goes through OpenColorIO, by the api library `colour`, with OpenColorIO's
   ACES 2.0 configuration built in.
   [Colour.md](Colour.md)

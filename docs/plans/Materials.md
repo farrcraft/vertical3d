@@ -184,7 +184,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [5](#step-5--the-record-texture-sets) | The record: texture sets | `docs/adr` | **0325** | done |
 | [6](#step-6--the-record-materials-in-gltf-and-usd) | The record: materials in glTF and USD | `docs/adr` | **0326** | done |
 | [7](#step-7--the-material-library) | The material library | `api/` | 0321 | done |
-| [8](#step-8--images-and-colour) | Images and colour | `api/`, `moya/libmoya` | 0324 | open |
+| [8](#step-8--images-and-colour) | Images and colour | `api/`, `moya/libmoya` | 0324 | done |
 | [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | open |
 | [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | open |
 | [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | open |
@@ -618,7 +618,6 @@ writer writes both depths. `crop()` and the premultiplying functions take every 
 `TextureFactory` and `Grade::table()` refuse any type but 8 bits. Files: `api/image` with its
 tests and three 16-bit PNG fixtures in `tests/data`, `Grade` and `TextureFactory` in
 `api/render/realtime` with `GradeTest.cpp` and `TextureUpdateTest.cpp`, and `docs/api/Images.md`.
-moya's texture maker still reads a 16-bit PNG as 8 bits, until 8c gives it the production library.
 The part's findings in the `verify` tree, in `Compare.cxx`, `reader/Png.cxx` and `writer/Png.cxx`,
 are fixed and none is suppressed.
 
@@ -640,12 +639,29 @@ library. The colour suite, moya's suites and the editor's pass in `x64-Debug`. T
 objects build clean in the `verify` tree, and the OSL and HIP suites pass in the tree that has both.
 `OptixTest.cxx` compiles against the OSL and CUDA tree's packages, and no CUDA suite was built.
 
-**8c, the production library. Open.** It needs 8a's channel types and 8b's names for spaces.
+**8c, the production library. Finished on 2026-12-21.**
 
 * **The production library** reads and writes through OpenImageIO, with each file's colour space
   where the file states one. What it does with each format is written down.
 * **moya's texture maker and imagetool** read through the production library. A texture moya
   made before keeps its hash.
+
+State of 8c: the library is `api/image/production` (`v3dlib_image_production`,
+`v3d::image::production`): `readHeader()`, `read()` and `encode()`, with a suite and fixtures its
+own generator writes. `docs/api/ProductionImages.md` says what it does with each format.
+`api/image/Channels.h` gains `toBytes()` and `toColour()`. `api/colour/Chromaticities.h` takes
+the table of linear spaces from `moya/libmoya/exr`. moya's `texture/Maker.cxx` and imagetool read
+through the library, and imagetool writes through it but for a sprite sheet. The manifest's
+`moya` feature holds OpenImageIO, which the `osl` feature held. `v3d_refuse_links()` in
+`cmake/v3dHelpers.cmake` fails the configure when a demo links this library or `api/colour`.
+`TextureFormatsTest.cxx` in moya's suite makes a texture from each fixture, and checks the names
+of made textures against hashes worked out apart from moya.
+
+* **A made texture keeps its name, so an old one is still read.** One made from a 16-bit PNG
+  before 8c holds 8 bits until `moya-textures` is deleted.
+* **The image, production, colour and moya suites pass in `x64-Debug`.** The library's
+  `Encode.cxx`, `EncodeTest.cxx` and `ReadTest.cxx` build clean in the `verify` tree. The trees
+  with OSL, HIP and CUDA are not built with 8c. The Flatpak is not built either.
 
 Cases read a fixture of each format and depth through each library, and compare its texels and
 its space. moya's texture suite makes a texture from each. Every committed moya render still

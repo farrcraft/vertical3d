@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/light/internal/Textures.h>
 
+#include <api/colour/Chromaticities.h>
 #include <api/colour/Config.h>
 #include <api/colour/Transform.h>
 #include <api/log/Logger.h>
@@ -12,7 +13,6 @@
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/light/Image.h>
 #include <moya/libmoya/kernel/spectrum/Acescg.h>
-#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/exr/Image.h>
 
 #include <cmath>
@@ -85,7 +85,7 @@ std::uint32_t Textures::load(const std::string & path) {
         return kernel::geometry::kNoPrimitive;
     }
     exr::Image & read = *opened;
-    const std::string space = config_.spaceOf(read.interopId.empty() ? exr::kLinearIds[exr::kRec709] : read.interopId);
+    const std::string space = config_.spaceOf(read.interopId.empty() ? v3d::colour::LINEAR_IDS[v3d::colour::REC709] : read.interopId);
     if (read.interopId.empty()) {
         report("the light's texture " + path + " has chromaticities of no space moya knows, so it is read as linear Rec. 709");
     }

@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/texture/Textures.h>
 
+#include <api/colour/Chromaticities.h>
 #include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
@@ -14,7 +15,6 @@
 #include <moya/libmoya/kernel/texture/Catalog.h>
 #include <moya/libmoya/kernel/texture/Image.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
-#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Maker.h>
@@ -119,7 +119,7 @@ bool readyAs(const std::string & path, const Request & request) {
     if (!request.colour) {
         return true;
     }
-    return Imf::hasChromaticities(header) && exr::interopOf(header) == exr::kLinearIds[exr::kAp1];
+    return Imf::hasChromaticities(header) && exr::interopOf(header) == v3d::colour::LINEAR_IDS[v3d::colour::AP1];
 }
 
 /**

@@ -5,7 +5,9 @@ type, reading, writing and comparing images, the texture atlas, and packing a sp
 Terms are defined in the [glossary](README.md#glossary).
 
 `api/image` (`v3d::image`) reads, writes and compares images. It depends on libpng, libjpeg and
-NanoSVG, and on no device.
+NanoSVG, and on no device. EXR, TIFF, HDR, PSD and DDS files, and the colour space a file states,
+are read by a library of its own that no game links. [ProductionImages.md](ProductionImages.md)
+describes it.
 
 ## Image
 
@@ -26,8 +28,8 @@ a height, a format and a channel type.
 - **`bpp()` does not identify an image.** RGBA of 8 bits and grey of one float are both 32 bits a
   pixel. Check `channelType()` as well before reading bytes as channels.
 - **`alpha()` says whether the colour is premultiplied:** `Alpha::Straight` or
-  `Alpha::Premultiplied`. No reader sets it, since an image file holds straight colour, so an
-  image is straight until it is marked. `alpha(mark)` marks it without changing a byte.
+  `Alpha::Premultiplied`. No reader here sets it, since the files they read hold straight colour, so
+  an image is straight until it is marked. `alpha(mark)` marks it without changing a byte.
   `premultiply()` and `unpremultiply()` in [api/image/Channels.h](../../api/image/Channels.h)
   change the bytes of an RGBA image and mark it, rounding to the nearest value, and leave an image
   already so, or one with no alpha, alone. A texel with no alpha is black once premultiplied, and
@@ -39,7 +41,8 @@ a height, a format and a channel type.
 
 | Operation | Channel types |
 |---|---|
-| `crop()`, `premultiply()`, `unpremultiply()` | All |
+| `crop()`, `premultiply()`, `unpremultiply()`, `toColour()` | All |
+| `toBytes()` | `Integer8` and `Integer16`. It gives null for any other |
 | `compare()` | `Integer8` and `Integer16`, both images the same. It gives a reason for any other |
 | The png reader and writer | `Integer8` and `Integer16` |
 | The bmp, tga and jpeg readers and writers | `Integer8`. The encode fails for any other |
@@ -69,8 +72,8 @@ return v3d::asset::writeFile("out.tga", *bytes);
 ```
 
 - **`readable()` lists the format keys the factory reads, and `reads(kind)` asks for one.** The
-  asset manager's picture loader is registered for each one's extension, and imagetool packs the
-  files a directory holds of each. A format added to the factory reaches both.
+  asset manager's picture loader is registered for each one's extension, so a format added to the
+  factory reaches it.
 - **A png of 16 bits a channel reads as 8 bits**, the high byte of each channel, so a game's image
   is always 8 bits. `Factory(Reader::Depth::Stored)` reads it as `Integer16` instead, and so does
   `reader::Png(Reader::Depth::Stored)`. A file of 8 bits or fewer reads as 8 bits either way.
@@ -129,6 +132,9 @@ rather than decoded.
 - `crop(source, x, y, width, height)` cuts a rectangle into a new image of the same format,
   channel type and alpha mark. It returns null when the rectangle is empty or not wholly inside
   the source. Use it to cut a sprite back out of a packed sheet.
+- `toBytes(source)` ([api/image/Channels.h](../../api/image/Channels.h)) copies an image with its
+  channels at 8 bits, each rounded to the nearest value. `toColour(source)` copies one with its grey
+  repeated as red, green and blue. Both copy an image that needs no change as it is.
 - `swapRedBlue(from, to, {.pixels, .channels})` swaps the first and third bytes of each pixel, for
   converting between RGB and the BGR order BMP and TGA store. Each channel is one byte. The
   buffers may be the same.

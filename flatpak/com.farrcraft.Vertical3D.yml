@@ -290,9 +290,9 @@ modules:
         sha256: 357bcab8877dc9943f355d3a72daba1b053238ba955f50fa81586afb65090219
 
   # OpenImageIO with none of its optional formats and no tools, as vcpkg builds it with none of
-  # its features, for the texture system OSL's shading system is made with. Each optional
-  # package the runtime or a module above holds is turned off by name, since OpenImageIO uses
-  # any package it finds
+  # its features, for the production image library and for the texture system OSL's shading
+  # system is made with. Each optional package the runtime or a module above holds is turned off by
+  # name, since OpenImageIO uses any package it finds
   - name: openimageio
     buildsystem: cmake-ninja
     builddir: true

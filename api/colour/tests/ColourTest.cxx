@@ -3,12 +3,15 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Chromaticities.h>
 #include <api/colour/Config.h>
 #include <api/colour/Inputs.h>
 #include <api/colour/Transform.h>
 #include <api/type/Failure.h>
 #include <OpenColorIO/OpenColorIO.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <expected>
 #include <fstream>
 #include <string>
@@ -237,6 +240,23 @@ BOOST_AUTO_TEST_CASE(a_configuration_with_an_id_that_names_no_space_is_refused_t
     boost::filesystem::remove(path);
     BOOST_TEST_REQUIRE(!opened.has_value());
     BOOST_TEST(opened.error().reason.find("house:lin") != std::string::npos, opened.error().reason);
+}
+
+// The configuration names each of these spaces by its ID, so a file's chromaticities find a space
+BOOST_AUTO_TEST_CASE(chromaticities_name_each_linear_space_within_rounding_test) {
+    const colour::Config config;
+    for (std::size_t i = 0; i < colour::LINEAR_SPACES; ++i) {
+        float xy[4][2] = {};
+        std::ranges::copy(&colour::LINEAR_PRIMARIES[i][0][0], &colour::LINEAR_PRIMARIES[i][0][0] + 8, &xy[0][0]);
+        BOOST_TEST(colour::linearIdOf(xy) == colour::LINEAR_IDS[i]);
+        xy[1][0] += 0.0009F;
+        BOOST_TEST(colour::linearIdOf(xy) == colour::LINEAR_IDS[i]);
+        xy[1][0] += 0.0003F;
+        BOOST_TEST(colour::linearIdOf(xy).empty());
+        BOOST_TEST(!config.spaceOf(colour::LINEAR_IDS[i]).empty(), colour::LINEAR_IDS[i]);
+    }
+    BOOST_TEST(colour::LINEAR_IDS[colour::AP1] == std::string("lin_ap1_scene"));
+    BOOST_TEST(colour::LINEAR_IDS[colour::REC709] == std::string("lin_rec709_scene"));
 }
 
 };  // namespace

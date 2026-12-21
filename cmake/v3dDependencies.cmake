@@ -146,6 +146,10 @@ macro(v3d_find_packages)
 		elseif(v3d_package STREQUAL "OpenColorIO")
 			# OpenColorIO's own config package. api/colour converts between colour spaces through it.
 			find_package(OpenColorIO CONFIG REQUIRED)
+		elseif(v3d_package STREQUAL "OpenImageIO")
+			# OpenImageIO's own config package. api/image/production reads and writes images
+			# through it.
+			find_package(OpenImageIO CONFIG REQUIRED)
 		elseif(v3d_package STREQUAL "pxr")
 			# moya's packages above find OpenUSD when moya is built, and it is not searched twice.
 			if(NOT pxr_FOUND)

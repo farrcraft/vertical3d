@@ -11,9 +11,9 @@
 
 # Every api library, by the name that follows v3dlib_ and v3d::.
 set(V3D_API_LIBRARIES
-	animation asset asset_media audio brep colour curve database ecs engine event font grid image input
-	interchange interchange_usd log material material_materialx model render rib script shell type ui
-	version window)
+	animation asset asset_media audio brep colour curve database ecs engine event font grid image
+	image_production input interchange interchange_usd log material material_materialx model render rib script
+	shell type ui version window)
 
 # PATH is the directory under api/ holding the library, which is the name except where a
 # library sits under another one's directory. REQUIRES is the api libraries it links;
@@ -86,6 +86,13 @@ set(V3D_API_grid_PACKAGES glm)
 set(V3D_API_image_PATH "image")
 set(V3D_API_image_REQUIRES log type)
 set(V3D_API_image_PACKAGES PNG JPEG NanoSVG glm)
+
+# Under api/image but a separate library: the formats production tools exchange, read and written
+# through OpenImageIO, which comes from the manifest's moya feature. The one api library that links
+# OpenImageIO, and no header includes it. colour for the linear spaces an EXR file names.
+set(V3D_API_image_production_PATH "image/production")
+set(V3D_API_image_production_REQUIRES colour image type)
+set(V3D_API_image_production_PACKAGES OpenImageIO glm)
 
 set(V3D_API_input_PATH "input")
 set(V3D_API_input_REQUIRES event type)
@@ -189,6 +196,7 @@ set(V3D_PACKAGE_TARGETS
 	"unofficial::sqlite3::sqlite3=unofficial-sqlite3"
 	"qjs=qjs"
 	"OpenColorIO::OpenColorIO=OpenColorIO"
+	"OpenImageIO::OpenImageIO=OpenImageIO"
 	"MaterialXCore=MaterialX"
 	"MaterialXFormat=MaterialX"
 	"usd=pxr"

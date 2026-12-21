@@ -130,6 +130,7 @@ v3d_add_test(moya
 	"geometry/SurfacesTest.cxx"
 	"texture/TextureCacheTest.cxx"
 	"kernel/texture/TextureLookupTest.cxx"
+	"texture/TextureFormatsTest.cxx"
 	"texture/TextureMakerTest.cxx"
 	"renders/volumes/VolumeTest.cxx"
 	"renders/volumes/VolumeLightsTest.cxx"
@@ -172,6 +173,10 @@ endif()
 # The reference image is resolved against the working directory. v3d_add_test sets that to the
 # directory of the executable, so the fixtures are copied beside it.
 v3d_copy_directory(v3dtest_moya fixtures "${CMAKE_CURRENT_SOURCE_DIR}/data" "data")
+
+# An image of each format and depth the texture maker reads, which are the production image
+# library's fixtures.
+v3d_copy_directory(v3dtest_moya image_fixtures "${V3D_ROOT}/api/image/production/tests/data" "production")
 
 # The suite traces through the CPU device, which loads its libraries from beside the executable.
 v3d_moya_cpu_libraries(v3dtest_moya)

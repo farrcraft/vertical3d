@@ -5,13 +5,13 @@
 
 #include <moya/libmoya/output/Exr.h>
 
+#include <api/colour/Chromaticities.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
-#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/output/ExrMetadata.h>
 #include <moya/libmoya/output/ExrPart.h>
 #include <moya/libmoya/exr/Base.h>
@@ -199,8 +199,8 @@ Imf::Header headerOf(const film::Snapshot & snapshot, const ExrPart & part, cons
     if (!metadata.colourSpace.empty()) {
         Imf::addColorInteropID(header, metadata.colourSpace);
     }
-    for (std::size_t i = 0; i < exr::kLinearSpaces; ++i) {
-        if (metadata.colourSpace == exr::kLinearIds[i]) {
+    for (std::size_t i = 0; i < v3d::colour::LINEAR_SPACES; ++i) {
+        if (metadata.colourSpace == v3d::colour::LINEAR_IDS[i]) {
             exr::addPrimaries(header, i);
         }
     }

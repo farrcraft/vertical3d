@@ -48,7 +48,8 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
 
 - **One suite per api library**, in `api/<lib>/tests/`, built as `v3dtest_<lib>`. A library nested
   inside another one's directory has its own suite: `asset_media` is in
-  `api/asset/media/tests/` and `interchange_usd` is in `api/interchange/usd/tests/`.
+  `api/asset/media/tests/`, `image_production` is in `api/image/production/tests/` and
+  `interchange_usd` is in `api/interchange/usd/tests/`.
 - **One extra suite for the realtime renderer on a real device**, `render_device`, from
   `api/render/tests/device/`. See [The render device suite](#the-render-device-suite).
 - **One more for the frame loop on a real window**, `render_window`, from
@@ -184,6 +185,10 @@ copy their `tests/data/` to `data/`. Some copy something else:
 
 - `engine` copies `api/engine/tests/fixtures/` to `fixtures/`.
 - `asset_media` copies the asset suite's `api/asset/tests/data/` to `data/`.
+- `image_production` copies `api/image/production/tests/data/` to `production/`, and the image
+  suite's fixtures to `data/`. `moya` copies the first to its own `production/`, and makes a
+  texture from an image of each format and depth. `make_image_fixtures.ts`, in the suite's
+  `tests/generators/`, writes them by hand, so no library under test made the file it reads.
 - `render_device` copies `api/render/tests/device/data/` to `data/`.
 - `ui` and `vertical3d` copy `api/ui/tests/fonts/` to `fonts/`: a monospaced face at which
   `api/ui/tests/support/Typeset.h` sets every character ten pixels wide, and a face that sets

@@ -12,7 +12,10 @@
 #include <limits>
 #include <span>
 
+#include <boost/make_shared.hpp>
+
 #include <glm/gtc/packing.hpp>
+#include <glm/vec2.hpp>
 
 #include "Image.h"
 
@@ -26,6 +29,9 @@ constexpr std::size_t ALPHA = 3;
 
 /** The largest value a half holds. **/
 constexpr float LARGEST_HALF = 65504.0F;
+
+/** How many steps of a 16 bit channel one step of an 8 bit channel is. **/
+constexpr std::uint32_t STEPS = 257;
 
 /** Call a change with each texel of an RGBA image whose channels are held as Value. **/
 template <typename Value>
@@ -89,6 +95,22 @@ void divideHalves(std::span<std::uint16_t, TEXEL> texel) {
     asFloats(texel, divideFloats);
 }
 
+boost::shared_ptr<Image> copied(const Image & source) {
+    const auto out = boost::make_shared<Image>(glm::uvec2(source.width(), source.height()), source.format(), source.channelType());
+    std::copy_n(source.data(), source.size(), out->data());
+    out->alpha(source.alpha());
+    return out;
+}
+
+/** Write each grey channel three times. **/
+template <typename Value>
+void repeat(std::span<const Value> from, std::span<Value> into) {
+    constexpr std::size_t colours = 3;
+    for (std::size_t pixel = 0; pixel < from.size(); ++pixel) {
+        std::ranges::fill(into.subspan(pixel * colours, colours), from[pixel]);
+    }
+}
+
 };  // namespace
 
 void swapRedBlue(const unsigned char* from, unsigned char* to, const Run& run) {
@@ -149,6 +171,43 @@ void unpremultiply(Image* image) {
         break;
     }
     image->alpha(Image::Alpha::Straight);
+}
+
+boost::shared_ptr<Image> toBytes(const Image & source) {
+    switch (source.channelType()) {
+    case Image::ChannelType::Integer8:
+        return copied(source);
+    case Image::ChannelType::Integer16:
+        break;
+    case Image::ChannelType::Half:
+    case Image::ChannelType::Float:
+        return nullptr;
+    }
+    const auto out = boost::make_shared<Image>(glm::uvec2(source.width(), source.height()), source.format(), Image::ChannelType::Integer8);
+    out->alpha(source.alpha());
+    std::ranges::transform(source.values<std::uint16_t>(), out->values<std::uint8_t>().begin(),
+        [](std::uint16_t value) { return static_cast<std::uint8_t>((value + (STEPS / 2)) / STEPS); });
+    return out;
+}
+
+boost::shared_ptr<Image> toColour(const Image & source) {
+    if (source.format() != Image::Format::Grey) {
+        return copied(source);
+    }
+    const auto out = boost::make_shared<Image>(glm::uvec2(source.width(), source.height()), Image::Format::RGB, source.channelType());
+    switch (source.channelType()) {
+    case Image::ChannelType::Integer8:
+        repeat(source.values<std::uint8_t>(), out->values<std::uint8_t>());
+        break;
+    case Image::ChannelType::Integer16:
+    case Image::ChannelType::Half:
+        repeat(source.values<std::uint16_t>(), out->values<std::uint16_t>());
+        break;
+    case Image::ChannelType::Float:
+        repeat(source.values<float>(), out->values<float>());
+        break;
+    }
+    return out;
 }
 
 };  // namespace v3d::image

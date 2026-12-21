@@ -13,9 +13,9 @@ and says where to read next. It ends with a glossary of the terms the other api 
 
 Each directory under `api/` is one library. Its CMake target is `v3dlib_<name>`, and a project
 outside the tree links it as `v3d::<name>`. Its namespace follows its path, so `api/type/camera`
-is `v3d::type::camera`. Three libraries sit inside another library's directory: `asset_media` in
-`api/asset/media`, `interchange_usd` in `api/interchange/usd` and `material_materialx` in
-`api/material/materialx`.
+is `v3d::type::camera`. Four libraries sit inside another library's directory: `asset_media` in
+`api/asset/media`, `image_production` in `api/image/production`, `interchange_usd` in
+`api/interchange/usd` and `material_materialx` in `api/material/materialx`.
 
 | Library | What it is for |
 |---|---|
@@ -33,6 +33,7 @@ is `v3d::type::camera`. Three libraries sit inside another library's directory: 
 | [`font`](../../api/font/) | Rasterizes a typeface with FreeType into a texture atlas and lays out text. |
 | [`grid`](../../api/grid/) | Tile boards: pathfinding, line of sight, terrain from a picture, and overlay geometry. |
 | [`image`](../../api/image/) | Image readers and writers for png, jpeg, tga and bmp, cropping, comparison, the texture atlas and sprite sheet packing. |
+| [`image_production`](../../api/image/production/) | Images in the formats production tools exchange, among them EXR, TIFF, HDR and PSD, read and written with the colour space each file states. It is the one api library that links OpenImageIO. See [ProductionImages.md](ProductionImages.md). |
 | [`input`](../../api/input/) | Keyboard and mouse devices, and the state of what is held and what changed this frame. |
 | [`interchange`](../../api/interchange/) | Scenes read from and written to glTF in no format's terms: nodes, polygon meshes, cameras, lights, curves and keys. See [Interchange.md](Interchange.md). |
 | [`interchange_usd`](../../api/interchange/usd/) | The USD reader, which fills the same scene. It is the one library that links OpenUSD. |
@@ -70,6 +71,7 @@ rows of the libraries it links. Every library also links Boost.
 | `ecs` | animation, type | glm, EnTT |
 | `brep` | type | glm |
 | `colour` | type | **OpenColorIO**, glm |
+| `image_production` | colour, image, type | **OpenImageIO**, glm |
 | `curve` | type | glm |
 | `model` | animation | glm |
 | `font` | log, image, type | FreeType, HarfBuzz, ICU, ThorVG, glm |
@@ -97,6 +99,7 @@ ecs  model  interchange
 interchange_usd                            OpenUSD
 material_materialx                         MaterialX
 colour                                     OpenColorIO
+image_production                           OpenImageIO, OpenColorIO
 font   asset_media  event
 input  window                              SDL3
 audio                                      SDL3_mixer
@@ -142,6 +145,7 @@ variable. [UsingTheApi.md](UsingTheApi.md) covers that.
 | Build a tile board with paths and sight lines | [Grid.md](Grid.md) |
 | Load files and JSON documents, or write them | [Assets.md](Assets.md) |
 | Read, write or pack images | [Images.md](Images.md) |
+| Read or write EXR, TIFF, HDR, PSD or 16 bit images, with their colour spaces | [ProductionImages.md](ProductionImages.md) |
 | Convert between colour spaces, or show a picture on a display | [Colour.md](Colour.md) |
 | Lay out text with a font | [Fonts.md](Fonts.md) |
 | Change the realtime renderer itself | [../internals/realtime/](../internals/realtime/README.md) |

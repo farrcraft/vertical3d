@@ -37,6 +37,19 @@ that section to its version, and the section becomes the release's notes.
   balance, and a key may override each value. `Mixer::step(seconds, clips)` lists each event a step
   passed among its notices, by time and then by layer, on every loop. A clip fading out reports none
   unless its entry's `eventThreshold` is raised.
+- `api/image/production` reads EXR, TIFF, HDR, PSD, DDS, PNG, JPEG, TGA and BMP through
+  OpenImageIO, and writes all of them but PSD and DDS, at the file's depth and with the colour space
+  it states. A game does not link it.
+- moya makes textures from all of those formats, at the depth a file stores and in the space it
+  states. A texture made earlier from a 16-bit PNG keeps its 8-bit values until the
+  `moya-textures` directory is deleted.
+- imagetool reads and writes those formats too, and `--info` prints the colour space a file states.
+
+### Changed
+
+- moya refuses to make a texture from an EXR file whose channels are subsampled, as a luminance
+  and chroma file's are.
+- imagetool writes a JPEG at quality 98.
 
 ## [0.2.1] - 2026-12-20
 

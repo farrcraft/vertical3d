@@ -7,6 +7,8 @@
 
 #include <cstddef>
 
+#include <boost/shared_ptr.hpp>
+
 #include "Image.h"
 
 namespace v3d::image {
@@ -48,5 +50,20 @@ void premultiply(Image* image);
  * @param image the image to change in place
  **/
 void unpremultiply(Image* image);
+
+/**
+ * Copy an image with its channels at 8 bits, each 16 bit channel rounded to the nearest value.
+ * The copy keeps the format and the alpha mark.
+ *
+ * @return the copy, or null for channels of half or float, whose values may lie outside 0 to 1
+ **/
+boost::shared_ptr<Image> toBytes(const Image & source);
+
+/**
+ * Copy an image with a grey channel repeated as red, green and blue, of any channel type.
+ *
+ * @return the copy. An image that is not grey is copied as it is
+ **/
+boost::shared_ptr<Image> toColour(const Image & source);
 
 };  // namespace v3d::image

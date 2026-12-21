@@ -40,6 +40,12 @@ has an ID, or an empty string when none has.
 
 An empty name is the working space.
 
+**A file can name a linear space by its chromaticities instead**, as an EXR file does.
+`linearIdOf(xy)` ([api/colour/Chromaticities.h](../../api/colour/Chromaticities.h)) gives the ID
+of the space whose primaries and white they are, each within 0.001, or an empty string for any
+other. `LINEAR_IDS` and `LINEAR_PRIMARIES` hold the six spaces: AP0, AP1, Rec. 709, P3-D65, Rec.
+2020 and Adobe RGB.
+
 ## Conversions
 
 Every conversion is to or from ACEScg, through the configuration's interchange roles,

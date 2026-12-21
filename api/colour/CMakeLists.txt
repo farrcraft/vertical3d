@@ -1,4 +1,5 @@
 v3d_add_api_library(colour
+	"Chromaticities.h"
 	"Config.h" "Config.cxx"
 	"Inputs.h" "Inputs.cxx"
 	"Transform.h" "Transform.cxx"

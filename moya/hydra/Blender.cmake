@@ -9,15 +9,15 @@
 # A zip of it, moya_blender.zip, is what Blender's add-on preferences install from. Blender also
 # loads it in place when BLENDER_USER_SCRIPTS names blender/, as the suite's case runs it.
 #
-# Blender's process has already loaded a library of the same name as four of those moya loads:
-# tbb12, MaterialXCore, MaterialXFormat and openvdb. Windows gives a library that asks for a name
-# already loaded the library loaded, wherever it lies, unless a manifest redirects the name. The
-# module carries a manifest that names an assembly of its own, hdMoya.shared, a directory beside it
-# holding every library the module loads but tbb12 and Blender's OpenUSD. Each of those loads from
-# the assembly, the one the module was built against, whatever Blender loaded. tbb12 is not in it.
-# OpenUSD's headers compile TBB's code into the module, which shares Blender's TBB with usd_ms. The
-# module compiles against Blender's TBB, whose tbb12 exports every function the tree's libraries
-# import from theirs.
+# Blender's process has already loaded a library of the same name as six of those moya loads:
+# tbb12, MaterialXCore, MaterialXFormat, openvdb, OpenImageIO and OpenImageIO_Util. Windows gives
+# a library that asks for a name already loaded the library loaded, wherever it lies, unless a
+# manifest redirects the name. The module carries a manifest that names an assembly of its own,
+# hdMoya.shared, a directory beside it holding every library the module loads but tbb12 and
+# Blender's OpenUSD. Each of those loads from the assembly, the one the module was built against,
+# whatever Blender loaded. tbb12 is not in it. OpenUSD's headers compile TBB's code into the
+# module, which shares Blender's TBB with usd_ms. The module compiles against Blender's TBB, whose
+# tbb12 exports every function the tree's libraries import from theirs.
 if(NOT WIN32)
 	message(FATAL_ERROR "V3D_BLENDER_LIBRARIES names Blender's libraries for Windows, which build only on Windows.")
 endif()

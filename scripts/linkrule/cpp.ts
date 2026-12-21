@@ -26,6 +26,7 @@ const PACKAGE_HEADERS: Array<[string, RegExp]> = [
     ['OpenEXR::OpenEXR', /^OpenEXR\//],
     ['Imath::Imath', /^Imath\//],
     ['OpenColorIO::OpenColorIO', /^OpenColorIO\//],
+    ['OpenImageIO::OpenImageIO', /^OpenImageIO\//],
     ['MaterialXCore', /^MaterialXCore\//],
     ['MaterialXFormat', /^MaterialXFormat\//],
     ['MaterialXGenShader', /^MaterialXGenShader\//],

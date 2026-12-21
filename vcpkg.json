@@ -62,13 +62,17 @@
       ]
     },
     "moya": {
-      "description": "What moya alone uses: oneTBB, which its CPU device schedules its work on, OpenEXR and Imath, which it writes pictures through, OpenColorIO, which manages its colour, OpenSubdiv, which evaluates its subdivision surfaces, MaterialX, which reads its materials, OIDN, which denoises its pictures, OpenVDB, which reads its grids, with NanoVDB, which holds them where kernel code reads them, and OpenUSD with Hydra and no OpenGL, which its render delegate is built against",
+      "description": "What moya alone uses: oneTBB, which its CPU device schedules its work on, OpenEXR and Imath, which it writes pictures through, OpenColorIO, which manages its colour, OpenImageIO with none of its features, which its texture maker and imagetool read images through, OpenSubdiv, which evaluates its subdivision surfaces, MaterialX, which reads its materials, OIDN, which denoises its pictures, OpenVDB, which reads its grids, with NanoVDB, which holds them where kernel code reads them, and OpenUSD with Hydra and no OpenGL, which its render delegate is built against",
       "dependencies": [
         "imath",
         "materialx",
         "oidn",
         "opencolorio",
         "openexr",
+        {
+          "name": "openimageio",
+          "default-features": false
+        },
         "openvdb",
         "opensubdiv",
         "tbb",
@@ -82,7 +86,7 @@
       ]
     },
     "osl": {
-      "description": "What moya's support for Open Shading Language alone uses: OSL, from the tree's overlay port, with LLVM, which compiles shaders while running and whose Clang preprocesses them, built with none of its default features and with the target of the processor it runs on, and NVPTX for OptiX off macOS, and OpenImageIO with none of its features, whose texture system OSL is made with. MaterialX gains its OSL generator, through which moya's OSL suite writes MaterialX's own OSL for each node definition. V3D_MOYA_OSL asks for it",
+      "description": "What moya's support for Open Shading Language alone uses: OSL, from the tree's overlay port, with LLVM, which compiles shaders while running and whose Clang preprocesses them, built with none of its default features and with the target of the processor it runs on, and NVPTX for OptiX off macOS. OSL is made with the texture system of the OpenImageIO in the moya feature. MaterialX gains its OSL generator, through which moya's OSL suite writes MaterialX's own OSL for each node definition. V3D_MOYA_OSL asks for it",
       "dependencies": [
         {
           "name": "llvm",
@@ -121,10 +125,6 @@
           "features": [
             "osl-generator"
           ]
-        },
-        {
-          "name": "openimageio",
-          "default-features": false
         },
         "openshadinglanguage"
       ]

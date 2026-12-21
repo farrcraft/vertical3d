@@ -129,7 +129,6 @@ add_library("v3dlib_moya"
 	"device/Work.h"
 
 	"exr/Base.h"
-	"exr/Chromaticities.h"
 	"exr/Header.h" "exr/Header.cxx"
 	"exr/Image.h" "exr/Image.cxx"
 
@@ -361,8 +360,8 @@ endif()
 # The scene's headers return api/type's Failure, and the headers that take a colour configuration
 # name colour's. The OSL loader's headers name moya_osl's table.
 # PRIVATE: the PNG writer encodes an image with image and writes the file through asset, and the
-# texture maker reads one with image. The material library reads MaterialX's libraries and
-# translates surfaces onto OpenPBR through material_materialx.
+# texture maker reads one with image_production. The material library reads MaterialX's libraries
+# and translates surfaces onto OpenPBR through material_materialx.
 # Only the CPU device's and the texture maker's sources include TBB, and only the EXR files'
 # sources and the texture maker's include OpenEXR and Imath. Only the subdivision surface's
 # source includes OpenSubdiv. Only the material library's source and its internal header include
@@ -371,7 +370,7 @@ endif()
 # OpenVDB's grids only when they are told to.
 # OpenSubdiv is linked static on every platform, as vcpkg builds it on Windows.
 target_link_libraries("v3dlib_moya" PUBLIC v3dlib_colour v3dlib_log v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_moya_osl v3dlib_rib v3dlib_type glm::glm)
-target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image v3dlib_material_materialx Imath::Imath OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
+target_link_libraries("v3dlib_moya" PRIVATE v3dlib_asset v3dlib_image v3dlib_image_production v3dlib_material_materialx Imath::Imath OpenEXR::OpenEXR OpenSubdiv::osdCPU_static MaterialXCore MaterialXFormat OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 set_source_files_properties("volume/Grid.cxx" PROPERTIES COMPILE_DEFINITIONS NANOVDB_USE_OPENVDB)
 
 # The devices look for the library of each GPU back end the build has, and only those.
