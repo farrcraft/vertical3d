@@ -1,8 +1,9 @@
 # ADR-0296: Interchange: the USD writer is the reader reversed
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-12
 **Tags**: interchange, animation, lighting, offline
+**Amended by**: [ADR-0326](0326-interchange-files-carry-the-editors-openpbr-materials.md)
 **Documented in**: [api/Interchange.md](../../api/Interchange.md)
 
 ## Context

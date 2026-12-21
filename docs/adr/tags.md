@@ -158,6 +158,7 @@ reported, so the table lists only tags in use.
 | [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
 | [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 
 ### camera
 
@@ -381,6 +382,8 @@ reported, so the table lists only tags in use.
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 | [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
+| [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 
 ### lighting
 
@@ -432,6 +435,8 @@ reported, so the table lists only tags in use.
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 | [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
+| [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 | [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
 
 ### memory
@@ -584,6 +589,7 @@ reported, so the table lists only tags in use.
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 | [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
 
 ### particles
@@ -749,6 +755,7 @@ reported, so the table lists only tags in use.
 | [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
 | [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets |
 
 ### tooling
 

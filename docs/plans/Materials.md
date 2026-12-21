@@ -181,8 +181,8 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [2](#step-2--the-record-composition-drafted) | The record: composition, drafted | `docs/adr` | **0322** | done |
 | [3](#step-3--the-record-assignment) | The record: assignment | `docs/adr` | **0323**, **0327** | done |
 | [4](#step-4--the-record-images) | The record: images | `docs/adr` | **0324** | done |
-| [5](#step-5--the-record-texture-sets) | The record: texture sets | `docs/adr` | **0325** | open |
-| [6](#step-6--the-record-materials-in-gltf-and-usd) | The record: materials in glTF and USD | `docs/adr` | **0326** | open |
+| [5](#step-5--the-record-texture-sets) | The record: texture sets | `docs/adr` | **0325** | done |
+| [6](#step-6--the-record-materials-in-gltf-and-usd) | The record: materials in glTF and USD | `docs/adr` | **0326** | done |
 | [7](#step-7--the-material-library) | The material library | `api/` | 0321 | open |
 | [8](#step-8--images-and-colour) | Images and colour | `api/`, `moya/libmoya` | 0324 | open |
 | [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | open |
@@ -265,7 +265,8 @@ step 19 write them. Step 20 gives scripts every command, step 21 builds the robo
   in the `hip` tree. An OptiX build is compiled before the step is committed.
 * **Step 8 adds OpenImageIO to the editor's and moya's dependencies.** CiPackagesAndTiers builds
   vcpkg's packages into one feed, and MacosHomebrew packages for macOS. OpenImageIO, built now
-  only for OSL, is added to both wherever the editor and moya are built.
+  only for OSL, is added to both wherever the editor and moya are built. Step 17 builds OpenUSD
+  with its `materialx` feature, which both take in turn.
 * **The animation plans change `api/animation` and `api/asset`.** This plan changes neither.
 * **This plan takes ADR-0321 to ADR-0327**, and schema version 7 of the scene document.
 * **Each commit names its paths.** The roadmap's documents are often staged while in progress, so
@@ -466,6 +467,30 @@ the reference document.
   names, a preset file a project can change, or both, as Blender's add-ons and Houdini's
   importers have it.
 
+**Decided, on 2026-12-20**, in
+[ADR-0325](../adr/scene/0325-materials-texture-sets-are-read-and-written-by-presets.md):
+
+* **Presets as data**, as Mari's Material Ingest reads sets and as every painter's exporter writes
+  them. A preset names a set's files, the channels each holds and how they are packed, the colour
+  space of each and the convention of its normal maps. The same preset reads a set and writes
+  one, so a baked set reads back.
+* **Defaults ship** for Painter's metallic and roughness export, Painter's OpenPBR naming, glTF's
+  packing of occlusion, roughness and metalness, and a generic list of tags drawn from Substance
+  Sampler's, Fab's and Node Wrangler's. A project adds presets in its own folder, so a publish
+  carries them. A set read with no preset named is matched against the defaults in turn and
+  reports the one it matched.
+* **How a set is found** is common to every preset. It starts from a folder or one file of it,
+  and splits names into tokens. Files are grouped by what is left once the channel and the tile
+  are taken out, and duplicate and unplaced files are reported. A number from 1001 to 1100 is a
+  tile, and a channel's tiles become one file with `<UDIM>`.
+* **Nothing is guessed.** A normal map is OpenGL unless the preset or a `dx` or `directx` token
+  says DirectX. A preset's colour space gives way where OpenColorIO's file rules name one.
+* **Ambient occlusion** has no OpenPBR input, so it is noted and left out.
+* **The presets live in an api library beside the material library**, so a pipeline command
+  line reads sets with no editor.
+* **The channel table is reference material** for the library's document.
+* **Rejected**: a fixed table in code, and a built-in table whose name tags a project can edit.
+
 ### Step 6 — The record: materials in glTF and USD
 
 The record amends [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md)
@@ -492,6 +517,37 @@ answers five questions.
 * **Files.** Where an imported texture lives: named where it is, or copied into the project. How
   a written texture is named, and whether a path is relative to the file.
 
+**Decided, on 2026-12-20**, in one record,
+[ADR-0326](../adr/scene/0326-interchange-files-carry-the-editors-openpbr-materials.md), which
+amends 0123, 0295 and 0296, since the neutral scene's material decides what both writers hold:
+
+* **The neutral scene holds the editor's material in full**, as record 0321 defines it, and a mesh
+  holds its slots and a face layer that numbers them. Each format maps that material and notes
+  what it drops.
+* **glTF** carries its core and every ratified `KHR_materials_` extension: anisotropy, clearcoat,
+  diffuse transmission, dispersion, emissive strength, ior, iridescence, retroreflection, sheen,
+  specular, transmission and volume. The drafts aligned with OpenPBR, such as `coat`, `fuzz` and
+  `scatter`, are noted as dropped until Khronos ratifies them. A mesh is one primitive to a slot,
+  and a shared geometry whose items differ is one glTF mesh for each assignment. A `.glb` embeds
+  its images and a `.gltf` writes them beside it. glTF's own default renders as rough metal, so
+  a face with no material is written with an explicit plain material.
+* **USD** carries OpenPBR in the `mtlx` context and a `UsdPreviewSurface` derived from it in the
+  universal context, on one material, as Blender and Maya-USD write. A face's slot is a
+  `GeomSubset` in the `materialBind` family with its binding. Materials are written in an `mtl`
+  scope under the root, the name the ASWF's asset structure gives. The white surface and the
+  `vertical3d:surface` mark go, since a face with no material has none.
+* **OpenUSD is built with MaterialX**, so `usdMtlx` reads a `.mtlx` file a stage refers to, and
+  the shader compliance check runs again.
+* **Both readers translate onto OpenPBR by moya's translations** of `UsdPreviewSurface`, glTF's
+  material and Standard Surface, which move to the MaterialX library of step 7, so a file reads
+  as moya renders it. A network in another renderer's context is noted and left out.
+* **Textures are named where they are.** One with no file of its own, inside a `.glb`, a `.usdz`
+  or a data URI, is copied into the project's `textures` folder. A written texture's path is
+  relative to the written file.
+* **Rejected**: a material both files can hold, the source's network kept beside the material,
+  glTF's drafts written as well, OpenPBR in USD alone, and a mapping of the interchange library's
+  own.
+
 ### Step 7 — The material library
 
 Two libraries hold a material as record 0321 defines it, each in the namespace its directory
@@ -506,6 +562,9 @@ gives.
   back, converting a surface other than OpenPBR onto OpenPBR. It checks a pattern's nodes
   against MaterialX's definitions. moya's compiler is the reader its documents are checked
   against.
+* **moya's translations move into the MaterialX library**: `UsdPreviewSurface`, glTF's material
+  and Standard Surface onto OpenPBR, as record 0326 has it. moya links the library and translates
+  through it, and its renders do not change.
 
 Cases build a material of each input kind and read and write it. They report each value out of
 range, and hold the core's table to `ND_open_pbr_surface_surfaceshader` in MaterialX's library.
@@ -606,16 +665,20 @@ errors.
 
 A texture set becomes a material, as record 0325 says.
 
-* **A function finds the sets** in a folder or from one file, groups their files, and maps each
-  channel onto an input with its colour space. It notes a channel it cannot place, a set with
-  mismatched sizes and a missing UDIM tile.
+* **A library beside the material library** reads and writes presets, and the default presets
+  record 0325 names ship with it.
+* **It finds the sets** in a folder or from one file, and groups their files. It maps each
+  channel onto an input with its colour space and normal convention, by a preset named or by the
+  first default that matches. It notes a file it cannot place, a set with mismatched sizes and a
+  missing UDIM tile, and says which preset it used.
+* **It writes a set** from a material's textures by a preset, for M20's baking.
+* **A project's presets** are read from its folder, beside the defaults.
 * **A command** reads a set into a new material, or into the inputs of an existing one, with undo,
   and can assign it to the selection.
-* **The mapping** lives where record 0325 puts it: in the material library, so a pipeline tool
-  can read a set without the editor, or in the editor.
 
-Fixtures are sets in Painter's default names for two presets, with a UDIM set and a packed image.
-Cases read each and check every input, space and note.
+Fixtures are sets in the names of each default preset, with a UDIM set, a packed image and a
+DirectX normal map. Cases read each and check every input, space and note, write each back by its
+preset and read it again, and read a set by a project's own preset.
 
 ### Step 14 — Widgets for a look
 
@@ -664,13 +727,18 @@ render to moya's committed reference within five standard errors.
 
 `interchange` holds materials as record 0326 says, and both readers fill them.
 
+* **The neutral scene** holds materials as record 0321 defines them, and a mesh its slots and
+  the face layer that numbers them.
 * **glTF** reads `pbrMetallicRoughness`, the normal, occlusion and emissive textures, samplers and
-  `KHR_texture_transform`, and the material extensions the record maps. Each extension it drops
-  is noted.
-* **USD** reads `UsdShadeMaterial`s in the `mtlx` and universal contexts: OpenPBR and Standard
-  Surface nodes, `UsdPreviewSurface`, `UsdUVTexture` and `UsdPrimvarReader`, and bindings to a mesh
-  and to a `GeomSubset`. The note that every material is left out goes.
-* **Both** map onto OpenPBR as the record says, and note what they drop.
+  `KHR_texture_transform`, and every ratified material extension. A mesh's primitives become its
+  slots. A draft extension, or retroreflection if cgltf cannot read it, is noted.
+* **OpenUSD is built with MaterialX**, through the overlay port's `materialx` feature.
+* **USD** reads `UsdShadeMaterial`s in the `mtlx` context, or else the universal one: OpenPBR and
+  Standard Surface nodes, `UsdPreviewSurface`, `UsdUVTexture` and `UsdPrimvarReader`, and a `.mtlx`
+  file a stage refers to. A mesh's `materialBind` face sets become its slots. The note that every
+  material is left out goes, and a network in another renderer's context is noted.
+* **Both** translate onto OpenPBR through the MaterialX library of step 7, and note what they
+  drop.
 
 Fixtures are written by Blender 5.3's exporters, by the generators in
 `api/interchange/tests/data`: a mesh with two materials on its faces, textures on each lobe Blender
@@ -689,17 +757,19 @@ Cases import each fixture of step 17 and check the scene's materials and assignm
 
 The editor's scene becomes a neutral scene with its materials, and both writers write them.
 
-* **glTF** writes each material as record 0326 maps it, with its textures, and splits a mesh into
-  primitives by material.
-* **USD** writes each material in the contexts the record names, binds it to a mesh or to a
-  `GeomSubset`, and writes the record's default where an item has none. The white surface goes, or
-  stays as the default, as the record says.
+* **glTF** writes each material as record 0326 maps it, with its textures embedded in a `.glb`
+  or beside a `.gltf`. A mesh is one primitive to a slot, a shared geometry whose items differ is
+  one mesh for each assignment, and a face with no material gets an explicit plain material.
+* **USD** writes each material in an `mtl` scope, with OpenPBR in the `mtlx` context and a
+  derived `UsdPreviewSurface` in the universal context. It binds each to a mesh or to a
+  `GeomSubset`, and copies the textures beside the file. The white surface and the
+  `vertical3d:surface` mark go.
 * **Each writer reads back** what it wrote as the scene it was given, as records 0295 and 0296
   require.
 
 Cases write a scene of every input kind and read it back. OpenUSD's validators check the stage,
-with the shader compliance check restored if the record builds OpenUSD with MaterialX. Blender
-imports both exports in a fixture generator, and a case compares what it reads.
+with the shader compliance check restored. Blender imports both exports in a fixture generator,
+and a case compares what it reads.
 
 ### Step 20 — Commands and scripts
 

@@ -310,12 +310,14 @@ The next record is ADR-0328.
 | [0072](scene/0072-particles-an-emitter-component-owns-its-particles.md) | Particles: an emitter component owns its particles | accepted | particles |
 | [0087](scene/0087-grid-a-region-is-a-grid-placed-by-its-corner.md) | Grid: a region is a grid placed by its corner | amended by 0111 | grid |
 | [0111](scene/0111-grid-a-search-may-span-a-set-of-placed-grids.md) | Grid: a search may span a set of placed grids | accepted | grid |
-| [0123](scene/0123-interchange-file-readers-fill-a-neutral-scene.md) | Interchange: file readers fill a neutral scene | accepted | interchange |
-| [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed | accepted | interchange, animation, lighting |
-| [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed | accepted | interchange, animation, lighting, offline |
+| [0123](scene/0123-interchange-file-readers-fill-a-neutral-scene.md) | Interchange: file readers fill a neutral scene | amended by 0326 | interchange |
+| [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed | amended by 0326 | interchange, animation, lighting |
+| [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed | amended by 0326 | interchange, animation, lighting, offline |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension | accepted | animation, assets, skinning, interchange |
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns | accepted | materials, editor, offline, interchange, rendering |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart | accepted | images, colour, textures, build, offline, editor |
+| [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets | accepted | materials, textures, interchange |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials | accepted | interchange, materials, offline, build |
 
 ### Editor
 

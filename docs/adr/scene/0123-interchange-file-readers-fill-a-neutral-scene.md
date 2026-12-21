@@ -1,8 +1,9 @@
 # ADR-0123: Interchange: file readers fill a neutral scene
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-10-27
 **Tags**: interchange
+**Amended by**: [ADR-0326](0326-interchange-files-carry-the-editors-openpbr-materials.md)
 **Documented in**: [api/Interchange.md](../../api/Interchange.md)
 
 ## Context
