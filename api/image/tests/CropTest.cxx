@@ -9,6 +9,9 @@
 #include <api/image/TextureAtlas.h>
 #include <api/log/Logger.h>
 
+#include <cstddef>
+#include <span>
+
 #include <boost/test/unit_test.hpp>
 #include <boost/make_shared.hpp>
 
@@ -48,6 +51,22 @@ BOOST_AUTO_TEST_CASE(crop_cuts_the_rectangle_asked_for) {
                 static_cast<int>((*source)[from]));
         }
     }
+}
+
+/** A crop keeps the channel type of its source, and cuts whole channels of any width. **/
+BOOST_AUTO_TEST_CASE(crop_keeps_the_channel_type) {
+    using v3d::image::Image;
+    Image source(glm::uvec2(3, 3), Image::Format::Grey, Image::ChannelType::Float);
+    for (std::size_t i = 0; i < 9; ++i) {
+        source.values<float>()[i] = static_cast<float>(i) + 0.5F;
+    }
+    const boost::shared_ptr<Image> cut = v3d::image::crop(source, 1, 1, 2, 2);
+    BOOST_REQUIRE(cut);
+    BOOST_CHECK((cut->format() == Image::Format::Grey));
+    BOOST_CHECK((cut->channelType() == Image::ChannelType::Float));
+    const float expected[] = { 4.5F, 5.5F, 7.5F, 8.5F };
+    const std::span<const float> found = cut->values<float>();
+    BOOST_CHECK_EQUAL_COLLECTIONS(found.begin(), found.end(), expected, expected + 4);
 }
 
 BOOST_AUTO_TEST_CASE(crop_of_the_whole_image_is_the_image) {

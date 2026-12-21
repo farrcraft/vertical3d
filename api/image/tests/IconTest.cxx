@@ -130,13 +130,15 @@ BOOST_AUTO_TEST_CASE(a_smaller_image_is_a_bitmap_with_a_mask) {
 
 /**
  * No images, an image that is not square, one past 256 pixels, one that is not RGBA, and two of
- * one size are each refused.
+ * one size are each refused, as is one of channels wider than 8 bits.
  **/
 BOOST_AUTO_TEST_CASE(an_icon_file_refuses_what_it_cannot_hold) {
     BOOST_CHECK(!encode({}));
     BOOST_CHECK(!encode({ boost::make_shared<v3d::image::Image>(glm::uvec2(16, 8), 32) }));
     BOOST_CHECK(!encode({ square(512) }));
     BOOST_CHECK(!encode({ boost::make_shared<v3d::image::Image>(glm::uvec2(16, 16), 24) }));
+    BOOST_CHECK(!encode({ boost::make_shared<v3d::image::Image>(glm::uvec2(16, 16), v3d::image::Image::Format::RGBA,
+        v3d::image::Image::ChannelType::Integer16) }));
     BOOST_CHECK(!encode({ square(32), square(32) }));
 }
 

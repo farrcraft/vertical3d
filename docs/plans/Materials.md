@@ -604,11 +604,23 @@ none. Every object under `api/material`, and moya's `material/Library.cxx` and
 Images and colour take the shape record 0324 gives them. The step is done in three parts, each
 committed on its own: 8a, then 8b, then 8c.
 
-**8a, the core images. Open.**
+**8a, the core images. Finished on 2026-12-21.**
 
 * **`Image` gains a channel type**: 8 or 16-bit integer, half or float. Every operation on an
   image says which types it takes, and a game's image is 8-bit as before.
 * **`api/image` reads PNG at 16 bits**, with libpng as now.
+
+State of 8a: `Image` has `ChannelType`, a constructor that takes a format and a type, and
+`values<>()` for the channels. `Reader::Depth`, given to `Factory` or `reader::Png`, says whether a
+16-bit PNG reads as 8 bits, the default every caller keeps, or as the file stores it. The PNG
+writer writes both depths. `crop()` and the premultiplying functions take every type, and
+`compare()` the integer ones. The other writers, `pack()`, `encodeIcon()`, the renderer's
+`TextureFactory` and `Grade::table()` refuse any type but 8 bits. Files: `api/image` with its
+tests and three 16-bit PNG fixtures in `tests/data`, `Grade` and `TextureFactory` in
+`api/render/realtime` with `GradeTest.cpp` and `TextureUpdateTest.cpp`, and `docs/api/Images.md`.
+moya's texture maker still reads a 16-bit PNG as 8 bits, until 8c gives it the production library.
+The part's findings in the `verify` tree, in `Compare.cxx`, `reader/Png.cxx` and `writer/Png.cxx`,
+are fixed and none is suppressed.
 
 **8b, the colour library. Open.**
 

@@ -17,7 +17,7 @@ namespace v3d::image {
 class Image;
 /**
  * An image that smaller images are packed into, each in a rectangle with a gutter of zeroed
- * texels around it.
+ * texels around it. Every channel is 8 bits.
  **/
 class TextureAtlas {
  public:

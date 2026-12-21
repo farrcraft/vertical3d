@@ -28,6 +28,9 @@ Encoded Tga::encode(const boost::shared_ptr<Image>& img) {
     if (!img) {
         return v3d::type::fail("there is no image to encode");
     }
+    if (img->channelType() != Image::ChannelType::Integer8) {
+        return v3d::type::fail("a TGA holds 8 bits in each channel, and the image does not");
+    }
 
     // the header holds each side in 16 bits
     if (img->width() > std::numeric_limits<uint16_t>::max() ||

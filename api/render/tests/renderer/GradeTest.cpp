@@ -78,6 +78,9 @@ BOOST_AUTO_TEST_CASE(a_strip_of_the_wrong_shape_is_no_table) {
     BOOST_CHECK(Grade::table(boost::shared_ptr<v3d::image::Image>()).empty());
     BOOST_CHECK(Grade::table(boost::make_shared<v3d::image::Image>(glm::uvec2(16, 16), 24)).empty());
     BOOST_CHECK(Grade::table(boost::make_shared<v3d::image::Image>(glm::uvec2(256, 16), 8)).empty());
+    // 32 bits a pixel, as RGBA is, but one float channel
+    BOOST_CHECK(Grade::table(boost::make_shared<v3d::image::Image>(glm::uvec2(256, 16), v3d::image::Image::Format::Grey,
+        v3d::image::Image::ChannelType::Float)).empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

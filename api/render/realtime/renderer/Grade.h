@@ -126,6 +126,7 @@ class Grade final {
      * the order a 3D image is uploaded in.
      *
      * @return the texels, or nothing for a strip that is not SIZE * SIZE by SIZE, in RGB or RGBA
+     *         of 8 bits a channel
      **/
     static std::vector<uint8_t> table(const boost::shared_ptr<image::Image>& strip);
 

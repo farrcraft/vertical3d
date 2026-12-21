@@ -3,9 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/image/Compare.h>
 #include <api/image/Factory.h>
 #include <api/image/File.h>
 #include <api/image/Image.h>
+#include <api/image/Reader.h>
 #include <api/image/Writer.h>
 
 // jpeglib.h names FILE in its stdio helpers without including stdio itself
@@ -13,6 +15,7 @@
 #include <jpeglib.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <ios>
 #include <iterator>
@@ -472,6 +475,45 @@ BOOST_AUTO_TEST_CASE(imagewriter_encodes_to_bytes_test) {
         }
     }
     BOOST_CHECK_GT(factory.encode(image, "jpg").value_or(std::string()).size(), 4096U);
+}
+
+/** A png keeps 16 bits a channel, and its reader gives back every channel as it was. **/
+BOOST_AUTO_TEST_CASE(imagewriter_png_keeps_16_bits_test) {
+    using v3d::image::Image;
+    v3d::image::Factory factory(v3d::image::Reader::Depth::Stored);
+    for (const Image::Format format : { Image::Format::RGB, Image::Format::RGBA }) {
+        const boost::shared_ptr<Image> image = boost::make_shared<Image>(glm::uvec2(5, 3), format, Image::ChannelType::Integer16);
+        std::uint32_t next = 0;
+        for (std::uint16_t& channel : image->values<std::uint16_t>()) {
+            channel = static_cast<std::uint16_t>(next * 40503U);
+            ++next;
+        }
+        const v3d::image::Encoded encoded = factory.encode(image, "png");
+        BOOST_REQUIRE(encoded);
+        const boost::shared_ptr<Image> back =
+            factory.read(reinterpret_cast<const unsigned char*>(encoded->data()), encoded->size(), "png").value_or(nullptr);
+        BOOST_REQUIRE(back);
+        const v3d::image::Difference difference = v3d::image::compare(*image, *back, 0);
+        BOOST_CHECK_MESSAGE(difference.match, difference.description());
+    }
+}
+
+/** A format is not given channels it cannot hold, and the encode says so. **/
+BOOST_AUTO_TEST_CASE(imagewriter_refuses_channels_a_format_lacks_test) {
+    using v3d::image::Image;
+    v3d::image::Factory factory;
+    const auto made = [](Image::ChannelType type) {
+        return boost::make_shared<Image>(glm::uvec2(2, 2), Image::Format::RGB, type);
+    };
+    for (const char* kind : { "bmp", "tga", "jpg" }) {
+        BOOST_TEST_CONTEXT(kind) {
+            BOOST_CHECK(factory.encode(made(Image::ChannelType::Integer8), kind).has_value());
+            BOOST_CHECK(!factory.encode(made(Image::ChannelType::Integer16), kind).has_value());
+            BOOST_CHECK(!factory.encode(made(Image::ChannelType::Float), kind).has_value());
+        }
+    }
+    BOOST_CHECK(!factory.encode(made(Image::ChannelType::Half), "png").has_value());
+    BOOST_CHECK(!factory.encode(made(Image::ChannelType::Float), "png").has_value());
 }
 
 /**

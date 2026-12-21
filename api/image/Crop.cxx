@@ -5,6 +5,9 @@
 
 #include "Crop.h"
 
+#include <cstddef>
+#include <cstring>
+
 #include "Image.h"
 
 namespace v3d::image {
@@ -23,15 +26,16 @@ boost::shared_ptr<Image> crop(const Image & source, unsigned int x, unsigned int
         return cut;
     }
 
-    cut.reset(new Image(glm::uvec2(width, height), source.bpp()));
+    if (source.channelType() == Image::ChannelType::Integer8) {
+        cut.reset(new Image(glm::uvec2(width, height), source.bpp()));
+    } else {
+        cut.reset(new Image(glm::uvec2(width, height), source.format(), source.channelType()));
+    }
     cut->alpha(source.alpha());
-    const unsigned int run = width * depth;
-    for (unsigned int row = 0; row < height; ++row) {
-        const unsigned int from = (((y + row) * source.width()) + x) * depth;
-        const unsigned int to = row * run;
-        for (unsigned int byte = 0; byte < run; ++byte) {
-            (*cut)[to + byte] = source[from + byte];
-        }
+    const std::size_t run = static_cast<std::size_t>(width) * depth;
+    for (std::size_t row = 0; row < height; ++row) {
+        const std::size_t from = (((y + row) * source.width()) + x) * depth;
+        std::memcpy(cut->data() + (row * run), source.data() + from, run);
     }
     return cut;
 }

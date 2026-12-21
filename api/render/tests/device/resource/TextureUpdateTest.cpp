@@ -23,7 +23,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -139,6 +141,18 @@ BOOST_AUTO_TEST_CASE(a_region_updated_while_the_texture_is_drawn) {
     BOOST_CHECK_EQUAL(wrong(&before, "data_out/texture_update_before.png", [](uint32_t) { return glm::uvec2(0xFF, 0x00); }), 0);
     BOOST_CHECK_EQUAL(wrong(&after, "data_out/texture_update_after.png",
         [](uint32_t x) { return x < kSize / 2 ? glm::uvec2(0x00, 0xFF) : glm::uvec2(0xFF, 0x00); }), 0);
+}
+
+/**
+ * A texture is made from an image of 8 bit channels, and an image of wider ones is refused, even
+ * at a depth an 8 bit image has.
+ **/
+BOOST_AUTO_TEST_CASE(an_image_of_wide_channels_is_refused) {
+    using v3d::image::Image;
+    v3d::test::Headless headless(kColourFormat, kSize, kSize);
+    const TextureFactory factory(headless.context->device(), headless.context->uploader());
+    BOOST_CHECK_THROW(std::ignore = factory.create(boost::make_shared<Image>(glm::uvec2(2, 2), Image::Format::Grey, Image::ChannelType::Float)),
+        std::runtime_error);
 }
 
 /**

@@ -10,12 +10,21 @@ NanoSVG, and on no device.
 ## Image
 
 `image::Image` ([api/image/Image.h](../../api/image/Image.h)) is a buffer of pixels with a width,
-a height and a bit depth.
+a height, a format and a channel type.
 
 - **Row 0 is the top of the picture.** Every reader produces this order, and the canvas, the
   texture upload and the atlas packer all expect it.
-- **`format()` is the channel count:** `Format::Grey` (1), `RGB` (3) or `RGBA` (4). It follows
-  the depth.
+- **`format()` is the channel count:** `Format::Grey` (1), `RGB` (3) or `RGBA` (4).
+- **`channelType()` is what each channel is stored as:** `ChannelType::Integer8`, `Integer16`,
+  `Half` or `Float`. A game's image is `Integer8`. `Image(size, bitsPerPixel)` makes an image of
+  8 bit channels, whose format follows the depth, and `Image(size, format, type)` makes one of any
+  type.
+- **`values<Value>()` gives the channels as a span** of `std::uint8_t`, `std::uint16_t` or
+  `float`. A half is a `std::uint16_t` of its bits, which `glm::unpackHalf1x16` turns into a
+  float. The span is empty when the channels are not that wide. `data()` and `[]` give bytes,
+  whatever the type.
+- **`bpp()` does not identify an image.** RGBA of 8 bits and grey of one float are both 32 bits a
+  pixel. Check `channelType()` as well before reading bytes as channels.
 - **`alpha()` says whether the colour is premultiplied:** `Alpha::Straight` or
   `Alpha::Premultiplied`. No reader sets it, since an image file holds straight colour, so an
   image is straight until it is marked. `alpha(mark)` marks it without changing a byte.
@@ -25,6 +34,20 @@ a height and a bit depth.
   the colour of a texel with little alpha comes back to only a few values.
 - **An `Image` cannot be copied.** It owns its buffer. Hold one through
   `boost::shared_ptr<Image>`, and use `image::crop()` to make a copy of all or part of one.
+
+### What takes which channel type
+
+| Operation | Channel types |
+|---|---|
+| `crop()`, `premultiply()`, `unpremultiply()` | All |
+| `compare()` | `Integer8` and `Integer16`, both images the same. It gives a reason for any other |
+| The png reader and writer | `Integer8` and `Integer16` |
+| The bmp, tga and jpeg readers and writers | `Integer8`. The encode fails for any other |
+| `swapRedBlue()`, `TextureAtlas`, `pack()`, `encodeIcon()` | `Integer8`. `pack()` and `encodeIcon()` refuse any other |
+| A texture made by the renderer, and a grade's strip | `Integer8`. The texture factory throws for any other, and the strip gives no table |
+
+`unpremultiply()` turns an integer colour above its alpha into white. A half or float colour above
+its alpha becomes a value above 1, and a half is held to 65504, the largest it stores.
 
 ## Reading and writing
 
@@ -48,6 +71,10 @@ return v3d::asset::writeFile("out.tga", *bytes);
 - **`readable()` lists the format keys the factory reads, and `reads(kind)` asks for one.** The
   asset manager's picture loader is registered for each one's extension, and imagetool packs the
   files a directory holds of each. A format added to the factory reaches both.
+- **A png of 16 bits a channel reads as 8 bits**, the high byte of each channel, so a game's image
+  is always 8 bits. `Factory(Reader::Depth::Stored)` reads it as `Integer16` instead, and so does
+  `reader::Png(Reader::Depth::Stored)`. A file of 8 bits or fewer reads as 8 bits either way.
+- **A png is written at the image's depth**, 8 or 16 bits a channel.
 - `read(data, size, kind)` decodes from memory. Pass the format key, such as `"png"`, because a
   buffer has no extension. A glTF file's embedded images are read this way.
 - Every reader returns rows top to bottom. A bmp is read at 8, 16, 24 or 32 bits, uncompressed
@@ -99,16 +126,17 @@ rather than decoded.
 
 ## Other functions
 
-- `crop(source, x, y, width, height)` cuts a rectangle into a new image at the same depth and
-  alpha mark. It
-  returns null when the rectangle is empty or not wholly inside the source. Use it to cut a
-  sprite back out of a packed sheet.
+- `crop(source, x, y, width, height)` cuts a rectangle into a new image of the same format,
+  channel type and alpha mark. It returns null when the rectangle is empty or not wholly inside
+  the source. Use it to cut a sprite back out of a packed sheet.
 - `swapRedBlue(from, to, {.pixels, .channels})` swaps the first and third bytes of each pixel, for
-  converting between RGB and the BGR order BMP and TGA store. The buffers may be the same.
-- `compare(a, b, tolerance)` compares two images channel by channel and returns a
-  `Difference`. It records the worst pixel even when the images match. `description()` gives
-  one line saying what differed and where. Keep the tolerance for float rounding between
-  compilers, not for "close enough".
+  converting between RGB and the BGR order BMP and TGA store. Each channel is one byte. The
+  buffers may be the same.
+- `compare(a, b, tolerance)` compares two images channel by channel and returns a `Difference`. It
+  records the worst pixel even when the images match. `description()` gives one line saying what
+  differed and where. The tolerance and the difference count steps of the channel's own type, so
+  one step of an 8 bit channel is 257 steps of a 16 bit one. Keep the tolerance for float rounding
+  between compilers, not for "close enough".
 
 ## Icons
 
@@ -117,10 +145,11 @@ rather than decoded.
 - `drawIcon(svg)` draws an SVG document at each side in `ICON_SIDES`, 16 to 256 pixels,
   smallest first. It returns a `std::expected` of the images, which fails when the document
   cannot be read or gives itself no size.
-- `encodeIcon(images)` encodes a Windows `.ico` file. Each image is square, RGBA, from 1
-  to 256 pixels a side, and of a size no other image has. The 256 pixel image is stored as a
-  png, and each smaller one as a 32 bit bitmap with a mask of its clear pixels, which every
-  reader of the format takes. It returns an `Encoded`, which fails when an image breaks a rule.
+- `encodeIcon(images)` encodes a Windows `.ico` file. Each image is square, RGBA of 8 bits a
+  channel, from 1 to 256 pixels a side, and of a size no other image has. The 256 pixel image is
+  stored as a png, and each smaller one as a 32 bit bitmap with a mask of its clear pixels, which
+  every reader of the format takes. It returns an `Encoded`, which fails when an image breaks a
+  rule.
 
 The engine draws a window's icon with `drawIcon`, and the build tool `appicon` writes each
 app's `.ico` with both.
@@ -172,10 +201,10 @@ v3d::image::Unpacking cut = v3d::image::unpack(*packing.sheet, packing.placement
 - The placements come back in the order the sprites were given. The tallest sprites are placed
   first, and sprites of one height keep their order, so one set of sprites always packs the same
   sheet.
-- `pack()` refuses some sprites, with a reason in `refusal` and no sheet. It refuses no sprites,
-  a sprite with no pixels, and two sprites of one name. It refuses sprites of different depths,
-  or of a depth other than 8, 24 or 32 bits. It refuses a largest side under 16, and sprites
-  that do not fit in the largest side.
+- `pack()` refuses some sprites, with a reason in `refusal` and no sheet. It refuses no sprites, a
+  sprite with no pixels, a sprite whose channels are not 8 bits, and two sprites of one name. It
+  refuses sprites of different depths, or of a depth other than 8, 24 or 32 bits. It refuses a
+  largest side under 16, and sprites that do not fit in the largest side.
 - **A sheet of 32 bits is premultiplied and marked so**, since its sprites are drawn by filtering
   across their edges. A straight sprite is premultiplied as it is copied in, and one already
   marked premultiplied is copied as it is. The sprites given are not changed. A sheet of 8 or 24

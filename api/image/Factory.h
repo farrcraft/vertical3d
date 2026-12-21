@@ -23,8 +23,11 @@ class Factory {
  public:
     /**
      * A factory with a reader and a writer for each of tga, bmp, png, jpg and jpeg.
+     *
+     * @param depth what a file whose channels are wider than 8 bits is read as. Only a png can
+     *        have such channels
      **/
-    Factory();
+    explicit Factory(Reader::Depth depth = Reader::Depth::Byte);
     ~Factory() = default;
 
     void add(const std::string & name, const boost::shared_ptr<Reader> & reader);

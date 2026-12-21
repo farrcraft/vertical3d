@@ -40,8 +40,9 @@ inline constexpr std::array<unsigned int, 7> ICON_SIDES{ 16, 24, 32, 48, 64, 128
  * Encode a Windows icon file, the .ico format, holding one image at each of several sizes.
  *
  * An image 256 pixels a side is stored as a png, and a smaller one as a 32 bit bitmap with a mask
- * of its clear pixels, which every reader of the format takes. Every image is square, RGBA, and
- * from 1 to 256 pixels a side, and no two are the same size. They are stored in the order given.
+ * of its clear pixels, which every reader of the format takes. Every image is square, RGBA of
+ * 8 bits a channel, and from 1 to 256 pixels a side, and no two are the same size. They are stored
+ * in the order given.
  *
  * @return the file's bytes, or why not: there are no images, one breaks a rule above, or one
  *         cannot be encoded

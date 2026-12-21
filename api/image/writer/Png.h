@@ -14,7 +14,8 @@
  **/
 namespace v3d::image::writer {
 /**
- * Encodes an image as a png file, through libpng.
+ * Encodes an image as a png file, through libpng. It takes 8 and 16 bit integer channels, and
+ * writes the depth the image has.
  **/
 class Png : public v3d::image::Writer {
  public:

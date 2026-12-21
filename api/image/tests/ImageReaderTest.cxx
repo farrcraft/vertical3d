@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <fstream>
 #include <ios>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -427,6 +428,56 @@ BOOST_AUTO_TEST_CASE(imagereader_bmp_reads_16_bits) {
     BOOST_CHECK_EQUAL((*packed)[1], 255);
     BOOST_CHECK_EQUAL((*packed)[2], 0);
     BOOST_CHECK_EQUAL((*packed)[3], 132);
+}
+
+/**
+ * A png of 16 bits a channel reads as 8, the high byte of each channel, unless the factory was
+ * asked for the depth the file stores. The fixtures give each channel two different bytes, so
+ * reading them in the wrong order shows.
+ **/
+BOOST_AUTO_TEST_CASE(imagereader_png_reads_16_bits) {
+    using v3d::image::Image;
+
+    struct Expectation {
+        const char* name;
+        Image::Format format;
+        std::vector<uint16_t> channels;
+    };
+    const std::vector<Expectation> files = {
+        // grey is widened to three equal channels, as an 8 bit grey file is
+        { "data/2x2x16_grey.png", Image::Format::RGB,
+            { 0x0102, 0x0102, 0x0102, 0x80FF, 0x80FF, 0x80FF, 0xFFFE, 0xFFFE, 0xFFFE, 0x0001, 0x0001, 0x0001 } },
+        { "data/2x2x48_rgb.png", Image::Format::RGB,
+            { 0x0102, 0x0304, 0x0506, 0x0708, 0x090A, 0x0B0C, 0xFFFF, 0x0000, 0x8000, 0x00FF, 0xFF00, 0x7FFF } },
+        { "data/2x2x64_rgba.png", Image::Format::RGBA,
+            { 0x0102, 0x0304, 0x0506, 0xFFFF, 0x0708, 0x090A, 0x0B0C, 0x8001,
+                0xFFFF, 0x0000, 0x8000, 0x0001, 0x00FF, 0xFF00, 0x7FFF, 0x0000 } }
+    };
+    v3d::image::Factory game;
+    v3d::image::Factory whole(v3d::image::Reader::Depth::Stored);
+    for (const Expectation& expected : files) {
+        BOOST_TEST_CONTEXT(expected.name) {
+            const boost::shared_ptr<Image> stored = whole.read(expected.name).value_or(nullptr);
+            BOOST_REQUIRE(stored);
+            BOOST_CHECK((stored->format() == expected.format));
+            BOOST_CHECK((stored->channelType() == Image::ChannelType::Integer16));
+            const std::span<const uint16_t> found = stored->values<uint16_t>();
+            BOOST_CHECK_EQUAL_COLLECTIONS(found.begin(), found.end(), expected.channels.begin(), expected.channels.end());
+
+            const boost::shared_ptr<Image> narrow = game.read(expected.name).value_or(nullptr);
+            BOOST_REQUIRE(narrow);
+            BOOST_CHECK((narrow->format() == expected.format));
+            BOOST_REQUIRE((narrow->channelType() == Image::ChannelType::Integer8));
+            for (std::size_t i = 0; i < expected.channels.size(); ++i) {
+                BOOST_CHECK_EQUAL(narrow->data()[i], expected.channels[i] >> 8U);
+            }
+        }
+    }
+
+    // a file of 8 bits has 8 whichever is asked for
+    const boost::shared_ptr<Image> plain = whole.read("data/2x2x24_blue.png").value_or(nullptr);
+    BOOST_REQUIRE(plain);
+    BOOST_CHECK((plain->channelType() == Image::ChannelType::Integer8));
 }
 
 /**

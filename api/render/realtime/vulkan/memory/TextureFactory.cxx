@@ -58,6 +58,9 @@ pipeline::Texture TextureFactory::create(const boost::shared_ptr<v3d::image::Ima
     if (!image) {
         throw std::runtime_error("A vulkan texture needs an image to be created from");
     }
+    if (image->channelType() != v3d::image::Image::ChannelType::Integer8) {
+        throw std::runtime_error("A vulkan texture is created from an image of 8 bits a channel");
+    }
     // bpp is bits per pixel. The loaders set it to 24 or 32, and a glyph atlas of depth 1
     // sets it to 8
     return create({.data = image->data(), .width = image->width(), .height = image->height(), .channels = static_cast<uint32_t>(image->bpp() / 8)}, encoding, sampler);

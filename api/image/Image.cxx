@@ -6,19 +6,45 @@
 #include "Image.h"
 
 #include <cassert>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 
 namespace v3d::image {
 
+namespace {
+
+/** @return how many bytes a channel of this type takes **/
+std::size_t bytesOf(Image::ChannelType type) {
+    switch (type) {
+    case Image::ChannelType::Integer16:
+    case Image::ChannelType::Half:
+        return 2;
+    case Image::ChannelType::Float:
+        return 4;
+    default:
+        return 1;
+    }
+}
+
+};  // namespace
+
 Image::Image() : data_(0), bpp_(24), width_(0), height_(0), format_(Format::RGB) {
 }
 
 Image::Image(const glm::uvec2& dimensions, uint8_t bitsPerPixel) : bpp_(bitsPerPixel), width_(dimensions.x), height_(dimensions.y), format_(formatOf(bitsPerPixel)) {
-    const unsigned int bytesPerPixel = bpp_ / 8;
-    const uint64_t size = static_cast<uint64_t>(width_) * height_ * bytesPerPixel;
-    data_ = new unsigned char[size];
-    memset(data_, 0, size);
+    allocate();
+}
+
+Image::Image(const glm::uvec2& dimensions, Format format, ChannelType type) :
+    bpp_(static_cast<uint8_t>(static_cast<std::size_t>(format) * bytesOf(type) * 8)), width_(dimensions.x), height_(dimensions.y), format_(format), type_(type) {
+    allocate();
+}
+
+void Image::allocate() {
+    const std::size_t bytes = size();
+    data_ = new unsigned char[bytes];
+    memset(data_, 0, bytes);
 }
 
 Image::~Image() {
@@ -26,6 +52,10 @@ Image::~Image() {
 }
 
 unsigned char* Image::data() {
+    return data_;
+}
+
+const unsigned char* Image::data() const {
     return data_;
 }
 
@@ -43,6 +73,18 @@ uint32_t Image::height() const {
 
 Image::Format Image::format() const {
     return format_;
+}
+
+Image::ChannelType Image::channelType() const {
+    return type_;
+}
+
+std::size_t Image::channelBytes() const {
+    return bytesOf(type_);
+}
+
+std::size_t Image::size() const {
+    return static_cast<std::size_t>(width_) * height_ * (bpp_ / 8U);
 }
 
 Image::Alpha Image::alpha() const {

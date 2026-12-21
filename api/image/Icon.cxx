@@ -121,9 +121,9 @@ Encoded encodeIcon(std::span<const boost::shared_ptr<Image>> images) {
     std::set<std::uint32_t> sides;
     std::vector<std::string> encoded;
     for (const boost::shared_ptr<Image>& image : images) {
-        if (!image || image->format() != Image::Format::RGBA || image->width() != image->height() || image->width() == 0 ||
+        if (!image || image->format() != Image::Format::RGBA || image->channelType() != Image::ChannelType::Integer8 || image->width() != image->height() || image->width() == 0 ||
             image->width() > LARGEST) {
-            return v3d::type::fail("an icon's image has to be square, RGBA and from 1 to " + std::to_string(LARGEST) + " pixels a side");
+            return v3d::type::fail("an icon's image has to be square, RGBA of 8 bits a channel and from 1 to " + std::to_string(LARGEST) + " pixels a side");
         }
         if (!sides.insert(image->width()).second) {
             return v3d::type::fail("an icon file holds one image of each size, and " + std::to_string(image->width()) + " pixels came twice");

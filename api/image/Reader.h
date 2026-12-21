@@ -10,6 +10,7 @@
 #include "Image.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <string_view>
 
@@ -34,6 +35,16 @@ using Decoded = std::expected<boost::shared_ptr<Image>, v3d::type::Failure>;
  **/
 class Reader {
  public:
+        /**
+         * The depth a reader gives a file whose channels are wider than 8 bits. Byte gives 8
+         * bits a channel, as a game's textures have. Stored gives the depth the file holds. A
+         * file of 8 bits or fewer reads as 8 bits either way.
+         **/
+        enum class Depth : std::uint8_t {
+            Byte,
+            Stored
+        };
+
         virtual ~Reader() = default;
 
         /**

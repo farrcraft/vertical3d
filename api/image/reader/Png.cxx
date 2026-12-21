@@ -16,6 +16,7 @@
 
 #pragma pack(pop)
 
+#include <bit>
 #include <csetjmp>
 #include <cstddef>
 #include <cstdint>
@@ -55,15 +56,21 @@ void keepError(png_structp png, png_const_charp message) {
 }
 
 /**
- * Register the transformations that turn any png into 8 bits a channel, in RGB or RGBA.
+ * Register the transformations that turn any png into RGB or RGBA, at 8 bits a channel, or at 16
+ * when the file has 16 and the depth asked for is the one it stores.
  *
  * Nothing here owns memory, so a png_error in it can longjmp past this frame.
  **/
-void expandToRgb(png_structp png, png_infop info) {
+void expandToRgb(png_structp png, png_infop info, Reader::Depth depth) {
     const int bpp = png_get_bit_depth(png, info);
     const int colors = png_get_color_type(png, info);
-    if (bpp == 16) {
+    if (bpp == 16 && depth == Reader::Depth::Byte) {
         png_set_strip_16(png);
+    } else if (bpp == 16) {
+        // a png stores a 16 bit channel high byte first, and an image stores it as the machine does
+        if constexpr (std::endian::native == std::endian::little) {
+            png_set_swap(png);
+        }
     }
     if (colors == PNG_COLOR_TYPE_PALETTE) {
         png_set_expand(png);
@@ -80,6 +87,9 @@ void expandToRgb(png_structp png, png_infop info) {
 }
 
 };  // namespace
+
+Png::Png(Depth depth) : depth_(depth) {
+}
 
 /**
  **/
@@ -132,7 +142,7 @@ Decoded Png::read(const unsigned char* encoded, std::size_t size) {
     // read all PNG info up to image data
     png_read_info(png_ptr, info_ptr);
 
-    expandToRgb(png_ptr, info_ptr);
+    expandToRgb(png_ptr, info_ptr, depth_);
 
     // after the transformations have been registered update info_ptr data
     png_read_update_info(png_ptr, info_ptr);
@@ -151,7 +161,8 @@ Decoded Png::read(const unsigned char* encoded, std::size_t size) {
     channels = png_get_channels(png_ptr, info_ptr);
 
     // now we can allocate memory to store the image
-    img.reset(new Image(glm::uvec2(width, height), static_cast<uint8_t>(channels * bpp)));
+    img.reset(new Image(glm::uvec2(width, height), channels == 4 ? Image::Format::RGBA : Image::Format::RGB,
+        bpp == 16 ? Image::ChannelType::Integer16 : Image::ChannelType::Integer8));
     unsigned char* data = img->data();
 
     // set the individual row-pointers to point at the correct offsets. A png file stores

@@ -6,6 +6,10 @@
 #include <api/image/Channels.h>
 #include <api/image/Image.h>
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 #include <type_traits>
 
 #include <boost/test/unit_test.hpp>
@@ -58,6 +62,57 @@ BOOST_AUTO_TEST_CASE(image_format_follows_depth_test) {
     BOOST_CHECK((colour.format() == v3d::image::Image::Format::RGB));
     const v3d::image::Image alpha(glm::uvec2(2, 2), 32);
     BOOST_CHECK((alpha.format() == v3d::image::Image::Format::RGBA));
+}
+
+/**
+ * An image of each channel type has the depth, the size and the zeroed channels its type and
+ * format give, and one made from a depth alone has 8 bit channels.
+ **/
+BOOST_AUTO_TEST_CASE(image_holds_each_channel_type_test) {
+    using v3d::image::Image;
+    BOOST_CHECK((Image(glm::uvec2(1, 1), 32).channelType() == Image::ChannelType::Integer8));
+
+    struct Expectation {
+        Image::ChannelType type;
+        std::size_t bytes;
+    };
+    const Expectation types[] = {
+        { Image::ChannelType::Integer8, 1 },
+        { Image::ChannelType::Integer16, 2 },
+        { Image::ChannelType::Half, 2 },
+        { Image::ChannelType::Float, 4 }
+    };
+    for (const Expectation& expected : types) {
+        for (const Image::Format format : { Image::Format::Grey, Image::Format::RGB, Image::Format::RGBA }) {
+            const std::size_t channels = static_cast<std::size_t>(format);
+            BOOST_TEST_CONTEXT(channels << " channels of " << expected.bytes << " bytes") {
+                const Image image(glm::uvec2(3, 2), format, expected.type);
+                BOOST_CHECK((image.format() == format));
+                BOOST_CHECK((image.channelType() == expected.type));
+                BOOST_CHECK_EQUAL(image.channelBytes(), expected.bytes);
+                BOOST_CHECK_EQUAL(image.bpp(), channels * expected.bytes * 8);
+                BOOST_CHECK_EQUAL(image.size(), 6 * channels * expected.bytes);
+                const std::span<const unsigned char> bytes(image.data(), image.size());
+                BOOST_CHECK(std::ranges::all_of(bytes, [](unsigned char byte) { return byte == 0; }));
+            }
+        }
+    }
+}
+
+/**
+ * values() reads and writes the storage data() gives, one value a channel, and gives nothing for a
+ * value of another width.
+ **/
+BOOST_AUTO_TEST_CASE(image_values_are_its_channels_test) {
+    using v3d::image::Image;
+    Image image(glm::uvec2(2, 1), Image::Format::RGB, Image::ChannelType::Integer16);
+    BOOST_REQUIRE_EQUAL(image.values<std::uint16_t>().size(), 6U);
+    image.values<std::uint16_t>()[5] = 0xABCD;
+    const Image& same = image;
+    BOOST_CHECK_EQUAL(same.values<std::uint16_t>()[5], 0xABCD);
+    BOOST_CHECK_EQUAL(image[10] + image[11], 0xAB + 0xCD);
+    BOOST_CHECK(image.values<std::uint8_t>().empty());
+    BOOST_CHECK(same.values<float>().empty());
 }
 
 /**
