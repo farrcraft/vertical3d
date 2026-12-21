@@ -301,7 +301,7 @@ Export Exporter::run() {
         glm::quat above;
     };
     std::vector<Pending> pending;
-    const auto push = [this, &pending](const Items& items, std::optional<std::size_t> parent, const glm::quat& above) {
+    const auto push = [&pending](const Items& items, std::optional<std::size_t> parent, const glm::quat& above) {
         for (auto each = items.rbegin(); each != items.rend(); ++each) {
             pending.push_back({ .item = *each, .parent = parent, .above = above });
         }

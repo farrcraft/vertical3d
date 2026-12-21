@@ -136,7 +136,9 @@ void ontoPoints(v3d::brep::BRep* mesh, std::string_view name) {
                 }
                 at = corners[corner];
             }
-            const Value unset = [colour] {
+            // colour is captured implicitly. Only the glm::vec4 instantiation reads it, and Clang
+            // reports an explicit capture that the other instantiations leave unused.
+            const Value unset = [&] {
                 if constexpr (std::is_same_v<Value, glm::vec4>) {
                     return colour ? v3d::brep::UNPAINTED : glm::vec4(0.0F);
                 } else {
