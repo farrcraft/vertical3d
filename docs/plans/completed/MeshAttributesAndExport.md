@@ -1,8 +1,8 @@
 # Mesh Attributes and Export — A Mesh With a Look, and Ways Out
 
 Drafted 2026-12-12 against `30f6d3b7`. This plan takes up
-[milestone 1](../roadmap/production/m01-MeshAttributesAndExport.md) of
-[the production suite roadmap](../roadmap/ProductionSuite.md). When it closes, a mesh holds UVs,
+[milestone 1](../../roadmap/completed/m01-MeshAttributesAndExport.md) of
+[the production suite roadmap](../../roadmap/ProductionSuite.md). When it closes, a mesh holds UVs,
 normals and vertex colours on its corners, and creases on its edges and vertices. Every modelling
 operation keeps them, undo restores them, and the scene document saves them. glTF and USD import
 read them. The views draw the normals and colours a mesh holds, and moya renders them. The editor
@@ -11,14 +11,14 @@ and keys. A command runs each export, so a script and a headless run can export.
 
 The plan follows four accepted records:
 
-* [ADR-0097](../adr/editor/0097-editor-faces-wind-clockwise-seen-from-outside.md): faces wind
+* [ADR-0097](../../adr/editor/0097-editor-faces-wind-clockwise-seen-from-outside.md): faces wind
   clockwise, seen from outside. A writer
   winds them as its format requires.
-* [ADR-0098](../adr/editor/0098-editor-topology-changes-undone-from-snapshots.md): a topology
+* [ADR-0098](../../adr/editor/0098-editor-topology-changes-undone-from-snapshots.md): a topology
   change is undone from snapshots, so attributes held in the snapshot are undone with it.
-* [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral-scene.md): file readers
+* [ADR-0123](../../adr/scene/0123-interchange-file-readers-fill-a-neutral-scene.md): file readers
   fill a neutral scene. The writers read one.
-* [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md):
+* [ADR-0218](../../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md):
   geometry is a record that mesh items refer to. Its attributes are saved once, with it.
 
 The plan keeps the milestone's item, with seven changes:
@@ -27,7 +27,7 @@ The plan keeps the milestone's item, with seven changes:
   carry them, so creases go through USD only, and the glTF writer notes each one it drops.
   [Step 19](#step-19--the-milestones-checks).
 * **Creases reach moya in M4.** moya reads creases only on a subdivision surface. The editor's
-  meshes stay polygons until [M4](../roadmap/production/m04-UvsAndSubdivision.md) brings
+  meshes stay polygons until [M4](../../roadmap/production/m04-UvsAndSubdivision.md) brings
   subdivision. This plan sends normals, UVs and colours, and saves and exports creases.
   [Step 11](#step-11--moya-receives-them).
 * **A mesh needs commands that set its attributes.** The milestone names attributes that
@@ -57,7 +57,7 @@ The tree was read at `30f6d3b7`.
 * **A mesh holds points and topology, and one normal on each face.** `brep::Vertex` holds a point
   and an edge no operation sets. `brep::Face` holds a normal and its first half edge.
   `brep::HalfEdge` holds its end vertex, its face, its pair and its next. There is no corner
-  record, and no UV, vertex colour or crease ([BRep.h](../../api/brep/BRep.h)).
+  record, and no UV, vertex colour or crease ([BRep.h](../../../api/brep/BRep.h)).
 * **`BRep` owns three vectors.** It changes through `addVertex()`, `addEdge()` and `addFace()`, or
   in place followed by `touch()`. `Snapshot` copies the three vectors, and `restore()` puts them
   back.
@@ -65,7 +65,7 @@ The tree was read at `30f6d3b7`.
   counts and indices. Its comment says a file splits points for its normals or texture
   coordinates, and `build()` joins them again, dropping whatever split them.
 * **The operations are `splitEdge()`, `splitFace()`, `extrudeFaces()`, `insetFaces()` and
-  `mergeVertices()`** ([Operations.h](../../api/brep/Operations.h)). Each appends new parts, but
+  `mergeVertices()`** ([Operations.h](../../../api/brep/Operations.h)). Each appends new parts, but
   merge, which compacts the vectors and renumbers them.
 * **The primitives are built from `Polygons`.** The cylinder and the cone have no caps.
 * **`brep::triangulate()` gives normals per face or per vertex**, computed from the faces. The
@@ -148,7 +148,7 @@ as a number with no record, as the ADR index requires.
 | [17](#step-17--the-record-the-hand-of-the-world) | The record: the hand of the world | `docs/adr` | **0320** | done |
 | [18](#step-18--the-editor-seen-right-handed) | The editor seen right-handed | `src/view`, `src/render`, `src/manipulator`, `data` | 0320 | done |
 | [19](#step-19--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `api/interchange/usd` | — | done |
-| [20](#step-20--the-documents) | The documents | `docs` | — | open |
+| [20](#step-20--the-documents) | The documents | `docs` | — | done |
 
 Paths without a root are under `vertical3d/`.
 
@@ -180,7 +180,7 @@ Step 19 holds the robot to the milestone's check, and step 20 reads the document
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
   clang-tidy and every review gate stay clean. Each step builds the objects of the files it
   changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
-  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+  [Linting.md](../../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_brep`, `v3dtest_interchange`, `v3dtest_interchange_usd` and the
   editor's suites pass. A step that touches `src/render/` runs moya's suites as well. Each step
   with code adds cases, and `failsfirst.ts` is run on the branch before it is pushed, to show
@@ -198,7 +198,7 @@ Step 19 holds the robot to the milestone's check, and step 20 reads the document
 
 ## Working beside the open plans
 
-[MoyaOptix](MoyaOptix.md) and [CiPackagesAndTiers](CiPackagesAndTiers.md) are open.
+[MoyaOptix](../MoyaOptix.md) and [CiPackagesAndTiers](../CiPackagesAndTiers.md) are open.
 Neither changes `api/brep`, `api/interchange` or the editor's source.
 
 * **This plan changes nothing in `moya/`.** moya already takes primvars from the scene interface,
@@ -238,7 +238,7 @@ Neither changes `api/brep`, `api/interchange` or the editor's source.
   without normals hold.
 
 **Decided, on 2026-12-12**, in
-[ADR-0294](../adr/editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md):
+[ADR-0294](../../adr/editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md):
 
 * **Named, typed layers on points, edges, faces and corners**, as Blender, Houdini, OpenMesh and
   pmp hold them. A corner is a half edge. The types are bool, int, float and vectors of two,
@@ -284,7 +284,7 @@ Neither changes `api/brep`, `api/interchange` or the editor's source.
   and `.glb` are both written, chosen by the file's extension.
 
 **Decided, on 2026-12-12**, in
-[ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md). The writer
+[ADR-0295](../../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md). The writer
 reverses the reader, so a file it writes reads back as the scene it was given:
 
 * **Axes, units and names.** No axes change, since both are y up. Every length is scaled into
@@ -332,7 +332,7 @@ reverses the reader, so a file it writes reads back as the scene it was given:
 * **The forms.** `.usda`, `.usdc` and `.usdz`, chosen by the file's extension.
 
 **Decided, on 2026-12-12**, in
-[ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md). The writer
+[ADR-0296](../../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md). The writer
 reverses the reader, so a stage it writes reads back as the scene it was given:
 
 * **Stage metadata.** `upAxis` is y, as Maya and Houdini write it, and `metersPerUnit` is the
@@ -414,7 +414,7 @@ What landed, and what it leaves to later steps:
 * **Merge** keeps the values of the merged corners, and averages a vertex attribute.
 * **A component move** keeps UVs and colours, and updates normals as the record says.
 
-Each rule is written in [editor/Scene.md](../editor/Scene.md#modelling-operations). Cases in
+Each rule is written in [editor/Scene.md](../../editor/Scene.md#modelling-operations). Cases in
 `v3dtest_brep` for each operation, and in the editor's `ModellingTest` that undo and redo restore
 the attributes.
 
@@ -447,7 +447,7 @@ What landed:
 
 * **One blob for each attribute**, with the role `attribute 0`, `attribute 1` and on in the
   mesh's order, so the order the writers number layers in survives a save. Each blob starts with
-  its domain, its type and its name, then holds its values. [editor/Files.md](../editor/Files.md)
+  its domain, its type and its name, then holds its values. [editor/Files.md](../../editor/Files.md)
   gives the bytes.
 * **Edge numbers are not stored.** A read numbers the edges from their pairs, as it did, and the
   writer puts an edge attribute's values in that order. A mesh read back may number its edges
@@ -471,7 +471,7 @@ What landed:
 * **Colours.** A colour on the selected vertices or faces.
 
 Each appears in the Mesh menu and the command search, and in the manual's
-[Modelling.md](../manual/editor/Modelling.md). Cases: each command from a script and from the
+[Modelling.md](../../manual/editor/Modelling.md). Cases: each command from a script and from the
 table gives the same mesh and the same history, and undo restores the mesh.
 
 What landed:
@@ -739,7 +739,7 @@ What landed:
   keeps its value at rest, as `zfar` does for a perspective camera with no far plane. A
   perspective camera's extent has no glTF property, so its keys are noted and left out.
 * **The validator is a test that imports a package**, which ADR-0158 forbade.
-  [ADR-0311](../adr/project/0311-tooling-a-test-may-import-a-development-dependency.md), chosen
+  [ADR-0311](../../adr/project/0311-tooling-a-test-may-import-a-development-dependency.md), chosen
   by the owner on 2026-12-20, amends it: a test may import a development dependency, and gates
   and generators still may not. `scripts/npm.ts` allows it under a `tests` directory but its
   `data`. `api/interchange/tests/validate.ts` runs `gltf-validator` 2.0.0-dev.3.10 as the ctest
@@ -888,7 +888,7 @@ boundary, so the engine keeps its hand. Blender, Maya and Houdini are right-hand
 file as its format defines it. The third was to keep the mirror and document it.
 
 **Decided, on 2026-12-20**, in
-[ADR-0320](../adr/editor/0320-editor-the-world-is-seen-right-handed.md): the editor sees its
+[ADR-0320](../../adr/editor/0320-editor-the-world-is-seen-right-handed.md): the editor sees its
 world right-handed, with y up, as glTF, USD and Maya do.
 
 ### Step 18 — The editor seen right-handed
@@ -923,7 +923,7 @@ What landed:
 
 ### Step 19 — The milestone's checks
 
-**Done.** The robot is held to [the milestone's check](../roadmap/production/m01-MeshAttributesAndExport.md#done-when).
+**Done.** The robot is held to [the milestone's check](../../roadmap/completed/m01-MeshAttributesAndExport.md#done-when).
 
 * **A demo loads its glTF.** Done. The diorama places `robot.glb` in the village beside the
   well, and a case in diorama's suite loads it through `api/asset`. Each normal is of unit
@@ -968,15 +968,53 @@ What landed:
 
 ### Step 20 — The documents
 
-**Open.** The documents state the new rules in full.
+**Done.** The documents state the new rules in full.
 
-* [api/Interchange.md](../api/Interchange.md): the attributes each reader reads, what it notes,
+* [api/Interchange.md](../../api/Interchange.md): the attributes each reader reads, what it notes,
   and the two writers.
-* [editor/Files.md](../editor/Files.md): geometry version 2's blobs, the exports and their
+* [editor/Files.md](../../editor/Files.md): geometry version 2's blobs, the exports and their
   commands.
-* [editor/Scene.md](../editor/Scene.md): attributes on a mesh and what each operation does to
+* [editor/Scene.md](../../editor/Scene.md): attributes on a mesh and what each operation does to
   them.
-* [editor/Scripting.md](../editor/Scripting.md) and the manual's
-  [Commands.md](../manual/editor/Commands.md), [Modelling.md](../manual/editor/Modelling.md) and
-  [Projects.md](../manual/editor/Projects.md): the new commands.
+* [editor/Scripting.md](../../editor/Scripting.md) and the manual's
+  [Commands.md](../../manual/editor/Commands.md), [Modelling.md](../../manual/editor/Modelling.md) and
+  [Projects.md](../../manual/editor/Projects.md): the new commands.
 * `api/brep/README.md`, the changelog, the milestone's document and the roadmap's table.
+
+What the reading found:
+
+* **Interchange.md** said the editor imports through both libraries. It exports through them too.
+  Step 19's paragraph on the writer's surface had split the reader's rule for the exporter's
+  root from its last sentence.
+* **Scene.md** gave `build::Polygons::corners` twice. The second said a built mesh is always
+  flat, which `Polygons::normals` had made untrue.
+* **Files.md** was titled for the RIB export alone, and said the RIB export draws every surface
+  in its default colour, where a mesh's `Cs` now colours it. Its title in `SUMMARY.md` and the
+  editor's index follow.
+* **The manual's Projects.md** said a project exports as RIB alone, and did not say that a crease
+  reaches USD and not glTF. Modelling.md's opening left out the attribute commands.
+* **The roadmap** described the tree before the plan: the milestone's "What exists", two of the
+  suite's six gaps and the modelling row of the pipeline. M2 now says what the exports bind in
+  place of a material, and M4 that creases and UVs exist and creases do not reach moya.
+* The changelog already recorded every step, and `Scripting.md` and the manual's
+  `Commands.md` every command.
+
+## Outcome
+
+Closed on 2026-12-20. A mesh holds UVs, normals, colours and creases as named attributes on its
+parts. Every modelling operation keeps them, undo restores them, and the scene document saves
+them at geometry version 2. Commands set the shading, the creases and the colours, and the
+views draw them. glTF and USD import read them, and moya receives the normals, UVs and colours.
+The editor exports its scene as glTF and as USD, with meshes, cameras, lights, the hierarchy and
+keys, through `project::export_scene` or the File menu. The robot example builds all of it, a
+demo loads its glTF, moya renders its USD, and a round trip through Blender keeps its
+attributes and keys.
+
+* **What turned out differently.** The checks found every export to be the mirror of what the
+  editor showed, so ADR-0320 turned the editor's view right-handed, as steps 17 and 18 have it.
+  The USD writer gained a white matte for every mesh, and a distant light of no angle, so that
+  moya renders its export as it renders the RIB export. Four commands a script lacked were added
+  by step 16: `transform::poly::move`, `edit::set`, `edit::rename` and `timeline::range`.
+* **What was left open.** Nothing within the plan. Creases reach moya with subdivision in
+  [M4](../../roadmap/production/m04-UvsAndSubdivision.md), and materials replace the white
+  matte in [M2](../../roadmap/production/m02-Materials.md).

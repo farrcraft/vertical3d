@@ -142,6 +142,6 @@
     - [Scripting](editor/Scripting.md)
     - [Animation and the timeline](editor/Animation.md)
     - [Rendering](editor/Rendering.md)
-    - [Projects, scene documents, importing and RIB export](editor/Files.md)
+    - [Projects, scene documents, importing and exporting](editor/Files.md)
 - [The demos](Demos.md)
 - [imagetool](Imagetool.md)

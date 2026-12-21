@@ -127,18 +127,16 @@ append exactly what they are given, which an operation on a mesh uses. The one e
   end of that edge hold different values or different normals, since the quad keeps one corner
   at each point. Where a triangle could join either of two neighbours, the flatter pair is
   joined first. A flat grid of triangulated squares gives back its squares, never one large face.
-- `build::Polygons::corners` holds attributes on the input's corners, and each half edge keeps
-  the values of the corner it was read from. `Polygons::normals` holds a normal for each
-  corner, or none, and the built mesh is lit by them through `setNormals()`. Without them every
-  face is flat.
-- `build::Built::vertices` says which vertex each input point became, so a caller can put
-  values the input gives by point, such as creases, on the right vertex.
-- A face with fewer than three distinct corners is left out and counted in `Built::skipped`.
 - `Polygons::corners` holds attributes on the input's corners, each on the `Corner` domain with
   one value for each entry of `indices`. Each value stays on the corner it was given for, through
   welding, reversing and joining, so a value a file split a point for stays on its corner when
   the point is welded. Where two corners in a row are at one vertex, the first one's values
-  are kept. The mesh has no `flat` layer, so every face is flat.
+  are kept.
+- `Polygons::normals` holds a normal for each corner, or none, and the built mesh is lit by them
+  through `setNormals()`. Without them the mesh has no `flat` layer, so every face is flat.
+- `build::Built::vertices` says which vertex each input point became, so a caller can put
+  values the input gives by point, such as creases, on the right vertex.
+- A face with fewer than three distinct corners is left out and counted in `Built::skipped`.
 - A pair of half edges is given one numbered edge, and a half edge with no pair one of its own,
   in the order the half edges are made.
 - `mesh()` returns a `std::expected` of `build::Built`, whose `mesh` is never null. The input is

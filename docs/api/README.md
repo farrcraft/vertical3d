@@ -22,7 +22,7 @@ is `v3d::type::camera`. Two libraries sit inside another library's directory: `a
 | [`asset`](../../api/asset/) | Finds files under a data directory and loads them through registered loaders. Holds the JSON and text loaders, the manifest an app lists its documents in, atomic file writes and document migration. |
 | [`asset_media`](../../api/asset/media/) | The loaders for pictures (png, jpeg, tga, bmp) and glTF models, and sprite sheets. |
 | [`audio`](../../api/audio/) | Sound playback over SDL3_mixer with a listener and placed voices, the loader for wav files, and FMOD Studio events when built with FMOD. |
-| [`brep`](../../api/brep/) | Boundary representation meshes with half-edge topology, which the editor models with. |
+| [`brep`](../../api/brep/) | Boundary representation meshes with half-edge topology and named attributes on their parts, which the editor models with. |
 | [`curve`](../../api/curve/) | Curves of four types (poly, Bezier, Catmull-Rom and NURBS), their evaluation, and their conversion to the basis curves renderers take. See [Curves.md](Curves.md). |
 | [`database`](../../api/database/) | A connection to a SQLite database, its statements and its transactions. See [Database.md](Database.md). |
 | [`ecs`](../../api/ecs/) | Shared components and helpers over the EnTT entity registry, and the particle effects its emitter steps. |

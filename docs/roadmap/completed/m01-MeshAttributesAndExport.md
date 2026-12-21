@@ -7,34 +7,34 @@ exports a mesh with these attributes.
 
 - **Gated by**: how a mesh stores its attributes. What the suite writes for glTF and USD.
 - **Needs**: nothing. It can start now.
-- **Leads to**: [M2](m02-Materials.md), [M4](m04-UvsAndSubdivision.md) and
-  [M6](m06-EvaluationAndDeformers.md).
-- **Plan**: [MeshAttributesAndExport](../../plans/MeshAttributesAndExport.md).
+- **Leads to**: [M2](../production/m02-Materials.md), [M4](../production/m04-UvsAndSubdivision.md) and
+  [M6](../production/m06-EvaluationAndDeformers.md).
+- **Plan**: [MeshAttributesAndExport](../../plans/completed/MeshAttributesAndExport.md),
+  closed on 2026-12-20.
 
 ## What exists
 
-- **A mesh holds points and topology only.** `api/brep`'s
-  [BRep.h](../../../api/brep/BRep.h) holds vertices, faces and half edges. A vertex holds its
-  point. A face holds its normal and one half edge. A half edge holds its vertex, face, pair and
-  next. There is no corner record, and no UV, vertex colour or crease.
-- **The scene document stores the same three arrays.** A `geometry` record holds `vertices`,
-  `edges` and `faces` as blobs, as [editor/Files.md](../../editor/Files.md) describes.
-- **Import drops everything but points.** `interchange::Mesh` in
-  [api/interchange/Mesh.h](../../../api/interchange/Mesh.h) holds a name, points, face counts and
-  indices.
-  - The glTF reader drops normals, UVs and colours without a note.
-  - The USD reader drops primvars, normals, the subdivision scheme and creases without a note.
-- **moya receives points and indices.** `Triangles::of` in
-  [vertical3d/src/render/Triangles.h](../../../vertical3d/src/render/Triangles.h) gives points
-  and indices, and the `SceneTranslator` builds moya's mesh from them. The RIB export writes
-  `PointsPolygons` with `P` alone.
-- **The only export is RIB**, through `project::export::rib`. There is no glTF or USD writer in
-  the tree.
+The milestone is done, by the plan
+[MeshAttributesAndExport](../../plans/completed/MeshAttributesAndExport.md).
 
-[ADR-0098](../../adr/editor/0098-editor-topology-changes-undone-from-snapshots.md) undoes topology
-changes from snapshots, so attributes stored on the mesh are covered by the same undo.
-[ADR-0123](../../adr/scene/0123-interchange-file-readers-fill-a-neutral-scene.md) has file
-readers fill a neutral scene, which a writer can read from in turn.
+- **A mesh holds named attributes on its parts.** `api/brep` keeps layers on points, numbered
+  edges, faces and corners: UVs, colours, the `flat` and `sharp` flags and custom normals that
+  shading derives from, and creases. [editor/Scene.md](../../editor/Scene.md#meshes) gives the
+  rules.
+- **Every modelling operation keeps them**, and undo restores them with the shape. The
+  primitives are made with UVs. Commands set the shading, the creases and the colours.
+- **The scene document stores them**, one blob for each attribute, at geometry version 2, as
+  [editor/Files.md](../../editor/Files.md) describes.
+- **glTF and USD import read them**, and note what they leave out.
+- **The views and moya draw them.** The shaded view draws the normals and colours, and the
+  `SceneTranslator` and the RIB export send `N`, `st` and `Cs`. Creases are saved and
+  exported but not sent to moya, which reads them only on a subdivision surface.
+- **The editor exports glTF and USD**, by `interchange::writeGltf()` and
+  `interchange::usd::write()`, with meshes, cameras, lights, the hierarchy and keys.
+  `project::export_scene` runs either, or the RIB export, from a script.
+  [api/Interchange.md](../../api/Interchange.md) gives what each writes.
+- **The editor sees its world right-handed**, as glTF and USD do, so an export shows what the
+  editor shows.
 
 ## What it needs
 

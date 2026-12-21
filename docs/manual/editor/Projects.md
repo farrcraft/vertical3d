@@ -1,8 +1,8 @@
 # Projects and files
 
 How to create, open and save a project, get back work an autosave kept, bring in a glTF or USD
-file, and export the scene as RIB. [Concepts.md](Concepts.md#projects-and-scenes) defines a
-project.
+file, and export the scene as glTF, USD or RIB.
+[Concepts.md](Concepts.md#projects-and-scenes) defines a project.
 
 ## The file chooser
 
@@ -120,8 +120,9 @@ format's extension is given one: `.glb` for glTF, `.usda` for USD and `.rib` for
 changes nothing in the project.
 
 - **glTF and USD** hold the whole scene: its items and their parents, meshes with their normals,
-  UVs and colours, cameras, lights and animation keys. A game engine or another 3D program reads
-  them. Anything the format cannot hold, such as a curve in glTF, is left out. The notice says
+  UVs and colours, cameras, lights and animation keys. USD also holds creases, which glTF
+  cannot. A game engine or another 3D program reads them. Anything the format cannot hold, such
+  as a curve or a crease in glTF, is left out. The notice says
   how many things were left out, and the log lists them. A USD file keeps the scene's unit of
   length, and a glTF file is in metres.
 - **RIB** is the scene format moya reads. The file renders the current frame, as a render would,

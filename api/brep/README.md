@@ -1,6 +1,7 @@
 # brep
 
-Boundary representation meshes with half-edge topology, which the editor models with.
+Boundary representation meshes with half-edge topology and named attributes on their parts,
+which the editor models with.
 
 Its CMake target is `v3dlib_brep`. A project outside the tree links it as `v3d::brep`.
 

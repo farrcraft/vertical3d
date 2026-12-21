@@ -4,8 +4,8 @@
 another tool wrote, holds it in terms of no format, and writes one for another tool to read. It
 reads and writes glTF.
 `v3dlib_interchange_usd`, in `api/interchange/usd`, reads USD into the same scene and writes
-it, and is the one library that links OpenUSD. The editor imports through both. A game that
-only draws a model loads glTF through [asset_media](Models.md#loading-gltf) instead, which
+it, and is the one library that links OpenUSD. The editor imports and exports through both. A
+game that only draws a model loads glTF through [asset_media](Models.md#loading-gltf) instead, which
 merges a file into one `model::Model`.
 
 The library also owns cgltf's implementation, which is compiled once for every program, and
@@ -233,10 +233,10 @@ What it reads:
   everything beneath it. A material left out is noted.
 - **The root an exporter adds.** A root that places nothing and whose `customData` marks it
   `Blender:generated` is the exporter's own, and is left out, so its children are the roots.
+  Blender marks its root so, and so does `write()`.
 - **The surface the writer adds.** A `Scope` whose `customData` marks it
   `vertical3d:surface` holds the one surface `write()` binds to every mesh. It is left out
   with everything beneath it, and is not noted.
-  Blender marks its root so, and so does `write()`.
 - **Data in a prim of its own.** A `Mesh`, camera, light or curves prim is part of its parent's
   node when it places nothing and is shown, and its parent is an `Xform` that carries nothing
   else. It must also be its parent's only child, as Blender writes an object's data, or be

@@ -5,8 +5,8 @@ that computes one item from others, and the first deformers that run on it: a la
 shapes and a wrap. Every later character and effects milestone runs on this evaluator.
 
 - **Gated by**: how the editor evaluates.
-- **Needs**: [M1](m01-MeshAttributesAndExport.md), because a deformer moves a mesh's points and
-  its attributes with them.
+- **Needs**: [M1](../completed/m01-MeshAttributesAndExport.md), because a deformer moves a
+  mesh's points and its attributes with them.
 - **Leads to**: [M7](m07-JointsAndSkins.md), [M13](m13-ParticlesAndRain.md) and
   [M15](m15-SmokeAndSteam.md).
 
@@ -57,7 +57,7 @@ describe the evaluation and the hierarchy.
     in rather than dropped.
   - A wrap: one mesh's points follow another mesh's surface.
 - **Deformed meshes reach every consumer**: the views, the interactive render, a batch, and the
-  exports of [M1](m01-MeshAttributesAndExport.md).
+  exports of [M1](../completed/m01-MeshAttributesAndExport.md).
 
 ## Decisions
 

@@ -1,8 +1,8 @@
 # Modelling
 
-How to add meshes, select them and their parts, move them with the manipulators, and change
-their shape with the modelling operations. [Concepts.md](Concepts.md) defines items,
-components and select masks.
+How to add meshes, select them and their parts, move them with the manipulators, change their
+shape with the modelling operations, and set their shading, creases and colours.
+[Concepts.md](Concepts.md) defines items, components and select masks.
 
 ## Add a primitive
 

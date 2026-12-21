@@ -1,7 +1,7 @@
-# Projects, scene documents, importing and RIB export
+# Projects, scene documents, importing and exporting
 
-How a project is laid out, how its scene is saved and loaded, how another tool's scene is
-imported, and how a scene is exported for the offline renderer.
+How a project is laid out, and how its scene is saved and loaded. How another tool's scene is
+imported, and how a scene is exported as glTF, as USD, and as RIB for the offline renderer.
 
 ## Projects
 
@@ -222,12 +222,11 @@ the write.
 Every kind and the geometry are at version 2, and the curves at version 1. A geometry at
 version 1 has its three blobs alone, and reads with no attributes, so every face is flat. The
 first write to the document writes every such geometry again at version 2, under its id, whether
-it changed or not. A row at version 1
-of its kind has no `order` in its payload, and its item turns in `XYZ`. A mesh at version 1 has
-an empty payload and holds its geometry's three blobs in `buffers`, so each one reads back with
-geometry of its own. A read takes such a row as it is. The first write to the document writes
-every such row again at version 2, whether its item changed or not, so the write leaves no row
-at version 1.
+it changed or not. A row at version 1 of its kind has no `order` in its payload, and its item
+turns in `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in
+`buffers`, so each one reads back with geometry of its own. A read takes such a row as it is. The
+first write to the document writes every such row again at version 2, whether its item changed
+or not, so the write leaves no row at version 1.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,
 and no edit is pending. A read changes no item's values, which
@@ -462,8 +461,9 @@ editor. The scene document stays the editor's own format, and the offline render
 RI lights only what is declared after a light, so the lights come before every mesh whatever
 the scene's order. RI also turns a light off when the block it was declared in ends, so a light
 is written at world level from its world matrix rather than inside its parent's block. A camera
-item is never written as an item. The export writes no materials, so every surface is matte in
-its default colour. [offline/](../offline/README.md) covers what moya does with the file.
+item is never written as an item. The export writes no materials, so every surface is matte, in
+the colours its `Cs` gives, or white without them. [offline/](../offline/README.md) covers what
+moya does with the file.
 
 A request the handler refuses ends the export. The handler is sent nothing after it, and
 `shoot()` and `writeShot()` return the refusal. A file that cannot be written is such a

@@ -5,7 +5,7 @@ automatic and by hand, over UDIM tiles, and subdivision surfaces drawn as moya r
 asset can be modelled as a cage and textured across many tiles.
 
 - **Gated by**: nothing.
-- **Needs**: [M1](m01-MeshAttributesAndExport.md), for UVs and creases on a mesh.
+- **Needs**: [M1](../completed/m01-MeshAttributesAndExport.md), for UVs and creases on a mesh.
 - **Leads to**: [M20](m20-BakingLodsAndCollision.md).
 
 ## What exists
@@ -18,7 +18,11 @@ asset can be modelled as a cage and textured across many tiles.
   tags onto it.
 - **moya reads UDIM tiles**, `<UDIM>` from 1001 to 1100, as
   [offline/Textures.md](../../offline/Textures.md) describes.
-- **The editor has no subdivision**, and `api/brep` has none.
+- **The editor has no subdivision**, and `api/brep` has none. A mesh already holds creases on
+  its edges and vertices, which the editor saves and the USD export writes. Nothing sends them
+  to moya, which reads them only on a subdivision surface.
+- **A mesh holds UVs.** The primitives are made with them, and every operation carries them, as
+  [editor/Scene.md](../../editor/Scene.md#meshes) describes.
 - **There is no UV unwrap** in the tree, and no xatlas in `vcpkg.json` or `ports/`.
 - **There is no UV view** in the editor.
 
