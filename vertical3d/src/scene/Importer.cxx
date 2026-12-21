@@ -197,13 +197,13 @@ std::size_t addCreases(const interchange::Mesh& source, const v3d::brep::build::
             continue;
         }
         const v3d::brep::HalfEdge* next = mesh.edge(half->next());
-        const auto [low, high] = std::minmax(half->vertex(), next->vertex());
+        const auto [low, high] = std::minmax({ half->vertex(), next->vertex() });
         edgeOf[(static_cast<std::uint64_t>(low) << 32U) | high] = next->fullEdge();
     }
     std::size_t lost = 0;
     std::map<float, std::vector<v3d::brep::Index>> edges;
     for (const interchange::Crease& crease : source.creases) {
-        const auto [low, high] = std::minmax(vertexOf(crease.from), vertexOf(crease.to));
+        const auto [low, high] = std::minmax({ vertexOf(crease.from), vertexOf(crease.to) });
         const auto found = edgeOf.find((static_cast<std::uint64_t>(low) << 32U) | high);
         if (high == v3d::brep::INVALID_ID || found == edgeOf.end()) {
             lost++;
