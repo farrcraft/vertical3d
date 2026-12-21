@@ -34,6 +34,7 @@ reported, so the table lists only tags in use.
 | `lit` | the lit renderer's per-object data |
 | `loading` | loading in the background |
 | `loop` | the main loop's timing |
+| `materials` | what a surface's look is, how it is assigned, and its textures |
 | `memory` | GPU memory allocation and uploads |
 | `meshes` | GPU meshes, and who owns them |
 | `models` | model data and its layout |
@@ -288,6 +289,8 @@ reported, so the table lists only tags in use.
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 | [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
+| [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 
 ### files
 
@@ -300,6 +303,7 @@ reported, so the table lists only tags in use.
 | [0225](offline/0225-offline-textures-are-tiled-exr-cached-by-tile.md) | Offline: textures are tiled EXR, cached by tile |
 | [0276](offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md) | Offline: a scene asks for a GPU, the machine picks which |
 | [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
+| [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 
 ### frames
 
@@ -362,6 +366,8 @@ reported, so the table lists only tags in use.
 | [0311](project/0311-tooling-a-test-may-import-a-development-dependency.md) | Tooling: a test may import a development dependency |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
+| [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 
 ### lighting
 
@@ -405,6 +411,13 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0032](engine/0032-loop-fixed-step-simulation-variable-rate-rendering.md) | Loop: fixed-step simulation, variable-rate rendering |
 | [0262](engine/0262-loop-the-engine-holds-a-games-pause.md) | Loop: the engine holds a game's pause |
+
+### materials
+
+| ADR | Decision |
+|---|---|
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
+| [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 
 ### memory
 
@@ -554,6 +567,7 @@ reported, so the table lists only tags in use.
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 | [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 
 ### particles
 
@@ -618,6 +632,7 @@ reported, so the table lists only tags in use.
 | [0312](rendering/0312-rendering-a-figure-sorts-as-one-group.md) | Rendering: a figure sorts as one group |
 | [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha |
 | [0315](rendering/0315-rendering-world-parts-are-clipped-on-the-cpu.md) | Rendering: world parts are clipped on the CPU |
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 
 ### resources
 

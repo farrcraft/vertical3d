@@ -176,8 +176,8 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-record-what-a-material-is) | The record: what a material is | `docs/adr` | **0321** | open |
-| [2](#step-2--the-record-composition-drafted) | The record: composition, drafted | `docs/adr` | **0322** | open |
+| [1](#step-1--the-record-what-a-material-is) | The record: what a material is | `docs/adr` | **0321** | done |
+| [2](#step-2--the-record-composition-drafted) | The record: composition, drafted | `docs/adr` | **0322** | done |
 | [3](#step-3--the-record-assignment) | The record: assignment | `docs/adr` | **0323** | open |
 | [4](#step-4--the-record-images) | The record: images | `docs/adr` | **0324** | open |
 | [5](#step-5--the-record-texture-sets) | The record: texture sets | `docs/adr` | **0325** | open |
@@ -299,6 +299,34 @@ The record answers six questions.
   holding parameters and texture inputs, with MaterialX in a library beside it for graphs, as
   `api/interchange/usd` sits beside `api/interchange`. What a game links to read a material.
 
+**Decided, on 2026-12-20**, in
+[ADR-0321](../adr/scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md):
+
+* **Inputs fed by textures and patterns**, as Blender's Principled BSDF, Painter's channels and
+  glTF's materials are shaped. A material has a surface, a displacement and a volume, as
+  MaterialX, UsdShade and moya's `material` name them. Its surface is OpenPBR Surface by default,
+  so another surface, such as hair, is a different surface on the same terminals.
+* **An input is a constant, a texture, a mesh attribute or a pattern's output.** A mesh attribute
+  is read by name, as MaterialX's `geompropvalue` reads it, so an old document's colour layer
+  still shows. A texture holds its file with `<UDIM>`, its colour space, its UV layer, and its wrap
+  and filter. It holds a transform of its UVs as `KHR_texture_transform` has it, a channel of a
+  packed image, and a scale and a bias. A normal map is a texture on `geometry_normal` with a
+  scale and a convention for its green channel; the evaluator inserts MaterialX's `normalmap`.
+* **Patterns are held in the material**, as nodes named by MaterialX definitions with names
+  unique in the material, never as a `.mtlx` file it refers to, since a file is outside undo and
+  overrides. `.mtlx` documents are read in and written out.
+* **OpenPBR 1.1, by its own names.** Only the inputs an artist sets are stored, and the rest take
+  the specification's defaults, so "unset" and "set to the default" differ. The material records
+  the version of its surface's model. `geometry_thin_walled` belongs to the surface.
+* **A name and an id.** The name is unique in the scene, for people and scripts. The id is a
+  UUID made when the material is, kept through saves, duplicates as references and publishes.
+* **A core library with no MaterialX**, holding the material, OpenPBR's table of inputs and the
+  patterns as data, and a library beside it that reads and writes MaterialX documents and checks
+  them against MaterialX's definitions. Its suite holds the core's table to
+  `ND_open_pbr_surface_surfaceshader`. A game links the core alone.
+* **Rejected**: every material a MaterialX graph, a template with instances, fixed parameters
+  with no patterns, and MaterialX in the core library.
+
 ### Step 2 — The record: composition, drafted
 
 The record is drafted now and left proposed, because a material is the first record an asset
@@ -315,6 +343,21 @@ publishes. [M5](../roadmap/production/m05-ShotsFromSharedAssets.md) accepts or c
 * **What it asks of a mesh's faces.** A face's material is named by something that survives a
   reference: a slot on the geometry that the item maps to a material, or the material's id.
   Record 0323 decides which, and this record says what each allows.
+
+**Drafted, on 2026-12-20**, in
+[ADR-0322](../adr/editor/0322-editor-shots-reference-published-documents-and-override-them.md),
+proposed:
+
+* **References and overrides in the editor's document**, one value at a time, with undo.
+* **A reference resolves to the published editor document**, as Blender's library overrides
+  apply to linked data in its own format, so a shot sees the asset as its artist made it. Every
+  published version is also written as USD beside it, for moya and other tools.
+* **An override names a record's id and one of its values by name.** For a material, that is an
+  input, or a pattern node's input. A material's id is stable across documents, which the ids of
+  `store::Records` are not.
+* **Slots on the geometry allow what composition needs**: items sharing a geometry wear different
+  looks, and a shot changes an item's look without editing the geometry.
+* **Rejected**: references that resolve to the published USD, and USD layers as the document.
 
 ### Step 3 — The record: assignment
 
