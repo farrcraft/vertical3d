@@ -23,11 +23,39 @@ Animation data and arithmetic are in `v3d::animation`
 | `Pose` | Every joint's local translation, rotation and scale, in skeleton order. |
 | `rest(skeleton)` | The skeleton's rest pose. Sample a clip over this. |
 | `blend(from, to, weight)` | Mixes two poses: lerps translations and scales, slerps rotations. Weight 0 is `from`, 1 is `to`. |
+| `blend(from, to, mask, weight)` | Mixes two poses joint by joint, each joint by the weight times its weight in the mask. |
+| `difference(pose, reference)` | The change from a reference pose to a pose, held as a pose. |
+| `add(base, change, weight)` | Adds a weighted change on top of a base. A masked form weighs each joint as the masked blend does. |
 | `palette(skeleton, pose, &out)` | The matrices a vertex is skinned by: each joint made global, then multiplied by its inverse bind. A skeleton in its bind pose gives identity matrices. `out` is resized, so it can be reused across frames. |
 | `Clock` | A duration and whether it loops. It holds no time itself. |
 | `SpriteClip` | A sequence of sprite sheet regions, each shown for its own duration, over a `Clock`. |
 | `Track<T>` | A value keyed in time and lerped, such as a colour over a particle's life. |
 | `Curve` | One number keyed on frames, each key with its own interpolation and slopes, which an animator shapes. |
+
+### Masks and additive poses
+
+A mask is a weight for each joint, in skeleton order, so a clip can move only an arm.
+
+- **A masked blend** weighs each joint by the weight times the joint's weight in the mask. A joint
+  past the mask's end has a weight of 0, so it stays as `from` has it. Each joint's weight is held
+  between 0 and 1, and a weight that is not finite is 0. A joint weighted 0 is `from`'s exactly,
+  and one weighted 1 is `to`'s.
+- **A change** is a pose. Its translation is how far the joint moved, its rotation the turn that
+  follows the reference's own, and its scale the factor the joint grew by on each axis. A joint
+  that did not change is the default joint. A turn is taken the short way round, so half a change
+  turns half of the short way. A reference scale of 0 on an axis gives a factor of 1 there.
+- **Adding** moves each translation by the weighted change, turns each rotation by the change
+  slerped from no turn, and grows each scale by the factor lerped from 1. A weight of 1 added to
+  the reference gives back the pose the change was taken from. The weight is held between 0 and 1,
+  and a weight that is not finite adds nothing.
+- **Order.** Two changes added in either order give one pose, except that two turns about
+  different axes give a different pose in each order.
+- **Sizes.** Poses of different sizes differ by a change of nothing, as many joints as the pose
+  has. A change of a different size from the base adds nothing, and a masked blend of poses of
+  different sizes gives `from`.
+- **An additive clip** is a clip sampled and then taken as a difference from a reference pose,
+  such as the clip's own first frame. Adding that change plays the clip on top of whatever the
+  base pose is doing, so a breath plays over a walk.
 
 ### Clock
 

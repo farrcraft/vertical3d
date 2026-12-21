@@ -65,7 +65,7 @@ number with no record, as the ADR index requires.
 |---|---|---|---|---|
 | [1](#step-1--the-record-the-mixer) | The record: the mixer | `docs/adr` | **0316** | done |
 | [2](#step-2--the-record-events) | The record: events | `docs/adr` | **0317** | done |
-| [3](#step-3--masked-and-additive-poses) | Masked and additive poses | `api/animation` | — | open |
+| [3](#step-3--masked-and-additive-poses) | Masked and additive poses | `api/animation` | — | done |
 | [4](#step-4--the-mixer) | The mixer | `api/animation` | 0316 | open |
 | [5](#step-5--event-keys) | Event keys | `api/animation` | 0317 | open |
 | [6](#step-6--the-mixer-on-an-entity) | The mixer on an entity | `api/ecs` | 0316 | open |
@@ -207,6 +207,16 @@ own first frame.
 **Done when** tests find that a masked blend leaves the joints outside the mask as they were. Adding
 a difference at full weight to its reference gives the pose back. Adding at half weight turns a
 rotation half way, and adds two changes in either order to the same pose.
+
+**State, 2026-12-21: built and tested, not committed.** `api/animation/Pose.h` and `Pose.cxx`
+add `blend(from, to, mask, weight)`, `difference(pose, reference)` and `add(base, change,
+weight)` with a masked form; the unmasked `blend()` shares their joint helper and behaves as
+before. A mask is a `std::span<const float>`, a joint past its end weighted 0. A change is a
+`Pose`: translation moved, the turn after the reference's taken the short way, and the scale's
+factor. `api/animation/tests/PoseTest.cxx` is new, with twelve cases, listed in
+`api/animation/tests/CMakeLists.txt`. `docs/api/Animation.md` gains the rows and a section on
+masks and additive poses. `v3dtest_animation` and `v3dtest_ecs` pass. Nothing is left but the
+commit; `PoseTest.cxx` is a new file.
 
 ### Step 4 — The mixer
 

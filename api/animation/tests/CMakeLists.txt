@@ -4,6 +4,7 @@ v3d_add_test(animation
 	"TestMain.cxx"
 	"AnimationTest.cxx"
 	"CurveTest.cxx"
+	"PoseTest.cxx"
 	"RigTest.cxx"
 	"SpriteClipTest.cxx"
 	"TrackTest.cxx")

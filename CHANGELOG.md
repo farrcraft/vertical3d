@@ -18,6 +18,10 @@ that section to its version, and the section becomes the release's notes.
   documents, checks them against MaterialX's definitions, and translates Standard Surface,
   UsdPreviewSurface and glTF PBR onto OpenPBR. moya translates through it, and its renders are
   unchanged.
+- `api/animation` blends two poses under a mask, a weight for each joint, so a clip can move only
+  some joints. `difference(pose, reference)` gives the change from a reference pose to a pose.
+  `add(base, change, weight)`, with a masked form, adds a weighted change on top of a base, so a
+  clip taken as a difference from its first frame plays on top of another.
 
 ## [0.2.1] - 2026-12-20
 
