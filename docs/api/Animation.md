@@ -27,6 +27,9 @@ Animation data and arithmetic are in `v3d::animation`
 | `difference(pose, reference)` | The change from a reference pose to a pose, held as a pose. |
 | `add(base, change, weight)` | Adds a weighted change on top of a base. A masked form weighs each joint as the masked blend does. |
 | `palette(skeleton, pose, &out)` | The matrices a vertex is skinned by: each joint made global, then multiplied by its inverse bind. A skeleton in its bind pose gives identity matrices. `out` is resized, so it can be reused across frames. |
+| `Mixer` | Plays several clips on one figure at once, on layers, with fades and queues. |
+| `Fades` | How long a mixer takes to change clips: a default, and a time for each pair that has its own. |
+| `sample(mixer, clips, &pose)` | Writes the pose a mixer's layers make over a pose. |
 | `Clock` | A duration and whether it loops. It holds no time itself. |
 | `SpriteClip` | A sequence of sprite sheet regions, each shown for its own duration, over a `Clock`. |
 | `Track<T>` | A value keyed in time and lerped, such as a colour over a particle's life. |
@@ -56,6 +59,86 @@ A mask is a weight for each joint, in skeleton order, so a clip can move only an
 - **An additive clip** is a clip sampled and then taken as a difference from a reference pose,
   such as the clip's own first frame. Adding that change plays the clip on top of whatever the
   base pose is doing, so a breath plays over a walk.
+
+### Mixer
+
+A `Mixer` ([api/animation/Mixer.h](../../api/animation/Mixer.h)) plays clips on a stack of layers,
+applied from lowest to highest. Each layer plays one clip at a time. A clip is an index into the
+model's clips, and the mixer holds only where each stands, so many figures play one set of clips.
+The mixer is a value, reads no file and draws nothing. Which clip plays, and when, is the game's
+decision.
+
+```cpp
+animation::Mixer mixer(fades);
+mixer.play(0, { .clip = walk, .end = clips[walk].duration, .loops = true });
+mixer.play(1, { .clip = wave, .end = clips[wave].duration, .mask = arm });
+...
+mixer.step(step);                               // in simulate()
+...
+animation::Pose pose = animation::rest(skeleton);
+animation::sample(mixer, clips, &pose);         // when drawing
+```
+
+**Entries.** `Mixer::Start` says what to play and how:
+
+| Field | Meaning |
+|---|---|
+| `clip` | The clip's index, or `Mixer::none` for an empty entry, which moves nothing. |
+| `begin`, `end` | The part of the clip that plays, in seconds into it. `end` is usually the clip's duration. A part shorter than a millisecond is a still pose. |
+| `loops` | Whether the clip starts again at its end, or holds its last pose. |
+| `weight` | How much of the clip shows over the layers below, from 0 to 1. |
+| `speed` | Seconds of the clip played in a second. One below 0 or not finite is 0. |
+| `adds` | Whether the clip is added to the layers below. What is added is its change from its own pose at `begin`. |
+| `mask` | The joints the clip moves, as [a mask](#masks-and-additive-poses), or null for every joint it keys. |
+| `fade` | The seconds its fade in takes. Without one, the mixer's `Fades` give it. |
+| `easing` | The fade's `Curve`, or null for the easing of the mixer's `Fades`. |
+| `restart` | Whether `play()` starts the clip again when the layer is already playing it. |
+
+- **`play(layer, start)`** starts a clip now and drops what was queued on the layer. Playing the
+  clip the layer is already playing changes nothing, unless `restart` is set, so a game can call it
+  every step.
+- **`queue(layer, start, delay)`** starts a clip after the last one on the layer reaches its end,
+  and then `delay` seconds. A looping clip is at its end when the loop it is then on finishes. A
+  clip that already holds its last pose, an empty entry and a layer that plays nothing are at their
+  end already, so the delay counts from the next step.
+- **`weight(layer, value)`** and **`speed(layer, value)`** change the entry a layer is playing. A
+  blend driven by a value, such as walk to run by speed, is two layers whose weights the game sets.
+- Both `play()` and `queue()` return the entry's id, which its notices carry.
+
+**Layers.** A layer changes only the joints its clip keys and its mask allows. Every other joint
+shows the layers below, and the lowest layer plays over the pose `sample()` is given.
+
+**Fades.** A fade's length is the entry's own, else the time `Fades` holds for that pair of clips,
+else the default of `Fades`. A length of 0 is a cut, and a mixer with no `Fades` cuts. A pair is
+ordered, so a change and the change back have their own times. The easing curve gives the share of
+the fade that is done by the part of its time that has passed. Both run from 0 to 1, so the curve is
+keyed 0 at frame 0 and 1 at frame 1. A fade with no curve is a straight line.
+
+- **An empty entry** fades a layer out to the layers below, or to the rest pose on the lowest layer.
+  A clip played after it fades in from there. The first entry on a layer has nothing to fade from
+  and starts at full weight, so play an empty entry first to fade it in.
+- **A clip started during a fade** joins a chain, and the pose does not jump. An entry leaves the
+  chain once any entry above it has faded in, since that one covers it. A layer interrupted again
+  and again therefore holds only the fades still running. An entry replaced before its fade had
+  begun shows nothing yet and leaves at once.
+
+**Stepping.** `step(seconds)` moves every layer on. A clip's end, a fade's end and a queued clip's
+start each happen at their own time within the step, so a long step gives what several short ones
+do. A step that is not finite or not above 0 moves nothing.
+
+**Notices.** `notices()` lists what happened in the last step, by time and then by layer. Each holds
+its kind, its layer, the entry's id and clip, and the seconds into the step. What `play()` did since
+the step before is listed at the start of the next one. The next step replaces the list, so a game
+reads it after each step.
+
+| Kind | When |
+|---|---|
+| `Started` | The entry began to play. |
+| `Interrupted` | Another entry started after it on its layer, from `play()` or the queue. |
+| `Ended` | It stopped playing, as an entry above it on its layer had faded in, or it was replaced before its own fade had begun. |
+| `Completed` | It reached its end. A looping entry lists one for each loop, up to 1024 in a step, and an entry being faded from still lists them. A still pose lists one, on its first step. |
+
+Background: [ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md)
 
 ### Clock
 

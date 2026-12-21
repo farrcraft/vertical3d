@@ -66,7 +66,7 @@ number with no record, as the ADR index requires.
 | [1](#step-1--the-record-the-mixer) | The record: the mixer | `docs/adr` | **0316** | done |
 | [2](#step-2--the-record-events) | The record: events | `docs/adr` | **0317** | done |
 | [3](#step-3--masked-and-additive-poses) | Masked and additive poses | `api/animation` | — | done |
-| [4](#step-4--the-mixer) | The mixer | `api/animation` | 0316 | open |
+| [4](#step-4--the-mixer) | The mixer | `api/animation` | 0316 | done |
 | [5](#step-5--event-keys) | Event keys | `api/animation` | 0317 | open |
 | [6](#step-6--the-mixer-on-an-entity) | The mixer on an entity | `api/ecs` | 0316 | open |
 | [7](#step-7--the-mixer-on-a-rig) | The mixer on a rig | `api/animation` | 0316 | open |
@@ -239,9 +239,28 @@ legs and the wave's arm. An additive breath on layer 2 moves the chest on top of
 clip fades over the time set for that pair of clips, else over the default, and an entry's own
 time overrides both. An eased fade reaches half its weight where its curve says. A queued clip
 starts when the one before reaches its end, after its delay. A fade to the rest pose ends at the
-rest pose. Starting a clip during a fade keeps the pose continuous, and starting a third keeps all
-three until the newest has faded in. A time scale of two reaches the clip's end in half the time.
-The notices of a step list each start, interruption, end and completed loop in order.
+rest pose. Starting a clip during a fade keeps the pose continuous, and a third started while both
+still fade keeps all three. An entry leaves the chain, and is listed as ended, once any entry above
+it has fully faded in, so a layer interrupted again and again holds only the fades still running.
+A time scale of two reaches the clip's end in half the time. The notices of a step list each start,
+interruption, end and completed loop in order.
+
+**State, 2026-12-21: finished.** `api/animation/Mixer.h` and `Mixer.cxx`
+hold the mixer and `sample(mixer, clips, &pose)`, and `Fades.h` and `Fades.cxx` hold the default
+fade, the table of pairs and the default easing. `tests/MixerTest.cxx` tests the pose and
+`tests/MixerTimingTest.cxx` the times, the queue and the notices. Both `CMakeLists.txt` list them,
+and `docs/api/Animation.md` has a section on the mixer. `v3dtest_animation` and `v3dtest_ecs` pass.
+The four sources build clean in the `verify` tree. What the later steps need to know:
+
+* **Step 5** lists an event key as a notice. `Mixer::advance()` moves an entry through each loop,
+  and `Notice::at` orders the list.
+* **Step 6** matches the entries of two steps by `Entry::id`. A looping entry's time is held
+  wrapped, so its unwrapped time is `completed * length + time`.
+* **Step 7** reads `Mixer::layers()` as `sample()` does. A clip is an index, so it names a rig's
+  clip as well. `Entry::share()` is the eased share. An entry gains its thresholds there.
+* **An entry leaves a chain once any entry above it has faded in**, not only the newest, as the
+  owner chose on 2026-12-21. `Mixer::travel()` cuts the step where each fade finishes, and
+  `settle()` ends the entries that fade covers. The lowest entry left has always faded in.
 
 ### Step 5 — Event keys
 

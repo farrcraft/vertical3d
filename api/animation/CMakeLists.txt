@@ -3,6 +3,8 @@ v3d_add_api_library(animation
 	"Clip.h" "Clip.cxx"
 	"Clock.h" "Clock.cxx"
 	"Curve.h" "Curve.cxx"
+	"Fades.h" "Fades.cxx"
+	"Mixer.h" "Mixer.cxx"
 	"Pose.h" "Pose.cxx"
 	"Skeleton.h" "Skeleton.cxx"
 	"SpriteClip.h" "SpriteClip.cxx"
