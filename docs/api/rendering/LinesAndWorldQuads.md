@@ -196,6 +196,36 @@ world.unclip();
 
 Background: [ADR-0315](../../adr/rendering/0315-rendering-world-parts-are-clipped-on-the-cpu.md).
 
+### Drawing a cut-out figure
+
+`canvas::Figure` draws the parts of a posed cut-out rig, as `animation::rig::parts()` gives them
+([Animation.md](../Animation.md#cut-out-rigs)). The game chooses the clip, the time, the skin, the
+key and where the figure stands.
+
+```cpp
+rig::Pose pose = rig::rest(figure);
+rig::sample(figure, clip, time, &pose);
+rig::parts(figure, pose, skin, &parts);                    // kept across frames
+drawer.draw(key, parts, textures, place, &order);         // one group under key
+drawer.draw(parts, textures, place, &world);               // or straight onto the canvas
+```
+
+- `place` puts the figure's 2D space in the world: the figure lies in the plane z = 0 of the
+  matrix, with x right and y up.
+- `textures` holds the texture of each of the rig's images, in the order of `Rig::images`. The
+  game resolves each image's texture name, and images of one sheet name the same texture, so
+  they share a batch. A part whose image has no texture in the list is drawn against white.
+- A region is drawn as a quad and a mesh as a triangle list. Each is painted with its part's
+  colour, dark colour and blend mode.
+- The parts between a `ClipStart` and its `ClipEnd` are cut to the clip's polygon, inside or
+  outside. A polygon that `World::clip()` refuses leaves those parts uncut.
+- Into a `DepthOrder`, the figure is one group under its key, so it sorts as one item and keeps
+  its draw order. A group left open is closed first, and the figure's group is closed after it.
+  Onto a `World`, the parts are drawn through the canvas's transform and tint. Any open clip is
+  closed first, and the figure's last clip is closed after it.
+- A `Figure` keeps the vertices it converts, so one kept across frames stops allocating once it
+  has drawn the largest figure.
+
 ### How the three primitives treat depth
 
 | Primitive | In a pass with depth |

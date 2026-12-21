@@ -124,7 +124,7 @@ number with no record, as the ADR index requires.
 | [9](#step-9--the-rig) | The rig | `api/animation` | 0313 | done |
 | [10](#step-10--rigs-made-in-blender) | Rigs made in Blender | `api/asset/tests` | 0313 | done |
 | [11](#step-11--the-reader) | The reader | `api/asset/media` | 0313 | done |
-| [12](#step-12--drawing-a-rig) | Drawing a rig | `api/render/realtime/canvas` | 0312 to 0315 | open |
+| [12](#step-12--drawing-a-rig) | Drawing a rig | `api/render/realtime/canvas` | 0312 to 0315 | done |
 | [13](#step-13--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -167,13 +167,11 @@ Step 13 reads the documents as a whole.
 
 ## Working beside the open plans
 
-[MeshAttributesAndExport](MeshAttributesAndExport.md), [MacosHomebrew](MacosHomebrew.md),
-[MoyaOptix](MoyaOptix.md), [CiPackagesAndTiers](CiPackagesAndTiers.md),
+[MacosHomebrew](MacosHomebrew.md), [MoyaOptix](MoyaOptix.md), [CiPackagesAndTiers](CiPackagesAndTiers.md),
 [AnimationMixing](AnimationMixing.md) and [AnimationConstraints](AnimationConstraints.md) are open.
 
-* **This plan changes nothing in `api/interchange`.** MeshAttributesAndExport is writing glTF there.
-  The runtime loader reads through `interchange::GltfFile` and is not changed by that plan's
-  writer.
+* **This plan changes nothing in `api/interchange`.** The runtime loader reads through
+  `interchange::GltfFile`, and the glTF writer there does not change it.
 * **The extension is shared.** The record of step 2 defines the engine's glTF extension for a rig.
   AnimationMixing adds event keys to it, and AnimationConstraints adds constraints. Each adds its
   part through its own record, as an amendment that names the fields it adds.
@@ -507,7 +505,18 @@ extension is refused with its reason.
 
 ### Step 12 — Drawing a rig
 
-**Open.** The canvas takes a played rig's parts as one group under a key. Each region becomes a
+**Done.** `canvas::Figure` draws the parts `rig::parts()` gives, placed in the world by a matrix,
+onto a `World` or into a `DepthOrder` as one group under a key. The caller gives the texture of
+each of the rig's images. A region becomes a quad and a mesh a triangle list, painted with the
+part's colours and blend. The parts between a clip's start and end are cut to its polygon,
+placed by the same matrix. `FigureTest` has the cases without a device. The device suite's
+`WorldFigureTest` draws both fixtures at two times of their clips, behind a single quad at a
+further key. It checks chosen pixels rather than a committed reference image, since a turned and
+magnified texture is not identical on every driver and Testing.md allows no reference of it. The
+pixels show the far arm over the body at the start and behind it at the end, the body tinted, the
+sleeve bent, the hand swapped and the multiply part cut to its mask.
+
+The canvas takes a played rig's parts as one group under a key. Each region becomes a
 quad and each mesh a triangle list, against its part's texture, with its slot's colours and blend
 mode, and clipped where a clipping attachment says. A matrix the game gives places the figure's 2D
 space in the world. The game still chooses the clip, the time and the key.

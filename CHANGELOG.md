@@ -100,6 +100,9 @@ that section to its version, and the section becomes the release's notes.
   `load<asset::media::kind::Rig>()` gives each rig of a file with its clips and the decoded
   textures stored in it. A joint's turn keeps running past half a circle, and a file whose
   indices do not hold is refused with the reason.
+- `canvas::Figure` draws a posed cut-out rig's parts in the world, placed by a matrix. A region
+  is a quad and a mesh a triangle list, each painted as its slot, and a clipping attachment cuts
+  the parts it covers. In a `DepthOrder` the figure is one group under its key.
 - `canvas::World` paints a quad or a triangle list with a `World::Paint`: a colour, a blend
   mode of normal, additive, multiply or screen, and an optional dark colour that tints the
   texture's dark parts. Normal and additive pictures share a batch. `DepthOrder` keeps each

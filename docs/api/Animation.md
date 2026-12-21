@@ -93,7 +93,9 @@ an in and an out slope, in value per frame.
 A cut-out figure is painted parts on 2D joints, in `v3d::animation::rig`
 ([api/animation/rig/](../../api/animation/rig/)). A `Rig` holds the setup and nothing of a figure
 being played, so many figures share one. A `Pose` is one figure's state. The library reads no file
-and draws nothing.
+and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#reading-a-rig)), and
+`render::realtime::canvas::Figure` draws its parts in the world
+([LinesAndWorldQuads.md](rendering/LinesAndWorldQuads.md#drawing-a-cut-out-figure)).
 
 | Type or function | What it is |
 |---|---|
