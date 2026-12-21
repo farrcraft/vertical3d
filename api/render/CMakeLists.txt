@@ -27,7 +27,6 @@ v3d_add_api_library(render
 	"realtime/entity/Meshes.h" "realtime/entity/Meshes.cpp"
 	"realtime/entity/internal/Placed.h"
 	"realtime/entity/Poses.h" "realtime/entity/Poses.cpp"
-	"realtime/entity/internal/Track.h"
 	"realtime/lighting/Settings.h"
 	"realtime/lighting/SceneUniforms.h" "realtime/lighting/SceneUniforms.cpp"
 	"realtime/lighting/ShadowBounds.h" "realtime/lighting/ShadowFit.h" "realtime/lighting/CascadeFit.h" "realtime/lighting/Cascades.h"

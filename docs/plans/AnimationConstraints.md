@@ -27,7 +27,8 @@ and no constraint either.
 
 **The engine steps simulation on a fixed step.** An app's `simulate(float step)` runs on the
 `Accumulator` in seconds, and `Previous<>` with `interpolated()` draws between steps.
-`Playback` already steps a clip this way. Nothing in the tree simulates a spring or a body.
+`ecs::component::Mixer` already steps clips this way. Nothing in the tree simulates a spring or a
+body.
 
 **Curves exist for a path.** `api/curve` holds Bezier, Catmull-Rom and NURBS curves with their
 evaluation. It does not give a point at a length along a curve.

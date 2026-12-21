@@ -81,11 +81,11 @@ can use. All are in `v3d::ecs::component`.
 | Component | What it is |
 |---|---|
 | `Transform` | Where a thing stands in a 3D world: a position, a quaternion and a scale. It is `type::Transform`. |
-| `Playback` | Which animation clip an entity is playing, how far in, and the clip it is fading out of. |
+| `Mixer` | The animation clips an entity is playing, on layers, with their fades. |
 | `Emitter` | A particle effect carried by an entity, and the particles it has made. |
 
 Each is a plain value. Write its fields directly; there are no setters. `Transform` and
-`Playback` each have an `interpolate()` beside them, so they can be drawn between steps.
+`Mixer` each have an `interpolate()` beside them, so they can be drawn between steps.
 
 ### Your own components
 
@@ -109,33 +109,42 @@ scale. It is the same type an editor item's placement is.
 `Transform` is for things drawn in a 3D world. A 2D game such as pong defines positions of its
 own.
 
-### Playback
+### Mixer
 
-`Playback` ([api/ecs/component/Playback.h](../../api/ecs/component/Playback.h)) says which of a
-model's animation clips an entity is playing. Clips are identified by their index into the
-model's `clips()`. It holds the clip, the time into it, its duration and whether it loops, plus
-the same for the clip being faded out of, and the fade's progress.
+`Mixer` ([api/ecs/component/Mixer.h](../../api/ecs/component/Mixer.h)) holds the animation clips an
+entity is playing. Its `mixer` is an [`animation::Mixer`](Animation.md#mixer), which plays clips on
+layers, with fades and queues. Its `clips` are the model's clips, shared by every entity that plays
+the model.
 
-- **`play(&playback, {.clip, .duration, .loops, .fade})`** starts a clip from the beginning, fading
-  from whatever was playing over `fade` seconds. Asking for the clip already playing changes
-  nothing, so a game can call it every step from whatever chooses its clip. A fade of zero, or
-  nothing playing, cuts.
-- **`advance(registry, step)`** moves every entity's playback on by one step. Call it in
-  `simulate()`. The engine has already taken the step's snapshot.
-- **`crossed(previous, current, marker)`** counts how many times a step passed a marker time in
-  the clip, such as a footstep. It is zero for a step that changed clip.
-- **`Playback::none`** as the clip draws the skeleton's rest pose. Playing it with a fade fades
-  the old clip out into the rest pose over the fade, as any other clip would.
-- It holds no pose. The renderer samples the pose from the interpolated playback each frame.
-- Across a step that changed clip there is no halfway point, so interpolation gives the later
-  step. The fade smooths the change.
-- Which clip plays, and when it changes, is the game's decision. The api provides `play()` and
-  nothing that chooses a clip.
+```cpp
+const auto& skin = meshes.resolve(mesh)->skin;
+component::Mixer playing;
+playing.mixer = animation::Mixer(fades);
+playing.clips = boost::shared_ptr<const std::vector<animation::Clip>>(skin, &skin->clips);
+playing.mixer.play(0, { .clip = walk, .end = skin->clips[walk].duration, .loops = true });
+registry().emplace<component::Mixer>(entity, playing);
+```
 
-A looping clip's time is kept unwrapped and grows without limit. At the fixed step, a float
-stops resolving a millisecond after a little over two hours of continuous looping.
+- **`mixer.play(layer, start)`** starts a clip, and **`mixer.queue(layer, start, delay)`** one to
+  follow. Playing the clip a layer is already playing changes nothing, so a game can call `play()`
+  every step from whatever chooses its clip.
+- **`advance(registry, step)`** moves every entity's mixer on by one step. Call it in `simulate()`.
+  The engine has already taken the step's snapshot.
+- **`mixer.notices()`** lists what the step did: entries that started, ended or completed a loop,
+  and the [events](Animation.md#events) they passed, such as a footstep. Read it after `advance()`,
+  as the next step replaces it.
+- **`clips` are read for their event keys alone.** With none, the mixer plays the same and reports
+  no events. The renderer samples the clips of the entity's mesh.
+- **An empty entry**, whose clip is `animation::Mixer::none`, draws the skeleton's rest pose on the
+  lowest layer. Playing it with a fade fades the old clip out into the rest pose.
+- It holds no pose. The renderer samples the pose from the interpolated mixer each frame.
+- Between steps every entry's time, weight and fade are drawn part way, so the pose moves without a
+  jump across a fade and across a chain of fades. Call `settle<Mixer>` after replacing an entity's
+  `mixer` with another one, because the entries of two mixers cannot be matched.
+- Which clip plays, and when it changes, is the game's decision. The api provides nothing that
+  chooses a clip.
 
-Background: [ADR-0070](../adr/scene/0070-animation-cpu-sampling-playback-on-the-fixed-step.md)
+Background: [ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md)
 
 ### Emitter
 
@@ -200,7 +209,7 @@ The rules:
 ```cpp
 MyEngine::MyEngine(const std::string& path) : v3d::engine::Engine(path) {
     interpolate<v3d::ecs::component::Transform>();
-    interpolate<v3d::ecs::component::Playback>();
+    interpolate<v3d::ecs::component::Mixer>();
 }
 
 bool MyEngine::simulate(float step) {

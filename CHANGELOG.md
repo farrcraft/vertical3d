@@ -50,6 +50,10 @@ that section to its version, and the section becomes the release's notes.
 - moya refuses to make a texture from an EXR file whose channels are subsampled, as a luminance
   and chroma file's are.
 - imagetool writes a JPEG at quality 98.
+- An entity plays its clips through `ecs::component::Mixer`, which replaces
+  `ecs::component::Playback`. It holds an `animation::Mixer` and the model's clips, `advance()`
+  steps it, and it is drawn between steps without a jump at the start or end of a fade. `play()` is
+  the mixer's own, and event keys and notices replace `crossed()`.
 
 ## [0.2.1] - 2026-12-20
 

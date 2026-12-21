@@ -13,7 +13,7 @@ step these from entities. Terms are defined in the [glossary](README.md#glossary
 
 Animation data and arithmetic are in `v3d::animation`
 ([api/animation/](../../api/animation/), `v3dlib_animation`). Playing an animation on an entity is
-`ecs::component::Playback`, covered in [ECS.md](ECS.md#playback).
+`ecs::component::Mixer`, covered in [ECS.md](ECS.md#mixer).
 
 | Type or function | What it is |
 |---|---|
@@ -31,6 +31,7 @@ Animation data and arithmetic are in `v3d::animation`
 | `Mixer` | Plays several clips on one figure at once, on layers, with fades and queues. |
 | `Fades` | How long a mixer takes to change clips: a default, and a time for each pair that has its own. |
 | `sample(mixer, clips, &pose)` | Writes the pose a mixer's layers make over a pose. |
+| `interpolate(from, to, alpha)` | A mixer part way between two steps, to sample from when drawing. |
 | `Clock` | A duration and whether it loops. It holds no time itself. |
 | `SpriteClip` | A sequence of sprite sheet regions, each shown for its own duration, over a `Clock`. |
 | `Track<T>` | A value keyed in time and lerped, such as a colour over a particle's life. |
@@ -128,6 +129,17 @@ keyed 0 at frame 0 and 1 at frame 1. A fade with no curve is a straight line.
 alone. Without the clips it reports no events. A clip's end, a fade's end and a queued clip's
 start each happen at their own time within the step, so a long step gives what several short ones
 do. A step that is not finite or not above 0 moves nothing.
+
+**Drawing between steps.** `interpolate(from, to, alpha)` takes the mixer before a step and after
+it, and gives one to sample part way between. It has no queue, fades or notices, so it is never
+stepped.
+
+- Each entry's time, weight and fade are drawn part way. A looping entry's time runs forwards
+  through the end of its loop.
+- An entry that started during the step is drawn from its begin, its fade starting from nothing.
+- An entry that ended during the step stands still until the fade that covered it has finished, so
+  the pose does not jump at the end of a fade.
+- A cut shows the new entry for the whole of the step.
 
 **Notices.** `notices()` lists what happened in the last step, by time and then by layer. Each holds
 its kind, its layer, the entry's id and clip, and the seconds into the step. A `Fired` one also

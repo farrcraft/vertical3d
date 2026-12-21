@@ -6,7 +6,7 @@
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
 #include <api/asset/media/kind/Model.h>
-#include <api/ecs/component/Playback.h>
+#include <api/ecs/component/Mixer.h>
 #include <api/ecs/component/Transform.h>
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
@@ -43,7 +43,7 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
-using v3d::ecs::component::Playback;
+using v3d::ecs::component::Mixer;
 using v3d::ecs::component::Transform;
 using v3d::render::realtime::frame::Frame;
 using v3d::render::realtime::resource::MeshHandle;
@@ -196,7 +196,7 @@ BOOST_AUTO_TEST_CASE(poses_are_laid_end_to_end) {
 }
 
 /**
- * An entity with no playback, and one playing nothing, stand in the rest pose, whose palette
+ * An entity with no mixer, and one playing nothing, stand in the rest pose, whose palette
  * is the identity. An entity whose mesh was released is not posed.
  **/
 BOOST_AUTO_TEST_CASE(an_entity_with_nothing_playing_stands_at_rest) {
@@ -208,7 +208,7 @@ BOOST_AUTO_TEST_CASE(an_entity_with_nothing_playing_stands_at_rest) {
     entt::registry registry;
     lay(&registry, strip);
     const entt::entity idle = lay(&registry, strip);
-    registry.emplace<Playback>(idle);
+    registry.emplace<Mixer>(idle);
     const entt::entity released = lay(&registry, doomed);
     BOOST_REQUIRE(meshes.release(doomed));
 
@@ -272,10 +272,10 @@ BOOST_AUTO_TEST_CASE(a_bent_strip_is_drawn_and_silent) {
     const entt::entity entity = lay(&registry, strip);
     const boost::shared_ptr<v3d::image::Image> rested = draw(&headless, registry, meshes, &lit, target, "data_out/skinned_rest.png");
 
-    Playback playback;
-    v3d::ecs::component::play(&playback, {.clip = *bend, .duration = meshes.resolve(strip)->skin->clips[*bend].duration, .loops = false, .fade = 0.0F});
-    v3d::ecs::component::advance(&playback, 0.5F);
-    registry.emplace<Playback>(entity, playback);
+    Mixer playing;
+    playing.mixer.play(0, {.clip = *bend, .end = meshes.resolve(strip)->skin->clips[*bend].duration});
+    v3d::ecs::component::advance(&playing, 0.5F);
+    registry.emplace<Mixer>(entity, playing);
     const boost::shared_ptr<v3d::image::Image> bent = draw(&headless, registry, meshes, &lit, target, "data_out/skinned_bend.png");
     BOOST_REQUIRE(rested && bent);
     BOOST_CHECK(headless.silent());
@@ -304,9 +304,9 @@ BOOST_AUTO_TEST_CASE(an_exported_rig_is_drawn_mid_clip) {
 
     entt::registry registry;
     const entt::entity entity = lay(&registry, rig);
-    Playback playback;
-    v3d::ecs::component::play(&playback, {.clip = *bend, .duration = duration, .loops = false, .fade = 0.0F});
-    registry.emplace<Playback>(entity, playback);
+    Mixer playing;
+    playing.mixer.play(0, {.clip = *bend, .end = duration});
+    registry.emplace<Mixer>(entity, playing);
 
     std::vector<boost::shared_ptr<v3d::image::Image>> pictures;
     for (int third = 0; third < 3; third++) {

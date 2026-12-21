@@ -68,7 +68,7 @@ number with no record, as the ADR index requires.
 | [3](#step-3--masked-and-additive-poses) | Masked and additive poses | `api/animation` | — | done |
 | [4](#step-4--the-mixer) | The mixer | `api/animation` | 0316 | done |
 | [5](#step-5--event-keys) | Event keys | `api/animation` | 0317 | done |
-| [6](#step-6--the-mixer-on-an-entity) | The mixer on an entity | `api/ecs` | 0316 | open |
+| [6](#step-6--the-mixer-on-an-entity) | The mixer on an entity | `api/ecs` | 0316 | done |
 | [7](#step-7--the-mixer-on-a-rig) | The mixer on a rig | `api/animation` | 0316 | open |
 | [8](#step-8--events-from-gltf) | Events from glTF | `api/asset/media`, `api/model` | 0317 | open |
 | [9](#step-9--the-documents) | The documents | `docs` | — | open |
@@ -311,6 +311,23 @@ demos moves to it.
 **Done when** tests find an entity's mixer steps on the fixed step and draws between steps as
 `Playback` did, with a pose that changes continuously across a fade and across a chain of fades.
 No `Playback` is left in the tree. The model the lit device tests skin draws as before.
+
+**State, 2026-12-21: finished.** `animation::interpolate()` in
+`api/animation/Mixer.h` and `Mixer.cxx` draws a mixer between two steps.
+`api/ecs/component/Mixer.h` and `Mixer.cpp` replace `Playback.h` and `Playback.cpp`, which are
+deleted. The component holds an `animation::Mixer` and a shared pointer to the clips `step()`
+reads event keys from. `api/render/realtime/entity/Poses.cpp` and `Poses.h` sample it, and
+`SkinTest.cpp` and `LitCrowdTest.cpp` play through it. No demo played a clip.
+`api/animation/tests/MixerInterpolateTest.cxx` and `api/ecs/tests/MixerTest.cpp` are new,
+`PlaybackTest.cpp` is deleted, and the `CMakeLists.txt` of `api/ecs` and of both suites list the
+files. `docs/api/Animation.md`, `ECS.md` and `rendering/Lighting.md` describe it.
+`v3dtest_animation`, `v3dtest_ecs`, `v3dtest_render` and `v3dtest_render_device` pass, and the
+pictures the device tests write are the same bytes as before. `Mixer.cxx` and `MixerTest.cpp`
+build clean in `out/build/verify`.
+
+* **An entry that ended in a step** is drawn standing still until that step's fade has finished,
+  so the end of a fade does not jump. `Playback` dropped it at once.
+* **Step 7** draws a rig between steps with the same `interpolate()`, as it holds no clip.
 
 ### Step 7 — The mixer on a rig
 

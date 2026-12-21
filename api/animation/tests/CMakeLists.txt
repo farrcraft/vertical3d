@@ -6,6 +6,7 @@ v3d_add_test(animation
 	"CurveTest.cxx"
 	"EventTest.cxx"
 	"MixerEventTest.cxx"
+	"MixerInterpolateTest.cxx"
 	"MixerTest.cxx"
 	"MixerTimingTest.cxx"
 	"PoseTest.cxx"

@@ -5,6 +5,8 @@
 
 #include "Mixer.h"
 
+#include <api/animation/internal/Steps.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -16,7 +18,10 @@
 
 #include <boost/shared_ptr.hpp>
 
+#include <glm/common.hpp>
+
 #include "Clip.h"
+#include "Clock.h"
 #include "Curve.h"
 #include "Event.h"
 #include "Fades.h"
@@ -71,6 +76,53 @@ Pose posed(const Mixer::Entry& entry, std::span<const Clip> clips, const Pose& b
     Pose over = below;
     sample(clip, time, &over);
     return entry.mask ? blend(below, over, *entry.mask, entry.weight) : blend(below, over, entry.weight);
+}
+
+/**
+ * An entry as it was when it started.
+ **/
+Mixer::Entry started(const Mixer::Entry& entry) {
+    Mixer::Entry start = entry;
+    start.time = 0.0F;
+    start.completed = 0;
+    start.faded = 0.0F;
+    return start;
+}
+
+/**
+ * An entry alpha of the way from one step to the next.
+ **/
+Mixer::Entry between(const Mixer::Entry& from, const Mixer::Entry& to, float alpha) {
+    Mixer::Entry drawn = to;
+    // moved back by the loops completed since, the earlier time runs forwards to the later one
+    const float earlier = to.loops ? from.time - (static_cast<float>(to.completed - from.completed) * to.length) : from.time;
+    const float time = glm::mix(earlier, to.time, alpha);
+    drawn.time = to.loops ? Clock(to.length, true).sample(time) : time;
+    drawn.weight = glm::mix(from.weight, to.weight, alpha);
+    drawn.faded = glm::mix(from.faded, to.faded, alpha);
+    return drawn;
+}
+
+/**
+ * A layer's entries alpha of the way from one step to the next, with those that ended during it.
+ *
+ * Entries start in the order of their ids, so both lists rise by id.
+ **/
+std::vector<Mixer::Entry> between(const internal::Steps& steps, float alpha) {
+    std::vector<Mixer::Entry> drawn;
+    std::size_t earlier = 0;
+    for (const Mixer::Entry& entry : steps.to) {
+        for (; earlier < steps.from.size() && steps.from[earlier].id < entry.id; earlier++) {
+            drawn.push_back(steps.from[earlier]);
+        }
+        if (earlier < steps.from.size() && steps.from[earlier].id == entry.id) {
+            drawn.push_back(between(steps.from[earlier], entry, alpha));
+            earlier++;
+        } else {
+            drawn.push_back(between(started(entry), entry, alpha));
+        }
+    }
+    return drawn;
 }
 
 };  // namespace
@@ -355,6 +407,17 @@ Mixer::Layer& Mixer::reach(std::size_t layer) {
         layers_.resize(layer + 1);
     }
     return layers_[layer];
+}
+
+Mixer interpolate(const Mixer& from, const Mixer& to, float alpha) {
+    Mixer drawn;
+    drawn.layers_.resize(to.layers_.size());
+    for (std::size_t layer = 0; layer < to.layers_.size(); layer++) {
+        const std::span<const Mixer::Entry> earlier =
+            layer < from.layers_.size() ? std::span<const Mixer::Entry>(from.layers_[layer].entries) : std::span<const Mixer::Entry>();
+        drawn.layers_[layer].entries = between({ .from = earlier, .to = to.layers_[layer].entries }, alpha);
+    }
+    return drawn;
 }
 
 void sample(const Mixer& mixer, std::span<const Clip> clips, Pose* pose) {

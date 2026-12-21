@@ -239,6 +239,8 @@ class Mixer final {
      **/
     const std::vector<Layer>& layers() const noexcept;
 
+    friend Mixer interpolate(const Mixer& from, const Mixer& to, float alpha);
+
  private:
     /**
      * The shortest part of a clip, in seconds, that plays rather than standing still.
@@ -365,6 +367,22 @@ class Mixer final {
     std::vector<Notice> pending_;   /**< what play() did since the last step **/
     uint32_t ids_ = 0;
 };
+
+/**
+ * The mixer alpha of the way from one step to the next, for sample() to draw between steps.
+ *
+ * Each entry's time, weight and fade are drawn part way. A looping entry's time runs forwards
+ * through the end of its loop. An entry that started during the step is drawn from its begin, with
+ * its fade starting from nothing. One that ended during the step stands still until the fade that
+ * covered it has finished, so the pose does not jump. A cut shows the new entry at once.
+ *
+ * @param from the mixer as it was before the step
+ * @param to the same mixer after the step
+ * @param alpha from 0 to 1
+ * @return what the layers play. It has no queue, no fades and no notices, so it is drawn and not
+ *         stepped
+ **/
+Mixer interpolate(const Mixer& from, const Mixer& to, float alpha);
 
 /**
  * Write the pose a mixer's layers make over a pose, from the lowest layer to the highest.

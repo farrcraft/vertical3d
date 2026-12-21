@@ -11,6 +11,7 @@ v3d_add_api_library(animation
 	"SpriteClip.h" "SpriteClip.cxx"
 	"Track.h"
 	"internal/Segment.h"
+	"internal/Steps.h"
 	"rig/Clip.h"
 	"rig/Image.h"
 	"rig/Joint.h"
