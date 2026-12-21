@@ -346,14 +346,14 @@ remembered ones that are out of sight.
 
 ## Diorama
 
-A small village seen from above: two houses, a ring of trees and a well on a square of grass,
-under a sun that goes around the sky once every two minutes. A sign reading "Village Well"
-stands over the well, drawn from its glyphs' curves and turned to face the camera. It is sharp
-from every side and at every zoom, and a house in front of it hides it. A dark outline and a
-soft shadow, drawn from its glyphs' distance fields, keep it readable against the grass. There
-is no game. Sources are in `demos/diorama/src/`.
+A small village seen from above: two houses, a ring of trees, a well and a robot the editor
+modelled, on a square of grass. A sun goes around the sky once every two minutes. A sign
+reading "Village Well" stands over the well, drawn from its glyphs' curves and turned to face
+the camera. It is sharp from every side and at every zoom, and a house in front of it hides it.
+A dark outline and a soft shadow, drawn from its glyphs' distance fields, keep it readable
+against the grass. There is no game. Sources are in `demos/diorama/src/`.
 
-![A village of two houses, a ring of trees and a well, lit and shadowed from above](images/diorama.png)
+![A village of two houses, a ring of trees, a well and a robot, lit and shadowed from above](images/diorama.png)
 
 *Captured by `node scripts/pictures.ts`, which starts diorama with `--capture`.*
 
@@ -377,15 +377,21 @@ is no game. Sources are in `demos/diorama/src/`.
 | `config.json`, `mappings.json`, `vgui.json`, `window.json` | Config, bindings, menu, window size |
 | `sounds.json` | The well's clip, under the id `well` |
 | `models/ground.glb`, `house.glb`, `tree.glb`, `well.glb` | The four models, each one mesh with a material per colour and its origin at the centre of its base |
+| `models/robot.glb` | The hovering robot the editor's example `robot.ts` models, as the editor exports it, facing +z |
 | `well.wav` | Four seconds of running water, which loops without a seam |
 
-The models and the sound are generated, and `demos/diorama/assets/` holds what generates them.
-Run either from the root of the tree, and commit what it writes:
+The four village models and the sound are generated, and `demos/diorama/assets/` holds what
+generates them. Run either from the root of the tree, and commit what it writes:
 
 ```
 "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python demos/diorama/assets/make_models.py
 node demos/diorama/assets/make_sounds.ts
 ```
+
+`models/robot.glb` is the editor's export of `vertical3d/data/scripts/examples/robot.ts`. The
+editor's suite runs the example and fails when the export differs from the committed file.
+Copy the export over it after changing the example or the glTF writer. The `diorama` suite reads
+it through `api/asset` and checks its normals, UVs and winding.
 
 **What the diorama is the reference for:**
 

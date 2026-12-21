@@ -3,9 +3,10 @@
 //
 // Each part starts as a primitive, one unit across and centred on its origin, and is shaped by
 // moving its faces in its own space. A new item is the selection, so edit.rename names it before
-// anything else is made. A cube's faces are numbered front (-z), right (+x), top (+y), left (-x),
-// back (+z) and bottom (-y). Its first twelve half edges belong to the front, the right and the
-// top faces, four each: f[2] is the top, and e[0] and e[2] are opposite edges of the front.
+// anything else is made. A cube's faces are numbered -z, +x, +y, -x, +z and -y. Its first twelve
+// half edges belong to the -z, +x and +y faces, four each: f[2] is the top, and e[0] and e[2] are
+// opposite edges of the -z face. Each part is modelled facing -z, and the whole robot is turned
+// half a turn at the end, so it faces +z, the way a glTF asset faces and the Front view looks.
 // An extrude or an inset keeps each face's number and adds its new faces after the others, so a
 // face can be extruded or inset again by the same number. An extruded face has not moved until
 // transform.poly.move moves it.
@@ -92,9 +93,10 @@ create.group({ items: ['Body', 'HeadTurn', 'ArmLeft', 'ArmRight'] });
 edit.rename({ name: 'Robot' });
 
 // Two seconds at 24 frames a second. A key is made where the item stands when it is set, so the
-// first and last keys are set before the item moves for the keys between them.
+// first and last keys are set before the item moves for the keys between them. The robot is
+// turned to face +z, which puts the arm modelled at -x on its right side, at +x.
 timeline.range({ start: 1, end: 49 });
-transform.place({ items: ['Robot'], translation: [0, 1, 0] });
+transform.place({ items: ['Robot'], translation: [0, 1, 0], rotation: [0, 180, 0] });
 for (const frame of [1, 49]) {
     timeline.set({ items: ['Robot', 'HeadTurn'], frame });
 }
@@ -105,14 +107,14 @@ timeline.set({ items: ['HeadTurn'], frame: 13 });
 transform.place({ items: ['HeadTurn'], rotation: [0, -35, 0] });
 timeline.set({ items: ['HeadTurn'], frame: 37 });
 
-// a camera or a light with no rotation faces +z, so the camera stands at -z to face the robot.
-// It closes in on the robot by narrowing its field of view
-create.perspective.camera({ translation: [0, 1.5, -4], rotation: [5, 0, 0], fov: 40, extent: 5, near: 0.1, far: 100 });
+// a camera or a light with no rotation faces +z, so the camera stands at +z and is turned half a
+// turn to face the robot. It closes in on the robot by narrowing its field of view
+create.perspective.camera({ translation: [0, 1.5, 4], rotation: [5, 180, 0], fov: 40, extent: 5, near: 0.1, far: 100 });
 edit.rename({ name: 'Shot' });
 timeline.set({ items: ['Shot'], frame: 1 });
 edit.set({ items: ['Shot'], path: 'lens.fov', value: 28 });
 timeline.set({ items: ['Shot'], frame: 49 });
-create.light.distant({ translation: [2, 4, -3], rotation: [45, -30, 0] });
+create.light.distant({ translation: [-2, 4, 3], rotation: [45, 150, 0] });
 edit.rename({ name: 'Sun' });
 
 project.save();

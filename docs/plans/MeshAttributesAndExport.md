@@ -147,7 +147,7 @@ as a number with no record, as the ADR index requires.
 | [16](#step-16--the-robot) | The robot | `data/scripts/examples`, `src/app`, `src/document`, `tests` | — | done |
 | [17](#step-17--the-record-the-hand-of-the-world) | The record: the hand of the world | `docs/adr` | **0320** | done |
 | [18](#step-18--the-editor-seen-right-handed) | The editor seen right-handed | `src/view`, `src/render`, `src/manipulator`, `data` | 0320 | done |
-| [19](#step-19--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `moya/tests` | — | open |
+| [19](#step-19--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `api/interchange/usd` | — | done |
 | [20](#step-20--the-documents) | The documents | `docs` | — | open |
 
 Paths without a root are under `vertical3d/`.
@@ -923,22 +923,48 @@ What landed:
 
 ### Step 19 — The milestone's checks
 
-**Open.** The robot is held to [the milestone's check](../roadmap/production/m01-MeshAttributesAndExport.md#done-when).
+**Done.** The robot is held to [the milestone's check](../roadmap/production/m01-MeshAttributesAndExport.md#done-when).
 
-* **A demo loads its glTF.** A case in diorama's suite loads `robot.glb` through `api/asset`'s
-  glTF loader, and checks its normals and UVs against the editor's mesh.
-* **moya renders its USD.** moya.exe renders `robot.usda` through the Hydra delegate. A case in
-  moya's suite holds that render to the editor's RIB export of the same frame, by the comparison
-  the path scenes use, and commits the reference.
-* **A distant light in USD is the editor's.** The USD writer leaves a `DistantLight` at
+* **A demo loads its glTF.** Done. The diorama places `robot.glb` in the village beside the
+  well, and a case in diorama's suite loads it through `api/asset`. Each normal is of unit
+  length, each UV is within the texture, every triangle winds counter-clockwise seen from the
+  side its normals face, and the frontmost triangle faces +z. The committed file is the editor's
+  export of `robot.ts`, and the editor's robot case fails when a fresh export differs from it.
+* **moya renders its USD.** Done. moya.exe renders `robot.usda` through the Hydra delegate as
+  it renders the editor's RIB export of the same frame. Each block of a four by four grid is as
+  bright in both, and the sun's side is the brighter in both. The case is in the editor's suite,
+  where it exports the robot afresh. A committed pair in moya's suite would go stale with every
+  change to either exporter, and the RIB export names its picture by an absolute path. Two things
+  made the renders differ:
+  * The USD export bound no material, so moya shaded it mid grey where the RIB export binds RI's
+    white matte. The owner chose on 2026-12-20 that the writer binds one white matte to every
+    mesh until the scene holds materials. It is a `UsdPreviewSurface` that is diffuse only,
+    coloured by `displayColor`, in `root/_materials` where Blender writes its materials. The reader
+    leaves out the scope that holds it.
+  * The robot faced -z, the old front. It is turned half a turn, with its camera and sun, so it
+    faces +z as a glTF asset does.
+* **A distant light in USD is the editor's.** Done. The USD writer leaves a `DistantLight` at
   UsdLux's angle of 0.53 degrees, unnormalized, so moya spreads its intensity as a radiance over
   that cone and `robot.usda` renders black. The editor's distant light has no angle, and its
   intensity is the irradiance it gives, so the writer sets `inputs:angle` to 0, and a case in
   `v3dtest_interchange_usd` reads it.
-* **A round trip through Blender keeps its attributes.** A Blender fixture generator imports
-  `robot.glb` and `robot.usda` into Blender 5.3 and exports each again. The results are committed,
-  and a case in the editor's suite imports them and compares them with the robot: UVs, normals
-  and keys through both, creases through USD.
+* **A round trip through Blender keeps its attributes.** Done.
+  `vertical3d/tests/fixtures/make_blender_robot.py` imports `robot.glb` and `robot.usda` into
+  Blender 5.3 and exports each again, and the results are committed. A case in the editor's suite
+  imports them and compares them with a fresh run of the robot. Every corner of every part keeps
+  its position, normal and UV through both. The rise and fall and the head's turn keep their
+  values on every key through both. The camera's angle and the body's creases keep theirs
+  through USD. The robot's case fails when a fresh export differs from the committed `robot.usda`
+  or from the diorama's `robot.glb`. Three things the checks found:
+  * The USD writer ended the stage a frame late. A timeline's last frame is held in seconds, and
+    49 / 24 as a float comes back as a little over 49 when multiplied by 24, so its code was
+    rounded up to 50. A time within a thousandth of a frame of a whole frame is now that frame,
+    and a case in `v3dtest_interchange_usd` holds a timeline of 1 to 49 to its codes.
+  * Blender gives a camera the vertical aperture its picture's shape gives, so the generator sets
+    a picture of 640 by 480, the robot shot's shape. At Blender's default of 16 by 9 the camera
+    came back with a narrower vertical angle.
+  * Blender writes USD with z up, so the round trip also reads a stage the reader has to turn
+    upright.
 
 ### Step 20 — The documents
 

@@ -10,7 +10,7 @@ v3d_add_test(interchange_usd
 # light and utility validators. Boost.Filesystem
 # makes the directory they write into.
 target_link_libraries(v3dtest_interchange_usd PRIVATE v3dlib_interchange_usd v3dlib_interchange v3dlib_curve v3dlib_type
-	usd usdGeom usdValidation usdGeomValidators usdLuxValidators usdUtilsValidators Boost::filesystem)
+	usd usdGeom usdLux usdValidation usdGeomValidators usdLuxValidators usdShadeValidators usdUtilsValidators Boost::filesystem)
 v3d_copy_usd_plugins(v3dtest_interchange_usd)
 
 # The fixtures are the interchange suite's: make_scene_fixture.py writes scene.usda beside

@@ -135,6 +135,12 @@ class Writer final {
      **/
     void addPrototypes();
     /**
+     * Write the one surface every mesh is drawn with, beneath the root's _materials scope, and
+     * bind it to the root so each mesh and instance takes it. It is the editor's matte: white,
+     * diffuse only, and coloured by a mesh's displayColor where it has one.
+     **/
+    void addSurface(const pxr::UsdPrim& root);
+    /**
      * Which of a mesh, a camera, a light and curves a node holds, and its curves' groups.
      **/
     struct Contents {

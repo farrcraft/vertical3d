@@ -63,8 +63,9 @@ that section to its version, and the section becomes the release's notes.
   the unit given, which reads back as the scene. It writes each node's placement in its rotation
   order, a mesh's normals, UV sets, colours, other attributes and creases, cameras, lights,
   curves and hidden nodes, and samples every key on every frame. A shared mesh is written once
-  and instanced. It notes what USD cannot hold. `interchange::sample()` gives a channel's value
-  at a time.
+  and instanced. A distant light has no angle, so it lights as the editor's does, and every mesh
+  is drawn with one white matte coloured by its `displayColor`. It notes what USD cannot hold.
+  `interchange::sample()` gives a channel's value at a time.
 - The USD reader reads the rotation order, the timeline, a camera's and a light's keys,
   `displayOpacity` and a mesh's other primvars, and shares an instanced mesh. It leaves out a
   root marked `Blender:generated`, and takes a mesh, camera, light or curves prim as part of its
@@ -79,7 +80,8 @@ that section to its version, and the section becomes the release's notes.
   own space, so a script can pull out a face it extruded.
 - The example `robot.ts` models a hovering robot from primitives, gives it hard, creased edges
   and a coloured tip, keys it, its head and its camera over two seconds, and exports it as glTF
-  and USD.
+  and USD. It faces +z, as a glTF asset does. The diorama places its glTF export in the village,
+  and moya renders its USD export as it renders the RIB export.
 - `canvas::World::triangles()` draws a textured triangle list in the world, placed and tinted as a
   quad is, and in one batch with quads of the same texture.
 - `canvas::DepthOrder` sorts triangle lists, and takes a group. Entries added between `group()`

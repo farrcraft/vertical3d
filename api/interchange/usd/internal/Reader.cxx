@@ -120,6 +120,11 @@ Imported Reader::read() {
         if (generatedRoot(*prim)) {
             continue;
         }
+        const pxr::VtValue surface = prim->GetCustomDataByKey(pxr::TfToken(std::string(SURFACE)));
+        if (prim->IsA<pxr::UsdGeomScope>() && surface.IsHolding<bool>() && surface.UncheckedGet<bool>()) {
+            prim.PruneChildren();
+            continue;
+        }
         if (addPrim(*prim)) {
             prim.PruneChildren();
         }

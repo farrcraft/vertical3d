@@ -21,6 +21,7 @@
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/type/Transform.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/value.h>
@@ -33,12 +34,17 @@
 #include <pxr/usd/usdGeom/primvar.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usdLux/distantLight.h>
+#include <pxr/usd/usdShade/material.h>
+#include <pxr/usd/usdShade/materialBindingAPI.h>
+#include <pxr/usd/usdShade/shader.h>
 #include <pxr/usdValidation/usdValidation/context.h>
 #include <pxr/usdValidation/usdValidation/error.h>
 #include <pxr/usdValidation/usdValidation/registry.h>
 #include <pxr/usdValidation/usdValidation/validator.h>
 #include <pxr/usdValidation/usdGeomValidators/validatorTokens.h>
 #include <pxr/usdValidation/usdLuxValidators/validatorTokens.h>
+#include <pxr/usdValidation/usdShadeValidators/validatorTokens.h>
 #include <pxr/usdValidation/usdUtilsValidators/validatorTokens.h>
 
 #include <algorithm>
@@ -108,8 +114,8 @@ void checkClose(const glm::mat4& actual, const glm::mat4& expected) {
 }
 
 /**
- * Check a written stage with OpenUSD's geometry, light and utility validators, which find no
- * error or warning in it.
+ * Check a written stage with OpenUSD's geometry, light, shading and utility validators,
+ * which find no error or warning in it.
  **/
 void validate(const std::string& path) {
     const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
@@ -117,8 +123,13 @@ void validate(const std::string& path) {
     // the validators are named from each library's own list, so the libraries are loaded
     pxr::TfTokenVector names = pxr::UsdGeomValidatorNameTokens->allTokens;
     const pxr::TfTokenVector& lights = pxr::UsdLuxValidatorNameTokens->allTokens;
+    const pxr::TfTokenVector& shading = pxr::UsdShadeValidatorNameTokens->allTokens;
     const pxr::TfTokenVector& utilities = pxr::UsdUtilsValidatorNameTokens->allTokens;
     names.insert(names.end(), lights.begin(), lights.end());
+    names.insert(names.end(), shading.begin(), shading.end());
+    // the shader registry here holds no definition of UsdPreviewSurface, since the plugin that
+    // gives one is not shipped, so a shader's id is not checked against it
+    std::erase(names, pxr::UsdShadeValidatorNameTokens->shaderSdrCompliance);
     names.insert(names.end(), utilities.begin(), utilities.end());
     const std::vector<const pxr::UsdValidationValidator*> validators = pxr::UsdValidationRegistry::GetInstance().GetOrLoadValidatorsByName(names);
     BOOST_REQUIRE_EQUAL(validators.size(), names.size());
@@ -622,6 +633,63 @@ BOOST_AUTO_TEST_CASE(usd_writes_a_shared_mesh_once_as_instances_test) {
 }
 
 /**
+ * A distant light is written with no angle, as the editor's has none, so its intensity is the
+ * irradiance it gives and a renderer does not spread it over the sun's disc.
+ **/
+BOOST_AUTO_TEST_CASE(usd_writes_a_distant_light_with_no_angle_test) {
+    const std::string path = writtenPath("distant.usda");
+    writeFile(everything(), path);
+    const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
+    BOOST_REQUIRE(stage);
+    const pxr::UsdLuxDistantLight sun(stage->GetPrimAtPath(pxr::SdfPath("/root/SunLight")));
+    BOOST_REQUIRE(sun);
+    BOOST_CHECK(sun.GetAngleAttr().HasAuthoredValue());
+    float angle = -1.0F;
+    BOOST_REQUIRE(sun.GetAngleAttr().Get(&angle));
+    BOOST_CHECK_EQUAL(angle, 0.0F);
+    float intensity = 0.0F;
+    BOOST_REQUIRE(sun.GetIntensityAttr().Get(&intensity));
+    BOOST_CHECK_EQUAL(intensity, 3.0F);
+}
+
+/**
+ * Every mesh, an instance's included, is drawn with one white matte coloured by its
+ * displayColor, and the surface reads back as nothing: no node and no note.
+ **/
+BOOST_AUTO_TEST_CASE(usd_binds_one_matte_to_every_mesh_test) {
+    const std::string path = writtenPath("surface.usda");
+    writeFile(everything(), path);
+    const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
+    BOOST_REQUIRE(stage);
+    for (const char* mesh : { "/root/Group/Left/Panel", "/root/Group/Right/Beneath" }) {
+        const pxr::UsdPrim prim = stage->GetPrimAtPath(pxr::SdfPath(mesh));
+        BOOST_REQUIRE_MESSAGE(prim, mesh);
+        const pxr::UsdShadeMaterial bound = pxr::UsdShadeMaterialBindingAPI(prim).ComputeBoundMaterial();
+        BOOST_REQUIRE_MESSAGE(bound, mesh);
+        BOOST_CHECK_EQUAL(bound.GetPath().GetString(), "/root/_materials/Surface");
+    }
+    const pxr::UsdShadeShader matte(stage->GetPrimAtPath(pxr::SdfPath("/root/_materials/Surface/Matte")));
+    BOOST_REQUIRE(matte);
+    pxr::GfVec3f specular(1.0F);
+    BOOST_REQUIRE(matte.GetInput(pxr::TfToken("specularColor")).Get(&specular));
+    BOOST_CHECK(specular == pxr::GfVec3f(0.0F));
+    const pxr::UsdShadeShader colour(stage->GetPrimAtPath(pxr::SdfPath("/root/_materials/Surface/Colour")));
+    BOOST_REQUIRE(colour);
+    std::string varname;
+    BOOST_REQUIRE(colour.GetInput(pxr::TfToken("varname")).Get(&varname));
+    BOOST_CHECK_EQUAL(varname, "displayColor");
+    pxr::GfVec3f fallback(0.0F);
+    BOOST_REQUIRE(colour.GetInput(pxr::TfToken("fallback")).Get(&fallback));
+    BOOST_CHECK(fallback == pxr::GfVec3f(1.0F));
+
+    const Imported imported = readFile(path);
+    BOOST_CHECK(std::ranges::none_of(imported.scene.nodes, [](const Node& node) { return node.name == "_materials"; }));
+    for (const std::string& note : imported.notes) {
+        BOOST_CHECK_MESSAGE(note.find("material") == std::string::npos, note);
+    }
+}
+
+/**
  * Normals every corner of a point agrees on are written on the points. The first UV set is st
  * and the first colour displayColor with displayOpacity, and a set on the corners is indexed.
  **/
@@ -692,6 +760,21 @@ BOOST_AUTO_TEST_CASE(usd_writes_in_the_unit_given_test) {
     checkScene(read, scene, framesOf(scene));
     checkClose(read.timeline.rate, 30.0F);
     checkClose(read.timeline.end, 1.0F);
+}
+
+/**
+ * A timeline from frame 1 to frame 49 at 24 frames a second starts at code 1 and ends at code
+ * 49. It is given in seconds, and 49 / 24 as a float is not 49 when multiplied by 24 again.
+ **/
+BOOST_AUTO_TEST_CASE(usd_writes_a_timeline_on_its_own_frames_test) {
+    Scene scene = everything();
+    scene.timeline = { .rate = 24.0F, .start = 1.0F / 24.0F, .end = 49.0F / 24.0F };
+    const std::string path = writtenPath("frames.usda");
+    writeFile(scene, path);
+    const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
+    BOOST_REQUIRE(stage);
+    BOOST_CHECK_EQUAL(stage->GetStartTimeCode(), 1.0);
+    BOOST_CHECK_EQUAL(stage->GetEndTimeCode(), 49.0);
 }
 
 /**

@@ -126,6 +126,14 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA="$<TARGET_FILE:mo
 add_dependencies(v3dtest_vertical3d vertical3d-headless)
 target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_HEADLESS="$<TARGET_FILE:vertical3d-headless>")
 
+# the diorama demo places the robot example's glTF export, and the robot case holds that file
+# to what the example exports now
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_DIORAMA_ROBOT="${CMAKE_SOURCE_DIR}/demos/diorama/data/models/robot.glb")
+
+# make_blender_robot.py writes blender_robot.glb and blender_robot.usda in Blender, from the
+# robot's two exports: the diorama's robot.glb and robot.usda beside the script
+v3d_copy_directory(v3dtest_vertical3d fixtures "${CMAKE_CURRENT_SOURCE_DIR}/fixtures" "fixtures")
+
 # the delegate's cases render through moya's CPU device, which loads its libraries from beside
 # the suite, and read materials against MaterialX's standard libraries, which it finds there too
 v3d_moya_cpu_libraries(v3dtest_vertical3d)

@@ -233,6 +233,9 @@ What it reads:
   everything beneath it. A material left out is noted.
 - **The root an exporter adds.** A root that places nothing and whose `customData` marks it
   `Blender:generated` is the exporter's own, and is left out, so its children are the roots.
+- **The surface the writer adds.** A `Scope` whose `customData` marks it
+  `vertical3d:surface` holds the one surface `write()` binds to every mesh. It is left out
+  with everything beneath it, and is not noted.
   Blender marks its root so, and so does `write()`.
 - **Data in a prim of its own.** A `Mesh`, camera, light or curves prim is part of its parent's
   node when it places nothing and is shown, and its parent is an `Xform` that carries nothing
@@ -348,13 +351,21 @@ What it writes:
   other sets and every other attribute are primvars of their own names. An attribute on the
   corners is indexed, so each different value is stored once. Creases on edges are
   `creaseIndices`, `creaseLengths` and `creaseSharpnesses`, and creases on points are corners.
+- **The surface.** The scene holds no materials, so every mesh is drawn with one matte, as the
+  editor draws it and the RIB export shades it. The `Material` `Surface` is in the `Scope`
+  `root/_materials`, where Blender writes its materials, and is bound to `root`, so every mesh
+  and instance takes it. Its `UsdPreviewSurface` is diffuse only: the specular workflow with
+  no specular colour, and a roughness of 1. Its diffuse colour is read from `displayColor` by a
+  `UsdPrimvarReader_float3` that falls back to white. The scope is marked
+  `vertical3d:surface` in its `customData`, which `read()` leaves out.
 - **Cameras.** A perspective camera's angle of view is its focal length over a vertical aperture
   of 24 tenths of a unit, with a horizontal aperture from its aspect ratio. An orthographic
   camera's extent is its apertures. A camera with no far plane has one infinitely far away.
 - **Lights.** A point light is a `SphereLight` of no radius, treated as a point, whose intensity
   is four times its watts per steradian. A spot light adds `ShapingAPI`, with its outer angle as
   the cone's angle and the softness from its inner angle. A distant light is a `DistantLight`
-  whose intensity is its watts per square metre.
+  of no angle, whose intensity is its watts per square metre. UsdLux's default angle of 0.53
+  degrees would make the intensity a radiance over that cone, which lights almost nothing.
 - **Curves.** A `BasisCurves` prim for each form the node's curves take: `linear` for poly
   curves, `bezier` for Bezier curves, `catmullRom` for Catmull-Rom curves, and a periodic
   `bspline` for a closed uniform cubic NURBS curve. Open NURBS curves are a `NurbsCurves` prim.

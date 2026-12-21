@@ -19,6 +19,7 @@ target_link_libraries(v3dtest_diorama PRIVATE
 	v3dlib_font
 	v3dlib_input
 	v3dlib_log
+	v3dlib_model
 	v3dlib_render
 	v3dlib_shell
 	v3dlib_type

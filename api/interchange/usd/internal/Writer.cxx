@@ -52,6 +52,7 @@
 #include <pxr/usd/usdGeom/pointBased.h>
 #include <pxr/usd/usdGeom/primvar.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
+#include <pxr/usd/usdGeom/scope.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xform.h>
 #include <pxr/usd/usdGeom/xformable.h>
@@ -60,6 +61,10 @@
 #include <pxr/usd/usdLux/lightAPI.h>
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
+#include <pxr/usd/usdShade/connectableAPI.h>
+#include <pxr/usd/usdShade/material.h>
+#include <pxr/usd/usdShade/materialBindingAPI.h>
+#include <pxr/usd/usdShade/shader.h>
 
 #include <algorithm>
 #include <array>
@@ -221,6 +226,7 @@ pxr::UsdStageRefPtr Writer::run() {
     const pxr::UsdGeomXform root = pxr::UsdGeomXform::Define(stage_, pxr::SdfPath("/root"));
     root.GetPrim().SetCustomDataByKey(pxr::TfToken(std::string(GENERATED)), pxr::VtValue(true));
     stage_->SetDefaultPrim(root.GetPrim());
+    addSurface(root.GetPrim());
 
     users_.assign(scene_.meshes.size(), 0);
     parents_.assign(scene_.nodes.size(), false);
@@ -320,8 +326,11 @@ void Writer::addMetadata() {
     if (scene_.timeline.rate <= 0.0F && !scene_.channels.empty()) {
         notes_.push_back("the scene gives no frame rate, so its keys are sampled at 24 frames a second");
     }
-    startCode_ = std::floor(static_cast<double>(start) * rate_);
-    endCode_ = std::max(startCode_, std::ceil(static_cast<double>(end) * rate_));
+    // a time is a frame's when it is within a thousandth of a frame of it, since a frame number
+    // over the rate does not come back whole when multiplied by it
+    constexpr double ROUNDING = 1.0e-3;
+    startCode_ = std::floor((static_cast<double>(start) * rate_) + ROUNDING);
+    endCode_ = std::max(startCode_, std::ceil((static_cast<double>(end) * rate_) - ROUNDING));
     const std::optional<std::uint32_t> steps = v3d::type::toCount(static_cast<float>(endCode_ - startCode_), MOST_FRAMES);
     if (!steps) {
         notes_.push_back("the timeline is longer than " + std::to_string(MOST_FRAMES) + " frames, so its keys are sampled on its first frame only");
@@ -354,6 +363,30 @@ void Writer::addPrototypes() {
         fillMesh(pxr::UsdGeomMesh::Define(stage_, prototype.AppendChild(pxr::TfToken(name))), scene_.meshes[mesh]);
         prototypes_[mesh] = prototype;
     }
+}
+
+void Writer::addSurface(const pxr::UsdPrim& root) {
+    const pxr::SdfPath scope = root.GetPath().AppendChild(pxr::TfToken("_materials"));
+    pxr::UsdGeomScope::Define(stage_, scope).GetPrim().SetCustomDataByKey(pxr::TfToken(std::string(SURFACE)), pxr::VtValue(true));
+    const pxr::SdfPath path = scope.AppendChild(pxr::TfToken("Surface"));
+    const pxr::UsdShadeMaterial material = pxr::UsdShadeMaterial::Define(stage_, path);
+
+    pxr::UsdShadeShader colour = pxr::UsdShadeShader::Define(stage_, path.AppendChild(pxr::TfToken("Colour")));
+    colour.CreateIdAttr().Set(pxr::TfToken("UsdPrimvarReader_float3"));
+    colour.CreateInput(pxr::TfToken("varname"), pxr::SdfValueTypeNames->String).Set(std::string("displayColor"));
+    colour.CreateInput(pxr::TfToken("fallback"), pxr::SdfValueTypeNames->Float3).Set(pxr::GfVec3f(1.0F));
+    const pxr::UsdShadeOutput read = colour.CreateOutput(pxr::TfToken("result"), pxr::SdfValueTypeNames->Float3);
+
+    // the specular workflow with no specular colour leaves only the diffuse lobe, as a matte has
+    pxr::UsdShadeShader surface = pxr::UsdShadeShader::Define(stage_, path.AppendChild(pxr::TfToken("Matte")));
+    surface.CreateIdAttr().Set(pxr::TfToken("UsdPreviewSurface"));
+    surface.CreateInput(pxr::TfToken("diffuseColor"), pxr::SdfValueTypeNames->Color3f).ConnectToSource(read);
+    surface.CreateInput(pxr::TfToken("useSpecularWorkflow"), pxr::SdfValueTypeNames->Int).Set(1);
+    surface.CreateInput(pxr::TfToken("specularColor"), pxr::SdfValueTypeNames->Color3f).Set(pxr::GfVec3f(0.0F));
+    surface.CreateInput(pxr::TfToken("roughness"), pxr::SdfValueTypeNames->Float).Set(1.0F);
+    material.CreateSurfaceOutput().ConnectToSource(surface.ConnectableAPI(), pxr::TfToken("surface"));
+
+    pxr::UsdShadeMaterialBindingAPI::Apply(root).Bind(material);
 }
 
 Writer::Contents Writer::contentsOf(std::size_t index) {
@@ -774,7 +807,12 @@ void Writer::addLight(const pxr::SdfPath& path, std::size_t light, std::size_t n
     float factor = 1.0F;
     std::optional<pxr::UsdLuxShapingAPI> shaping;
     if (source.type == Light::Type::Distant) {
-        api = pxr::UsdLuxLightAPI(pxr::UsdLuxDistantLight::Define(stage_, path).GetPrim());
+        // a distant light of no angle gives its intensity as the irradiance it lights a facing
+        // plane with. At UsdLux's angle of half a degree, unnormalized, it would be a radiance
+        // over the sun's disc, and light almost nothing
+        const pxr::UsdLuxDistantLight distant = pxr::UsdLuxDistantLight::Define(stage_, path);
+        distant.CreateAngleAttr().Set(0.0F);
+        api = pxr::UsdLuxLightAPI(distant.GetPrim());
     } else {
         const pxr::UsdLuxSphereLight sphere = pxr::UsdLuxSphereLight::Define(stage_, path);
         sphere.CreateRadiusAttr().Set(0.0F);

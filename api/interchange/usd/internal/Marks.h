@@ -22,4 +22,10 @@ constexpr std::string_view GENERATED = "Blender:generated";
  **/
 constexpr std::string_view HOLDS_PARENT = "vertical3d:holdsParent";
 
+/**
+ * The customData key of the scope that holds the surface the writer binds to every mesh, since
+ * the scene holds no materials. The reader leaves out a scope so marked, and notes nothing.
+ **/
+constexpr std::string_view SURFACE = "vertical3d:surface";
+
 };  // namespace v3d::interchange::usd::internal
