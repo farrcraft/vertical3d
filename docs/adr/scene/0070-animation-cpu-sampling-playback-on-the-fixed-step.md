@@ -1,8 +1,9 @@
 # ADR-0070: Animation: CPU sampling, playback on the fixed step
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-10-03
 **Tags**: animation
+**Amended by**: [ADR-0316](0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md)
 **Documented in**: [api/ECS.md](../../api/ECS.md), [api/Animation.md](../../api/Animation.md)
 
 ## Context

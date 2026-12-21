@@ -1,9 +1,9 @@
 # Animation Mixing — Several Clips at Once, Additive Layers and Events
 
 Drafted 2026-12-20 against `6b2b97f5`. When this plan closes, a game plays several clips on one
-skeleton or rig at once. A mixer holds tracks, applied from lowest to highest. Each track plays one
+skeleton or rig at once. A mixer holds layers, applied from lowest to highest. Each layer plays one
 clip at a time, crossfades into the next over a time set for that pair of clips, and can queue
-clips to follow. A track can be weighted, masked to some joints, or added on top of the tracks below
+clips to follow. A layer can be weighted, masked to some joints, or added on top of the layers below
 it, so a wave plays over a walk and a breath over both. A clip holds event keys with a name and an
 integer, number and text value, and the mixer reports the events a step passes. The mixer serves
 the 3D models the engine already skins and the cut-out rigs of [CutOutFigures](completed/CutOutFigures.md).
@@ -50,8 +50,8 @@ complete a loop and fire an event.
 
 | ADR | Decides | Step |
 |---|---|---|
-| 0316 | How a mixer holds tracks and applies them to a pose and a rig | [1](#step-1--the-record-the-mixer) |
-| 0317 | What an event key holds, and how a step reports the events it passed | [2](#step-2--the-record-events) |
+| [0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | How a mixer holds layers and applies them to a pose and a rig | [1](#step-1--the-record-the-mixer) |
+| [0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md) | What an event key holds, and how a step reports the events it passed | [2](#step-2--the-record-events) |
 
 Each record step researches how established tools make the choice, and the owner chooses among the
 options before the record is drafted. A record that a later step shows is not needed is listed as a
@@ -63,8 +63,8 @@ number with no record, as the ADR index requires.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-record-the-mixer) | The record: the mixer | `docs/adr` | **0316** | open |
-| [2](#step-2--the-record-events) | The record: events | `docs/adr` | **0317** | open |
+| [1](#step-1--the-record-the-mixer) | The record: the mixer | `docs/adr` | **0316** | done |
+| [2](#step-2--the-record-events) | The record: events | `docs/adr` | **0317** | done |
 | [3](#step-3--masked-and-additive-poses) | Masked and additive poses | `api/animation` | — | open |
 | [4](#step-4--the-mixer) | The mixer | `api/animation` | 0316 | open |
 | [5](#step-5--event-keys) | Event keys | `api/animation` | 0317 | open |
@@ -118,7 +118,7 @@ CutOutFigures' record defines. Step 9 reads the documents as a whole.
 
 ### Step 1 — The record: the mixer
 
-**Open.** The record answers four questions. It reads how Spine's `AnimationState`, Unity's
+The record answers four questions. It reads how Spine's `AnimationState`, Unity's
 `Animator` layers and Playables, Godot's `AnimationTree`, Unreal's slots and layered blends, and
 ozz-animation's blending and additive jobs hold the same work.
 
@@ -136,9 +136,37 @@ ozz-animation's blending and additive jobs hold the same work.
   happened that the game reads after each step. The engine steps animation in `simulate()`, so the
   record says how either keeps a game's simulation independent of the frame rate.
 
+**Decided, on 2026-12-20**, in
+[ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md), which amends
+[ADR-0070](../adr/scene/0070-animation-cpu-sampling-playback-on-the-fixed-step.md):
+
+* **A stack of layers**, applied from lowest to highest, as Spine's tracks, ozz-animation's
+  layers and DragonBones' layers are. They are called layers because `animation::Track` already
+  names a keyed value. The game chooses what each layer plays. A graph of blend nodes or a state
+  machine can be built over the stack later, as Godot's `AnimationTree` and Unity's Playables are
+  built over a shared mixer.
+* **An entry holds Spine 4.3's fields and a mask.** It has a clip, a weight, a time scale, a
+  delay, a loop, a start and an end, and whether it adds to the layers below. Its mask is a
+  weight for each joint, as ozz-animation's is. A fade's length comes from the entry, else from a
+  table of clip pairs, else from a default, and an easing curve shapes it. An empty entry fades a
+  layer to or from the rest pose.
+* **A clip started during a fade joins a chain.** Every entry still fading keeps playing, and
+  leaves the chain when the entry fading in has finished, as Spine's mixing chain does. The pose
+  stays continuous and every entry stays state that is drawn between steps.
+* **Attachments and draw order follow Spine's thresholds.** An outgoing entry's attachment and
+  draw order keys hold while the fade's progress is below that entry's thresholds. The defaults
+  are Spine's, so the incoming entry's keys win at once.
+* **Notices are a list the game reads after each step.** An entry starting, being interrupted,
+  ending and completing a loop, and each event, are listed in order. No game code runs inside
+  the step.
+* **The mixer's component replaces `Playback`**, since a mixer with one layer plays one clip.
+* **Rejected**: a graph of blend nodes, a state machine on each layer, and `Playback` kept beside
+  the mixer. Also rejected: fading from the pose an interrupted fade reached, inertialization,
+  listeners called during the step, and the entry with more weight giving the discrete keys.
+
 ### Step 2 — The record: events
 
-**Open.** The record answers two questions. It reads how Spine, Unity's animation events, Godot's
+The record answers two questions. It reads how Spine, Unity's animation events, Godot's
 method tracks and glTF's `extras` hold an event.
 
 * **What an event key holds.** A name, and Spine's integer, number and text values, each with a
@@ -147,10 +175,31 @@ method tracks and glTF's `extras` hold an event.
 * **Which events a step reports.** Every key the step passed, on every track, in time order. Whether
   a clip that is fading out still reports its events, and whether that depends on its weight.
 
+**Decided, on 2026-12-20**, in
+[ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md), which amends
+[ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md):
+
+* **An event is defined once, as Spine's are.** A model or a rig defines each event by a unique
+  name, with an integer, a number and a text value as defaults. An event may hold a sound's path,
+  with a volume and a balance, which makes it an audio event. A key names the event at a time and
+  may override each value.
+* **The mixer plays no sound.** The game hands an audio event to `api/audio`, as Spine's runtimes
+  leave sounds to the game.
+* **A step reports every key it passed** on every layer, by time and then by layer. A looping
+  clip reports a key on every loop the step passes, including several loops in one step.
+* **Direction, not weight, decides a fade.** An entry fading in always reports. An entry fading
+  out reports only while the fade's progress is below its event threshold, which defaults to
+  never, as Spine's does.
+* **The engine's glTF extension carries the events**, the fields above, since glTF has no
+  convention for timed events.
+* **Rejected**: values held by each key alone, typed event objects and events with a duration,
+  a method name with arguments, a weight threshold, every playing clip reporting, and the mixer
+  playing a sound.
+
 ### Step 3 — Masked and additive poses
 
 **Open.** `api/animation` gains the arithmetic step 4 mixes with, beside `blend()`. A blend takes a
-weight for each joint, so a track can move only an arm. `difference(pose, reference)` gives the
+weight for each joint, so a layer can move only an arm. `difference(pose, reference)` gives the
 change from a reference pose to a pose, and `add(base, change, weight)` adds a weighted change on
 top of a base. A clip is made additive by taking its difference from a reference pose, such as its
 own first frame.
@@ -161,62 +210,78 @@ rotation half way, and adds two changes in either order to the same pose.
 
 ### Step 4 — The mixer
 
-**Open.** `api/animation` holds the mixer step 1 decides. It holds tracks of entries, steps them by
-a time, and writes a pose. A clip's data is shared, and the mixer holds only each entry's times,
-weights and fades, so many figures can play one clip. The mixer reads no file and draws nothing.
+**Open.** `api/animation` holds the mixer of ADR-0316. It holds layers of entries, steps them by a
+time, and writes a pose. An entry holds a clip, a weight, a mask of a weight for each joint, a time
+scale, a delay, a loop, a start and an end, and whether it adds to the layers below. A fade's length
+comes from the entry, else from a table of clip pairs, else from a default, and an easing curve
+shapes it. A clip started during a fade joins the layer's chain of fading entries, which each leave
+when the entry fading in has finished. Each step lists its notices: an entry starting, being
+interrupted, ending and completing a loop. A clip's data is shared, and the mixer holds only each
+entry's times, weights and fades, so many figures can play one clip. The mixer reads no file and
+draws nothing.
 
-**Done when** tests find a walk on track 0 and a wave on track 1 masked to the arm give the walk's
-legs and the wave's arm. An additive breath on track 2 moves the chest on top of both. A change of
-clip fades over the time set for that pair of clips. A queued clip starts when the one before
-reaches its end, after its delay. A fade to the rest pose ends at the rest pose. Starting a clip
-during a fade keeps the pose continuous. A time scale of two reaches the clip's end in half the
-time.
+**Done when** tests find a walk on layer 0 and a wave on layer 1 masked to the arm give the walk's
+legs and the wave's arm. An additive breath on layer 2 moves the chest on top of both. A change of
+clip fades over the time set for that pair of clips, else over the default, and an entry's own
+time overrides both. An eased fade reaches half its weight where its curve says. A queued clip
+starts when the one before reaches its end, after its delay. A fade to the rest pose ends at the
+rest pose. Starting a clip during a fade keeps the pose continuous, and starting a third keeps all
+three until the newest has faded in. A time scale of two reaches the clip's end in half the time.
+The notices of a step list each start, interruption, end and completed loop in order.
 
 ### Step 5 — Event keys
 
-**Open.** A clip holds event keys as step 2 decides. The mixer reports the events a step passed on
-each track.
+**Open.** A model or a rig defines its events, and a clip holds event keys, as ADR-0317 has them.
+An event has a unique name, an integer, a number and a text value as defaults, and an optional
+sound's path with a volume and a balance. A key names its event, holds its time, and may override
+each value. The mixer lists the events a step passed among its notices, and plays no sound.
 
-**Done when** tests find a step that passes two keys reports both in time order. A looping clip
-reports a key on every loop. A key passed by a clip fading out is reported, or not, as the record
-says. A key's values override its event's defaults.
+**Done when** tests find a step that passes two keys on two layers lists both by time, and two at
+the same time by layer. A looping clip reports a key on every loop, twice for a step that passes
+two loops. An entry fading in reports its first key at once. An entry fading out reports nothing by
+default, and reports while the fade is below an event threshold it is given. A key's values
+override its event's defaults.
 
 ### Step 6 — The mixer on an entity
 
 **Open.** `api/ecs` gains a component that holds a mixer for an entity, stepped in `simulate()`
 after `snapshot()`. It is drawn between steps as `Playback` is, with its earlier value kept as
-`Previous<>`. The record of step 1 says whether `Playback` stays as the component of one track, or
-gives way to the mixer's. Every caller of `Playback` in the tree and its demos moves with the
-record.
+`Previous<>`: each entry's time, weight and fade are interpolated, and the pose is sampled from
+the result. The component replaces `Playback`, and every caller of `Playback` in the tree and its
+demos moves to it.
 
 **Done when** tests find an entity's mixer steps on the fixed step and draws between steps as
-`Playback` does, with a pose that changes continuously across a fade. The model the lit device
-tests skin draws as before.
+`Playback` did, with a pose that changes continuously across a fade and across a chain of fades.
+No `Playback` is left in the tree. The model the lit device tests skin draws as before.
 
 ### Step 7 — The mixer on a rig
 
 **Open.** A rig plays through the mixer. Joint channels mix as a skeleton's do, and a slot's colour
-mixes as a number does. Attachment and draw order keys hold as the record of step 1 says.
+mixes as a number does. An outgoing entry's attachment and draw order keys hold while the fade's
+progress is below that entry's thresholds, which default to the incoming entry's keys winning at
+once.
 
-**Done when** tests find a rig with a walk on one track and a hand swap on another shows the walk
-and the swapped hand. A fade between two clips that key different attachments changes the
-attachment where the record says.
+**Done when** tests find a rig with a walk on one layer and a hand swap on another shows the walk
+and the swapped hand. A fade between two clips that key different attachments shows the incoming
+clip's attachment at once by default, and the outgoing clip's until the fade passes a threshold the
+entry is given. Draw order follows the same rule.
 
 ### Step 8 — Events from glTF
 
-**Open.** `api/asset/media` reads event keys from the engine's glTF extension into a clip, for a
-model and for a rig. A fixture made by the Blender script of CutOutFigures step 10 holds events,
-from markers on Blender's timeline. The record of step 2 says the fields, and amends CutOutFigures'
-record to add them.
+**Open.** `api/asset/media` reads events and event keys from the engine's glTF extension into a
+model or a rig and its clips: each event's name, values, sound, volume and balance, and each key's
+time and overrides. A fixture made by the Blender script of CutOutFigures step 10 holds events,
+from markers on Blender's timeline. ADR-0317 amends CutOutFigures' record to add the fields.
 
 **Done when** the fixture's events read into its clips with their names, times and values, and a
-mixer playing the clip reports them. A file with a broken event is refused with its reason.
+mixer playing the clip reports them. A file with a broken event is refused with its reason: a key
+naming no event, two events of one name, or a value of the wrong kind.
 
 ### Step 9 — The documents
 
-**Open.** [Animation.md](../api/Animation.md) gains a section on the mixer: tracks, entries, fades,
-masks, additive tracks and events. [ECS.md](../api/ECS.md) describes the mixer's component and says
-what became of `Playback`. [Models.md](../api/Models.md) states what the reader takes from an event
-key. The changelog records the mixer and its events.
+**Open.** [Animation.md](../api/Animation.md) gains a section on the mixer: layers, entries, fades
+and their chains, masks, additive layers, thresholds, notices and events. [ECS.md](../api/ECS.md)
+describes the mixer's component, which replaced `Playback`. [Models.md](../api/Models.md) states
+what the reader takes from an event key. The changelog records the mixer and its events.
 
 **Done when** each document states its rule in full and the plan moves to `completed/`.

@@ -84,6 +84,8 @@ reported, so the table lists only tags in use.
 | [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
+| [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
 
 ### apps
 
@@ -106,6 +108,7 @@ reported, so the table lists only tags in use.
 | [0119](engine/0119-assets-an-apps-document-list-is-an-asset-manifest.md) | Assets: an app's document list is an asset manifest |
 | [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
 
 ### audio
 
@@ -114,6 +117,7 @@ reported, so the table lists only tags in use.
 | [0021](engine/0021-audio-use-sdl3-mixer.md) | Audio: use SDL3_mixer |
 | [0084](engine/0084-audio-events-and-parameters-behind-an-interface.md) | Audio: events and parameters behind an interface |
 | [0112](engine/0112-audio-a-voice-is-placed-in-world-coordinates.md) | Audio: a voice is placed in world coordinates |
+| [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
 
 ### build
 
@@ -240,6 +244,7 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0060](scene/0060-ecs-interpolate-from-a-previous-step-component.md) | ECS: interpolate from a previous-step component |
 | [0063](scene/0063-ecs-draw-from-a-transform-plus-a-component-per-kind.md) | ECS: draw from a transform plus a component per kind |
+| [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
 
 ### editor
 
@@ -703,6 +708,7 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0071](rendering/0071-skinning-joint-matrices-in-one-storage-buffer.md) | Skinning: joint matrices in one storage buffer |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
 
 ### swapchain
 
