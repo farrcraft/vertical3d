@@ -60,6 +60,16 @@ longer than about 0.2 s prints `0.00`, and the case fails. It failed for "large 
 Debug run of every suite at once, and passed when `moya_tools` ran alone. The case reads the
 rounded cell, so it cannot tell a slow trace from one that traced nothing.
 
+[] **A checkpoint can fail to replace the one before it on Windows.**
+`moya_cryptomatte_a_resumed_render_keeps_its_coverage_test` failed once in a Debug run of the
+suites at once, and passed twelve times in a row alone. It left both its checkpoint and the
+`.partial` file beside it, so the write finished and the rename over the old file did not.
+`writeCheckpoint()` in `moya/libmoya/output/Checkpoint.cxx` renames once. The likely cause is
+another process, such as a virus scanner, holding the old file open for a moment. A long render
+would lose that checkpoint the same way. Hold the old file open in a case to confirm it, then
+retry the rename for a short time before reporting the failure. `moya/libmoya/texture/Maker.cxx`
+and `api/asset/Writer.cpp` rename a finished file the same way.
+
 ## Known review findings
 
 Defects a review found that the change under review did not introduce.
