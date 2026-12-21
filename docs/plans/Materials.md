@@ -659,9 +659,9 @@ of made textures against hashes worked out apart from moya.
 
 * **A made texture keeps its name, so an old one is still read.** One made from a 16-bit PNG
   before 8c holds 8 bits until `moya-textures` is deleted.
-* **The image, production, colour and moya suites pass in `x64-Debug`.** The library's
-  `Encode.cxx`, `EncodeTest.cxx` and `ReadTest.cxx` build clean in the `verify` tree. The trees
-  with OSL, HIP and CUDA are not built with 8c. The Flatpak is not built either.
+* **The image, production, colour and moya suites pass in `x64-Debug`.** The changed
+  objects build clean in the `verify` tree, and the OSL and HIP suites pass in the tree that has
+  both. No CUDA tree and no Flatpak is built with 8c.
 
 Cases read a fixture of each format and depth through each library, and compare its texels and
 its space. moya's texture suite makes a texture from each. Every committed moya render still
