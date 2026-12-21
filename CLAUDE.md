@@ -28,6 +28,7 @@ is SDL3.
 | Tests, or verifying a rendering change | [docs/contributing/Testing.md](docs/contributing/Testing.md) |
 | A lint or analyser finding | [docs/contributing/Linting.md](docs/contributing/Linting.md) |
 | A review gate, or anything in `scripts/` | [docs/contributing/Gates.md](docs/contributing/Gates.md) |
+| Orchestrating lanes, or doing a step as a lane's agent | [docs/contributing/Agents.md](docs/contributing/Agents.md) |
 | CI, a workflow in `.github/`, its caches | [docs/contributing/CI.md](docs/contributing/CI.md) |
 | Reviewing a change, or fixing a review finding | [docs/contributing/Review.md](docs/contributing/Review.md) |
 | Style, comments and documents | [docs/contributing/Conventions.md](docs/contributing/Conventions.md) |

@@ -20,14 +20,14 @@ Smaller, independent items go in [TODO.md](../TODO.md) instead.
 
 ## Open plans
 
-| Plan | Area | What it delivers |
-|---|---|---|
-| [AnimationConstraints](AnimationConstraints.md) | Animation, ECS, assets | Constraints that pose a skeleton or a cut-out rig while it plays: IK of one and two joints, transform, path and physics constraints and sliders, solved in order after the clips with weights a clip can key, on the fixed step, read from glTF, and shared with the editor's IK |
-| [AnimationMixing](AnimationMixing.md) | Animation, ECS, assets | Several clips on one skeleton or rig at once: a mixer of layers with fades for each pair of clips, queued clips, masked and additive layers, and event keys with values, on an entity and read from glTF |
-| [CiPackagesAndTiers](CiPackagesAndTiers.md) | CI, build | Pull requests that never build a package and wait about an hour: vcpkg's packages built by one workflow into a NuGet feed on GitHub Packages, every other job reading it, the long checks on a label, required checks, and the caches within their bounds |
-| [MacosHomebrew](MacosHomebrew.md) | Releases, build, CI, realtime rendering, moya | A release for macOS on Apple Silicon installed with `brew install`: every app built and tested on a macOS runner, rendering on a Vulkan portability driver, moya's CPU device on arm64, app bundles, the release workflow's macOS file, and a Homebrew package that moves with each release |
-| [Materials](Materials.md) | Editor, interchange, images, moya | Production milestone 2: OpenPBR materials in the editor's scene, assigned to items and faces with undo, saved, edited in the Shading workspace, read from texture sets, rendered by moya with a material on each face, and carried through glTF and USD import and export |
-| [MoyaOptix](MoyaOptix.md) | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
+| Plan | Lane | Area | What it delivers |
+|---|---|---|---|
+| [AnimationConstraints](AnimationConstraints.md) | Animation | Animation, ECS, assets | Constraints that pose a skeleton or a cut-out rig while it plays: IK of one and two joints, transform, path and physics constraints and sliders, solved in order after the clips with weights a clip can key, on the fixed step, read from glTF, and shared with the editor's IK |
+| [AnimationMixing](AnimationMixing.md) | Animation | Animation, ECS, assets | Several clips on one skeleton or rig at once: a mixer of layers with fades for each pair of clips, queued clips, masked and additive layers, and event keys with values, on an entity and read from glTF |
+| [CiPackagesAndTiers](CiPackagesAndTiers.md) | — | CI, build | Pull requests that never build a package and wait about an hour: vcpkg's packages built by one workflow into a NuGet feed on GitHub Packages, every other job reading it, the long checks on a label, required checks, and the caches within their bounds |
+| [MacosHomebrew](MacosHomebrew.md) | — | Releases, build, CI, realtime rendering, moya | A release for macOS on Apple Silicon installed with `brew install`: every app built and tested on a macOS runner, rendering on a Vulkan portability driver, moya's CPU device on arm64, app bundles, the release workflow's macOS file, and a Homebrew package that moves with each release |
+| [Materials](Materials.md) | Production | Editor, interchange, images, moya | Production milestone 2: OpenPBR materials in the editor's scene, assigned to items and faces with undo, saved, edited in the Shading workspace, read from texture sets, rendered by moya with a material on each face, and carried through glTF and USD import and export |
+| [MoyaOptix](MoyaOptix.md) | — | Offline rendering, build | moya on NVIDIA GPUs: the HIP back end's schedule and texture pool shared by both GPUs, OptiX's traversal with moya's own primitives, the stages in an OptiX pipeline, a choice of GPU, and the GPU held to the CPU statistically |
 
 ## Completed plans
 

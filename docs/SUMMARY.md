@@ -50,6 +50,7 @@
     - [Releasing](contributing/Releasing.md)
     - [Continuous Integration](contributing/CI.md)
     - [Conventions](contributing/Conventions.md)
+    - [Working With Agents](contributing/Agents.md)
 
 # Writing an app against the api
 
