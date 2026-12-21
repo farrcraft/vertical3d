@@ -4,6 +4,7 @@
  */
 
 #include "Triangles.h"
+#include "Varying.h"
 
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>

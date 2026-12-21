@@ -49,6 +49,7 @@
 #include "Runs.h"
 #include "Shot.h"
 #include "Triangles.h"
+#include "Varying.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/mat4x4.hpp>
