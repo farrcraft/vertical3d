@@ -6,7 +6,7 @@ clip at a time, crossfades into the next over a time set for that pair of clips,
 clips to follow. A track can be weighted, masked to some joints, or added on top of the tracks below
 it, so a wave plays over a walk and a breath over both. A clip holds event keys with a name and an
 integer, number and text value, and the mixer reports the events a step passes. The mixer serves
-the 3D models the engine already skins and the cut-out rigs of [CutOutFigures](CutOutFigures.md).
+the 3D models the engine already skins and the cut-out rigs of [CutOutFigures](completed/CutOutFigures.md).
 
 Spine's runtime holds this as its animation state, and its licence rules it out for the games built
 on the engine. Unity's animator layers, Godot's `AnimationTree` and ozz-animation's blending hold

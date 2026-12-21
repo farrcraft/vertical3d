@@ -132,11 +132,11 @@ order.field(key, layer, corners, uv0, uv1, colour, texture, ramp);  // an effect
 order.into(&world);                                     // furthest first
 ```
 
-At equal keys, fields come first, a lower layer before a higher, so an effect lies beneath the
-glyph it belongs to. Otherwise equal keys are grouped by texture, and glyphs by their bands, and
-otherwise keep the order they were added. Rounding the
-key to a tile row means fewer texture changes and so fewer draws. A key that is not a number is
-drawn after every key that is.
+A triangle list sorts by its key as a quad does. At equal keys, fields come first, a lower layer
+before a higher, so an effect lies beneath the glyph it belongs to. Otherwise equal keys are grouped
+by texture, then by the pipeline a picture's paint draws it with, and glyphs by their bands, and
+otherwise keep the order they were added. Rounding the key to a tile row means fewer texture changes
+and so fewer draws. A key that is not a number is drawn after every key that is.
 
 #### Groups
 

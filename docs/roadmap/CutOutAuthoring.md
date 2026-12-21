@@ -1,22 +1,22 @@
 # Cut-Out Authoring — Rigs Made in the Editor
 
 What the editor needs to make a cut-out rig with no other tool, and in what order. A cut-out rig is
-a 2D figure of painted parts on a skeleton, as [CutOutFigures](../plans/CutOutFigures.md) defines
-it. This roadmap is written for whoever decides what the editor works on after that plan.
+a 2D figure of painted parts on a skeleton, as [Animation.md](../api/Animation.md#cut-out-rigs)
+describes it. This roadmap is written for whoever decides what the editor works on next.
 
-The engine can play and draw a rig once CutOutFigures,
-[AnimationMixing](../plans/AnimationMixing.md) and
-[AnimationConstraints](../plans/AnimationConstraints.md) close. Those plans make their fixtures in
-Blender 5.3, with a script that writes the engine's glTF extension. A game's own rigs are made the
+The engine plays and draws a rig. [AnimationMixing](../plans/AnimationMixing.md) adds a mixer and
+events, and [AnimationConstraints](../plans/AnimationConstraints.md) adds IK, physics and the other
+constraints. Their fixtures are made in Blender 5.3, with a script that writes the engine's glTF
+extension. A game's own rigs are made the
 same way until the editor can make them. When this roadmap is done, an artist takes a layered
 image to a rig that a game plays in the editor alone. Blender stays an interchange partner: a rig
 made in Blender reads into the editor, and a rig the editor exports reads into Blender as glTF.
 
 ## Glossary
 
-- **Rig, slot, attachment, skin**: as [CutOutFigures](../plans/CutOutFigures.md) defines them. A
-  slot is a place on a joint that shows one attachment at a time. An attachment is a region of an
-  image or a mesh. A skin chooses the attachment for each slot.
+- **Rig, slot, attachment, skin**: as [Animation.md](../api/Animation.md#cut-out-rigs) describes
+  them. A slot is a place on a joint that shows one attachment at a time. An attachment is a
+  region of an image or a mesh. A skin chooses the attachment for each slot.
 - **Draw order**: the order a rig's slots are drawn in, back to front.
 - **Deform key**: a key of a mesh's vertex offsets.
 - **Onion skin**: faint copies of a figure at the frames around the current one, drawn so an
@@ -25,6 +25,15 @@ made in Blender reads into the editor, and a rig the editor exports reads into B
 
 ## What exists
 
+- **The engine holds, reads and draws a rig.** `v3d::animation::rig` holds 2D joints, slots,
+  region, mesh, linked mesh and clipping attachments, skins, and clips that key the joints, the
+  attachment shown, colours, deforms, sequences and the draw order.
+  [Animation.md](../api/Animation.md#cut-out-rigs) describes it. `asset::media` reads it from glTF
+  with the `V3D_rig` extension, as [Models.md](../api/Models.md#cut-out-rigs-in-gltf) states, and
+  `canvas::Figure` draws it in the world with its blend modes, two-colour tint and clipping.
+- **Blender makes rigs today.** Its exporter writes the joints, planes, meshes and keys, and a
+  script writes what it does not: node visibility and `V3D_rig`.
+  `api/asset/tests/generators/make_rig_fixtures.py` is that script for the engine's fixtures.
 - **The editor keys scalar curves** on items' properties, with a timeline, a graph editor and auto
   key. [editor/Animation.md](../editor/Animation.md) describes them.
 - **The editor holds meshes, curves, cameras, lights and groups** in a hierarchy. It has no joint,
@@ -88,7 +97,7 @@ edge. The painting tools are M7's, used on a 2D mesh.
 
 ### 5. Keys a rig needs
 
-The timeline keys what CutOutFigures' rig holds beyond joints: the attachment a slot shows, the draw
+The timeline keys what a rig holds beyond joints: the attachment a slot shows, the draw
 order, a slot's colours, a mesh's deform, a sequence's frame, and events with their values. A
 dopesheet shows every key of a rig on one row per slot and joint, and moves keys across rows. Onion
 skin draws the figure at the frames around the current one, by frame or by key.

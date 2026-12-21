@@ -28,12 +28,12 @@ in Spine, whose runtime licence rules it out. The plan takes both handoffs, with
   of them the rig holds, and steps 3, 4, 7 and 8 give the canvas what they draw with.
 * **Blender stands in for the editor.** Fixtures and a game's first rigs are made in Blender 5.3
   and exported by its own glTF exporter, with a script that writes the engine's extension. The
-  editor is to make rigs without Blender. [CutOutAuthoring](../roadmap/CutOutAuthoring.md) is the
+  editor is to make rigs without Blender. [CutOutAuthoring](../../roadmap/CutOutAuthoring.md) is the
   roadmap for that, and the extension is a format the editor can write as Blender's script does.
   Blender stays an interchange partner after the editor can make rigs.
 
-[AnimationMixing](AnimationMixing.md) plays several clips on one rig at once, and
-[AnimationConstraints](AnimationConstraints.md) solves IK, physics and the other constraints on a
+[AnimationMixing](../AnimationMixing.md) plays several clips on one rig at once, and
+[AnimationConstraints](../AnimationConstraints.md) solves IK, physics and the other constraints on a
 rig's joints. Both read their parts of a rig from the extension this plan's record defines.
 
 ---
@@ -125,7 +125,7 @@ number with no record, as the ADR index requires.
 | [10](#step-10--rigs-made-in-blender) | Rigs made in Blender | `api/asset/tests` | 0313 | done |
 | [11](#step-11--the-reader) | The reader | `api/asset/media` | 0313 | done |
 | [12](#step-12--drawing-a-rig) | Drawing a rig | `api/render/realtime/canvas` | 0312 to 0315 | done |
-| [13](#step-13--the-documents) | The documents | `docs` | — | open |
+| [13](#step-13--the-documents) | The documents | `docs` | — | done |
 
 ## What blocks what
 
@@ -151,7 +151,7 @@ Step 13 reads the documents as a whole.
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
   clang-tidy and every review gate stay clean. Each commit builds the objects of the files it
   changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
-  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+  [Linting.md](../../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_animation`, `v3dtest_asset_media`, `v3dtest_image`, `v3dtest_render`
   and `v3dtest_render_device` pass. Each step with code adds cases, and `failsfirst.ts` is run on
   the branch before it is pushed, to show that each new case fails without it.
@@ -167,8 +167,8 @@ Step 13 reads the documents as a whole.
 
 ## Working beside the open plans
 
-[MacosHomebrew](MacosHomebrew.md), [MoyaOptix](MoyaOptix.md), [CiPackagesAndTiers](CiPackagesAndTiers.md),
-[AnimationMixing](AnimationMixing.md) and [AnimationConstraints](AnimationConstraints.md) are open.
+[MacosHomebrew](../MacosHomebrew.md), [MoyaOptix](../MoyaOptix.md), [CiPackagesAndTiers](../CiPackagesAndTiers.md),
+[AnimationMixing](../AnimationMixing.md) and [AnimationConstraints](../AnimationConstraints.md) are open.
 
 * **This plan changes nothing in `api/interchange`.** The runtime loader reads through
   `interchange::GltfFile`, and the glTF writer there does not change it.
@@ -200,7 +200,7 @@ together.
   Whether a group's runs may merge with the batches of its neighbours in the sort.
 
 **Decided, on 2026-12-20**, in
-[ADR-0312](../adr/rendering/0312-rendering-a-figure-sorts-as-one-group.md):
+[ADR-0312](../../adr/rendering/0312-rendering-a-figure-sorts-as-one-group.md):
 
 * **A group, sorted as one item.** Unity's Sorting Group, Godot's y-sorted subtree, Phaser's
   Container and every Spine runtime sort a figure this way. A second key, as Bevy and Defold
@@ -251,7 +251,7 @@ exporter writes.
   extensions give changes that.
 
 **Decided, on 2026-12-20**, in
-[ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md):
+[ADR-0313](../../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md):
 
 * **A rig holds what a Spine 4.3 skeleton holds.** Slots in a rest draw order, each on one
   joint, with a colour and a dark colour, both keyable, and a blend mode of normal, additive,
@@ -300,7 +300,7 @@ shaders, Godot's `CanvasItem` materials and Dear ImGui and Skia composite 2D par
   colour, or a second vertex format does.
 
 **Decided, on 2026-12-20**, in
-[ADR-0314](../adr/rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md):
+[ADR-0314](../../adr/rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md):
 
 * **Both canvases blend premultiplied.** The 2D canvas changes with the world canvas, since they
   share a fragment stage and sample the same textures.
@@ -330,7 +330,7 @@ Skia clips a path.
   entries outside a group.
 
 **Decided, on 2026-12-20**, in
-[ADR-0315](../adr/rendering/0315-rendering-world-parts-are-clipped-on-the-cpu.md):
+[ADR-0315](../../adr/rendering/0315-rendering-world-parts-are-clipped-on-the-cpu.md):
 
 * **On the CPU, as Spine's runtimes clip.** A concave polygon is triangulated and merged into
   convex pieces, and each triangle is cut against each piece, with its uvs and colours
@@ -450,7 +450,7 @@ inherit its parent's rotation keeps its own.
 `rigs/effects.glb` in Blender 5.3 and exports them with its own exporter. The owner named the
 extension `V3D_rig` on 2026-12-20. A rig's slots and skins are at the top of the file, and a
 joint's or attachment's own fields on its node, as the owner chose and as VRM lays out its own.
-[Models.md](../api/Models.md#cut-out-rigs-in-gltf) states the extension in full. Blender 5.3
+[Models.md](../../api/Models.md#cut-out-rigs-in-gltf) states the extension in full. Blender 5.3
 writes no node visibility at all, at rest or keyed, and its bones run along their own y. The script
 writes the rest visibility, and turns each joint a quarter about z so that its x runs along the
 bone, keeping every node, key and inverse bind matrix where it was. The effects rig also has a
@@ -467,11 +467,11 @@ the first does not show, such as a clipping polygon, a multiply slot and a defor
 Blender's exporter writes shape keys as morph targets and its armature's action. It writes no
 node visibility, and nothing of the engine's extension. The script writes both after the export,
 as step 2's record has them. The script is the stopgap that
-[CutOutAuthoring](../roadmap/CutOutAuthoring.md) replaces for a game's own rigs. The fixtures stay
+[CutOutAuthoring](../../roadmap/CutOutAuthoring.md) replaces for a game's own rigs. The fixtures stay
 as the test of what Blender writes.
 
 **Done when** the fixtures are committed with the script that makes them, and
-[Models.md](../api/Models.md) says what Blender writes and what the script adds.
+[Models.md](../../api/Models.md) says what Blender writes and what the script adds.
 
 ### Step 11 — The reader
 
@@ -486,7 +486,7 @@ decoded. Rotation keys run on from key to key. Visibility keys become a slot's a
 the slots' order keys one key of the whole order at each time, and sequence keys one track. A
 count that does not match its points is found by the file's own check before the reader's.
 `GltfRigTest` reads both fixtures, plays them to the poses the script keyed, and refuses twelve
-broken files. [Models.md](../api/Models.md#reading-a-rig) states the rules.
+broken files. [Models.md](../../api/Models.md#reading-a-rig) states the rules.
 
 `api/asset/media` reads a glTF file and the rig's extensions into a rig, its skins and its
 clips, as a new kind of asset beside the model. A file it cannot read is refused with the reason,
@@ -527,15 +527,23 @@ body, a slot tinted and a part clipped.
 
 ### Step 13 — The documents
 
-**Open.** [Animation.md](../api/Animation.md) gains a section on rigs: slots, attachments, skins,
-tracks and playing them. [Models.md](../api/Models.md) states what the glTF reader takes from a rig
-and what it refuses, and [Assets.md](../api/Assets.md) names the new kind.
-[LinesAndWorldQuads.md](../api/rendering/LinesAndWorldQuads.md) says when a group is needed
+**Done.** The documents were read as a whole. Animation.md, Models.md, Assets.md, Canvas.md,
+Images.md and Imagetool.md already stated their rules from the steps that changed them, and
+Animation.md now links to the reader and to the drawing. LinesAndWorldQuads.md said nothing of how
+a triangle list sorts, and its depth order left out the grouping by pipeline that step 7 added. It
+now states both. CutOutAuthoring described the rig through this plan and from before it. It now
+names what the engine holds, reads and draws, and how Blender makes rigs until the editor can.
+The changelog already recorded every change. The plan moves to `completed/`.
+
+[Animation.md](../../api/Animation.md) gains a section on rigs: slots, attachments, skins,
+tracks and playing them. [Models.md](../../api/Models.md) states what the glTF reader takes from a rig
+and what it refuses, and [Assets.md](../../api/Assets.md) names the new kind.
+[LinesAndWorldQuads.md](../../api/rendering/LinesAndWorldQuads.md) says when a group is needed
 and when one key on every quad is enough, how triangle lists sort, and how the world canvas blends
-and clips. [Canvas.md](../api/rendering/Canvas.md) says that the 2D canvas blends premultiplied and
-how a straight texture is drawn. [Images.md](../api/Images.md) and [Imagetool.md](../Imagetool.md)
+and clips. [Canvas.md](../../api/rendering/Canvas.md) says that the 2D canvas blends premultiplied and
+how a straight texture is drawn. [Images.md](../../api/Images.md) and [Imagetool.md](../../Imagetool.md)
 say where a texture is premultiplied and how it is marked. The changelog records the rig, the
 triangle lists, the groups, the blend modes and the clipping.
-[CutOutAuthoring](../roadmap/CutOutAuthoring.md) states what the plan left for the editor.
+[CutOutAuthoring](../../roadmap/CutOutAuthoring.md) states what the plan left for the editor.
 
 **Done when** each document states its rule in full and the plan moves to `completed/`.
