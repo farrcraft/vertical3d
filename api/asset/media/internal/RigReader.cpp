@@ -162,11 +162,11 @@ RigReader::Read<void> RigReader::readRig(const boost::json::object& extension, s
     rig_.name = name->value_or(std::string());
     for (const auto& step : { &RigReader::joints, &RigReader::slots, &RigReader::skins }) {
         if (const Read<void> done = (this->*step)(extension); !done) {
-            return std::unexpected(v3d::type::Failure{ "the rig '" + rig_.name + "': " + done.error().reason });
+            return v3d::type::fail("the rig '" + rig_.name + "': " + done.error().reason);
         }
     }
     if (const Read<void> done = links(); !done) {
-        return std::unexpected(v3d::type::Failure{ "the rig '" + rig_.name + "': " + done.error().reason });
+        return v3d::type::fail("the rig '" + rig_.name + "': " + done.error().reason);
     }
     file_->rigs.push_back(std::move(rig_));
     file_->nodes.push_back(std::move(nodes_));

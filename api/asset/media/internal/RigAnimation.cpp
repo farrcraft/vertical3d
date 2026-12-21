@@ -590,7 +590,7 @@ std::expected<void, v3d::type::Failure> RigAnimation::read(const cgltf_data& dat
         RigAnimation animation(data, file);
         for (cgltf_size channel = 0; channel < source.channels_count; channel++) {
             if (const Read<void> done = animation.channel(source.channels[channel]); !done) {
-                return std::unexpected(v3d::type::Failure{ "the animation '" + std::string(source.name != nullptr ? source.name : "") + "': " + done.error().reason });
+                return v3d::type::fail("the animation '" + std::string(source.name != nullptr ? source.name : "") + "': " + done.error().reason);
             }
         }
         if (const Read<void> done = animation.finish(source.name != nullptr ? source.name : ""); !done) {
