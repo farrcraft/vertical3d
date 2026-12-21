@@ -13,8 +13,9 @@ and says where to read next. It ends with a glossary of the terms the other api 
 
 Each directory under `api/` is one library. Its CMake target is `v3dlib_<name>`, and a project
 outside the tree links it as `v3d::<name>`. Its namespace follows its path, so `api/type/camera`
-is `v3d::type::camera`. Two libraries sit inside another library's directory: `asset_media` in
-`api/asset/media` and `interchange_usd` in `api/interchange/usd`.
+is `v3d::type::camera`. Three libraries sit inside another library's directory: `asset_media` in
+`api/asset/media`, `interchange_usd` in `api/interchange/usd` and `material_materialx` in
+`api/material/materialx`.
 
 | Library | What it is for |
 |---|---|
@@ -35,6 +36,8 @@ is `v3d::type::camera`. Two libraries sit inside another library's directory: `a
 | [`interchange`](../../api/interchange/) | Scenes read from and written to glTF in no format's terms: nodes, polygon meshes, cameras, lights, curves and keys. See [Interchange.md](Interchange.md). |
 | [`interchange_usd`](../../api/interchange/usd/) | The USD reader, which fills the same scene. It is the one library that links OpenUSD. |
 | [`log`](../../api/log/) | The process log, a thin wrapper over spdlog. |
+| [`material`](../../api/material/) | Materials as plain data: OpenPBR Surface's inputs, each a constant, a texture, a mesh attribute or a pattern's output, and OpenPBR's table of inputs. See [Materials.md](Materials.md). |
+| [`material_materialx`](../../api/material/materialx/) | Materials written to and read from MaterialX documents, checked against MaterialX's definitions, and other surfaces translated onto OpenPBR. It is the one api library that links MaterialX. |
 | [`model`](../../api/model/) | The geometry, materials, skeleton and clips a model file gives. |
 | [`render`](../../api/render/) | The Vulkan realtime renderer: the surface it presents to, frames, passes, draw items, canvases, sprites, meshes and lighting. |
 | [`rib`](../../api/rib/) | RIB, the RenderMan Interface Bytestream: its reader, writer and recorder, and the requests a handler takes. moya reads it and the editor writes it. It uses no Vulkan and no SDL. |
@@ -71,6 +74,8 @@ rows of the libraries it links. Every library also links Boost.
 | `input` | event, type | **SDL3**, glm, EnTT |
 | `interchange` | asset, brep, curve, type | cgltf, glm |
 | `interchange_usd` | interchange, curve, type | **OpenUSD**, glm |
+| `material` | none | glm |
+| `material_materialx` | material, type | **MaterialX**, glm |
 | `asset_media` | log, animation, asset, image, interchange, model, type | cgltf, glm |
 | `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |
 | `rib` | log, type | glm |
@@ -85,9 +90,10 @@ The same picture as layers, lowest first. A library uses only libraries in the r
 
 ```
 log   type   database   version             no device, no window
-image  asset  animation  brep  curve  grid  rib  script
+image  asset  animation  brep  curve  grid  material  rib  script
 ecs  model  interchange
 interchange_usd                            OpenUSD
+material_materialx                         MaterialX
 font   asset_media  event
 input  window                              SDL3
 audio                                      SDL3_mixer
@@ -126,6 +132,7 @@ variable. [UsingTheApi.md](UsingTheApi.md) covers that.
 | Use a camera | [Cameras.md](Cameras.md) |
 | Use models, or load glTF | [Models.md](Models.md) |
 | Read a glTF file or a USD stage as a scene of nodes, meshes, cameras and lights | [Interchange.md](Interchange.md) |
+| Describe a surface's look, or read and write it as MaterialX | [Materials.md](Materials.md) |
 | Use animation or particle effects | [Animation.md](Animation.md) |
 | Draw, evaluate or convert curves: poly, Bezier, Catmull-Rom and NURBS | [Curves.md](Curves.md) |
 | Run TypeScript, and let it call your own functions | [Scripting.md](Scripting.md) |

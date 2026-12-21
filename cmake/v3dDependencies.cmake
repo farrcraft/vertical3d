@@ -140,6 +140,11 @@ macro(v3d_find_packages)
 				find_path(V3D_QUICKJS_CONFIG_DIR NAMES "qjsConfig.cmake" PATH_SUFFIXES "lib/cmake/quickjs" REQUIRED)
 				find_package(qjs CONFIG REQUIRED PATHS "${V3D_QUICKJS_CONFIG_DIR}" NO_DEFAULT_PATH)
 			endif()
+		elseif(v3d_package STREQUAL "MaterialX")
+			# moya's packages above find MaterialX when moya is built, and it is not searched twice.
+			if(NOT MaterialX_FOUND)
+				find_package(MaterialX CONFIG REQUIRED)
+			endif()
 		elseif(v3d_package STREQUAL "pxr")
 			# moya's packages above find OpenUSD when moya is built, and it is not searched twice.
 			if(NOT pxr_FOUND)

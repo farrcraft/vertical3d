@@ -44,6 +44,7 @@ export const PACKAGE_NAMES: ReadonlyMap<string, string> = new Map([
     ['harfbuzz', 'HarfBuzz'],
     ['ICU', 'ICU'],
     ['JPEG', 'libjpeg'],
+    ['MaterialX', 'MaterialX'],
     ['NanoSVG', 'NanoSVG'],
     ['PNG', 'libpng'],
     ['pxr', 'OpenUSD'],

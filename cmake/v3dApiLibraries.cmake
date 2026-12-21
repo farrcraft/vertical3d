@@ -12,7 +12,8 @@
 # Every api library, by the name that follows v3dlib_ and v3d::.
 set(V3D_API_LIBRARIES
 	animation asset asset_media audio brep curve database ecs engine event font grid image input
-	interchange interchange_usd log model render rib script shell type ui version window)
+	interchange interchange_usd log material material_materialx model render rib script shell type ui
+	version window)
 
 # PATH is the directory under api/ holding the library, which is the name except where a
 # library sits under another one's directory. REQUIRES is the api libraries it links;
@@ -103,6 +104,19 @@ set(V3D_API_log_PATH "log")
 set(V3D_API_log_REQUIRES)
 set(V3D_API_log_PACKAGES spdlog)
 
+# A material as plain data: OpenPBR's inputs, textures and patterns. It links no MaterialX, so a
+# game reads a material without it.
+set(V3D_API_material_PATH "material")
+set(V3D_API_material_REQUIRES)
+set(V3D_API_material_PACKAGES glm)
+
+# Under api/material but a separate library: materials as MaterialX documents, checked against
+# MaterialX's definitions, and other surfaces translated onto OpenPBR. The one api library that
+# links MaterialX, which comes from the manifest's moya feature.
+set(V3D_API_material_materialx_PATH "material/materialx")
+set(V3D_API_material_materialx_REQUIRES material type)
+set(V3D_API_material_materialx_PACKAGES MaterialX glm)
+
 set(V3D_API_model_PATH "model")
 set(V3D_API_model_REQUIRES animation)
 set(V3D_API_model_PACKAGES glm)
@@ -168,6 +182,8 @@ set(V3D_PACKAGE_TARGETS
 	"spdlog::spdlog=spdlog"
 	"unofficial::sqlite3::sqlite3=unofficial-sqlite3"
 	"qjs=qjs"
+	"MaterialXCore=MaterialX"
+	"MaterialXFormat=MaterialX"
 	"usd=pxr"
 	"usdGeom=pxr"
 	"usdLux=pxr")

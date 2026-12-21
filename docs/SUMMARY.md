@@ -94,6 +94,7 @@
     - [Fonts](api/Fonts.md)
     - [Databases](api/Database.md)
     - [Interchange](api/Interchange.md)
+    - [Materials](api/Materials.md)
     - [Scripting](api/Scripting.md)
 
 # Changing the libraries

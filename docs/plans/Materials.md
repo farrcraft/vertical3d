@@ -183,7 +183,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [4](#step-4--the-record-images) | The record: images | `docs/adr` | **0324** | done |
 | [5](#step-5--the-record-texture-sets) | The record: texture sets | `docs/adr` | **0325** | done |
 | [6](#step-6--the-record-materials-in-gltf-and-usd) | The record: materials in glTF and USD | `docs/adr` | **0326** | done |
-| [7](#step-7--the-material-library) | The material library | `api/` | 0321 | open |
+| [7](#step-7--the-material-library) | The material library | `api/` | 0321 | done |
 | [8](#step-8--images-and-colour) | Images and colour | `api/`, `moya/libmoya` | 0324 | open |
 | [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | open |
 | [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | open |
@@ -568,6 +568,30 @@ gives.
 
 Cases build a material of each input kind and read and write it. They report each value out of
 range, and hold the core's table to `ND_open_pbr_surface_surfaceshader` in MaterialX's library.
+
+**State, 2026-12-21: built and tested, not committed.** The core is `api/material`
+(`v3dlib_material`, `v3d::material`): `Id`, `Input`, `Material` with `check()`, and
+`OpenPbr`'s table, with its suite `v3dtest_material`. The MaterialX library is
+`api/material/materialx` (`v3dlib_material_materialx`, `v3d::material::materialx`):
+`Libraries.h`, `Document.h` and `Translate.h`, with `internal/Reader`, `Writer`, `Values`
+and `TranslationGraphs`, and its suite `v3dtest_material_materialx`. Both are registered in
+`cmake/v3dApiLibraries.cmake`, MaterialX is found for them in `cmake/v3dDependencies.cmake`, the
+root `CMakeLists.txt` adds them to moya's narrowed selection, and `scripts/librarytable.ts` names
+MaterialX. moya's translations of UsdPreviewSurface, glTF PBR and Standard Surface live in the
+MaterialX library; RI's surfaces stay in moya. `moya/libmoya/material/internal/Translate.*` call
+the library, `Library.cxx` reads the libraries through `readLibraries()`, and
+`internal/Translation.h` and `internal/TranslationGraphs.*` are deleted.
+`moya/libmoya/CMakeLists.txt` links the library. `docs/api/Materials.md` is new, with rows in
+`docs/api/README.md` and `docs/SUMMARY.md`, and `docs/offline/Materials.md` says where the
+translations live. For `filelocal.ts`, each of the core's types has its own header: `Type`,
+`Constant` (with `Value`), `Texture`, `Attribute` and `Output`, which `Input.h` gathers into the
+variant, and `Shader` and `Node` beside `Material`. `check()` names an input's place by a
+string, with no type of its own. The MaterialX library's `Reader` and `Writer` are classes
+declared in `internal/Reader.h` and `internal/Writer.h`, their helpers private static members,
+and `Translation` is `internal/Translation.h`. Every file includes the headers of the types it
+names. Left: the commit removes the deleted moya files from git's index, which
+`namespaces.ts`, `filelocal.ts` and `filelength.ts` read, and the changed objects are built in
+the `verify` tree.
 
 ### Step 8 — Images and colour
 

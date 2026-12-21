@@ -10,6 +10,15 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+### Added
+
+- `api/material` holds a material as plain data: OpenPBR Surface's inputs, each a constant, a
+  texture, a mesh attribute or a pattern node's output. OpenPBR 1.1's table of inputs checks what
+  is set. `api/material/materialx` writes and reads materials as MaterialX
+  documents, checks them against MaterialX's definitions, and translates Standard Surface,
+  UsdPreviewSurface and glTF PBR onto OpenPBR. moya translates through it, and its renders are
+  unchanged.
+
 ## [0.2.1] - 2026-12-20
 
 ### Added

@@ -151,14 +151,16 @@ Background: [ADR-0222](../adr/offline/0222-offline-a-bsdf-is-a-list-of-weighted-
 
 ### Other surface shaders
 
-Standard Surface, UsdPreviewSurface and glTF PBR render as OpenPBR Surface. `internal::translated()`
-replaces a surface node of one of them by a translation node and an `open_pbr_surface` node
-that each of the translation's outputs feeds. The translation of a shader is the node definition
+Standard Surface, UsdPreviewSurface and glTF PBR render as OpenPBR Surface. The api's MaterialX
+library translates them, as [api/Materials.md](../api/Materials.md#translations-onto-openpbr) has
+it, so the editor's import reads a file as moya renders it. Its `translated()` replaces a surface
+node of one of them by a translation node and an `open_pbr_surface` node that each of the
+translation's outputs feeds. The translation of a shader is the node definition
 `ND_<shader>_to_open_pbr_surface`, whose outputs are OpenPBR's inputs, each with `_out` after its
 name, and a node graph implements it.
 
-- **MaterialX ships Standard Surface's translation**, and moya's own translations of
-  UsdPreviewSurface and glTF PBR are read with the libraries, as `material::Library` says.
+- **MaterialX ships Standard Surface's translation**, and the api's MaterialX library adds those of
+  UsdPreviewSurface and glTF PBR when it reads the libraries, as `material::Library` says.
 - **The translation node takes every input of the surface's definition**, with the value or the
   connection the surface gives it, or its definition's default. An input the translation does not
   take, such as an occlusion, is left out.

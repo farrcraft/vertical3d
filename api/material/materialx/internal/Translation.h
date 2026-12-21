@@ -8,7 +8,7 @@
 #include <array>
 #include <cstddef>
 
-namespace v3d::moya::material::internal {
+namespace v3d::material::materialx::internal {
 
 /**
  * A surface shader's definition, the definition of its translation onto OpenPBR Surface, and the
@@ -25,15 +25,15 @@ struct Translation {
      * fixed.
      **/
     struct Passed {
-        const char * from { nullptr };
-        const char * to { nullptr };
+        const char* from { nullptr };
+        const char* to { nullptr };
         bool valued { false };
-        const char * fixed { nullptr };
+        const char* fixed { nullptr };
     };
 
-    const char * definition { nullptr };
-    const char * translator { nullptr };
+    const char* definition { nullptr };
+    const char* translator { nullptr };
     std::array<Passed, kMostPassed> passed {};
 };
 
-};  // namespace v3d::moya::material::internal
+};  // namespace v3d::material::materialx::internal

@@ -3,13 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/material/internal/TranslationGraphs.h>
-
-#include <moya/libmoya/material/internal/ri/Surfaces.h>
+#include "TranslationGraphs.h"
 
 #include <string>
 
-namespace v3d::moya::material::internal {
+namespace v3d::material::materialx::internal {
 
 namespace {
 
@@ -20,7 +18,7 @@ namespace {
 // in either opacity mode. The tangent-space normal is moved from [-1, 1] to [0, 1] and read as a
 // normal map, as MaterialX's own graph of UsdPreviewSurface reads it. The clearcoat's index is
 // UsdPreviewSurface's fixed 1.5.
-constexpr const char * kUsd = R"(
+constexpr const char* kUsd = R"(
   <nodedef name="ND_UsdPreviewSurface_to_open_pbr_surface" node="UsdPreviewSurface_to_open_pbr_surface" nodegroup="translation">
     <input name="diffuseColor" type="color3" value="0.18, 0.18, 0.18" />
     <input name="emissiveColor" type="color3" value="0, 0, 0" />
@@ -180,7 +178,7 @@ constexpr const char * kUsd = R"(
 // BLEND takes alpha as the opacity, and OPAQUE is opaque. The clearcoat's index is glTF's fixed
 // 1.5. The dispersion, 20 over an Abbe number, is OpenPBR's dispersion scale at OpenPBR's default
 // Abbe number of 20. The volume and occlusion inputs have no counterpart, and are left out.
-constexpr const char * kGltf = R"(
+constexpr const char* kGltf = R"(
   <nodedef name="ND_gltf_pbr_to_open_pbr_surface" node="gltf_pbr_to_open_pbr_surface" nodegroup="translation">
     <input name="base_color" type="color3" value="1, 1, 1" />
     <input name="metallic" type="float" value="1" />
@@ -346,9 +344,9 @@ constexpr const char * kGltf = R"(
 
 };  // namespace
 
-const char * translationGraphs() {
-    static const std::string document = std::string("<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n") + kUsd + kGltf + ri::riSurfaces() + "</materialx>\n";
+const char* translationGraphs() {
+    static const std::string document = std::string("<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n") + kUsd + kGltf + "</materialx>\n";
     return document.c_str();
 }
 
-};  // namespace v3d::moya::material::internal
+};  // namespace v3d::material::materialx::internal
