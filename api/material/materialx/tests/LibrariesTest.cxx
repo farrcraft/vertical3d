@@ -14,6 +14,7 @@
 #include <api/material/Shader.h>
 #include <api/material/Texture.h>
 #include <api/material/Type.h>
+#include <api/material/tests/Required.h>
 #include <api/type/Failure.h>
 #include <MaterialXCore/Definition.h>
 #include <MaterialXCore/Document.h>
@@ -40,8 +41,10 @@ using v3d::material::Constant;
 using v3d::material::Material;
 using v3d::material::Node;
 using v3d::material::Output;
+using v3d::material::Shader;
 using v3d::material::Texture;
 using v3d::material::Type;
+using v3d::material::test::required;
 using v3d::material::materialx::test::libraries;
 
 bool reports(const std::vector<std::string>& found, std::string_view text) {
@@ -127,8 +130,9 @@ BOOST_AUTO_TEST_CASE(the_libraries_hold_each_translation) {
 // a material of MaterialX's own definitions, with a pattern, is sound
 BOOST_AUTO_TEST_CASE(a_sound_material_has_nothing_reported) {
     Material made = Material::make("sound");
-    made.surface->inputs["base_color"] = Output { .node = "noise", .output = {} };
-    made.surface->inputs["specular_roughness"] = Texture { .file = "rough.png" };
+    Shader& surface = required(made.surface);
+    surface.inputs["base_color"] = Output { .node = "noise", .output = {} };
+    surface.inputs["specular_roughness"] = Texture { .file = "rough.png" };
     const Constant amplitude { .type = Type::Vector3, .value = glm::vec3(0.5F), .colourSpace = {} };
     made.nodes["noise"] = Node { .definition = "ND_noise3d_color3", .inputs = { { "amplitude", amplitude } } };
     made.displacement = v3d::material::Shader { .definition = "ND_displacement_float", .version = {}, .inputs = { { "scale", number(0.25F) } } };
@@ -138,8 +142,9 @@ BOOST_AUTO_TEST_CASE(a_sound_material_has_nothing_reported) {
 // what MaterialX's definitions find wrong is each reported
 BOOST_AUTO_TEST_CASE(what_the_definitions_refuse_is_reported) {
     Material made = Material::make("odd");
-    made.surface->inputs["base_color"] = Output { .node = "noise", .output = "nothing" };
-    made.surface->inputs["specular_roughness"] = Output { .node = "colour", .output = {} };
+    Shader& surface = required(made.surface);
+    surface.inputs["base_color"] = Output { .node = "noise", .output = "nothing" };
+    surface.inputs["specular_roughness"] = Output { .node = "colour", .output = {} };
     made.nodes["noise"] = Node { .definition = "ND_noise3d_color3", .inputs = { { "amplitude", number(0.5F) }, { "loudness", number(1.0F) } } };
     made.nodes["colour"] = Node { .definition = "ND_constant_color3", .inputs = {} };
     made.nodes["none"] = Node { .definition = "ND_no_such_node", .inputs = {} };

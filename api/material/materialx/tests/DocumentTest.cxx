@@ -8,6 +8,7 @@
 #include <api/material/Input.h>
 #include <api/material/Material.h>
 #include <api/material/materialx/Document.h>
+#include <api/material/materialx/Libraries.h>
 #include <api/material/materialx/tests/Libraries.h>
 #include <api/material/Node.h>
 #include <api/material/OpenPbr.h>
@@ -15,6 +16,7 @@
 #include <api/material/Shader.h>
 #include <api/material/Texture.h>
 #include <api/material/Type.h>
+#include <api/material/tests/Required.h>
 #include <api/type/Failure.h>
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Node.h>
@@ -44,6 +46,7 @@ using v3d::material::Output;
 using v3d::material::Shader;
 using v3d::material::Texture;
 using v3d::material::Type;
+using v3d::material::test::required;
 using v3d::material::materialx::Read;
 using v3d::material::materialx::test::libraries;
 
@@ -89,6 +92,7 @@ BOOST_AUTO_TEST_SUITE(materialx_document_test)
 // itself, with a new id
 BOOST_AUTO_TEST_CASE(every_input_kind_reads_back) {
     Material made = Material::make("every");
+    Shader& surface = required(made.surface);
     Texture base;
     base.file = "textures/base.<UDIM>.png";
     base.colourSpace = "srgb_rec709_scene";
@@ -101,26 +105,26 @@ BOOST_AUTO_TEST_CASE(every_input_kind_reads_back) {
     base.uvScale = glm::vec2(2.0F, 3.0F);
     base.scale = glm::vec4(0.5F, 0.75F, 1.0F, 1.0F);
     base.bias = glm::vec4(0.125F, 0.0F, 0.0F, 0.0F);
-    made.surface->inputs["base_color"] = base;
+    surface.inputs["base_color"] = base;
     Texture packed;
     packed.file = "textures/orm.png";
     packed.channel = Texture::Channel::Green;
-    made.surface->inputs["specular_roughness"] = packed;
+    surface.inputs["specular_roughness"] = packed;
     Texture alpha;
     alpha.file = "textures/cut.png";
     alpha.channel = Texture::Channel::Alpha;
     alpha.scale = glm::vec4(2.0F, 1.0F, 1.0F, 1.0F);
-    made.surface->inputs["geometry_opacity"] = alpha;
+    surface.inputs["geometry_opacity"] = alpha;
     Texture normal;
     normal.file = "textures/normal.png";
     normal.normalScale = 0.5F;
     normal.green = Texture::Green::Down;
-    made.surface->inputs["geometry_normal"] = normal;
-    made.surface->inputs["base_weight"] = number(0.75F);
-    made.surface->inputs["coat_color"] = Constant { .type = Type::Color3, .value = glm::vec3(0.5F, 0.25F, 1.0F), .colourSpace = "lin_ap1_scene" };
-    made.surface->inputs["geometry_thin_walled"] = Constant { .type = Type::Boolean, .value = true, .colourSpace = {} };
-    made.surface->inputs["specular_color"] = Attribute { .name = "tint" };
-    made.surface->inputs["emission_color"] = Output { .node = "noise", .output = {} };
+    surface.inputs["geometry_normal"] = normal;
+    surface.inputs["base_weight"] = number(0.75F);
+    surface.inputs["coat_color"] = Constant { .type = Type::Color3, .value = glm::vec3(0.5F, 0.25F, 1.0F), .colourSpace = "lin_ap1_scene" };
+    surface.inputs["geometry_thin_walled"] = Constant { .type = Type::Boolean, .value = true, .colourSpace = {} };
+    surface.inputs["specular_color"] = Attribute { .name = "tint" };
+    surface.inputs["emission_color"] = Output { .node = "noise", .output = {} };
     made.nodes["noise"] = Node { .definition = "ND_noise3d_color3",
         .inputs = { { "amplitude", Constant { .type = Type::Vector3, .value = glm::vec3(0.5F), .colourSpace = {} } },
             { "position", Output { .node = "where", .output = {} } } } };
@@ -132,7 +136,7 @@ BOOST_AUTO_TEST_CASE(every_input_kind_reads_back) {
     BOOST_TEST_REQUIRE(read.materials.size() == 1U);
     // MaterialX turns UVs by degrees, so the turn reads back to within a float's rounding
     Material back = read.materials.front();
-    Texture& turned = std::get<Texture>(back.surface->inputs.at("base_color"));
+    Texture& turned = std::get<Texture>(required(back.surface).inputs.at("base_color"));
     BOOST_TEST(turned.rotation == base.rotation, boost::test_tools::tolerance(1e-6F));
     turned.rotation = base.rotation;
     sameButId(back, made);
@@ -143,8 +147,9 @@ BOOST_AUTO_TEST_CASE(every_input_kind_reads_back) {
 // reads back as a texture there
 BOOST_AUTO_TEST_CASE(a_plain_texture_and_a_pattern_texture_read_back) {
     Material made = Material::make("plain");
-    made.surface->inputs["base_color"] = Texture { .file = "base.png" };
-    made.surface->inputs["specular_roughness"] = Output { .node = "mixed", .output = {} };
+    Shader& surface = required(made.surface);
+    surface.inputs["base_color"] = Texture { .file = "base.png" };
+    surface.inputs["specular_roughness"] = Output { .node = "mixed", .output = {} };
     made.nodes["mixed"] = Node { .definition = "ND_mix_float",
         .inputs = { { "fg", Texture { .file = "a.png" } }, { "bg", Attribute { .name = "wear" } }, { "mix", number(0.5F) } } };
     const Read read = roundTrip({ made });
@@ -216,9 +221,9 @@ BOOST_AUTO_TEST_CASE(a_node_graph_reads_as_pattern_nodes) {
     BOOST_TEST_REQUIRE(read->materials.size() == 1U);
     const Material& bumped = read->materials.front();
     BOOST_TEST(bumped.name == "bumped");
-    BOOST_TEST_REQUIRE(bumped.surface.has_value());
-    BOOST_TEST(bumped.surface->definition == v3d::material::kOpenPbrSurface);
-    BOOST_TEST((bumped.surface->inputs.at("geometry_normal") == Input(Output { .node = "map", .output = {} })));
+    const Shader& surface = required(bumped.surface);
+    BOOST_TEST(surface.definition == v3d::material::kOpenPbrSurface);
+    BOOST_TEST((surface.inputs.at("geometry_normal") == Input(Output { .node = "map", .output = {} })));
     BOOST_TEST(bumped.nodes.size() == 4U);
     BOOST_TEST(bumped.nodes.at("map").definition == "ND_normalmap_float");
     BOOST_TEST((bumped.nodes.at("finer").inputs.at("in2") == Input(Constant { .type = Type::Float, .value = 6.0F, .colourSpace = {} })));
@@ -244,9 +249,9 @@ BOOST_AUTO_TEST_CASE(usd_preview_surface_reads_as_openpbr) {
     BOOST_TEST(notes(*read, "surface of ND_UsdPreviewSurface_surfaceshader is translated onto OpenPBR Surface"));
     BOOST_TEST_REQUIRE(read->materials.size() == 1U);
     const Material& previewed = read->materials.front();
-    BOOST_TEST_REQUIRE(previewed.surface.has_value());
-    BOOST_TEST(previewed.surface->definition == v3d::material::kOpenPbrSurface);
-    BOOST_TEST((previewed.surface->inputs.at("base_color") == Input(Output { .node = "preview_translation", .output = "base_color_out" })));
+    const Shader& surface = required(previewed.surface);
+    BOOST_TEST(surface.definition == v3d::material::kOpenPbrSurface);
+    BOOST_TEST((surface.inputs.at("base_color") == Input(Output { .node = "preview_translation", .output = "base_color_out" })));
     const Node& translation = previewed.nodes.at("preview_translation");
     BOOST_TEST(translation.definition == "ND_UsdPreviewSurface_to_open_pbr_surface");
     BOOST_TEST((translation.inputs.at("diffuseColor") == Input(Constant { .type = Type::Color3, .value = glm::vec3(0.2F, 0.4F, 0.6F), .colourSpace = {} })));
@@ -270,9 +275,9 @@ BOOST_AUTO_TEST_CASE(standard_surface_passes_thin_walled) {
     BOOST_TEST_REQUIRE(read.has_value());
     BOOST_TEST_REQUIRE(read->materials.size() == 1U);
     const Material& sheet = read->materials.front();
-    BOOST_TEST_REQUIRE(sheet.surface.has_value());
-    BOOST_TEST(sheet.surface->definition == v3d::material::kOpenPbrSurface);
-    BOOST_TEST((sheet.surface->inputs.at("geometry_thin_walled") == Input(Constant { .type = Type::Boolean, .value = true, .colourSpace = {} })));
+    const Shader& surface = required(sheet.surface);
+    BOOST_TEST(surface.definition == v3d::material::kOpenPbrSurface);
+    BOOST_TEST((surface.inputs.at("geometry_thin_walled") == Input(Constant { .type = Type::Boolean, .value = true, .colourSpace = {} })));
     BOOST_TEST(sheet.nodes.at("paper_translation").definition == "ND_standard_surface_to_open_pbr_surface");
 }
 
@@ -295,7 +300,7 @@ BOOST_AUTO_TEST_CASE(what_cannot_be_read_is_noted) {
     BOOST_TEST(notes(*read, "surface is ND_disney_principled, not OpenPBR Surface"));
     BOOST_TEST(notes(*read, "node mystery has no definition in the libraries"));
     BOOST_TEST_REQUIRE(read->materials.size() == 1U);
-    BOOST_TEST(read->materials.front().surface->definition == "ND_disney_principled");
+    BOOST_TEST(required(read->materials.front().surface).definition == "ND_disney_principled");
     BOOST_TEST(read->materials.front().nodes.empty());
     BOOST_TEST(!v3d::material::materialx::readText("not a document", libraries()).has_value());
 }

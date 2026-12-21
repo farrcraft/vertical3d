@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <optional>
 #include <set>
@@ -116,7 +117,7 @@ void checkOpenPbr(const std::string& where, const std::string& name, const Input
         const bool high = parameter->maximum && component > *parameter->maximum;
         if (low || high) {
             const std::string bound = low ? "below its least, " + describe(*parameter->minimum) : "above its greatest, " + describe(*parameter->maximum);
-            out.push_back(at + " is " + describe(constant->value) + ", " + bound);
+            out.push_back(std::format("{} is {}, {}", at, describe(constant->value), bound));
             return;
         }
     }

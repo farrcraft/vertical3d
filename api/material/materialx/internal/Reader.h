@@ -55,8 +55,11 @@ class Reader {
     /** Starts a material of a name, with a new id and no terminal, whose shaders are read next. **/
     void begin(const std::string& name);
 
-    /** The shader a material node's input names, translated onto OpenPBR where it can be. **/
-    std::optional<Shader> shader(const MaterialX::NodePtr& material, const std::string& input, const std::string& terminal);
+    /**
+     * The shader on a terminal of a material node, read from its input named for the terminal, as
+     * surfaceshader is for the surface. A surface is translated onto OpenPBR where it can be.
+     **/
+    std::optional<Shader> shader(const MaterialX::NodePtr& material, const std::string& terminal);
 
     /** The inputs a node sets, each as an input of the material. **/
     std::map<std::string, Input> inputsOf(const MaterialX::NodePtr& node, const MaterialX::NodeDefPtr& def);
@@ -83,8 +86,12 @@ class Reader {
     static std::optional<Texture::Wrap> wrapNamed(const std::string& name);
     static std::optional<Texture::Filter> filterNamed(const std::string& name);
 
-    /** The string an input of a node holds, or a default when it holds none. **/
-    static std::optional<std::string> textAt(const MaterialX::NodePtr& node, const std::string& input, const std::string& otherwise);
+    /**
+     * The string an input of a node holds, or its definition's default when the node does not
+     * set it. None when the value is not a string, or no definition of the node declares the
+     * input.
+     **/
+    static std::optional<std::string> textAt(const MaterialX::NodePtr& node, const std::string& input);
 
     /**
      * Reads the UVs an image node reads through into a texture, as the writer writes them. They

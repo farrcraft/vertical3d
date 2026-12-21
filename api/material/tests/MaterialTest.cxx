@@ -13,6 +13,7 @@
 #include <api/material/Shader.h>
 #include <api/material/Texture.h>
 #include <api/material/Type.h>
+#include <api/material/tests/Required.h>
 
 #include <algorithm>
 #include <optional>
@@ -33,8 +34,10 @@ using v3d::material::Id;
 using v3d::material::Material;
 using v3d::material::Node;
 using v3d::material::Output;
+using v3d::material::Shader;
 using v3d::material::Texture;
 using v3d::material::Type;
+using v3d::material::test::required;
 
 /** Whether one of a check's reports holds a piece of text. **/
 bool reports(const std::vector<std::string>& found, std::string_view text) {
@@ -72,14 +75,13 @@ BOOST_AUTO_TEST_CASE(an_id_is_a_random_uuid_that_reads_back) {
 
 // a UUID's text of either case reads, and text that is not one does not
 BOOST_AUTO_TEST_CASE(an_id_reads_only_a_uuids_text) {
-    const std::optional<Id> upper = Id::parse("0F8FAD5B-D9CB-469F-A165-70867728950E");
-    BOOST_TEST_REQUIRE(upper.has_value());
-    BOOST_TEST(upper->text() == "0f8fad5b-d9cb-469f-a165-70867728950e");
+    const Id upper = required(Id::parse("0F8FAD5B-D9CB-469F-A165-70867728950E"));
+    BOOST_TEST(upper.text() == "0f8fad5b-d9cb-469f-a165-70867728950e");
     BOOST_TEST(!Id::parse("0f8fad5b-d9cb-469f-a165-70867728950").has_value());
     BOOST_TEST(!Id::parse("0f8fad5bxd9cb-469f-a165-70867728950e").has_value());
     BOOST_TEST(!Id::parse("0f8fad5b-d9cb-469f-a165-70867728950g").has_value());
     BOOST_TEST(Id().nil());
-    BOOST_TEST(Id::parse("00000000-0000-0000-0000-000000000000")->nil());
+    BOOST_TEST(required(Id::parse("00000000-0000-0000-0000-000000000000")).nil());
 }
 
 // a new material has a name, an id, OpenPBR Surface of the table's version with no input set, and
@@ -88,10 +90,10 @@ BOOST_AUTO_TEST_CASE(a_new_material_is_openpbr_with_nothing_set) {
     const Material made = Material::make("paint");
     BOOST_TEST(made.name == "paint");
     BOOST_TEST(!made.id.nil());
-    BOOST_TEST_REQUIRE(made.surface.has_value());
-    BOOST_TEST(made.surface->definition == "ND_open_pbr_surface_surfaceshader");
-    BOOST_TEST(made.surface->version == v3d::material::kOpenPbrVersion);
-    BOOST_TEST(made.surface->inputs.empty());
+    const Shader& surface = required(made.surface);
+    BOOST_TEST(surface.definition == "ND_open_pbr_surface_surfaceshader");
+    BOOST_TEST(surface.version == v3d::material::kOpenPbrVersion);
+    BOOST_TEST(surface.inputs.empty());
     BOOST_TEST(!made.displacement.has_value());
     BOOST_TEST(!made.volume.has_value());
     BOOST_TEST(made.nodes.empty());
@@ -118,18 +120,19 @@ BOOST_AUTO_TEST_CASE(openpbrs_table_holds_each_input_once) {
 // a material of every kind of input, with a pattern, is sound, and a copy is equal to it
 BOOST_AUTO_TEST_CASE(a_material_of_every_input_kind_is_sound) {
     Material made = Material::make("every");
+    Shader& surface = required(made.surface);
     Texture image;
     image.file = "textures/base.<UDIM>.png";
     image.colourSpace = "srgb_rec709_scene";
     image.uvs = "map1";
     image.wrapU = Texture::Wrap::Clamp;
     image.rotation = 0.25F;
-    made.surface->inputs["base_color"] = image;
-    made.surface->inputs["base_weight"] = number(0.75F);
-    made.surface->inputs["specular_color"] = Attribute { .name = "tint" };
-    made.surface->inputs["coat_color"] = colour(glm::vec3(0.5F, 0.25F, 1.0F));
-    made.surface->inputs["specular_roughness"] = Output { .node = "noise", .output = {} };
-    made.surface->inputs["geometry_thin_walled"] = Constant { .type = Type::Boolean, .value = true, .colourSpace = {} };
+    surface.inputs["base_color"] = image;
+    surface.inputs["base_weight"] = number(0.75F);
+    surface.inputs["specular_color"] = Attribute { .name = "tint" };
+    surface.inputs["coat_color"] = colour(glm::vec3(0.5F, 0.25F, 1.0F));
+    surface.inputs["specular_roughness"] = Output { .node = "noise", .output = {} };
+    surface.inputs["geometry_thin_walled"] = Constant { .type = Type::Boolean, .value = true, .colourSpace = {} };
     made.nodes["noise"] = Node { .definition = "ND_noise3d_float", .inputs = { { "amplitude", number(0.5F) }, { "position", Output { .node = "where", .output = {} } } } };
     made.nodes["where"] = Node { .definition = "ND_position_vector3", .inputs = {} };
     BOOST_TEST(v3d::material::check(made).empty());
@@ -141,11 +144,12 @@ BOOST_AUTO_TEST_CASE(a_material_of_every_input_kind_is_sound) {
 // and a value past only a soft bound is not
 BOOST_AUTO_TEST_CASE(a_value_out_of_range_is_reported) {
     Material made = Material::make("bad");
-    made.surface->inputs["base_weight"] = number(1.5F);
-    made.surface->inputs["transmission_scatter_anisotropy"] = number(-2.0F);
-    made.surface->inputs["base_color"] = colour(glm::vec3(0.5F, 1.25F, 0.5F));
-    made.surface->inputs["specular_ior"] = number(4.0F);
-    made.surface->inputs["emission_luminance"] = number(5000.0F);
+    Shader& surface = required(made.surface);
+    surface.inputs["base_weight"] = number(1.5F);
+    surface.inputs["transmission_scatter_anisotropy"] = number(-2.0F);
+    surface.inputs["base_color"] = colour(glm::vec3(0.5F, 1.25F, 0.5F));
+    surface.inputs["specular_ior"] = number(4.0F);
+    surface.inputs["emission_luminance"] = number(5000.0F);
     const std::vector<std::string> found = v3d::material::check(made);
     BOOST_TEST(found.size() == 3U);
     BOOST_TEST(reports(found, "input base_weight is 1.5, above its greatest, 1"));
@@ -157,11 +161,12 @@ BOOST_AUTO_TEST_CASE(a_value_out_of_range_is_reported) {
 // texture on a uniform input, and an output of a missing node
 BOOST_AUTO_TEST_CASE(an_input_openpbr_cannot_take_is_reported) {
     Material made = Material::make("odd");
-    made.surface->inputs["diffuse_color"] = colour(glm::vec3(0.5F));
-    made.surface->inputs["coat_weight"] = colour(glm::vec3(0.5F));
-    made.surface->inputs["coat_roughness"] = Constant { .type = Type::Float, .value = glm::vec3(0.5F), .colourSpace = {} };
-    made.surface->inputs["geometry_thin_walled"] = Texture {};
-    made.surface->inputs["fuzz_weight"] = Output { .node = "gone", .output = {} };
+    Shader& surface = required(made.surface);
+    surface.inputs["diffuse_color"] = colour(glm::vec3(0.5F));
+    surface.inputs["coat_weight"] = colour(glm::vec3(0.5F));
+    surface.inputs["coat_roughness"] = Constant { .type = Type::Float, .value = glm::vec3(0.5F), .colourSpace = {} };
+    surface.inputs["geometry_thin_walled"] = Texture {};
+    surface.inputs["fuzz_weight"] = Output { .node = "gone", .output = {} };
     const std::vector<std::string> found = v3d::material::check(made);
     BOOST_TEST(reports(found, "input diffuse_color is not an input of OpenPBR Surface"));
     BOOST_TEST(reports(found, "input coat_weight is a color3, and OpenPBR's is a float"));

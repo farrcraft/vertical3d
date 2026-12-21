@@ -67,6 +67,18 @@ class Writer {
     /** The nodes that read a texture onto an input of a type, and the last of them. **/
     MaterialX::NodePtr textureNodes(const Texture& texture, Type type, bool normal, const std::string& base);
 
+    /** The image node that samples a texture as a type, through its UVs, or none. **/
+    MaterialX::NodePtr imageNode(const Texture& texture, Type type, const std::string& base);
+
+    /**
+     * Adds the nodes after the top one that turn a normal map's samples into a normal, and gives
+     * the last.
+     **/
+    MaterialX::NodePtr normalNodes(const Texture& texture, MaterialX::NodePtr top, const std::string& base);
+
+    /** Adds the nodes after the top one for a texture's scale and bias, and gives the last. **/
+    MaterialX::NodePtr adjustedNodes(const Texture& texture, Type type, MaterialX::NodePtr top, const std::string& base);
+
     /** MaterialX's name for a texture's wrap and filter. **/
     static const char* wrapName(Texture::Wrap wrap);
     static const char* filterName(Texture::Filter filter);

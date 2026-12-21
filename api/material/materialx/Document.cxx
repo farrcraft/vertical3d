@@ -27,7 +27,7 @@ namespace mx = MaterialX;
 };  // namespace
 
 std::expected<MaterialX::DocumentPtr, v3d::type::Failure> write(const std::vector<Material>& materials, const MaterialX::ConstDocumentPtr& libraries) {
-    const mx::DocumentPtr document = mx::createDocument();
+    mx::DocumentPtr document = mx::createDocument();
     document->setDataLibrary(libraries);
     for (const Material& material : materials) {
         if (std::expected<void, v3d::type::Failure> written = internal::writeMaterial(document, libraries, material); !written) {

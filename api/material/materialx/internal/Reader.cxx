@@ -66,14 +66,14 @@ Read Reader::read() {
             continue;
         }
         begin(node->getName());
-        building_.surface = shader(node, "surfaceshader", "surface");
-        building_.displacement = shader(node, "displacementshader", "displacement");
+        building_.surface = shader(node, "surface");
+        building_.displacement = shader(node, "displacement");
         if (node->getInput("backsurfaceshader")) {
             out_.notes.push_back("material " + node->getName() + "'s back surface is left out");
         }
         const auto volume = volumes.find(node->getName() + "_volume");
         if (volume != volumes.end()) {
-            building_.volume = shader(volume->second, "volumeshader", "volume");
+            building_.volume = shader(volume->second, "volume");
             joined.insert(volume->first);
         }
         out_.materials.push_back(std::move(building_));
@@ -83,7 +83,7 @@ Read Reader::read() {
             continue;
         }
         begin(name);
-        building_.volume = shader(node, "volumeshader", "volume");
+        building_.volume = shader(node, "volume");
         out_.materials.push_back(std::move(building_));
     }
     return std::move(out_);
@@ -98,8 +98,8 @@ void Reader::begin(const std::string& name) {
     building_.id = Id::make();
 }
 
-std::optional<Shader> Reader::shader(const mx::NodePtr& material, const std::string& input, const std::string& terminal) {
-    const mx::InputPtr in = material->getInput(input);
+std::optional<Shader> Reader::shader(const mx::NodePtr& material, const std::string& terminal) {
+    const mx::InputPtr in = material->getInput(terminal + "shader");
     mx::NodePtr node = in ? in->getConnectedNode() : nullptr;
     if (!node) {
         return std::nullopt;
@@ -285,12 +285,17 @@ std::optional<Texture::Filter> Reader::filterNamed(const std::string& name) {
     return std::nullopt;
 }
 
-std::optional<std::string> Reader::textAt(const mx::NodePtr& node, const std::string& input, const std::string& otherwise) {
-    if (!node->getInput(input)) {
-        return otherwise;
+std::optional<std::string> Reader::textAt(const mx::NodePtr& node, const std::string& input) {
+    if (node->getInput(input)) {
+        const std::optional<Value> value = valueAt(node, input, Type::String);
+        return value ? std::optional<std::string>(std::get<std::string>(*value)) : std::nullopt;
     }
-    const std::optional<Value> value = valueAt(node, input, Type::String);
-    return value ? std::optional<std::string>(std::get<std::string>(*value)) : std::nullopt;
+    const mx::NodeDefPtr def = node->getNodeDef();
+    const mx::InputPtr declared = def ? def->getActiveInput(input) : nullptr;
+    if (!declared || declared->getType() != "string") {
+        return std::nullopt;
+    }
+    return declared->getValueString();
 }
 
 bool Reader::readUvs(const mx::NodePtr& image, Texture& texture) {
@@ -347,9 +352,9 @@ bool Reader::readImage(const mx::NodePtr& image, Texture& texture) {
     }
     texture.file = std::get<std::string>(*name);
     texture.colourSpace = file->getColorSpace();
-    const std::optional<std::string> wrapU = textAt(image, "uaddressmode", "periodic");
-    const std::optional<std::string> wrapV = textAt(image, "vaddressmode", "periodic");
-    const std::optional<std::string> filter = textAt(image, "filtertype", "linear");
+    const std::optional<std::string> wrapU = textAt(image, "uaddressmode");
+    const std::optional<std::string> wrapV = textAt(image, "vaddressmode");
+    const std::optional<std::string> filter = textAt(image, "filtertype");
     const std::optional<Texture::Wrap> u = wrapU ? wrapNamed(*wrapU) : std::nullopt;
     const std::optional<Texture::Wrap> v = wrapV ? wrapNamed(*wrapV) : std::nullopt;
     const std::optional<Texture::Filter> filtered = filter ? filterNamed(*filter) : std::nullopt;

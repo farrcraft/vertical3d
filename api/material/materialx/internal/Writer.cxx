@@ -116,8 +116,13 @@ std::expected<mx::NodePtr, v3d::type::Failure> Writer::writeShader(const Shader&
     if (!def) {
         return v3d::type::fail("material " + material_.name + "'s " + terminal + " is of " + shader.definition + ", which the libraries do not hold");
     }
-    const std::string prefix = terminal == "surface" ? "SR_" : terminal == "displacement" ? "DS_" : "VS_";
-    const mx::NodePtr node = document_->addNodeInstance(def, document_->createValidChildName(prefix + name_));
+    std::string prefix = "VS_";
+    if (terminal == "surface") {
+        prefix = "SR_";
+    } else if (terminal == "displacement") {
+        prefix = "DS_";
+    }
+    mx::NodePtr node = document_->addNodeInstance(def, document_->createValidChildName(prefix + name_));
     if (!shader.version.empty() && shader.version != def->getVersionString()) {
         node->setVersionString(shader.version);
     }
@@ -246,7 +251,25 @@ mx::NodePtr Writer::textureNodes(const Texture& texture, Type type, bool normal,
         imageType = texture.channel == Texture::Channel::Alpha ? Type::Color4 : Type::Color3;
     }
     const std::string imageName(nameOf(imageType));
-    mx::NodePtr image = addNode("ND_image_" + imageName, graph(), base + "_image");
+    mx::NodePtr top = imageNode(texture, imageType, base);
+    if (!top) {
+        return nullptr;
+    }
+    if (normal) {
+        return normalNodes(texture, std::move(top), base);
+    }
+    if (channel) {
+        top = step("ND_extract_" + imageName, base + "_channel", "in", top);
+        if (!top) {
+            return nullptr;
+        }
+        top->setInputValue("index", static_cast<int>(texture.channel) - 1);
+    }
+    return adjustedNodes(texture, type, std::move(top), base);
+}
+
+mx::NodePtr Writer::imageNode(const Texture& texture, Type type, const std::string& base) {
+    mx::NodePtr image = addNode("ND_image_" + std::string(nameOf(type)), graph(), base + "_image");
     if (!image) {
         return nullptr;
     }
@@ -271,30 +294,27 @@ mx::NodePtr Writer::textureNodes(const Texture& texture, Type type, bool normal,
     if (uvs) {
         fed(image, "texcoord", uvs);
     }
-    mx::NodePtr top = image;
-    if (normal) {
-        if (texture.green == Texture::Green::Down) {
-            top = step("ND_multiply_vector3", base + "_green_turn", "in1", top);
-            top = step("ND_add_vector3", base + "_green_lift", "in1", top);
-            if (!top) {
-                return nullptr;
-            }
-            top->setInputValue("in2", std::string("0, 1, 0"), "vector3");
-            top->getConnectedNode("in1")->setInputValue("in2", std::string("1, -1, 1"), "vector3");
-        }
-        top = step("ND_normalmap_float", base + "_normalmap", "in", top);
-        if (top && texture.normalScale != 1.0F) {
-            top->setInputValue("scale", valueString(texture.normalScale, Type::Float), "float");
-        }
-        return top;
-    }
-    if (channel) {
-        top = step("ND_extract_" + imageName, base + "_channel", "in", top);
+    return image;
+}
+
+mx::NodePtr Writer::normalNodes(const Texture& texture, mx::NodePtr top, const std::string& base) {
+    if (texture.green == Texture::Green::Down) {
+        top = step("ND_multiply_vector3", base + "_green_turn", "in1", top);
+        top = step("ND_add_vector3", base + "_green_lift", "in1", top);
         if (!top) {
             return nullptr;
         }
-        top->setInputValue("index", static_cast<int>(texture.channel) - 1);
+        top->setInputValue("in2", std::string("0, 1, 0"), "vector3");
+        top->getConnectedNode("in1")->setInputValue("in2", std::string("1, -1, 1"), "vector3");
     }
+    top = step("ND_normalmap_float", base + "_normalmap", "in", top);
+    if (top && texture.normalScale != 1.0F) {
+        top->setInputValue("scale", valueString(texture.normalScale, Type::Float), "float");
+    }
+    return top;
+}
+
+mx::NodePtr Writer::adjustedNodes(const Texture& texture, Type type, mx::NodePtr top, const std::string& base) {
     const std::string typeName(nameOf(type));
     if (!all(texture.scale, type, 1.0F)) {
         top = step("ND_multiply_" + typeName, base + "_scale", "in1", top);

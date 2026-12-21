@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <expected>
+#include <format>
 #include <map>
 #include <string>
 #include <variant>
@@ -89,16 +90,16 @@ std::string outputType(const Material& material, const Output& output, const mx:
 void checkInputs(const Material& material, const std::string& where, const mx::NodeDefPtr& def, const std::map<std::string, Input>& inputs,
     const mx::ConstDocumentPtr& libraries, std::vector<std::string>& out) {
     for (const auto& [name, input] : inputs) {
-        const std::string at = where + " input " + name;
+        const std::string at = std::format("{} input {}", where, name);
         const mx::InputPtr declared = def->getActiveInput(name);
         if (!declared) {
-            out.push_back(at + " is not an input of " + def->getName());
+            out.push_back(std::format("{} is not an input of {}", at, def->getName()));
             continue;
         }
         const std::string& type = declared->getType();
         if (const Constant* constant = std::get_if<Constant>(&input)) {
             if (nameOf(constant->type) != type) {
-                out.push_back(at + " is a " + std::string(nameOf(constant->type)) + ", and " + def->getName() + "'s is a " + type);
+                out.push_back(std::format("{} is a {}, and {}'s is a {}", at, nameOf(constant->type), def->getName(), type));
             }
         } else if (const Output* output = std::get_if<Output>(&input)) {
             if (!material.nodes.contains(output->node)) {
@@ -106,12 +107,12 @@ void checkInputs(const Material& material, const std::string& where, const mx::N
             }
             const std::string given = outputType(material, *output, libraries);
             if (given.empty()) {
-                out.push_back(at + " reads an output node " + output->node + "'s definition does not have");
+                out.push_back(std::format("{} reads an output node {}'s definition does not have", at, output->node));
             } else if (given != type) {
-                out.push_back(at + " is a " + type + ", and reads a " + given + " from node " + output->node);
+                out.push_back(std::format("{} is a {}, and reads a {} from node {}", at, type, given, output->node));
             }
         } else if (!varies(type)) {
-            out.push_back(at + " is a " + type + ", which no texture or attribute gives");
+            out.push_back(std::format("{} is a {}, which no texture or attribute gives", at, type));
         }
     }
 }
@@ -136,7 +137,7 @@ std::expected<MaterialX::DocumentPtr, v3d::type::Failure> readLibraries(const bo
     if (!files) {
         return std::unexpected(files.error());
     }
-    const mx::DocumentPtr document = mx::createDocument();
+    mx::DocumentPtr document = mx::createDocument();
     const mx::FileSearchPath searchPath(mx::FilePath(directory.string()));
     for (const boost::filesystem::path& file : *files) {
         try {

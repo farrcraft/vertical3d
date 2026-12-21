@@ -569,7 +569,8 @@ gives.
 Cases build a material of each input kind and read and write it. They report each value out of
 range, and hold the core's table to `ND_open_pbr_surface_surfaceshader` in MaterialX's library.
 
-**State, 2026-12-21: built and tested, not committed.** The core is `api/material`
+**State, 2026-12-21: committed; the fixes of its `verify` findings are built and tested, not
+committed.** The core is `api/material`
 (`v3dlib_material`, `v3d::material`): `Id`, `Input`, `Material` with `check()`, and
 `OpenPbr`'s table, with its suite `v3dtest_material`. The MaterialX library is
 `api/material/materialx` (`v3dlib_material_materialx`, `v3d::material::materialx`):
@@ -589,9 +590,14 @@ variant, and `Shader` and `Node` beside `Material`. `check()` names an input's p
 string, with no type of its own. The MaterialX library's `Reader` and `Writer` are classes
 declared in `internal/Reader.h` and `internal/Writer.h`, their helpers private static members,
 and `Translation` is `internal/Translation.h`. Every file includes the headers of the types it
-names. Left: the commit removes the deleted moya files from git's index, which
-`namespaces.ts`, `filelocal.ts` and `filelength.ts` read, and the changed objects are built in
-the `verify` tree.
+names. The `verify` tree's clang-tidy findings are fixed, and none is suppressed. A message
+built in a loop uses `std::format`, and a returned pointer is not const. `Reader::shader()`
+takes only the terminal and reads its input as `<terminal>shader`. `Reader::textAt()` falls
+back to the node definition's default, not to one it is passed. `Writer::textureNodes()` is
+split into `imageNode()`, `normalNodes()` and `adjustedNodes()`. The suites read an optional
+through `required()` in the new `api/material/tests/Required.h`, which throws when it holds
+none. Every object under `api/material`, and moya's `material/Library.cxx` and
+`material/internal/Translate.cxx`, builds clean in the `verify` tree. Left: the commit.
 
 ### Step 8 — Images and colour
 
