@@ -138,7 +138,7 @@ as a number with no record, as the ADR index requires.
 | [13](#step-13--the-gltf-writer) | The glTF writer | `api/interchange` | 0295 | done |
 | [14](#step-14--the-usd-writer) | The USD writer | `api/interchange/usd` | 0296 | done |
 | [15](#step-15--the-export-commands) | The export commands | `src/app`, `src/document` | 0295, 0296 | done |
-| [16](#step-16--the-robot) | The robot | `data/scripts/examples`, `tests` | — | open |
+| [16](#step-16--the-robot) | The robot | `data/scripts/examples`, `src/app`, `src/document`, `tests` | — | done |
 | [17](#step-17--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `moya/tests` | — | open |
 | [18](#step-18--the-documents) | The documents | `docs` | — | open |
 
@@ -833,11 +833,35 @@ What landed:
 
 ### Step 16 — The robot
 
-**Open.** `data/scripts/examples/robot.ts` builds the hovering service robot's body from the
+**Done.** `data/scripts/examples/robot.ts` builds the hovering service robot's body from the
 primitives, with extrude, inset and split: a body, a head, an antenna and two arms. It sets hard
 edges, creases on the body's edges, and a colour on the antenna's tip. It keys the robot rising
 and falling over two seconds, turning its head, and a camera's field of view. It adds a camera and
 a light, saves, and exports `robot.glb` and `robot.usda`. The examples' test runs it headless.
+
+What landed:
+
+* **Four commands a script lacked.** A script could not move the faces an extrude leaves in
+  place, change a camera's field of view once made, name what it made, or set the timeline's
+  range. The owner chose the first three on 2026-12-20, as Maya's `move -r`, `setAttr` and
+  `rename` do them; the fourth runs `Document::timing()` as the timeline editor does.
+  `transform::poly::move` moves parts by an offset in their item's own space as one
+  `command::Vertex`, through the new `manipulator::Target::offset()`. `edit::set` sets one
+  number a curve can drive, by its path, on items, as one `command::Edit`, which now holds
+  several items, and auto key keys it. `edit::rename` names the item given or the one selected,
+  made unique as the properties editor makes a name. `timeline::range` takes a start, an end and
+  a rate, each filled from the timeline.
+* **The robot.** Each part is a cube or a cylinder shaped by moving its faces in its own space.
+  The body's outline is made smooth with hard, creased edges before its neck, thruster and chest
+  panel are inset and pulled out, so the faces those add take both. The head's front is split
+  between the middles of two edges, and a visor is set into one half. The head, the antenna and
+  its coloured tip are grouped to turn, and everything to rise and fall, over frames 1 to 49.
+* **Cases.** `CommandTableTest` runs each command from a script, with its refusals, its journal
+  line and its undo. A rename is made unique, and a field of view is set and keyed by auto key.
+  An angle is set with the others kept, a face and an edge move on a scaled item, and a range is
+  filled from the timeline. `HeadlessTest` runs `robot.ts` and reads the project back: its
+  items, the faces of the body and the head, the creases, sharp edges and colour, every key, and
+  both exports.
 
 ### Step 17 — The milestone's checks
 

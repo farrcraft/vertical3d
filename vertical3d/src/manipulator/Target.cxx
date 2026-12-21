@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <optional>
 #include <tuple>
@@ -333,14 +334,28 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         return;
     }
 
+    reshape([&place](const glm::mat4& world, const glm::vec3& point) {
+        return glm::vec3(glm::inverse(world) * glm::vec4(place(glm::vec3(world * glm::vec4(point, 1.0F))), 1.0F));
+    });
+}
+
+/**
+ **/
+void Target::offset(const glm::vec3& offset) {
+    if (!components_) {
+        return;
+    }
+    reshape([&offset](const glm::mat4&, const glm::vec3& point) { return point + offset; });
+}
+
+/**
+ **/
+void Target::reshape(const std::function<glm::vec3(const glm::mat4& world, const glm::vec3& point)>& moved) {
     for (const Part& part : parts_) {
         v3d::brep::BRep& geometry = *part.mesh->geometry();
-        const glm::mat4& matrix = part.world;
-        const glm::mat4 inverse = glm::inverse(matrix);
         for (const v3d::brep::Index index : part.vertices) {
             v3d::brep::Vertex* vertex = geometry.vertex(index);
-            const glm::vec3 world(matrix * glm::vec4(vertex->point(), 1.0F));
-            vertex->point(glm::vec3(inverse * glm::vec4(place(world), 1.0F)));
+            vertex->point(moved(part.world, vertex->point()));
         }
         // a face stores its normal, so every face with a moved corner is brought up to date.
         // A face squashed flat has no normal, and keeps the one it had
@@ -356,11 +371,7 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
 
     for (const CurvePart& part : curves_) {
         v3d::curve::Curves& geometry = *part.curve->geometry();
-        const glm::mat4& matrix = part.world;
-        const glm::mat4 inverse = glm::inverse(matrix);
-        const auto local = [&](const glm::vec3& point) {
-            return glm::vec3(inverse * glm::vec4(place(glm::vec3(matrix * glm::vec4(point, 1.0F))), 1.0F));
-        };
+        const auto local = [&part, &moved](const glm::vec3& point) { return moved(part.world, point); };
         // each curve touched is changed as a copy and stored once, and storing it places its
         // automatic handles again
         std::map<std::size_t, v3d::curve::Curve> changed;

@@ -303,7 +303,8 @@ saying why. An operation on a mesh that several items share changes each of them
 Each operation gives its new parts attributes by the rules for changing topology in
 [Meshes](#meshes), and its undo and redo put back the attributes with the shape. A
 component move changes points alone, so every attribute keeps its values, and the normals the
-views derive follow the new shape.
+views derive follow the new shape. A script moves parts by an offset with
+`transform::poly::move`, as [Scripting.md](Scripting.md#setting-values-by-name) describes.
 
 The functions that do the work are in `src/command/Modelling.h`, apart from the controller, so they
 can be tested without it.

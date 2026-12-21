@@ -16,6 +16,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -164,7 +165,21 @@ class Target final {
      **/
     void move(const Motion& motion, const glm::vec3& pivot, const glm::quat& frame);
 
+    /**
+     * Move a component target's vertices, control points and handles by an offset in each
+     * object's own space, the space its geometry is in. An object target is left alone.
+     **/
+    void offset(const glm::vec3& offset);
+
  private:
+    /**
+     * Move every vertex, control point and handle of a component target to where a function
+     * puts it, and bring the normals of the faces around the moved vertices up to date.
+     * @param moved given an object's world matrix and a point in its own space, where the point
+     *        goes, in its own space
+     **/
+    void reshape(const std::function<glm::vec3(const glm::mat4& world, const glm::vec3& point)>& moved);
+
     /**
      * The vertex a half edge starts at, which is the vertex the half edge before it in its
      * loop ends at. A half edge names only its end, so this scans for the one whose next it is.

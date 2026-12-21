@@ -47,11 +47,14 @@ as a held camera move or an area's command, is not one, nor is a dialog's button
 | `timeline::auto_key` | `on` | [Animation.md](Animation.md#auto-key) |
 | `timeline::interpolation` | `interpolation`, `items`, `path`, `frame` | [Animation.md](Animation.md#a-keys-interpolation) |
 | `timeline::new_key_interpolation` | `interpolation` | [Animation.md](Animation.md#a-keys-interpolation) |
+| `timeline::range` | `start`, `end`, `rate` | [Setting values by name](#setting-values-by-name) |
 | `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` | [Animation.md](Animation.md#the-timeline) |
 | `timeline::playback::toggle` | `on` | [Animation.md](Animation.md#the-timeline) |
 | `edit::hide`, `edit::isolate` | `items` | [Scene.md](Scene.md#the-scene) |
 | `edit::make_unique` | `items` | [Scene.md](Scene.md#shared-geometry) |
 | `edit::rotation_order` | `items`, `order`, `keep_pose` | [Scene.md](Scene.md#the-scene) |
+| `edit::rename` | `item`, `name` | [Setting values by name](#setting-values-by-name) |
+| `edit::set` | `items`, `path`, `value` | [Setting values by name](#setting-values-by-name) |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
@@ -61,6 +64,7 @@ as a held camera move or an area's command, is not one, nor is a dialog's button
 | `project::export_scene` | `file` | below |
 | `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` | [Placing an item by value](#placing-an-item-by-value) |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` | [Scene.md](Scene.md#modelling-operations) |
+| `transform::poly::move` | `parts`, `offset` | [Setting values by name](#setting-values-by-name) |
 | `transform::poly::shade_smooth`, `shade_flat`, `mark_sharp`, `clear_sharp`, `clear_crease` | `parts` | [Scene.md](Scene.md#setting-attributes) |
 | `transform::poly::crease` | `parts`, `sharpness` | [Scene.md](Scene.md#setting-attributes) |
 | `transform::poly::color` | `parts`, `color` | [Scene.md](Scene.md#setting-attributes) |
@@ -157,6 +161,38 @@ was set, as [Animation.md](Animation.md#auto-key) describes. Undo puts back each
 placement and the keys together.
 
 Background: [ADR-0219](../adr/editor/0219-editor-a-placement-is-set-in-the-parents-space-or-the-scenes.md)
+
+## Setting values by name
+
+A script sets by value what a person sets with the properties editor, the timeline editor or a
+manipulator. None of these four commands is on a menu, and none has a value to fill, so a value
+left out is refused before anything changes.
+
+- **`edit::rename`** gives one item its `name`, as one change named `rename`. The item is the
+  one `item` names, or the one selected item, which then fills the parameter, so a line straight
+  after a create command names what it made. With no item named and not exactly one selected, it
+  is refused. A name another item has is made unique by `Scene::available()`, as the properties
+  editor makes one, so `Body` becomes `Body.001`. An empty name is refused, and the name the
+  item has already changes nothing.
+- **`edit::set`** sets one number a curve can drive on the items it is given, the selection by
+  default, named by its `path` as [Animation.md](Animation.md#what-is-keyed) lists them. Each
+  item starts from what the current frame shows, as `transform::place` does, and takes the value.
+  An angle is one of the three the item turns through in its own order, and the other two keep
+  theirs. A path an item does not declare, and a value that leaves a lens or an emission invalid,
+  are refused, and no item changes. It is one `command::Edit` over every item, named
+  `set <path>`, and auto key keys it with the edit, as an edit in the properties editor is keyed.
+  Items that hold the value already change nothing.
+- **`timeline::range`** gives the timeline its `start`, `end` and `rate` through
+  `Document::timing()`, as the timeline editor's fields do. A value left out is the timeline's,
+  which fills it, and with none given it is refused.
+- **`transform::poly::move`** moves the parts it is given by its `offset`, three numbers in each
+  item's own space, the space its geometry is in, before its placement. Its parts are vertices,
+  edges, faces or a curve's handles, taken as the attribute commands take theirs: the first part
+  named chooses the kind. An edge brings its two vertices and a face its loop's, each once, as
+  `manipulator::Target` gathers them for a drag, and the faces around a moved vertex take their
+  new normals. It is one `command::Vertex` named `move`, as a drag is one, and undo puts back
+  the points and normals it stored. An offset of nothing changes nothing. A modelling operation
+  leaves parts where they were, as an extrude does, and this is how a script moves them.
 
 ## Text forms
 
@@ -261,12 +297,17 @@ writing the file again.
 items, making primitives and taking one back, and catching a refusal. `pillars.ts` finishes a
 scene. It imports `pillars.glb`, the file beside it, which places one mesh on two nodes. It then
 places the two items, gives one a rotation order and linear keys, makes a camera and a light,
-saves, and starts a batch. The examples ship with the editor. CI checks each against
-`editor.d.ts`. The editor suite runs each headless, in its own process. The project it runs on
-holds a cube, a timeline of three frames and renders of 32 by 24 pixels at one sample, and every
-file beside the examples is copied into it. An example fails there when the run fails or runs
-no command, so an example that no longer works does not ship. The suite also reads back the
-project `pillars.ts` saved, and checks that its batch wrote every frame.
+saves, and starts a batch. `robot.ts` models a hovering robot from primitives, shaping each by
+moving its faces and with extrudes, insets and a split. It gives the body hard, creased edges and
+the antenna's tip a colour. It groups the head and the whole, and keys them and the camera's
+field of view over two seconds. It then saves, and exports `robot.glb` and `robot.usda`. The
+examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
+headless, in its own process. The project it runs on holds a cube, a timeline of three frames
+and renders of 32 by 24 pixels at one sample, and every file beside the examples is copied into
+it. An example fails there when the run fails or runs no command, so an example that no longer
+works does not ship. The suite also reads back the
+project `pillars.ts` saved, and checks that its batch wrote every frame, and the project
+`robot.ts` saved, with its parts, attributes, keys and both exports.
 
 Background: [ADR-0153](../adr/editor/0153-editor-scripts-are-typescript-run-on-quickjs.md)
 

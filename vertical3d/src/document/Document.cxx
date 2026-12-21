@@ -19,9 +19,11 @@
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Create.h>
+#include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Group.h>
 #include <vertical3d/src/command/Import.h>
 #include <vertical3d/src/command/Key.h>
+#include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
@@ -33,9 +35,12 @@
 #include <vertical3d/src/command/Timeline.h>
 #include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
+#include <vertical3d/src/command/Vertex.h>
+#include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/CurveKey.h>
+#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/Export.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -45,19 +50,23 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <expected>
 #include <format>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -66,6 +75,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/system/error_code.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::document {
 
@@ -399,6 +409,120 @@ Outcome Document::place(const scene::Items& items, const command::Placing& placi
     history_->push(*placed);
     const char* space = placing.space == command::Placing::Space::Scene ? " in the scene's space" : "";
     return Done{ .message = "placed " + Document::items(items.size()) + space, .undoable = true };
+}
+
+Outcome Document::rename(const boost::shared_ptr<scene::item::Item>& item, const std::string& name) {
+    if (!item) {
+        return v3d::type::fail("rename: an item is renamed, and none was given");
+    }
+    if (name.empty()) {
+        return v3d::type::fail("rename: a name is given");
+    }
+    const std::string was = item->name();
+    const std::string unique = scene_->available(name, *item);
+    if (unique == was) {
+        return Done{ .message = "rename: " + was + " has that name already", .undoable = false };
+    }
+    const command::Edit::Values before = command::Edit::of(*item);
+    item->name(unique);
+    history_->push(boost::make_shared<command::Edit>(item, before, "rename"));
+    return Done{ .message = "renamed " + was + " to " + unique, .undoable = true };
+}
+
+Outcome Document::set(const scene::Items& items, const std::string& path, float value) {
+    if (items.empty()) {
+        return v3d::type::fail("set: a value is set on items, and none was given");
+    }
+    if (!std::isfinite(value)) {
+        return v3d::type::fail("set: " + path + " takes a finite number");
+    }
+    // every item is checked before any is set, so a refusal sets nothing
+    struct Planned final {
+        boost::shared_ptr<scene::item::Item> item;
+        scene::Pose from;
+        scene::Pose to;
+    };
+    const scene::Evaluation shown = scene_->evaluate();
+    std::vector<Planned> planned;
+    bool changes = false;
+    for (const boost::shared_ptr<scene::item::Item>& item : items) {
+        const bool given = std::ranges::any_of(planned, [&item](const Planned& each) { return each.item == item; });
+        if (!item || given) {
+            continue;
+        }
+        if (!scene::declares(item->kind(), path)) {
+            return v3d::type::fail("set: " + item->name() + " has no " + path);
+        }
+        const scene::Pose from = shown.pose(*item);
+        const std::map<std::string, float> was = scene::values(item->kind(), from, glm::vec3(0.0F));
+        std::map<std::string, float> wanted = was;
+        wanted[path] = value;
+        const scene::Pose to = scene::posed(item->kind(), from, wanted);
+        if (!to.lens.valid() || !to.emission.valid()) {
+            return v3d::type::fail("set: " + std::format("{}", value) + " is not a " + path + " " + item->name() + " can take");
+        }
+        changes = changes || !scene::changed(was, scene::values(item->kind(), to, glm::vec3(0.0F))).empty();
+        planned.push_back({ .item = item, .from = from, .to = to });
+    }
+    if (!changes) {
+        return Done{ .message = "set: everything given holds that " + path + " already", .undoable = false };
+    }
+    std::vector<command::Edit::Change> edits;
+    std::vector<command::Keyed::Change> keyed;
+    for (const Planned& each : planned) {
+        const command::Edit::Values before = command::Edit::of(*each.item);
+        command::Edit::Values after = before;
+        after.pose = each.to;
+        command::Edit::apply(each.item.get(), after);
+        edits.push_back({ .item = each.item, .before = before, .after = command::Edit::of(*each.item) });
+        keyed.push_back({ .item = each.item, .before = each.from, .after = scene::pose(*each.item) });
+    }
+    history_->push(command::Keyed::record(scene_, boost::make_shared<command::Edit>(edits, "set " + path), keyed));
+    return Done{ .message = "set " + path + " on " + Document::items(planned.size()), .undoable = true };
+}
+
+Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset) {
+    selection::SelectMask mask = selection::SelectMask::Vertex;
+    switch (kind) {
+        case scene::item::Component::Vertex:
+            break;
+        case scene::item::Component::Edge:
+            mask = selection::SelectMask::Edge;
+            break;
+        case scene::item::Component::Face:
+            mask = selection::SelectMask::Face;
+            break;
+        case scene::item::Component::Handle:
+            mask = selection::SelectMask::Handle;
+            break;
+    }
+    manipulator::Target target = manipulator::Target::selected(*scene_, mask);
+    if (target.empty()) {
+        return v3d::type::fail("move: no parts are selected");
+    }
+    if (!std::isfinite(offset.x) || !std::isfinite(offset.y) || !std::isfinite(offset.z)) {
+        return v3d::type::fail("move: an offset is three finite numbers");
+    }
+    if (offset == glm::vec3(0.0F)) {
+        return Done{ .message = "move: an offset of nothing moves nothing", .undoable = false };
+    }
+    std::vector<command::Vertex::Change> changes;
+    for (const manipulator::Target::Part& part : target.parts()) {
+        changes.push_back({ .part = part, .before = command::Vertex::Shape::of(part), .after = {} });
+    }
+    std::vector<command::Vertex::CurveChange> curves;
+    for (const manipulator::Target::CurvePart& part : target.curves()) {
+        curves.push_back({ .part = part, .before = command::Vertex::Outline::of(part), .after = {} });
+    }
+    target.offset(offset);
+    for (command::Vertex::Change& change : changes) {
+        change.after = command::Vertex::Shape::of(change.part);
+    }
+    for (command::Vertex::CurveChange& change : curves) {
+        change.after = command::Vertex::Outline::of(change.part);
+    }
+    history_->push(boost::make_shared<command::Vertex>(changes, curves, "move"));
+    return Done{ .message = "moved the selected parts", .undoable = true };
 }
 
 Outcome Document::splitEdges() {

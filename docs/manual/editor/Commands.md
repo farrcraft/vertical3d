@@ -65,6 +65,29 @@ item's parent, as the properties editor shows them. Give `space: "scene"` to mea
 scene instead. A rotation or a scale in the scene is refused under a parent stretched more on
 one axis than another.
 
+`edit.set()` sets one number on items, named by its `path` as a key names it: `translation.y`,
+`rotation.x`, `scale.z`, a camera's `lens.fov`, `lens.extent`, `lens.near` and `lens.far`, and a
+light's `emission.intensity`, `emission.red`, `emission.green`, `emission.blue`, `emission.cone`
+and `emission.delta`. With auto key on, the number is keyed at the current frame. A path the item
+does not have, or a value its lens or light cannot take, is refused.
+
+`edit.rename()` gives one item a new `name`. It renames the `item` you name, or the one item
+selected when you leave `item` out, so a line straight after a create command names what it
+made. A name another item has gets a number after it, as `Body.001`.
+
+`timeline.range()` sets the timeline's first and last frames and its frame rate, as its `start`,
+`end` and `rate`. One left out keeps what the timeline has.
+
+`transform.poly.move()` moves the vertices, edges or faces you name by its `offset`, three
+numbers measured in the item's own space, before the item is placed, turned or scaled. It is
+not on a menu, since the manipulators move parts by hand. An extruded face has not moved until
+it is moved:
+
+```
+transform.poly.extrude_face({ parts: ["Cube.f[2]"] });
+transform.poly.move({ parts: ["Cube.f[2]"], offset: [0, 0.5, 0] });
+```
+
 `transform.poly.crease()` gives edges or vertices a crease, as its `sharpness` from 0 to 10,
 where 10 is fully sharp. `transform.poly.color()` paints vertices or faces, as its `color` of
 three numbers: linear red, green and blue, from 0 up. Neither is on a menu, and neither can leave
@@ -126,7 +149,7 @@ try {
 
 ## Example scripts
 
-The directory `data/vertical3d/scripts/examples/` beside the program holds four scripts to read
+The directory `data/vertical3d/scripts/examples/` beside the program holds five scripts to read
 and copy from:
 
 | File | What it does |
@@ -135,6 +158,7 @@ and copy from:
 | `primitives.ts` | Makes a plane, a cylinder and a cone, then undoes the cone |
 | `refusals.ts` | Keys a list of items, and catches the refusal for each item the scene lacks |
 | `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
+| `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, keys it rising and falling, its head turning and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.

@@ -73,6 +73,13 @@ that section to its version, and the section becomes the release's notes.
   name, with its meshes' attributes, cameras, lights and keys. `project.export_scene()` writes
   glTF, USD or RIB from a script, the format chosen by the file's extension, and so does a
   headless run. What a file cannot hold is counted in the notice and listed in the log.
+- A script renames an item with `edit.rename()`, and sets any number a key can drive by its path
+  with `edit.set()`, such as a camera's `lens.fov`. `timeline.range()` sets the timeline's range
+  and rate. `transform.poly.move()` moves vertices, edges or faces by an offset in their item's
+  own space, so a script can pull out a face it extruded.
+- The example `robot.ts` models a hovering robot from primitives, gives it hard, creased edges
+  and a coloured tip, keys it, its head and its camera over two seconds, and exports it as glTF
+  and USD.
 - `canvas::World::triangles()` draws a textured triangle list in the world, placed and tinted as a
   quad is, and in one batch with quads of the same texture.
 - `canvas::DepthOrder` sorts triangle lists, and takes a group. Entries added between `group()`

@@ -10,6 +10,7 @@
 #include <vertical3d/src/scene/Properties.h>
 
 #include <string>
+#include <vector>
 
 #include "Command.h"
 
@@ -18,12 +19,12 @@
 namespace v3d::editor::command {
 
 /**
- * An edit of one item's own values in the properties editor: its name, its placement, a
- * camera's lens, a light's emission or a curve item's style.
+ * An edit of items' own values: a name, a placement, a camera's lens, a light's emission or a
+ * curve item's style, as the properties editor or a script sets them.
  *
  * The edit is made as it happens, as a drag of a number moves it, so by the time the command is
- * made the change is done. The command records the values at both ends of the edit, and undo
- * and redo write either end back whole.
+ * made the change is done. The command records each item's values at both ends of the edit, and
+ * undo and redo write either end back whole.
  **/
 class Edit final : public Command {
  public:
@@ -35,6 +36,15 @@ class Edit final : public Command {
         std::string name;
         scene::Pose pose;
         scene::item::Curve::Style style;
+    };
+
+    /**
+     * One item an edit changed, and its values at both ends of the edit.
+     **/
+    struct Change {
+        boost::shared_ptr<scene::item::Item> item;
+        Values before;
+        Values after;
     };
 
     /**
@@ -61,14 +71,18 @@ class Edit final : public Command {
      **/
     Edit(const boost::shared_ptr<scene::item::Item>& item, const Values& before, const std::string& what);
 
+    /**
+     * @param changes each item the edit changed, already changed
+     * @param what what to call the change, such as "set lens.fov"
+     **/
+    Edit(const std::vector<Change>& changes, const std::string& what);
+
     void undo() override;
     void redo() override;
     std::string name() const override;
 
  private:
-    boost::shared_ptr<scene::item::Item> item_;
-    Values before_;
-    Values after_;
+    std::vector<Change> changes_;
     std::string what_;
 };
 

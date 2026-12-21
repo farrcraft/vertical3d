@@ -11,6 +11,7 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
+#include <api/brep/Vertex.h>
 #include <api/engine/Settings.h>
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
@@ -34,6 +35,7 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/script/Parameter.h>
@@ -59,6 +61,7 @@
 #include <boost/system/error_code.hpp>
 #include <boost/pointer_cast.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -706,6 +709,190 @@ BOOST_FIXTURE_TEST_CASE(a_placement_takes_its_items_values_and_space, Edits) {
     BOOST_CHECK(cube->scale() == glm::vec3(1.0F));
     BOOST_REQUIRE(document->redo().has_value());
     BOOST_CHECK(cube->translation() == glm::vec3(1.0F, 2.0F, 3.0F));
+}
+
+/**
+ * The timeline takes the range and rate a script gives, as one change, and a value left out is
+ * filled from the timeline. Nothing given, and a range that runs backwards, are refused.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_timeline_takes_a_range_and_a_rate, Edits) {
+    const std::size_t made = document->history()->undoDepth();
+    BOOST_CHECK_EQUAL(refusal(table.run("timeline::range", boost::json::object())), "range: give a start, an end or a rate");
+    BOOST_CHECK(!table.run("timeline::range", boost::json::parse(R"({"start": 10, "end": 5})").as_object()));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made);
+
+    BOOST_CHECK(table.run("timeline::range", boost::json::parse(R"({"end": 49})").as_object()));
+    BOOST_CHECK_EQUAL(document->scene()->timeline().start, 1);
+    BOOST_CHECK_EQUAL(document->scene()->timeline().end, 49);
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+    const std::vector<std::string> lines = journal();
+    BOOST_REQUIRE_GE(lines.size(), 2U);
+    BOOST_CHECK_EQUAL(lines[lines.size() - 2], R"(timeline.range({ start: 1, end: 49, rate: 24 }))");
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK_EQUAL(document->scene()->timeline().end, v3d::editor::scene::Timeline::DEFAULT_END);
+}
+
+/**
+ * An item a script names, or the one selected, takes the name given, as one change. A name
+ * another item has takes the lowest free number after a dot. No name, no item, and an item not
+ * in the scene are each refused, and a name the item has already changes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_rename_takes_one_item_and_a_name, Edits) {
+    const std::size_t made = document->history()->undoDepth();
+    const auto refused = [this, made](const std::string& given, const std::string& reason) {
+        BOOST_TEST_CONTEXT(given) {
+            BOOST_CHECK_EQUAL(refusal(table.run("edit::rename", boost::json::parse(given).as_object())), reason);
+            BOOST_CHECK_EQUAL(cube->name(), "Cube");
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), made);
+        }
+    };
+    refused(R"({"item": "Cube"})", "rename: a name is given");
+    refused(R"({"item": "Cube", "name": ""})", "rename: a name is given");
+    refused(R"({"item": "Sphere", "name": "Body"})", "rename: there is no item called Sphere");
+    document->scene()->deselect();
+    refused(R"({"name": "Body"})", "rename: one item is renamed, so name it or select it alone");
+
+    BOOST_CHECK(table.run("edit::rename", boost::json::parse(R"({"item": "Cube", "name": "Body"})").as_object()));
+    BOOST_CHECK_EQUAL(cube->name(), "Body");
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+    std::vector<std::string> lines = journal();
+    BOOST_REQUIRE_GE(lines.size(), 2U);
+    BOOST_CHECK_EQUAL(lines[lines.size() - 2], R"(edit.rename({ item: "Cube", name: "Body" }))");
+    BOOST_CHECK_EQUAL(lines.back(), "renamed Cube to Body");
+    BOOST_CHECK(table.run("edit::rename", boost::json::parse(R"({"item": "Body", "name": "Body"})").as_object()));
+    BOOST_CHECK_EQUAL(journal().back(), "rename: Body has that name already");
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+
+    // the selected item fills the parameter, and a name taken gets a number
+    BOOST_REQUIRE(document->createPrimitive(v3d::editor::document::Document::Primitive::Cube).has_value());
+    const boost::shared_ptr<v3d::editor::scene::item::Item> second = document->scene()->named("Cube");
+    BOOST_REQUIRE(second);
+    BOOST_CHECK(table.run("edit::rename", boost::json::parse(R"({"name": "Body"})").as_object()));
+    BOOST_CHECK_EQUAL(second->name(), "Body.001");
+    lines = journal();
+    BOOST_CHECK_EQUAL(lines[lines.size() - 2], R"(edit.rename({ item: "Cube", name: "Body" }))");
+
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK_EQUAL(second->name(), "Cube");
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK_EQUAL(cube->name(), "Cube");
+    BOOST_REQUIRE(document->redo().has_value());
+    BOOST_CHECK_EQUAL(cube->name(), "Body");
+}
+
+/**
+ * A number a curve can drive is set on the items a script names by its path, as one change from
+ * what the frame shows, and keyed when auto key is on. A path or a value left out, a path an item
+ * does not declare, and a value its lens cannot take are each refused, and nothing changes.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_number_is_set_by_its_path, Edits) {
+    BOOST_REQUIRE(table.run("create::perspective::camera", boost::json::parse(
+        R"({"translation": [0, 0, -5], "rotation": [0, 0, 0], "fov": 40, "extent": 2, "near": 0.5, "far": 50})").as_object()));
+    const std::vector<boost::shared_ptr<v3d::editor::scene::item::Camera>> cameras = document->scene()->selected<v3d::editor::scene::item::Camera>();
+    BOOST_REQUIRE_EQUAL(cameras.size(), 1U);
+    const boost::shared_ptr<v3d::editor::scene::item::Camera>& camera = cameras[0];
+    const std::size_t made = document->history()->undoDepth();
+    const auto refused = [this, made, &camera](const std::string& given, const std::string& reason) {
+        BOOST_TEST_CONTEXT(given) {
+            BOOST_CHECK_EQUAL(refusal(table.run("edit::set", boost::json::parse(given).as_object())), reason);
+            BOOST_CHECK_CLOSE(camera->lens().fov, 40.0F, 0.001F);
+            BOOST_CHECK(cube->translation() == glm::vec3(0.0F));
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), made);
+        }
+    };
+    const std::string named = camera->name();
+    refused(R"({"items": ["Cube"], "value": 2})", "set: a path, such as lens.fov, and a value are given");
+    refused(R"({"items": ["Cube"], "path": "translation.y"})", "set: a path, such as lens.fov, and a value are given");
+    refused(R"({"items": ["Cube"], "path": "lens.fov", "value": 30})", "set: Cube has no lens.fov");
+    refused(R"({"items": [")" + named + R"(", "Cube"], "path": "lens.fov", "value": 30})", "set: Cube has no lens.fov");
+    refused(R"({"items": [")" + named + R"("], "path": "lens.fov", "value": -5})", "set: -5 is not a lens.fov " + named + " can take");
+
+    BOOST_CHECK(table.run("edit::set", boost::json::parse(R"({"items": [")" + named + R"("], "path": "lens.fov", "value": 30})").as_object()));
+    BOOST_CHECK_CLOSE(camera->lens().fov, 30.0F, 0.001F);
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+    std::vector<std::string> lines = journal();
+    BOOST_REQUIRE_GE(lines.size(), 2U);
+    BOOST_CHECK_EQUAL(lines[lines.size() - 2], R"(edit.set({ items: [")" + named + R"("], path: "lens.fov", value: 30 }))");
+    BOOST_CHECK_EQUAL(lines.back(), "set lens.fov on 1 item");
+    BOOST_CHECK(table.run("edit::set", boost::json::parse(R"({"items": [")" + named + R"("], "path": "lens.fov", "value": 30})").as_object()));
+    BOOST_CHECK_EQUAL(journal().back(), "set: everything given holds that lens.fov already");
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+
+    // one angle is set and the others kept
+    BOOST_CHECK(table.run("edit::set", boost::json::parse(R"({"items": ["Cube"], "path": "rotation.y", "value": 90})").as_object()));
+    const glm::vec3 facing = cube->rotation() * glm::vec3(0.0F, 0.0F, 1.0F);
+    BOOST_CHECK_SMALL(facing.x - 1.0F, 0.0001F);
+    BOOST_CHECK_SMALL(facing.z, 0.0001F);
+    BOOST_CHECK(cube->translation() == glm::vec3(0.0F));
+
+    // with auto key on, the value is keyed at the current frame
+    BOOST_REQUIRE(document->autoKey(true).has_value());
+    const int frame = document->scene()->timeline().frame;
+    BOOST_CHECK(table.run("edit::set", boost::json::parse(R"({"items": [")" + named + R"("], "path": "lens.fov", "value": 60})").as_object()));
+    const std::vector<v3d::animation::Curve::Key> keyed = document->scene()->curves(camera->id()).at("lens.fov").keys();
+    BOOST_REQUIRE_EQUAL(keyed.size(), 1U);
+    BOOST_CHECK_EQUAL(keyed[0].frame, static_cast<float>(frame));
+    BOOST_CHECK_CLOSE(keyed[0].value, 60.0F, 0.001F);
+
+    // undo takes the value and its key back together
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK_CLOSE(camera->lens().fov, 30.0F, 0.001F);
+    BOOST_CHECK(!document->scene()->curves(camera->id()).contains("lens.fov"));
+}
+
+/**
+ * The parts a script names move by an offset in their item's own space, as one change: a face
+ * moves its loop's vertices and an edge its two, each once. No offset is refused before anything
+ * is selected, and an offset of nothing changes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(parts_move_by_an_offset_in_their_item_s_own_space, Edits) {
+    const boost::shared_ptr<v3d::brep::BRep> mesh = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(cube)->geometry();
+    const auto points = [&mesh]() {
+        std::vector<glm::vec3> each;
+        each.reserve(mesh->vertexCount());
+        for (v3d::brep::Index index = 0; index < mesh->vertexCount(); index++) {
+            each.push_back(mesh->vertex(index)->point());
+        }
+        return each;
+    };
+    // how many vertices moved by the offset, failing the case for one that moved otherwise
+    const auto moved = [&points](const std::vector<glm::vec3>& before, const glm::vec3& offset) {
+        const std::vector<glm::vec3> after = points();
+        std::size_t count = 0;
+        for (std::size_t index = 0; index < before.size(); index++) {
+            if (after[index] != before[index]) {
+                BOOST_CHECK_SMALL(glm::length(after[index] - before[index] - offset), 1e-6F);
+                count++;
+            }
+        }
+        return count;
+    };
+    // an item scaled up leaves the offset in its own space as given
+    BOOST_REQUIRE(document->place({ cube }, { .scale = glm::vec3(2.0F) }).has_value());
+    const std::vector<glm::vec3> start = points();
+    const std::size_t made = document->history()->undoDepth();
+
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::move", boost::json::parse(R"({"parts": ["Cube.f[2]"]})").as_object())),
+        "move: an offset is given as three numbers in the item's own space");
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made);
+
+    BOOST_CHECK(table.run("transform::poly::move", boost::json::parse(R"({"parts": ["Cube.f[2]"], "offset": [0, 0.5, 0]})").as_object()));
+    BOOST_CHECK_EQUAL(moved(start, glm::vec3(0.0F, 0.5F, 0.0F)), 4U);
+    BOOST_CHECK(tools.select->mask() == v3d::editor::selection::SelectMask::Face);
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
+    const std::vector<std::string> lines = journal();
+    BOOST_REQUIRE_GE(lines.size(), 2U);
+    BOOST_CHECK_EQUAL(lines[lines.size() - 2], R"(transform.poly.move({ parts: ["Cube.f[2]"], offset: [0, 0.5, 0] }))");
+    BOOST_CHECK_EQUAL(lines.back(), "moved the selected parts");
+
+    BOOST_REQUIRE(document->undo().has_value());
+    BOOST_CHECK_EQUAL(moved(start, glm::vec3(0.0F)), 0U);
+    BOOST_CHECK(table.run("transform::poly::move", boost::json::parse(R"({"parts": ["Cube.e[0]"], "offset": [1, 0, 0]})").as_object()));
+    BOOST_CHECK_EQUAL(moved(start, glm::vec3(1.0F, 0.0F, 0.0F)), 2U);
+    BOOST_CHECK(table.run("transform::poly::move", boost::json::parse(R"({"parts": ["Cube.v[3]"], "offset": [0, 0, 0]})").as_object()));
+    BOOST_CHECK_EQUAL(journal().back(), "move: an offset of nothing moves nothing");
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), made + 1);
 }
 
 /**

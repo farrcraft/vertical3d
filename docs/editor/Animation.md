@@ -264,9 +264,9 @@ undo takes back.
 - Only the properties the edit changed are keyed, on each item it changed. A rotation is keyed
   whole, as it is pending whole. An edit that changes nothing a curve drives, such as a rename,
   sets no key.
-- A manipulator's gesture, an edit in the properties editor and a placement set by
-  `transform::place` are keyed. A gesture on components moves geometry, which no curve drives, so
-  it sets no key.
+- A manipulator's gesture, an edit in the properties editor, a placement set by
+  `transform::place` and a number set by `edit::set` are keyed. A gesture on components, and
+  `transform::poly::move`, move geometry, which no curve drives, so they set no key.
 - `command::Keyed::record()` makes the key when an edit is recorded, and returns the edit alone
   when auto key is off. A new key takes the interpolation of new keys, as Set Key's does.
 - Turning auto key on or off is a change to the document, which undo takes back. The project

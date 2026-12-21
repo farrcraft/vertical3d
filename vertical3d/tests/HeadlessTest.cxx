@@ -4,6 +4,10 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/brep/Assign.h>
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Layer.h>
 #include <api/engine/Application.h>
 #include <api/engine/Launch.h>
 #include <api/event/Commands.h>
@@ -25,6 +29,7 @@
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <expected>
 #include <fstream>
 #include <ios>
@@ -34,6 +39,7 @@
 #include <streambuf>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <boost/filesystem/directory.hpp>
@@ -46,6 +52,7 @@
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace {
 
@@ -484,6 +491,69 @@ BOOST_AUTO_TEST_CASE(the_pillars_example_saves_and_renders_its_scene) {
     BOOST_REQUIRE(!camera.empty());
     for (const char* const frame : { ".0001.png", ".0002.png", ".0003.png" }) {
         BOOST_CHECK(boost::filesystem::exists(scratch.project() / "renders" / camera / (camera + frame)));
+    }
+}
+
+/**
+ * The robot example models its parts from primitives, and gives the body hard, creased edges and
+ * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, and
+ * saves and exports the scene.
+ **/
+BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
+    const Scratch scratch("robot");
+    prepared(scratch.project());
+    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
+    BOOST_TEST_INFO(ran.printed);
+    BOOST_REQUIRE(ran.succeeded);
+
+    const boost::shared_ptr<v3d::editor::document::Document> document = saved(scratch.project());
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = document->scene();
+    for (const char* const name : { "Robot", "HeadTurn", "Body", "Head", "Antenna", "Tip", "ArmLeft", "ArmRight", "Shot", "Sun" }) {
+        BOOST_CHECK_MESSAGE(scene->named(name), name);
+    }
+    BOOST_CHECK_EQUAL(scene->timeline().end, 49);
+    const auto mesh = [&scene](const char* name) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> found = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(scene->named(name));
+        BOOST_REQUIRE(found);
+        return found->geometry();
+    };
+
+    // a cube, with an inset and an extrude on top, two underneath and one in front
+    const boost::shared_ptr<v3d::brep::BRep> body = mesh("Body");
+    BOOST_CHECK_EQUAL(body->faceCount(), 38U);
+    const std::vector<float>* const creases = body->attributes().values<float>(v3d::brep::Attributes::EDGE_CREASE);
+    const std::vector<bool>* const sharp = body->attributes().values<bool>(v3d::brep::Attributes::SHARP);
+    BOOST_REQUIRE(creases);
+    BOOST_REQUIRE(sharp);
+    BOOST_CHECK_GE(std::ranges::count(*creases, 2.0F), 12);
+    BOOST_CHECK_GE(std::ranges::count(*sharp, true), 12);
+    // the head's front is split in two, and one half is set in
+    BOOST_CHECK_EQUAL(mesh("Head")->faceCount(), 15U);
+    BOOST_CHECK((v3d::brep::colorOf(*mesh("Tip"), v3d::brep::Domain::Face, { 0 }) == glm::vec4(1.0F, 0.2F, 0.05F, 1.0F)));
+
+    // each key, at its frame
+    const auto keys = [&scene](const char* name, const char* path) {
+        const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene->named(name);
+        BOOST_REQUIRE(item);
+        std::vector<std::pair<float, float>> each;
+        for (const v3d::animation::Curve::Key& key : scene->curves(item->id()).at(path).keys()) {
+            each.emplace_back(key.frame, key.value);
+        }
+        return each;
+    };
+    const auto check = [](const std::vector<std::pair<float, float>>& keyed, const std::vector<std::pair<float, float>>& wanted) {
+        BOOST_REQUIRE_EQUAL(keyed.size(), wanted.size());
+        for (std::size_t index = 0; index < wanted.size(); index++) {
+            BOOST_CHECK_EQUAL(keyed[index].first, wanted[index].first);
+            BOOST_CHECK_SMALL(keyed[index].second - wanted[index].second, 1e-4F);
+        }
+    };
+    check(keys("Robot", "translation.y"), { { 1.0F, 1.0F }, { 25.0F, 1.2F }, { 49.0F, 1.0F } });
+    check(keys("HeadTurn", "rotation.y"), { { 1.0F, 0.0F }, { 13.0F, 35.0F }, { 37.0F, -35.0F }, { 49.0F, 0.0F } });
+    check(keys("Shot", "lens.fov"), { { 1.0F, 40.0F }, { 49.0F, 28.0F } });
+
+    for (const char* const file : { "robot.glb", "robot.usda" }) {
+        BOOST_CHECK_MESSAGE(boost::filesystem::exists(scratch.project() / file), file);
     }
 }
 

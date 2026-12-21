@@ -42,7 +42,9 @@ declare namespace edit {
     function isolate(args?: { items?: string[] }): void;
     function make_unique(args?: { items?: string[] }): void;
     function redo(): void;
+    function rename(args?: { item?: string; name?: string }): void;
     function rotation_order(args?: { items?: string[]; order?: string; keep_pose?: boolean }): void;
+    function set(args?: { items?: string[]; path?: string; value?: number }): void;
     function show_all(): void;
     function undo(): void;
 }
@@ -78,6 +80,7 @@ declare namespace timeline {
     function delete_keys(args?: { keys?: string[] }): void;
     function interpolation(args?: { interpolation?: string; items?: string[]; path?: string; frame?: number }): void;
     function new_key_interpolation(args?: { interpolation?: string }): void;
+    function range(args?: { start?: number; end?: number; rate?: number }): void;
     function set(args?: { items?: string[]; frame?: number }): void;
 }
 
@@ -112,6 +115,7 @@ declare namespace transform.poly {
     function inset_face(args?: { parts?: string[] }): void;
     function mark_sharp(args?: { parts?: string[] }): void;
     function merge_vertices(args?: { parts?: string[] }): void;
+    function move(args?: { parts?: string[]; offset?: [number, number, number] }): void;
     function shade_flat(args?: { parts?: string[] }): void;
     function shade_smooth(args?: { parts?: string[] }): void;
     function split_edge(args?: { parts?: string[] }): void;

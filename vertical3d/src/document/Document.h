@@ -214,6 +214,21 @@ class Document final {
     Outcome place(const scene::Items& items, const command::Placing& placing);
 
     /**
+     * Give an item a name, as one change. A name another item has takes the lowest free number
+     * after a dot, as Scene::available() makes it. A name the item has already changes nothing,
+     * and that is not a refusal.
+     **/
+    Outcome rename(const boost::shared_ptr<scene::item::Item>& item, const std::string& name);
+
+    /**
+     * Set one number a curve can drive on items, by its path, as one change, keyed when auto key
+     * is on. Each item starts from what the current frame shows. Every item must declare the
+     * path, and every lens or emission must be valid with the value, or nothing is set. Items
+     * that hold the value already change nothing, and that is not a refusal.
+     **/
+    Outcome set(const scene::Items& items, const std::string& path, float value);
+
+    /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their
      * middles, split a face between its two selected vertices, merge the selected vertices,
      * and extrude or inset the selected faces.
@@ -223,6 +238,13 @@ class Document final {
     Outcome mergeVertices();
     Outcome extrudeFaces();
     Outcome insetFaces();
+
+    /**
+     * Move the selected parts of one kind by an offset in each item's own space, as one change,
+     * as a manipulator's drag moves them. An edge brings its two vertices and a face its loop's,
+     * and each vertex moves once. The faces around a moved vertex take their new normals.
+     **/
+    Outcome moveParts(scene::item::Component kind, const glm::vec3& offset);
 
     /**
      * The attribute operations, on the scene's selected parts. They make faces flat or smooth,
