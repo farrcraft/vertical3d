@@ -147,9 +147,10 @@ std::vector<rig::Part> without(const Loaded& loaded, const std::vector<rig::Part
 }
 
 /**
- * @return the part a slot shows
+ * @return a copy of the part a slot shows, since GCC takes a reference returned beside a
+ * temporary name for one that may dangle
  **/
-const rig::Part& shownBy(const Loaded& loaded, const std::vector<rig::Part>& parts, const std::string& slot) {
+rig::Part shownBy(const Loaded& loaded, const std::vector<rig::Part>& parts, const std::string& slot) {
     const auto found = std::find_if(parts.begin(), parts.end(), [&](const rig::Part& part) {
         return part.kind != rig::Part::Kind::ClipStart && part.kind != rig::Part::Kind::ClipEnd && loaded.figure().slots[part.slot].name == slot;
     });
@@ -296,14 +297,14 @@ BOOST_AUTO_TEST_CASE(the_sleeve_bends_and_the_hand_swaps) {
 
     const std::vector<rig::Part> start = posed(loaded, 0.0F);
     const std::vector<rig::Part> end = posed(loaded, 1.0F);
-    const rig::Part& sleeve = shownBy(loaded, end, "sleeve");
+    const rig::Part sleeve = shownBy(loaded, end, "sleeve");
     BOOST_REQUIRE(sleeve.kind == rig::Part::Kind::Mesh);
     const glm::vec2 cuff = lastTriangle(sleeve);
     BOOST_TEST(alike(seen(&headless, loaded, end, cuff), texel(loaded, sleeve.image)));
     BOOST_TEST(alike(seen(&headless, loaded, start, cuff), kBlue));
 
-    const rig::Part& open = shownBy(loaded, start, "hand");
-    const rig::Part& closed = shownBy(loaded, end, "hand");
+    const rig::Part open = shownBy(loaded, start, "hand");
+    const rig::Part closed = shownBy(loaded, end, "hand");
     BOOST_TEST_REQUIRE(open.image != closed.image);
     BOOST_TEST(alike(seen(&headless, loaded, start, within(open, 0.5F, 0.5F)), texel(loaded, open.image)));
     BOOST_TEST(alike(seen(&headless, loaded, end, within(closed, 0.5F, 0.5F)), texel(loaded, closed.image)));
@@ -324,7 +325,7 @@ BOOST_AUTO_TEST_CASE(a_part_is_clipped_to_its_mask) {
     for (const float time : { 0.0F, 1.0F }) {
         const std::vector<rig::Part> parts = without(loaded, posed(loaded, time), after);
         const std::vector<rig::Part> beneath = without(loaded, parts, { "shade" });
-        const rig::Part& shade = shownBy(loaded, parts, "shade");
+        const rig::Part shade = shownBy(loaded, parts, "shade");
         const glm::vec4 multiplier = glm::vec4(texel(loaded, shade.image)) / 255.0F;
         BOOST_TEST_REQUIRE(multiplier.r < 0.9F);
 
