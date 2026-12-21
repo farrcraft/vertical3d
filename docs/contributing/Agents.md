@@ -21,7 +21,9 @@ and a change move through the repository, and this page adds only what parallel 
 The orchestrator does these things:
 
 - It picks the next step of each lane from the plan's step table and its "What blocks what".
-- It writes the step agent's brief and starts the agent.
+- It writes the step agent's brief and starts the agent itself, in the background. The owner
+  watches one session, not one for each lane.
+- It runs one step of each lane at the same time, when the steps change different files.
 - It takes each decision an agent raises to the owner.
 - It commits each finished step.
 - It keeps the files every lane edits: the changelog, the indexes and the plan table.
