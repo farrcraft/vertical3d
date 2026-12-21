@@ -286,7 +286,9 @@ void Writer::addColumn(const Mesh& mesh, const std::vector<std::size_t>& faceOf,
     Column column{ .name = name, .width = widthOf<T>(), .numbers = {} };
     column.numbers.reserve(mesh.indices.size() * column.width);
     for (std::size_t corner = 0; corner < mesh.indices.size(); corner++) {
-        appendNumbers(convert(attribute.values[partOf(mesh, faceOf, attribute.domain, corner)]), &column.numbers);
+        // Read as T, since std::vector<bool> gives a proxy for an element where libc++ is used.
+        const T value = attribute.values[partOf(mesh, faceOf, attribute.domain, corner)];
+        appendNumbers(convert(value), &column.numbers);
     }
     columns->push_back(std::move(column));
 }
