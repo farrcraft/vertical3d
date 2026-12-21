@@ -33,6 +33,16 @@ namespace v3d::editor::scene::item {
 
 /**
  **/
+v3d::type::camera::Profile rightHanded(const v3d::type::camera::Profile& profile) {
+    v3d::type::camera::Profile out(profile);
+    out.hand(v3d::type::camera::Profile::Hand::DirectionCrossUp);
+    // a turn by nothing reads the normals from the rotation in the profile's hand
+    out.turn(glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    return out;
+}
+
+/**
+ **/
 glm::quat facing(const v3d::type::camera::Profile& view) {
     // a profile's orientation turns its own axes into the world's, as an item's rotation does.
     // It is always a rotation: a mirrored hand is applied only as the view is built
@@ -66,12 +76,9 @@ v3d::type::camera::Profile profile_of(const Camera::Lens& lens, const glm::mat4&
     const v3d::type::camera::Profile& picture) {
     v3d::type::camera::Profile profile(picture);
     profile.name("scene camera");
-    const glm::quat rotation = orientation(world);
     profile.eye(glm::vec3(world[3]));
-    profile.right(rotation * glm::vec3(1.0F, 0.0F, 0.0F));
-    profile.up(rotation * glm::vec3(0.0F, 1.0F, 0.0F));
-    profile.direction(rotation * glm::vec3(0.0F, 0.0F, 1.0F));
-    profile.rotation(rotation);
+    profile.rotation(orientation(world));
+    profile = rightHanded(profile);
 
     profile.orthographic(lens.projection == Camera::Projection::Orthographic);
     profile.fov(lens.fov);

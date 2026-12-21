@@ -91,9 +91,9 @@ ShadedPass::ShadedPass(const boost::shared_ptr<v3d::render::realtime::DeviceCont
             .vertexAttribute({.location = 1, .binding = 0, .format = VK_FORMAT_R32G32B32_SFLOAT, .offset = offsetof(Vertex, normal)})
             .vertexAttribute({.location = 2, .binding = 0, .format = VK_FORMAT_R32G32B32A32_SFLOAT, .offset = offsetof(Vertex, colour)})
             .polygon(mode)
-            // a triangle winds counter-clockwise seen from outside. The camera's projection
-            // flips y, so what reaches the rasterizer winds clockwise
-            .cull(side == FRONT ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_CLOCKWISE)
+            // a triangle winds counter-clockwise seen from outside. A view mirrors x and its
+            // projection flips y, so what reaches the rasterizer still winds counter-clockwise
+            .cull(side == FRONT ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT, VK_FRONT_FACE_COUNTER_CLOCKWISE)
             .depth(true, true)
             .depthBias(true)
             .blend(false)

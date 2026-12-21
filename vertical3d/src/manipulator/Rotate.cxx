@@ -6,6 +6,7 @@
 #include "Rotate.h"
 
 #include <api/render/realtime/canvas/Line.h>
+#include <api/type/camera/Profile.h>
 
 #include <cmath>
 
@@ -170,8 +171,13 @@ float Rotate::swept(const Screen& screen, const Placement& placement, Axis axis,
 
     const float angle = wrap(std::atan2(after.y, after.x) - std::atan2(before.y, before.x));
 
+    // the screen's y runs down, so a positive angle is clockwise as seen. In a right-handed view
+    // that is a turn the negative way round an axis that points at the viewer, and a view of
+    // the other hand mirrors it
     const glm::vec3 forward = basis(screen).forward;
-    return glm::dot(direction(placement, axis), forward) > 0.0F ? -angle : angle;
+    const bool towards = glm::dot(direction(placement, axis), forward) < 0.0F;
+    const bool mirrored = screen.camera->profile().hand() == v3d::type::camera::Profile::Hand::UpCrossDirection;
+    return towards != mirrored ? -angle : angle;
 }
 
 /**

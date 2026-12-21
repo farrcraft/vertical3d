@@ -9,6 +9,7 @@
 #include <api/type/Checked.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -31,7 +32,7 @@ ViewPort::ViewPort(const std::string& name, const v3d::type::camera::Profile& pr
     name_(name),
     region_(0.0F, 0.0F, 0.0F, 0.0F),
     showFlags_(SHOW_GRID | SHOW_MESH | SHOW_CAMERA | SHOW_LIGHT | SHOW_HANDLE) {
-    camera_ = boost::make_shared<v3d::type::camera::Camera>(profile);
+    camera_ = boost::make_shared<v3d::type::camera::Camera>(scene::item::rightHanded(profile));
 }
 
 /**
@@ -63,7 +64,7 @@ void ViewPort::resize(const glm::vec4& region) {
 /**
  **/
 void ViewPort::look(const v3d::type::camera::Profile& profile) {
-    camera_->profile() = profile;
+    camera_->profile() = scene::item::rightHanded(profile);
     resize(region_);
 }
 

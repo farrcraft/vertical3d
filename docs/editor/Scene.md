@@ -588,6 +588,24 @@ Background: [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mes
 A viewport is a camera, a rectangle of the window, and a set of display flags. It owns no
 device state.
 
+**Hand.** The editor sees its world right-handed, with y up, as glTF, USD and Maya do.
+
+- **Every camera takes the `DirectionCrossUp` hand.** A view, a scene camera seen through and a
+  render's camera all pass through `scene::item::rightHanded()`, so a view down +z shows +x on
+  its left.
+- **The fixed views are placed as Maya's are.** Front looks from +z, Back from -z, Right from +x
+  and Left from -x, each with y up. Top looks from +y with -z up, and Bottom from -y with +z up,
+  so x runs right across both. A view turned down an axis by its gizmo takes the same up.
+- **moya sees through a left-handed camera.** RIB's camera space is left-handed, and so is
+  moya's. The RIB export and the interactive render hand moya the view matrix, which holds the
+  mirror.
+- **The shaded pass culls by the hand.** A triangle that winds counter-clockwise on screen is a
+  front face.
+- **The rotate manipulator turns as the cursor sweeps.** A sweep clockwise on screen turns the
+  negative way about an axis that points at the viewer.
+
+Background: [ADR-0320](../adr/editor/0320-editor-the-world-is-seen-right-handed.md)
+
 **Areas.** The window is divided into areas, and each area holds one or more editors and shows
 one of them. A viewport is one kind of editor. `AreaLayout` holds the division as a tree of
 vertical and horizontal splits whose leaves are areas. A layout reads like this:

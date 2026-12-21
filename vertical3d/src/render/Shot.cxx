@@ -38,7 +38,7 @@ v3d::type::camera::Profile shotFrom(const scene::Evaluation& evaluation, const b
 /**
  **/
 v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, const scene::RenderSettings& settings) {
-    v3d::type::camera::Profile profile(from);
+    v3d::type::camera::Profile profile = scene::item::rightHanded(from);
     profile.size(settings.size);
     profile.pixelAspect(static_cast<float>(settings.size.x) / static_cast<float>(settings.size.y));
     v3d::type::camera::Camera camera(profile);

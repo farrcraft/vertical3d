@@ -86,9 +86,11 @@ BOOST_AUTO_TEST_CASE(profile_of_a_camera_test) {
         const boost::shared_ptr<v3d::editor::scene::item::Camera> camera =
             v3d::editor::scene::item::create_camera(view, v3d::editor::scene::item::Camera::Projection::Perspective);
 
-        // a camera made from a view is seen through that view again, its picture's size included
+        // a camera made from a view is seen through that view again, right-handed whatever the
+        // view's hand, its picture's size included
         const v3d::type::camera::Profile back = v3d::editor::scene::item::profile_of(camera->lens(), camera->matrix(), view);
-        v3d::type::camera::Camera expected(view);
+        BOOST_CHECK(back.hand() == v3d::type::camera::Profile::Hand::DirectionCrossUp);
+        v3d::type::camera::Camera expected(v3d::editor::scene::item::rightHanded(view));
         v3d::type::camera::Camera actual(back);
         expected.createView();
         actual.createView();

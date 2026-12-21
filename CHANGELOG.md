@@ -101,6 +101,12 @@ that section to its version, and the section becomes the release's notes.
 
 ### Changed
 
+- The editor sees its world right-handed, with Y up, as glTF, USD and Maya do, so a scene looks
+  the same in the editor, in Blender and in moya's render of its USD export. A view down +Z shows
+  +X on its left, and a project saved before shows as the mirror of what it showed. The fixed
+  views are placed as Maya's are: Front looks from +Z, and Top looks down with -Z up. The RIB
+  export, the batch and the interactive render see the same way, and the Rotate manipulator
+  turns an object the way the cursor sweeps.
 - `asset::Manager::load<T>()` takes the loader of kind `T` where several loaders read a file's
   extension, so one extension can be read as several kinds. `load(name)` still takes the one
   registered last.

@@ -152,7 +152,8 @@ void RIBExportVisitor::begin(const v3d::type::camera::Camera& camera, const Outp
     send(handler_->clipping({.hither = clipping.x, .yon = clipping.y}));
 
     // the transform set between Projection and WorldBegin is the world to camera
-    // transformation, which a view matrix already is
+    // transformation, which a view matrix already is. RIB's camera space is
+    // left-handed, and a right-handed view's matrix holds the mirror into it
     send(handler_->transform(camera.view()));  // NOLINT(build/include_what_you_use)
 
     send(handler_->worldBegin());

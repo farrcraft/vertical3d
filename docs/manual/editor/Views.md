@@ -43,6 +43,9 @@ Choose **View > Camera** and then **Front**, **Back**, **Left**, **Right**, **To
 or **Perspective**. A viewport's header has the same items in its first view menu, named for the
 camera the view shows.
 
+The world is right-handed with Y up, as glTF, USD and Maya are. Front looks from +Z with X to the
+right, Right looks from +X, and Top looks down from +Y with X to the right and -Z up the view.
+
 To switch a view between orthographic and perspective, press P, or choose
 **View > Camera > Orthographic**. The item is checked while the view is orthographic. The
 camera stays where it is.

@@ -65,7 +65,8 @@ std::optional<AxisEnd> gizmoAt(const ViewPort& view, const OverlayMetrics& metri
  *
  * The point is where the camera's line of sight passes nearest the world's origin, or a unit in
  * front of the eye when that is behind it. The eye keeps its distance from that point. A camera
- * looking down the y axis has z for up, as the Top and Bottom views do, and any other has y.
+ * looking down from +y has -z for up and one looking up from -y has +z, as the Top and Bottom
+ * views do, so x runs right across both. Any other has y for up.
  **/
 void lookAlong(v3d::type::camera::Camera* camera, const AxisEnd& end);
 

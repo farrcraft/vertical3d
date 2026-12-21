@@ -249,7 +249,7 @@ measures the change and adds it to the transform. It never writes an absolute va
 | Manipulator | Axis handle | Centre handle |
 |---|---|---|
 | Translate | Moves along the axis by the drag's component along the handle's projection on screen | Moves in the plane of the screen |
-| Rotate | Turns by the angle the cursor swept around the pivot on screen; the sign depends on whether the axis points into or out of the screen | Tumbles about the camera's axes |
+| Rotate | Turns by the angle the cursor swept around the pivot on screen, so the object follows the cursor; the sign depends on whether the axis points into or out of the screen, and on the view's hand | Tumbles about the camera's axes |
 | Scale | Multiplies that axis's scale by the drag along the handle, relative to the handle's length | Scales all three axes; dragging right or up grows the object |
 
 More rules:

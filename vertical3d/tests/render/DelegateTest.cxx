@@ -324,6 +324,42 @@ BOOST_FIXTURE_TEST_CASE(delegate_picture_is_moyas_render_of_the_export_test, Cub
     BOOST_CHECK(!same(*rendered, *edited));
 }
 
+/**
+ * A view down +z sees +x on its left, as a right-handed world is seen, in the editor's render
+ * and in moya.exe's render of the RIB export alike. A cube moved along +x has the middle of its
+ * lit span left of the picture's middle.
+ **/
+BOOST_FIXTURE_TEST_CASE(delegate_sees_x_on_the_left_looking_down_z_test, Cube) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const Scratch scratch("side");
+    scene.timeline({ .start = 1, .end = 1, .frame = 1 });
+    mesh->translate(glm::vec3(0.25F, 0.0F, 0.0F));
+    const auto middleOf = [](const v3d::image::Image& picture) {
+        const unsigned int row = picture.height() / 2;
+        unsigned int first = picture.width();
+        unsigned int last = 0;
+        for (unsigned int column = 0; column < picture.width(); column++) {
+            if (red(picture, column, row) > 0) {
+                first = std::min(first, column);
+                last = column;
+            }
+        }
+        BOOST_REQUIRE_LE(first, last);
+        return (first + last) / 2U;
+    };
+
+    v3d::editor::render::MoyaDelegate delegate(logger);
+    delegate.render(scene, view, settings);
+    BOOST_REQUIRE(settle(delegate).state == v3d::editor::render::Delegate::State::Finished);
+    const boost::shared_ptr<v3d::image::Image> rendered = delegate.picture(v3d::editor::render::Delegate::Channel::Beauty);
+    BOOST_REQUIRE(rendered);
+    BOOST_CHECK_LT(middleOf(*rendered), rendered->width() / 2U);
+
+    const boost::shared_ptr<v3d::image::Image> written = exported(logger, scene, view, settings, scratch.path() / "side");
+    BOOST_REQUIRE(written);
+    BOOST_CHECK_LT(middleOf(*written), written->width() / 2U);
+}
+
 // a render asked of the GPU gives the bytes of moya.exe's render of the export, which asks the
 // GPU too. It runs on the GPU, or on the CPU with the reason where no GPU opens
 BOOST_FIXTURE_TEST_CASE(delegate_picture_on_the_gpu_is_moyas_render_of_the_export_test, Cube) {

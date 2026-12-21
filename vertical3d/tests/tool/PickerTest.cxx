@@ -86,7 +86,10 @@ struct Lit {
  * hundred pixels.
  **/
 boost::shared_ptr<v3d::editor::view::ViewPort> frontView() {
-    const v3d::type::camera::Profile profile("front");
+    v3d::type::camera::Profile profile("front");
+    // the front view looks down -z from +z, so world x runs right across it and y up it
+    profile.eye(glm::vec3(0.0F, 0.0F, 1.0F));
+    profile.lookat(glm::vec3(0.0F));
     boost::shared_ptr<v3d::editor::view::ViewPort> view = boost::make_shared<v3d::editor::view::ViewPort>("front", profile);
     view->resize(glm::vec4(0.0F, 0.0F, 400.0F, 400.0F));
     return view;
@@ -170,11 +173,11 @@ BOOST_AUTO_TEST_CASE(picker_nearest_test) {
 
     // not near/far: the windows headers define both as macros
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> behind = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
-    behind->translation(glm::vec3(0.0F, 0.0F, 4.0F));
+    behind->translation(glm::vec3(0.0F, 0.0F, -4.0F));
     scene.add(behind);
 
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> front = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
-    front->translation(glm::vec3(0.0F, 0.0F, 2.0F));
+    front->translation(glm::vec3(0.0F, 0.0F, -2.0F));
     const unsigned int id = scene.add(front);
 
     // both are under the cursor, and the one nearer the camera along the ray wins. It is
@@ -258,7 +261,7 @@ BOOST_AUTO_TEST_CASE(picker_face_test) {
     BOOST_CHECK_GE(loop.size(), 3U);
     const std::optional<v3d::brep::Segment> found = v3d::brep::loopSegment(*cube->geometry(), loop, 0);
     BOOST_REQUIRE(found.has_value());
-    BOOST_CHECK_LT(found.value_or(v3d::brep::Segment()).from[2], 0.0F);
+    BOOST_CHECK_GT(found.value_or(v3d::brep::Segment()).from[2], 0.0F);
 }
 
 BOOST_AUTO_TEST_CASE(picker_concave_face_test) {

@@ -20,6 +20,13 @@
 namespace v3d::editor::scene::item {
 
 /**
+ * A profile as the editor sees through it. The editor's world is right-handed, so a view's
+ * right is its direction × its up, and a view down +z shows +x on its left. The normals are
+ * read again from the rotation in that hand, and the rotation is kept.
+ **/
+v3d::type::camera::Profile rightHanded(const v3d::type::camera::Profile& profile);
+
+/**
  * The rotation that turns an item's own axes to a view's. An item made from a view then faces
  * the way the view does, with its +z where the view looks and its +y the view's up.
  **/
@@ -38,7 +45,7 @@ boost::shared_ptr<Camera> create_camera(const v3d::type::camera::Profile& view, 
 /**
  * The camera profile a scene camera is seen through: where it is in the world, and its lens,
  * which holds its projection. It is the inverse of create_camera(), so a camera made from a
- * view gives back that view's eye, axes and lens.
+ * view gives back that view's eye, axes and lens. It is seen right-handed, as every view is.
  *
  * @param world the camera's world matrix, from an evaluation of its scene. Its scale is
  *        ignored

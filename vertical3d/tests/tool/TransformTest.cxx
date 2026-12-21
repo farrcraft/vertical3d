@@ -211,7 +211,10 @@ struct Components {
  * pixels and the middle of the view is the middle of a unit primitive.
  **/
 boost::shared_ptr<v3d::editor::view::ViewPort> frontView() {
-    const v3d::type::camera::Profile profile("front");
+    v3d::type::camera::Profile profile("front");
+    // the front view looks down -z from +z, so world x runs right across it and y up it
+    profile.eye(glm::vec3(0.0F, 0.0F, 1.0F));
+    profile.lookat(glm::vec3(0.0F));
     boost::shared_ptr<v3d::editor::view::ViewPort> view = boost::make_shared<v3d::editor::view::ViewPort>("front", profile);
     view->resize(glm::vec4(0.0F, 0.0F, 400.0F, 400.0F));
     return view;

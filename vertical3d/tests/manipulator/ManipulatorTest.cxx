@@ -54,11 +54,13 @@ struct TwoCubes {
 
 /**
  * The same square front view the picker's own tests use: a world unit is two hundred
- * pixels and the middle of the view is the middle of a unit primitive. The camera looks
- * along +z, so world x runs right across the view and world y runs up it.
+ * pixels and the middle of the view is the middle of a unit primitive.
  **/
 v3d::editor::manipulator::Screen frontView() {
-    const v3d::type::camera::Profile profile("front");
+    v3d::type::camera::Profile profile("front");
+    // the front view looks down -z from +z, so world x runs right across it and y up it
+    profile.eye(glm::vec3(0.0F, 0.0F, 1.0F));
+    profile.lookat(glm::vec3(0.0F));
     v3d::editor::view::ViewPort view("front", profile);
     view.resize(glm::vec4(0.0F, 0.0F, 400.0F, 400.0F));
     return v3d::editor::manipulator::Screen{ .camera = view.camera(), .region = view.region() };
@@ -194,8 +196,8 @@ BOOST_AUTO_TEST_CASE(manipulator_rotate_test) {
     manipulator.axis(v3d::editor::manipulator::Manipulator::Axis::Z);
     manipulator.active(true);
 
-    // a quarter sweep round the origin, from the right of it to below it. The z axis runs
-    // into this view, so the world turn is the opposite way round from the screen one
+    // a quarter sweep round the origin, from the right of it to below it. The z axis points at
+    // the viewer, so the sweep, clockwise as seen, is a negative turn about it
     drag(manipulator, {cube}, view, glm::vec2(centre.x + 90.0F, centre.y), glm::vec2(centre.x, centre.y + 90.0F));
 
     // the object's own x axis, drawn pointing right, follows the cursor down the screen,

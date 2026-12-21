@@ -146,7 +146,7 @@ as a number with no record, as the ADR index requires.
 | [15](#step-15--the-export-commands) | The export commands | `src/app`, `src/document` | 0295, 0296 | done |
 | [16](#step-16--the-robot) | The robot | `data/scripts/examples`, `src/app`, `src/document`, `tests` | — | done |
 | [17](#step-17--the-record-the-hand-of-the-world) | The record: the hand of the world | `docs/adr` | **0320** | done |
-| [18](#step-18--the-editor-seen-right-handed) | The editor seen right-handed | `src/view`, `src/render`, `data` | 0320 | open |
+| [18](#step-18--the-editor-seen-right-handed) | The editor seen right-handed | `src/view`, `src/render`, `src/manipulator`, `data` | 0320 | done |
 | [19](#step-19--the-milestones-checks) | The milestone's checks | `tests`, `demos/diorama`, `moya/tests` | — | open |
 | [20](#step-20--the-documents) | The documents | `docs` | — | open |
 
@@ -893,21 +893,33 @@ world right-handed, with y up, as glTF, USD and Maya do.
 
 ### Step 18 — The editor seen right-handed
 
-**Open.** Every camera the editor makes takes the profile's other hand, whose right is
-direction × up.
+**Done.** Every camera the editor makes takes the profile's other hand, whose right is
+direction × up, and the editor's views, its renders and its stock views show the world as glTF,
+USD and Maya do.
 
-* **The views.** Viewports, a view through a scene camera, and the shot a render takes. Picking,
-  the manipulators and navigation work from the profile's right and its matrices, and both
-  follow the hand. A case drags or picks on the side of +x for each.
+What landed:
+
+* **One place sets the hand.** `scene::item::rightHanded()` sets the hand and reads the normals
+  again from the rotation. A `ViewPort` takes its profile through it, on construction and in
+  `look()`. `profile_of()` sees a scene camera through it, and `render::shotCamera()` sees
+  every render's camera through it, so the RIB export, the batch and the interactive render all
+  hand moya the mirrored view matrix.
 * **The stock views.** `data/cameras.json` places them as Maya does: Front looks from +z, Back
-  from -z, Right from +x, Left from -x, Top from +y with -z up, and Bottom from -y with +z up. The
-  perspective view starts in front of the origin, at +z.
-* **The renders.** The RIB export and the interactive render hand moya a camera in its
-  left-handed camera space, so each carries the mirror the view matrix holds. A RIB export and a
-  USD export of one frame render alike.
-* **The realtime views.** The lit pass and its shadows take the hand.
-* **Pictures.** The editor's committed pictures and the manual's screenshots are taken again,
-  and each change is named in the commit.
+  from -z, Right from +x and Left from -x. Top looks from +y with -z up, and Bottom from -y with
+  +z up. The perspective views start at +z. A view turned down y by its gizmo takes the same up.
+* **What the hand reached.** The shaded pass counts a counter-clockwise triangle as a front
+  face. The rotate manipulator read the sign of a sweep for the old hand, so a turn went against
+  the cursor. It now reads the camera's hand. Picking, the other manipulators and navigation
+  work from the profile's normals and matrices, and needed nothing.
+* **The realtime lit pass is not the editor's.** The editor draws through its own shaded pass,
+  so the lit pass and its shadows keep the hand each app gives them.
+* **Cases.** `ViewPortTest` holds every stock view to Maya's placement. `DelegateTest` renders a
+  cube moved along +x through the interactive render and through moya.exe's render of the RIB
+  export, and finds it left of the middle in both. The tool, manipulator, picker and overlay
+  cases look from +z as the new Front does. The shaded pass's fill case reads a pixel off the
+  face's diagonals, since an edge that splits the face may cover the middle.
+* **Pictures.** The manual's `first-scene.png` is taken again: Top shows x right and z down, and
+  Left shows z to the right.
 
 ### Step 19 — The milestone's checks
 

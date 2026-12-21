@@ -134,7 +134,8 @@ class ViewPort final {
 
     /**
      * @param name what the view is called, which is also its pass name
-     * @param profile the camera profile the view starts from
+     * @param profile the camera profile the view starts from, seen right-handed whatever its
+     *        hand
      **/
     ViewPort(const std::string& name, const v3d::type::camera::Profile& profile);
 
@@ -161,7 +162,8 @@ class ViewPort final {
      * Show the scene through another camera profile, such as one of the fixed views.
      *
      * The camera stays the same object, so a tool that drives it keeps driving it. The view
-     * keeps its region, so the profile is given the view's size and pixel aspect ratio.
+     * keeps its region, so the profile is given the view's size and pixel aspect ratio. The
+     * profile is seen right-handed whatever its hand.
      **/
     void look(const v3d::type::camera::Profile& profile);
 

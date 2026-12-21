@@ -147,7 +147,7 @@ void lookAlong(v3d::type::camera::Camera* camera, const AxisEnd& end) {
 
     glm::vec3 axis(0.0F);
     axis[static_cast<glm::length_t>(end.axis)] = end.positive ? 1.0F : -1.0F;
-    const glm::vec3 up = end.axis == 1 ? glm::vec3(0.0F, 0.0F, end.positive ? 1.0F : -1.0F) : glm::vec3(0.0F, 1.0F, 0.0F);
+    const glm::vec3 up = end.axis == 1 ? glm::vec3(0.0F, 0.0F, end.positive ? -1.0F : 1.0F) : glm::vec3(0.0F, 1.0F, 0.0F);
 
     profile.eye(focus + (axis * distance));
     profile.up(up);

@@ -27,6 +27,7 @@
 #include <api/render/tests/device/support/Headless.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/view/ShadedPass.h>
@@ -53,7 +54,8 @@ constexpr glm::vec4 background(0.0F, 0.0F, 0.0F, 1.0F);
 
 /**
  * A perspective camera at z of -5 looking along +z at the origin, as the editor's views are
- * made: through a camera profile, so the case draws with the editor's own conventions.
+ * made: through a camera profile seen right-handed, so the case draws with the editor's own
+ * conventions.
  **/
 v3d::type::camera::Camera camera() {
     v3d::type::camera::Profile profile("view");
@@ -63,7 +65,7 @@ v3d::type::camera::Camera camera() {
     profile.lookat(glm::vec3(0.0F));
     profile.size(glm::uvec2(size, size));
     profile.pixelAspect(1.0F);
-    v3d::type::camera::Camera result(profile);
+    v3d::type::camera::Camera result(v3d::editor::scene::item::rightHanded(profile));
     result.createProjection();
     result.createView();
     return result;
@@ -89,10 +91,10 @@ boost::shared_ptr<v3d::brep::BRep> facing() {
 
 /**
  * Draw a scene through the shaded pass into a fresh target, as a view of that display would,
- * and read back the pixel at the middle.
+ * and read back the pixel at the middle, or that many pixels to its right.
  **/
 glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* shaded, const v3d::editor::scene::Scene& scene,
-    const v3d::editor::view::ViewPort::Display& display, const std::string& name) {
+    const v3d::editor::view::ViewPort::Display& display, const std::string& name, std::size_t right = 0) {
     using v3d::render::realtime::vulkan::frame::Capture;
     using v3d::render::realtime::frame::Recorder;
     using v3d::render::realtime::frame::RenderTarget;
@@ -134,7 +136,7 @@ glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* s
     v3d::image::reader::Png png;
     const boost::shared_ptr<v3d::image::Image> picture = png.read(path).value_or(nullptr);
     BOOST_REQUIRE(picture != nullptr);
-    const std::size_t centre = ((static_cast<std::size_t>(size / 2) * size) + (size / 2)) * 4;
+    const std::size_t centre = ((static_cast<std::size_t>(size / 2) * size) + (size / 2) + right) * 4;
     const unsigned char* texel = picture->data() + centre;
     return glm::vec4(texel[0], texel[1], texel[2], texel[3]) / 255.0F;
 }
@@ -188,7 +190,9 @@ BOOST_AUTO_TEST_CASE(a_face_toward_the_view_is_its_front) {
 
 /**
  * Drawn as its edges or its corners, a face leaves its middle bare, where the device can draw
- * that way. Each fill and each shading draws without a validation message.
+ * that way. Each fill and each shading draws without a validation message. The pixel read is a
+ * little right of the middle, inside the face and off both of its diagonals, since an edge
+ * that splits it may run through the middle itself.
  **/
 BOOST_AUTO_TEST_CASE(every_fill_and_shading_draws_cleanly) {
     v3d::test::Headless headless(colourFormat, size, size);
@@ -204,7 +208,7 @@ BOOST_AUTO_TEST_CASE(every_fill_and_shading_draws_cleanly) {
             display.cull = v3d::editor::view::ViewPort::Cull::None;
             display.front = fill;
             display.back = fill;
-            const glm::vec4 centre = middle(&headless, &shaded, scene, display, "shaded_fill");
+            const glm::vec4 centre = middle(&headless, &shaded, scene, display, "shaded_fill", 3);
             if (fill == v3d::editor::view::ViewPort::Fill::Fill || !shaded.nonSolid()) {
                 BOOST_CHECK(lit(centre));
             } else {
