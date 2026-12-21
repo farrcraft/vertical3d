@@ -569,8 +569,8 @@ gives.
 Cases build a material of each input kind and read and write it. They report each value out of
 range, and hold the core's table to `ND_open_pbr_surface_surfaceshader` in MaterialX's library.
 
-**State, 2026-12-21: committed; the fixes of its `verify` findings are built and tested, not
-committed.** The core is `api/material`
+**State, 2026-12-21: committed as b414f5cf, and the fixes of its `verify` findings as
+4df55366.** The core is `api/material`
 (`v3dlib_material`, `v3d::material`): `Id`, `Input`, `Material` with `check()`, and
 `OpenPbr`'s table, with its suite `v3dtest_material`. The MaterialX library is
 `api/material/materialx` (`v3dlib_material_materialx`, `v3d::material::materialx`):
@@ -597,20 +597,29 @@ back to the node definition's default, not to one it is passed. `Writer::texture
 split into `imageNode()`, `normalNodes()` and `adjustedNodes()`. The suites read an optional
 through `required()` in the new `api/material/tests/Required.h`, which throws when it holds
 none. Every object under `api/material`, and moya's `material/Library.cxx` and
-`material/internal/Translate.cxx`, builds clean in the `verify` tree. Left: the commit.
+`material/internal/Translate.cxx`, builds clean in the `verify` tree.
 
 ### Step 8 — Images and colour
 
-Images and colour take the shape record 0324 gives them.
+Images and colour take the shape record 0324 gives them. The step is done in three parts, each
+committed on its own: 8a, then 8b, then 8c.
+
+**8a, the core images. Open.**
 
 * **`Image` gains a channel type**: 8 or 16-bit integer, half or float. Every operation on an
   image says which types it takes, and a game's image is 8-bit as before.
 * **`api/image` reads PNG at 16 bits**, with libpng as now.
-* **The production library** reads and writes through OpenImageIO, with each file's colour space
-  where the file states one. What it does with each format is written down.
+
+**8b, the colour library. Open.**
+
 * **The colour library** holds moya's OpenColorIO code, with spaces named by the interop ids and
   a configuration's own names accepted. moya reads its configuration through it, so the editor and
   moya name and convert spaces alike.
+
+**8c, the production library. Open.** It needs 8a's channel types and 8b's names for spaces.
+
+* **The production library** reads and writes through OpenImageIO, with each file's colour space
+  where the file states one. What it does with each format is written down.
 * **moya's texture maker and imagetool** read through the production library. A texture moya
   made before keeps its hash.
 
