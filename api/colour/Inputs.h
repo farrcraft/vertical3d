@@ -5,14 +5,14 @@
 
 #pragma once
 
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 
 #include <map>
 #include <string>
 #include <vector>
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 
 /**
  * The conversions into ACEScg from the spaces a scene's colours name, each made once. A colour in
@@ -37,4 +37,4 @@ class Inputs final {
     std::vector<std::string> notes_;
 };
 
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour

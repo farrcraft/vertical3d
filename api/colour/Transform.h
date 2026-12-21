@@ -11,7 +11,7 @@
 
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 
 namespace internal {
 class Processor;
@@ -41,4 +41,4 @@ class Transform final {
     boost::shared_ptr<const internal::Processor> processor_;
 };
 
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour

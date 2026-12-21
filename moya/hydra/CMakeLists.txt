@@ -52,7 +52,7 @@ set(V3D_MOYA_HYDRA_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-deprecated>")
 set(V3D_MOYA_HYDRA_OPTIONS ${V3D_MOYA_HYDRA_OPTIONS} PARENT_SCOPE)
 target_compile_options(hdMoya PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
 
-# PUBLIC: the delegate's headers name libmoya's scene, session and colour, the log, api/type's
+# PUBLIC: the delegate's headers name libmoya's scene and session, api/colour, the log, api/type's
 # Failure and glm's vectors. They derive from Hydra's renderer plugin, render delegate, render pass
 # and render buffer, in hd. Nothing links the module, so PUBLIC says only what its headers name.
 # PRIVATE: the render pass reads a pass's framing, and the walk conforms a camera's aperture to it,
@@ -62,7 +62,7 @@ target_compile_options(hdMoya PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
 # observes the terminal scene index through hdsi's render settings filtering, light linking,
 # implicit surface and velocity motion scene indices. The renderer plugin reads its plugInfo.json
 # through plug and js.
-target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_log v3dlib_type hd glm::glm)
+target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_colour v3dlib_log v3dlib_type hd glm::glm)
 target_link_libraries(hdMoya PRIVATE cameraUtil hdsi js plug pxOsd sdf Boost::filesystem)
 # The module links libmoya and the tree's other static libraries in, which Linux needs compiled
 # position independent.

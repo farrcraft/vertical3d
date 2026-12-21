@@ -5,14 +5,14 @@
 
 #include <moya/libmoya/texture/Maker.h>
 
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
 #include <api/image/Reader.h>
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Filter.h>
 #include <moya/libmoya/exr/Base.h>
 #include <moya/libmoya/exr/Header.h>
@@ -139,7 +139,7 @@ std::expected<internal::Picture, v3d::type::Failure> readOtherPicture(const std:
 }
 
 /** The colour space a picture is read in, or empty when its values are data. **/
-std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture & picture, const std::string & path, const Making & making, const colour::Config & config,
+std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture & picture, const std::string & path, const Making & making, const v3d::colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) {
     if (making.data) {
         return {};
@@ -420,7 +420,7 @@ std::expected<Shape, v3d::type::Failure> shapeOf(const std::string & picture, bo
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the image read, then the texture written
 std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making,
-    const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) {
+    const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger) {
     if (!widthAllowed(making.width)) {
         throw std::invalid_argument("a texture's filter widths have to be above zero and at most 64");
     }
@@ -438,7 +438,7 @@ std::expected<void, v3d::type::Failure> make(const std::string & picture, const 
     }
     const bool colour = !space->empty();
     if (colour) {
-        const std::expected<colour::Transform, v3d::type::Failure> input = config.input(*space);
+        const std::expected<v3d::colour::Transform, v3d::type::Failure> input = config.input(*space);
         if (!input) {
             return v3d::type::fail(picture + " cannot be read in its colour space: " + input.error().reason);
         }

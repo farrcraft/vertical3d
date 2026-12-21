@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace v3d::moya::colour::internal {
+namespace v3d::colour::internal {
 
 /** An OpenColorIO processor on the CPU, at 32-bit floats, behind colour::Transform. **/
 class Processor final {
@@ -25,4 +25,4 @@ class Processor final {
     OCIO_NAMESPACE::ConstCPUProcessorRcPtr cpu_;
 };
 
-};  // namespace v3d::moya::colour::internal
+};  // namespace v3d::colour::internal

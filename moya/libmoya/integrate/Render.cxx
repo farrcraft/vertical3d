@@ -5,7 +5,7 @@
 
 #include <moya/libmoya/integrate/Render.h>
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -78,13 +78,13 @@ std::uint64_t fingerprint(const scene::Scene & scene, const std::vector<film::Ch
 }
 
 Rendered render(device::Device & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
-    const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails) {
+    const v3d::colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails) {
     Session session(device, scene, nullptr, logger, config, checkpoints, profile, trails);
     return session.rendered();
 }
 
 Rendered render(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
-    const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile,
+    const boost::shared_ptr<log::Logger> & logger, const v3d::colour::Config & config, const Checkpoints & checkpoints, Profile * profile,
     Trails * trails) {
     Session session(device, scene, &prototypes, logger, config, checkpoints, profile, trails);
     return session.rendered();

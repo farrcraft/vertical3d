@@ -5,9 +5,9 @@
 
 #include <moya/libmoya/integrate/internal/Picturing.h>
 
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Work.h>
 #include <moya/libmoya/film/Film.h>
@@ -53,13 +53,13 @@ constexpr const char * kUnshown = "a render session made a picture before it was
 
 };  // namespace
 
-Picturing::Picturing(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
+Picturing::Picturing(device::Device & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
     device_(device), work_(device.work()), config_(config), logger_(logger), denoiser_(device, work_, logger) {
 }
 
 std::expected<void, v3d::type::Failure> Picturing::show(const Pictures & pictures) {
     const std::string display = pictures.display.empty() ? config_.defaultDisplay() : pictures.display;
-    const std::expected<colour::Transform, v3d::type::Failure> shown = config_.display(display, pictures.view.empty() ? config_.defaultView(display) : pictures.view);
+    const std::expected<v3d::colour::Transform, v3d::type::Failure> shown = config_.display(display, pictures.view.empty() ? config_.defaultView(display) : pictures.view);
     if (!shown) {
         return std::unexpected(shown.error());
     }

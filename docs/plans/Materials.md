@@ -622,11 +622,23 @@ moya's texture maker still reads a 16-bit PNG as 8 bits, until 8c gives it the p
 The part's findings in the `verify` tree, in `Compare.cxx`, `reader/Png.cxx` and `writer/Png.cxx`,
 are fixed and none is suppressed.
 
-**8b, the colour library. Open.**
+**8b, the colour library. Finished on 2026-12-21.**
 
 * **The colour library** holds moya's OpenColorIO code, with spaces named by the interop ids and
   a configuration's own names accepted. moya reads its configuration through it, so the editor and
   moya name and convert spaces alike.
+
+State of 8b: the library is `api/colour` (`v3dlib_colour`, `v3d::colour`): `Config`, `Transform` and
+`Inputs`, moved from `moya/libmoya/colour`, with the suite `v3dtest_colour`, moved from moya's
+`ColourTest.cxx`. `input()`, `data()` and `outputIn()` take a space by the configuration's own name,
+role or alias, or by its interop id, which OpenColorIO requires to be a name or alias too.
+`moya/libmoya/colour` keeps `RgbTables.h`, which kernel code reads. moya, its bench, its delegate,
+its suites and the editor's `MoyaDelegate.h` name `v3d::colour` and link the library. The manifest,
+`v3dDependencies.cmake`, the root's selection for moya and `scripts/librarytable.ts` name it and
+OpenColorIO. `docs/api/Colour.md` is new, and `docs/offline/Colour.md` says how moya uses the
+library. The colour suite, moya's suites and the editor's pass in `x64-Debug`. The changed
+objects build clean in the `verify` tree, and the OSL and HIP suites pass in the tree that has both.
+`OptixTest.cxx` compiles against the OSL and CUDA tree's packages, and no CUDA suite was built.
 
 **8c, the production library. Open.** It needs 8a's channel types and 8b's names for spaces.
 

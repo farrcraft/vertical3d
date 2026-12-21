@@ -22,9 +22,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::integrate::internal::structures {
 
@@ -34,7 +34,7 @@ namespace v3d::moya::integrate::internal::structures {
  **/
 class Gathered final : public Source {
  public:
-    Gathered(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
+    Gathered(device::CpuDevice & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
 
     void update(const scene::Scene & scene) override;
     const geometry::Prototypes & prototypes() const override;

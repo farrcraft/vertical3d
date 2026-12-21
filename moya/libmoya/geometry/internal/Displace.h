@@ -26,9 +26,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::device {
 class CpuDevice;
@@ -69,7 +69,7 @@ struct Lift {
  * @param normals the limit's normal at each place, three floats each, in the surface's own space
  * @param logger where the texture cache logs, or none for it to log through a logger of its own
  **/
-std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
+std::vector<Lift> liftsOf(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
     const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners, const std::vector<float> & normals,
     const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger);
 

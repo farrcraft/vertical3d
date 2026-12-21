@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/camera/Camera.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/Surfaces.h>
@@ -50,7 +50,7 @@
 
 namespace {
 
-namespace colour = v3d::moya::colour;
+namespace colour = v3d::colour;
 namespace geometry = v3d::moya::geometry;
 namespace kernel = v3d::moya::kernel;
 namespace osl = v3d::moya::osl;

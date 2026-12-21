@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
@@ -206,7 +206,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_the_file_holds_the_ranks_and_the_manifest_
     squares.layer("CryptoMaterial", "crypto_material", 3);
     const film::Snapshot picture = squares.render();
     BOOST_TEST(picture.manifests.at("CryptoObject") == "{\"left\":\"" + hexOf("left") + "\",\"right\":\"" + hexOf("right") + "\"}");
-    BOOST_TEST_REQUIRE(output::write(output::outputsOf(squares.staged.made).front(), picture, colour::Config(), {}).has_value());
+    BOOST_TEST_REQUIRE(output::write(output::outputsOf(squares.staged.made).front(), picture, v3d::colour::Config(), {}).has_value());
     const Imf::InputFile file(kFile);
     const Imf::Header & header = file.header();
     BOOST_TEST(header.channels().findChannel("R")->type == Imf::HALF);
@@ -245,7 +245,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_a_resumed_render_keeps_its_coverage_test) 
         squares.staged.made.commit();
         squares.staged.made.apply();
         device::CpuDevice device;
-        return integrate::render(device, squares.staged.made, {}, colour::Config(), checkpoints).value();
+        return integrate::render(device, squares.staged.made, {}, v3d::colour::Config(), checkpoints).value();
     };
     const film::Snapshot whole = rendered({});
     const std::string checkpoint = "cryptomatte-checkpoint.exr";

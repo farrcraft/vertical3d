@@ -5,9 +5,9 @@
 
 #pragma once
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/kernel/integrate/FirstHit.h>
@@ -66,7 +66,7 @@ film::Snapshot composited(const film::Snapshot & snapshot, const glm::vec3 & bac
  * @throws std::invalid_argument when the output names a channel the snapshot lacks
  * @return why the file could not be written, or a PNG encoded
  **/
-[[nodiscard]] std::expected<void, v3d::type::Failure> write(const Output & output, const film::Snapshot & snapshot, const colour::Config & config,
+[[nodiscard]] std::expected<void, v3d::type::Failure> write(const Output & output, const film::Snapshot & snapshot, const v3d::colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger);
 
 };  // namespace v3d::moya::output

@@ -5,11 +5,11 @@
 
 #include <moya/bench/Sampled.h>
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <moya/bench/Scenes.h>
 #include <moya/bench/Timed.h>
 #include <moya/bench/Twin.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuLibrary.h>
@@ -247,7 +247,7 @@ Timed timed(device::Device & device, const scene::Scene & scene, std::uint32_t r
     Timed out;
     for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
         integrate::Profile once;
-        out.picture = pictureOf(integrate::render(device, scene, logger, colour::Config(), {}, &once));
+        out.picture = pictureOf(integrate::render(device, scene, logger, v3d::colour::Config(), {}, &once));
         out.seconds = std::min(out.seconds, once.seconds);
     }
     return out;

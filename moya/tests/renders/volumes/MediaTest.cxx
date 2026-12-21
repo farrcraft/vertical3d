@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
@@ -193,7 +193,7 @@ film::Snapshot rendered(F && build) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
+    return integrate::render(device, scene, {}, v3d::colour::Config()).value();
 }
 
 /** Whether two snapshots hold the same floats, bit for bit, and the same counts of samples. **/
@@ -403,7 +403,7 @@ film::Snapshot pictured(std::int32_t samples, F && build) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
+    return integrate::render(device, scene, {}, v3d::colour::Config()).value();
 }
 
 /** The mean of each component of a picture's beauty, over every pixel. **/

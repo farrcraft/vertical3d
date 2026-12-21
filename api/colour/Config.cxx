@@ -3,12 +3,12 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 
+#include <api/colour/Transform.h>
+#include <api/colour/internal/Configuration.h>
+#include <api/colour/internal/Processor.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Transform.h>
-#include <moya/libmoya/colour/internal/Configuration.h>
-#include <moya/libmoya/colour/internal/Processor.h>
 #include <OpenColorIO/OpenColorIO.h>
 
 #include <expected>
@@ -18,7 +18,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 
 namespace {
 
@@ -106,10 +106,8 @@ Transform Config::output() const {
 }
 
 std::expected<Transform, v3d::type::Failure> Config::outputIn(const std::string & space) const {
-    const std::string identified = spaceOf(space);
-    const std::string named = identified.empty() ? space : identified;
     try {
-        return transformOf(ocio::Config::GetProcessorFromBuiltinColorSpace(kAcescg, config_->get(), named.c_str()));
+        return transformOf(ocio::Config::GetProcessorFromBuiltinColorSpace(kAcescg, config_->get(), space.c_str()));
     } catch (const ocio::Exception & error) {
         return v3d::type::fail("the colour space " + space + " cannot be converted: " + error.what());
     }
@@ -141,4 +139,4 @@ std::expected<Transform, v3d::type::Failure> Config::display(const std::string &
     }
 }
 
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour

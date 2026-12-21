@@ -5,10 +5,10 @@
 
 #include "GpuChoosing.h"
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Device.h>
@@ -80,7 +80,7 @@ std::string logged(const std::string & arguments, bool * succeeded) {
 /** The scene rendered on a device and written to a file, as moya.exe renders and writes it. **/
 void written(device::Device & on, const boost::filesystem::path & file) {
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    const colour::Config config;
+    const v3d::colour::Config config;
     scene::Scene scene(scene::kinds());
     ri::SceneClient client(scene, logger);
     client.frame([&]() {

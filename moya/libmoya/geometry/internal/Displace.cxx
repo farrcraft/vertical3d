@@ -5,8 +5,8 @@
 
 #include <moya/libmoya/geometry/internal/Displace.h>
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
@@ -77,7 +77,7 @@ Prototypes alone(const Piece & piece) {
 
 };  // namespace
 
-std::vector<Lift> liftsOf(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
+std::vector<Lift> liftsOf(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
     const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners, const std::vector<float> & normals,
     const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger) {
     const std::size_t places = normals.size() / 3U;

@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -116,7 +116,7 @@ bsdf::Bsdf scatteringAt(const scene::Scene & scene, const glm::vec3 & outgoing, 
     ray.origin = glm::vec3 { 0.3F, -0.4F, 3.0F };
     ray.direction = glm::vec3 { 0.0F, 0.0F, -1.0F };
     const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
-    const geometry::Surfaces surfaces(device, prototypes, colour::Config());
+    const geometry::Surfaces surfaces(device, prototypes, v3d::colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     kernel::surface::ShadingPoint point = held.at(traced.nearest.front(), ray);
     BOOST_TEST_REQUIRE(point.found());

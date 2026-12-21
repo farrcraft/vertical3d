@@ -3,13 +3,13 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuLibrary.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/tests/support/Tracing.h>
+#include <api/colour/Config.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/geometry/Curves.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -733,7 +733,7 @@ std::vector<kernel::surface::ShadingPoint> acrossStraight(const std::string & ty
     }
     CpuDevice device;
     const view::Traced traced = view::trace(device, prototypes, rays, view::Tracer::Hierarchy).value();
-    const geometry::Surfaces surfaces(device, prototypes, v3d::moya::colour::Config());
+    const geometry::Surfaces surfaces(device, prototypes, v3d::colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     std::vector<kernel::surface::ShadingPoint> out;
     out.reserve(rays.size());

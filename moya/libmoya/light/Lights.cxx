@@ -7,10 +7,10 @@
 
 #include <moya/libmoya/accel/Box.h>
 #include <moya/libmoya/accel/Sweep.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Inputs.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
+#include <api/colour/Config.h>
+#include <api/colour/Inputs.h>
 #include <api/log/Logger.h>
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Instance.h>
@@ -616,13 +616,13 @@ bool linked(const scene::Scene & scene) {
 
 };  // namespace
 
-Lights::Lights(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes, const colour::Config & config,
+Lights::Lights(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes, const v3d::colour::Config & config,
     const Shading & shading, float reach, const boost::shared_ptr<log::Logger> & logger)
     : Lights(device, config, logger) {
     update(scene, prototypes, shading, reach);
 }
 
-Lights::Lights(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger)
+Lights::Lights(device::Device & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger)
     : device_(device), config_(config), logger_(logger), kept_(std::make_unique<internal::Kept>(config, logger)) {
 }
 
@@ -679,7 +679,7 @@ void Lights::update(const scene::Scene & scene, const geometry::Prototypes & pro
 
 bool Lights::make(const scene::Scene & scene, const geometry::Prototypes & prototypes) {
     std::map<std::uint32_t, internal::Made> made;
-    colour::Inputs inputs(config_);
+    v3d::colour::Inputs inputs(config_);
     const auto keep = [&](const scene::Handle & handle, const auto & build) {
         const auto held = kept_->made.find(handle.index);
         if (held != kept_->made.end() && held->second.handle == handle) {

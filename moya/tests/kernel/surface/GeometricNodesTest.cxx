@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <moya/libmoya/accel/Assembler.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/Surfaces.h>
@@ -42,7 +42,7 @@
 
 namespace {
 
-namespace colour = v3d::moya::colour;
+namespace colour = v3d::colour;
 namespace geometry = v3d::moya::geometry;
 namespace kernel = v3d::moya::kernel;
 namespace scene = v3d::moya::scene;
@@ -326,7 +326,7 @@ BOOST_AUTO_TEST_CASE(moya_geometric_a_cached_geometry_gains_a_primvar_a_material
     const scene::Handle surface = node(scene, "surface", kOpenPbr, {});
     place(scene, mesh, surface, glm::mat4(1.0F));
     v3d::moya::device::CpuDevice device;
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     v3d::moya::accel::Assembler assembler(device, config, {});
     assembler.update(scene);
     const auto holds = [&](const std::string & name) {

@@ -47,6 +47,7 @@ export const PACKAGE_NAMES: ReadonlyMap<string, string> = new Map([
     ['MaterialX', 'MaterialX'],
     ['NanoSVG', 'NanoSVG'],
     ['PNG', 'libpng'],
+    ['OpenColorIO', 'OpenColorIO'],
     ['pxr', 'OpenUSD'],
     ['qjs', 'QuickJS-ng'],
     ['SDL3', 'SDL3'],

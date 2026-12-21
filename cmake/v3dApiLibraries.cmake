@@ -11,7 +11,7 @@
 
 # Every api library, by the name that follows v3dlib_ and v3d::.
 set(V3D_API_LIBRARIES
-	animation asset asset_media audio brep curve database ecs engine event font grid image input
+	animation asset asset_media audio brep colour curve database ecs engine event font grid image input
 	interchange interchange_usd log material material_materialx model render rib script shell type ui
 	version window)
 
@@ -44,6 +44,12 @@ set(V3D_API_audio_PACKAGES SDL3_mixer EnTT glm)
 set(V3D_API_brep_PATH "brep")
 set(V3D_API_brep_REQUIRES type)
 set(V3D_API_brep_PACKAGES glm)
+
+# Colour spaces, by OpenColorIO, which comes from the manifest's moya feature. The one api library
+# that links OpenColorIO, and no header includes it.
+set(V3D_API_colour_PATH "colour")
+set(V3D_API_colour_REQUIRES type)
+set(V3D_API_colour_PACKAGES OpenColorIO glm)
 
 set(V3D_API_curve_PATH "curve")
 set(V3D_API_curve_REQUIRES type)
@@ -182,6 +188,7 @@ set(V3D_PACKAGE_TARGETS
 	"spdlog::spdlog=spdlog"
 	"unofficial::sqlite3::sqlite3=unofficial-sqlite3"
 	"qjs=qjs"
+	"OpenColorIO::OpenColorIO=OpenColorIO"
 	"MaterialXCore=MaterialX"
 	"MaterialXFormat=MaterialX"
 	"usd=pxr"

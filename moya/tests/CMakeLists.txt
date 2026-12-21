@@ -15,7 +15,7 @@ v3d_test_parts(moya
 	PART geometry CASES moya_builder_* moya_traversal_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
 		moya_subdivision_* moya_displacement_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
 	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_* moya_oslstate_*
-	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
+	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
 		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_guide_* moya_checkpoint_*
 	PART tools RENDERS CASES moya_bench_* moya_command_*
 	PART stages RENDERS CASES moya_stages_* moya_blender_*
@@ -34,7 +34,6 @@ v3d_add_test(moya
 	"kernel/bsdf/BurleyTest.cxx"
 	"renders/paths/CausticsTest.cxx"
 	"accel/BuilderTest.cxx"
-	"colour/ColourTest.cxx"
 	"kernel/geometry/ConeTest.cxx"
 	"film/CheckpointTest.cxx"
 	"tools/CommandLineAgreementTest.cxx"
@@ -145,13 +144,13 @@ v3d_add_test(moya
 # device derives from, through v3dlib_moya_gpu. glm and Boost::filesystem
 # come through the api libraries, as a package does. It launches kernel code on the CPU device,
 # and its main waits for TBB's threads, which libmoya links PRIVATE. It reads back the EXR files
-# libmoya writes through OpenEXR and Imath, and checks colour conversions against OpenColorIO's own,
-# which libmoya links PRIVATE too. It flattens MaterialX documents through MaterialX itself, to
-# check the materials libmoya flattens against MaterialX's own. It denoises through OIDN, which
-# libmoya links PRIVATE. It writes and reads grids through OpenVDB, which libmoya links PRIVATE
-# too, and converts them with NanoVDB's tools, which build from OpenVDB's grids only when told to.
-target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
-	Imath::Imath MaterialXCore MaterialXFormat OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenImageDenoise OpenVDB::openvdb TBB::tbb)
+# libmoya writes through OpenEXR and Imath, and names colour spaces through api/colour. It flattens
+# MaterialX documents through MaterialX itself, to check the materials libmoya flattens against
+# MaterialX's own. It denoises through OIDN, which libmoya links PRIVATE. It writes and reads grids
+# through OpenVDB, which libmoya links PRIVATE too, and converts them with NanoVDB's tools, which
+# build from OpenVDB's grids only when told to.
+target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_asset v3dlib_colour v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
+	Imath::Imath MaterialXCore MaterialXFormat OpenEXR::OpenEXR OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 target_compile_definitions(v3dtest_moya PRIVATE NANOVDB_USE_OPENVDB)
 
 # The command line cases run the moya executable itself, and the benchmark's case runs
@@ -228,7 +227,7 @@ if(V3D_MOYA_HIP)
 	string(REPLACE ";" "|" lookups "${lookups}")
 	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_HIP_VALUES="${values}" V3D_MOYA_HIP_LAUNCHES="${launches}" V3D_MOYA_HIP_FILTERED="${filtered}"
 		V3D_MOYA_HIP_LOOKUPS="${lookups}")
-	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
+	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_colour v3dlib_log v3dlib_rib v3dlib_type
 		Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_hip_libraries(v3dtest_moya_hip)
 	# the cases that choose the device run moya.exe, which loads the HIP library beside itself. The
@@ -289,7 +288,7 @@ if(V3D_MOYA_CUDA)
 		V3D_MOYA_CUDA_FILTERED="${filtered}" V3D_MOYA_CUDA_LOOKUPS="${lookups}" V3D_MOYA_CUDA_CALLABLES="${callables}" V3D_MOYA_CUDA_ONE="${one}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger.
 	# The pass cases read the reference scenes' RIB, and their committed renders through OpenEXR
-	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_rib
+	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_colour v3dlib_log v3dlib_rib
 		v3dlib_type Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
 	# the cases that choose the device run moya.exe, which loads the CUDA library beside itself. The
@@ -361,7 +360,7 @@ if(V3D_MOYA_OSL)
 		V3D_MOYA_OSL_MURKY="${murky}" V3D_MOYA_OSL_MESSAGES="${messages}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a
 	# logger, and the stage's case reads a picture back by its Imath window
-	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_rib v3dlib_type Boost::filesystem
+	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_colour v3dlib_log v3dlib_rib v3dlib_type Boost::filesystem
 		Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_osl_library(v3dtest_moya_osl)
 	# the pattern and RIB cases render on the CPU device, which loads its libraries from beside

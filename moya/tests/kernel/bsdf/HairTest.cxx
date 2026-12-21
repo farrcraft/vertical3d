@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -661,7 +661,7 @@ BOOST_AUTO_TEST_CASE(moya_hair_shades_a_curve_test) {
     ray.direction = glm::vec3 { 0.0F, 0.0F, 1.0F };
     CpuDevice device;
     const view::Traced traced = view::trace(device, curved, { ray }, view::Tracer::Hierarchy).value();
-    const geometry::Surfaces surfaces(device, curved, v3d::moya::colour::Config());
+    const geometry::Surfaces surfaces(device, curved, v3d::colour::Config());
     const kernel::surface::Surfaces view = surfaces.view();
     const kernel::surface::ShadingPoint point = view.at(traced.nearest.front(), ray);
     BOOST_TEST_REQUIRE(point.found());

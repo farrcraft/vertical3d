@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -128,7 +128,7 @@ void stage(scene::Scene & scene, const scene::Handle & held) {
 /** The floats of a staged scene's picture, rendered on the CPU through an instruction set. **/
 std::vector<float> rendered(const scene::Scene & scene, device::cpu::Isa isa = device::cpu::kNewestIsa) {
     device::CpuDevice device(0, isa);
-    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    const integrate::Rendered picture = integrate::render(device, scene, {}, v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     return picture->values;
 }

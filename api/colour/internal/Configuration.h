@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace v3d::moya::colour::internal {
+namespace v3d::colour::internal {
 
 /** An OpenColorIO configuration, behind colour::Config. **/
 class Configuration final {
@@ -25,4 +25,4 @@ class Configuration final {
     OCIO_NAMESPACE::ConstConfigRcPtr config_;
 };
 
-};  // namespace v3d::moya::colour::internal
+};  // namespace v3d::colour::internal

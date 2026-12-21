@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/ri/SceneClient.h>
@@ -67,7 +67,7 @@ std::vector<float> rendered(const std::string & requests) {
     scene::Scene made(scene::kinds());
     read(made, requests);
     device::CpuDevice device(0);
-    const integrate::Rendered picture = integrate::render(device, made, {}, v3d::moya::colour::Config());
+    const integrate::Rendered picture = integrate::render(device, made, {}, v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     return picture->values;
 }

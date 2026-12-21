@@ -177,6 +177,7 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_animation
 	v3dlib_asset
 	v3dlib_brep
+	v3dlib_colour
 	v3dlib_curve
 	v3dlib_engine
 	v3dlib_event

@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
@@ -101,7 +101,7 @@ struct Featured {
         made.commit();
         made.apply();
         v3d::moya::device::CpuDevice device;
-        return integrate::render(device, made, {}, colour::Config()).value();
+        return integrate::render(device, made, {}, v3d::colour::Config()).value();
     }
 };
 

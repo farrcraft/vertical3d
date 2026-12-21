@@ -5,8 +5,8 @@
 
 #pragma once
 
+#include <api/colour/Transform.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/denoise/Denoiser.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Work.h>
@@ -27,9 +27,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::integrate::internal {
 
@@ -40,7 +40,7 @@ namespace v3d::moya::integrate::internal {
  **/
 class Picturing final {
  public:
-    Picturing(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
+    Picturing(device::Device & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
 
     /**
      * Makes pictures as Session::show() says.
@@ -108,13 +108,13 @@ class Picturing final {
 
     device::Device & device_;
     boost::shared_ptr<device::Work> work_;
-    const colour::Config & config_;
+    const v3d::colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     denoise::Denoiser denoiser_;
 
     /** How pictures are made, and the transform to their display. **/
     std::optional<Pictures> pictures_{};
-    std::optional<colour::Transform> display_{};
+    std::optional<v3d::colour::Transform> display_{};
 
     /** When the last picture was made. **/
     std::chrono::steady_clock::time_point pictured_{};

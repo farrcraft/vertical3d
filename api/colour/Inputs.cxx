@@ -3,16 +3,16 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Inputs.h>
+#include <api/colour/Inputs.h>
 
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
 
 #include <expected>
 #include <string>
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 
 Inputs::Inputs(const Config & config) : config_(config) {
 }
@@ -29,4 +29,4 @@ const Transform & Inputs::from(const std::string & space) {
     return found->second;
 }
 
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour

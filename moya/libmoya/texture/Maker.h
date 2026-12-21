@@ -23,9 +23,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 /**
  * The textures moya reads: tiled, mipmapped OpenEXR files, and the maker that writes them
@@ -130,7 +130,7 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
  * @return why no texture was made: the image cannot be read, its colour space is not in the
  *         configuration, or the texture cannot be written. Nothing is left at the texture's path
  **/
-[[nodiscard]] std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making, const colour::Config & config,
+[[nodiscard]] std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making, const v3d::colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger);
 
 };  // namespace v3d::moya::texture

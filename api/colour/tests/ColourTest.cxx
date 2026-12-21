@@ -3,10 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
+#include <api/colour/Inputs.h>
+#include <api/colour/Transform.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Inputs.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <OpenColorIO/OpenColorIO.h>
 
 #include <expected>
@@ -22,7 +22,7 @@
 
 namespace {
 
-namespace colour = v3d::moya::colour;
+namespace colour = v3d::colour;
 namespace ocio = OCIO_NAMESPACE;
 
 /** The display and view an 8-bit picture is shown through by default. **/
@@ -43,7 +43,7 @@ ocio::ConstConfigRcPtr builtIn() {
     return ocio::Config::CreateFromFile(std::string(colour::Config::kBuiltIn).c_str());
 }
 
-BOOST_AUTO_TEST_CASE(moya_colour_the_built_in_working_space_is_acescg_test) {
+BOOST_AUTO_TEST_CASE(the_built_in_working_space_is_acescg_test) {
     const colour::Config config;
     BOOST_TEST(config.name() == "cg-config-v4.0.0_aces-v2.0_ocio-v2.5");
     BOOST_TEST(config.workingSpace() == "ACEScg");
@@ -52,9 +52,9 @@ BOOST_AUTO_TEST_CASE(moya_colour_the_built_in_working_space_is_acescg_test) {
     BOOST_TEST(config.defaultView(kSrgb) == kSdr);
 }
 
-// the film's ACEScg is the built-in working space, so its display transform is OpenColorIO's own
+// ACEScg is the built-in working space, so its display transform is OpenColorIO's own
 // from ACEScg to the display and view
-BOOST_AUTO_TEST_CASE(moya_colour_a_working_space_value_through_the_srgb_view_is_opencolorios_answer_test) {
+BOOST_AUTO_TEST_CASE(a_working_space_value_through_the_srgb_view_is_opencolorios_answer_test) {
     const colour::Transform display = colour::Config().display(kSrgb, kSdr).value();
     const ocio::ConstConfigRcPtr config = builtIn();
     const ocio::ConstProcessorRcPtr own = config->getProcessor("ACEScg", kSrgb, kSdr, ocio::TRANSFORM_DIR_FORWARD);
@@ -69,7 +69,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_a_working_space_value_through_the_srgb_view_is_
 
 // sRGB's white is D65 and ACEScg's is ACES white, so white adapts to (1, 1, 1). Rec. 709 red is
 // ACEScg (0.6131, 0.0701, 0.0206) under Bradford adaptation
-BOOST_AUTO_TEST_CASE(moya_colour_an_srgb_input_converts_to_the_configurations_acescg_test) {
+BOOST_AUTO_TEST_CASE(an_srgb_input_converts_to_the_configurations_acescg_test) {
     const colour::Config config;
     const colour::Transform srgb = config.input("sRGB Encoded Rec.709 (sRGB)").value();
     const ocio::ConstProcessorRcPtr own = builtIn()->getProcessor("sRGB Encoded Rec.709 (sRGB)", "ACEScg");
@@ -90,7 +90,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_an_srgb_input_converts_to_the_configurations_ac
     BOOST_TEST(red.b == 0.0206F, boost::test_tools::tolerance(0.01F));
 }
 
-BOOST_AUTO_TEST_CASE(moya_colour_an_untagged_colour_is_in_the_working_space_test) {
+BOOST_AUTO_TEST_CASE(an_untagged_colour_is_in_the_working_space_test) {
     const colour::Config config;
     for (const glm::vec3 & rgb : kColours) {
         const glm::vec3 untagged = config.input("").value().apply(rgb);
@@ -104,7 +104,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_an_untagged_colour_is_in_the_working_space_test
 
 // a configuration whose working space is linear Rec. 709 writes its outputs there, and reads an
 // untagged colour from there
-BOOST_AUTO_TEST_CASE(moya_colour_another_working_space_converts_outputs_and_inputs_test) {
+BOOST_AUTO_TEST_CASE(another_working_space_converts_outputs_and_inputs_test) {
     const ocio::ConfigRcPtr edited = builtIn()->createEditableCopy();
     edited->setRole(ocio::ROLE_SCENE_LINEAR, "Linear Rec.709 (sRGB)");
     const std::string path = (boost::filesystem::temp_directory_path() / "v3d_colour_rec709.ocio").string();
@@ -133,7 +133,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_another_working_space_converts_outputs_and_inpu
 
 // a space, a view or a data space the configuration lacks, and a configuration that cannot be
 // read, each give why
-BOOST_AUTO_TEST_CASE(moya_colour_refuses_what_the_configuration_lacks_test) {
+BOOST_AUTO_TEST_CASE(refuses_what_the_configuration_lacks_test) {
     const colour::Config config;
     const std::expected<colour::Transform, v3d::type::Failure> space = config.input("No Such Space");
     BOOST_TEST_REQUIRE(!space.has_value());
@@ -152,7 +152,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_refuses_what_the_configuration_lacks_test) {
 // a configuration whose working space reaches ACEScg through no interchange role, and which holds
 // no space OpenColorIO recognises on its own, is refused when it opens, so every configuration
 // that opens converts its working space
-BOOST_AUTO_TEST_CASE(moya_colour_a_configuration_with_no_interchange_role_is_refused_test) {
+BOOST_AUTO_TEST_CASE(a_configuration_with_no_interchange_role_is_refused_test) {
     const ocio::ConfigRcPtr edited = ocio::Config::CreateRaw()->createEditableCopy();
     const ocio::ColorSpaceRcPtr odd = ocio::ColorSpace::Create();
     odd->setName("odd");
@@ -174,7 +174,7 @@ BOOST_AUTO_TEST_CASE(moya_colour_a_configuration_with_no_interchange_role_is_ref
 }
 
 // a colour in a space the configuration lacks is read in the working space, and noted once
-BOOST_AUTO_TEST_CASE(moya_colour_a_space_the_configuration_lacks_is_read_in_the_working_space_test) {
+BOOST_AUTO_TEST_CASE(a_space_the_configuration_lacks_is_read_in_the_working_space_test) {
     const colour::Config config;
     colour::Inputs inputs(config);
     const glm::vec3 rgb { 0.8F, 0.3F, 0.1F };
@@ -187,13 +187,56 @@ BOOST_AUTO_TEST_CASE(moya_colour_a_space_the_configuration_lacks_is_read_in_the_
 }
 
 // a space is found by its Color Interop Forum ID, and an ID no space has finds nothing
-BOOST_AUTO_TEST_CASE(moya_colour_a_space_is_found_by_its_interop_id_test) {
+BOOST_AUTO_TEST_CASE(a_space_is_found_by_its_interop_id_test) {
     const colour::Config config;
     const std::string rec709 = config.spaceOf("lin_rec709_scene");
     BOOST_TEST(!rec709.empty());
     const glm::vec3 rgb { 0.8F, 0.3F, 0.1F };
     BOOST_TEST(glm::distance(config.input(rec709).value().apply(rgb), config.input("Linear Rec.709 (sRGB)").value().apply(rgb)) <= 1.0e-6F);
     BOOST_TEST(config.spaceOf("no_such_space").empty());
+}
+
+// every ID the built-in configuration gives a space names it in each conversion, as the space's own
+// name does
+BOOST_AUTO_TEST_CASE(a_space_named_by_its_interop_id_converts_as_by_its_name_test) {
+    const colour::Config config;
+    const ocio::ConstConfigRcPtr own = builtIn();
+    const glm::vec3 rgb { 0.8F, 0.3F, 0.1F };
+    int compared = 0;
+    for (int i = 0; i < own->getNumColorSpaces(); ++i) {
+        const std::string name = own->getColorSpaceNameByIndex(i);
+        const std::string id = own->getColorSpace(name.c_str())->getInteropID();
+        if (id.empty()) {
+            continue;
+        }
+        BOOST_TEST_CONTEXT(name << " as " << id) {
+            BOOST_TEST(config.spaceOf(id) == name);
+            BOOST_TEST(config.data(id).value() == config.data(name).value());
+            BOOST_TEST(glm::distance(config.input(id).value().apply(rgb), config.input(name).value().apply(rgb)) == 0.0F);
+            BOOST_TEST(glm::distance(config.outputIn(id).value().apply(rgb), config.outputIn(name).value().apply(rgb)) == 0.0F);
+        }
+        ++compared;
+    }
+    BOOST_TEST(compared > 0);
+}
+
+// a space whose ID is no name or alias could not be found by the ID, so its configuration is
+// refused
+BOOST_AUTO_TEST_CASE(a_configuration_with_an_id_that_names_no_space_is_refused_test) {
+    const ocio::ConfigRcPtr edited = builtIn()->createEditableCopy();
+    const ocio::ColorSpaceRcPtr space = ocio::ColorSpace::Create();
+    space->setName("House Linear");
+    space->setInteropID("house:lin");
+    edited->addColorSpace(space);
+    const std::string path = (boost::filesystem::temp_directory_path() / "v3d_colour_unnamed_id.ocio").string();
+    {
+        std::ofstream file(path);
+        edited->serialize(file);
+    }
+    const std::expected<colour::Config, v3d::type::Failure> opened = colour::Config::open(path);
+    boost::filesystem::remove(path);
+    BOOST_TEST_REQUIRE(!opened.has_value());
+    BOOST_TEST(opened.error().reason.find("house:lin") != std::string::npos, opened.error().reason);
 }
 
 };  // namespace

@@ -5,9 +5,9 @@
 
 #include <moya/libmoya/geometry/Surfaces.h>
 
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Inputs.h>
-#include <moya/libmoya/colour/Transform.h>
+#include <api/colour/Config.h>
+#include <api/colour/Inputs.h>
+#include <api/colour/Transform.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/geometry/ConvertedMaterials.h>
@@ -38,14 +38,14 @@ namespace v3d::moya::geometry {
 namespace {
 
 /** Every primvar's values, with each colour converted into ACEScg from the space it names. **/
-std::vector<float> convertedValues(const Prototypes & prototypes, colour::Inputs & inputs) {
+std::vector<float> convertedValues(const Prototypes & prototypes, v3d::colour::Inputs & inputs) {
     std::vector<float> out = prototypes.primvarValues;
     for (std::size_t i = 0; i < prototypes.primvars.size(); ++i) {
         const kernel::surface::Primvar & primvar = prototypes.primvars[i];
         if (!prototypes.primvarSpaces[i]) {
             continue;
         }
-        const colour::Transform & transform = inputs.from(*prototypes.primvarSpaces[i]);
+        const v3d::colour::Transform & transform = inputs.from(*prototypes.primvarSpaces[i]);
         // a primvar's values run up to the next one's first
         const std::size_t end = i + 1 < prototypes.primvars.size() ? prototypes.primvars[i + 1].first : out.size();
         for (std::size_t at = primvar.first; at + 3 <= end; at += 3) {
@@ -60,7 +60,7 @@ std::vector<float> convertedValues(const Prototypes & prototypes, colour::Inputs
 
 };  // namespace
 
-Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const colour::Config & config) :
+Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const v3d::colour::Config & config) :
     open_(prototypes.open), close_(prototypes.close) {
     std::vector<kernel::surface::Geometry> geometries;
     geometries.reserve(prototypes.geometries.size());
@@ -105,7 +105,7 @@ Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const
     keys_ = device::uploaded(device, keys);
     instances_ = device::uploaded(device, instances);
     byId_ = device::uploaded(device, byId);
-    colour::Inputs inputs(config);
+    v3d::colour::Inputs inputs(config);
     const ConvertedMaterials converted = ConvertedMaterials::of(prototypes, inputs);
     materials_ = device::uploaded(device, converted.materials);
     for (const Instance & instance : prototypes.instances) {

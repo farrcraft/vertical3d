@@ -3,10 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/output/Output.h>
@@ -137,10 +137,10 @@ BOOST_AUTO_TEST_CASE(moya_manual_every_scene_renders_test) {
                 made.set(made.objects("options").front(), "samples", scene::Value::integer(kSamples));
                 made.commit();
                 made.apply();
-                const integrate::Rendered rendered = integrate::render(device, made, logger, colour::Config());
+                const integrate::Rendered rendered = integrate::render(device, made, logger, v3d::colour::Config());
                 BOOST_TEST_REQUIRE(rendered.has_value(), (rendered ? std::string() : rendered.error().describe()));
                 for (const output::Output & out : output::outputsWritten(made, picture.string(), picture.string())) {
-                    const std::expected<void, v3d::type::Failure> wrote = output::write(out, *rendered, colour::Config(), logger);
+                    const std::expected<void, v3d::type::Failure> wrote = output::write(out, *rendered, v3d::colour::Config(), logger);
                     BOOST_TEST(wrote.has_value(), (wrote ? std::string() : wrote.error().describe()));
                 }
             });

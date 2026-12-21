@@ -19,7 +19,7 @@ struct ExrMetadata {
     /**
      * The Color Interop Forum ID of the space the beauty is in, written as colorInteropID. The
      * film holds ACEScg, lin_ap1_scene. An output converted into the working space names the
-     * working space's ID, which colour::Config::workingInteropId() gives. Empty writes none.
+     * working space's ID, which v3d::colour::Config::workingInteropId() gives. Empty writes none.
      **/
     std::string colourSpace { "lin_ap1_scene" };
 

@@ -43,10 +43,11 @@ OpenUSD with Hydra, and a cold install of the port takes about 33 minutes agains
 its Hydra render delegate and the delegate's suite take OpenUSD through that feature.
 
 What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
-Imath, OpenColorIO, OpenSubdiv, MaterialX, OIDN, OpenVDB, and OpenUSD with its imaging. No api
-library uses it, so a consumer of the api leaves it out, and `cmake/v3dDependencies.cmake` looks
-for it only when moya is built. A build of the api libraries with moya, as the Linux clang job is,
-names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
+Imath, OpenSubdiv, OIDN, OpenVDB, and OpenUSD with its imaging. `cmake/v3dDependencies.cmake`
+looks for them only when moya is built. The feature also holds OpenColorIO, which `v3dlib_colour`
+links, and MaterialX, which `v3dlib_material_materialx` links. A consumer of the api that builds
+neither library leaves the feature out. A build of the api libraries with moya, as the Linux clang
+job is, names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 
 | Port | Notes |
 |---|---|
@@ -65,7 +66,7 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | materialx | MaterialX, in the `moya` feature, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
 | nanosvg | `v3dlib_image` rasterises SVG through it, as the `NanoSVG::nanosvg` and `NanoSVG::nanosvgrast` targets of the `NanoSVG` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
 | oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it static. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
-| opencolorio | OpenColorIO, in the `moya` feature. moya converts between colour spaces through it. It is the `OpenColorIO::OpenColorIO` target. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
+| opencolorio | OpenColorIO, in the `moya` feature. `v3dlib_colour` converts between colour spaces through it, for moya and the editor. It is the `OpenColorIO::OpenColorIO` target, linked PRIVATE because no public header includes it. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
 | opensubdiv | OpenSubdiv, in the `moya` feature, with none of its features, so it has no OpenGL or GPU backend. moya evaluates subdivision surfaces through it. vcpkg builds it static on Windows, and it is linked as the `OpenSubdiv::osdCPU_static` target on every platform, PRIVATE because only the subdivision surface's source includes it. Its scheme headers use `M_PI`, so that source is compiled with `_USE_MATH_DEFINES` on MSVC. The Flatpak builds it as a module |
 | openexr | OpenEXR, in the `moya` feature. moya writes its pictures through it. It is the `OpenEXR::OpenEXR` target. It brings libdeflate and OpenJPH, which the Flatpak builds as modules, and zstd, which it takes from the runtime |
 | openimageio | OpenImageIO, in the `osl` feature, with none of its features. OSL's shading system is made with one of its texture systems, and `moya_osl` links it as the `OpenImageIO::OpenImageIO` target. It is OSL's dependency alone: moya reads no image through it. The Flatpak builds it as a module, with each optional format it would find turned off by name |

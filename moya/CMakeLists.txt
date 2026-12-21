@@ -19,6 +19,7 @@ add_executable(moya "moya.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cx
 target_link_libraries(moya
 	PRIVATE
 	v3dlib_moya
+	v3dlib_colour
 	v3dlib_log
 	v3dlib_rib
 	v3dlib_type

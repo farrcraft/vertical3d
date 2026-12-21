@@ -4,15 +4,15 @@
  */
 
 #include <api/asset/Writer.h>
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/image/Compare.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
 #include <api/image/Writer.h>
 #include <api/rib/Sampling.h>
 #include <moya/libmoya/channel/Channels.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Film.h>
@@ -156,7 +156,7 @@ film::Snapshot rendered(unsigned int threads) {
 }
 
 /** The snapshot in the working space, written as one float part. **/
-void writeExr(const std::string & path, film::Snapshot snapshot, const v3d::moya::colour::Config & config) {
+void writeExr(const std::string & path, film::Snapshot snapshot, const v3d::colour::Config & config) {
     config.output().apply(snapshot.values.data(), snapshot.values.size() / snapshot.stride, snapshot.stride);
     BOOST_TEST_REQUIRE(output::writeExr(path, snapshot, { { .name = "", .outputs = { std::string(v3d::moya::channel::kBeauty) }, .precision = output::Precision::Float } },
         { .colourSpace = config.workingInteropId() }).has_value());
@@ -182,7 +182,7 @@ std::string scratch(const std::string & name) {
 BOOST_AUTO_TEST_CASE(moya_output_a_displayed_value_is_clamped_rounded_and_never_nan_test) {
     const film::Snapshot snapshot { .resolution = { 2, 1 }, .passes = 1, .stride = 4, .channels = {},
         .offsets = {}, .values = { -1.0F, 2.0F, std::nanf(""), 9.0F, 0.5F, 0.25F, 1.0F, 9.0F }, .errors = {} };
-    const std::vector<std::uint8_t> bytes = output::displayed(snapshot, v3d::moya::colour::Config().input("ACEScg").value());
+    const std::vector<std::uint8_t> bytes = output::displayed(snapshot, v3d::colour::Config().input("ACEScg").value());
     BOOST_TEST(bytes == std::vector<std::uint8_t>({ 0, 255, 0, 128, 64, 255 }), boost::test_tools::per_element());
 }
 
@@ -190,7 +190,7 @@ BOOST_AUTO_TEST_CASE(moya_output_a_displayed_value_is_clamped_rounded_and_never_
 // the chart through the sRGB display's ACES 2.0 SDR view. An RGB build draws no wavelengths, so its
 // picture is not this one
 BOOST_AUTO_TEST_CASE(moya_foundation_a_colour_chart_renders_its_reference_test) {
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     const std::string display = config.defaultDisplay();
     const std::vector<std::uint8_t> bytes = output::displayed(rendered(0), config.display(display, config.defaultView(display)).value());
     const auto image = boost::make_shared<v3d::image::Image>(glm::uvec2(kWidth, kHeight), 24);
@@ -212,7 +212,7 @@ BOOST_AUTO_TEST_CASE(moya_foundation_a_colour_chart_renders_its_reference_test) 
 // colour within the fit's error and the noise of 64 samples a pixel
 BOOST_AUTO_TEST_CASE(moya_foundation_the_charts_exr_holds_each_patchs_acescg_test) {
     const std::string path = scratch("patches") + "/chart.exr";
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     writeExr(path, rendered(0), config);
 
     Imf::InputFile file(path.c_str());
@@ -249,9 +249,9 @@ BOOST_AUTO_TEST_CASE(moya_foundation_the_charts_exr_holds_each_patchs_acescg_tes
 
 BOOST_AUTO_TEST_CASE(moya_foundation_one_thread_and_every_thread_write_the_same_files_test) {
     const std::string directory = scratch("threads");
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     const std::string display = config.defaultDisplay();
-    const v3d::moya::colour::Transform shown = config.display(display, config.defaultView(display)).value();
+    const v3d::colour::Transform shown = config.display(display, config.defaultView(display)).value();
     const film::Snapshot one = rendered(1);
     const film::Snapshot every = rendered(0);
     writeExr(directory + "/one.exr", one, config);

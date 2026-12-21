@@ -5,8 +5,8 @@
 
 #pragma once
 
+#include <api/colour/Transform.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Transform.h>
 
 #include <expected>
 #include <string>
@@ -14,7 +14,11 @@
 
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::moya::colour {
+/**
+ * Colour spaces through OpenColorIO: a configuration, the spaces and displays it names, and the
+ * conversions into and out of ACEScg.
+ **/
+namespace v3d::colour {
 
 namespace internal {
 class Configuration;
@@ -24,13 +28,18 @@ class Configuration;
  * An OpenColorIO configuration: the colour spaces colours are named in, the working space, and the
  * displays a picture is viewed on.
  *
- * The film holds the beauty in ACEScg, and RGB-to-spectrum lookups take ACEScg, whatever the
- * working space. The transforms here reach ACEScg through the configuration's interchange roles,
- * aces_interchange or cie_xyz_d65_interchange, which OpenColorIO's ACES configurations have.
+ * Every conversion is into or out of ACEScg, whatever the working space, so colours from any two
+ * configurations meet there. The transforms reach ACEScg through the configuration's interchange
+ * roles, aces_interchange or cie_xyz_d65_interchange, which OpenColorIO's ACES configurations have.
+ *
+ * A colour space is named by the configuration's own name, role or alias for it, or by its Color
+ * Interop Forum ID, such as lin_rec709_scene, which means the same space in every configuration.
+ * OpenColorIO refuses a configuration that gives a space an ID that is no space's name or alias, so
+ * an ID is looked up as a name is.
  **/
 class Config final {
  public:
-    /** The configuration moya uses when given none: OpenColorIO's built-in ACES 2.0 CG one. **/
+    /** The configuration used when none is given: OpenColorIO's built-in ACES 2.0 CG one. **/
     static constexpr std::string_view kBuiltIn = "ocio://cg-config-v4.0.0_aces-v2.0_ocio-v2.5";
 
     /** The built-in configuration. **/
@@ -63,16 +72,17 @@ class Config final {
      * Whether a colour space holds data rather than colour, as Raw does, so no conversion
      * touches its values.
      *
-     * @param space a colour space's name or role
+     * @param space a colour space's name, role, alias or Color Interop Forum ID
      * @return whether it holds data, or that the configuration has no such space
      **/
     [[nodiscard]] std::expected<bool, v3d::type::Failure> data(const std::string & space) const;
 
     /**
-     * Converts a colour named in a space into ACEScg, for the spectrum table. A colour that names
-     * no space is in the working space.
+     * Converts a colour named in a space into ACEScg. A colour that names no space is in the
+     * working space.
      *
-     * @param space a colour space's name or role, or empty for the working space
+     * @param space a colour space's name, role, alias or Color Interop Forum ID, or empty for the
+     *        working space
      * @return the conversion, or OpenColorIO's reason the configuration has no such space or
      *         cannot reach ACEScg from it
      **/
@@ -81,15 +91,13 @@ class Config final {
     /** Converts a colour in the working space into ACEScg, which never fails once opened. **/
     Transform working() const;
 
-    /** Converts the film's ACEScg into the working space, which outputs are written in. **/
+    /** Converts ACEScg into the working space, which never fails once opened. **/
     Transform output() const;
 
     /**
-     * Converts the film's ACEScg into another linear space, such as the one a host's own
-     * pictures are in.
+     * Converts ACEScg into another space, such as the one a host's own pictures are in.
      *
-     * @param space a colour space's Color Interop Forum ID, such as lin_rec709_scene, or its
-     *        name or role
+     * @param space a colour space's name, role, alias or Color Interop Forum ID
      * @return the conversion, or OpenColorIO's reason the configuration has no such space or
      *         cannot reach it from ACEScg
      **/
@@ -102,7 +110,7 @@ class Config final {
     std::string defaultView(const std::string & display) const;
 
     /**
-     * Converts the film's ACEScg to what a display shows through one of its views, such as the sRGB
+     * Converts ACEScg to what a display shows through one of its views, such as the sRGB
      * display through ACES 2.0's SDR view, for an 8-bit picture or the editor's render view.
      *
      * @return the conversion, or OpenColorIO's reason the configuration lacks the display or the
@@ -119,4 +127,4 @@ class Config final {
     boost::shared_ptr<const internal::Configuration> config_;
 };
 
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour

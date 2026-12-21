@@ -22,7 +22,7 @@
 
 namespace v3d::moya::accel {
 
-Assembler::Assembler(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
+Assembler::Assembler(device::CpuDevice & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
     device_(device), config_(config), logger_(logger), parts_(std::make_unique<internal::Hierarchies>()) {
 }
 

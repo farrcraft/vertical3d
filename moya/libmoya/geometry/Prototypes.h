@@ -35,9 +35,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::device {
 class CpuDevice;
@@ -180,10 +180,10 @@ struct Prototypes {
  * A surface's displacement runs on the device, and converts its colours into ACEScg by the
  * configuration.
  **/
-Prototypes gather(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger);
+Prototypes gather(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger);
 
 /** The prototypes gather() gives, each geometry the cache holds placed from it, as Cache says. **/
-Prototypes gather(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+Prototypes gather(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
     Cache & cache);
 
 /**

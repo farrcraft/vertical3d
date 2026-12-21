@@ -24,6 +24,7 @@ is `v3d::type::camera`. Three libraries sit inside another library's directory: 
 | [`asset_media`](../../api/asset/media/) | The loaders for pictures (png, jpeg, tga, bmp) and glTF models, and sprite sheets. |
 | [`audio`](../../api/audio/) | Sound playback over SDL3_mixer with a listener and placed voices, the loader for wav files, and FMOD Studio events when built with FMOD. |
 | [`brep`](../../api/brep/) | Boundary representation meshes with half-edge topology and named attributes on their parts, which the editor models with. |
+| [`colour`](../../api/colour/) | Colour spaces through OpenColorIO: a configuration, the spaces and displays it names, and the conversions between them. It is the one api library that links OpenColorIO. See [Colour.md](Colour.md). |
 | [`curve`](../../api/curve/) | Curves of four types (poly, Bezier, Catmull-Rom and NURBS), their evaluation, and their conversion to the basis curves renderers take. See [Curves.md](Curves.md). |
 | [`database`](../../api/database/) | A connection to a SQLite database, its statements and its transactions. See [Database.md](Database.md). |
 | [`ecs`](../../api/ecs/) | Shared components and helpers over the EnTT entity registry, and the particle effects its emitter steps. |
@@ -68,6 +69,7 @@ rows of the libraries it links. Every library also links Boost.
 | `database` | none | SQLite |
 | `ecs` | animation, type | glm, EnTT |
 | `brep` | type | glm |
+| `colour` | type | **OpenColorIO**, glm |
 | `curve` | type | glm |
 | `model` | animation | glm |
 | `font` | log, image, type | FreeType, HarfBuzz, ICU, ThorVG, glm |
@@ -94,6 +96,7 @@ image  asset  animation  brep  curve  grid  material  rib  script
 ecs  model  interchange
 interchange_usd                            OpenUSD
 material_materialx                         MaterialX
+colour                                     OpenColorIO
 font   asset_media  event
 input  window                              SDL3
 audio                                      SDL3_mixer
@@ -139,6 +142,7 @@ variable. [UsingTheApi.md](UsingTheApi.md) covers that.
 | Build a tile board with paths and sight lines | [Grid.md](Grid.md) |
 | Load files and JSON documents, or write them | [Assets.md](Assets.md) |
 | Read, write or pack images | [Images.md](Images.md) |
+| Convert between colour spaces, or show a picture on a display | [Colour.md](Colour.md) |
 | Lay out text with a font | [Fonts.md](Fonts.md) |
 | Change the realtime renderer itself | [../internals/realtime/](../internals/realtime/README.md) |
 | Change the ui library itself | [../internals/ui/](../internals/ui/README.md) |

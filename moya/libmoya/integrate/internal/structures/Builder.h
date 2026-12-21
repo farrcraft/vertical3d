@@ -39,9 +39,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::integrate::internal::structures {
 
@@ -56,7 +56,7 @@ namespace v3d::moya::integrate::internal::structures {
  **/
 class Builder final {
  public:
-    Builder(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source);
+    Builder(device::Device & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source);
 
     /**
      * Brings every structure up to the scene's version, and records what each rebuilt and the
@@ -166,7 +166,7 @@ class Builder final {
     void labelled(const scene::Scene & scene, const std::vector<std::string> & groups);
 
     device::Device & device_;
-    const colour::Config & config_;
+    const v3d::colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     std::unique_ptr<Source> source_;
     Tables tables_;

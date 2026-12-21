@@ -5,7 +5,7 @@
 
 #include <moya/libmoya/geometry/ConvertedMaterials.h>
 
-#include <moya/libmoya/colour/Inputs.h>
+#include <api/colour/Inputs.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/kernel/program/Hair.h>
 #include <moya/libmoya/kernel/program/Medium.h>
@@ -23,7 +23,7 @@
 
 namespace v3d::moya::geometry {
 
-ConvertedMaterials ConvertedMaterials::of(const Prototypes & prototypes, colour::Inputs & inputs) {
+ConvertedMaterials ConvertedMaterials::of(const Prototypes & prototypes, v3d::colour::Inputs & inputs) {
     ConvertedMaterials out { .materials = prototypes.materials, .programValues = prototypes.programValues };
     for (std::size_t i = 0; i < out.materials.size(); ++i) {
         if (out.materials[i].coloured != 0U) {

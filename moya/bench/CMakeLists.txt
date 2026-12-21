@@ -7,7 +7,7 @@ add_executable(moya_bench "Bench.cxx" "Compiled.h" "Compiled.cxx" "Host.h" "Host
 # the hierarchies' bytes and the rays that met something. It logs what its renders report, and
 # writes the textured room's image where the system keeps temporary files. It writes the fog
 # room's grid there through OpenVDB, which libmoya links PRIVATE.
-target_link_libraries(moya_bench PRIVATE v3dlib_log v3dlib_type v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_kernel Boost::filesystem Boost::program_options OpenVDB::openvdb)
+target_link_libraries(moya_bench PRIVATE v3dlib_colour v3dlib_log v3dlib_type v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_kernel Boost::filesystem Boost::program_options OpenVDB::openvdb)
 
 # It is a Hydra host of hdMoya. It writes each scene as a stage in memory through usd, sdf, usdGeom,
 # usdLux, usdShade and usdRender, with values of gf, vt and tf, and makes its scene index through

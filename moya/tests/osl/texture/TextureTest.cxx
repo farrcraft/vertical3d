@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/cpu/Textures.h>
@@ -113,7 +113,7 @@ class Held final {
     Held(const Folder & folder, const std::vector<texture::Request> & images) : images_(images), scene_(scene::kinds()) {
         texture::Options options;
         options.directory = folder.file("made");
-        textures_.emplace(device_, images_, options, colour::Config(), boost::make_shared<v3d::log::Logger>());
+        textures_.emplace(device_, images_, options, v3d::colour::Config(), boost::make_shared<v3d::log::Logger>());
         services_.emplace(camera(scene_), kernel::surface::Surfaces {}, std::vector<std::string> {}, osl::Tracer(), &*textures_, images_);
     }
 
@@ -465,7 +465,7 @@ void stage(scene::Scene & scene, const scene::Handle & paint, const std::string 
 /** The floats of a staged scene's picture, rendered on the CPU, logging what its textures say. **/
 std::vector<float> rendered(const scene::Scene & scene) {
     device::CpuDevice device;
-    const integrate::Rendered picture = integrate::render(device, scene, boost::make_shared<v3d::log::Logger>(), colour::Config());
+    const integrate::Rendered picture = integrate::render(device, scene, boost::make_shared<v3d::log::Logger>(), v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     return picture->values;
 }

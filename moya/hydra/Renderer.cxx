@@ -5,9 +5,9 @@
 
 #include "Renderer.h"
 
+#include <api/colour/Transform.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
@@ -252,7 +252,7 @@ void Renderer::failed(const std::string & reason) {
 void Renderer::loop(const std::stop_token & token) {
     try {
         const std::string display = colours_.defaultDisplay();
-        const std::expected<colour::Transform, v3d::type::Failure> shown = colours_.display(display, colours_.defaultView(display));
+        const std::expected<v3d::colour::Transform, v3d::type::Failure> shown = colours_.display(display, colours_.defaultView(display));
         if (!shown) {
             failed(shown.error().describe());
             return;
@@ -273,7 +273,7 @@ void Renderer::loop(const std::stop_token & token) {
     }
 }
 
-std::expected<bool, v3d::type::Failure> Renderer::session(bool first, const colour::Transform & display, const std::stop_token & token) {
+std::expected<bool, v3d::type::Failure> Renderer::session(bool first, const v3d::colour::Transform & display, const std::stop_token & token) {
     Making making;
     {
         const std::scoped_lock lock(mutex_);
@@ -285,7 +285,7 @@ std::expected<bool, v3d::type::Failure> Renderer::session(bool first, const colo
     scene_.apply();
     linear_.reset();
     if (!making.space.empty()) {
-        std::expected<colour::Transform, v3d::type::Failure> converted = colours_.outputIn(making.space);
+        std::expected<v3d::colour::Transform, v3d::type::Failure> converted = colours_.outputIn(making.space);
         if (converted) {
             linear_ = std::move(*converted);
         } else {
@@ -345,7 +345,7 @@ device::Kind Renderer::kindOf() const {
     return device::kindNamed(scene::option(scene_, "device").stringArray().front()).value_or(device::Kind::Cpu);
 }
 
-std::expected<bool, v3d::type::Failure> Renderer::passes(integrate::Session & session, device::Kind kind, const colour::Transform & display,
+std::expected<bool, v3d::type::Failure> Renderer::passes(integrate::Session & session, device::Kind kind, const v3d::colour::Transform & display,
     const std::stop_token & token) {
     // whether the session makes coarse pictures, which it does not until it is first asked to
     bool showing = false;
@@ -435,7 +435,7 @@ integrate::Pictures Renderer::picturesOf(bool interactive) {
     return pictures;
 }
 
-void Renderer::write(const integrate::Session & session, const colour::Transform & display) {
+void Renderer::write(const integrate::Session & session, const v3d::colour::Transform & display) {
     const film::Snapshot snapshot = session.picture();
     // the scene is read on the render's thread alone, which is this one
     const std::uint32_t total = std::max(integrate::passesOf(scene_), 1U);

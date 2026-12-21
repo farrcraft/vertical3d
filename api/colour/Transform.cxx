@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Transform.h>
+#include <api/colour/Transform.h>
 
-#include <moya/libmoya/colour/internal/Processor.h>
+#include <api/colour/internal/Processor.h>
 #include <OpenColorIO/OpenColorIO.h>
 
 #include <cstddef>
@@ -15,7 +15,7 @@
 
 #include <glm/vec3.hpp>
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 
 namespace {
 
@@ -44,4 +44,4 @@ void Transform::apply(float * values, std::size_t pixels, std::size_t stride) co
     processor_->cpu()->apply(image);
 }
 
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour

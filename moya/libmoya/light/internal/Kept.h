@@ -5,8 +5,8 @@
 
 #pragma once
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
-#include <moya/libmoya/colour/Config.h>
 
 #include <cstdint>
 #include <map>
@@ -24,7 +24,7 @@ namespace v3d::moya::light::internal {
  * and each light of the scene as it was made, by its index.
  **/
 struct Kept {
-    Kept(const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) : read(config, logger), shapes(logger) {
+    Kept(const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger) : read(config, logger), shapes(logger) {
     }
 
     Textures read;

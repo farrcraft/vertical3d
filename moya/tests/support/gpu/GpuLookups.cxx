@@ -5,8 +5,8 @@
 
 #include "GpuLookups.h"
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/Device.h>
@@ -143,7 +143,7 @@ class Made {
     boost::filesystem::path directory_;
     CpuDevice host_ { 1 };
     boost::shared_ptr<GpuDevice> gpu_;
-    const v3d::moya::colour::Config config_;
+    const v3d::colour::Config config_;
     std::unique_ptr<texture::Textures> onHost_;
     std::unique_ptr<texture::Textures> onGpu_;
 };

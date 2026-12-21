@@ -22,6 +22,13 @@ that section to its version, and the section becomes the release's notes.
   some joints. `difference(pose, reference)` gives the change from a reference pose to a pose.
   `add(base, change, weight)`, with a masked form, adds a weighted change on top of a base, so a
   clip taken as a difference from its first frame plays on top of another.
+- An `Image` in `api/image` holds 8 or 16-bit integer, half or float channels, and PNG reads and
+  writes at 16 bits. `Factory(Reader::Depth::Stored)` keeps a file's 16 bits, and the default still
+  reads 8.
+- `api/colour` names colour spaces and converts between them through OpenColorIO: a configuration,
+  its working space, and its displays and views. A space is named by the configuration's own name
+  for it or by its Color Interop Forum ID. moya and the editor share it, and moya's renders are
+  unchanged.
 
 ## [0.2.1] - 2026-12-20
 

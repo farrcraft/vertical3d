@@ -3,7 +3,7 @@
 **Status**: accepted
 **Date**: 2026-12-20
 **Tags**: images, colour, textures, build, offline, editor
-**Documented in**: [api/Images.md](../../api/Images.md)
+**Documented in**: [api/Images.md](../../api/Images.md), [api/Colour.md](../../api/Colour.md)
 
 ## Context
 

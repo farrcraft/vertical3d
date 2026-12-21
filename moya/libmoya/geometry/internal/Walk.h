@@ -45,9 +45,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::device {
 class CpuDevice;
@@ -69,7 +69,7 @@ class Walk final {
      * A walk that places what a cache holds and keeps what it makes there, if it has one. It runs
      * displacement on the device, by the colour configuration.
      **/
-    Walk(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, Cache * cache);
+    Walk(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, Cache * cache);
 
     /** Gathers what the world's instances reach, and gives it up. **/
     Prototypes take();
@@ -276,7 +276,7 @@ class Walk final {
     static bool bound(const std::vector<boost::shared_ptr<const volume::Grid>> & grids, kernel::volume::Volume & placed);
 
     device::CpuDevice & device_;
-    const colour::Config & config_;
+    const v3d::colour::Config & config_;
     const scene::Scene & scene_;
     boost::shared_ptr<log::Logger> logger_;
     std::map<std::uint32_t, std::vector<scene::Handle>> groups_;

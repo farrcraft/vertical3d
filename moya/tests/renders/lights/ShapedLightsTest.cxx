@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <moya/libmoya/accel/Assembler.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Estimate.h>
@@ -559,7 +559,7 @@ BOOST_AUTO_TEST_CASE(moya_lights_changing_a_light_rebuilds_its_shape_test) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     v3d::moya::accel::Assembler assembler(device, config, {});
     assembler.update(scene);
     scene.set(disk, "radius", scene::Value::number(2.0F));

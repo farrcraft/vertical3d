@@ -22,9 +22,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::accel {
 
@@ -47,7 +47,7 @@ struct Hierarchies;
 class Assembler final {
  public:
     /** An assembler that gathers on the device, by the colour configuration, as gather() says. **/
-    Assembler(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
+    Assembler(device::CpuDevice & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
     Assembler(const Assembler &) = delete;
     Assembler & operator=(const Assembler &) = delete;
     ~Assembler();
@@ -87,7 +87,7 @@ class Assembler final {
 
  private:
     device::CpuDevice & device_;
-    const colour::Config & config_;
+    const v3d::colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     geometry::Cache cache_;
     geometry::Prototypes prototypes_;

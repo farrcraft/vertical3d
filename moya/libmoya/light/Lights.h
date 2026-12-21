@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -123,14 +123,14 @@ class Lights final {
      * @throws std::runtime_error, from OpenColorIO, when a light's colour names a space the
      *         configuration cannot convert into ACEScg
      **/
-    Lights(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes, const colour::Config & config,
+    Lights(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes, const v3d::colour::Config & config,
         const Shading & shading, float reach, const boost::shared_ptr<log::Logger> & logger);
 
     /**
      * Lights that hold nothing until the first update. The device and the configuration outlive
      * them. The logger may be null.
      **/
-    Lights(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
+    Lights(device::Device & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
     Lights(const Lights &) = delete;
     Lights & operator=(const Lights &) = delete;
     ~Lights();
@@ -180,7 +180,7 @@ class Lights final {
         const std::map<std::uint32_t, scene::Handle> & named);
 
     device::Device & device_;
-    const colour::Config & config_;
+    const v3d::colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     /** The textures and the profiles the lights read, and each light as it was made. **/
     std::unique_ptr<internal::Kept> kept_;

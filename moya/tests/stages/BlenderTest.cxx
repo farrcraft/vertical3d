@@ -10,9 +10,9 @@
  **/
 #if defined(V3D_MOYA_BLENDER) && !defined(MOYA_RGB)
 
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Film.h>
@@ -99,10 +99,10 @@ BOOST_AUTO_TEST_CASE(moya_blender_renders_a_scene_as_moya_renders_its_export_tes
     const film::Snapshot reference = checkpointed(checkpoint.string());
 
     film::Snapshot drawn = references::pictureIn(picture.string());
-    const v3d::moya::colour::Config colours;
+    const v3d::colour::Config colours;
     const std::string blenders = colours.spaceOf("lin_rec709_scene");
     BOOST_TEST_REQUIRE(!blenders.empty());
-    const std::expected<v3d::moya::colour::Transform, v3d::type::Failure> toFilm = colours.input(blenders);
+    const std::expected<v3d::colour::Transform, v3d::type::Failure> toFilm = colours.input(blenders);
     BOOST_TEST_REQUIRE(toFilm.has_value(), (toFilm ? std::string() : toFilm.error().describe()));
     toFilm->apply(drawn.values.data(), drawn.values.size() / drawn.stride, drawn.stride);
 
