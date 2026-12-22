@@ -3,6 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Assign.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Primitives.h>
+#include <api/brep/Slots.h>
 #include <api/material/Attribute.h>
 #include <api/material/Constant.h>
 #include <api/material/Id.h>
@@ -14,10 +18,12 @@
 #include <api/material/Type.h>
 #include <api/material/tests/Required.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Scene.h>
 #include <vertical3d/tests/store/Scenes.h>
 
+#include <cstddef>
 #include <expected>
 #include <limits>
 #include <map>
@@ -266,6 +272,85 @@ BOOST_AUTO_TEST_CASE(store_says_why_a_material_cannot_be_read_test) {
             BOOST_CHECK_EQUAL(scene.materials()[0]->name, "Kept");
         }
     }
+}
+
+/**
+ * Two items that share a geometry read back with the slots of it, the slot of each face and the
+ * material each item has on each slot. A change to one item's material writes that item's row
+ * alone.
+ **/
+BOOST_AUTO_TEST_CASE(store_keeps_what_items_wear_test) {
+    const Scratch scratch("materials_worn");
+    v3d::editor::scene::Scene written;
+    const v3d::material::Id gold = written.add(Material::make("Gold"))->id;
+    const v3d::material::Id paint = written.add(Material::make("Paint"))->id;
+    const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube, "body").has_value());
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube, "the \"trim\"").has_value());
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube, "spare").has_value());
+    BOOST_REQUIRE(v3d::brep::setSlot(*cube, { 0, 1, 2 }, 0).has_value());
+    BOOST_REQUIRE(v3d::brep::setSlot(*cube, { 3, 4 }, 1).has_value());
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> first = item(cube);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> second = item(cube);
+    first->materials({ { "body", gold }, { "the \"trim\"", paint } });
+    second->materials({ { "body", paint } });
+    written.add(first);
+    written.add(second);
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
+
+    const auto reads = [&scratch, &written]() {
+        v3d::editor::scene::Scene read;
+        v3d::editor::store::Scene reader(logger());
+        const std::expected<void, v3d::type::Failure> done = reader.read(scratch.path(), &read);
+        BOOST_REQUIRE_MESSAGE(done.has_value(), (done ? std::string() : done.error().reason));
+        BOOST_REQUIRE_EQUAL(read.count(), written.count());
+        for (std::size_t index = 0; index < read.count(); index++) {
+            same(written.items()[index], read.items()[index]);
+        }
+        // nothing is left to write
+        BOOST_REQUIRE(reader.write(scratch.path(), read).has_value());
+        BOOST_CHECK_EQUAL(reader.written().rows + reader.written().geometries + reader.written().materials, 0U);
+    };
+    reads();
+
+    second->materials({ { "spare", gold } });
+    BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
+    BOOST_CHECK_EQUAL(store.written().rows, 1U);
+    BOOST_CHECK_EQUAL(store.written().geometries, 0U);
+    reads();
+
+    // a material taken out of the scene goes from the rows of the items that wore it
+    BOOST_REQUIRE(written.remove(paint));
+    BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
+    BOOST_CHECK_EQUAL(store.written().rows, 1U);
+    BOOST_CHECK_EQUAL(store.written().materials, 1U);
+    reads();
+}
+
+/**
+ * An entry for a slot the geometry does not have, or a material the scene does not hold, is not
+ * written, so the document reads.
+ **/
+BOOST_AUTO_TEST_CASE(store_leaves_out_an_entry_that_names_nothing_test) {
+    const Scratch scratch("materials_nothing");
+    v3d::editor::scene::Scene written;
+    const v3d::material::Id gold = written.add(Material::make("Gold"))->id;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = item(v3d::brep::cube());
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube->geometry(), "body").has_value());
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube->geometry(), "trim").has_value());
+    cube->materials({ { "body", gold }, { "trim", v3d::material::Id::make() }, { "glass", gold } });
+    written.add(cube);
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
+    v3d::editor::scene::Scene read;
+    BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());
+    const v3d::editor::scene::item::Mesh::Mapping kept{ { "body", gold } };
+    BOOST_CHECK(read.mesh(read.items()[0]->id())->materials() == kept);
+
+    // a material no row holds is refused in a document
+    alter(scratch, "DELETE FROM materials");
+    BOOST_CHECK(!store.read(scratch.path(), &read).has_value());
 }
 
 };  // namespace

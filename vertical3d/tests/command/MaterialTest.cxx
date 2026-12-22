@@ -3,6 +3,12 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/Layer.h>
+#include <api/brep/Primitives.h>
+#include <api/brep/Slots.h>
 #include <api/material/Attribute.h>
 #include <api/material/Constant.h>
 #include <api/material/Id.h>
@@ -12,12 +18,20 @@
 #include <api/material/Output.h>
 #include <api/material/Type.h>
 #include <api/material/tests/Required.h>
+#include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
+#include <vertical3d/src/command/Unique.h>
+#include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <string>
+#include <tuple>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -47,6 +61,76 @@ struct Gilded {
 
     boost::shared_ptr<v3d::editor::scene::Scene> scene;
     v3d::material::Id id;
+};
+
+using v3d::editor::command::Look;
+using v3d::editor::scene::item::Mesh;
+using Names = std::vector<std::string>;
+
+/**
+ * A scene with the materials Gold and Paint, and two cubes that share one geometry, the first of
+ * them selected.
+ **/
+struct Pair {
+    Pair() :
+        scene(boost::make_shared<v3d::editor::scene::Scene>()),
+        first(boost::make_shared<Mesh>(v3d::brep::cube())),
+        second(boost::make_shared<Mesh>(first->geometry())) {
+        gold = scene->add(v3d::material::Material::make("Gold"))->id;
+        paint = scene->add(v3d::material::Material::make("Paint"))->id;
+        first->selected(true);
+        scene->add(first);
+        scene->add(second);
+    }
+
+    /**
+     * The name of the material each face of an item wears, and "-" for none.
+     **/
+    Names worn(const boost::shared_ptr<Mesh>& item) const {
+        Names found;
+        for (v3d::brep::Index face = 0; face < item->geometry()->faceCount(); face++) {
+            const boost::shared_ptr<const v3d::material::Material> held = scene->material(item->worn(face));
+            found.push_back(held ? held->name : "-");
+        }
+        return found;
+    }
+
+    void select(const boost::shared_ptr<Mesh>& item, const std::vector<v3d::brep::Index>& faces) const {
+        item->selected(true);
+        scene->components().clear(item->id());
+        for (const v3d::brep::Index face : faces) {
+            scene->components().select(item->id(), v3d::editor::scene::item::Component::Face, face, true);
+        }
+    }
+
+    /**
+     * Run a command that must be made and must change something. An undo has to put back what both
+     * items wore, and a redo what they wear now.
+     **/
+    void run(const Look::Made& made) const {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        BOOST_REQUIRE(!(*made)->empty());
+        const v3d::brep::BRep before = *first->geometry();
+        const std::vector<Names> wore{ worn(first), worn(second) };
+        (*made)->redo();
+        const v3d::brep::BRep after = *first->geometry();
+        const std::vector<Names> wears{ worn(first), worn(second) };
+        (*made)->undo();
+        BOOST_CHECK((std::vector<Names>{ worn(first), worn(second) } == wore));
+        BOOST_CHECK(first->geometry()->slots() == before.slots());
+        BOOST_CHECK(first->geometry()->attributes() == before.attributes());
+        (*made)->redo();
+        BOOST_CHECK((std::vector<Names>{ worn(first), worn(second) } == wears));
+        BOOST_CHECK(first->geometry()->slots() == after.slots());
+        BOOST_CHECK(first->geometry()->attributes() == after.attributes());
+        BOOST_CHECK(first->geometry() == second->geometry());
+    }
+
+    boost::shared_ptr<v3d::editor::scene::Scene> scene;
+    boost::shared_ptr<Mesh> first;
+    boost::shared_ptr<Mesh> second;
+    v3d::material::Id gold;
+    v3d::material::Id paint;
 };
 
 v3d::material::Input number(float value) {
@@ -202,6 +286,242 @@ BOOST_FIXTURE_TEST_CASE(a_missing_material_is_refused, Gilded) {
     BOOST_CHECK(!Material::rename(scene, gone, "Paint").has_value());
     BOOST_CHECK(!Material::remove(scene, gone).has_value());
     BOOST_CHECK(!Material::set(scene, gone, { .input = "base_metalness" }, number(1.0F)).has_value());
+}
+
+/**
+ * Deleting a material takes it off every slot that had it, and undoing the deletion puts it back on
+ * those alone.
+ **/
+BOOST_FIXTURE_TEST_CASE(deleting_a_material_empties_its_slots, Pair) {
+    run(Look::assign(scene, { first, second }, gold));
+    select(first, { 2 });
+    run(Look::assignFaces(scene, paint));
+    const Names before = worn(first);
+
+    const Material::Made made = Material::remove(scene, gold);
+    BOOST_REQUIRE(made.has_value());
+    (*made)->redo();
+    BOOST_CHECK((worn(first) == Names{ "-", "-", "Paint", "-", "-", "-" }));
+    BOOST_CHECK(scene->wearing(gold).empty());
+    BOOST_CHECK_EQUAL(first->materials().size(), 1U);
+    BOOST_CHECK(second->materials().empty());
+    (*made)->undo();
+    BOOST_CHECK(worn(first) == before);
+    BOOST_CHECK((worn(second) == Names(6, "Gold")));
+    (*made)->redo();
+    BOOST_CHECK((worn(second) == Names(6, "-")));
+
+    // an edit of a material leaves it on its slots
+    const Material::Made renamed = Material::rename(scene, paint, "Lacquer");
+    BOOST_REQUIRE(renamed.has_value());
+    (*renamed)->redo();
+    BOOST_CHECK_EQUAL(worn(first)[2], "Lacquer");
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(look_test)
+
+/**
+ * An item wears a material on every face, and the item that shares its geometry does not.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_item_is_given_a_material, Pair) {
+    const Look::Made made = Look::assign(scene, { first }, gold);
+    BOOST_REQUIRE(made.has_value());
+    BOOST_CHECK_EQUAL((*made)->name(), "assign material");
+    BOOST_CHECK((worn(first) == Names(6, "-")));
+    run(made);
+    BOOST_CHECK((worn(first) == Names(6, "Gold")));
+    BOOST_CHECK((worn(second) == Names(6, "-")));
+    BOOST_CHECK((first->geometry()->slots() == Names{ "Gold" }));
+
+    // the second wears another through the same slot, and the geometry does not change
+    const std::uint64_t changes = first->geometry()->changes();
+    const Look::Made other = Look::assign(scene, { second }, paint);
+    BOOST_REQUIRE(other.has_value());
+    (*other)->redo();
+    BOOST_CHECK_EQUAL(first->geometry()->changes(), changes);
+    BOOST_CHECK((worn(first) == Names(6, "Gold")));
+    BOOST_CHECK((worn(second) == Names(6, "Paint")));
+
+    // the same again changes nothing
+    const Look::Made same = Look::assign(scene, { first }, gold);
+    BOOST_REQUIRE(same.has_value());
+    BOOST_CHECK((*same)->empty());
+
+    run(Look::assign(scene, { first }, v3d::material::Id()));
+    BOOST_CHECK((worn(first) == Names(6, "-")));
+    BOOST_CHECK((worn(second) == Names(6, "Paint")));
+}
+
+/**
+ * An item given a material wears it on faces of every slot and of none, and each face stays in the
+ * slot it was in.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_item_keeps_its_slots, Pair) {
+    select(first, { 0 });
+    run(Look::assignFaces(scene, gold));
+    BOOST_CHECK((worn(first) == Names{ "Gold", "-", "-", "-", "-", "-" }));
+    run(Look::assign(scene, { first }, paint));
+    BOOST_CHECK((worn(first) == Names(6, "Paint")));
+    BOOST_CHECK((first->geometry()->slots() == Names{ "Gold", "Paint" }));
+    BOOST_CHECK(v3d::brep::slotOf(*first->geometry(), 0) == 0U);
+    BOOST_CHECK(v3d::brep::slotOf(*first->geometry(), 1) == 1U);
+    BOOST_CHECK((worn(second) == Names(6, "-")));
+}
+
+/**
+ * Faces given a material leave the rest of the item, and every face of the item that shares the
+ * geometry, wearing what they did.
+ **/
+BOOST_FIXTURE_TEST_CASE(faces_are_given_a_material, Pair) {
+    run(Look::assign(scene, { first }, gold));
+    run(Look::assign(scene, { second }, paint));
+    select(first, { 1, 4 });
+    run(Look::assignFaces(scene, paint));
+    BOOST_CHECK((worn(first) == Names{ "Gold", "Paint", "Gold", "Gold", "Paint", "Gold" }));
+    BOOST_CHECK((worn(second) == Names(6, "Paint")));
+    BOOST_CHECK((first->geometry()->slots() == Names{ "Gold", "Paint" }));
+    BOOST_CHECK(scene->components().selected(first->id(), v3d::editor::scene::item::Component::Face, 4));
+
+    // another face goes into the slot that is there, since the second item wears Paint in both
+    select(first, { 1, 5 });
+    run(Look::assignFaces(scene, paint));
+    BOOST_CHECK((worn(first) == Names{ "Gold", "Paint", "Gold", "Gold", "Paint", "Paint" }));
+    BOOST_CHECK_EQUAL(first->geometry()->slots().size(), 2U);
+
+    // and back again
+    select(first, { 1, 4, 5 });
+    run(Look::assignFaces(scene, gold));
+    BOOST_CHECK((worn(first) == Names(6, "Gold")));
+    BOOST_CHECK((worn(second) == Names(6, "Paint")));
+}
+
+/**
+ * Faces of two slots do not go into one slot when another item wears something else in each.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_sharing_item_keeps_two_materials, Pair) {
+    run(Look::assign(scene, { second }, gold));
+    second->selected(true);
+    first->selected(false);
+    select(second, { 0 });
+    run(Look::assignFaces(scene, paint));
+    const Names kept{ "Paint", "Gold", "Gold", "Gold", "Gold", "Gold" };
+    BOOST_CHECK(worn(second) == kept);
+    second->selected(false);
+
+    const v3d::material::Id glass = scene->add(v3d::material::Material::make("Glass"))->id;
+    select(first, { 0, 1 });
+    run(Look::assignFaces(scene, glass));
+    BOOST_CHECK((worn(first) == Names{ "Glass", "Glass", "-", "-", "-", "-" }));
+    BOOST_CHECK(worn(second) == kept);
+
+    // the whole of a slot's faces keep their slot, and a new slot has a name of its own
+    BOOST_CHECK((first->geometry()->slots() == Names{ "Gold", "Paint", "Glass" }));
+    run(Look::assignFaces(scene, v3d::material::Id()));
+    BOOST_CHECK((worn(first) == Names(6, "-")));
+    BOOST_CHECK(worn(second) == kept);
+}
+
+/**
+ * Two selected items that share a geometry each dress the faces selected on it.
+ **/
+BOOST_FIXTURE_TEST_CASE(two_sharing_items_dress_their_own_faces, Pair) {
+    select(first, { 0, 1 });
+    select(second, { 1, 2 });
+    run(Look::assignFaces(scene, gold));
+    BOOST_CHECK((worn(first) == Names{ "Gold", "Gold", "-", "-", "-", "-" }));
+    BOOST_CHECK((worn(second) == Names{ "-", "Gold", "Gold", "-", "-", "-" }));
+}
+
+/**
+ * Faces with no material need no slot, unless an item that shares them wears one there.
+ **/
+BOOST_FIXTURE_TEST_CASE(faces_lose_their_material, Pair) {
+    run(Look::assign(scene, { first }, gold));
+    select(first, { 3 });
+    run(Look::assignFaces(scene, v3d::material::Id()));
+    BOOST_CHECK((worn(first) == Names{ "Gold", "Gold", "Gold", "-", "Gold", "Gold" }));
+    BOOST_CHECK((first->geometry()->slots() == Names{ "Gold" }));
+
+    run(Look::assign(scene, { second }, paint));
+    select(first, { 4 });
+    run(Look::assignFaces(scene, v3d::material::Id()));
+    BOOST_CHECK((worn(first) == Names{ "Gold", "Gold", "Gold", "-", "-", "Gold" }));
+    BOOST_CHECK((worn(second) == Names(6, "Paint")));
+}
+
+/**
+ * A slot renamed keeps its material on each item, and one removed leaves its faces with none on
+ * each and the faces of the others with theirs.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_slot_is_renamed_and_removed, Pair) {
+    run(Look::assign(scene, { first, second }, gold));
+    select(first, { 0 });
+    run(Look::assignFaces(scene, paint));
+    const Names before = worn(first);
+
+    run(Look::renameSlot(scene, first, { .slot = "Gold", .name = "Paint" }));
+    BOOST_CHECK((first->geometry()->slots() == Names{ "Paint.001", "Paint" }));
+    BOOST_CHECK(worn(first) == before);
+    BOOST_CHECK((worn(second) == Names(6, "Gold")));
+    const Look::Made same = Look::renameSlot(scene, first, { .slot = "Paint", .name = "Paint" });
+    BOOST_REQUIRE(same.has_value());
+    BOOST_CHECK((*same)->empty());
+    BOOST_CHECK(!Look::renameSlot(scene, first, { .slot = "Paint", .name = "" }).has_value());
+
+    run(Look::removeSlot(scene, second, "Paint.001"));
+    BOOST_CHECK((worn(first) == Names{ "Paint", "-", "-", "-", "-", "-" }));
+    BOOST_CHECK((worn(second) == Names{ "Gold", "-", "-", "-", "-", "-" }));
+    BOOST_CHECK_EQUAL(second->materials().size(), 1U);
+    BOOST_CHECK(!Look::removeSlot(scene, first, "Gold").has_value());
+    BOOST_CHECK(!Look::removeSlot(scene, nullptr, "Paint").has_value());
+}
+
+/**
+ * An assignment with nothing to dress, or nothing to dress it in, is refused and changes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_assignment_is_refused, Pair) {
+    const auto refused = [](const Look::Made& made, const std::string& reason) {
+        BOOST_REQUIRE(!made.has_value());
+        BOOST_CHECK_EQUAL(made.error().reason, reason);
+    };
+    refused(Look::assign(scene, { boost::make_shared<v3d::editor::scene::item::Group>() }, gold), "a material is assigned to meshes, and none was given");
+    refused(Look::assign(scene, { first }, v3d::material::Id::make()), "the scene has no such material");
+    refused(Look::assignFaces(scene, v3d::material::Id::make()), "the scene has no such material");
+    refused(Look::assignFaces(scene, gold), "no face is selected");
+
+    // a layer of the slots' name that holds something else is kept
+    std::ignore = first->geometry()->attributes().add(v3d::brep::Attributes::MATERIAL, v3d::brep::Domain::Point, v3d::brep::Type::Float,
+        first->geometry()->vertexCount());
+    refused(Look::assign(scene, { first }, gold), "the mesh's material attribute is of another domain or type");
+    BOOST_CHECK(first->geometry()->slots().empty());
+    BOOST_CHECK(first->materials().empty());
+}
+
+/**
+ * An item given geometry of its own wears what it did, and a change to either geometry's slots
+ * leaves the other's.
+ **/
+BOOST_FIXTURE_TEST_CASE(make_unique_keeps_materials, Pair) {
+    run(Look::assign(scene, { first, second }, gold));
+    select(first, { 0 });
+    run(Look::assignFaces(scene, paint));
+    const Names before = worn(first);
+    v3d::editor::command::Unique unique(scene, { first });
+    unique.redo();
+    BOOST_REQUIRE(first->geometry() != second->geometry());
+    BOOST_CHECK(worn(first) == before);
+    BOOST_CHECK((worn(second) == Names(6, "Gold")));
+
+    const Look::Made removed = Look::removeSlot(scene, first, "Gold");
+    BOOST_REQUIRE(removed.has_value());
+    (*removed)->redo();
+    BOOST_CHECK((worn(second) == Names(6, "Gold")));
+    (*removed)->undo();
+    unique.undo();
+    BOOST_CHECK(first->geometry() == second->geometry());
+    BOOST_CHECK(worn(first) == before);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

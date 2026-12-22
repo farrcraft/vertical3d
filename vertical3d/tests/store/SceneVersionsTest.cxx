@@ -39,7 +39,7 @@ void writeAtVersion(const Scratch& source, const Scratch& old, int version) {
         " tx REAL NOT NULL, ty REAL NOT NULL, tz REAL NOT NULL, rx REAL NOT NULL, ry REAL NOT NULL, rz REAL NOT NULL, rw REAL NOT NULL,"
         " sx REAL NOT NULL, sy REAL NOT NULL, sz REAL NOT NULL, payload TEXT NOT NULL CHECK (json_valid(payload))";
     std::string copied = "i.id, i.position, i.kind, 1, i.tx, i.ty, i.tz, i.rx, i.ry, i.rz, i.rw, i.sx, i.sy, i.sz,"
-        " json_remove(i.payload, '$.order', '$.geometry')";
+        " json_remove(i.payload, '$.order', '$.geometry', '$.materials')";
     if (version >= 2) {
         columns += ", parent INTEGER REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED";
         copied += ", i.parent";
@@ -200,7 +200,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
             BOOST_CHECK_EQUAL(store.written().rows, 3U);
             BOOST_CHECK_EQUAL(store.written().geometries, 1U);
             BOOST_CHECK_EQUAL(query(old, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
-            BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM items WHERE type_version = 2"), 3);
+            BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM items WHERE type_version = iif(kind = 'mesh', 3, 2)"), 3);
             BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM buffers"), 0);
             BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM geometry"), 1);
 
@@ -218,8 +218,9 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
 }
 
 /**
- * A document of version 6 has no materials table. It reads with no materials, and its first write
- * adds the table and rewrites no row, whether or not the scene has a material by then.
+ * A document of version 6 has no materials table, and its meshes and geometries name no slots. It
+ * reads with no materials. Its first write adds the table and rewrites each mesh and each geometry
+ * and no other row, whether or not the scene has a material by then.
  **/
 BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_6_test) {
     for (const bool added : { false, true }) {
@@ -228,7 +229,9 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_6_test) {
             v3d::editor::store::Scene writer(logger());
             const boost::shared_ptr<v3d::editor::scene::Scene> written = everyKind();
             BOOST_REQUIRE(writer.write(scratch.path(), *written).has_value());
-            alter(scratch, "DROP TABLE materials; PRAGMA user_version = 6");
+            alter(scratch, "DROP TABLE materials; PRAGMA user_version = 6;"
+                "DELETE FROM geometry_buffers WHERE role = 'slots'; UPDATE geometry SET type_version = 2;"
+                "UPDATE items SET type_version = 2, payload = json_remove(payload, '$.materials')");
 
             v3d::editor::store::Scene store(logger());
             v3d::editor::scene::Scene scene;
@@ -239,6 +242,8 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_6_test) {
             for (std::size_t index = 0; index < scene.count(); index++) {
                 same(written->items()[index], scene.items()[index]);
             }
+            BOOST_CHECK(scene.mesh(scene.items()[0]->id())->geometry()->slots().empty());
+            BOOST_CHECK(scene.mesh(scene.items()[0]->id())->materials().empty());
             BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), 6);
 
             if (added) {
@@ -246,8 +251,9 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_6_test) {
             }
             BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
             BOOST_CHECK(!store.written().whole);
-            BOOST_CHECK_EQUAL(store.written().rows, 0U);
-            BOOST_CHECK_EQUAL(store.written().geometries, 0U);
+            BOOST_CHECK_EQUAL(store.written().rows, 2U);
+            BOOST_CHECK_EQUAL(store.written().geometries, 2U);
+            BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE type_version = iif(kind = 'mesh', 3, 2)"), 4);
             BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
             BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM materials"), added ? 1 : 0);
             v3d::editor::store::Scene reader(logger());
@@ -272,7 +278,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_rewrites_geometry_version_1_test) {
     written.add(item(cube));
     v3d::editor::store::Scene writer(logger());
     BOOST_REQUIRE(writer.write(scratch.path(), written).has_value());
-    alter(scratch, "UPDATE geometry SET type_version = 1; DELETE FROM geometry_buffers WHERE role LIKE 'attribute %'");
+    alter(scratch, "UPDATE geometry SET type_version = 1; DELETE FROM geometry_buffers WHERE role LIKE 'attribute %' OR role = 'slots'");
 
     v3d::editor::store::Scene store(logger());
     v3d::editor::scene::Scene scene;
@@ -286,7 +292,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_rewrites_geometry_version_1_test) {
     BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 1U);
     BOOST_CHECK_EQUAL(store.written().rows, 0U);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 2"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 3"), 1);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE id = (SELECT payload ->> '$.geometry' FROM items LIMIT 1)"), 1);
 
     // the next write has nothing to rewrite

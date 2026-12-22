@@ -69,6 +69,14 @@ change and from after it, and undo and redo put either in the scene. Its functio
   A fault the material has already does not stop another input being set.
 - **A change that changes nothing is a command whose `empty()` is true**, such as a rename to the
   name the material has.
+- **Undoing a deletion gives the material back to the slots that had it.**
+
+A change to which materials meshes wear records one `command::Look`. Its functions `assign()`,
+`assignFaces()`, `renameSlot()` and `removeSlot()` each make one and leave the scene as it is.
+They refuse and report no change as those of `command::Material` do. The command holds each
+changed geometry's slots and attributes, and each changed item's materials, from before the change
+and from after it. No part is renumbered, so the component selection is kept.
+[Scene.md](Scene.md#materials) says what an assignment does.
 
 While auto key is on, a `command::Transform` or a `command::Edit` is recorded inside a
 `command::Keyed` with the key it set, as [Animation.md](Animation.md#auto-key) describes.

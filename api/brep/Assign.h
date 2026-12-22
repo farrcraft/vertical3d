@@ -7,7 +7,9 @@
 
 #include <api/type/Failure.h>
 
+#include <cstdint>
 #include <expected>
+#include <optional>
 #include <vector>
 
 #include "BRep.h"
@@ -34,6 +36,11 @@ inline constexpr glm::vec4 UNPAINTED{ 1.0F, 1.0F, 1.0F, 1.0F };
  * The greatest crease sharpness. A crease of it is infinitely sharp.
  **/
 inline constexpr float GREATEST_CREASE = 10.0F;
+
+/**
+ * The number MATERIAL holds for a face in no slot.
+ **/
+inline constexpr std::int32_t NO_SLOT = -1;
 
 /**
  * Two unit normals whose dot product is at least this are the same normal: they are within
@@ -123,6 +130,20 @@ inline constexpr float SAME_NORMAL = 1.0F - 1.0e-4F;
  *         not hold, and a COLOR that is not a Color on points or corners
  **/
 [[nodiscard]] Assigned setColor(BRep& mesh, Domain domain, const std::vector<Index>& parts, const glm::vec4& colour);
+
+/**
+ * Put faces in a material slot, or in none.
+ *
+ * The MATERIAL attribute is made, with every other face in no slot, when a face is put in a slot
+ * and the mesh has none. Taking a face from its slot in a mesh with none changes nothing.
+ *
+ * @param mesh the mesh to change
+ * @param faces the faces to put in the slot
+ * @param slot the slot's place in BRep::slots(), or nothing for no slot
+ * @return whether a value changed, or why nothing was: a face or a slot the mesh does not hold,
+ *         or a MATERIAL attribute that is not an Int on faces
+ **/
+[[nodiscard]] Assigned setSlot(BRep& mesh, const std::vector<Index>& faces, const std::optional<Index>& slot);
 
 /**
  * The mean crease sharpness of numbered edges or points, 0 where the mesh has none.

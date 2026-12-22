@@ -559,7 +559,7 @@ boost::shared_ptr<const v3d::material::Material> Scene::add(const v3d::material:
 boost::shared_ptr<const v3d::material::Material> Scene::replace(const v3d::material::Material& material) {
     // the material given may be the one the scene holds, which the removal can free
     const boost::shared_ptr<v3d::material::Material> held = boost::make_shared<v3d::material::Material>(material);
-    if (!remove(held->id)) {
+    if (!take(held->id)) {
         return boost::shared_ptr<const v3d::material::Material>();
     }
     return hold(held);
@@ -570,7 +570,39 @@ boost::shared_ptr<const v3d::material::Material> Scene::replace(const v3d::mater
 bool Scene::remove(const v3d::material::Id& id) {
     // the id given may be the held material's own, which the removal can free
     const v3d::material::Id gone = id;
-    const auto matches = [&gone](const boost::shared_ptr<const v3d::material::Material>& each) { return each->id == gone; };
+    if (!take(gone)) {
+        return false;
+    }
+    for (const Worn& each : wearing(gone)) {
+        item::Mesh::Mapping left = each.mesh->materials();
+        left.erase(each.slot);
+        each.mesh->materials(left);
+    }
+    return true;
+}
+
+/**
+ **/
+std::vector<Scene::Worn> Scene::wearing(const v3d::material::Id& id) const {
+    std::vector<Worn> found;
+    for (const boost::shared_ptr<item::Item>& each : items_) {
+        const boost::shared_ptr<item::Mesh> mesh = as<item::Mesh>(each);
+        if (!mesh) {
+            continue;
+        }
+        for (const auto& [slot, material] : mesh->materials()) {
+            if (material == id) {
+                found.push_back({ .mesh = mesh, .slot = slot });
+            }
+        }
+    }
+    return found;
+}
+
+/**
+ **/
+bool Scene::take(const v3d::material::Id& id) {
+    const auto matches = [&id](const boost::shared_ptr<const v3d::material::Material>& each) { return each->id == id; };
     if (std::erase_if(materials_, matches) == 0) {
         return false;
     }

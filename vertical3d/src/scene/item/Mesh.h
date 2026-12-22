@@ -6,8 +6,12 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/material/Id.h>
 
 #include <cstdint>
+#include <map>
+#include <string>
 
 #include "Item.h"
 
@@ -22,10 +26,19 @@ namespace v3d::editor::scene::item {
  * transform places it. The geometry is shared rather than owned, so two items may show one
  * mesh, and an edit of it changes both. Component selection belongs to the item, so two such
  * items select its parts apart.
+ *
+ * The geometry lists material slots and says which slot each face is in. The item says which
+ * material each slot has, so two items that show one geometry can wear different materials.
  **/
 class Mesh final : public Item {
  public:
     static constexpr Kind KIND = Kind::Mesh;
+
+    /**
+     * The material each slot of a geometry has, by the slot's name. A slot it does not name has
+     * none.
+     **/
+    using Mapping = std::map<std::string, v3d::material::Id>;
 
     /**
      * @param geometry what the item shows. An empty pointer is replaced by an empty mesh, so
@@ -44,12 +57,38 @@ class Mesh final : public Item {
     void geometry(const boost::shared_ptr<v3d::brep::BRep>& geometry);
 
     /**
+     * Which material each of the geometry's slots has on this item.
+     **/
+    const Mapping& materials() const noexcept;
+
+    /**
+     * Give the slots other materials, which moves revision(). An entry with the nil id is dropped,
+     * so its slot has none.
+     **/
+    void materials(const Mapping& materials);
+
+    /**
+     * The material a slot has on this item.
+     *
+     * @return the material's id, or the nil id when the slot has none
+     **/
+    v3d::material::Id material(const std::string& slot) const;
+
+    /**
+     * The material a face wears on this item.
+     *
+     * @return the material's id, or the nil id when the face is in no slot or its slot has none
+     **/
+    v3d::material::Id worn(v3d::brep::Index face) const;
+
+    /**
      * The item's revision, which counts the geometry's changes as well
      **/
     std::uint64_t revision() const noexcept override;
 
  private:
     boost::shared_ptr<v3d::brep::BRep> geometry_;
+    Mapping materials_;
     // the changes counted by every geometry the item has let go, which keeps revision() from
     // going down when it takes geometry that has changed fewer times
     std::uint64_t released_ = 0;

@@ -47,6 +47,10 @@ that section to its version, and the section becomes the release's notes.
 - The editor's scene holds materials, apart from its items, and a scene document saves them.
   Documents are at schema version 7. An older document reads with no materials and is brought up to
   date by its first save. The outliner lists the materials under a row of their own.
+- A mesh in `api/brep` holds named material slots, and an integer face attribute named `material`
+  says which slot each face is in. Every modelling operation keeps them. In the editor's document
+  each mesh item gives each slot a material, so items that share a geometry can wear different ones.
+  No menu or script assigns a material yet.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.

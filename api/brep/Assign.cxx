@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -297,6 +299,19 @@ Assigned setColor(BRep& mesh, Domain domain, const std::vector<Index>& parts, co
         return true;
     }
     return assign<glm::vec4>(mesh, Attributes::COLOR, Domain::Corner, Type::Color, mesh.edgeCount(), corners, colour, UNPAINTED);
+}
+
+/**
+ **/
+Assigned setSlot(BRep& mesh, const std::vector<Index>& faces, const std::optional<Index>& slot) {
+    if (slot && *slot >= mesh.slots().size()) {
+        return v3d::type::fail("the mesh has no material slot " + std::to_string(*slot));
+    }
+    if (auto held = inRange(faces, mesh.faceCount(), "face"); !held) {
+        return std::unexpected(held.error());
+    }
+    const std::int32_t number = slot ? static_cast<std::int32_t>(*slot) : NO_SLOT;
+    return assign(mesh, Attributes::MATERIAL, Domain::Face, Type::Int, mesh.faceCount(), faces, number, NO_SLOT);
 }
 
 /**

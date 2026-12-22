@@ -351,6 +351,7 @@ std::expected<internal::Merged, v3d::type::Failure> compact(const BRep& mesh, co
     }
     merged.arrays.fullEdges = numberedFrom.size();
     merged.arrays.attributes = mesh.attributes();
+    merged.arrays.slots = mesh.slots();
     Attributes::Blend average{ .into = keep, .from = {} };
     for (const Index vertex : chosen) {
         average.from.push_back({ vertex, 1.0F / static_cast<float>(chosen.size()) });

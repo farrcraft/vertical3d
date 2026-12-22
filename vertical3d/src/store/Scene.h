@@ -37,7 +37,8 @@ namespace v3d::editor::store {
  *
  * A mesh's geometry is a record of its own, with its topology in blobs, and each mesh item's
  * payload refers to one by id. Mesh items that share a BRep refer to one record, and read back
- * sharing one BRep. A geometry no item refers to is not written.
+ * sharing one BRep. A geometry no item refers to is not written. The geometry's record names its
+ * material slots, and each mesh item's payload refers to the material of each slot by its id.
  *
  * The database's header carries APPLICATION_ID, so a database another program wrote is
  * refused, and SCHEMA_VERSION, the version of its tables. Each kind's codec has a version of
@@ -87,7 +88,7 @@ class Scene final {
     /**
      * The version of a geometry's blobs, which a geometry's row stores beside them.
      **/
-    static constexpr std::int64_t GEOMETRY_VERSION = 2;
+    static constexpr std::int64_t GEOMETRY_VERSION = 3;
 
     /**
      * What the last write did.

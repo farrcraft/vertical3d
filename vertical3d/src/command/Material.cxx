@@ -10,6 +10,7 @@
 #include <api/material/Material.h>
 #include <api/material/Shader.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
@@ -154,12 +155,19 @@ Material::Made Material::set(const boost::shared_ptr<scene::Scene>& scene, const
 void Material::apply(const Change& change) {
     if (!change.after) {
         if (change.before) {
+            worn_ = scene_->wearing(change.before->id);
             scene_->remove(change.before->id);
         }
     } else if (change.before) {
         scene_->replace(*change.after);
     } else {
         scene_->add(*change.after);
+        for (const scene::Scene::Worn& each : worn_) {
+            scene::item::Mesh::Mapping given = each.mesh->materials();
+            given[each.slot] = change.after->id;
+            each.mesh->materials(given);
+        }
+        worn_.clear();
     }
 }
 

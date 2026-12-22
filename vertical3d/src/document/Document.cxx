@@ -14,6 +14,7 @@
 #include <api/interchange/Imported.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
+#include <api/material/Id.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Attribute.h>
@@ -25,6 +26,7 @@
 #include <vertical3d/src/command/Key.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Keys.h>
+#include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
 #include <vertical3d/src/command/Place.h>
@@ -566,6 +568,37 @@ Outcome Document::crease(scene::item::Component kind, float sharpness) {
 Outcome Document::colour(scene::item::Component kind, const glm::vec3& colour) {
     const std::string parts = kind == scene::item::Component::Face ? "faces" : "vertices";
     return record(history_.get(), command::colour(scene_, kind, colour), {.name = "color", .done = "painted the selected " + parts});
+}
+
+Outcome Document::assignMaterial(const scene::Items& items, const v3d::material::Id& material) {
+    const std::string name = material.nil() ? "clear material" : "assign material";
+    return wear(command::Look::assign(scene_, items, material), {.name = name, .done = "changed the material of the given meshes"},
+        "everything given wears that already");
+}
+
+Outcome Document::assignMaterialToFaces(const v3d::material::Id& material) {
+    const std::string name = material.nil() ? "clear material" : "assign material";
+    return wear(command::Look::assignFaces(scene_, material), {.name = name, .done = "changed the material of the selected faces"},
+        "the selected faces wear that already");
+}
+
+Outcome Document::renameSlot(const boost::shared_ptr<scene::item::Mesh>& item, const command::Look::Renaming& renaming) {
+    return wear(command::Look::renameSlot(scene_, item, renaming), {.name = "rename material slot", .done = "renamed the material slot " + renaming.slot},
+        renaming.slot + " has that name already");
+}
+
+Outcome Document::removeSlot(const boost::shared_ptr<scene::item::Mesh>& item, const std::string& slot) {
+    return wear(command::Look::removeSlot(scene_, item, slot), {.name = "remove material slot", .done = "removed the material slot " + slot}, "");
+}
+
+Outcome Document::wear(const command::Look::Made& made, const Said& said, const std::string& unchanged) {
+    if (!made) {
+        return v3d::type::fail(said.name + ": " + made.error().reason);
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = said.name + ": " + unchanged, .undoable = false };
+    }
+    return commit(*made, said.done);
 }
 
 Outcome Document::undo() {

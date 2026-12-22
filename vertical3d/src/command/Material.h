@@ -15,6 +15,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "Command.h"
 
@@ -28,7 +29,8 @@ namespace v3d::editor::command {
  *
  * The command holds the whole material from before the change and from after it, and undo and redo
  * put either in the scene. A material keeps its id through every one of them, so whatever names it
- * by its id names it again after an undo.
+ * by its id names it again after an undo. The slots of the mesh items that had a deleted material
+ * have none, and have it again after an undo.
  *
  * Each function that makes a command leaves the scene as it is. redo() makes the change.
  **/
@@ -125,6 +127,8 @@ class Material final : public Command {
     boost::shared_ptr<scene::Scene> scene_;
     Change change_;
     std::string what_;
+    // the slots that had the material when the command last took it out of the scene
+    std::vector<scene::Scene::Worn> worn_;
 };
 
 };  // namespace v3d::editor::command

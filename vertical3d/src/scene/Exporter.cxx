@@ -464,7 +464,14 @@ interchange::Mesh Exporter::meshOf(const v3d::brep::BRep& geometry, const std::s
     const std::vector<v3d::brep::Index> corners = addFaces(geometry, &made, &ends);
     made.normals = interchange::Attribute<glm::vec3>{ .name = "normals", .domain = interchange::Domain::Corner,
         .values = ordered(v3d::brep::cornerNormals(geometry), v3d::brep::Domain::Corner, corners) };
+    if (!geometry.slots().empty()) {
+        export_.notes.push_back("the materials of mesh " + name + " are left out");
+    }
     for (const v3d::brep::Layer& layer : geometry.attributes().layers()) {
+        // the faces' slot numbers mean nothing without the slots
+        if (layer.name == v3d::brep::Attributes::MATERIAL && !geometry.slots().empty()) {
+            continue;
+        }
         if (!carry(layer, corners, ends, &made)) {
             export_.notes.push_back("attribute " + layer.name + " of mesh " + name + " is on its edges and is not a crease, so it is left out");
         }

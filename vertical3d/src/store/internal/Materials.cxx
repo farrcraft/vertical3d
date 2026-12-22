@@ -95,6 +95,7 @@ std::expected<void, v3d::type::Failure> loadMaterials(v3d::database::Database* d
         }
         material->id = *id;
         material->name = name;
+        loaded->records.material(*id);
         loaded->materials.push_back(boost::make_shared<const v3d::material::Material>(std::move(*material)));
     }
     if (step == v3d::database::Statement::Step::Failed) {

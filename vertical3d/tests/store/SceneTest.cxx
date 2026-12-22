@@ -87,13 +87,13 @@ BOOST_AUTO_TEST_CASE(store_written_form_test) {
     BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
 
     // a row per item, each at its kind's version, and a geometry for each mesh, which the mesh
-    // refers to. The geometry holds its three blobs and one for its texture coordinates, whose
-    // counts match the mesh, and the mesh none
+    // refers to. The geometry holds its three blobs, one for its texture coordinates and one for
+    // its slots. Its counts match the mesh, and the mesh has none
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items"), 4);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'mesh' AND type_version = 2"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 2"), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE kind = 'mesh' AND type_version = 3"), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 3"), 2);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM buffers"), 0);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 8);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 10);
     BOOST_CHECK_EQUAL(query(scratch,
         "SELECT count FROM geometry_buffers JOIN items ON items.payload ->> '$.geometry' = geometry_buffers.geometry "
         "WHERE position = 0 AND role = 'edges'"),
@@ -260,7 +260,7 @@ BOOST_AUTO_TEST_CASE(store_shared_geometry_round_trip_test) {
     BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 2U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 8);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 10);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers WHERE role = 'attribute 0'"), 2);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(DISTINCT payload ->> '$.geometry') FROM items"), 2);
 
@@ -305,7 +305,7 @@ BOOST_AUTO_TEST_CASE(store_shared_geometry_round_trip_test) {
     BOOST_REQUIRE(store.write(scratch.path(), read).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 1U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 8);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 10);
 }
 
 /**
@@ -361,7 +361,7 @@ BOOST_AUTO_TEST_CASE(store_attributes_round_trip_test) {
     written.add(item(mesh));
     v3d::editor::store::Scene store(logger());
     BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 14);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry_buffers"), 15);
 
     v3d::editor::scene::Scene read;
     BOOST_REQUIRE(store.read(scratch.path(), &read).has_value());

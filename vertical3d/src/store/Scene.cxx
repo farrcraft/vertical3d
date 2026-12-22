@@ -718,6 +718,9 @@ std::expected<void, v3d::type::Failure> store(v3d::database::Database* database,
         return v3d::type::fail(database->error());
     }
     Records records;
+    for (const boost::shared_ptr<const v3d::material::Material>& material : scene.materials()) {
+        records.material(material->id);
+    }
     if (!storeGeometry(&writes, scene, savedGeometry, &records, afterGeometry, written)) {
         return v3d::type::fail(writes.error());
     }
@@ -840,10 +843,10 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     internal::Loaded loaded;
     std::int32_t version = 0;
     const std::expected<void, v3d::type::Failure> understood = header(&database, nullptr, &version)
+        .and_then([&]() { return internal::loadMaterials(&database, version, &loaded); })
         .and_then([&]() { return loadGeometry(&database, version, &loaded); })
         .and_then([&]() { return load(&database, version, &loaded); })
         .and_then([&]() { return loadAnimation(&database, version, &loaded); })
-        .and_then([&]() { return internal::loadMaterials(&database, version, &loaded); })
         .and_then([&]() { return loadSettings(&database, &loaded); });
     if (!understood) {
         return v3d::type::fail("Cannot read the scene " + path + ": " + understood.error().reason);

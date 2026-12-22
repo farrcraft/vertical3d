@@ -3,12 +3,15 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Assign.h>
 #include <api/brep/Primitives.h>
+#include <api/brep/Slots.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -58,6 +61,46 @@ BOOST_AUTO_TEST_CASE(scene_holds_materials_test) {
 
     scene.clear();
     BOOST_CHECK(scene.materials().empty());
+}
+
+/**
+ * An item says which material each slot has. A material is taken off every slot when it leaves the
+ * scene, and stays on them when another is put in its place.
+ **/
+BOOST_AUTO_TEST_CASE(scene_items_wear_materials_test) {
+    Scene scene;
+    const Material gold = Material::make("Gold");
+    const Material paint = Material::make("Paint");
+    scene.add(gold);
+    scene.add(paint);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    scene.add(cube);
+    BOOST_CHECK(cube->worn(0).nil());
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube->geometry(), "body").has_value());
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube->geometry(), "trim").has_value());
+    BOOST_REQUIRE(v3d::brep::setSlot(*cube->geometry(), { 0, 1 }, 0).has_value());
+    BOOST_REQUIRE(v3d::brep::setSlot(*cube->geometry(), { 2 }, 1).has_value());
+    BOOST_CHECK(cube->worn(0).nil());
+
+    const std::uint64_t before = cube->revision();
+    cube->materials({ { "body", gold.id }, { "trim", paint.id }, { "none", Id() } });
+    BOOST_CHECK_GT(cube->revision(), before);
+    BOOST_CHECK_EQUAL(cube->materials().size(), 2U);
+    BOOST_CHECK(cube->worn(1) == gold.id);
+    BOOST_CHECK(cube->worn(2) == paint.id);
+    BOOST_CHECK(cube->worn(3).nil());
+    BOOST_CHECK(cube->material("none").nil());
+
+    const std::vector<Scene::Worn> wearing = scene.wearing(gold.id);
+    BOOST_REQUIRE_EQUAL(wearing.size(), 1U);
+    BOOST_CHECK(wearing[0].mesh == cube);
+    BOOST_CHECK_EQUAL(wearing[0].slot, "body");
+
+    BOOST_REQUIRE(scene.replace(gold));
+    BOOST_CHECK(cube->worn(0) == gold.id);
+    BOOST_REQUIRE(scene.remove(gold.id));
+    BOOST_CHECK(cube->worn(0).nil());
+    BOOST_CHECK(cube->worn(2) == paint.id);
 }
 
 /**

@@ -186,7 +186,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [7](#step-7--the-material-library) | The material library | `api/` | 0321 | done |
 | [8](#step-8--images-and-colour) | Images and colour | `api/`, `moya/libmoya` | 0324 | done |
 | [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | done |
-| [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | open |
+| [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | done |
 | [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | open |
 | [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | open |
 | [13](#step-13--texture-sets-read-in) | Texture sets read in | `api/`, `src/command`, `src/app` | 0325 | open |
@@ -684,7 +684,7 @@ The scene holds materials, and the document saves them.
 Cases save and reload every input kind, undo each command, read a version 6 document and its
 migration, and keep an unassigned material.
 
-**State, 2026-12-21: done, not yet committed.** `scene::Scene` holds the materials in
+**State, 2026-12-21: finished.** `scene::Scene` holds the materials in
 the order of their names, each a `boost::shared_ptr<const material::Material>` that an edit
 replaces. `command::Material` creates, duplicates, renames, deletes and sets an input, and refuses
 an input that gives the material a fault `material::check()` finds. `store::MaterialCodec` writes
@@ -718,6 +718,28 @@ A material is assigned to an item and to faces of a mesh, as record 0323 says.
 Cases assign to an item and to faces, and run every modelling operation on a mesh with two
 materials. They undo and redo each, and save and reload. If the record allows it, they share a
 geometry between items that name different materials.
+
+**State, 2026-12-21: finished.** `brep::BRep` holds the slots, `Attributes::MATERIAL`
+names the face layer, and `api/brep/Slots.*` changes them together. `scene::item::Mesh` maps each
+slot's name to a material's id. `command::Look` assigns to items and to faces, and renames and
+removes a slot, and `document::Document` runs each. Deleting a material takes it off its slots, and
+undo gives it back.
+
+* **The document** stays at schema version 7. A geometry at version 3 has a `slots` blob, and a
+  mesh at version 3 a `materials` object. An older row is written again on the first write.
+* **An assignment changes no item that shares the geometry.** It adds a slot where it has to, and
+  [Scene.md](../editor/Scene.md#materials) has the rules.
+* **Merge.** No operation in the editor joins two geometries, so nothing matches slots by name yet.
+  Merging vertices keeps the slots.
+* **The suites.** `v3dtest_brep`, `v3dtest_material`, `v3dtest_vertical3d` and
+  `v3dtest_vertical3d_device` pass in `x64-Debug`. The cases are in `SlotsTest.cxx`, both
+  `MaterialsTest.cxx`, `MaterialTest.cxx`, `DocumentTest.cxx` and `ExportTest.cxx`.
+* **The analysers.** The objects of the 25 changed sources build clean in the `verify` tree. The
+  whole tree is analysed before the push.
+* **For step 12:** `Mesh::worn(face)` gives a face's material, and a nil id is none.
+* **For steps 15 and 20:** no menu, panel or script runs an assignment.
+* **For steps 18 and 19:** an import makes no slots. An export leaves out the slots and the
+  `material` layer, with one note for each mesh.
 
 ### Step 11 — moya binds materials to faces
 

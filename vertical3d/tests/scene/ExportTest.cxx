@@ -10,6 +10,7 @@
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/brep/Primitives.h>
+#include <api/brep/Slots.h>
 #include <api/curve/Curves.h>
 #include <api/curve/Poly.h>
 #include <api/interchange/Attribute.h>
@@ -223,6 +224,25 @@ BOOST_AUTO_TEST_CASE(items_become_nodes) {
     BOOST_CHECK_EQUAL(*written.nodes[4].mesh, 0U);
     BOOST_CHECK_EQUAL(*written.nodes[5].mesh, 0U);
     BOOST_CHECK(exported.notes.empty());
+}
+
+/**
+ * A mesh's materials are left out with one note, and its faces' slot numbers with them.
+ **/
+BOOST_AUTO_TEST_CASE(a_meshs_materials_are_noted) {
+    const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube, "body").has_value());
+    BOOST_REQUIRE(v3d::brep::setSlot(*cube, { 0 }, 0).has_value());
+    scene::Scene made;
+    made.add(boost::make_shared<item::Mesh>(cube));
+    made.add(boost::make_shared<item::Mesh>(cube));
+
+    const scene::Export exported = scene::exportScene(made);
+
+    BOOST_REQUIRE_EQUAL(exported.notes.size(), 1U);
+    BOOST_CHECK(exported.notes[0].starts_with("the materials of mesh "));
+    BOOST_REQUIRE_EQUAL(exported.scene.meshes.size(), 1U);
+    BOOST_CHECK(exported.scene.meshes[0].others.empty());
 }
 
 /**

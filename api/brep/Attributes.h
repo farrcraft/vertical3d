@@ -42,7 +42,8 @@ class Attributes final {
      * Float2 on corners. It holds a normal set on a corner in place of the one the corner
      * derives, as two numbers relative to the corners it is averaged with. (0, 0) is the derived
      * normal. UV names the first texture coordinate set and COLOR the first colour; a reader
-     * names further sets after its file.
+     * names further sets after its file. MATERIAL is an Int on faces, the number of the material
+     * slot each face is in, as BRep::slots() lists them.
      **/
     static constexpr std::string_view SHARP = "sharp";
     static constexpr std::string_view FLAT = "flat";
@@ -51,6 +52,7 @@ class Attributes final {
     static constexpr std::string_view CUSTOM_NORMAL = "custom_normal";
     static constexpr std::string_view UV = "uv";
     static constexpr std::string_view COLOR = "color";
+    static constexpr std::string_view MATERIAL = "material";
 
     /**
      * How many parts each domain has, indexed by Domain.

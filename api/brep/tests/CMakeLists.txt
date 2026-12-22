@@ -7,6 +7,7 @@ v3d_add_test(brep
 	"NormalsTest.cxx"
 	"OperationsTest.cxx"
 	"PrimitivesTest.cxx"
+	"SlotsTest.cxx"
 	"TriangulationTest.cxx"
 	"FaceTest.cxx"
 	"HalfEdgeTest.cxx"

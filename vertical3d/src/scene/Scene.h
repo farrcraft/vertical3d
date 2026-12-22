@@ -82,7 +82,8 @@ using Materials = std::vector<boost::shared_ptr<const v3d::material::Material>>;
  * **Materials.** The scene holds its materials in a list apart from its items. A material has no
  * placement and no parent, and is found by its id or its name. No two share an id, and no two
  * share a name. An item and a material may share one. The scene keeps a material that nothing
- * uses.
+ * uses. A mesh item names the material of each of its geometry's slots by its id, and a material
+ * taken out of the scene is taken off every slot that had it.
  *
  * **Animation.** The scene holds the curves that drive its items' properties, each by its
  * item's document id and the property's path, and the document's timeline. An item holds only
@@ -119,6 +120,14 @@ class Scene final {
         std::uint64_t items = 0;
 
         bool operator==(const Revision& other) const = default;
+    };
+
+    /**
+     * One slot of one mesh item, which has a material.
+     **/
+    struct Worn final {
+        boost::shared_ptr<item::Mesh> mesh;
+        std::string slot;
     };
 
     Scene();
@@ -302,7 +311,7 @@ class Scene final {
     boost::shared_ptr<const v3d::material::Material> replace(const v3d::material::Material& material);
 
     /**
-     * Take a material out of the scene.
+     * Take a material out of the scene. Every slot of every mesh item that had it then has none.
      *
      * @return whether a material of that id was there to remove
      **/
@@ -315,6 +324,18 @@ class Scene final {
      *        The nil id is for a material the scene does not hold
      **/
     std::string available(const std::string& wanted, const v3d::material::Id& id) const;
+
+    /**
+     * Every slot of every mesh item that has a material, in the scene's order.
+     **/
+    std::vector<Worn> wearing(const v3d::material::Id& id) const;
+
+    /**
+     * A name that is not among those taken. The name wanted is kept when it is free. Otherwise a
+     * number of three or more digits after its last dot is taken off, and the lowest free one from
+     * ".001" is put on.
+     **/
+    static std::string unused(const std::string& wanted, const std::unordered_set<std::string>& taken);
 
     /**
      * @return the mesh item of that id, or an empty pointer when there is none or the item
@@ -446,11 +467,11 @@ class Scene final {
     static void walk(const Walk& walk, const boost::shared_ptr<item::Item>& item);
 
     /**
-     * A name that is not among those taken. The name wanted is kept when it is free. Otherwise a
-     * number of three or more digits after its last dot is taken off, and the lowest free one from
-     * ".001" is put on.
+     * Take a material out of the list and count the change, leaving the slots that name it.
+     *
+     * @return whether a material of that id was there to take
      **/
-    static std::string unused(const std::string& wanted, const std::unordered_set<std::string>& taken);
+    bool take(const v3d::material::Id& id);
 
     /**
      * Put a material that nothing else holds in the list, at its name's place, and count the

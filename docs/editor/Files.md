@@ -76,7 +76,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `count` | How many keys it has |
 | | `keys` | 20 bytes a key: the frame, value, in slope and out slope as floats, then the interpolation (0 step, 1 linear, 2 Bezier) and whether it is automatic as a byte each, then two bytes of padding |
 | `geometry` | `id` | The geometry's id, which a mesh's payload names, the primary key |
-| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 2 |
+| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 3 |
 | `geometry_buffers` | `geometry` | The geometry the blob belongs to. Deleting the geometry deletes its blobs |
 | | `role`, `count`, `data` | As in `buffers`: what the blob is, how many entries it holds, and the entries |
 | `materials` | `id` | The material's id, a UUID as text in lower case, the primary key |
@@ -84,12 +84,13 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `type_version` | The version of its payload, `store::MaterialCodec::VERSION`, which is 1 |
 | | `payload` | A JSON object of what the material holds. The table checks that it is JSON |
 
-**The kinds**, each at version 2. Every kind's payload holds `order`, the item's rotation order,
-as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what the table gives:
+**The kinds**, a mesh at version 3 and the others at version 2. Every kind's payload
+holds `order`, the item's rotation order, as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what
+the table gives:
 
 | Kind | Payload | Blobs |
 |---|---|---|
-| `mesh` | `geometry`, the id of the geometry it shows | None |
+| `mesh` | `geometry`, the id of the geometry it shows, and `materials`, an object that holds the id of the material on each slot, by the slot's name. A slot with none has no entry | None |
 | `camera` | `projection` (`perspective` or `orthographic`), `fov` in degrees, `extent`, `clipping` as `[near, far]` | None |
 | `light` | `type` (`point`, `distant` or `spot`), `colour` as three numbers, `intensity`, `cone` and `delta` in radians | None |
 | `group` | `{}` | None |
@@ -119,6 +120,8 @@ shared one saves its attributes once. A geometry is these blobs:
   name follows, in UTF-8. Then come the values, `count` of them, one for each part of the
   domain. A Bool is a byte of 0 or 1, an Int a signed 32-bit integer, and the others 1, 2, 3 or 4
   floats.
+- `slots`: the names of the material slots, in order. Each is its length in bytes, an unsigned
+  32-bit integer, then the name in UTF-8. The attribute `material` holds the slot each face is in.
 
 **A material is a record of its own.** `MaterialCodec` writes and reads its payload. Every material
 the scene holds is written, though no item uses it. The payload has four fields:
@@ -171,7 +174,10 @@ and throws
 - an item's kind is not one this build reads
 - a payload is missing a field its version defines, has one it does not define, or has a value
   of the wrong type or out of range. An `order` that is not one of the six is out of range
-- a mesh names a geometry the document does not hold, or a mesh at version 2 has blobs of its own
+- a mesh names a geometry the document does not hold, or a mesh at version 2 or 3 has
+  blobs of its own
+- a mesh gives a material to a slot its geometry does not have, or names a material the document
+  does not hold
 - a geometry lacks one of its three blobs, or has a blob its version does not define. An
   attribute's blob that is out of the numbering counts as one
 - a blob's `count` does not fill it exactly, a number in it is not finite, or a Bool is neither 0
@@ -223,6 +229,9 @@ write to that document:
   each the scene no longer holds
 - writes `next_id`, the timeline, the render settings and the unit of length
 
+An item's material is written only for a slot its geometry has, and only when the scene holds the
+material.
+
 A material that would not read back as it is stops the write, and the reason names it. A constant
 whose value is not of its type is one, and so is a number that is not finite.
 
@@ -254,14 +263,16 @@ document has no materials. The first
 write to it adds what it lacks and sets the version to 7, in the same transaction as the rest of
 the write.
 
-Every kind and the geometry are at version 2, and the curves and the materials at version 1. A
-geometry at version 1 has its three blobs alone, and reads with no attributes, so every face is
-flat. The first write to the document writes every such geometry again at version 2, under its id,
-whether it changed or not. A row at version 1 of its kind has no `order` in its payload, and its
-item turns in `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs
-in `buffers`, so each one reads back with geometry of its own. A read takes such a row as it is.
-The first write to the document writes every such row again at version 2, whether its item changed
-or not, so the write leaves no row at version 1.
+A mesh and the geometry are at version 3, the other kinds at version 2, and the curves and the
+materials at version 1. A geometry at version 1 has its three blobs alone, and reads with no
+attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no material
+slots. A mesh at version 2 has no `materials`, and reads with none on any slot. The first write to
+the document writes every geometry at an older version again at version 3, under its id, whether it
+changed or not. A row at version 1 of its kind has no `order` in its payload, and its item turns in
+`XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in `buffers`,
+so each one reads back with geometry of its own. A read takes such a row as it is. The first write
+to the document writes every row at an older version again at its kind's version, whether its item
+changed or not.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,
 and no edit is pending. A read changes no item's values, which
@@ -413,6 +424,8 @@ document's items back, where they were at every frame.
   first UV set and the first colour are first. Creases are carried on their edges and points.
   Every other layer on points, faces or corners is carried on its part among the mesh's others,
   and one on edges is left out with a note.
+- **Materials.** None is written. A mesh with material slots has one note that says its materials
+  are left out, and its `material` layer is left out with them.
 - **Cameras and lights.** A lens is given for a picture of the render's size. Its angle runs
   from the bottom of the picture to the top, its aspect is the render's, and an orthographic
   extent is half the width and half the height. A spot light's cones are its cone, and its cone

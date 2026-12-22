@@ -7,10 +7,12 @@
 
 #include <api/animation/Curve.h>
 #include <api/log/Logger.h>
+#include <api/material/Id.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
@@ -21,6 +23,7 @@
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -258,6 +261,29 @@ class Document final {
     Outcome colour(scene::item::Component kind, const glm::vec3& colour);
 
     /**
+     * Give each mesh item among some items a material on every face, as one change. Items that
+     * share a mesh's geometry and are not given keep what they wear. Items that wear the material
+     * already change nothing, and that is not a refusal.
+     * @param material the material's id, or the nil id to leave the items with none
+     **/
+    Outcome assignMaterial(const scene::Items& items, const v3d::material::Id& material);
+
+    /**
+     * Give the selected faces of each selected mesh item a material, as one change. Another item
+     * that shares the geometry keeps what it wears on them.
+     * @param material the material's id, or the nil id to leave the faces with none
+     **/
+    Outcome assignMaterialToFaces(const v3d::material::Id& material);
+
+    /**
+     * Rename a material slot of a mesh item's geometry, or take it out, as one change, for every
+     * item that shares the geometry. A name another slot has takes the lowest free number after a
+     * dot. The faces of a slot taken out are in none.
+     **/
+    Outcome renameSlot(const boost::shared_ptr<scene::item::Mesh>& item, const command::Look::Renaming& renaming);
+    Outcome removeSlot(const boost::shared_ptr<scene::item::Mesh>& item, const std::string& slot);
+
+    /**
      * Step the history one command back or forward.
      **/
     Outcome undo();
@@ -377,6 +403,13 @@ class Document final {
      * @param said what it says it did
      **/
     Outcome commit(const boost::shared_ptr<command::Command>& command, const std::string& said);
+
+    /**
+     * Do a change to what meshes wear and record it, or say why there was none.
+     * @param said what it says when it is refused, and when it is done
+     * @param unchanged what it says when the change changes nothing
+     **/
+    Outcome wear(const command::Look::Made& made, const Said& said, const std::string& unchanged);
 
     /**
      * Record a modelling operation's change, or say why there was none. A modelling operation has

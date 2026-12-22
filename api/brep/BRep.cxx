@@ -145,6 +145,15 @@ std::expected<void, v3d::type::Failure> BRep::validate(void) const {
             return v3d::type::fail("face " + std::to_string(id) + " names an edge the mesh does not hold");
         }
     }
+    std::set<std::string> named;
+    for (const std::string & slot : slots_) {
+        if (slot.empty()) {
+            return v3d::type::fail("a material slot has no name");
+        }
+        if (!named.insert(slot).second) {
+            return v3d::type::fail("two material slots are named " + slot);
+        }
+    }
     return attributes_.validate(counts());
 }
 
@@ -232,6 +241,14 @@ Attributes& BRep::attributes(void) noexcept {
     return attributes_;
 }
 
+const std::vector<std::string>& BRep::slots(void) const noexcept {
+    return slots_;
+}
+
+std::vector<std::string>& BRep::slots(void) noexcept {
+    return slots_;
+}
+
 std::uint64_t BRep::changes(void) const noexcept {
     return changes_;
 }
@@ -247,6 +264,7 @@ BRep::Snapshot BRep::snapshot(void) const {
     snapshot.faces = faces_;
     snapshot.fullEdges = fullEdges_;
     snapshot.attributes = attributes_;
+    snapshot.slots = slots_;
     return snapshot;
 }
 
@@ -257,6 +275,7 @@ void BRep::restore(const Snapshot& snapshot) {
     faces_ = snapshot.faces;
     fullEdges_ = snapshot.fullEdges;
     attributes_ = snapshot.attributes;
+    slots_ = snapshot.slots;
 }
 
 std::expected<void, v3d::type::Failure> BRep::validateStrict(void) const {
