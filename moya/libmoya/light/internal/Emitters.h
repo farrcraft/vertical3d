@@ -30,17 +30,17 @@ void chains(const geometry::Prototypes & prototypes, const std::vector<std::uint
     const std::function<void(const std::vector<std::uint32_t> &, std::uint32_t)> & found);
 
 /**
- * The material a chain of instances gives its geometry: the innermost instance's that names one,
- * or kNoMaterial.
+ * The instance whose list a chain of instances takes its materials from, by its place among the
+ * prototypes': the innermost that names any, or kernel::surface::kNoInstance.
  **/
-std::uint32_t materialOf(const geometry::Prototypes & prototypes, const std::vector<std::uint32_t> & placed);
+std::uint32_t namingOf(const geometry::Prototypes & prototypes, const std::vector<std::uint32_t> & placed);
 
 /**
  * The light an emitting material makes: OpenPBR's emission luminance in its emission colour,
  * which camera rays see, in ACEScg. A flattened material holds its surface node's emission there.
- * It is an object, not a light of the scene. It emits from both faces where the instance that
- * places its geometry is double-sided. A material that is neither layered nor flattened, or emits
- * no luminance, makes none.
+ * It is an object, not a light of the scene, and names the material. It emits from both faces where
+ * the instance that places its geometry is double-sided. A material that is neither layered nor
+ * flattened, or emits no luminance, makes none.
  *
  * A material whose emission is shaded makes a shaded light. A closured one makes it only where its
  * group may emit and the shading's texture access runs groups, so a device that runs no OSL makes
@@ -56,9 +56,11 @@ std::map<std::uint32_t, scene::Handle> meshEmitters(const scene::Scene & scene);
 
 /**
  * Everything the lights of the prototypes' geometries are made from, as bytes. That is each chain
- * of instances from the world whose geometry a mesh light names, whose material emits, or whose
- * material encloses a medium. It holds the instances' transformations, what the material emits
- * and the geometry's points or dimensions. What a shaded light's material emits is its program's
+ * of instances from the world whose geometry a mesh light names, or some of whose faces take a
+ * material that emits or that encloses a medium. It holds the instances' transformations, the
+ * place of each such material and what it emits, the slots of the geometry's faces where they take
+ * more than one, and the geometry's points or dimensions. What a shaded light's material emits is
+ * its program's
  * instructions and values, and the description of its group. Two prototypes give the same bytes
  * when they give their geometries the same lights. Their volumes are left out. The materials are
  * the shading's surfaces'.

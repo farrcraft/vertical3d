@@ -5,8 +5,6 @@
 
 #pragma once
 
-#include <moya/libmoya/kernel/surface/Material.h>
-
 #include <cstdint>
 #include <limits>
 
@@ -17,10 +15,13 @@ namespace v3d::moya::kernel::surface {
 /** The geometry of an instance that places a group, which places no geometry. **/
 inline constexpr std::uint32_t kGroup = std::numeric_limits<std::uint32_t>::max();
 
+/** The place among the instances of one a chain does not hold. **/
+inline constexpr std::uint32_t kNoInstance = std::numeric_limits<std::uint32_t>::max();
+
 /**
  * An instance as shading reads it: its transformation from its prototype's space into the space
- * of the group that holds it, its keys when it moves, the geometry it places, its material and
- * its priority.
+ * of the group that holds it, and its keys when it moves. It also holds the geometry it places,
+ * its list of materials and its priority.
  **/
 struct Instance {
     /** The transformation when it holds still, and at its first sample when it moves. **/
@@ -32,8 +33,12 @@ struct Instance {
 
     std::uint32_t geometry { kGroup };
 
-    /** Its material among the surfaces', or kNoMaterial. **/
-    std::uint32_t material { kNoMaterial };
+    /**
+     * The first of its materials among the surfaces' slotMaterials, one for each slot, and how
+     * many it has, which is zero for an instance that names none.
+     **/
+    std::uint32_t materials { 0 };
+    std::uint32_t materialCount { 0 };
 
     /**
      * Its priority where the media of closed surfaces overlap. A hit takes the priority of the

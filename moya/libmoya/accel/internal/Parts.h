@@ -28,14 +28,8 @@ namespace v3d::moya::accel::internal {
 Part geometryPart(device::CpuDevice & device, const geometry::Prototypes & prototypes, const geometry::Geometry & geometry, bool cutOut);
 
 /**
- * Whether each geometry is placed by a chain of instances whose material is cut out. A chain's
- * material is the one its innermost instance that names a material names.
- **/
-std::vector<bool> cutOutGeometries(const geometry::Prototypes & prototypes);
-
-/**
  * Fills the CPU's record of each instance a group holds, from the roots the assembly holds for
- * their prototypes and whether the material each names is cut out, and gives whether the group
+ * their prototypes and whether any material each names is cut out, and gives whether the group
  * moves.
  **/
 bool placeMembers(const geometry::Prototypes & prototypes, const geometry::Group & members, Assembly & out);

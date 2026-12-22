@@ -13,7 +13,7 @@
  * holds a noisy gradient, an albedo of two halves, a normal, a summed channel and a closest one,
  * and some of its pixels no sample reached.
  **/
-namespace v3d::moya::tracing::denoising {
+namespace v3d::moya::tracing::cases::denoising {
 
 /**
  * The device's work resolves each picture of the film, the beauty's and every kind of channel's,
@@ -35,4 +35,4 @@ void denoisedTwiceIsTheSame(device::Device & device);
  **/
 void nearTheCpu(device::Device & device, device::Device & cpu);
 
-};  // namespace v3d::moya::tracing::denoising
+};  // namespace v3d::moya::tracing::cases::denoising

@@ -8,8 +8,10 @@
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/Surfaces.h>
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/light/Lights.h>
+#include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/light/Lights.h>
 #include <moya/libmoya/light/Shading.h>
 #include <moya/libmoya/scene/Declaration.h>
@@ -187,7 +189,7 @@ bool sameLight(const kernel::light::Light & left, const kernel::light::Light & r
         sameValue(left.triangles, right.triangles) && sameValue(left.count, right.count) && sameValue(left.tree, right.tree) && sameValue(left.leaves, right.leaves) &&
         sameValue(left.bricks, right.bricks) && left.camera == right.camera && sameValue(left.image, right.image) && sameValue(left.profile, right.profile) &&
         left.shadowLinked == right.shadowLinked && sameValue(left.shadowFirst, right.shadowFirst) && sameValue(left.shadowCount, right.shadowCount) &&
-        sameValue(left.label, right.label) && left.object == right.object && left.twoSided == right.twoSided;
+        sameValue(left.label, right.label) && left.object == right.object && sameValue(left.material, right.material) && left.twoSided == right.twoSided;
 }
 
 /**
@@ -316,6 +318,40 @@ BOOST_AUTO_TEST_CASE(moya_lights_kept_an_emitting_instance_moved_builds_the_tree
     Kept kept;
     edited(lit, kept, [&] { lit.scene.set(lit.lamp, "transform", scene::Value::matrix(glm::rotate(glm::mat4(1.0F), glm::radians(30.0F), glm::vec3 { 0.0F, 0.0F, 1.0F }))); });
     BOOST_TEST(kept.lights.madeLights().empty());
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+}
+
+// a face put in the slot of a material that emits makes the mesh's light again, from that face
+// alone. The light names its material, so an edit that moves the material among the scene's
+// materials makes it again too
+BOOST_AUTO_TEST_CASE(moya_lights_kept_a_face_given_an_emitting_material_builds_the_tree_test) {
+    Lit lit;
+    Kept kept;
+    const scene::Handle mesh = Lit::named(lit.scene, lit.floor, "prototype");
+    edited(lit, kept, [&] {
+        lit.scene.set(lit.floor, "material", scene::Value::handles({ lit.matte, lit.glowing }));
+        lit.scene.set(mesh, "slot", scene::Value::integers({ 0, 1 }));
+    });
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+    const kernel::light::Lights view = kept.lights.view();
+    std::uint32_t found = 0;
+    for (std::uint32_t i = 0; i < view.lights.size; ++i) {
+        const kernel::light::Light & light = view.lights[i];
+        if (light.shape == kernel::light::Shape::Mesh && light.chain[0] == lit.floor.index) {
+            ++found;
+            BOOST_TEST(light.material != kernel::surface::kNoMaterial);
+            // the first triangle is never drawn, and has no leaf
+            BOOST_TEST(view.triangles[light.triangles] == 0.0F);
+            BOOST_TEST(view.triangles[light.triangles + 1U] == 1.0F);
+            BOOST_TEST(view.triangleLeaves[light.leaves] == kernel::geometry::kNoPrimitive);
+            BOOST_TEST(view.triangleLeaves[light.leaves + 1U] != kernel::geometry::kNoPrimitive);
+        }
+    }
+    BOOST_TEST(found == 1U);
+
+    edited(lit, kept, [&] { lit.scene.set(mesh, "slot", scene::Value::integers({ 1, 0 })); });
     BOOST_TEST(kept.lights.builtTree());
     agrees(kept, lit.scene);
 }

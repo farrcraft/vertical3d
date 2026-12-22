@@ -96,15 +96,21 @@ scene::Handle volumeMaterial(scene::Scene & scene, const std::string & name, con
     return out;
 }
 
+/** A material of a medium that absorbs and emits, the same everywhere inside what wears it. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the absorption, then the emission
+scene::Handle glowingMaterial(scene::Scene & scene, const std::string & name, const glm::vec3 & absorption, const glm::vec3 & emission) {
+    const scene::Handle vdf = node(scene, name + " vdf", "ND_absorption_vdf", { { "absorption", scene::Value::vector(absorption) } });
+    const scene::Handle edf = node(scene, name + " edf", "ND_uniform_edf", { { "color", scene::Value::colour(emission, "ACEScg") } });
+    return volumeMaterial(scene, name, vdf, edf);
+}
+
 /**
  * A closed sphere of a radius about a centre, filled with a medium that absorbs and emits, the
  * same everywhere inside it.
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the absorption, then the emission
 void glowingSphere(scene::Scene & scene, float radius, const glm::vec3 & centre, const glm::vec3 & absorption, const glm::vec3 & emission) {
-    const scene::Handle vdf = node(scene, "glow vdf", "ND_absorption_vdf", { { "absorption", scene::Value::vector(absorption) } });
-    const scene::Handle edf = node(scene, "glow edf", "ND_uniform_edf", { { "color", scene::Value::colour(emission, "ACEScg") } });
-    const scene::Handle material = volumeMaterial(scene, "glow", vdf, edf);
+    const scene::Handle material = glowingMaterial(scene, "glow", absorption, emission);
     const scene::Handle sphere = scene.create("sphere", "glow");
     scene.set(sphere, "radius", scene::Value::number(radius));
     scene.set(sphere, "zmin", scene::Value::number(-radius));
@@ -322,6 +328,33 @@ BOOST_AUTO_TEST_CASE(moya_volume_lights_a_glowing_sphere_lights_alike_by_each_st
                 const film::Estimate sampled = lit(strategy, picking, 512);
                 BOOST_TEST(film::sigmas(sampled, tracked) < 4.0F, sampled.value << " against " << tracked.value);
             }
+        }
+    }
+}
+
+// a closed box whose faces take two materials of one glowing medium lights the floor as the box of
+// that one material does, by each strategy. A path is in the medium of the face it entered by, and
+// each medium has a light of its own, whose points emit only there
+BOOST_AUTO_TEST_CASE(moya_volume_lights_a_box_of_two_media_lights_as_one_test) {
+    const auto lit = [](const char * strategy, bool two, std::int32_t samples) {
+        return litFloor(strategy, "tree", samples, [&](scene::Scene & scene) {
+            const scene::Handle first = glowingMaterial(scene, "first", glm::vec3 { 1.0F }, glm::vec3 { 4.0F });
+            const scene::Handle second = glowingMaterial(scene, "second", glm::vec3 { 1.0F }, glm::vec3 { 4.0F });
+            const scene::Handle box = scene.create("mesh", "box");
+            scene.set(box, "P", scene::Value::points({ { 0.6F, -0.4F, -1.4F }, { 1.4F, -0.4F, -1.4F }, { 1.4F, 0.4F, -1.4F }, { 0.6F, 0.4F, -1.4F },
+                { 0.6F, -0.4F, -0.6F }, { 1.4F, -0.4F, -0.6F }, { 1.4F, 0.4F, -0.6F }, { 0.6F, 0.4F, -0.6F } }));
+            scene.set(box, "vertices", scene::Value::integers({ 4, 4, 4, 4, 4, 4 }));
+            scene.set(box, "indices", scene::Value::integers({ 0, 3, 2, 1, 4, 5, 6, 7, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7 }));
+            scene.set(box, "slot", scene::Value::integers({ 0, 1, 0, 1, 1, 0 }));
+            scene.set(instanced(scene, "box", box, {}, glm::mat4(1.0F)), "material", scene::Value::handles({ first, two ? second : first }));
+        });
+    };
+    const film::Estimate one = lit("bsdf", false, 2048);
+    BOOST_TEST(one.value > 0.0F);
+    for (const char * strategy : { "bsdf", "light", "mis" }) {
+        BOOST_TEST_CONTEXT(strategy) {
+            const film::Estimate two = lit(strategy, true, 1024);
+            BOOST_TEST(film::sigmas(two, one) < 4.0F, two.value << " against " << one.value);
         }
     }
 }

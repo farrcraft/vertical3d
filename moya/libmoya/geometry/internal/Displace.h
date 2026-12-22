@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/geometry/internal/Displaced.h>
 #include <moya/libmoya/geometry/internal/Piece.h>
 #include <moya/libmoya/geometry/subdivision/Surface.h>
 #include <moya/libmoya/geometry/subdivision/Tessellation.h>
@@ -48,8 +49,10 @@ struct Lift {
 };
 
 /**
- * Each place's lift above a cut surface, from a material's displacement, run on the host through
- * a CPU device as a shading point would run it.
+ * Lifts each place above a cut surface that a material's displacement moves, run on the host
+ * through a CPU device as a shading point would run it. A place belongs to the face of the first
+ * triangle it is a corner of, and is lifted where the triangle is among those the displacement
+ * moves. Every other place's lift is left as it was.
  *
  * Each place is shaded where it first lies among the triangles' corners, at the surface's first
  * sample. Its shading point lies where the placement puts it, with the limit's normal there as its
@@ -66,12 +69,15 @@ struct Lift {
  * @param piece the surface, cut and undisplaced, as one geometry
  * @param displacement the material's displacement, of values
  * @param corners the place at each triangle's corners, three per triangle
+ * @param moved whether the displacement moves each triangle
  * @param normals the limit's normal at each place, three floats each, in the surface's own space
  * @param logger where the texture cache logs, or none for it to log through a logger of its own
+ * @param lifts each place's lift, one for each
  **/
-std::vector<Lift> liftsOf(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
-    const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners, const std::vector<float> & normals,
-    const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger);
+void lift(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
+    const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners, const std::vector<bool> & moved,
+    const std::vector<float> & normals, const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger,
+    std::vector<Lift> & lifts);
 
 /** Holds each lift no longer than a bound, along its own direction. True when one was longer. **/
 bool heldWithin(std::vector<Lift> & lifts, float bound);
@@ -86,10 +92,11 @@ std::vector<glm::vec3> raised(const subdivision::Surface & surface, const subdiv
     const std::vector<Lift> & lifts);
 
 /**
- * What a displacement compiled to, as text: its instructions, its values, the files and colour
- * spaces of its images, and which groups of OSL shaders it runs, or nothing for none. Two cuts
+ * What a surface's displacements compiled to, as text: the instructions of each, its values, the
+ * files and colour spaces of its images, and which groups of OSL shaders it runs. Where the faces
+ * differ, the one each face takes follows. It is empty for a surface that takes none. Two cuts
  * displaced by the same text are displaced alike.
  **/
-std::string fingerprintOf(const material::Compiled * displacement);
+std::string fingerprintOf(const Displaced & displaced);
 
 };  // namespace v3d::moya::geometry::internal

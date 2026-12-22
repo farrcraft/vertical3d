@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Group.h>
+#include <moya/libmoya/geometry/internal/Displaced.h>
 #include <moya/libmoya/geometry/internal/Piece.h>
 #include <moya/libmoya/geometry/internal/Primvars.h>
 #include <moya/libmoya/geometry/internal/Programs.h>
@@ -15,6 +16,7 @@
 #include <moya/libmoya/geometry/subdivision/Tessellation.h>
 #include <moya/libmoya/kernel/camera/Camera.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
+#include <moya/libmoya/kernel/surface/Instance.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/volume/Volume.h>
 #include <moya/libmoya/material/Compile.h>
@@ -133,6 +135,24 @@ class Walk final {
     /** The index of a material among the prototypes', gathered once from its surface node. **/
     std::uint32_t material(const scene::Handle & handle);
 
+    /**
+     * An instance's list of materials, each by its index among the prototypes', or kNoMaterial for
+     * one that is null or was removed. Empty when it names none.
+     **/
+    std::vector<std::uint32_t> materials(const scene::Handle & handle);
+
+    /**
+     * The slot of each face of a mesh or a subdivision surface, or none where every face is in slot
+     * 0. A count of slots that is not that of its faces is reported, and puts every face there.
+     **/
+    std::vector<std::uint32_t> faceSlots(const scene::Handle & handle);
+
+    /**
+     * Gives each mesh and subdivision surface among the geometries the slots of its triangles.
+     * They are read from the scene at every gather and never kept, so an edit of them makes no
+     * geometry again.
+     **/
+    void placeSlots();
 
     /**
      * The index of a geometry among the geometries, gathered once or placed from the cache, or
@@ -173,10 +193,13 @@ class Walk final {
     /** Cuts every subdivision surface the instances reach, each where it is nearest the camera. **/
     void cutSurfaces();
 
-    /** Where a subdivision surface is placed, and the material its chain names there. **/
+    /**
+     * Where a subdivision surface is placed, and the instance whose materials its chain takes
+     * there, by its place among the prototypes', or kNoInstance.
+     **/
     struct Placement {
         glm::mat4 transform { 1.0F };
-        std::uint32_t material { kernel::surface::kNoMaterial };
+        std::uint32_t naming { kernel::surface::kNoInstance };
     };
 
     /**
@@ -188,16 +211,19 @@ class Walk final {
     /** The displacement of a material among the prototypes', when it displaces, or none. **/
     const material::Compiled * displacementOf(std::uint32_t material);
 
+    /** The displacement each face of a subdivision surface takes from its slot's material. **/
+    Displaced displacedOf(const Uncut & uncut, const Placement & placement);
+
     /**
-     * Moves the points a subdivision surface was cut into, at every sample, by a displacement run
-     * at each place, as Displace.h says. Each sample moves along its own limit normals, and its
-     * tangent at the first sample laid flat against them. A displacement longer than the
-     * surface's bound is held to it, and reported.
+     * Moves the points a subdivision surface was cut into, at every sample, each place by the
+     * displacement of the face it lies on, as Displace.h says. Each sample moves along its own
+     * limit normals, and its tangent at the first sample laid flat against them. A displacement
+     * longer than the surface's bound is held to it, and reported. A place on a face that takes no
+     * displacement stays where it is. One that faces share takes the point its first face gives it.
      *
      * @param mark where the surface's values begin among the prototypes'
      **/
-    void displace(const Uncut & uncut, const subdivision::Tessellation & tessellation, const material::Compiled & displacement, const glm::mat4 & placement,
-        const Mark & mark);
+    void displace(const Uncut & uncut, const subdivision::Tessellation & tessellation, const Displaced & displaced, const glm::mat4 & placement, const Mark & mark);
 
     /**
      * The index of curves among the geometries, cut once, or nothing when they cannot be cut into
@@ -258,7 +284,7 @@ class Walk final {
     /**
      * Places an instance of a volume as kernel code reads it, at the end of a chain of the
      * instances of groups that reach it. The chain names a material and the kinds of ray it is
-     * visible to. The innermost instance that names a material gives it.
+     * visible to. The innermost instance that names materials gives it, by its slot 0.
      *
      * A volume whose material has a volume program reads its field named density, and each field
      * that program reads, in the order the volume names them. It walks its density, or its first

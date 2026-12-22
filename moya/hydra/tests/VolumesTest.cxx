@@ -98,7 +98,7 @@ def Material "Fog" {
     }
 }
 )"), 4, 2).describe();
-    holds(described, "instance \"/fog\"", "material handle = material \"/Fog\"");
+    holds(described, "instance \"/fog\"", "material handle[1] = material \"/Fog\"");
     holds(described, "material \"/Fog\"", "volume handle = shader \"/Fog/Medium\"");
 }
 

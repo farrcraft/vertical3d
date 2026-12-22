@@ -208,8 +208,20 @@ Declaration moving(const char * name, float fallback) {
     return Declaration { .name = name, .type = Type::Float, .motion = true, .fallback = Value::number(fallback) };
 }
 
+/**
+ * The slot of each face, by which it takes its material from an instance's list. A mesh that gives
+ * none has every face in slot 0.
+ **/
+Declaration slots() {
+    return Declaration { .name = "slot",
+        .type = Type::Integer,
+        .count = Declaration::kAny,
+        .fallback = Value::integers({}),
+        .interpolation = Interpolation::Uniform };
+}
+
 Kind mesh() {
-    return Kind { .name = "mesh", .parameters = { points(), integers("vertices"), integers("indices") }, .primvars = true };
+    return Kind { .name = "mesh", .parameters = { points(), integers("vertices"), integers("indices"), slots() }, .primvars = true };
 }
 
 Kind subdivision() {
@@ -218,6 +230,7 @@ Kind subdivision() {
             points(),
             integers("vertices"),
             integers("indices"),
+            slots(),
             Declaration { .name = "scheme",
                 .type = Type::String,
                 .fallback = Value::string("catmull-clark"),
@@ -336,7 +349,11 @@ Kind in(Kind kind, Category category) {
     return kind;
 }
 
-/** An instance, which may place a kind of the schema's surfaces, quadrics, volumes and groups. **/
+/**
+ * An instance, which may place a kind of the schema's surfaces, quadrics, volumes and groups. Its
+ * material lists the material of each slot of what it places, and names none until a client sets
+ * it.
+ **/
 Kind instance(const Schema & schema) {
     return Kind { .name = "instance",
         .parameters = {
@@ -346,7 +363,12 @@ Kind instance(const Schema & schema) {
                 .targets = namedIn(schema, { Category::Surface, Category::Quadric, Category::Volume, Category::Group }) },
             Declaration { .name = "group", .type = Type::Handle, .fallback = Value::handle({}), .targets = { "group" } },
             Declaration { .name = "transform", .type = Type::Matrix, .motion = true, .fallback = Value::matrix(glm::mat4(1.0F)) },
-            Declaration { .name = "material", .type = Type::Handle, .fallback = Value::handle({}), .targets = { "material" } },
+            Declaration { .name = "material",
+                .type = Type::Handle,
+                .count = Declaration::kAny,
+                .fallback = Value::handle({}),
+                .targets = { "material" },
+                .gaps = true },
             Declaration { .name = "camera", .type = Type::Integer, .fallback = Value::integer(1) },
             Declaration { .name = "shadow", .type = Type::Integer, .fallback = Value::integer(1) },
             Declaration { .name = "indirect", .type = Type::Integer, .fallback = Value::integer(1) },

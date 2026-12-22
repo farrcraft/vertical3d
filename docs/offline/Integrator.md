@@ -161,8 +161,8 @@ and a ray generation program of OptiX's pipeline on CUDA. Both run the GPU layer
   queue never reaches the picture, since each path writes only its own slot.
 - **Paths waiting to be shaded are sorted by material**, so that neighbouring threads shade the
   same material. A path that joins the surface list counts itself into the bucket of its hit's
-  material, read from the hit's instances alone, and a hit of no material has a bucket of its
-  own. One thread then sums the counts into where each bucket starts, and a kernel places each
+  material, read from the hit's face and instances alone. A hit of no material has a bucket of
+  its own. One thread then sums the counts into where each bucket starts, and a kernel places each
   path at its bucket's next place in a sorted list, which the surface stage runs. A thread's place
   never reaches the picture, so the bytes are those of an unsorted render.
 - **Only a scene of at least two materials is sorted.** The sort adds two launches to every step,

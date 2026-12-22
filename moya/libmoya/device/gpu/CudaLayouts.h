@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/device/cuda/StructuresInput.h>
 #include <moya/libmoya/device/gpu/CudaLayout.h>
+#include <moya/libmoya/geometry/slot/CutOuts.h>
 
 #include <cstdint>
 #include <map>
@@ -101,11 +102,11 @@ class CudaLayouts final {
     /** A group by its index, or the world. **/
     const geometry::Group & group(std::uint32_t index) const;
 
-    /** Whether an instance's surfaces are cut out, inside a chain that has them as around says. **/
-    bool cutOut(const geometry::Instance & instance, bool around) const;
-
-    /** Marks each geometry a cut-out chain reaches from a group with room for more instances. **/
-    void reach(std::uint32_t from, std::uint32_t room, bool around);
+    /**
+     * Marks each geometry that is cut out where a chain reaches it from a group with room for more
+     * instances, inside a chain that takes its materials from a list, as CutOuts numbers it.
+     **/
+    void reach(std::uint32_t from, std::uint32_t room, std::uint32_t around);
 
     /** Every time a geometry is sampled at, rising, each once. **/
     std::vector<float> timesOf(const geometry::Geometry & held) const;
@@ -142,6 +143,7 @@ class CudaLayouts final {
     std::uint32_t scene(std::uint32_t from, std::uint32_t room);
 
     const geometry::Prototypes & prototypes_;
+    geometry::slot::CutOuts cutOuts_;
     const glm::vec3 * points_;
     const CudaLayout * earlier_;
     std::set<std::uint32_t> rebuilt_;
@@ -151,7 +153,7 @@ class CudaLayouts final {
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> earlierScenes_;
 
     CudaLayout out_;
-    std::set<std::tuple<std::uint32_t, std::uint32_t, bool>> reached_;
+    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> reached_;
     std::set<std::uint32_t> filtered_;
     std::map<std::uint32_t, std::uint32_t> geometries_;
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> scenes_;

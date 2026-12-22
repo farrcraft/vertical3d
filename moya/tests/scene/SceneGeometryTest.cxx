@@ -95,6 +95,7 @@ BOOST_AUTO_TEST_CASE(moya_scene_a_mesh_holds_its_points_topology_and_primvars_te
         "    Cs colour[1] uniform = (1, 0, 0)\n"
         "    P point[4] = (0, 0, 0) (1, 0, 0) (1, 1, 0) (0, 1, 0)\n"
         "    indices integer[4] = 0 1 2 3\n"
+        "    slot integer[0] =\n"
         "    vertices integer[1] = 4\n";
     BOOST_TEST(describe(scene) == expected);
 }

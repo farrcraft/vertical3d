@@ -11,7 +11,7 @@ runs.
 
 ## The gathered material
 
-The gather reads the material each instance names, once per material, and reads it again on every
+The gather reads the materials each instance lists, once per material, and reads each again on every
 update, so a changed material takes effect as the hierarchy does. A material whose surface node is
 of language `materialx` is compiled, as [Compiling a material](#compiling-a-material) says. One of
 language `ri` is compiled too, as [RI's built-in surfaces](#ris-built-in-surfaces) says, and one
@@ -27,8 +27,9 @@ as [Surfaces of BSDF nodes](#surfaces-of-bsdf-nodes) says. The gather gives ever
 diffuse closure of scale one.
 Code can set others on the gathered prototypes, and `integrate::render()` renders prototypes it
 is given, as [Integrator.md](Integrator.md#rendering-a-scene) says. A shading point names the
-material of the innermost instance of its chain that names one, so an instance in a group with no
-material takes the material of an instance that places the group.
+material of its face's slot, from the list of the innermost instance of its chain that names any, as
+[Scene.md](Scene.md#slots) says. An instance in a group with no material therefore takes the
+materials of an instance that places the group, and one mesh may wear several materials.
 
 ### Compiling a material
 

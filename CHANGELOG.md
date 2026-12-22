@@ -71,6 +71,10 @@ that section to its version, and the section becomes the release's notes.
 - A cut-out rig plays through `animation::Mixer`: `rig::sample(rig, mixer, clips, &pose)` mixes its
   joints, colours and deform weights. An entry's `attachmentThreshold` and `drawOrderThreshold` say
   how far into a fade the outgoing clip keeps its attachments and its draw order.
+- moya binds materials to a mesh's faces. A mesh or a subdivision surface declares `slot`, an
+  integer for each face, and an instance's `material` is a list with an entry for each slot.
+  Cut-outs, displacement, emission, enclosed media and Cryptomatte follow each face's material, on
+  the CPU and on both GPUs. An edit of a slot or of the list reaches a render that is running.
 
 ### Changed
 

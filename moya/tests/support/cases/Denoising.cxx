@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/film/Combine.h>
 #include <moya/libmoya/kernel/film/Pixels.h>
 #include <moya/libmoya/kernel/film/Resolve.h>
+#include <moya/tests/support/Heard.h>
 
 #include <cmath>
 #include <cstddef>
@@ -31,9 +32,8 @@
 #include <glm/vec2.hpp>
 
 #include "Denoising.h"
-#include "Heard.h"
 
-namespace v3d::moya::tracing::denoising {
+namespace v3d::moya::tracing::cases::denoising {
 namespace {
 
 namespace film = v3d::moya::film;
@@ -177,4 +177,4 @@ void nearTheCpu(device::Device & device, device::Device & cpu) {
     BOOST_TEST(rms <= 0.01 * mean);
 }
 
-};  // namespace v3d::moya::tracing::denoising
+};  // namespace v3d::moya::tracing::cases::denoising

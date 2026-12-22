@@ -52,6 +52,8 @@ class Surfaces final {
     boost::shared_ptr<device::Buffer> instances_;
     boost::shared_ptr<device::Buffer> byId_;
     boost::shared_ptr<device::Buffer> primvars_;
+    boost::shared_ptr<device::Buffer> faceSlots_;
+    boost::shared_ptr<device::Buffer> slotMaterials_;
     boost::shared_ptr<device::Buffer> materials_;
     boost::shared_ptr<device::Buffer> instructions_;
     boost::shared_ptr<device::Buffer> programValues_;

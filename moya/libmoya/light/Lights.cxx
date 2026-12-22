@@ -16,6 +16,8 @@
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/ShapedLight.h>
+#include <moya/libmoya/geometry/slot/Slots.h>
+#include <moya/libmoya/geometry/slot/Worn.h>
 #include <moya/libmoya/geometry/World.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/Constants.h>
@@ -35,7 +37,6 @@
 #include <moya/libmoya/kernel/light/link/LinkStep.h>
 #include <moya/libmoya/kernel/light/Tree.h>
 #include <moya/libmoya/kernel/spectrum/Acescg.h>
-#include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/volume/Volume.h>
 #include <moya/libmoya/light/internal/Emitters.h>
 #include <moya/libmoya/light/internal/Estimates.h>
@@ -67,6 +68,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -94,6 +96,12 @@ constexpr float kSphereOverDisk = 4.0F;
 
 /** The kinds of the objects no light reads but through the reach and the shutter. **/
 constexpr std::array<std::string_view, 4> kQuietKinds { "camera", "options", "output", "channel" };
+
+/**
+ * The subtrees the mesh lights share. Each is found by its geometry, whether its triangles emit
+ * from both faces, and which triangles emit. That list is empty where every one does.
+ **/
+using Subtrees = std::map<std::tuple<std::uint32_t, bool, std::vector<bool>>, internal::Subtree>;
 
 /** A light's box in its prototype's space: its shape's, or a point at its origin. **/
 accel::Box localBox(const kernel::light::Light & light) {
@@ -324,12 +332,16 @@ kernel::light::Bounds meshBounds(const geometry::Prototypes & prototypes, const 
     return out;
 }
 
+
 /**
  * A mesh light made where a chain of instances places a geometry of triangles, appended to what
  * is gathered with its power. made holds what it emits, whether camera rays see it, and whether
- * it is normalised by its area. It leads into the geometry's subtree, which the first light that
- * places the geometry builds. A chain that places triangles of no area adds nothing. The handle
- * is the mesh light's, or one no scene gave for a material that emits.
+ * it is normalised by its area. It leads into the subtree of the triangles that emit, which the
+ * first light to emit from the same ones builds. A chain that places triangles of no area adds
+ * nothing. The handle is the mesh light's, or one no scene gave for a material that emits.
+ *
+ * emits holds whether each triangle emits, and is empty where every one does. One that does not
+ * counts as one of no area.
  *
  * A shaded light weighs each triangle's area by what internal::weighed() gives of its estimate,
  * for its chances and in a subtree of its own. Its power is pi times the sum of each triangle's
@@ -337,7 +349,7 @@ kernel::light::Bounds meshBounds(const geometry::Prototypes & prototypes, const 
  **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - what is read, then what is built
 void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading, kernel::light::Light made, bool normalise, const scene::Handle & handle,
-    const std::vector<std::uint32_t> & placed, std::uint32_t at, std::map<std::pair<std::uint32_t, bool>, internal::Subtree> & subtrees, internal::Gathered & out) {
+    const std::vector<std::uint32_t> & placed, std::uint32_t at, const std::vector<bool> & emits, Subtrees & subtrees, internal::Gathered & out) {
     const geometry::Geometry & shape = prototypes.geometries[at];
     glm::mat4 toWorld { 1.0F };
     for (const std::uint32_t member : placed) {
@@ -350,20 +362,26 @@ void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading
         made.chain[level] = prototypes.instances[placed[level]].id;
     }
     made.geometry = at;
-    const std::vector<glm::vec3> areas = emittingAreas(prototypes, toWorld, shape);
+    std::vector<glm::vec3> areas = emittingAreas(prototypes, toWorld, shape);
+    std::vector<float> factors;
+    for (std::size_t i = 0; i < emits.size(); ++i) {
+        factors.push_back(emits[i] ? 1.0F : 0.0F);
+        areas[i] *= factors.back();
+    }
     std::vector<float> lengths;
     float size = 0.0F;
     for (const glm::vec3 & area : areas) {
         lengths.push_back(glm::length(area));
         size += lengths.back();
     }
-    std::vector<float> factors;
     std::vector<float> weights = lengths;
     double emitted = 0.0;
     if (made.shaded) {
         const std::vector<float> estimated = internal::estimates(shading, made, shape.count, prototypes.open);
-        factors = internal::weighed(lengths, estimated);
+        const std::vector<float> weighed = internal::weighed(lengths, estimated);
+        factors.resize(lengths.size(), 1.0F);
         for (std::size_t i = 0; i < lengths.size(); ++i) {
+            factors[i] *= weighed[i];
             weights[i] = lengths[i] * factors[i];
             emitted += static_cast<double>(lengths[i]) * estimated[i];
         }
@@ -372,10 +390,10 @@ void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading
     if (sums.empty()) {
         return;
     }
-    const std::pair<std::uint32_t, bool> key { at, made.twoSided };
+    const Subtrees::key_type key { at, made.twoSided, emits };
     auto shared = subtrees.find(key);
     if (shared == subtrees.end() && !made.shaded) {
-        shared = subtrees.emplace(key, subtreeOf(prototypes, shape, made.twoSided, out)).first;
+        shared = subtrees.emplace(key, subtreeOf(prototypes, shape, made.twoSided, out, factors)).first;
     }
     const internal::Subtree subtree = made.shaded ? subtreeOf(prototypes, shape, made.twoSided, out, factors) : shared->second;
     made.triangles = static_cast<std::uint32_t>(out.triangles.size());
@@ -407,11 +425,12 @@ void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading
 /**
  * The scene's mesh lights and its emitting materials, each a light for every chain of instances
  * that places its geometry, appended to what is gathered with their powers. A chain whose
- * geometry a mesh light names makes that light, then the light of its material where its material
- * emits, so the two lie together and add. Each triangle's chance is appended to the triangles,
- * and the first light each instance in the world places to the meshes. Each geometry that emits
- * has one subtree, which each light that places it leads into from the top tree, but a shaded
- * light's, which has its own. A geometry with
+ * geometry a mesh light names makes that light, then one for each material of its faces that
+ * emits, which emits from the triangles that take it, so they lie together and add. Each
+ * triangle's chance is appended to the triangles, and the first light each instance in the world
+ * places to the meshes. Each geometry that emits has one subtree for each set of its triangles
+ * that emits, which each light that places it leads into from the top tree, but a shaded light's,
+ * which has its own. A geometry with
  * no triangles emits nothing, and a mesh light that names one is reported. named holds the mesh
  * light that makes each geometry emit, by the geometry's index in the scene, and made each light
  * of the scene as it was made, by its index.
@@ -420,15 +439,20 @@ void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototy
     const std::map<std::uint32_t, internal::Made> & made, const boost::shared_ptr<log::Logger> & logger,
     internal::Gathered & out) {
     std::set<std::uint32_t> reported;
-    std::map<std::pair<std::uint32_t, bool>, internal::Subtree> subtrees;
+    Subtrees subtrees;
+    const geometry::slot::Slots slots(prototypes);
     std::vector<std::uint32_t> chain;
     internal::chains(prototypes, prototypes.world.instances, chain, [&](const std::vector<std::uint32_t> & placed, std::uint32_t at) {
         const geometry::Geometry & shape = prototypes.geometries[at];
         const auto naming = named.find(shape.id);
-        kernel::light::Light glowing;
-        const bool glows =
-            internal::materialEmitter(prototypes, shading, internal::materialOf(prototypes, placed), prototypes.instances[placed.back()].doubleSided, glowing);
-        if (naming == named.end() && !glows) {
+        std::vector<std::pair<kernel::light::Light, std::vector<bool>>> glowing;
+        for (const geometry::slot::Worn & worn : slots.worn(at, internal::namingOf(prototypes, placed))) {
+            kernel::light::Light light;
+            if (internal::materialEmitter(prototypes, shading, worn.material, prototypes.instances[placed.back()].doubleSided, light)) {
+                glowing.emplace_back(light, slots.taking(at, worn));
+            }
+        }
+        if (naming == named.end() && glowing.empty()) {
             return;
         }
         if (shape.form != kernel::geometry::primitive::Form::Triangles) {
@@ -439,50 +463,55 @@ void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototy
         }
         if (naming != named.end()) {
             const internal::Made & light = made.at(naming->second.index);
-            appendMesh(prototypes, shading, light.light, light.normalise, naming->second, placed, at, subtrees, out);
+            appendMesh(prototypes, shading, light.light, light.normalise, naming->second, placed, at, {}, subtrees, out);
         }
-        if (glows) {
-            appendMesh(prototypes, shading, glowing, false, scene::Handle {}, placed, at, subtrees, out);
+        for (const auto & [light, emits] : glowing) {
+            appendMesh(prototypes, shading, light, false, scene::Handle {}, placed, at, emits, subtrees, out);
         }
     });
 }
 
 /**
+ * Appends a light over a medium that emits, where a chain of instances places it, to what is
+ * gathered with its power, and gives its place among the lights.
+ **/
+std::uint32_t addGlowing(const geometry::Prototypes & prototypes, internal::Glowing made, const std::vector<std::uint32_t> & placed, internal::Gathered & out) {
+    glm::mat4 toWorld { 1.0F };
+    for (const std::uint32_t member : placed) {
+        toWorld = toWorld * geometry::transformAt(prototypes.instances[member], prototypes.open);
+    }
+    accel::Box box = accel::moveBox(made.box, made.light.transform);
+    for (auto level = placed.rbegin(); level != placed.rend(); ++level) {
+        box = placedBox(box, prototypes.instances[*level], prototypes.open, prototypes.close);
+    }
+    made.light.depth = static_cast<std::uint32_t>(placed.size());
+    for (std::size_t level = 0; level < placed.size(); ++level) {
+        made.light.chain[level] = prototypes.instances[placed[level]].id;
+    }
+    const float stretch = std::fabs(glm::determinant(glm::mat3(toWorld * made.light.transform)));
+    internal::Leaf leaf { .bounds = internal::everyDirection(box.lower, box.upper), .held = static_cast<std::uint32_t>(out.lights.size()) };
+    leaf.bounds.power = kWholeSphere * made.emitted * stretch;
+    out.top.push_back(leaf);
+    out.lights.push_back(made.light);
+    out.handles.push_back(scene::Handle {});
+    out.powers.push_back(leaf.bounds.power);
+    return leaf.held;
+}
+
+/**
  * The scene's volume lights, appended to what is gathered with their powers. A volume whose program
- * emits makes one, and each chain of instances that places a closed surface makes one where the
- * surface's material encloses a medium that emits. Each is an object, which camera rays see, in no
- * group. Its power is four pi times what it emits over its own space, times the volume the world
- * gives a unit of that space as the shutter opens. Its box in the top tree holds its bricks where
- * its chain places them over the shutter, and it emits along every direction. A volume whose chain
- * the prototypes do not hold makes none.
+ * emits makes one, and each chain of instances that places a closed surface makes one for each
+ * material of the surface's faces that encloses a medium that emits. Each is an object, which
+ * camera rays see, in no group. Its power is four pi times what it emits over its own space, times
+ * the volume the world gives a unit of that space as the shutter opens. Its box in the top tree
+ * holds its bricks where its chain places them over the shutter, and it emits along every
+ * direction. A volume whose chain the prototypes do not hold makes none.
  **/
 void volumeLights(const geometry::Prototypes & prototypes, const Shading & shading, internal::Gathered & out) {
     std::map<std::uint32_t, std::uint32_t> byId;
     for (std::size_t i = 0; i < prototypes.instances.size(); ++i) {
         byId.emplace(prototypes.instances[i].id, static_cast<std::uint32_t>(i));
     }
-    const auto add = [&](internal::Glowing made, const std::vector<std::uint32_t> & placed) {
-        glm::mat4 toWorld { 1.0F };
-        for (const std::uint32_t member : placed) {
-            toWorld = toWorld * geometry::transformAt(prototypes.instances[member], prototypes.open);
-        }
-        accel::Box box = accel::moveBox(made.box, made.light.transform);
-        for (auto level = placed.rbegin(); level != placed.rend(); ++level) {
-            box = placedBox(box, prototypes.instances[*level], prototypes.open, prototypes.close);
-        }
-        made.light.depth = static_cast<std::uint32_t>(placed.size());
-        for (std::size_t level = 0; level < placed.size(); ++level) {
-            made.light.chain[level] = prototypes.instances[placed[level]].id;
-        }
-        const float stretch = std::fabs(glm::determinant(glm::mat3(toWorld * made.light.transform)));
-        internal::Leaf leaf { .bounds = internal::everyDirection(box.lower, box.upper), .held = static_cast<std::uint32_t>(out.lights.size()) };
-        leaf.bounds.power = kWholeSphere * made.emitted * stretch;
-        out.top.push_back(leaf);
-        out.lights.push_back(made.light);
-        out.handles.push_back(scene::Handle {});
-        out.powers.push_back(leaf.bounds.power);
-        return leaf.held;
-    };
     out.glowing.assign(prototypes.volumes.size(), kernel::geometry::kNoPrimitive);
     for (std::uint32_t volume = 0; volume < prototypes.volumes.size(); ++volume) {
         const kernel::volume::Volume & placed = prototypes.volumes[volume];
@@ -495,18 +524,21 @@ void volumeLights(const geometry::Prototypes & prototypes, const Shading & shadi
         }
         internal::Glowing made;
         if (chain.size() == placed.depth && internal::gridGlow(prototypes, shading, volume, out, made)) {
-            out.glowing[volume] = add(made, chain);
+            out.glowing[volume] = addGlowing(prototypes, made, chain, out);
         }
     }
+    const geometry::slot::Slots slots(prototypes);
     std::vector<std::uint32_t> chain;
     internal::chains(prototypes, prototypes.world.instances, chain, [&](const std::vector<std::uint32_t> & placed, std::uint32_t at) {
-        const std::uint32_t material = internal::materialOf(prototypes, placed);
-        if (material == kernel::surface::kNoMaterial || material >= shading.surfaces.materials.size || !shading.surfaces.materials[material].encloses()) {
-            return;
-        }
-        internal::Glowing made;
-        if (internal::enclosedGlow(prototypes, at, shading.surfaces.materials[material].medium.emission, out, made)) {
-            out.enclosing.push_back(add(made, placed));
+        for (const geometry::slot::Worn & worn : slots.worn(at, internal::namingOf(prototypes, placed))) {
+            if (worn.material >= shading.surfaces.materials.size || !shading.surfaces.materials[worn.material].encloses()) {
+                continue;
+            }
+            internal::Glowing made;
+            if (internal::enclosedGlow(prototypes, at, shading.surfaces.materials[worn.material].medium.emission, out, made)) {
+                made.light.material = worn.material;
+                out.enclosing.push_back(addGlowing(prototypes, made, placed, out));
+            }
         }
     });
 }

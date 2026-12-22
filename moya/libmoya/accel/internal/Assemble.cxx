@@ -16,6 +16,7 @@
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/geometry/slot/CutOuts.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -31,7 +32,7 @@ Assembly assembleKeeping(device::CpuDevice & device, const geometry::Prototypes 
     out.instances.resize(prototypes.instances.size());
     std::vector<bool> geometryBuilt;
     std::vector<LinearBox> geometryBounds;
-    const std::vector<bool> cutOut = cutOutGeometries(prototypes);
+    const std::vector<bool> cutOut = geometry::slot::CutOuts(prototypes).geometries();
     for (std::size_t index = 0; index < prototypes.geometries.size(); ++index) {
         const geometry::Geometry & geometry = prototypes.geometries[index];
         const auto kept = held.geometries.find(geometry.id);

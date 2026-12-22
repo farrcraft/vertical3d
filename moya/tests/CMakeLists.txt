@@ -13,7 +13,7 @@ v3d_test_parts(moya
 	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_session* moya_kept_* moya_assembler_*
 		moya_events_*
 	PART geometry CASES moya_builder_* moya_traversal_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
-		moya_subdivision_* moya_displacement_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
+		moya_subdivision_* moya_displacement_* moya_face_materials_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
 	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_* moya_oslstate_*
 	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
 		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_guide_* moya_checkpoint_*
@@ -48,6 +48,8 @@ v3d_add_test(moya
 	"kernel/bsdf/ConductorTest.cxx"
 	"kernel/bsdf/DielectricTest.cxx"
 	"geometry/DisplacementTest.cxx"
+	"geometry/FaceMaterialsTest.cxx"
+	"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 	"kernel/bsdf/FlattenedTest.cxx"
 	"kernel/bsdf/FuzzTest.cxx"
 	"kernel/surface/GeometricNodesTest.cxx"
@@ -103,10 +105,11 @@ v3d_add_test(moya
 	"kernel/bsdf/SchlickTest.cxx"
 	"scene/SceneClientTest.cxx"
 	"scene/SessionTest.cxx"
-	"support/Denoising.h" "support/Denoising.cxx"
+	"support/cases/Denoising.h" "support/cases/Denoising.cxx"
 	"support/References.h" "support/References.cxx"
 	"support/Runs.h" "support/Runs.cxx"
-	"support/Sessions.h" "support/Sessions.cxx"
+	"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
+	"support/cases/Sessions.h" "support/cases/Sessions.cxx"
 	"scene/SceneBuildersTest.cxx"
 	"scene/SceneDescriptionTest.cxx"
 	"scene/SceneGeometryTest.cxx"
@@ -207,8 +210,10 @@ if(V3D_MOYA_HIP)
 		"support/Tracing.h"
 		"support/gpu/programs/Values.h"
 		"support/Benched.h" "support/Benched.cxx"
-		"support/Denoising.h" "support/Denoising.cxx"
-		"support/Sessions.h" "support/Sessions.cxx"
+		"support/cases/Denoising.h" "support/cases/Denoising.cxx"
+		"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
+		"support/cases/Sessions.h" "support/cases/Sessions.cxx"
+		"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 		"hip/denoise/DenoiserTest.cxx"
 		"hip/DeviceTest.cxx"
 		"hip/renders/PathsTest.cxx"
@@ -258,7 +263,7 @@ if(V3D_MOYA_CUDA)
 		"cuda/support/Cuda.h" "cuda/support/Cuda.cxx"
 		"cuda/support/programs/Filtered.h"
 		"support/Benched.h" "support/Benched.cxx"
-		"support/Denoising.h" "support/Denoising.cxx"
+		"support/cases/Denoising.h" "support/cases/Denoising.cxx"
 		"cuda/denoise/DenoiserTest.cxx"
 		"support/gpu/GpuBench.h" "support/gpu/GpuBench.cxx"
 		"support/gpu/GpuCases.h" "support/gpu/GpuCases.cxx"
@@ -271,7 +276,9 @@ if(V3D_MOYA_CUDA)
 		"support/gpu/programs/Lookups.h"
 		"support/Tracing.h"
 		"support/gpu/programs/Values.h"
-		"support/Sessions.h" "support/Sessions.cxx"
+		"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
+		"support/cases/Sessions.h" "support/cases/Sessions.cxx"
+		"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 		"cuda/CallablesTest.cxx"
 		"cuda/DeviceTest.cxx"
 		"cuda/renders/PathsTest.cxx"

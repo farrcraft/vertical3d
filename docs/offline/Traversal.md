@@ -56,7 +56,8 @@ hit, for a search of the geometry alone. The integrator's filters decide by a su
 as [Integrator.md](Integrator.md#surfaces-that-are-cut-out) says.
 
 - **A traversal asks the filter about every hit on a surface whose material is cut out.** It
-  counts every other hit without asking, and may ask about those too.
+  counts every other hit without asking, and may ask about those too, as it does about a solid
+  face whose instance also lists a cut-out material.
 - **A traversal asks about the places beyond one the filter refuses.** A ray that passes the near
   side of a cut-out sphere, quadric or curve is asked about its far side, so the far side shows
   and casts its shadow. `primitive::nearestAccepted()` holds the rule, and both traversals call it.
@@ -421,10 +422,11 @@ one's root, and whether it moves.
 - **A geometry's hierarchy is built once**, however many instances place it, and its leaves hold
   the indices of its primitives within it. One that holds still is built as `build()` builds one:
   a mesh over its triangles with spatial splits, and points and curves over their boxes without.
-  A mesh placed by a chain of instances whose material is cut out is built without spatial
-  splits, so each triangle lies in one leaf and a ray meets it once. A chain's material is the
-  one its innermost instance that names a material names. `accel::Assembler` builds a mesh again
-  when whether it is cut out changes.
+  A mesh is built without spatial splits where a chain of instances gives one of its faces a
+  cut-out material, so each triangle lies in one leaf and a ray meets it once. A chain's
+  materials are those its innermost instance that names any lists, and a cut-out one in a slot no
+  face of the mesh has leaves the splits. `geometry::slot::CutOuts` answers for each geometry.
+  `accel::Assembler` builds a mesh again when whether it is cut out changes.
   One that moves is built as `buildMoving()` does, over the shutter.
 - **A point is bounded** by its centre and half its width, which `accel::pointSweep()` bounds
   over a time range as a moving triangle's points are bounded.
@@ -479,6 +481,10 @@ what the last update made.
   too when whether it moves changed, or one of its instances' prototypes was built again. A
   moved instance builds the hierarchies that hold it, and each that holds those, and no
   geometry's.
+- **An edit of materials alone builds no hierarchy.** That is an edit of nothing but an instance's
+  `material`, or of nothing but a mesh's or a subdivision surface's `slot`. The kept geometry
+  takes its new slots. A mesh is still built again where the edit changes whether it is cut out,
+  and a subdivision surface where it changes how a face is displaced.
 - **What an update no longer places is dropped**, from the cache and from the hierarchies it
   keeps. A removed prototype's instances place nothing, as `gather()` leaves them out.
 - **`builtGeometries()` and `builtGroups()` name what the last update built**, by the scene's
@@ -506,8 +512,9 @@ x86 instructions do, so every instruction set reaches the same children at the s
 - **`nearest()` tests the leaves it reaches nearest first**, and pushes the nodes it reaches
   farthest first, so the nearest is visited next. A node entered beyond the closest hit so far is
   passed over. `any()` stops at the first hit the filter counts.
-- **The filter is asked about a hit only on a chain whose material is cut out.** Each instance
-  holds whether the material it names is cut out, or that it names none. The ray carries the
+- **The filter is asked about a hit only on a chain that lists a cut-out material.** Each instance
+  holds whether any material it lists is cut out, or that it names none. The filter reads the
+  face's own material, and counts a hit on a solid face. The ray carries the
   answer of the innermost instance that names one as it enters instances, so a solid surface
   costs no more than before.
 - **A leaf of a geometry's hierarchy tests each primitive by the geometry's form**: a triangle,
@@ -630,15 +637,15 @@ builds it from the prototypes alone.
   `2 * kInstanceDepth + 1`, which counts each structure and motion transform a chain can pass.
 - **An instance's ID is its index in the scene.** A hit reads its chain from the instances on its
   path, outermost first, and skips motion transforms, so no table of slots is needed. A table of
-  placings, by the same index, gives the geometry an instance places and whether its material
-  makes its chain solid or cut out, which the any-hit and intersection programs read.
+  placings, by the same index, gives the geometry an instance places and whether its materials
+  make its chain solid or cut out, which the any-hit and intersection programs read.
 - **A ray's kind is OptiX's visibility mask.** An instance's mask holds the kinds of ray it is
   visible to, and an instance visible to none is left out.
 - **A cut-out surface asks the filter in an any-hit program.** An instance whose chain is solid
-  turns any-hit off, so one geometry serves solid and cut-out chains. A mesh some cut-out chain
-  reaches calls any-hit once for each triangle a ray crosses. A custom primitive asks the filter
-  in its intersection program, through `nearestAccepted()`, and reports the place accepted, so
-  its geometry turns any-hit off. Opacity micromaps are not used.
+  turns any-hit off, so one geometry serves solid and cut-out chains. A mesh with a face that some
+  chain gives a cut-out material calls any-hit once for each triangle a ray crosses. A custom
+  primitive asks the filter in its intersection program, through `nearestAccepted()`, and reports
+  the place accepted, so its geometry turns any-hit off. Opacity micromaps are not used.
 - **A hit is filled from OptiX's**: the distance, the primitive's index within its geometry, its
   barycentrics or the `uv` the intersection program reported, and the ray's own time.
 - **What a change rebuilds depends on the render.** A render the editor's session drives builds

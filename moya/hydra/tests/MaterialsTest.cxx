@@ -139,15 +139,15 @@ def RenderSettings "settings" {
     holds(described, "shader \"/Looks/Other:/Looks/Shared/Green\"", "value colour = (0, 1, 0)");
 
     // the mesh's full binding is the first of the purposes looked for without settings
-    holds(described, "instance \"/mesh\"", "material handle = material \"/Looks/Pbr\"");
+    holds(described, "instance \"/mesh\"", "material handle[1] = material \"/Looks/Pbr\"");
     holds(described, "subdivision \"/mesh\"", "displacementBound float = 0.5");
     BOOST_TEST(objectIn(described, "subdivision \"/mesh\"").find("moya:") == std::string::npos, described);
     // the settings prim looks for the binding for every purpose alone
     host.choose("/settings", "");
     described = host.describe();
-    holds(described, "instance \"/mesh\"", "material handle = material \"/Looks/Other\"");
+    holds(described, "instance \"/mesh\"", "material handle[1] = material \"/Looks/Other\"");
     // a prim takes the binding of its ancestor
-    holds(described, "instance \"/bound/ball\"", "material handle = material \"/Looks/Other\"");
+    holds(described, "instance \"/bound/ball\"", "material handle[1] = material \"/Looks/Other\"");
 }
 
 // a UsdPreviewSurface network takes MaterialX's definitions of its nodes, its textures their
@@ -357,7 +357,7 @@ BOOST_AUTO_TEST_CASE(hydra_a_material_is_edited_and_removed_test) {
 )");
     Host host(stage, 4, 2);
     std::string described = host.describe();
-    holds(described, "instance \"/mesh\"", "material handle = material \"/Looks/Pbr\"");
+    holds(described, "instance \"/mesh\"", "material handle[1] = material \"/Looks/Pbr\"");
 
     const PXR_NS::UsdPrim surface = stage->GetPrimAtPath(PXR_NS::SdfPath("/Looks/Pbr/Surface"));
     surface.GetAttribute(PXR_NS::TfToken("inputs:specular_roughness")).Set(0.75F);
@@ -375,7 +375,7 @@ BOOST_AUTO_TEST_CASE(hydra_a_material_is_edited_and_removed_test) {
 
     stage->RemovePrim(PXR_NS::SdfPath("/Looks/Pbr"));
     described = host.describe();
-    holds(described, "instance \"/mesh\"", "material handle = none");
+    holds(described, "instance \"/mesh\"", "material handle[1] = none");
     BOOST_TEST(described.find("\"/Looks/Pbr") == std::string::npos, described);
 }
 

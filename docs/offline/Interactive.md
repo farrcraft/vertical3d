@@ -58,6 +58,8 @@ the last build left as it was.
 - **The surfaces' buffers are kept when the prototypes are.** They are made again unless every
   edit since the last build was to a camera, and the gather built no geometry or group anew and
   compiled no material. A session given its prototypes makes them once.
+- **An edit of which material a face takes builds no hierarchy**, as
+  [Traversal.md](Traversal.md#rebuilding-what-changed) says. The surfaces' buffers are made again.
 - **The guiding field is made again at each version**, even one whose edits cannot change light.
   It trains again from nothing, so a guided session ends where a fresh render does, as
   [Guiding.md](Guiding.md#when-the-field-learns) says.

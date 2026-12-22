@@ -256,7 +256,7 @@ step 19 write them. Step 20 gives scripts every command, step 21 builds the robo
 
 ## Working beside the open plans
 
-[AnimationConstraints](AnimationConstraints.md), [AnimationMixing](AnimationMixing.md),
+[AnimationConstraints](AnimationConstraints.md),
 [CiPackagesAndTiers](CiPackagesAndTiers.md), [MacosHomebrew](MacosHomebrew.md) and
 [MoyaOptix](MoyaOptix.md) are open.
 
@@ -743,7 +743,10 @@ undo gives it back.
 
 ### Step 11 — moya binds materials to faces
 
-moya renders a mesh whose faces take different materials, as record 0327 says.
+moya renders a mesh whose faces take different materials, as record 0327 says. The step is done in
+two parts, each committed on its own. 11a is the scene interface, the hits, the work decided per
+slot and every device, tested with scenes built in code. 11b is RIB, the Hydra delegate and the
+scene committed in both.
 
 * **The scene interface.** A mesh declares a uniform integer slot for each face, and an
   instance's `material` takes a list. A single material stays a list of one. Both are edited
@@ -762,6 +765,26 @@ moya renders a mesh whose faces take different materials, as record 0327 says.
 A scene of one mesh with two materials on its faces is committed in RIB and USD, and its renders
 are held to each other within five standard errors. A case changes one face's material while
 rendering. The `hip` tree runs its suite.
+
+**State, 2026-12-21: 11a is done, and 11b is left.** A mesh and a subdivision surface declare
+`slot`, and an instance's `material` is a list that may hold null handles.
+`kernel::surface::Surfaces::materialOf()` gives a hit's material. `geometry::slot::Slots` and
+`geometry::slot::CutOuts` give the materials a geometry's faces take and whether it is cut out. The
+walk's part is in `geometry/internal/WalkMaterials.cxx`. An emitting or enclosing material makes a
+light of the faces that take it. `accel::Assembler` builds no hierarchy for an edit of `slot` or of
+a list, unless it changes whether a mesh is cut out or how a face is displaced.
+
+- Descriptions print the two parameters, so the 50 in `moya/tests/data/*/scenes` hold
+  `material handle[1]` and a `slot` line for each mesh and subdivision surface.
+- The cases are in `moya/tests/geometry/FaceMaterialsTest.cxx` and
+  `moya/tests/support/cases/FaceMaterials.cxx`, which the CPU's, HIP's and OptiX's suites all
+  run. The session's cases edit a face's slot and a slot's material on each of them.
+- `accel::triangleSweep()` read a sample time of a mesh that holds still, which has none. It
+  reached a closed mesh of an emitting medium, and is fixed.
+- The objects of the 36 changed sources build clean in the `verify` tree. The whole tree and
+  `failsfirst.ts` are still to run before the push.
+- 11b makes RIB and the Hydra delegate give slots and lists, and commits the scene in both. Both
+  still give one material for each instance, as a list of one.
 
 ### Step 12 — moya renders the editor's materials
 

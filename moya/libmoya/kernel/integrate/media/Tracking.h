@@ -417,7 +417,8 @@ MOYA_KERNEL Tracked track(const Paths<T, X> & paths, S & state, float end, std::
     if (inside) {
         around = volume::coefficientsOf(paths.table, *medium, MOYA_PATH(state, wavelengths));
         glow.emission = medium->emission;
-        glow.light = lightOfEnclosure(paths.lights, MOYA_PATH(state, media).mediumKey());
+        const Media & media = MOYA_PATH(state, media);
+        glow.light = lightOfEnclosure(paths.lights, media.mediumKey(), media.medium());
     }
     if (paths.volumes.any()) {
         const geometry::Ray & ray = MOYA_PATH(state, ray);

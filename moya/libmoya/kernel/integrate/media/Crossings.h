@@ -61,8 +61,8 @@ struct Crossings {
  **/
 MOYA_KERNEL inline bool placedAt(const surface::Surfaces & surfaces, const volume::Volume & placed, float time, glm::mat4 & toWorld) {
     std::uint32_t prototype = 0;
-    std::uint32_t material = surface::kNoMaterial;
-    return surfaces.placedBy(placed.chain, placed.depth, time, toWorld, prototype, material);
+    std::uint32_t naming = surface::kNoInstance;
+    return surfaces.placedBy(placed.chain, placed.depth, time, toWorld, prototype, naming);
 }
 
 /**

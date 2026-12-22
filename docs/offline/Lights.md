@@ -136,8 +136,10 @@ the world that places the geometry.
   transformation and its points are both read then.
 
 **A material that emits** makes a mesh light of its own for each chain of instances that gives
-it to a geometry of triangles. A chain gives its geometry the material of its innermost instance
-that names one, as a shading point takes it. A layered material emits OpenPBR's
+it to a geometry of triangles. A chain gives each face the material of its slot from its innermost
+instance that names any, as a shading point takes it. The light holds the triangles of the faces
+that take its material, and a chain whose faces take two emitting materials makes a light of each.
+A layered material emits OpenPBR's
 `emissionLuminance`, in nits, in its `emissionColour`, in ACEScg. A material of a `surface` node
 over BSDF nodes emits its `edf`'s colour at a luminance of one, as
 [Materials.md](Materials.md#surfaces-of-bsdf-nodes) says. A material of OSL closures emits what
@@ -178,7 +180,8 @@ constant, and its light is drawn and met as above.
 
 `kernel::light::Lights::emitting()` gives a mesh light whose geometry a hit's chain places, from
 `meshes`, which holds the first mesh light each instance in the world places. Given the place of
-one it found, it gives the next, so a hit meets both of its chain's lights.
+one it found, it gives the next, so a hit meets every light of its chain. A light of a material
+holds which it is, and a hit whose face takes another material passes it over.
 `Lights::triangleAt()` gives a triangle in the world at a time, with the unit normal of the side
 its winding faces, and `faceTowards()` turns that of a two-sided light to the side a point lies on.
 
@@ -328,6 +331,7 @@ host, in `kernel/light/Tree.h`'s nodes.
   lights and the volume lights. A leaf holds one light.
 - **Each geometry a mesh light makes emit has a subtree** over its triangles, in the geometry's
   own space. Every mesh light that places the geometry leads into the same subtree from its leaf.
+  A material that only some of its faces take has a subtree over their triangles alone.
   The walk takes the shading point and its normal into the geometry's space through the light's
   chain, at the time of the path.
 - **Each volume's light has a subtree** over its bricks, in the light's own space. A brick is
@@ -393,10 +397,11 @@ only what the changes touch. The constructor that takes a scene makes the lights
   removed, or when the reach or the shutter changed.
 - **What a geometry's lights are made from is compared.** It is each chain of instances whose
   geometry a mesh light names, whose material emits, or whose material encloses a medium. It
-  holds the instances' transformations, what the material emits or encloses, the program and the
-  OSL group's text of a material whose emission is shaded, and the geometry's points or
-  dimensions. When any of it differs, the lights are placed again and the tree built
-  again. A material that emits nothing before the edit or after it changes nothing.
+  holds the instances' transformations and the geometry's points or dimensions. It holds what the
+  material emits or encloses, its place among the materials and the faces that take it. For a
+  material whose emission is shaded it holds the program and the OSL group's text. When any of it
+  differs, the lights are placed again and the tree built again. A material that emits nothing
+  before the edit or after it changes nothing.
 - **A volume or a linked light makes every edit count.** This holds while the scene has a volume,
   or a light whose `includeRoot` is 0, before the edit or after it. An edit of any object but a
   camera, the options, an output or a channel then places the lights again.

@@ -13,7 +13,7 @@
  * the same bytes on every run. Each renders a scene of two quads of their own materials, red and
  * blue, under a dome and a sphere light, in four passes of 16 samples.
  **/
-namespace v3d::moya::tracing::sessions {
+namespace v3d::moya::tracing::cases::sessions {
 
 /**
  * A session that takes no edit ends where render() does.
@@ -154,4 +154,4 @@ void againShowsTheLatest(device::Device & device);
  **/
 void resumedFromACheckpoint(device::Device & device);
 
-};  // namespace v3d::moya::tracing::sessions
+};  // namespace v3d::moya::tracing::cases::sessions

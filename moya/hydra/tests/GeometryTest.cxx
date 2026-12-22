@@ -105,6 +105,7 @@ BOOST_AUTO_TEST_CASE(hydra_a_mesh_is_described_with_its_primvars_test) {
         "    P point[4] = (0, 0, 0) (1, 0, 0) (1, 1, 0) (0, 1, 0)\n"
         "    id float[1] uniform = 7\n"
         "    indices integer[4] = 0 1 2 3\n"
+        "    slot integer[0] =\n"
         "    st float2[4] facevarying = 0 0 1 0 1 1 0 1\n"
         "    tag float[4] vertex = 1 2 2 1\n"
         "    vertices integer[1] = 4\n");
@@ -145,6 +146,7 @@ BOOST_AUTO_TEST_CASE(hydra_a_subdivision_surface_keeps_its_tags_test) {
         "    holes integer[1] = 1\n"
         "    indices integer[8] = 0 1 4 3 1 2 5 4\n"
         "    scheme string = \"catmull-clark\"\n"
+        "    slot integer[0] =\n"
         "    vertices integer[2] = 4 4\n");
     holds(described, "instance \"/surface\"", "prototype handle = subdivision \"/surface\"");
 }

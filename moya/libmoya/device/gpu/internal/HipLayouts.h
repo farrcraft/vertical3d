@@ -7,6 +7,7 @@
 
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/gpu/internal/HipLayout.h>
+#include <moya/libmoya/geometry/slot/CutOuts.h>
 
 #include <cstdint>
 #include <map>
@@ -72,11 +73,11 @@ class HipLayouts final {
     /** A group by its index, or the world. **/
     const geometry::Group & group(std::uint32_t index) const;
 
-    /** Whether an instance's surfaces are cut out, inside a chain that has them as around says. **/
-    bool cutOut(const geometry::Instance & instance, bool around) const;
-
-    /** Marks each geometry a cut-out chain reaches from a group with room for more instances. **/
-    void reach(std::uint32_t from, std::uint32_t room, bool around);
+    /**
+     * Marks each geometry that is cut out where a chain reaches it from a group with room for more
+     * instances, inside a chain that takes its materials from a list, as CutOuts numbers it.
+     **/
+    void reach(std::uint32_t from, std::uint32_t room, std::uint32_t around);
 
     /** The input of a geometry, built at its first instance, or kNothing when it holds nothing. **/
     std::uint32_t geometryOf(std::uint32_t index);
@@ -104,6 +105,7 @@ class HipLayouts final {
     std::uint32_t scene(std::uint32_t from, std::uint32_t room);
 
     const geometry::Prototypes & prototypes_;
+    geometry::slot::CutOuts cutOuts_;
     const glm::vec3 * points_;
     const HipLayout * earlier_;
     std::set<std::uint32_t> rebuilt_;
@@ -113,7 +115,7 @@ class HipLayouts final {
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> earlierScenes_;
 
     HipLayout out_;
-    std::set<std::tuple<std::uint32_t, std::uint32_t, bool>> reached_;
+    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> reached_;
     std::set<std::uint32_t> filtered_;
     std::map<std::uint32_t, std::uint32_t> geometries_;
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> scenes_;

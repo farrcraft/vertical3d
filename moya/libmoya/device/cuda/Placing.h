@@ -10,8 +10,9 @@
 namespace v3d::moya::device::cuda {
 
 /**
- * Whether the surfaces an instance places are cut out. An instance that names no material leaves
- * them as the chain around it has them, and one that names a material makes them its material's.
+ * Whether the surfaces an instance places may be cut out. An instance that names no material
+ * leaves them as the chain around it has them. One that names any makes them cut out where one of
+ * its materials is, and solid otherwise.
  **/
 enum class Cut : std::uint8_t {
     Inherited,

@@ -72,21 +72,25 @@ Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const
             .controls = geometry.controls,
             .ends = geometry.ends,
             .faces = geometry.first,
+            .slots = geometry.slots,
             .primvars = geometry.primvars,
             .primvarCount = geometry.primvarCount });
     }
     std::vector<kernel::geometry::Key> keys;
     std::vector<kernel::surface::Instance> instances;
+    std::vector<std::uint32_t> slotMaterials;
     std::uint32_t most = 0;
     for (const Instance & instance : prototypes.instances) {
         instances.push_back(kernel::surface::Instance { .transform = instance.transform,
             .keys = static_cast<std::uint32_t>(keys.size()),
             .keyCount = static_cast<std::uint32_t>(instance.keys.size()),
             .geometry = instance.kind == Prototype::Geometry ? instance.prototype : kernel::surface::kGroup,
-            .material = instance.material,
+            .materials = static_cast<std::uint32_t>(slotMaterials.size()),
+            .materialCount = static_cast<std::uint32_t>(instance.materials.size()),
             .priority = instance.priority,
             .caster = instance.caster ? 1U : 0U });
         casters_ = casters_ || instance.caster;
+        slotMaterials.insert(slotMaterials.end(), instance.materials.begin(), instance.materials.end());
         keys.insert(keys.end(), instance.keys.begin(), instance.keys.end());
         most = instance.id + 1U > most ? instance.id + 1U : most;
     }
@@ -108,8 +112,10 @@ Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const
     v3d::colour::Inputs inputs(config);
     const ConvertedMaterials converted = ConvertedMaterials::of(prototypes, inputs);
     materials_ = device::uploaded(device, converted.materials);
-    for (const Instance & instance : prototypes.instances) {
-        media_ = media_ || (instance.material < converted.materials.size() && converted.materials[instance.material].encloses());
+    faceSlots_ = device::uploaded(device, prototypes.slots);
+    slotMaterials_ = device::uploaded(device, slotMaterials);
+    for (const std::uint32_t material : slotMaterials) {
+        media_ = media_ || (material < converted.materials.size() && converted.materials[material].encloses());
     }
     instructions_ = device::uploaded(device, prototypes.instructions);
     programValues_ = device::uploaded(device, converted.programValues);
@@ -131,6 +137,8 @@ kernel::surface::Surfaces Surfaces::view() const {
         .instances = device::view<kernel::surface::Instance>(*instances_),
         .byId = device::view<std::uint32_t>(*byId_),
         .primvars = device::view<kernel::surface::Primvar>(*primvars_),
+        .faceSlots = device::view<std::uint32_t>(*faceSlots_),
+        .slotMaterials = device::view<std::uint32_t>(*slotMaterials_),
         .materials = device::view<kernel::surface::Material>(*materials_),
         .instructions = device::view<kernel::program::Instruction>(*instructions_),
         .programValues = device::view<float>(*programValues_),

@@ -102,8 +102,10 @@ then derived as RI derives it.
   `channels`, the channels it writes beside the beauty, which is alone when there are none.
   `precision`, `half` or `float`, and `compression`, one of OpenEXR's.
 - **`mesh`**: `P` over the shutter, `vertices`, the count of each face's vertices, and `indices`
-  into `P`, face after face.
-- **`subdivision`**: a mesh's three, then its `scheme`, `catmull-clark`, `loop` or `bilinear`.
+  into `P`, face after face. `slot`, one integer for each face, which says which of its
+  instance's materials the face takes. It is empty, the fallback, for a mesh whose every face
+  takes slot 0.
+- **`subdivision`**: a mesh's four, then its `scheme`, `catmull-clark`, `loop` or `bilinear`.
   `creases` holds the vertices of each crease in turn, `creaseLengths` how many each has, and
   `creaseSharpness` one sharpness each. `corners` and `cornerSharpness`, `holes` by face, and
   `boundary`, as RI's `interpolateboundary` gives it. `displacementBound`, the furthest its
@@ -127,8 +129,9 @@ then derived as RI derives it.
   One that cannot be read is reported, and its volume holds nothing.
 - **`group`**: a prototype made of the instances that name it.
 - **`instance`**: the `prototype` it places, any geometry or a group, and the `group` it belongs
-  to, or none for the world. `transform` over the shutter, its `material`, and its visibility
-  to `camera`, `shadow` and `indirect` rays, each 1 or 0. `doubleSided`, 1 or 0 and 0 unless a
+  to, or none for the world. `transform` over the shutter, its `material`, a list of materials
+  as [Slots](#slots) says, and its visibility to `camera`, `shadow` and `indirect` rays, each 1
+  or 0. `doubleSided`, 1 or 0 and 0 unless a
   client sets it, says whether a material that emits from the geometry it places emits from both
   faces, as [Lights.md](Lights.md#mesh-lights) says. `priority`, 0 unless a client sets it, says
   which medium fills the space where closed surfaces overlap, as
@@ -136,7 +139,7 @@ then derived as RI derives it.
   it, marks what it places as a caustic caster, as
   [Lights.md](Lights.md#caustics-through-glass) says. An instance of a group places every
   instance in it, so instancing nests. An instance in a group with no material takes the
-  material of the instance that places the group. Flattening it into placements is the work of
+  materials of the instance that places the group. Flattening it into placements is the work of
   whatever is built from the scene, which stops at a group that holds itself.
 - **`shader`**: a node of a material's network. `shader` names what it runs, and `language` the
   language it is written in, `materialx`, `osl` or `ri`. Its inputs are declared on it as
@@ -174,6 +177,23 @@ then derived as RI derives it.
   geometry keeps its topology.
 
 Background: [ADR-0230](../adr/offline/0230-offline-channels-follow-usds-render-vars.md)
+
+## Slots
+
+A mesh's or a subdivision surface's `slot` gives each face a slot, and an instance's `material`
+lists the material of each slot, from slot 0. Two instances of one mesh may list different
+materials.
+
+- **A single material is a list of one**, which slot 0 takes.
+- **A face takes its slot's entry in the list of the innermost instance that names a material.**
+  An instance that lists nothing, or only null handles, takes the list around it.
+- **A slot with no entry has no material.** A slot below zero, one past the end of the list and
+  one whose entry is the null handle or a removed material have none. The list around it is not
+  asked, since the innermost list settles every slot.
+- **Slots that are not one for each face are reported**, and every face takes slot 0.
+- **Every other geometry is in slot 0**: curves, points, the quadrics and volumes.
+
+Background: [ADR-0327](../adr/offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md)
 
 ## Builders
 
@@ -246,7 +266,8 @@ and the generation of that index.
   that names no object, as a removed object's does, and one of a kind the parameter does not
   take.
 - **The null handle sets a parameter that is not an array back to naming nothing**, its
-  fallback. An array of handles names nothing when it is empty, and takes no null handle.
+  fallback. An array of handles names nothing when it is empty. It takes a null handle only where
+  its declaration sets `gaps`, as an instance's `material` does for a slot with no material.
 - **A handle parameter that names an object removed after it was set names nothing.** The scene
   does not clear it. `targets(object, parameter)` gives the objects a handle parameter names that
   the scene still holds, and `target()` the first of them. Every reader of a handle parameter

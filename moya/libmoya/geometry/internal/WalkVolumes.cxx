@@ -143,7 +143,7 @@ void Walk::placeVolumes() {
             }
             Reached next { .group = &prototypes_.groups[instance.prototype],
                 .chain = at.chain,
-                .material = instance.material != kernel::surface::kNoMaterial ? instance.material : at.material,
+                .material = instance.materials.empty() ? at.material : instance.materialOf(0),
                 .visibility = at.visibility & instance.visibility };
             next.chain.push_back(instance.id);
             pending.push_back(std::move(next));
@@ -172,7 +172,7 @@ void Walk::placeVolume(const Instance & instance, std::vector<std::uint32_t> cha
     std::copy(chain.begin(), chain.end(), std::begin(out.chain));
     out.depth = static_cast<std::uint32_t>(chain.size());
     out.visibility = visibility & instance.visibility;
-    out.material = instance.material != kernel::surface::kNoMaterial ? instance.material : material;
+    out.material = instance.materials.empty() ? material : instance.materialOf(0);
     const Fields & fields = volumeFields_[instance.prototype];
     const std::string name = scene_.name(fields.handle);
     const kernel::surface::Material * shaded = nullptr;

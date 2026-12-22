@@ -19,6 +19,8 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
+#include <moya/tests/support/Staged.h>
+#include <moya/tests/support/Tracing.h>
 
 #include <algorithm>
 #include <cmath>
@@ -39,11 +41,10 @@
 
 #include <glm/vec3.hpp>
 
+#include "SessionEdits.h"
 #include "Sessions.h"
-#include "Staged.h"
-#include "Tracing.h"
 
-namespace v3d::moya::tracing {
+namespace v3d::moya::tracing::cases::sessions {
 namespace {
 
 namespace colour = v3d::colour;
@@ -74,11 +75,6 @@ void lit(Staged & staged) {
 /** A staged scene of three bounces and 64 samples, four passes of them. **/
 Staged staged() {
     return Staged(3, 64);
-}
-
-/** The object of a kind with a name, which the scene holds. **/
-scene::Handle found(const Staged & staged, const std::string & kind, const std::string & name) {
-    return *staged.made.find(kind, name);
 }
 
 /**
@@ -158,133 +154,6 @@ film::Snapshot editedFrom(device::Device & device, const Edit & base, const Edit
     return session.picture();
 }
 
-/** Moves the camera to one side. **/
-void cameraMoved(Staged & staged) {
-    const scene::Handle camera = staged.made.value(staged.options, "camera").handleArray().front();
-    staged.made.set(camera, "transform", scene::Value::matrix(moved(0.25F, 0.0F, -5.0F)));
-}
-
-/** Moves the left quad's instance. **/
-void instanceMoved(Staged & staged) {
-    staged.made.set(found(staged, "instance", "left"), "transform", scene::Value::matrix(moved(-0.25F, 0.25F, 0.0F)));
-}
-
-/** Makes the right quad's mesh a narrower one. **/
-void geometryChanged(Staged & staged) {
-    staged.made.set(found(staged, "mesh", "right"), "P",
-        scene::Value::points({ { 0.0F, -1.0F, 0.0F }, { 0.5F, -1.0F, 0.0F }, { 0.5F, 1.0F, 0.0F }, { 0.0F, 1.0F, 0.0F } }));
-}
-
-/** Makes the red material green. **/
-void materialChanged(Staged & staged) {
-    staged.made.set(found(staged, "shader", "red"), "base_color", scene::Value::colour(glm::vec3 { 0.1F, 0.8F, 0.1F }));
-}
-
-/** Makes the sphere light brighter. **/
-void lightChanged(Staged & staged) {
-    staged.made.set(found(staged, "sphereLight", "bulb"), "intensity", scene::Value::number(4.0F));
-}
-
-/** Seeds the sampler from another frame. **/
-void optionChanged(Staged & staged) {
-    staged.made.set(staged.options, "frame", scene::Value::integer(2));
-}
-
-/** Writes the albedo beside the beauty. **/
-void outputAdded(Staged & staged) {
-    const scene::Handle albedo = staged.made.create("channel", "albedo");
-    staged.made.set(albedo, "sourceType", scene::Value::string("raw"));
-    staged.made.set(albedo, "sourceName", scene::Value::string("albedo"));
-    staged.made.set(albedo, "components", scene::Value::integer(3));
-    const scene::Handle out = staged.made.create("output", "picture");
-    staged.made.set(out, "file", scene::Value::string("picture.exr"));
-    staged.made.set(out, "channels", scene::Value::handles({ albedo }));
-}
-
-/** Places a third quad, of the blue material, in front of the two's upper half. **/
-void objectCreated(Staged & staged) {
-    staged.quad("front", { { -1.0F, 0.0F, -0.5F }, { 1.0F, 0.0F, -0.5F }, { 1.0F, 1.0F, -0.5F }, { -1.0F, 1.0F, -0.5F } }, found(staged, "material", "blue"));
-}
-
-/** Removes the right quad's instance. **/
-void objectRemoved(Staged & staged) {
-    staged.made.remove(found(staged, "instance", "right"));
-}
-
-/** Halves the picture's side. **/
-void resolutionChanged(Staged & staged) {
-    staged.made.set(staged.options, "resolution", scene::Value::integers({ Staged::kSide / 2, Staged::kSide / 2 }));
-}
-
-/**
- * Stops each pixel once its noise falls below a threshold some pixels reach before the end, checked
- * from four samples on, so that a check could come between the passes that grow.
- **/
-void adaptive(Staged & staged) {
-    staged.made.set(staged.options, "noiseThreshold", scene::Value::number(0.1F));
-    staged.made.set(staged.options, "minSamples", scene::Value::integer(4));
-}
-
-/** A glass ball of a radius at a place, of a material. **/
-scene::Handle ball(Staged & staged, const std::string & name, float radius, const glm::vec3 & centre, const scene::Handle & material) {
-    const scene::Handle sphere = staged.made.create("sphere", name);
-    staged.made.set(sphere, "radius", scene::Value::number(radius));
-    staged.made.set(sphere, "zmin", scene::Value::number(-radius));
-    staged.made.set(sphere, "zmax", scene::Value::number(radius));
-    const scene::Handle out = instanced(staged.made, name, sphere, {}, moved(centre.x, centre.y, centre.z));
-    staged.made.set(out, "material", scene::Value::handle(material));
-    return out;
-}
-
-/**
- * Places a glass ball between the sphere light and the quads, marked as a caster, and a smaller
- * dispersive ball before the left quad's lower half. The render is guided and walks its caustics,
- * and its paths go deep enough for a walk through both of a ball's sides from the first bounce.
- **/
-void caustic(Staged & staged) {
-    const scene::Handle glass = staged.material("glass", { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_ior", scene::Value::number(1.5F) },
-        { "specular_roughness", scene::Value::number(0.0F) } });
-    staged.made.set(ball(staged, "ball", 0.3F, { 0.25F, 0.25F, -1.0F }, glass), "caster", scene::Value::integer(1));
-    const scene::Handle prism = staged.material("prism",
-        { { "transmission_weight", scene::Value::number(1.0F) }, { "specular_ior", scene::Value::number(1.5F) },
-            { "transmission_dispersion_scale", scene::Value::number(1.0F) }, { "transmission_dispersion_abbe_number", scene::Value::number(20.0F) } });
-    ball(staged, "prism", 0.2F, { -0.5F, -0.5F, -1.0F }, prism);
-    staged.made.set(staged.options, "guiding", scene::Value::integer(1));
-    staged.made.set(staged.options, "mnee", scene::Value::integer(1));
-    staged.made.set(staged.options, "maxDepth", scene::Value::integer(6));
-    staged.made.set(staged.options, "rouletteDepth", scene::Value::integer(7));
-}
-
-/** Turns guiding off. **/
-void unguided(Staged & staged) {
-    staged.made.set(staged.options, "guiding", scene::Value::integer(0));
-}
-
-/** Freezes the guiding field after four samples a pixel. **/
-void guidingLimited(Staged & staged) {
-    staged.made.set(staged.options, "guidingLimit", scene::Value::integer(4));
-}
-
-/** Turns the caustics' walks off. **/
-void unwalked(Staged & staged) {
-    staged.made.set(staged.options, "mnee", scene::Value::integer(0));
-}
-
-/** Holds each walk to two of Newton's steps. **/
-void walksShortened(Staged & staged) {
-    staged.made.set(staged.options, "mneeIterations", scene::Value::integer(2));
-}
-
-/** Takes the glass ball's caster mark away. **/
-void casterUnmarked(Staged & staged) {
-    staged.made.set(found(staged, "instance", "ball"), "caster", scene::Value::integer(0));
-}
-
-/** Makes the dispersive ball's index of refraction the same at every wavelength. **/
-void undispersed(Staged & staged) {
-    staged.made.set(found(staged, "shader", "prism"), "transmission_dispersion_scale", scene::Value::number(0.0F));
-}
-
 /** Pictures into a list: coarse ones from blocks of four pixels, then one after every pass. **/
 integrate::Pictures every(std::vector<integrate::Picture> & into) {
     return integrate::Pictures { .coarsest = 4, .shown = [&into](const integrate::Picture & picture) { into.push_back(picture); } };
@@ -361,10 +230,6 @@ double distanceOf(const std::vector<std::uint8_t> & one, const std::vector<std::
 }
 
 };  // namespace
-};  // namespace v3d::moya::tracing
-
-namespace v3d::moya::tracing::sessions {
-
 void unedited(device::Device & device) {
     Staged made = staged();
     lit(made);
@@ -380,41 +245,51 @@ void unedited(device::Device & device) {
 }
 
 void eachKindOfEdit(device::Device & device) {
-    const std::vector<std::pair<std::string, Edit>> kinds { { "a camera", cameraMoved }, { "an instance's transformation", instanceMoved },
-        { "a geometry", geometryChanged }, { "a material", materialChanged }, { "a light", lightChanged }, { "an option", optionChanged },
-        { "an output", outputAdded }, { "an object created", objectCreated }, { "an object removed", objectRemoved } };
+    const std::vector<std::pair<std::string, Edit>> kinds { { "a camera", edits::cameraMoved }, { "an instance's transformation", edits::instanceMoved },
+        { "a geometry", edits::geometryChanged }, { "a material", edits::materialChanged }, { "a light", edits::lightChanged }, { "an option", edits::optionChanged },
+        { "an output", edits::outputAdded }, { "an object created", edits::objectCreated }, { "an object removed", edits::objectRemoved } };
     for (const auto & [name, edit] : kinds) {
         const film::Snapshot want = fresh(device, { edit });
         BOOST_TEST(!sameBytes(want, fresh(device, {})), name << " changes the picture");
         BOOST_TEST(sameBytes(edited(device, { edit }), want), name);
     }
+    // a face put in another slot, and a slot given another material, each change what the last edit
+    // painted
+    const film::Snapshot painted = fresh(device, { edits::facesPainted });
+    BOOST_TEST(!sameBytes(painted, fresh(device, {})));
+    const std::vector<std::pair<std::string, Edit>> repaints { { "a face's slot", edits::faceMoved }, { "a slot's material", edits::slotPainted } };
+    for (const auto & [name, edit] : repaints) {
+        const film::Snapshot want = fresh(device, { edits::facesPainted, edit });
+        BOOST_TEST(!sameBytes(want, painted), name << " changes the picture");
+        BOOST_TEST(sameBytes(editedFrom(device, edits::facesPainted, edit), want), name);
+    }
 }
 
 void guidedWalkedDispersedEdited(device::Device & device) {
-    const std::vector<std::pair<std::string, Edit>> kinds { { "a camera", cameraMoved }, { "an instance's transformation", instanceMoved },
-        { "a material", materialChanged }, { "a light", lightChanged }, { "guiding off", unguided }, { "guiding's limit", guidingLimited },
-        { "walks off", unwalked }, { "a walk's steps", walksShortened }, { "a caster's mark", casterUnmarked }, { "dispersion off", undispersed } };
-    const film::Snapshot unedited = fresh(device, { caustic });
+    const std::vector<std::pair<std::string, Edit>> kinds { { "a camera", edits::cameraMoved }, { "an instance's transformation", edits::instanceMoved },
+        { "a material", edits::materialChanged }, { "a light", edits::lightChanged }, { "guiding off", edits::unguided }, { "guiding's limit", edits::guidingLimited },
+        { "walks off", edits::unwalked }, { "a walk's steps", edits::walksShortened }, { "a caster's mark", edits::casterUnmarked }, { "dispersion off", edits::undispersed } };
+    const film::Snapshot unedited = fresh(device, { edits::caustic });
     BOOST_TEST(!sameBytes(unedited, fresh(device, {})), "the glass ball changes the picture");
     for (const auto & [name, edit] : kinds) {
-        const film::Snapshot want = fresh(device, { caustic, edit });
+        const film::Snapshot want = fresh(device, { edits::caustic, edit });
         BOOST_TEST(!sameBytes(want, unedited), name << " changes the picture");
-        BOOST_TEST(sameBytes(editedFrom(device, caustic, edit), want), name);
+        BOOST_TEST(sameBytes(editedFrom(device, edits::caustic, edit), want), name);
     }
 }
 
 void filmForNewPixelsOrChannels(device::Device & device) {
     bool madeFilm = true;
-    BOOST_TEST(sameBytes(edited(device, { materialChanged }, &madeFilm), fresh(device, { materialChanged })));
+    BOOST_TEST(sameBytes(edited(device, { edits::materialChanged }, &madeFilm), fresh(device, { edits::materialChanged })));
     BOOST_TEST(!madeFilm);
-    BOOST_TEST(sameBytes(edited(device, { resolutionChanged }, &madeFilm), fresh(device, { resolutionChanged })));
+    BOOST_TEST(sameBytes(edited(device, { edits::resolutionChanged }, &madeFilm), fresh(device, { edits::resolutionChanged })));
     BOOST_TEST(madeFilm);
-    BOOST_TEST(sameBytes(edited(device, { outputAdded }, &madeFilm), fresh(device, { outputAdded })));
+    BOOST_TEST(sameBytes(edited(device, { edits::outputAdded }, &madeFilm), fresh(device, { edits::outputAdded })));
     BOOST_TEST(madeFilm);
 }
 
 void everyBatch(device::Device & device) {
-    const std::vector<Edit> edits { cameraMoved, materialChanged, objectCreated, lightChanged };
+    const std::vector<Edit> edits { edits::cameraMoved, edits::materialChanged, edits::objectCreated, edits::lightChanged };
     Staged made = staged();
     lit(made);
     const colour::Config config;
@@ -437,7 +312,7 @@ void commitDuringAPass(device::Device & device) {
     Staged made = staged();
     lit(made);
     made.made.apply();
-    const scene::Handle red = found(made, "shader", "red");
+    const scene::Handle red = edits::found(made, "shader", "red");
     const colour::Config config;
     std::uint32_t asks = 0;
     // the stop is asked before the pass and then before its one block, where the edit is committed
@@ -460,7 +335,7 @@ void commitDuringAPass(device::Device & device) {
     BOOST_TEST(session.version() == before + 1U);
     while (session.advance().value()) {
     }
-    BOOST_TEST(sameBytes(session.picture(), fresh(device, { materialChanged })));
+    BOOST_TEST(sameBytes(session.picture(), fresh(device, { edits::materialChanged })));
 }
 
 void editDropsAPass(device::Device & device) {
@@ -468,7 +343,7 @@ void editDropsAPass(device::Device & device) {
     lit(made);
     const colour::Config config;
     made.made.apply();
-    const scene::Handle red = found(made, "shader", "red");
+    const scene::Handle red = edits::found(made, "shader", "red");
     integrate::Session * held = nullptr;
     bool said = false;
     const integrate::Checkpoints checkpoints { .stop = [&](std::uint32_t passes) {
@@ -494,7 +369,7 @@ void editDropsAPass(device::Device & device) {
     BOOST_TEST(session.passes() == 1U);
     while (session.advance().value()) {
     }
-    BOOST_TEST(sameBytes(session.picture(), fresh(device, { materialChanged })));
+    BOOST_TEST(sameBytes(session.picture(), fresh(device, { edits::materialChanged })));
 }
 
 void buildKeepsTheUntouched(device::Device & device) {
@@ -521,7 +396,7 @@ void buildKeepsTheUntouched(device::Device & device) {
         BOOST_TEST_REQUIRE(session.advance().value());
         return session.lastBuild();
     };
-    const integrate::Built moved = after(cameraMoved);
+    const integrate::Built moved = after(edits::cameraMoved);
     BOOST_TEST(moved.geometries == 0U);
     BOOST_TEST(moved.groups == 0U);
     BOOST_TEST(moved.compiled == 0U);
@@ -531,18 +406,28 @@ void buildKeepsTheUntouched(device::Device & device) {
     BOOST_TEST(!moved.madeFilter);
     BOOST_TEST(!moved.madeFilm);
 
-    const integrate::Built painted = after(materialChanged);
+    const integrate::Built painted = after(edits::materialChanged);
     BOOST_TEST(painted.compiled > 0U);
     BOOST_TEST(painted.madeSurfaces);
     BOOST_TEST(!painted.madeFilter);
+
+    // a face's slot and a slot's material are read by shading alone, so no hierarchy is built
+    for (const Edit & edit : { Edit(edits::facesPainted), Edit(edits::faceMoved), Edit(edits::slotPainted) }) {
+        const integrate::Built faced = after(edit);
+        BOOST_TEST(faced.geometries == 0U);
+        BOOST_TEST(faced.groups == 0U);
+        BOOST_TEST(faced.compiled == 0U);
+        BOOST_TEST(faced.madeSurfaces);
+    }
 
     const integrate::Built filtered = after([](Staged & staged) { staged.made.set(staged.options, "filterWidth", scene::Value::floats({ 3.0F, 3.0F })); });
     BOOST_TEST(filtered.madeFilter);
     while (session.advance().value()) {
     }
-    BOOST_TEST(sameBytes(session.picture(), fresh(device, { cameraMoved, materialChanged, [](Staged & staged) {
+    const std::vector<Edit> all { edits::cameraMoved, edits::materialChanged, edits::facesPainted, edits::faceMoved, edits::slotPainted, [](Staged & staged) {
         staged.made.set(staged.options, "filterWidth", scene::Value::floats({ 3.0F, 3.0F }));
-    } })));
+    } };
+    BOOST_TEST(sameBytes(session.picture(), fresh(device, all)));
 }
 
 void stoppedVersionResumes(device::Device & device) {
@@ -580,8 +465,8 @@ void editsFromAnotherThread(device::Device & device) {
     lit(made);
     made.made.apply();
     const scene::Handle camera = made.made.value(made.options, "camera").handleArray().front();
-    const scene::Handle right = found(made, "instance", "right");
-    const scene::Handle bulb = found(made, "sphereLight", "bulb");
+    const scene::Handle right = edits::found(made, "instance", "right");
+    const scene::Handle bulb = edits::found(made, "sphereLight", "bulb");
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
     const auto rendered = [&session] {
@@ -602,14 +487,14 @@ void editsFromAnotherThread(device::Device & device) {
     // an edit said after the thread's last pass is applied by the next advance
     rendered();
     BOOST_TEST(session.passes() == 4U);
-    BOOST_TEST(sameBytes(session.picture(), fresh(device, { cameraMoved, objectRemoved, lightChanged })));
+    BOOST_TEST(sameBytes(session.picture(), fresh(device, { edits::cameraMoved, edits::objectRemoved, edits::lightChanged })));
 }
 
 void adaptiveEdited(device::Device & device) {
     Staged made = staged();
     lit(made);
     made.made.apply();
-    adaptive(made);
+    edits::adaptive(made);
     made.made.commit();
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
@@ -617,12 +502,12 @@ void adaptiveEdited(device::Device & device) {
     BOOST_TEST_REQUIRE(session.advance().value());
     const film::Snapshot before = session.picture();
     BOOST_TEST_REQUIRE(std::any_of(before.samples.begin(), before.samples.end(), [](std::uint32_t count) { return count < 32U; }));
-    materialChanged(made);
+    edits::materialChanged(made);
     made.made.commit();
     session.edited();
     while (session.advance().value()) {
     }
-    BOOST_TEST(sameBytes(session.picture(), fresh(device, { adaptive, materialChanged })));
+    BOOST_TEST(sameBytes(session.picture(), fresh(device, { edits::adaptive, edits::materialChanged })));
 }
 
 void forgetsRemovals(device::Device & device) {
@@ -631,7 +516,7 @@ void forgetsRemovals(device::Device & device) {
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
     BOOST_TEST_REQUIRE(session.advance().value());
-    objectRemoved(made);
+    edits::objectRemoved(made);
     made.made.commit();
     const std::uint64_t built = session.version();
     BOOST_TEST_REQUIRE(session.advance().value());
@@ -725,7 +610,7 @@ void picturesAfterAnEdit(device::Device & device) {
     BOOST_TEST_REQUIRE(!pictures.empty());
     BOOST_TEST(pictures.back().version == before);
     BOOST_TEST(pictures.back().samples == 2U);
-    materialChanged(made);
+    edits::materialChanged(made);
     made.made.commit();
     session.edited();
     pictures.clear();
@@ -737,14 +622,14 @@ void picturesAfterAnEdit(device::Device & device) {
     }
     BOOST_TEST(pictures.back().version == before + 1U);
     BOOST_TEST(pictures.back().samples == 64U);
-    BOOST_TEST(sameBytes(session.picture(), fresh(device, { materialChanged })));
+    BOOST_TEST(sameBytes(session.picture(), fresh(device, { edits::materialChanged })));
 }
 
 void editDropsACoarsePass(device::Device & device) {
     Staged made = staged();
     lit(made);
     made.made.apply();
-    const scene::Handle red = found(made, "shader", "red");
+    const scene::Handle red = edits::found(made, "shader", "red");
     const colour::Config config;
     integrate::Session * held = nullptr;
     bool said = false;
@@ -773,14 +658,14 @@ void editDropsACoarsePass(device::Device & device) {
     BOOST_TEST(pictures.front().block == 4U);
     while (session.advance().value()) {
     }
-    BOOST_TEST(sameBytes(session.picture(), fresh(device, { materialChanged })));
+    BOOST_TEST(sameBytes(session.picture(), fresh(device, { edits::materialChanged })));
 }
 
 void picturesEndOnARender(device::Device & device) {
     Staged made = staged();
     lit(made);
     made.made.apply();
-    adaptive(made);
+    edits::adaptive(made);
     made.made.commit();
     const colour::Config config;
     integrate::Session session(device, made.made, {}, config);
@@ -788,7 +673,7 @@ void picturesEndOnARender(device::Device & device) {
     BOOST_TEST_REQUIRE(session.show(every(pictures)).has_value());
     while (session.advance().value()) {
     }
-    const film::Snapshot want = fresh(device, { adaptive });
+    const film::Snapshot want = fresh(device, { edits::adaptive });
     BOOST_TEST(std::any_of(want.samples.begin(), want.samples.end(), [](std::uint32_t count) { return count < 64U; }));
     BOOST_TEST(std::any_of(want.samples.begin(), want.samples.end(), [](std::uint32_t count) { return count > 16U; }));
     BOOST_TEST(sameBytes(session.picture(), want));
@@ -971,4 +856,4 @@ void resumedFromACheckpoint(device::Device & device) {
     }
 }
 
-};  // namespace v3d::moya::tracing::sessions
+};  // namespace v3d::moya::tracing::cases::sessions

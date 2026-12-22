@@ -31,7 +31,7 @@ instance "Polygon 1"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "matte"
+    material handle[1] = material "matte"
     priority integer = 0
     prototype handle = mesh "Polygon 1"
     shadow integer = 1
@@ -42,7 +42,7 @@ instance "Polygon 2"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "matte"
+    material handle[1] = material "matte"
     priority integer = 0
     prototype handle = mesh "Polygon 2"
     shadow integer = 1
@@ -53,7 +53,7 @@ instance "Polygon 3"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "matte"
+    material handle[1] = material "matte"
     priority integer = 0
     prototype handle = mesh "Polygon 3"
     shadow integer = 1
@@ -64,7 +64,7 @@ instance "Polygon 4"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "matte"
+    material handle[1] = material "matte"
     priority integer = 0
     prototype handle = mesh "Polygon 4"
     shadow integer = 1
@@ -79,18 +79,22 @@ material "matte"
 mesh "Polygon 1"
     P point[4] = (-1.5, -1, -1.5) (1.5, -1, -1.5) (1.5, -1, 1.5) (-1.5, -1, 1.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "Polygon 2"
     P point[4] = (-1.5, -1, 1.5) (1.5, -1, 1.5) (1.5, 0.5, 1.5) (-1.5, 0.5, 1.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "Polygon 3"
     P point[4] = (-1.5, -1, -1.5) (-1.5, -1, 1.5) (-1.5, 0.5, 1.5) (-1.5, 0.5, -1.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "Polygon 4"
     P point[4] = (1.5, -1, -1.5) (1.5, 0.5, -1.5) (1.5, 0.5, 1.5) (1.5, -1, 1.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 options "options"
     background colour[0] =

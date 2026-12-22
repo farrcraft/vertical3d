@@ -31,7 +31,7 @@ instance "Sphere 1"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material"
+    material handle[1] = material "material"
     priority integer = 0
     prototype handle = sphere "Sphere 1"
     shadow integer = 1
@@ -42,7 +42,7 @@ instance "Sphere 2"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 2"
+    material handle[1] = material "material 2"
     priority integer = 0
     prototype handle = sphere "Sphere 2"
     shadow integer = 1
@@ -53,7 +53,7 @@ instance "Sphere 3"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 3"
+    material handle[1] = material "material 3"
     priority integer = 0
     prototype handle = sphere "Sphere 3"
     shadow integer = 1
@@ -64,7 +64,7 @@ instance "Sphere 4"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 4"
+    material handle[1] = material "material 4"
     priority integer = 0
     prototype handle = sphere "Sphere 4"
     shadow integer = 1
@@ -75,7 +75,7 @@ instance "Sphere 5"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 5"
+    material handle[1] = material "material 5"
     priority integer = 0
     prototype handle = sphere "Sphere 5"
     shadow integer = 1
@@ -86,7 +86,7 @@ instance "Sphere 6"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 6"
+    material handle[1] = material "material 6"
     priority integer = 0
     prototype handle = sphere "Sphere 6"
     shadow integer = 1

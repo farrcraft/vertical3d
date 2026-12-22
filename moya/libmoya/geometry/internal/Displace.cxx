@@ -10,6 +10,7 @@
 #include <moya/libmoya/device/cpu/Textures.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
+#include <moya/libmoya/geometry/internal/Displaced.h>
 #include <moya/libmoya/geometry/internal/Piece.h>
 #include <moya/libmoya/geometry/internal/Programs.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -75,11 +76,32 @@ Prototypes alone(const Piece & piece) {
     return out;
 }
 
+/** Writes what one displacement compiled to. **/
+void writeTo(std::ostringstream & out, const material::Compiled & displacement) {
+    for (const kernel::program::Instruction & instruction : displacement.instructions) {
+        out << static_cast<unsigned>(instruction.op) << ' ' << instruction.out << ' ' << instruction.width;
+        for (std::size_t i = 0; i < kernel::program::kMostOperands; ++i) {
+            out << ' ' << instruction.in[i] << ' ' << instruction.widths[i];
+        }
+        out << '\n';
+    }
+    for (const float value : displacement.values) {
+        out << value << ' ';
+    }
+    for (const texture::Request & image : displacement.images) {
+        out << '\n' << image.file << ' ' << image.colourSpace << ' ' << image.colour;
+    }
+    for (const boost::shared_ptr<const osl::Group> & group : displacement.groups) {
+        out << '\n' << group->text();
+    }
+}
+
 };  // namespace
 
-std::vector<Lift> liftsOf(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
-    const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners, const std::vector<float> & normals,
-    const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger) {
+void lift(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const std::vector<std::string> & primvarNames,
+    const Piece & piece, const material::Compiled & displacement, const std::vector<std::uint32_t> & corners, const std::vector<bool> & moved,
+    const std::vector<float> & normals, const glm::mat4 & placement, const texture::Options & options, const boost::shared_ptr<log::Logger> & logger,
+    std::vector<Lift> & lifts) {
     const std::size_t places = normals.size() / 3U;
     Prototypes held = alone(piece);
     const kernel::surface::Material running = Programs::append(displacement, held);
@@ -109,9 +131,8 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const v3d::colour::Config 
     const glm::mat3 back = glm::inverse(turn);
     // a normal moves by the inverse transpose of the transformation to the world
     const glm::mat3 normalTurn = glm::transpose(back);
-    std::vector<Lift> out(places);
     for (std::size_t place = 0; place < places; ++place) {
-        if (first[place] == kNone) {
+        if (first[place] == kNone || !moved[first[place] / 3U]) {
             continue;
         }
         const auto triangle = static_cast<std::uint32_t>(first[place] / 3U);
@@ -134,7 +155,7 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const v3d::colour::Config 
         point.toWorld = placement;
         point.time = time;
         point.material = kernel::surface::kNoMaterial;
-        Lift & lift = out[place];
+        Lift & lift = lifts[place];
         const glm::vec3 given = kernel::program::displacement(view, access, point, running.program);
         const kernel::surface::Frame frame = view.tangentFrame(point);
         const glm::vec3 normal = glm::normalize(own);
@@ -148,13 +169,12 @@ std::vector<Lift> liftsOf(device::CpuDevice & device, const v3d::colour::Config 
         if (displacement.displacesInWorld) {
             // a move in the world is taken into the geometry's space, then onto the frame raised()
             // lifts along
-            const glm::vec3 moved = back * given;
+            const glm::vec3 local = back * given;
             const glm::vec3 bitangent = glm::cross(normal, lift.tangent) * lift.handed;
-            lift.along = glm::vec3 { glm::dot(moved, lift.tangent), glm::dot(moved, bitangent), glm::dot(moved, normal) };
+            lift.along = glm::vec3 { glm::dot(local, lift.tangent), glm::dot(local, bitangent), glm::dot(local, normal) };
         }
     }
     textures.report();
-    return out;
 }
 
 bool heldWithin(std::vector<Lift> & lifts, float bound) {
@@ -198,28 +218,17 @@ std::vector<glm::vec3> raised(const subdivision::Surface & surface, const subdiv
     return out;
 }
 
-std::string fingerprintOf(const material::Compiled * displacement) {
-    if (displacement == nullptr) {
-        return {};
-    }
+std::string fingerprintOf(const Displaced & displaced) {
     std::ostringstream out;
     // every bit of each value, so an edit of any size gives another text
     out << std::setprecision(std::numeric_limits<float>::max_digits10);
-    for (const kernel::program::Instruction & instruction : displacement->instructions) {
-        out << static_cast<unsigned>(instruction.op) << ' ' << instruction.out << ' ' << instruction.width;
-        for (std::size_t i = 0; i < kernel::program::kMostOperands; ++i) {
-            out << ' ' << instruction.in[i] << ' ' << instruction.widths[i];
-        }
+    for (const material::Compiled * displacement : displaced.each) {
+        out << "displacement\n";
+        writeTo(out, *displacement);
         out << '\n';
     }
-    for (const float value : displacement->values) {
-        out << value << ' ';
-    }
-    for (const texture::Request & image : displacement->images) {
-        out << '\n' << image.file << ' ' << image.colourSpace << ' ' << image.colour;
-    }
-    for (const boost::shared_ptr<const osl::Group> & group : displacement->groups) {
-        out << '\n' << group->text();
+    for (const std::uint32_t face : displaced.faces) {
+        out << face << ' ';
     }
     return out.str();
 }

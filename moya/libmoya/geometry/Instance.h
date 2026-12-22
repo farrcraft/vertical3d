@@ -52,14 +52,23 @@ struct Instance {
     /** Whether a material that emits from the geometry it places emits from both faces. **/
     bool doubleSided { false };
 
-    /** Its material among the prototypes' materials, or kernel::surface::kNoMaterial. **/
-    std::uint32_t material { kernel::surface::kNoMaterial };
+    /**
+     * The material of each slot among the prototypes' materials, or kernel::surface::kNoMaterial
+     * for a slot that takes none. Empty for an instance that names no material, whose geometry
+     * takes those of the innermost instance around it that names any.
+     **/
+    std::vector<std::uint32_t> materials;
 
     /** Its priority where the media of closed surfaces overlap. **/
     std::int32_t priority { 0 };
 
     /** Whether it is marked as a caster, whose refracted caustics manifold walks find. **/
     bool caster { false };
+
+    /** The material of a slot, or kernel::surface::kNoMaterial for one its list has none for. **/
+    std::uint32_t materialOf(std::uint32_t slot) const {
+        return slot < materials.size() ? materials[slot] : kernel::surface::kNoMaterial;
+    }
 
     /** Whether the instance's transformation moves over the shutter. **/
     bool moves() const {

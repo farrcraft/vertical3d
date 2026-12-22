@@ -8,6 +8,7 @@
 #include <moya/libmoya/kernel/Constants.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
+#include <moya/libmoya/kernel/surface/Material.h>
 
 #include <cstdint>
 
@@ -73,7 +74,8 @@ enum class Shape : std::uint8_t {
  *   lights' triangle chances, one for each of its count triangles. The light tree draws them
  *   through its geometry's subtree, whose root is tree among the lights' nodes. The leaf of each
  *   triangle is held from leaves among the lights' triangle leaves. camera is whether camera rays
- *   see what it emits. Its transform, axis and cone are not read.
+ *   see what it emits. Its transform, axis and cone are not read. A material's mesh light emits
+ *   from the triangles whose slot takes the material, and gives every other no chance.
  * - A volume light is one place of a volume, or of a closed surface whose material encloses a
  *   medium that emits. chain and depth hold the instances that place it, as a mesh light's do.
  *   geometry is the volume's place among the volumes, or kNoPrimitive for a closed surface. It
@@ -95,8 +97,10 @@ enum class Shape : std::uint8_t {
  *   from all.
  * - label is the place among the render's labels of its light group's name, or kNoLabel for a
  *   light in no group. object is whether an emitting material made it, rather than a light of
- *   the scene. twoSided is whether a mesh light emits from both faces of its triangles, rather
- *   than from the side their winding faces.
+ *   the scene. material is the material that made it among the surfaces' materials, for a mesh
+ *   light and for the light of a closed surface, or surface::kNoMaterial. twoSided is whether a
+ *   mesh light emits from both faces of its triangles, rather than from the side their winding
+ *   faces.
  * - shaded is whether an emitting material's mesh light is shaded for what it emits at each point
  *   of its triangles, rather than emitting its colour and scale, which it does not read. Its
  *   triangles' chances are by their area times what the material emits on each.
@@ -133,6 +137,7 @@ struct Light {
     std::uint32_t shadowCount { 0 };
     std::uint32_t label { kNoLabel };
     bool object { false };
+    std::uint32_t material { surface::kNoMaterial };
     bool twoSided { false };
     bool shaded { false };
 };

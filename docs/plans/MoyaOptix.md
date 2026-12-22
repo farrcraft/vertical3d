@@ -847,8 +847,8 @@ was the device itself. [Devices.md](../offline/Devices.md#the-cuda-device) and
 * **The port installs `OpenImageDenoiseCuda.cmake`**, which names the module.
   `V3D_MOYA_CUDA` stops the configure when it is missing, and `v3d_moya_cuda_libraries` copies
   the module beside moya.exe, the editor and the suites.
-* **The CUDA suite declares the denoiser cases** of `moya/tests/support/Denoising.h` and the four
-  session cases that denoise, as the HIP suite does.
+* **The CUDA suite declares the denoiser cases** of `moya/tests/support/cases/Denoising.h` and the
+  four session cases that denoise, as the HIP suite does.
 * **Here, the CUDA suite builds and skips** with the driver's reason, and every other suite of
   `out/build/cuda`, whose OIDN is `oidn[cuda]` in a root of its own, passes. The CUDA suite's
   denoising cases have not run on an NVIDIA GPU.

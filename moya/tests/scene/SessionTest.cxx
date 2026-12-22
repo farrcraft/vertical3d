@@ -4,7 +4,7 @@
  */
 
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/tests/support/Sessions.h>
+#include <moya/tests/support/cases/Sessions.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -19,12 +19,12 @@ BOOST_AUTO_TEST_SUITE(moya_session)
 
 BOOST_AUTO_TEST_CASE(moya_session_unedited_ends_where_a_render_does_test) {
     CpuDevice device;
-    sessions::unedited(device);
+    cases::sessions::unedited(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_each_kind_of_edit_ends_where_a_fresh_render_does_test) {
     CpuDevice device;
-    sessions::eachKindOfEdit(device);
+    cases::sessions::eachKindOfEdit(device);
 }
 
 /**
@@ -36,42 +36,42 @@ BOOST_AUTO_TEST_CASE(moya_session_each_kind_of_edit_ends_where_a_fresh_render_do
  **/
 BOOST_AUTO_TEST_CASE(moya_session_a_guided_walked_and_dispersed_session_edited_ends_where_a_fresh_render_does_test) {
     CpuDevice device;
-    sessions::guidedWalkedDispersedEdited(device);
+    cases::sessions::guidedWalkedDispersedEdited(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_makes_a_film_only_for_new_pixels_or_channels_test) {
     CpuDevice device;
-    sessions::filmForNewPixelsOrChannels(device);
+    cases::sessions::filmForNewPixelsOrChannels(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_takes_every_batch_committed_between_passes_test) {
     CpuDevice device;
-    sessions::everyBatch(device);
+    cases::sessions::everyBatch(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_a_commit_during_a_pass_waits_for_its_end_test) {
     CpuDevice device;
-    sessions::commitDuringAPass(device);
+    cases::sessions::commitDuringAPass(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_an_edit_drops_the_pass_in_progress_test) {
     CpuDevice device;
-    sessions::editDropsAPass(device);
+    cases::sessions::editDropsAPass(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_a_build_keeps_what_its_edit_did_not_touch_test) {
     CpuDevice device;
-    sessions::buildKeepsTheUntouched(device);
+    cases::sessions::buildKeepsTheUntouched(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_a_stopped_version_resumes_where_it_stopped_test) {
     CpuDevice device;
-    sessions::stoppedVersionResumes(device);
+    cases::sessions::stoppedVersionResumes(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_takes_edits_while_it_renders_on_another_thread_test) {
     CpuDevice device;
-    sessions::editsFromAnotherThread(device);
+    cases::sessions::editsFromAnotherThread(device);
 }
 
 /**
@@ -81,17 +81,17 @@ BOOST_AUTO_TEST_CASE(moya_session_takes_edits_while_it_renders_on_another_thread
  **/
 BOOST_AUTO_TEST_CASE(moya_session_an_adaptive_session_edited_samples_every_pixel_again_test) {
     CpuDevice device;
-    sessions::adaptiveEdited(device);
+    cases::sessions::adaptiveEdited(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_forgets_the_removals_it_built_past_test) {
     CpuDevice device;
-    sessions::forgetsRemovals(device);
+    cases::sessions::forgetsRemovals(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_a_checkpoint_it_cannot_read_is_its_failure_test) {
     CpuDevice device;
-    sessions::unreadableCheckpoint(device);
+    cases::sessions::unreadableCheckpoint(device);
 }
 
 /**
@@ -100,7 +100,7 @@ BOOST_AUTO_TEST_CASE(moya_session_a_checkpoint_it_cannot_read_is_its_failure_tes
  **/
 BOOST_AUTO_TEST_CASE(moya_session_resumes_from_a_checkpoint_test) {
     CpuDevice device;
-    sessions::resumedFromACheckpoint(device);
+    cases::sessions::resumedFromACheckpoint(device);
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -109,52 +109,52 @@ BOOST_AUTO_TEST_SUITE(moya_session_pictures)
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_come_before_the_last_pass_and_each_holds_more_test) {
     CpuDevice device;
-    sessions::picturesGrow(device);
+    cases::sessions::picturesGrow(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_count_the_whole_passes_held_test) {
     CpuDevice device;
-    sessions::picturesCountWholePasses(device);
+    cases::sessions::picturesCountWholePasses(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_after_an_edit_name_the_new_version_test) {
     CpuDevice device;
-    sessions::picturesAfterAnEdit(device);
+    cases::sessions::picturesAfterAnEdit(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_an_edit_drops_a_coarse_pass_test) {
     CpuDevice device;
-    sessions::editDropsACoarsePass(device);
+    cases::sessions::editDropsACoarsePass(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_end_on_a_render_that_made_none_test) {
     CpuDevice device;
-    sessions::picturesEndOnARender(device);
+    cases::sessions::picturesEndOnARender(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_are_denoised_from_the_samples_set_test) {
     CpuDevice device;
-    sessions::denoisedFromTheSamplesSet(device);
+    cases::sessions::denoisedFromTheSamplesSet(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_a_denoised_picture_is_nearer_the_converged_one_test) {
     CpuDevice device;
-    sessions::denoisedIsNearer(device);
+    cases::sessions::denoisedIsNearer(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_the_last_is_denoised_as_a_render_is_test) {
     CpuDevice device;
-    sessions::lastDenoisedAsARender(device);
+    cases::sessions::lastDenoisedAsARender(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_show_the_guides_test) {
     CpuDevice device;
-    sessions::picturesShowTheGuides(device);
+    cases::sessions::picturesShowTheGuides(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_session_pictures_again_shows_the_latest_as_now_asked_test) {
     CpuDevice device;
-    sessions::againShowsTheLatest(device);
+    cases::sessions::againShowsTheLatest(device);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

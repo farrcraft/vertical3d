@@ -101,11 +101,11 @@ hierarchy is built, so every device sees the same triangles.
   is the one that brings the box of its first sample's points, grown by its displacement bound,
   nearest the camera's position. Every placement down a chain of instances a traversal follows is
   weighed. A surface is measured at its first sample, and its other samples share the cut.
-- **A surface is displaced by its material's displacement**, the material of the placement it
-  is cut for. A displacement whose node is a MaterialX node compiles to a program of its own, as
-  [Materials.md](Materials.md#compiling-a-displacement) says. A surface whose material has no
-  such displacement lies on its limit.
-- **The program runs on the host, once at each place.** `internal::liftsOf()` gathers the cut,
+- **Each face is displaced by its material's displacement**, the material its slot takes from the
+  placement the surface is cut for. A displacement whose node is a MaterialX node compiles to a
+  program of its own, as [Materials.md](Materials.md#compiling-a-displacement) says. A face whose
+  material has no such displacement lies on its limit.
+- **The program runs on the host, once at each place.** `internal::lift()` gathers the cut,
   undisplaced surface as prototypes of its own and views them through the gather's CPU device.
   Each place is shaded where it first lies among the triangles' corners, at the first sample,
   where the placement puts it, with its limit normal as its shading and geometric normal. Its
@@ -116,12 +116,14 @@ hierarchy is built, so every device sees the same triangles.
   surface's own space. A positive height along the normal moves it toward the side its faces are
   wound counterclockwise from. Each sample moves along its own limit normals, with the first
   sample's tangent laid flat against them, and the points of shared places are shared again after
-  it. A displaced surface shades with its own normals.
+  it. A displaced face shades with its own normals, and any other with its limit normals.
+- **A place faces share takes the point its first face gives it**, so no crack opens where a
+  displaced face meets another. It lies on the limit when that face is not displaced.
 - **A displacement is held within the surface's `displacementBound`**, in its own space, which
   is 0 until a client sets it, as RI's displacement bound is. A displacement longer than it is
   held to it along its own direction, and reported.
-- **A cut kept in the cache is placed again** only when its displacement compiled to the same
-  instructions, values and images. Every bit of each compiled value is compared.
+- **A cut kept in the cache is placed again** only when each of its faces' displacements compiled
+  to the same instructions, values and images. Every bit of each compiled value is compared.
 - **The hierarchy bounds the displaced triangles themselves**, so its boxes are not grown by the
   bound.
 

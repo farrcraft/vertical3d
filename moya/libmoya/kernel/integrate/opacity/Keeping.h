@@ -38,17 +38,18 @@ struct Keeping {
     std::uint32_t dimension { 0 };
 
     MOYA_KERNEL bool counts(const geometry::Hit & hit) const {
-        std::uint32_t material = surface::kNoMaterial;
-        glm::mat4 toWorld { 1.0F };
-        std::uint32_t placed = surface::kGroup;
-        const bool held = surfaces.chainAt(hit.instances, hit.depth, hit.time, toWorld, placed, material);
-        if (held && material != surface::kNoMaterial && surfaces.materials[material].boundary != 0U) {
+        const std::uint32_t material = surfaces.materialOf(hit);
+        if (material != surface::kNoMaterial && surfaces.materials[material].boundary != 0U) {
             return true;
         }
         const float opacity = opacityAt(surfaces, textures, hit, ray);
         if (!(opacity < 1.0F)) {
             return true;
         }
+        glm::mat4 toWorld { 1.0F };
+        std::uint32_t placed = surface::kGroup;
+        std::uint32_t naming = surface::kNoInstance;
+        const bool held = surfaces.chainAt(hit.instances, hit.depth, hit.time, toWorld, placed, naming);
         const bool triangle = held && surfaces.geometries[placed].form == geometry::primitive::Form::Triangles;
         return hashed(sampler.get1D(pixel, sample, dimension), hit, !triangle, surfaces) < opacity;
     }

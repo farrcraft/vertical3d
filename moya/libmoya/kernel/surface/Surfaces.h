@@ -83,6 +83,12 @@ struct Surfaces {
 
     Array<Primvar> primvars;
 
+    /** The slot of each primitive of every geometry that gives slots. **/
+    Array<std::uint32_t> faceSlots;
+
+    /** Every instance's list of materials, each by its place among them, or kNoMaterial. **/
+    Array<std::uint32_t> slotMaterials;
+
     /** Every material an instance names. **/
     Array<Material> materials;
 
@@ -170,16 +176,37 @@ struct Surfaces {
         return id < byId.size && byId[id] != geometry::kNoPrimitive ? byId[id] : id;
     }
 
+    /** The slot of a geometry's primitive: its face's in a mesh that gives slots, or zero. **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the geometry, then its primitive
+    MOYA_KERNEL std::uint32_t slotOf(std::uint32_t placed, std::uint32_t primitive) const {
+        const std::uint32_t first = geometries[placed].slots;
+        return first == kNoSlots ? 0U : faceSlots[first + primitive];
+    }
+
     /**
-     * The material a hit's shading point takes, as at() gives it, read from the hit's chain alone:
-     * that of the innermost instance that names one, or kNoMaterial. A hit that found nothing, or
-     * whose chain or geometry the surfaces do not hold, gives kNoMaterial.
+     * The material the instance at a place gives a slot, or kNoMaterial for a slot its list has no
+     * entry for, and for kNoInstance.
+     **/
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the instance's place, then the slot
+    MOYA_KERNEL std::uint32_t listed(std::uint32_t naming, std::uint32_t slot) const {
+        if (naming >= instances.size || slot >= instances[naming].materialCount) {
+            return kNoMaterial;
+        }
+        const std::uint32_t out = slotMaterials[instances[naming].materials + slot];
+        return out < materials.size ? out : kNoMaterial;
+    }
+
+    /**
+     * The material a hit's shading point takes, as at() gives it, read from the hit's chain and its
+     * primitive's slot alone. It is the slot's entry in the list of the innermost instance that
+     * names materials, or kNoMaterial. A hit that found nothing, or whose chain or geometry the
+     * surfaces do not hold, gives kNoMaterial.
      **/
     MOYA_KERNEL std::uint32_t materialOf(const geometry::Hit & hit) const {
         if (!hit.found() || hit.depth == 0U || hit.depth > geometry::kInstanceDepth) {
             return kNoMaterial;
         }
-        std::uint32_t out = kNoMaterial;
+        std::uint32_t naming = kNoInstance;
         std::uint32_t placed = kGroup;
         for (std::uint32_t level = 0; level < hit.depth; ++level) {
             const std::uint32_t id = hit.instances[level];
@@ -188,9 +215,9 @@ struct Surfaces {
             }
             const Instance & instance = instances[byId[id]];
             placed = instance.geometry;
-            out = instance.material != kNoMaterial ? instance.material : out;
+            naming = instance.materialCount != 0U ? byId[id] : naming;
         }
-        return placed != kGroup && placed < geometries.size && out < materials.size ? out : kNoMaterial;
+        return placed != kGroup && placed < geometries.size ? listed(naming, slotOf(placed, hit.primitive)) : kNoMaterial;
     }
 
     /** Whether a hit lies on a marked caster: whether any instance of its chain is marked. **/
@@ -217,11 +244,11 @@ struct Surfaces {
         std::uint32_t placed = kGroup;
         glm::mat4 toWorld { 1.0F };
         const float time = held(hit.time);
-        std::uint32_t material = kNoMaterial;
-        if (!placing(hit, time, toWorld, placed, material)) {
+        std::uint32_t naming = kNoInstance;
+        if (!placing(hit, time, toWorld, placed, naming)) {
             return out;
         }
-        out.material = material < materials.size ? material : kNoMaterial;
+        out.material = listed(naming, slotOf(placed, hit.primitive));
         const Geometry & shape = geometries[placed];
         const glm::mat4 toLocal = glm::inverse(toWorld);
         geometry::Ray local = ray;
@@ -584,27 +611,30 @@ struct Surfaces {
 
     /**
      * The transformation from the geometry a chain of instances places into the world at a time,
-     * the geometry, and the chain's material. The chain names its instances by their indices in
+     * and the geometry. naming is the place of the instance whose materials the chain takes, its
+     * innermost that names any, or kNoInstance. The chain names its instances by their indices in
      * the scene, outermost first. False for a chain the surfaces do not hold.
      **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the chain, then the time
     MOYA_KERNEL bool chainAt(const std::uint32_t * chain, std::uint32_t depth, float time, glm::mat4 & toWorld, std::uint32_t & placed,
-        std::uint32_t & material) const {  // NOLINT(bugprone-easily-swappable-parameters)
-        return placedBy(chain, depth, time, toWorld, placed, material) && placed != kGroup && placed < geometries.size;
+        std::uint32_t & naming) const {  // NOLINT(bugprone-easily-swappable-parameters)
+        return placedBy(chain, depth, time, toWorld, placed, naming) && placed != kGroup && placed < geometries.size;
     }
 
     /**
      * The transformation into the world at a time of a chain of instances, what its innermost
-     * instance places and the chain's material, as chainAt() gives them, whatever the chain
-     * places. False for a chain of no instances, or one the surfaces do not hold.
+     * instance places and the instance whose materials the chain takes, as chainAt() gives them,
+     * whatever the chain places. False for a chain of no instances, or one the surfaces do not
+     * hold.
      **/
     // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the chain, then the time
     MOYA_KERNEL bool placedBy(const std::uint32_t * chain, std::uint32_t depth, float time, glm::mat4 & toWorld, std::uint32_t & placed,
-        std::uint32_t & material) const {  // NOLINT(bugprone-easily-swappable-parameters)
+        std::uint32_t & naming) const {  // NOLINT(bugprone-easily-swappable-parameters)
         if (depth == 0U || depth > geometry::kInstanceDepth) {
             return false;
         }
         toWorld = glm::mat4(1.0F);
+        naming = kNoInstance;
         for (std::uint32_t level = 0; level < depth; ++level) {
             const std::uint32_t id = chain[level];
             if (id >= byId.size || byId[id] == geometry::kNoPrimitive) {
@@ -613,9 +643,9 @@ struct Surfaces {
             const Instance & instance = instances[byId[id]];
             toWorld = toWorld * (instance.keyCount > 1U ? geometry::transformAt(&keys[instance.keys], instance.keyCount, time) : instance.transform);
             placed = instance.geometry;
-            // the chain runs outermost first, so the innermost instance that names a material wins
-            if (instance.material != kNoMaterial) {
-                material = instance.material;
+            // the chain runs outermost first, so the innermost instance that names materials wins
+            if (instance.materialCount != 0U) {
+                naming = byId[id];
             }
         }
         return true;
@@ -634,8 +664,8 @@ struct Surfaces {
         const float then = held(time);
         glm::mat4 toWorld { 1.0F };
         std::uint32_t placed = kGroup;
-        std::uint32_t material = kNoMaterial;
-        if (!point.found() || !placing(hit, then, toWorld, placed, material)) {
+        std::uint32_t naming = kNoInstance;
+        if (!point.found() || !placing(hit, then, toWorld, placed, naming)) {
             return point.position;
         }
         const Geometry & shape = geometries[placed];
@@ -719,11 +749,12 @@ struct Surfaces {
 
     /**
      * The transformation from the geometry a hit's chain places into the world at a time, the
-     * geometry, and the chain's material. False for a chain the surfaces do not hold.
+     * geometry, and the instance whose materials the chain takes, as chainAt() gives them. False
+     * for a chain the surfaces do not hold.
      **/
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the geometry, then its material
-    MOYA_KERNEL bool placing(const geometry::Hit & hit, float time, glm::mat4 & toWorld, std::uint32_t & placed, std::uint32_t & material) const {
-        return hit.found() && chainAt(hit.instances, hit.depth, time, toWorld, placed, material);
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the geometry, then the instance
+    MOYA_KERNEL bool placing(const geometry::Hit & hit, float time, glm::mat4 & toWorld, std::uint32_t & placed, std::uint32_t & naming) const {
+        return hit.found() && chainAt(hit.instances, hit.depth, time, toWorld, placed, naming);
     }
 
     /**

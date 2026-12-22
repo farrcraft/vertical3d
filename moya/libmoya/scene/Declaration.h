@@ -68,6 +68,12 @@ struct Declaration {
     /** The kinds of object a handle parameter may name. Empty for any other type. **/
     std::vector<std::string> targets;
 
+    /**
+     * Whether an array of handles may hold the null handle, which names nothing at its place. A
+     * handle parameter that is not an array always may.
+     **/
+    bool gaps { false };
+
     /** A primvar's interpolation class. An ordinary parameter is constant. **/
     Interpolation interpolation { Interpolation::Constant };
 

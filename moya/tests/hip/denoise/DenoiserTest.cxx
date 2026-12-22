@@ -6,7 +6,7 @@
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/gpu/HipDevice.h>
 #include <moya/tests/hip/support/Hip.h>
-#include <moya/tests/support/Denoising.h>
+#include <moya/tests/support/cases/Denoising.h>
 
 #include <boost/test/unit_test.hpp>
 
@@ -19,17 +19,17 @@ BOOST_AUTO_TEST_SUITE(moya_hip_denoiser)
 
 BOOST_AUTO_TEST_CASE(moya_hip_denoiser_resolves_pictures_as_a_snapshot_reads_them_test) {
     device::CpuDevice host;
-    denoising::resolvedAsASnapshotReads(*opened(host));
+    cases::denoising::resolvedAsASnapshotReads(*opened(host));
 }
 
 BOOST_AUTO_TEST_CASE(moya_hip_denoiser_denoised_twice_is_the_same_test) {
     device::CpuDevice host;
-    denoising::denoisedTwiceIsTheSame(*opened(host));
+    cases::denoising::denoisedTwiceIsTheSame(*opened(host));
 }
 
 BOOST_AUTO_TEST_CASE(moya_hip_denoiser_near_the_cpu_test) {
     device::CpuDevice host;
-    denoising::nearTheCpu(*opened(host), host);
+    cases::denoising::nearTheCpu(*opened(host), host);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

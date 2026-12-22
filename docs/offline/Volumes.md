@@ -248,6 +248,9 @@ emission there, a radiance added over each unit of length.
 - **A closed surface whose material encloses a medium that emits makes one** for each chain of
   instances that places it. Its one brick is its geometry's box over the shutter, a mesh's or a
   quadric's. A point of the box that lies outside the surface emits nothing.
+- **A closed surface whose faces take several materials makes a light of each** that encloses an
+  emitting medium. A path is in the medium of the face it entered by, so a light emits at a point
+  only along a path that is in its own material's medium there.
 - **A light's own space** is its grid's index space for a volume, which its `transform` takes
   into the volume's own space, and its geometry's own space for a closed surface. Its chain takes
   that into the world.
@@ -262,7 +265,8 @@ emission there, a radiance added over each unit of length.
 
 `Lights::glowing` holds the light of each volume, by the volume's place among the volumes, and
 `enclosing` the lights of the closed surfaces. A path in a closed surface's medium finds its light
-by the surface's key. `bricks` holds every light's bricks, from its own `bricks`, and `cells` the
-sums of each brick's cells' chances, from the brick's own `cells`.
+by the surface's key and the material whose medium the path is in. `bricks` holds every light's
+bricks, from its own `bricks`, and `cells` the sums of each brick's cells' chances, from the
+brick's own `cells`.
 
 Background: [ADR-0248](../adr/offline/0248-offline-an-emitting-volume-is-a-subtree-of-the-light-tree.md)
