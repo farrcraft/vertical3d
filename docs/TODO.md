@@ -118,6 +118,9 @@ test shows it yet.
 
 Open work on moya. [offline/](offline/README.md) describes it.
 
+[] **The spectrum table is in four binaries.** The table that turns RGB into spectra is 9.4 MB, and
+`moya.exe`, `hdMoya.dll` and the editor's two executables each link a copy. Ship it once.
+
 [] **Path guiding barely lowers the guided room's error.** `moya_bench`'s table of sampling
 renders a closed room lit by the sun through a gap in its ceiling, at 256 samples. Guided, with
 the field frozen at 128, its relative error is a hundredth below its unguided twin's at the same

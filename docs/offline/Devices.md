@@ -212,7 +212,8 @@ the node layout, the traversal and the table of entry points.
   names the file, and gives the platform's reason when it cannot load it. The device asks once,
   and gives the same failure to each later call.
 - **Each executable that traces has the libraries beside it.** `v3d_moya_cpu_libraries(target)`
-  copies them there on every build, and an install puts them beside the apps.
+  copies them there on every build, and an install puts them beside the apps. It copies OIDN's
+  libraries there too, each time the executable is linked.
 
 An x86-64 processor older than SSE4.2 does not run moya.
 

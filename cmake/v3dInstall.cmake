@@ -132,6 +132,16 @@ function(v3d_install_usd_plugins)
 	endif()
 endfunction()
 
+# Install OIDN's CPU device beside the apps, where OIDN's core loads it from while running. No app
+# imports it. v3d_install_release installs OIDN's core and API, which moya, the editor and hdMoya
+# import. A static OIDN is linked into each of them, and has no such module.
+function(v3d_install_moya_denoiser)
+	get_property(module GLOBAL PROPERTY V3D_MOYA_DENOISER_MODULE)
+	if(module)
+		install(FILES "${module}" DESTINATION "${V3D_INSTALL_APP_DIR}")
+	endif()
+endfunction()
+
 # Install hdMoya, moya's Hydra render delegate, with its plugInfo.json into hdMoya/ in the apps'
 # directory, where moya registers it with Plug as it does in the build. On Windows that is beside
 # OpenUSD's libraries, and v3d_install_release installs the libraries the module loads. Elsewhere

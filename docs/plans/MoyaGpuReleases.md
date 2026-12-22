@@ -82,7 +82,7 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-denoisers-weights-once) | The denoiser's weights once | `ports/oidn`, `cmake`, `flatpak` | 0176 | open |
+| [1](#step-1--the-denoisers-weights-once) | The denoiser's weights once | `ports/oidn`, `cmake`, `flatpak` | 0176 | done, but the Flatpak is unbuilt |
 | [2](#step-2--the-record-the-hip-runtime) | The record: the HIP runtime | `docs/adr` | **0329** | open |
 | [3](#step-3--loading-the-runtime) | Loading the runtime | `moya/libmoya/device/hip` | 0329 | open |
 | [4](#step-4--the-install-rules) | The install rules | `moya`, `cmake/v3dInstall.cmake` | 0329 | open |
@@ -135,6 +135,26 @@ reference documents as it lands, and step 10 checks that they read as a whole.
 
 **Tests:** the denoiser's cases on the CPU and the RX 6600. moya, the editor and hdMoya denoise from
 an install.
+
+**State:** the work is done and tested on Windows. The Flatpak is not built.
+
+* **The cause is confirmed.** A link map of a static `moya.exe` puts 46.5 MB of its 60 MB in the
+  weights. The spectrum table is 9.4 MB, and stays in each binary.
+* **OIDN follows the triplet's linkage.** On Windows it is the API, the core with the weights, and
+  the CPU device, which the core loads from beside itself. `v3d_moya_denoiser_libraries` copies all
+  three beside what denoises, and `v3d_install_moya_denoiser` installs the CPU device.
+* **The binaries shrink.** In a Release build without OSL, `moya.exe` goes from 60 to 13 MB, and
+  `hdMoya.dll` from 60 to 13 MB. The editor's two are 19 MB each. The core is one file of 48 MB.
+* **The saving is about 131 MB of the zip.** It comes from the compressed sizes: a static `moya.exe`
+  is 53.9 MB and a shared one 10.1 MB, over four binaries, less 43.7 MB for the core. The install
+  without OSL zips to 142 MB. No installer was built.
+* **What ran:** every moya suite in `x64-Debug`, and the HIP and Hydra suites in `out/build/hip`,
+  whose `oidn[hip]` was built again. From an install of `x64-Release`, `moya.exe` denoises a RIB
+  file, and a USD file through hdMoya. The editor's denoising cases pass from the same install.
+* **Blender's add-on denoises with its own OIDN.** Blender 5.3 loads another of the same name. The
+  add-on's three libraries load from `hdMoya.shared` beside it, and the suite's Blender case passes.
+* **Unchecked:** the Flatpak's shared OIDN, which its next CI run builds. A static OIDN on Linux,
+  and `oidn[cuda]` with the changed port, were not built either.
 
 ### Step 2 — The record: the HIP runtime
 
@@ -199,6 +219,8 @@ A hosted runner has no GPU, so the check stops where a GPU is needed.
 * **Every file step 4 installs is present**, in the install and after the installer runs.
 * **`moya_hip` and the runtime load.** A render asked of the GPU finishes on the CPU, and the reason
   is that no GPU was found, not that a file is missing.
+* **The install denoises.** `moya.exe --denoise` exits 0 with a noisy picture when OIDN's CPU device
+  is missing, so the check reads the log for the reason.
 * **The uninstaller removes every file.**
 
 **Tests:** the check fails when a code object or the runtime is left out of the install.

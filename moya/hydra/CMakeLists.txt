@@ -73,6 +73,10 @@ if(NOT WIN32)
 	v3d_position_independent(hdMoya)
 endif()
 
+# The module denoises through OIDN, whose libraries are copied beside it with the others it loads,
+# and from there beside each host.
+v3d_moya_denoiser_libraries(hdMoya)
+
 # The plugInfo.json beside the module, naming it by its file's name on this platform.
 file(GENERATE OUTPUT "$<TARGET_FILE_DIR:hdMoya>/plugInfo.json" INPUT "${CMAKE_CURRENT_SOURCE_DIR}/plugInfo.json.in")
 

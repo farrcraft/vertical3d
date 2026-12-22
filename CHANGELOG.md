@@ -132,6 +132,9 @@ that section to its version, and the section becomes the release's notes.
 - moya refuses to make a texture from an EXR file whose channels are subsampled, as a luminance
   and chroma file's are.
 - imagetool writes a JPEG at quality 98.
+- The Windows release and the Flatpak carry the denoiser's trained weights once, in OIDN's own
+  library, rather than in each of moya, the editor and hdMoya. The Windows zip is about 130 MB
+  smaller.
 - An entity plays its clips through `ecs::component::Mixer`, which replaces
   `ecs::component::Playback`. It holds an `animation::Mixer` and the model's clips, `advance()`
   steps it, and it is drawn between steps without a jump at the start or end of a fade. `play()` is

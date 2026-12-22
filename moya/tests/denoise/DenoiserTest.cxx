@@ -52,7 +52,7 @@ std::vector<float> denoised(const std::vector<float> & colour, std::size_t size,
     return output;
 }
 
-// OIDN is built static with its CPU device alone, so a device of the default type is the CPU's
+// the suite's OIDN has its CPU device alone, so a device of the default type is the CPU's
 BOOST_AUTO_TEST_CASE(moya_denoiser_the_default_device_is_the_cpu_test) {
     oidn::DeviceRef device = oidn::newDevice(oidn::DeviceType::Default);
     device.commit();

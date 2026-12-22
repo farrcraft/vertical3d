@@ -763,15 +763,16 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   `near` and `far` macros break moya's headers, and whose `interface` breaks OpenUSD's token
   lists. The header includes it lean and takes `near` and `far` away.
 - **Each library the module loads is the one it was built against.** Blender's process has already
-  loaded a library of the same name as six of those moya loads: `tbb12`, `MaterialXCore`,
-  `MaterialXFormat`, `openvdb`, `OpenImageIO` and `OpenImageIO_Util`. Windows gives a library that
-  asks for a name already loaded the library loaded, wherever it lies, unless a manifest redirects
-  the name. The module's manifest names a private assembly, `hdMoya.shared`, a directory beside
-  the module that holds every library the module loads but `tbb12` and Blender's own. A manifest
-  redirects only the libraries its own module loads, so each library of the assembly is given the
-  module's manifest too, and the libraries it loads come from the assembly as well. `tbb12` is
-  Blender's: OpenUSD's headers compile TBB's code into the module, which shares it with `usd_ms`,
-  and Blender's `tbb12` exports every function the tree's libraries import from theirs.
+  loaded a library of the same name as some of those moya loads: `tbb12`, `MaterialXCore`,
+  `MaterialXFormat`, `openvdb`, `OpenImageIO`, `OpenImageIO_Util` and OIDN's three. Windows gives a
+  library that asks for a name already loaded the library loaded, wherever it lies, unless a
+  manifest redirects the name. The module's manifest names a private assembly, `hdMoya.shared`, a
+  directory beside the module that holds every library the module loads but `tbb12` and Blender's
+  own. A manifest redirects only the libraries its own module loads, so each library of the
+  assembly is given the module's manifest too, and the libraries it loads come from the assembly
+  as well. `tbb12` is Blender's: OpenUSD's headers compile TBB's code into the module, which
+  shares it with `usd_ms`, and Blender's `tbb12` exports every function the tree's libraries
+  import from theirs.
 - **A buffer of no bytes still takes one.** Blender's process replaces the C runtime's allocator
   with TBB's, which gives no memory for an aligned request of none, so the CPU device's buffer
   asks for at least one byte.

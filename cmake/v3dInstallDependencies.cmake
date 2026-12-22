@@ -24,8 +24,8 @@ endif()
 file(GLOB modules "${root}/*/*.dll")
 
 # moya loads its own libraries beside the apps while running, and no app imports them. moya_osl
-# loads OSL's and OpenImageIO's DLLs.
-file(GLOB moya "${root}/moya_*.dll")
+# loads OSL's and OpenImageIO's DLLs. OIDN's core loads its devices the same way.
+file(GLOB moya "${root}/moya_*.dll" "${root}/OpenImageDenoise_device_*.dll")
 list(APPEND modules ${moya})
 
 # OpenUSD's plugInfo.json files name every library of OpenUSD's, and Plug loads one when a plugin

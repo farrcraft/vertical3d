@@ -49,7 +49,7 @@ major version of HIP it was built against, and moya's configure stops when its o
 
 - **Gains**:
   - A GPU render denoises in the GPU's memory, with no copy of its pictures through the host.
-  - A build without the back end keeps OIDN static, with its CPU device alone.
+  - A build without the back end carries OIDN's CPU device alone.
   - A mismatch of HIP's major version stops the configure, rather than loading two runtimes.
 - **Costs**:
   - With the feature on, OIDN's core is a shared library, and the HIP device a module that each

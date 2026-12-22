@@ -469,8 +469,9 @@ modules:
         only-arches:
           - x86_64
 
-  # OIDN with its CPU device alone, static as the tree's overlay port builds it, from the
-  # release's source archive, which holds the trained weights. It builds out of source: built
+  # OIDN with its CPU device alone, from the release's source archive, which holds the trained
+  # weights. It is built shared, so that the editor, moya and hdMoya load one copy of the weights,
+  # and its core loads the CPU device from beside itself. It builds out of source: built
   # in its source tree, it writes the C++ generated from the weights to the filesystem root.
   - name: oidn
     buildsystem: cmake-ninja
@@ -478,7 +479,7 @@ modules:
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-      - -DOIDN_STATIC_LIB=ON
+      - -DOIDN_STATIC_LIB=OFF
       - -DOIDN_DEVICE_CPU=ON
       - -DOIDN_FILTER_RT=ON
       - -DOIDN_FILTER_RTLIGHTMAP=OFF

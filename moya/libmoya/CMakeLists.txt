@@ -389,6 +389,45 @@ set_source_files_properties("device/Choosing.cxx" PROPERTIES COMPILE_DEFINITIONS
 # platforms, and finds it by its path.
 target_link_libraries("v3dlib_moya" PRIVATE ${CMAKE_DL_LIBS} Boost::filesystem)
 
+# The files of OIDN that Windows loads from beside whatever denoises. They are the API and the
+# core, where those are shared libraries. With a shared API there is the CPU device too, a module
+# the core loads from beside itself, which no import names. A static OIDN leaves the list empty.
+# Elsewhere the core is loaded from where OIDN is installed, and finds the module there.
+set(denoiser "")
+set(module "")
+if(WIN32)
+	foreach(library IN ITEMS OpenImageDenoise OpenImageDenoise_core)
+		get_target_property(type ${library} TYPE)
+		if(type STREQUAL "SHARED_LIBRARY")
+			list(APPEND denoiser "$<TARGET_FILE:${library}>")
+		endif()
+	endforeach()
+	get_target_property(type OpenImageDenoise TYPE)
+	if(type STREQUAL "SHARED_LIBRARY")
+		set(module "$<TARGET_FILE_DIR:OpenImageDenoise_core>/OpenImageDenoise_device_cpu.dll")
+		list(APPEND denoiser "${module}")
+	endif()
+endif()
+set_property(GLOBAL PROPERTY V3D_MOYA_DENOISER "${denoiser}")
+set_property(GLOBAL PROPERTY V3D_MOYA_DENOISER_MODULE "${module}")
+
+# Copies OIDN's libraries beside an executable or module that denoises, each time it is linked.
+# vcpkg copies the API and the core as it copies every library an import names, but never the
+# module. It copies them from the install the build names, and a build may take OIDN from an install
+# of its own, so all three are copied here, after vcpkg's copy. The caller's directory is the one
+# that makes the target.
+#
+# @param target the executable or module
+function(v3d_moya_denoiser_libraries target)
+	get_property(denoiser GLOBAL PROPERTY V3D_MOYA_DENOISER)
+	if(denoiser)
+		add_custom_command(TARGET ${target} POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different ${denoiser} "$<TARGET_FILE_DIR:${target}>"
+			COMMENT "Copying OIDN beside ${target}"
+			VERBATIM)
+	endif()
+endfunction()
+
 # MaterialX's standard libraries: its node definitions and the graphs that implement some of them,
 # without the shader generators' implementations, which moya does not use. They are staged in the
 # build tree when it is configured, and installed from there. The staged copy is made afresh, so a

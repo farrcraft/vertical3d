@@ -435,6 +435,8 @@ A release ships the install tree. `cmake --install out/build/x64-Release` writes
 - hdMoya, moya's Hydra render delegate, with its `plugInfo.json` in `hdMoya/`, where moya
   registers it with Plug;
 - MaterialX's standard libraries in `materialx/`, beside moya, where it reads them;
+- OIDN's CPU device, `OpenImageDenoise_device_cpu.dll`, which OIDN's core loads from beside itself
+  when moya, the editor or hdMoya denoises;
 - with `V3D_MOYA_OSL` on, `moya_osl` beside moya, which moya loads while running, OSL's standard
   headers in `osl/`, where moya finds `stdosl.h` to compile a shader's source, and in a Release
   install `oslc` and `oslinfo`. A build copies `moya_osl` and the headers beside moya and its suites
@@ -451,7 +453,8 @@ The rules are in [cmake/v3dInstall.cmake](../../cmake/v3dInstall.cmake):
   is in place. In the build, vcpkg copies each DLL beside every app that loads it. Beside the
   installed apps there is none, so each DLL resolves to vcpkg's own copy. A module in a
   directory of its own, such as hdMoya, loads its DLLs from beside the apps, so they are found
-  from it too. They are found from moya's own libraries beside the apps too, such as `moya_osl`.
+  from it too. They are found too from each library beside the apps that is loaded while running,
+  such as `moya_osl` and OIDN's CPU device.
 - **Every library of OpenUSD's is installed with its plugins.** Plug loads a library when a plugin
   it holds is asked for. usdImaging loads each of its scene index plugins when a stage's scene
   index is made, so the libraries the apps link are not all it needs.

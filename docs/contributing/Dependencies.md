@@ -67,7 +67,7 @@ libraries with moya, as the Linux clang job is, names the feature with
 | llvm | LLVM with Clang's libraries, its tools, and the x86 and NVPTX targets, in the `osl` feature, which `V3D_MOYA_OSL` asks for. **The manifest names it with `default-features: false` itself**, since a port's own dependency does not turn LLVM's default features off, and they add lld, libxml2, zstd and the bindings. vcpkg builds it static, and OSL links it into its own DLLs, so nothing in the tree links it. The Flatpak takes LLVM from the SDK's `llvm23` extension, which is shared, and carries its `libLLVM` and `libclang-cpp`, since the runtime has no LLVM |
 | materialx | MaterialX, in the `moya` feature, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
 | nanosvg | `v3dlib_image` rasterises SVG through it, as the `NanoSVG::nanosvg` and `NanoSVG::nanosvgrast` targets of the `NanoSVG` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
-| oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it static. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
+| oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it as the triplet links, so shared on Windows. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
 | opencolorio | OpenColorIO, in the `moya` feature. `v3dlib_colour` converts between colour spaces through it, for moya and the editor. It is the `OpenColorIO::OpenColorIO` target, linked PRIVATE because no public header includes it. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
 | opensubdiv | OpenSubdiv, in the `moya` feature, with none of its features, so it has no OpenGL or GPU backend. moya evaluates subdivision surfaces through it. vcpkg builds it static on Windows, and it is linked as the `OpenSubdiv::osdCPU_static` target on every platform, PRIVATE because only the subdivision surface's source includes it. Its scheme headers use `M_PI`, so that source is compiled with `_USE_MATH_DEFINES` on MSVC. The Flatpak builds it as a module |
 | openexr | OpenEXR, in the `moya` feature. moya writes its pictures through it. It is the `OpenEXR::OpenEXR` target. It brings libdeflate and OpenJPH, which the Flatpak builds as modules, and zstd, which it takes from the runtime |
@@ -271,13 +271,20 @@ for.
   the RT filter's weights, against the tree's oneTBB, with ISPC from the tool port. On arm64,
   Linux and Apple Silicon alike, ISPC compiles the CPU device for NEON. OIDN's Metal device is
   not built.
-- **OIDN is built static.** A shared OIDN loads its CPU device from a module beside its own
-  library while running, a file an executable's imports do not name, so vcpkg would not copy it
-  beside moya. A static OIDN links the device in.
+- **OIDN is linked as the triplet asks**, so it is shared on Windows and static on Linux and macOS.
+  The Flatpak's module builds it shared. A shared OIDN is three libraries: `OpenImageDenoise`, the
+  API that moya imports, `OpenImageDenoise_core`, which holds the 46 MB of trained weights, and
+  `OpenImageDenoise_device_cpu`. moya, the editor and hdMoya then load one copy of the weights
+  rather than each holding its own. A static OIDN links all three into each of them.
+- **OIDN's core loads the CPU device from beside itself**, a file no import names, so vcpkg does not
+  copy it. `v3d_moya_denoiser_libraries` copies it beside an executable or module that denoises,
+  and `v3d_moya_cpu_libraries` calls it. It copies the API and the core too, since a build may take
+  OIDN from an install of its own. `v3d_install_moya_denoiser` installs the device beside the apps.
 - **The port's `hip` feature adds OIDN's HIP device**, which the manifest's `hip` feature asks
-  for when `V3D_MOYA_HIP` is on. The device is a module that OIDN's core loads from beside
-  itself, so with the feature on the core is a shared library, while the CPU device stays linked
-  in. `v3d_moya_hip_libraries` copies the module beside an executable.
+  for when `V3D_MOYA_HIP` is on. The device is a module that OIDN's core loads from beside itself.
+  With the feature on, the core is therefore shared under a static triplet too, while the API and
+  the CPU device stay static there. `v3d_moya_hip_libraries` copies the module beside an
+  executable.
 - **The port compiles the HIP device with the ROCm the build names.** The top-level
   CMakeLists.txt sets the environment variable `V3D_HIP_PATH` from the cache's `V3D_HIP_PATH`,
   or from `HIP_PATH`, and adds it to `VCPKG_KEEP_ENV_VARS`. vcpkg passes it to the port without
