@@ -83,7 +83,7 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-denoisers-weights-once) | The denoiser's weights once | `ports/oidn`, `cmake`, `flatpak` | 0176 | done, but the Flatpak is unbuilt |
-| [2](#step-2--the-record-the-hip-runtime) | The record: the HIP runtime | `docs/adr` | **0329** | open |
+| [2](#step-2--the-record-the-hip-runtime) | The record: the HIP runtime | `docs/adr` | **0329** | chosen, record not drafted |
 | [3](#step-3--loading-the-runtime) | Loading the runtime | `moya/libmoya/device/hip` | 0329 | open |
 | [4](#step-4--the-install-rules) | The install rules | `moya`, `cmake/v3dInstall.cmake` | 0329 | open |
 | [5](#step-5--notices-and-signing) | Notices and signing | `scripts/notices.ts`, `Releasing.md` | 0180 | open |
@@ -168,6 +168,47 @@ ADR-0329 chooses between two:
 Before the record is drafted, read how Blender and other renderers ship HIP, and which driver first
 installs `amdhip64_7.dll`. Confirm that the licences of `amdhip64_7.dll` and `rocm_kpack.dll` allow
 distribution. `amd_comgr`'s is Apache 2.0 with LLVM exceptions.
+
+**State:** the survey is done, and the owner has not chosen. ADR-0329 is not drafted. It covers
+Windows and Linux apart, because their runtimes have different licences. No file but this plan
+changed.
+
+* **AMD's Windows runtime is not wholly open source.** ROCm's build links closed libraries into
+  `amdhip64_7.dll`, from
+  [amdgpu-windows-interop](https://github.com/ROCm/rocm-systems/tree/therock-10.2/shared/amdgpu-windows-interop).
+  Its `LICENSE` is an AMD EULA. It allows copies only under terms as restrictive as its own, and
+  bars use that puts any part under a free software licence. HIP's own source and `rocm_kpack.dll`
+  are MIT, and `amd_comgr.dll` is Apache 2.0 with LLVM exceptions.
+* **AMD has not said that the DLL may be shipped.** Its
+  [deployment guidelines](https://rocm.docs.amd.com/projects/install-on-windows/en/latest/conceptual/deployment-guidelines.html)
+  for HIP SDK 7.2 say that applications do not distribute the HIP runtime. The same question about
+  10.2 is open and unanswered as [rocm-systems 17455](https://github.com/ROCm/rocm-systems/issues/17455).
+* **[SignPath's terms](https://signpath.org/terms) bar a proprietary component**, except a system
+  library.
+* **No Windows driver gives RDNA 2 the HIP 7 runtime**, by Blender's developers in
+  [166291](https://projects.blender.org/blender/blender/issues/166291). The RX 6600 is RDNA 2. For
+  RDNA 3 and later, drivers up to 26.3.1 install HIP 6 and 7, and 26.5.1 installs 7 alone
+  ([158350](https://projects.blender.org/blender/blender/issues/158350)). HIP 6 came back in 26.6.2.
+  AMD does not say which driver first installed 7. It is later than this machine's, of November
+  2024, and no later than 25.10.
+* **HIP 6 refuses moya's kernels as they are built.** On the RX 6600, a copy of moya pointed at the
+  driver's `amdhip64_6.dll` found the GPU. It then refused the `gfx10-3-generic` code object and HIP
+  RT's two bundles. The same runtime loaded Blender 5.3's kernel for `gfx1032`, so a target that
+  names the GPU loads. No moya kernel for `gfx1032` was built, so no picture was rendered on HIP 6.
+* **HIP RT 3.2 looks for HIP 6 as well as 7. OIDN's HIP device looks for 7 alone.**
+* **What others do.** Blender uses the driver's runtime, 7 and then 6, and lost OIDN on RDNA 2 in
+  5.2. llama.cpp and Ollama carry the runtime.
+* **What is left:** the owner's choice, and then the record. If the driver's HIP 6 is to serve,
+  steps 3, 4 and 8 change with it.
+
+**The owner chose, 2026-12-22:**
+
+* **On Windows, moya uses the driver's HIP 7, or else its HIP 6.** The kernels are built for each
+  RDNA 2 GPU by name. The choice holds only if the HIP suite passes on the RX 6600 through the
+  driver's `amdhip64_6.dll`. If it fails, the owner is asked again.
+* **The Flatpak carries AMD's Linux runtime.** Step 9 checks the licence of each library it loads.
+* **Steps 3, 4, 5 and 8 follow this**, and are rewritten when the record is drafted. No AMD runtime
+  is installed on Windows.
 
 ### Step 3 — Loading the runtime
 
