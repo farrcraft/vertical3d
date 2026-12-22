@@ -16,7 +16,6 @@
 #include <api/rib/requests/Curves.h>
 #include <api/rib/requests/PointsPolygons.h>
 #include <api/rib/requests/ScreenWindow.h>
-#include <api/rib/requests/ShadingNode.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>

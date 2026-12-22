@@ -32,6 +32,7 @@
 #include <vertical3d/src/render/Delegate.h>
 #include <vertical3d/src/render/Layers.h>
 #include <vertical3d/src/render/MoyaDelegate.h>
+#include <vertical3d/src/render/Process.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/SceneTranslator.h>
 #include <vertical3d/src/render/Shot.h>
@@ -42,12 +43,14 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <ios>
 #include <map>
 #include <set>
 #include <sstream>
+#include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <thread>
 #include <vector>
@@ -151,7 +154,9 @@ material::Constant colour(const glm::vec3& value, const std::string& space = {})
 
 /** The inputs of a material's surface. **/
 std::map<std::string, material::Input>& inputs(material::Material* made) {
-    BOOST_REQUIRE(made->surface.has_value());
+    if (!made->surface) {
+        throw std::logic_error("the material has no surface");
+    }
     return made->surface->inputs;
 }
 
@@ -205,6 +210,7 @@ boost::shared_ptr<v3d::brep::BRep> slotted(const std::vector<std::string>& slots
         BOOST_REQUIRE(v3d::brep::addSlot(*box, slot).has_value());
     }
     std::vector<v3d::brep::Index> faces;
+    faces.reserve(box->faceCount());
     for (v3d::brep::Index face = 0; face < box->faceCount(); face++) {
         faces.push_back(face);
     }
@@ -230,7 +236,11 @@ std::vector<std::string> changes(const moya::Scene& made, std::uint64_t since) {
     std::vector<std::string> found;
     for (const moya::Change& change : made.changes(since)) {
         std::string line = made.schema().kind(change.handle.kind).name;
-        line += change.what == moya::Change::What::Created ? " created" : change.what == moya::Change::What::Removed ? " removed" : " modified";
+        switch (change.what) {
+            case moya::Change::What::Created: line += " created"; break;
+            case moya::Change::What::Modified: line += " modified"; break;
+            case moya::Change::What::Removed: line += " removed"; break;
+        }
         for (const std::string& parameter : change.parameters) {
             line += " " + parameter;
         }
@@ -245,7 +255,7 @@ bool holds(const std::string& text, const std::string& part) {
 
 BOOST_AUTO_TEST_CASE(materials_of_every_input_describe_as_the_rib_export_does_test) {
     const Scratch scratch("every");
-    Dressed one(everything());
+    const Dressed one(everything());
     // the layers the material reads, one of a name RIB cannot hold and one of a face's colours
     v3d::brep::BRep& box = *one.mesh->geometry();
     BOOST_REQUIRE(box.attributes().add("decal uvs", v3d::brep::Domain::Corner, v3d::brep::Type::Uv, box.edgeCount()).has_value());
@@ -348,7 +358,7 @@ BOOST_AUTO_TEST_CASE(materials_that_cannot_be_written_are_faults_test) {
     material::Material wrong = plain("Wrong", glm::vec3(0.5F));
     inputs(&wrong)["specular_roughness"] = material::Output{ .node = "none", .output = {} };
     wrong.nodes["none"] = material::Node{ .definition = "ND_no_such_node", .inputs = {} };
-    Dressed one(wrong);
+    const Dressed one(wrong);
     moya::Scene made(moya::kinds());
     render::SceneTranslator translator(&made);
     translator.update(one.editor, one.editor.evaluate(), view(), output());
@@ -362,7 +372,7 @@ BOOST_AUTO_TEST_CASE(materials_that_cannot_be_written_are_faults_test) {
     // an export, which nobody watches, is refused, as one with nowhere to put its document is
     std::ostringstream stream;
     BOOST_TEST(!render::writeShot(&stream, one.editor, one.editor.evaluate(), view(), output(scratch.file("wrong.mtlx"))).has_value());
-    Dressed right;
+    const Dressed right;
     BOOST_TEST(!render::writeShot(&stream, right.editor, right.editor.evaluate(), view(), output()).has_value());
     BOOST_TEST(!render::writeShot(&stream, right.editor, right.editor.evaluate(), view(), output(scratch.file("missing/a.mtlx"))).has_value());
     BOOST_TEST(render::writeShot(&stream, right.editor, right.editor.evaluate(), view(), output(scratch.file("right.mtlx"))).has_value());
@@ -488,6 +498,7 @@ BOOST_AUTO_TEST_CASE(materials_a_textured_cube_renders_alike_in_the_view_and_a_b
 // an item of no material renders as RI's matte does, white, or in its colour layer
 BOOST_AUTO_TEST_CASE(materials_an_item_of_none_renders_as_matte_test) {
     const Scratch scratch("none");
+    const std::stop_source never;
     for (const bool painted : { false, true }) {
         scene::Scene editor;
         const boost::shared_ptr<v3d::brep::BRep> box = v3d::brep::cube();
@@ -511,7 +522,7 @@ BOOST_AUTO_TEST_CASE(materials_an_item_of_none_renders_as_matte_test) {
         text.replace(begins, text.find('\n', begins) - begins, "Surface \"matte\"");
         const std::string rib = scratch.file("matte.rib");
         std::ofstream(rib) << text;
-        BOOST_REQUIRE_EQUAL(std::system(("\"\"" + std::string(V3D_MOYA) + "\" --silent --file \"" + rib + "\"\"").c_str()), 0);
+        BOOST_REQUIRE_EQUAL(render::runProgram(boost::filesystem::path(V3D_MOYA), { "--silent", "--file", rib }, never.get_token()), 0);
         v3d::image::Factory factory;
         const boost::shared_ptr<v3d::image::Image> matte = factory.read(picture.string()).value_or(nullptr);
         BOOST_REQUIRE(matte);

@@ -9,7 +9,6 @@
 #include <api/material/Constant.h>
 #include <api/material/Input.h>
 #include <api/material/Material.h>
-#include <api/material/Node.h>
 #include <api/material/Shader.h>
 #include <api/material/Texture.h>
 

@@ -222,7 +222,7 @@ Networks Networks::of(const scene::Materials& materials) {
     const std::vector<mx::NodePtr> nodes = (*document)->getMaterialNodes();
     std::size_t next = 0;
     for (const v3d::material::Material& material : made.written_) {
-        const mx::NodePtr first = nodes.at(next++);
+        const mx::NodePtr& first = nodes.at(next++);
         const mx::NodePtr second = surfaced(material) && material.volume ? nodes.at(next++) : first;
         Network network{ .material = material.name, .named = first->getName() };
         std::map<std::string, std::size_t> places;
