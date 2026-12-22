@@ -291,10 +291,10 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 - The current project starts as the directory `Vertical3D/project` in the user's documents
   folder, which `engine::documentsPath()` gives. A save makes it. An editor with no identity,
   as in a test, starts it beside the executable instead.
-- **Open** (Ctrl+O, or File > Open) shows the file chooser in open mode, filtered to `.json`, to
+- **Open** (Ctrl+O, or File > Open) shows the platform's file dialog, filtered to `.json`, to
   pick a project's manifest. A successful open makes that project current and clears the history.
 - **Save** (Ctrl+S, or File > Save) writes to the current project without asking.
-- **Save As** (File > Save As) shows the chooser in save mode. The name typed is a new project
+- **Save As** (File > Save As) shows the platform's save dialog. The name typed is a new project
   directory, which must not exist yet. A successful write makes it the current project.
 - **A save that fails is refused**, Save, Save As and the Save answer alike. `Project` and
   `Document` return the store's `type::Failure`. The notice gives its reason, which names the
@@ -303,9 +303,21 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 - **An open that fails is refused** the same way. The notice gives the reason, which names the
   manifest or the scene, and the document is left as it was.
 
-The chooser is `ui::shell::FileChooser`. It drives the `chooser` container laid out in
-`data/vgui.json`: a file list, a name box, and Accept and Cancel buttons. Those send
-`project::chooser::pick`, `project::chooser::accept` and `project::chooser::cancel`.
+**Choosing a file.** Every menu item that needs a file asks for it through
+`app::project::FileChoice` in `src/app/project/`, which shows the platform's dialog with
+[`ui::shell::FileDialog`](../api/ui/ShellComponents.md#filedialog). The items are Open, Save As,
+each import and export, and the export and import of a workspace.
+
+- **The command returns while the dialog is up.** `Controller::tick()` calls
+  `FileDialog::update()`, which carries out the rest of the command once the user has answered.
+- **The dialog starts in the directory that holds the project**, or in the project's own for an
+  export. A directory that does not exist is replaced by the nearest above it that does.
+- **A name typed with none of the format's extensions is given the first.** The platform asks before
+  it answers with a file that exists. It is not asked about the name an extension makes, so the
+  editor's prompt asks before that one is replaced.
+- **A cancel does nothing.** A dialog that fails, or one asked for while another is up, is refused
+  with the reason.
+- **A script passes a path instead.** A headless editor has no dialog.
 
 **Autosave.** While the project has unsaved changes, the editor autosaves it every 60 seconds
 (`Document::autosaveInterval`). An autosave writes the scene's changes into a recovery
@@ -340,8 +352,10 @@ all ask first when the project is dirty. A prompt offers three answers:
 
 A clean project does not ask. A close that arrives while the prompt is up is ignored. The prompt
 is `ui::shell::Prompt`, driving the `prompt` container laid out in `data/vgui.json`. Its three
-buttons send `project::prompt::answer0` to `answer2`. The tools still take clicks beside it, as
-they do beside the file chooser.
+buttons send `project::prompt::answer0` to `answer2`. The tools still take clicks beside it.
+
+Open asks before it shows the file dialog. The editor's other windows take changes while the dialog
+is up, so changes made to a clean project by then are asked about before the chosen project is read.
 
 ## Importing
 
@@ -479,11 +493,10 @@ Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-read
 
 File > Export > glTF (`project::export::gltf`) chooses a `.glb` or `.gltf` file to write, File >
 Export > USD (`project::export::usd`) a `.usda`, `.usdc`, `.usd` or `.usdz` stage, and File >
-Export > RIB (`project::export::rib`) a `.rib` file. The chooser opens in the project's
-directory, asks before it replaces a file, and gives a name typed without one of the format's
-extensions the first of them. An export makes the file's directory when it is missing, which it
-is for a project not yet saved. An export changes nothing in the document, so it is not in the
-history and leaves the project as clean or as changed as it was.
+Export > RIB (`project::export::rib`) a `.rib` file. The dialog starts in the project's
+directory, as [Choosing a file](#open-save-and-save-as) says. An export makes the file's directory
+when it is missing. An export changes nothing in the document, so it is not in the history and
+leaves the project as clean or as changed as it was.
 
 A script exports through `project::export_scene`, whose `file` chooses the format by its
 extension, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes. The menu's three

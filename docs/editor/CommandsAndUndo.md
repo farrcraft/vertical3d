@@ -31,7 +31,8 @@ one: `1 item`, `3 keys`. The status bar counts the same way.
   pending edit to a keyed property, and records nothing.
 
 Opening, saving, the autosave and recovery are on the document too. What asks the user first,
-the file chooser and the save prompt, is in `ProjectFiles` in `src/app/`.
+the file dialog and the save prompt, is in `project::Files` and
+`project::FileChoice` in `src/app/project/`.
 
 ## Undo
 
@@ -180,8 +181,8 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*` and the fixed views |
 | `AreaCommands` | `area::*` |
-| `WorkspaceSwitcher` | `workspace::*` |
-| `ProjectFiles` | `project::*`, with the file chooser's and the prompt's |
+| `project::WorkspaceSwitcher` | `workspace::*` |
+| `project::Files` | `project::*`, with the prompt's |
 | `PlaybackCommands` | `timeline::playback::*` |
 | `RenderCommands` | `render::*` |
 | `Controller` | `search::open`, `search::run` and `view::drag` |
@@ -224,7 +225,7 @@ would.
 
 1. `Controller::onEvent()` receives the raw SDL event first. While the command search is up it
    takes the up and down arrows and Escape. The editor passes the other keyboard events to
-   `ui::shell::Keyboard`, so a focused text box (such as the file chooser's name box) takes its
+   `ui::shell::Keyboard`, so a focused text box (such as the outliner's filter) takes its
    keys. An event either takes never reaches the bindings.
 2. A key or button is published as an `event::Source` to every listener on `sink<Source>`. The
    editor does not listen there.

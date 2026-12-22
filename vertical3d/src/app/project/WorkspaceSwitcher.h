@@ -7,8 +7,8 @@
 
 #include <api/engine/Settings.h>
 #include <api/type/Failure.h>
-#include <api/ui/shell/FileChooser.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/control/Workspaces.h>
@@ -20,7 +20,7 @@
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::app {
+namespace v3d::editor::app::project {
 
 /**
  * Which workspace the editor shows, and each project's own arrangement of it. The workspaces
@@ -30,8 +30,8 @@ namespace v3d::editor::app {
 class WorkspaceSwitcher final {
  public:
     /**
-     * What the switcher reads and changes. The document and the chooser are read when a command
-     * runs, so they may be made after the commands are registered.
+     * What the switcher reads and changes. The document is read when a command runs, so it
+     * may be made after the commands are registered.
      **/
     struct Parts final {
         const Reporter& reporter;
@@ -39,7 +39,8 @@ class WorkspaceSwitcher final {
         Places& places;
         // the project, whose own arrangement is kept
         const boost::shared_ptr<document::Document>& document;
-        const boost::shared_ptr<v3d::ui::shell::FileChooser>& chooser;
+        // asks which file a workspace is written to or read from
+        const FileChoice& choice;
     };
 
     explicit WorkspaceSwitcher(const Parts& parts);
@@ -135,4 +136,4 @@ class WorkspaceSwitcher final {
     std::string shown_;
 };
 
-};  // namespace v3d::editor::app
+};  // namespace v3d::editor::app::project

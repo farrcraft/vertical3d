@@ -15,7 +15,7 @@
 #include <api/type/Failure.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/menu/Bar.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Keyboard.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/CommandSet.h>
@@ -181,7 +181,7 @@ class Controller final : public v3d::engine::Engine {
      * The first container the ui config lists after the editor's own. The top bar goes before it,
      * so it is drawn over the menu bar and under every dialog.
      **/
-    static constexpr const char* firstDialog = "chooser";
+    static constexpr const char* firstDialog = "prompt";
 
 #ifdef _WIN32
     static constexpr const char* MOYA = "moya.exe";
@@ -397,7 +397,8 @@ class Controller final : public v3d::engine::Engine {
     boost::shared_ptr<selection::ChosenCurveKey> curveKey_;
     boost::shared_ptr<v3d::engine::CameraProfiles> profiles_;
     boost::shared_ptr<control::RenderView> renderView_;
-    boost::shared_ptr<v3d::ui::shell::FileChooser> chooser_;
+    // the platform's file dialog, null until there is a window
+    boost::shared_ptr<v3d::ui::shell::FileDialog> dialog_;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt_;
     // the ui, the screen and the statistics overlay. The editor's menu is its own menu bar
     v3d::shell::Shell shell_;

@@ -20,8 +20,8 @@ properties editor below it. The caption reads `Vertical|3D - project - frame 1`.
 ## Create a project
 
 1. Choose **File > Save As**.
-2. A file chooser opens. Click the box that shows `name`, and type `first-scene`.
-3. Click **Accept**.
+2. Your system's file dialog opens. Type `first-scene` as the file name.
+3. Click **Save**.
 
 The caption now reads `Vertical|3D - first-scene - frame 1`. The editor made a directory named
 `first-scene` in the `Vertical3D` folder in your documents, and saved the empty scene into it.
@@ -80,9 +80,9 @@ Translation shows its new position.
 ## Open the project again
 
 1. Start the editor. It starts with an empty scene in the default project.
-2. Press **Ctrl+O**. The file chooser opens.
-3. In the list, click `first-scene` to open that directory.
-4. Click `project.json`, then click **Accept**.
+2. Press **Ctrl+O**. The file dialog opens.
+3. Open the directory `first-scene`.
+4. Choose `project.json`, then click **Open**.
 
 The cube and the cone are back where you saved them, and the caption names `first-scene`.
 

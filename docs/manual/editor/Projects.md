@@ -4,20 +4,13 @@ How to create, open and save a project, get back work an autosave kept, bring in
 file, and export the scene as glTF, USD or RIB.
 [Concepts.md](Concepts.md#projects-and-scenes) defines a project.
 
-## The file chooser
+## The file dialog
 
-Opening, saving under a new name, and importing each show the file chooser. It has a line
-saying which directory it lists, the list, a name box, and the buttons **Accept** and
-**Cancel**.
+Opening, saving under a new name, importing and exporting each show your system's own file dialog,
+as other programs do. It lists only the kinds of file the command can read or write.
 
-- The list starts with `..`, then the directories, then the files. When you open a file, it
-  lists only the kinds of file that can be opened.
-- Click `..` to go up a directory. Click a directory to go into it.
-- Click a file to put its name in the name box, or type a name there.
-- Click **Accept** to choose the name in the box, in the directory listed.
-- Click **Cancel** to close the chooser and do nothing.
-
-The chooser starts in the directory that holds the open project.
+The dialog starts in the directory that holds the open project, or in the project's own directory
+for an export. Cancel it to do nothing. If a dialog cannot be shown, a notice says why.
 
 ## Create a project
 
@@ -26,8 +19,8 @@ your documents. To start a project of your own:
 
 1. Choose **File > Save As**.
 2. Go to the directory the project should be made in.
-3. Type a name for the project in the name box.
-4. Click **Accept**.
+3. Type a name for the project as the file name.
+4. Click **Save**.
 
 The editor makes a directory of that name and saves the scene into it. The name must not be a
 directory that is there already. The new project is the open one, and the caption names it.
@@ -60,7 +53,7 @@ A project does not save what is selected, or how the areas are arranged.
 
 1. Press Ctrl+O, or choose **File > Open**.
 2. Go into the project's directory.
-3. Click `project.json`, then click **Accept**.
+3. Choose `project.json`, then click **Open**.
 
 The scene replaces the one you had. The history is cleared, so the open cannot be undone. The
 project shows the workspace it was last shown in.
@@ -92,7 +85,7 @@ name. The editor also asks at startup, for the default project.
 ## Import a glTF or USD file
 
 1. Choose **File > Import > glTF** or **File > Import > USD**.
-2. Choose the file and click **Accept**.
+2. Choose the file and click **Open**.
 
 glTF files end in `.gltf` or `.glb`. USD files end in `.usd`, `.usda`, `.usdc` or `.usdz`.
 
@@ -119,7 +112,7 @@ roughness and normal map.
 
 1. Select the meshes that are to wear the material. This is optional.
 2. Choose **File > Import > Texture Set**.
-3. Choose any one image of the set and click **Accept**.
+3. Choose any one image of the set and click **Open**.
 
 The editor finds the set's other images beside the one you chose, by their names. It reads them into
 a new material, named for the set, and gives it to every face of the selected meshes. One undo takes
@@ -131,7 +124,7 @@ notice says how many notes there are, and the log lists them.
 ## Export
 
 Choose **File > Export > glTF**, **USD** or **RIB**, then name the file in the project's folder
-or another. The editor asks before it replaces a file already there. A name you type without the
+or another. You are asked before a file already there is replaced. A name you type without the
 format's extension is given one: `.glb` for glTF, `.usda` for USD and `.rib` for RIB. An export
 changes nothing in the project.
 

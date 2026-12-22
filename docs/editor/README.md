@@ -8,8 +8,8 @@ The editor shows four viewports of one scene over a construction grid, an outlin
 and a properties editor, in areas that can be split, joined, swapped and maximised. It creates
 primitive meshes, picks objects and their parts, moves them with manipulators, undoes changes,
 and saves projects. The menu bar with the workspaces beside it, a tool shelf, each area's
-header, the command search and a file chooser are drawn with `api/ui`, and a status bar and
-notices over the same canvas.
+header and the command search are drawn with `api/ui`, and a status bar and notices over the same
+canvas. Files are chosen in the platform's own dialog.
 
 | Page | Read it to |
 |---|---|
@@ -65,7 +65,7 @@ a higher one is in the wrong place.
 | `src/tool/` | The camera, select and transform tools, the router that gives each press to one of them, and picking | `scene/`, `selection/`, `view/`, `manipulator/`, `command/` |
 | `src/document/` | The document: the scene, its history and its project, and every operation on them | `scene/`, `store/`, `render/`, `command/` |
 | `src/control/` | The editors and panels: the controllers for playback and the Render menu, the workspaces, the command search, the icon sheet, the table of panels, the outliner, and the properties, timeline, graph, console, render view and render settings editors. `chrome/` holds the window's furniture: the routing of the mouse, the areas' headers, the View menu's scene cameras, the top bar, the divider hint, and what the status bar and notices say | `scene/`, `selection/`, `script/`, `render/`, `view/`, `command/`, `tool/`, `document/` |
-| `src/app/` | The commands: the parts of the editor they act on, the `CommandTable` they register in, a class of commands for each part of the editor, the project's files and the questions asked about them, and the workspace shown | every directory above it here |
+| `src/app/` | The commands: the parts of the editor they act on, the `CommandTable` they register in, and a class of commands for each part of the editor. `project/` holds the open project's files, the file dialog and the questions asked about them, and the workspace the project is shown in | every directory above it here |
 | `src/Controller.*` | The app: building the parts and wiring them together, the ui that shows them, the routing of input, and the command search | any |
 | `src/Windows.*` | The windows the editor opens beside its own: opening, keeping, reopening and closing them, and which one the keyboard is in | any |
 | `src/Renderer.*` | Builds each frame's passes from the viewports and the ui | any |

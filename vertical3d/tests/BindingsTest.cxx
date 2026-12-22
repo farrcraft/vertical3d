@@ -82,9 +82,8 @@ BOOST_AUTO_TEST_CASE(the_shipped_declarations_match_the_commands) {
 }
 
 /**
- * The dialogs the editor puts up, the file chooser, the prompt and the command search, send
- * only commands the editor registers. A button that sent anything else would leave its dialog
- * up for good.
+ * The dialogs the editor draws, the prompt and the command search, send only commands the editor
+ * registers. A button that sent anything else would leave its dialog up for good.
  **/
 BOOST_AUTO_TEST_CASE(every_dialog_button_sends_a_handled_command) {
     const std::ifstream file("data/vgui.json");
@@ -96,11 +95,11 @@ BOOST_AUTO_TEST_CASE(every_dialog_button_sends_a_handled_command) {
     std::vector<std::string> commands;
     for (const boost::json::value& container : document.at("containers").as_array()) {
         const std::string name(container.at("name").as_string());
-        if (name == "chooser" || name == "prompt" || name == "search") {
+        if (name == "prompt" || name == "search") {
             sent(container, &commands);
         }
     }
-    BOOST_TEST(commands.size() >= 6U);
+    BOOST_TEST(commands.size() >= 5U);
 
     const v3d::editor::Controller engine("");
     for (const std::string& command : commands) {

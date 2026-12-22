@@ -87,7 +87,7 @@ whenever the shot or the scene changes, so its line starts the same live render 
 view is active, as [Rendering.md](Rendering.md#what-is-rendered) says.
 
 **With no views.** Every command a script can run acts or refuses with a notice when the editor
-has no window. It then has no areas, views or pointer, and no render view, file chooser or
+has no window. It then has no areas, views or pointer, and no render view, file dialog or
 prompt. A command that needs one of them refuses:
 
 - **Render View** needs an active view and the render view.
@@ -326,7 +326,7 @@ vertical3d-headless --script <file> [--project <directory>] [--processes <count>
 **What it builds.** The controller is made with `Controller::Run::Headless`, and its
 `features()` asks the engine for the config alone, with no window and no input. `start()` builds
 the document, the playback, the batch, the camera profiles and the tools. It builds no views,
-areas, pointer, ui, renderer, render view, file chooser or prompt. Every command a script can
+areas, pointer, ui, renderer, render view, file dialog or prompt. Every command a script can
 run acts or refuses as [With no views](#commands-a-script-can-run) says.
 
 **What it runs.** `start()` does the whole run through `editor::HeadlessRun`, in this order:

@@ -190,7 +190,8 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | done |
 | [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | open |
 | [13](#step-13--texture-sets-read-in) | Texture sets read in | `api/`, `src/command`, `src/app` | 0325 | done |
-| [14](#step-14--widgets-for-a-look) | Widgets for a look | `api/ui` | — | open |
+| [14](#step-14--widgets-for-a-look) | Widgets for a look | `api/ui` | — | done |
+| [14b](#step-14b--the-editor-uses-the-platforms-dialogs) | The editor uses the platform's dialogs | `src/app` | — | done |
 | [15](#step-15--the-shading-workspace) | The Shading workspace | `src/control`, `src/view`, `data` | 0321, 0323 | open |
 | [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | open |
 | [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | open |
@@ -216,14 +217,15 @@ Paths without a root are under `vertical3d/`.
       └─> 19 Writers (after 7, 10)
 
 (10, 12, 13, 19) ──> 20 Commands ──> 21 Robot ──> 22 Checks ──> 23 Documents
-14 Widgets depends on nothing
+14 Widgets depends on nothing ──> 14b Dialogs ──> 15 Workspace
 ```
 
 Steps 1 to 6 depend on nothing, and step 14 needs no record. The library of step 7 needs record
 0321, and record 0322 shapes the identity it gives a material. The document of step 9 stores the
 library's records, and assignment in step 10 needs both. moya's face binding in step 11 needs only
 its record, and step 12 sends the editor's materials through it. Step 8 reads the images that
-texture sets hold, so step 13 needs it, with its record and the document. The workspace of step 15
+texture sets hold, so step 13 needs it, with its record and the document. Step 14b
+moves the editor's file commands onto step 14's dialogs. The workspace of step 15
 edits what step 10 assigns, with the widgets of step 14, and the graph of step 16 extends it. The
 readers of step 17 fill the library's records, import in step 18 keeps them, and the writers of
 step 19 write them. Step 20 gives scripts every command, step 21 builds the robot with them, step
@@ -891,6 +893,64 @@ space a configuration's file rules name.
 
 Cases in `v3dtest_ui` drive each widget: a colour set by its fields and by
 dragging, a link made and removed, a node selected and moved.
+
+**State, 2026-12-22: finished.** `Immediate::colour()` draws the swatch and its picker,
+`shell::FileDialog` opens SDL's dialogs, and `graph::Graph` is the node graph.
+[ImmediateMode.md](../api/ui/ImmediateMode.md#picking-a-colour) and
+[ShellComponents.md](../api/ui/ShellComponents.md#filedialog) hold their rules. `Immediate` also
+gains `scale()`, `disc()`, `plate()`, `clip()` and `unclip()`, which the graph is drawn with.
+
+* **`api/ui` converts no colour.** The caller names the space and passes the conversion that draws
+  it. Hue, saturation and value are worked out from the numbers in that space, so an edit of one
+  channel leaves the others exact, and a colour outside the display's gamut is kept.
+* **The graph holds no nodes or links.** `draw()` returns the edits of a drag on the frame it ends,
+  and the caller applies them, so each is one undo entry.
+* **The editor's chooser is unchanged.** The survey missed `shell::FileChooser`, which the editor
+  opens and saves with, drawn in its own ui. Nothing in the editor uses `FileDialog` yet.
+* **No dialog has been opened by hand.** The cases cover the answer's way to the ui thread, and
+  SDL's refusal of a bad filter. Step 15 still has to choose a file in the platform's dialog.
+* **For step 15:** the app calls `FileDialog::update()` once a frame, and binds `Graph::cancel()`
+  and a delete of `Graph::selection()` to keys.
+* **The step's objects are clean in the `verify` tree**, at clang-tidy and `/analyze`. The whole
+  tree was not built.
+
+### Step 14b — The editor uses the platform's dialogs
+
+**Open.** The owner chose on 2026-12-22 that the editor chooses every file with the platform's
+dialogs, `shell::FileDialog`. A game keeps the drawn `shell::FileChooser`, which a fullscreen game
+can show and theme.
+
+* **Every command of the editor that shows the drawn chooser** shows the platform's dialog: opening,
+  saving, importing and exporting a project, and reading and writing workspaces. Each names its
+  file types and starts where the drawn chooser did.
+* **The drawn chooser leaves the editor**, with its components in the editor's config and its key
+  routing. `shell::FileChooser` stays in `api/ui`.
+* **A headless run and a script** pass a path as they do now.
+* **What asks before work is lost** still asks, before the dialog opens.
+
+Cases run each command to the dialog's request, answer it with a path, a cancel and a failure, and
+check what the document does. The app is opened once, and a file chosen in the platform's dialog.
+
+**State, 2026-12-22: finished.** `app::project::FileChoice` asks for every file, and
+`Controller::tick()` hands the answers over. `vertical3d/src/app/project` holds it with the
+project's `Files` and the `WorkspaceSwitcher`. `src/app` keeps 13 headers, of at most 15.
+[Files.md](../editor/Files.md#open-save-and-save-as) holds the rules.
+
+* **The prompt asks where the platform cannot.** SDL adds no extension to a name typed without one,
+  so the editor adds it, and asks before that name replaces a file.
+* **Open asks again** when a clean project was changed in another window while the dialog was up.
+* **`FileDialog::start()` is new.** SDL reads a directory with no separator after it as a file name,
+  so the dialog would have started one directory too high.
+* **Opened in the app, by a script's window messages:** Ctrl+O showed Windows' dialog in the
+  project's parent directory, and the project chosen there was read. The save dialog has only been
+  answered in the cases.
+* **The changed sources are clean in the `verify` tree**, at clang-tidy and `/analyze`. The whole
+  tree was not built.
+* **One close did not end the process.** Of 66 scripted runs that asked for the dialog and then
+  closed the window, one was still running 15 seconds after it logged "Shutting down engine...". The
+  cause is not known: no stack was taken, and none of the 64 later runs repeated it.
+* **For step 15:** a texture is chosen with `project::FileChoice::open()`. `src/control`
+  holds 14 headers, of at most 15, so the materials panels need a directory of their own there.
 
 ### Step 15 — The Shading workspace
 

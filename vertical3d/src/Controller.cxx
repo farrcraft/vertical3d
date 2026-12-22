@@ -31,7 +31,7 @@
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/menu/Item.h>
 #include <api/ui/input/Cursor.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Keyboard.h>
 #include <api/ui/shell/Prompt.h>
 #include <api/version/Version.h>
@@ -39,8 +39,8 @@
 #include <vertical3d/src/app/CommandSet.h>
 #include <vertical3d/src/app/EditCommands.h>
 #include <vertical3d/src/HeadlessRun.h>
-#include <vertical3d/src/app/ProjectFiles.h>
-#include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/app/project/Files.h>
+#include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/CommandSearch.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
@@ -121,7 +121,7 @@ table_(&commands(), [this]() { commandRan(); }),
 scripting_(&table_),
 headless_({ .document = document_, .batch = batch_, .table = table_, .scripting = scripting_, .out = std::cout }),
 commandSet_({ .reporter = reporter_, .places = places_, .tools = toolset_, .document = document_, .playback = playback_, .keys = keys_,
-    .curveKey = curveKey_, .settings = settings(), .profiles = profiles_, .renderView = renderView_, .batch = batch_, .chooser = chooser_, .prompt = prompt_ }) {
+    .curveKey = curveKey_, .settings = settings(), .profiles = profiles_, .renderView = renderView_, .batch = batch_, .dialog = dialog_, .prompt = prompt_ }) {
     places_.areasChanged = [this]() { areasChanged(); };
     registerCommands();
 }
@@ -358,7 +358,7 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
         drawOpened(layer, canvas, window);
     });
     places_.window = [this](std::string_view kind) { return windows_.show(kind); };
-    chooser_ = boost::make_shared<v3d::ui::shell::FileChooser>(vgui);
+    dialog_ = boost::make_shared<v3d::ui::shell::FileDialog>(window());
     prompt_ = boost::make_shared<v3d::ui::shell::Prompt>(vgui);
     search_ = boost::make_shared<control::CommandSearch>(vgui);
     topBar_ = boost::make_shared<control::chrome::TopBar>(vgui, firstDialog, renderer_->type(),
@@ -502,11 +502,8 @@ std::expected<void, v3d::type::Failure> Controller::findBars(const boost::shared
 /**
  **/
 void Controller::reportCommands() const {
-    // the log does not exist while the constructor registers, so a name refused then is
-    // reported here
-    for (const std::string& name : table_.refused()) {
-        logger()->get()->error("{} is registered twice", name);
-    }
+    // the log does not exist while the constructor registers
+    table_.logRefused(*logger());
     std::size_t named = 0;
     for (const std::string& name : commands().names()) {
         if (menu_ && menu_->find(name)) {
@@ -872,6 +869,10 @@ bool Controller::release() {
 /**
  **/
 bool Controller::tick(unsigned int delta) {
+    if (dialog_ && dialog_->update()) {
+        // the answer carried out the rest of the command that asked
+        commandRan();
+    }
     if (document_) {
         document_->tick(delta);
     }

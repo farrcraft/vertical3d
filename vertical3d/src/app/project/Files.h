@@ -6,31 +6,30 @@
 #pragma once
 
 #include <vertical3d/src/app/CommandTable.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Prompt.h>
+#include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/tool/Transform.h>
-#include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 #include <vertical3d/src/script/Arguments.h>
 
 #include <functional>
-#include <string>
-#include <vector>
 
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::app {
+namespace v3d::editor::app::project {
 
 /**
  * The project's files: opening a project, saving it under a new name, importing a scene into
  * it and exporting it as glTF, USD or RIB, and reading a texture set into a material. It also asks
- * before unsaved changes are lost, and offers to recover an autosave. The file chooser and the
- * prompt carry out the asking.
+ * before unsaved changes are lost, and offers to recover an autosave. The platform's file
+ * dialog and the prompt carry out the asking.
  **/
-class ProjectFiles final {
+class Files final {
  public:
     /**
      * What the commands read. Each is read when a command runs, so it may be made after the
@@ -43,17 +42,18 @@ class ProjectFiles final {
         const boost::shared_ptr<document::Document>& document;
         // the gesture under way, which is cancelled before the document is replaced
         const boost::shared_ptr<tool::Transform>& transform;
-        const boost::shared_ptr<v3d::ui::shell::FileChooser>& chooser;
+        // asks which file a command reads or writes
+        const FileChoice& choice;
         const boost::shared_ptr<v3d::ui::shell::Prompt>& prompt;
     };
 
     /**
      * @param workspaces records the arrangement left behind, and shows a project's own
      **/
-    ProjectFiles(const Parts& parts, WorkspaceSwitcher* workspaces);
+    Files(const Parts& parts, WorkspaceSwitcher* workspaces);
 
     /**
-     * Register the project's commands, and the file chooser's and the prompt's.
+     * Register the project's commands, and the prompt's.
      **/
     void registerCommands(CommandTable* table) const;
 
@@ -87,9 +87,14 @@ class ProjectFiles final {
     void saveAs() const;
 
     /**
-     * Choose a file to import into the document, of the extensions one format is read from.
+     * Read a project over the document, and show its workspace.
      **/
-    void importScene(const std::vector<std::string>& extensions) const;
+    void read(const boost::filesystem::path& manifest) const;
+
+    /**
+     * Choose a file to import into the document, of the kind one format is read from.
+     **/
+    void importScene(const v3d::ui::shell::FileDialog::Filter& kind) const;
 
     /**
      * Choose one image of a texture set, and read the set into a new material. The selected mesh
@@ -105,10 +110,10 @@ class ProjectFiles final {
     [[nodiscard]] Ran importNamed(script::Arguments* arguments) const;
 
     /**
-     * Choose a file to export the scene to, of the extensions one format is written as. A name
-     * typed with none of them is given the first.
+     * Choose a file to export the scene to, of the kind one format is written as. A name
+     * typed with none of its extensions is given the first.
      **/
-    void exportScene(const std::vector<std::string>& extensions) const;
+    void exportScene(const v3d::ui::shell::FileDialog::Filter& kind) const;
 
     /**
      * Export the scene to the file a script names, as Export does a file chosen. A relative file
@@ -134,4 +139,4 @@ class ProjectFiles final {
     WorkspaceSwitcher* workspaces_;
 };
 
-};  // namespace v3d::editor::app
+};  // namespace v3d::editor::app::project

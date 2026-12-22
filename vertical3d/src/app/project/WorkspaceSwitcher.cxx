@@ -14,8 +14,9 @@
 #include <api/event/State.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/control/Workspaces.h>
@@ -37,7 +38,18 @@
 #include <boost/optional/optional.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::app {
+namespace v3d::editor::app::project {
+
+namespace {
+
+/**
+ * The files that hold workspaces.
+ **/
+v3d::ui::shell::FileDialog::Filter workspaceFiles() {
+    return { .name = "Workspaces", .extensions = { ".json" } };
+}
+
+};  // namespace
 
 /**
  **/
@@ -260,14 +272,10 @@ void WorkspaceSwitcher::step(int step) {
 /**
  **/
 void WorkspaceSwitcher::exportShown() {
-    parts_.chooser->open(v3d::ui::shell::FileChooser::Mode::Save, parts_.document->project()->directory().parent_path(), { ".json" },
-        [this](const boost::filesystem::path& chosen) {
+    parts_.choice.save(parts_.document->project()->directory().parent_path(), workspaceFiles(),
+        [this](const boost::filesystem::path& file) {
             boost::json::object layout = arranged();
             layout["name"] = shown_;
-            boost::filesystem::path file = chosen;
-            if (file.extension() != ".json") {
-                file += ".json";
-            }
             if (const std::expected<void, v3d::type::Failure> written = v3d::asset::writeDocument(file, boost::json::value(control::Workspaces::exported(layout)));
                 !written) {
                 std::ignore = parts_.reporter.refuse("The workspace could not be exported: " + written.error().reason);
@@ -280,7 +288,7 @@ void WorkspaceSwitcher::exportShown() {
 /**
  **/
 void WorkspaceSwitcher::importChosen() {
-    parts_.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, parts_.document->project()->directory().parent_path(), { ".json" },
+    parts_.choice.open(parts_.document->project()->directory().parent_path(), workspaceFiles(),
         [this](const boost::filesystem::path& chosen) {
             const std::optional<std::string> text = v3d::asset::readFile(chosen.string());
             boost::system::error_code error;
@@ -303,4 +311,4 @@ void WorkspaceSwitcher::importChosen() {
         });
 }
 
-};  // namespace v3d::editor::app
+};  // namespace v3d::editor::app::project

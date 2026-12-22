@@ -61,6 +61,9 @@ that section to its version, and the section becomes the release's notes.
   mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
   export writes the materials to a `.mtlx` document that the RIB file names. An item with no
   material renders as before.
+- The editor chooses every file with the platform's own dialogs: opening, saving under a new name,
+  importing and exporting, and the workspaces' export and import. The chooser it drew itself is
+  gone, with the commands `project::chooser::pick`, `accept` and `cancel`.
 - `api/ui` has a colour picker, a node graph and the platform's file dialogs. `Immediate::colour()`
   draws a swatch that opens a picker of hue, saturation and value, with a number for each channel,
   in the space the caller names. `ui::graph::Graph` shows nodes with named inputs and outputs, and

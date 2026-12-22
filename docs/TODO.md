@@ -310,6 +310,10 @@ the menu has a handler. Each group below is a piece of work of its own, in any o
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
 
+[] **The editor once did not exit after its window closed.** One of 66 scripted runs that asked for
+the platform's file dialog was still running 15 seconds after it logged "Shutting down engine...".
+The cause is not known. Take the threads' stacks if it happens again.
+
 [] **A project that is moved loses its textures.** A material names each texture by its whole path,
 because `render::Networks` takes a relative one from the working directory. A relative path should
 be taken from the project's directory, and a texture under it stored that way.
@@ -322,8 +326,9 @@ reads the colour layer. Found by reading the code, and no test renders it yet.
 
 [] **A script cannot open or make a project.** `project::save`, `project::import_scene` and
 `project::export_scene` are the only project commands a script can run. File > Open and File >
-Save As choose through the file chooser, which a headless run does not have. A script that works
-on several projects, or saves a new one where it chooses, needs commands that take a directory.
+Save As choose through the platform's file dialog, which a headless run does not have. A
+script that works on several projects, or saves a new one where it chooses, needs commands that take
+a directory.
 
 [] **Two user settings have no widget.** The interpolation of new keys and the frames a batch
 renders at once are set only by `timeline::new_key_interpolation` and `render::batch_processes`,

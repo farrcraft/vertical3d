@@ -115,8 +115,8 @@ This forgets the open project's arrangement of it too.
 ## Share a workspace
 
 1. Choose **Window > Export Workspace**.
-2. Type a file name, and click **Accept**. The file is saved as `.json`.
+2. Type a file name, and click **Save**. The file is saved as `.json`.
 
-To bring one in, choose **Window > Import Workspace**, choose the file, and click **Accept**.
+To bring one in, choose **Window > Import Workspace**, choose the file, and click **Open**.
 Each workspace in the file is kept, and replaces any workspace of the same name. The first one
 is shown.

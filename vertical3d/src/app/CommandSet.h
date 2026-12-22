@@ -7,20 +7,21 @@
 
 #include <api/engine/CameraProfiles.h>
 #include <api/engine/Settings.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/PlaybackCommands.h>
-#include <vertical3d/src/app/ProjectFiles.h>
+#include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/app/ViewCommands.h>
-#include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/document/Document.h>
@@ -39,7 +40,7 @@ namespace v3d::editor::app {
  *
  * Each command a script can run acts, or refuses with a notice, when the parts are made with no
  * window. The places then hold no layout, views or pointer, and there is no render view, file
- * chooser or prompt. The batch is made with the document, window or not.
+ * dialog or prompt. The batch is made with the document, window or not.
  **/
 class CommandSet final {
  public:
@@ -65,13 +66,14 @@ class CommandSet final {
         const boost::shared_ptr<control::RenderView>& renderView;
         // what renders a batch of frames, which is made with the document
         const boost::shared_ptr<render::Batch>& batch;
-        const boost::shared_ptr<v3d::ui::shell::FileChooser>& chooser;
+        const boost::shared_ptr<v3d::ui::shell::FileDialog>& dialog;
         const boost::shared_ptr<v3d::ui::shell::Prompt>& prompt;
     };
 
     explicit CommandSet(const Parts& parts);
 
-    // the project's files hold the workspaces by their address
+    // the workspaces and the project's files hold the file choice, and the files the workspaces,
+    // by their addresses
     CommandSet(const CommandSet&) = delete;
     CommandSet& operator=(const CommandSet&) = delete;
     CommandSet(CommandSet&&) = delete;
@@ -96,21 +98,22 @@ class CommandSet final {
     /**
      * @return which workspace the editor shows
      **/
-    WorkspaceSwitcher& workspaces() noexcept;
-    const WorkspaceSwitcher& workspaces() const noexcept;
+    project::WorkspaceSwitcher& workspaces() noexcept;
+    const project::WorkspaceSwitcher& workspaces() const noexcept;
 
     /**
      * @return the project's files, which ask before unsaved changes are lost
      **/
-    const ProjectFiles& files() const noexcept;
+    const project::Files& files() const noexcept;
 
  private:
     EditCommands edits_;
     ToolCommands tools_;
     ViewCommands views_;
     AreaCommands areas_;
-    WorkspaceSwitcher workspaces_;
-    ProjectFiles files_;
+    project::FileChoice choice_;
+    project::WorkspaceSwitcher workspaces_;
+    project::Files files_;
     PlaybackCommands playback_;
     RenderCommands render_;
 };

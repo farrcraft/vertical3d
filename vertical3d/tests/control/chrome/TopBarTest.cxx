@@ -44,11 +44,11 @@ struct Bar {
         dispatcher(boost::make_shared<entt::dispatcher>()),
         ui(boost::make_shared<v3d::ui::Interface>(boost::make_shared<v3d::event::Router>(dispatcher), dispatcher,
             boost::make_shared<v3d::log::Logger>())),
-        bar(ui, "chooser", v3d::ui::typeset::body(), {}),
+        bar(ui, "prompt", v3d::ui::typeset::body(), {}),
         renderer(v3d::ui::typeset::body()) {
         BOOST_REQUIRE(ui->load(boost::json::parse(R"({ "themes": [], "containers": [
             { "name": "editor", "visible": true, "components": [] },
-            { "name": "chooser", "visible": false, "components": [] } ] })").as_object()));
+            { "name": "prompt", "visible": false, "components": [] } ] })").as_object()));
         canvas.resize(glm::uvec2(800, 600));
     }
 

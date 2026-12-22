@@ -11,25 +11,31 @@
 #include <api/image/Writer.h>
 #include <api/log/Logger.h>
 #include <api/material/Material.h>
+#include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
-#include <vertical3d/src/app/ProjectFiles.h>
+#include <vertical3d/src/app/project/Files.h>
+#include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/src/tool/Transform.h>
+#include <vertical3d/tests/support/Dialogs.h>
 
 #include <deque>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
@@ -52,14 +58,20 @@ struct Files {
         table(&commands, []() {}),
         project(boost::filesystem::temp_directory_path() / "v3d_project_files"),
         logger(boost::make_shared<v3d::log::Logger>()),
-        files({ .reporter = reporter, .places = places, .document = document, .transform = transform, .chooser = chooser, .prompt = prompt }, nullptr) {
+        dialog(dialogs.dialog),
+        choice({ .reporter = reporter, .dialog = dialog, .prompt = prompt }),
+        workspaces({ .reporter = reporter, .places = places, .document = document, .choice = choice }),
+        files({ .reporter = reporter, .places = places, .document = document, .transform = transform, .choice = choice, .prompt = prompt }, &workspaces) {
         boost::filesystem::remove_all(project);
         reporter.logger = logger;
+        places.logger = logger;
         reporter.journal = table.journal();
         document = boost::make_shared<v3d::editor::document::Document>(logger, project);
         transform = boost::make_shared<v3d::editor::tool::Transform>(document->scene(), logger);
         prompt = boost::make_shared<v3d::ui::shell::Prompt>(nullptr);
         files.registerCommands(&table);
+        const boost::json::object shipped = boost::json::parse(R"({"workspaces": [{"name": "First", "root": {"editors": [{"kind": "outliner"}]}}]})").as_object();
+        BOOST_REQUIRE(workspaces.start(&shipped));
     }
 
     ~Files() {
@@ -70,6 +82,36 @@ struct Files {
     Files(const Files&) = delete;
     Files& operator=(const Files&) = delete;
 
+    /**
+     * Send a menu's command.
+     **/
+    void press(const std::string& command) {
+        BOOST_REQUIRE(commands.invoke(v3d::event::Event(command)));
+    }
+
+    /**
+     * Answer the dialog that is up with a file.
+     **/
+    void choose(const boost::filesystem::path& file) {
+        dialogs.answer(std::optional<boost::filesystem::path>(file));
+    }
+
+    void cancel() {
+        dialogs.answer(std::optional<boost::filesystem::path>());
+    }
+
+    /**
+     * Write a project holding one cube beside the case's own.
+     * @return its manifest
+     **/
+    boost::filesystem::path other() const {
+        const boost::filesystem::path at = project / "other";
+        v3d::editor::document::Document made(logger, at);
+        std::ignore = made.createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+        BOOST_REQUIRE(made.save().has_value());
+        return at / "project.json";
+    }
+
     v3d::event::Commands commands;
     v3d::editor::app::CommandTable table;
     boost::filesystem::path project;
@@ -78,9 +120,12 @@ struct Files {
     v3d::editor::app::Places places;
     boost::shared_ptr<v3d::editor::document::Document> document;
     boost::shared_ptr<v3d::editor::tool::Transform> transform;
-    boost::shared_ptr<v3d::ui::shell::FileChooser> chooser;
+    v3d::editor::test::Dialogs dialogs;
+    boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt;
-    v3d::editor::app::ProjectFiles files;
+    v3d::editor::app::project::FileChoice choice;
+    v3d::editor::app::project::WorkspaceSwitcher workspaces;
+    v3d::editor::app::project::Files files;
 };
 
 BOOST_AUTO_TEST_SUITE(project_files_test)
@@ -151,11 +196,10 @@ BOOST_FIXTURE_TEST_CASE(an_import_reads_the_file_a_script_names, Files) {
 }
 
 /**
- * File > Import > Texture Set opens the chooser on images alone. The one chosen is read with the
+ * File > Import > Texture Set opens the dialog on images alone. The one chosen is read with the
  * rest of its set into a new material, which the selected mesh wears, and one undo takes both back.
  **/
 BOOST_FIXTURE_TEST_CASE(a_chosen_image_is_read_with_its_set, Files) {
-    chooser = boost::make_shared<v3d::ui::shell::FileChooser>(nullptr);
     boost::filesystem::create_directories(project);
     const v3d::image::Image grey(glm::uvec2(2U), v3d::image::Image::Format::Grey, v3d::image::Image::ChannelType::Integer8);
     const v3d::image::Encoded bytes = v3d::image::production::encode(grey, "png", "");
@@ -168,11 +212,11 @@ BOOST_FIXTURE_TEST_CASE(a_chosen_image_is_read_with_its_set, Files) {
         boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(document->scene()->items().front());
     cube->selected(true);
 
-    BOOST_REQUIRE(commands.invoke(v3d::event::Event("project::import::textures")));
-    BOOST_REQUIRE(chooser->visible());
-    BOOST_REQUIRE(chooser->list(project));
-    chooser->name("Robot_Roughness.png");
-    BOOST_REQUIRE(chooser->accept());
+    press("project::import::textures");
+    BOOST_REQUIRE_EQUAL(dialogs.asked.size(), 1U);
+    BOOST_REQUIRE_EQUAL(dialogs.asked[0].filters.size(), 1U);
+    BOOST_CHECK_EQUAL(dialogs.asked[0].filters[0].name, "Images");
+    choose(project / "Robot_Roughness.png");
     const boost::shared_ptr<const v3d::material::Material> made = document->scene()->materialNamed("Robot");
     BOOST_REQUIRE(made);
     BOOST_CHECK(made->surface && made->surface->inputs.contains("base_metalness"));
@@ -256,6 +300,140 @@ BOOST_FIXTURE_TEST_CASE(nothing_to_recover_asks_nothing, Files) {
     BOOST_CHECK(!files.offerRecovery([&followed]() { followed++; }));
     BOOST_CHECK(!prompt->visible());
     BOOST_CHECK_EQUAL(followed, 0);
+}
+
+/**
+ * What each menu item asks the platform for: opening or saving, the kinds of file, and where the
+ * dialog starts. A project never saved has no directory, so an export starts above it.
+ **/
+BOOST_FIXTURE_TEST_CASE(each_command_asks_for_its_own_files, Files) {
+    using Mode = v3d::ui::shell::FileDialog::Mode;
+    struct Asked final {
+        std::string command;
+        Mode mode;
+        std::vector<std::string> extensions;
+        boost::filesystem::path location;
+    };
+    const boost::filesystem::path above = project.parent_path();
+    const auto check = [this](const Asked& expected) {
+        BOOST_TEST_CONTEXT(expected.command) {
+            press(expected.command);
+            const v3d::ui::shell::FileDialog::Request& asked = dialogs.asked.back();
+            BOOST_CHECK(asked.mode == expected.mode);
+            BOOST_CHECK(asked.location == expected.location);
+            BOOST_CHECK(expected.extensions.empty() ? asked.filters.empty() :
+                asked.filters.size() == 1 && asked.filters[0].extensions == expected.extensions);
+            cancel();
+        }
+    };
+    check({ .command = "project::load", .mode = Mode::Open, .extensions = { ".json" }, .location = above });
+    check({ .command = "project::saveAs", .mode = Mode::Save, .extensions = {}, .location = above });
+    check({ .command = "project::import::gltf", .mode = Mode::Open, .extensions = { ".gltf", ".glb" }, .location = above });
+    check({ .command = "project::import::usd", .mode = Mode::Open, .extensions = { ".usd", ".usda", ".usdc", ".usdz" }, .location = above });
+    check({ .command = "project::export::gltf", .mode = Mode::Save, .extensions = { ".glb", ".gltf" }, .location = above });
+    boost::filesystem::create_directories(project);
+    check({ .command = "project::export::usd", .mode = Mode::Save, .extensions = { ".usda", ".usdc", ".usd", ".usdz" }, .location = project });
+    check({ .command = "project::export::rib", .mode = Mode::Save, .extensions = { ".rib" }, .location = project });
+    BOOST_CHECK_EQUAL(dialogs.asked.size(), 7U);
+    BOOST_CHECK(table.journal()->entries().empty());
+    BOOST_CHECK_EQUAL(document->scene()->count(), 0U);
+    BOOST_CHECK(!document->dirty());
+}
+
+/**
+ * The project chosen replaces the document. A cancelled dialog and one that fails leave it, and
+ * the failure is refused with its reason.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_project_chosen_is_opened, Files) {
+    const boost::filesystem::path manifest = other();
+    press("project::load");
+    cancel();
+    press("project::load");
+    dialogs.answer(v3d::type::fail("no portal"));
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "No file was chosen: no portal");
+    BOOST_CHECK(document->project()->directory() == project);
+    BOOST_CHECK_EQUAL(document->scene()->count(), 0U);
+
+    press("project::load");
+    choose(manifest);
+    BOOST_CHECK(document->project()->directory() == manifest.parent_path());
+    BOOST_CHECK_EQUAL(document->scene()->count(), 1U);
+}
+
+/**
+ * Unsaved changes are asked about before the dialog is shown, and Discard answers for the open.
+ * Changes made while the dialog is up are asked about before they are lost.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_open_asks_about_unsaved_changes, Files) {
+    const boost::filesystem::path manifest = other();
+    std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    press("project::load");
+    BOOST_REQUIRE(prompt->visible());
+    BOOST_CHECK(dialogs.asked.empty());
+    prompt->answer(2);
+    BOOST_CHECK(dialogs.asked.empty());
+
+    press("project::load");
+    prompt->answer(1);
+    BOOST_REQUIRE_EQUAL(dialogs.asked.size(), 1U);
+    choose(manifest);
+    BOOST_CHECK(!prompt->visible());
+    BOOST_CHECK_EQUAL(document->scene()->count(), 1U);
+
+    press("project::load");
+    BOOST_REQUIRE_EQUAL(dialogs.asked.size(), 2U);
+    std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    choose(manifest);
+    BOOST_REQUIRE(prompt->visible());
+    BOOST_CHECK_EQUAL(document->scene()->count(), 2U);
+    prompt->answer(1);
+    BOOST_CHECK_EQUAL(document->scene()->count(), 1U);
+}
+
+/**
+ * Save As makes a directory of the name chosen, with no extension added, and works in it. A
+ * cancelled dialog and one that fails write nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_project_is_saved_under_the_name_chosen, Files) {
+    std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    press("project::saveAs");
+    cancel();
+    press("project::saveAs");
+    dialogs.answer(v3d::type::fail("no portal"));
+    BOOST_CHECK(document->dirty());
+    BOOST_CHECK(!boost::filesystem::exists(project));
+
+    press("project::saveAs");
+    choose(project / "mine");
+    BOOST_CHECK(!document->dirty());
+    BOOST_CHECK(document->project()->directory() == project / "mine");
+    BOOST_CHECK(boost::filesystem::exists(project / "mine" / "project.json"));
+}
+
+/**
+ * An export writes the file chosen, with its format's first extension when it was typed with
+ * none, and an import reads one. A cancelled dialog and one that fails do neither.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_scene_goes_to_and_from_the_file_chosen, Files) {
+    std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    press("project::export::gltf");
+    cancel();
+    press("project::export::gltf");
+    dialogs.answer(v3d::type::fail("no portal"));
+    BOOST_CHECK(!boost::filesystem::exists(project));
+    press("project::export::gltf");
+    choose(project / "robot");
+    BOOST_REQUIRE(boost::filesystem::exists(project / "robot.glb"));
+
+    press("project::import::gltf");
+    cancel();
+    press("project::import::gltf");
+    dialogs.answer(v3d::type::fail("no portal"));
+    BOOST_CHECK_EQUAL(document->scene()->count(), 1U);
+    press("project::import::gltf");
+    choose(project / "robot.glb");
+    BOOST_CHECK_EQUAL(document->scene()->count(), 2U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

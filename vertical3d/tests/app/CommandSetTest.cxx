@@ -8,7 +8,7 @@
 #include <api/event/Commands.h>
 #include <api/log/Logger.h>
 #include <api/type/camera/Profile.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/Controller.h>
 #include <vertical3d/src/app/CommandSet.h>
@@ -63,7 +63,7 @@ using v3d::editor::script::Journal;
 /**
  * Every command the editor registers, over a document holding a cube in a project in the
  * temporary directory, with no window: no areas, views or pointer, and no render view, file
- * chooser or prompt. A batch runs moya.exe where the build puts it. The commands are registered
+ * dialog or prompt. A batch runs moya.exe where the build puts it. The commands are registered
  * before the document, the batch and the tools are made, as the editor registers them before it
  * starts.
  **/
@@ -73,7 +73,7 @@ struct Headless {
         project(boost::filesystem::temp_directory_path() / "v3d_command_set"),
         logger(boost::make_shared<v3d::log::Logger>()),
         set({ .reporter = reporter, .places = places, .tools = tools, .document = document, .playback = playback, .keys = keys,
-            .curveKey = curveKey, .settings = settings, .profiles = profiles, .renderView = renderView, .batch = batch, .chooser = chooser,
+            .curveKey = curveKey, .settings = settings, .profiles = profiles, .renderView = renderView, .batch = batch, .dialog = dialog,
             .prompt = prompt }) {
         boost::filesystem::remove_all(project);
         set.registerCommands(&table);
@@ -149,7 +149,7 @@ struct Headless {
     boost::shared_ptr<v3d::engine::CameraProfiles> profiles;
     boost::shared_ptr<v3d::editor::control::RenderView> renderView;
     boost::shared_ptr<v3d::editor::render::Batch> batch;
-    boost::shared_ptr<v3d::ui::shell::FileChooser> chooser;
+    boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt;
     v3d::editor::app::CommandSet set;
 };

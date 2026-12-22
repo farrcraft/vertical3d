@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/event/Commands.h>
+#include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
@@ -125,6 +126,11 @@ class CommandTable final {
      * @return the names registered a second time, whose handlers never run
      **/
     const std::vector<std::string>& refused() const noexcept;
+
+    /**
+     * Log each of those names as an error.
+     **/
+    void logRefused(const v3d::log::Logger& logger) const;
 
  private:
     /**

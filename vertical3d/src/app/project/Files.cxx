@@ -3,14 +3,15 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include "ProjectFiles.h"
+#include "Files.h"
 
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/CommandTable.h>
-#include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/app/project/FileChoice.h>
+#include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -35,30 +36,27 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::app {
+namespace v3d::editor::app::project {
 
 /**
  **/
-ProjectFiles::ProjectFiles(const Parts& parts, WorkspaceSwitcher* workspaces) :
+Files::Files(const Parts& parts, WorkspaceSwitcher* workspaces) :
     parts_(parts),
     workspaces_(workspaces) {
 }
 
 /**
  **/
-void ProjectFiles::registerCommands(CommandTable* table) const {
+void Files::registerCommands(CommandTable* table) const {
     const Parts parts = parts_;
     table->press("project::load", [this]() { open(); });
     table->script("project::save", [this]() { return save(); });
     table->press("project::saveAs", [this]() { saveAs(); });
-    table->press("project::chooser::pick", [parts]() { parts.chooser->pick(); });
-    table->press("project::chooser::accept", [parts]() { parts.chooser->accept(); });
-    table->press("project::chooser::cancel", [parts]() { parts.chooser->close(); });
-    table->press("project::export::gltf", [this]() { exportScene({ ".glb", ".gltf" }); });
-    table->press("project::export::usd", [this]() { exportScene({ ".usda", ".usdc", ".usd", ".usdz" }); });
-    table->press("project::export::rib", [this]() { exportScene({ ".rib" }); });
-    table->press("project::import::gltf", [this]() { importScene({ ".gltf", ".glb" }); });
-    table->press("project::import::usd", [this]() { importScene({ ".usd", ".usda", ".usdc", ".usdz" }); });
+    table->press("project::export::gltf", [this]() { exportScene({ .name = "glTF files", .extensions = { ".glb", ".gltf" } }); });
+    table->press("project::export::usd", [this]() { exportScene({ .name = "USD stages", .extensions = { ".usda", ".usdc", ".usd", ".usdz" } }); });
+    table->press("project::export::rib", [this]() { exportScene({ .name = "RIB files", .extensions = { ".rib" } }); });
+    table->press("project::import::gltf", [this]() { importScene({ .name = "glTF files", .extensions = { ".gltf", ".glb" } }); });
+    table->press("project::import::usd", [this]() { importScene({ .name = "USD stages", .extensions = { ".usd", ".usda", ".usdc", ".usdz" } }); });
     table->press("project::import::textures", [this]() { importTextures(); });
     // there is no file to fill when no script names one
     table->script("project::import_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return importNamed(arguments); });
@@ -71,7 +69,7 @@ void ProjectFiles::registerCommands(CommandTable* table) const {
 
 /**
  **/
-void ProjectFiles::askBeforeDiscarding(const std::function<void()>& proceed) const {
+void Files::askBeforeDiscarding(const std::function<void()>& proceed) const {
     const Parts parts = parts_;
     if (!parts.document->dirty() || !parts.prompt) {
         proceed();
@@ -95,7 +93,7 @@ void ProjectFiles::askBeforeDiscarding(const std::function<void()>& proceed) con
 
 /**
  **/
-bool ProjectFiles::offerRecovery(const std::function<void()>& answered) const {
+bool Files::offerRecovery(const std::function<void()>& answered) const {
     const Parts parts = parts_;
     if (!parts.document->recoverable() || !parts.prompt) {
         return false;
@@ -119,7 +117,7 @@ bool ProjectFiles::offerRecovery(const std::function<void()>& answered) const {
 
 /**
  **/
-Ran ProjectFiles::save() const {
+Ran Files::save() const {
     const std::expected<void, v3d::type::Failure> saved = parts_.document->save();
     if (!saved) {
         return parts_.reporter.refuse("The project could not be saved: " + saved.error().describe());
@@ -129,30 +127,43 @@ Ran ProjectFiles::save() const {
 
 /**
  **/
-void ProjectFiles::open() const {
+void Files::open() const {
     askBeforeDiscarding([this]() {
+        const bool discarding = parts_.document->dirty();
         // a project is opened by its manifest
-        parts_.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, parts_.document->project()->directory().parent_path(), { ".json" },
-            [this](const boost::filesystem::path& chosen) {
-                // a gesture under way is holding the mesh it started on, which the read is
-                // about to take out of the scene
-                parts_.transform->cancel();
-                workspaces_->record();
-                if (const std::expected<void, v3d::type::Failure> opened = parts_.document->open(chosen); !opened) {
-                    std::ignore = parts_.reporter.refuse("The project could not be opened: " + opened.error().describe());
+        parts_.choice.open(parts_.document->project()->directory().parent_path(), { .name = "Projects", .extensions = { ".json" } },
+            [this, discarding](const boost::filesystem::path& chosen) {
+                if (discarding) {
+                    read(chosen);
                     return;
                 }
-                workspaces_->projectChanged();
-                offerRecovery();
+                // the editor's other windows take changes while the dialog is up, and those are
+                // asked about as well
+                askBeforeDiscarding([this, chosen]() { read(chosen); });
             });
     });
 }
 
 /**
  **/
-void ProjectFiles::saveAs() const {
+void Files::read(const boost::filesystem::path& manifest) const {
+    // a gesture under way is holding the mesh it started on, which the read is about to take out
+    // of the scene
+    parts_.transform->cancel();
+    workspaces_->record();
+    if (const std::expected<void, v3d::type::Failure> opened = parts_.document->open(manifest); !opened) {
+        std::ignore = parts_.reporter.refuse("The project could not be opened: " + opened.error().describe());
+        return;
+    }
+    workspaces_->projectChanged();
+    offerRecovery();
+}
+
+/**
+ **/
+void Files::saveAs() const {
     // the name typed is the new project's directory, so no extension is added to it
-    parts_.chooser->open(v3d::ui::shell::FileChooser::Mode::Save, parts_.document->project()->directory().parent_path(), {},
+    parts_.choice.save(parts_.document->project()->directory().parent_path(), {},
         [this](const boost::filesystem::path& chosen) {
             if (const std::expected<void, v3d::type::Failure> saved = parts_.document->saveAs(chosen); !saved) {
                 std::ignore = parts_.reporter.refuse("The project could not be saved: " + saved.error().describe());
@@ -164,18 +175,19 @@ void ProjectFiles::saveAs() const {
 
 /**
  **/
-void ProjectFiles::importScene(const std::vector<std::string>& extensions) const {
+void Files::importScene(const v3d::ui::shell::FileDialog::Filter& kind) const {
     const Parts parts = parts_;
-    parts.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, parts.document->project()->directory().parent_path(), extensions,
+    parts.choice.open(parts.document->project()->directory().parent_path(), kind,
         [parts](const boost::filesystem::path& chosen) { std::ignore = parts.reporter.report(parts.document->importScene(chosen)); });
 }
 
 /**
  **/
-void ProjectFiles::importTextures() const {
+void Files::importTextures() const {
     const Parts parts = parts_;
-    parts.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, parts.document->project()->directory().parent_path(),
-        { ".png", ".exr", ".tif", ".tiff", ".tga", ".jpg", ".jpeg", ".bmp", ".hdr", ".psd", ".psb", ".dds" }, [parts](const boost::filesystem::path& chosen) {
+    parts.choice.open(parts.document->project()->directory().parent_path(),
+        { .name = "Images", .extensions = { ".png", ".exr", ".tif", ".tiff", ".tga", ".jpg", ".jpeg", ".bmp", ".hdr", ".psd", ".psb", ".dds" } },
+        [parts](const boost::filesystem::path& chosen) {
             document::Document::Textures textures;
             for (const boost::shared_ptr<scene::item::Mesh>& mesh : parts.document->scene()->selected<scene::item::Mesh>()) {
                 textures.into.wearers.push_back(mesh);
@@ -186,7 +198,7 @@ void ProjectFiles::importTextures() const {
 
 /**
  **/
-Ran ProjectFiles::importNamed(script::Arguments* arguments) const {
+Ran Files::importNamed(script::Arguments* arguments) const {
     if (!arguments->has("file")) {
         return parts_.reporter.refuse("import: a file is named, a glTF file or a USD stage");
     }
@@ -198,14 +210,14 @@ Ran ProjectFiles::importNamed(script::Arguments* arguments) const {
 
 /**
  **/
-void ProjectFiles::exportScene(const std::vector<std::string>& extensions) const {
-    parts_.chooser->open(v3d::ui::shell::FileChooser::Mode::Save, parts_.document->project()->directory(), extensions,
+void Files::exportScene(const v3d::ui::shell::FileDialog::Filter& kind) const {
+    parts_.choice.save(parts_.document->project()->directory(), kind,
         [this](const boost::filesystem::path& chosen) { std::ignore = exportTo(chosen); });
 }
 
 /**
  **/
-Ran ProjectFiles::exportNamed(script::Arguments* arguments) const {
+Ran Files::exportNamed(script::Arguments* arguments) const {
     if (!arguments->has("file")) {
         return parts_.reporter.refuse("export: a file is named, a glTF file, a USD stage or a RIB file");
     }
@@ -216,7 +228,7 @@ Ran ProjectFiles::exportNamed(script::Arguments* arguments) const {
 
 /**
  **/
-Ran ProjectFiles::exportTo(const boost::filesystem::path& file) const {
+Ran Files::exportTo(const boost::filesystem::path& file) const {
     std::string extension = file.extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
         [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
@@ -228,7 +240,7 @@ Ran ProjectFiles::exportTo(const boost::filesystem::path& file) const {
 
 /**
  **/
-Ran ProjectFiles::exportRib(const boost::filesystem::path& file) const {
+Ran Files::exportRib(const boost::filesystem::path& file) const {
     const scene::Scene& scene = *parts_.document->scene();
     const boost::shared_ptr<view::ViewPort> active = parts_.places.activeView();
     std::optional<v3d::type::camera::Profile> from;
@@ -255,4 +267,4 @@ Ran ProjectFiles::exportRib(const boost::filesystem::path& file) const {
     return parts_.reporter.report(parts_.document->exportRib(file, *from, picture.generic_string()));
 }
 
-};  // namespace v3d::editor::app
+};  // namespace v3d::editor::app::project
