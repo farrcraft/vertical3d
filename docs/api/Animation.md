@@ -2,9 +2,9 @@
 
 This page is for someone writing an app against the api. It covers `api/animation`, which holds
 skeletons, poses, clips, curves and tracks, and the particle effects in `api/ecs/effect`. Both
-depend on glm alone and hold no device, so both can be used and tested headless. Which clip plays
-and when an effect fires is the game's decision. [ECS.md](ECS.md) covers the components that
-step these from entities. Terms are defined in the [glossary](README.md#glossary).
+hold no device, so both can be used and tested headless. Which clip plays and when an effect fires
+is the game's decision. [ECS.md](ECS.md) covers the components that step these from entities.
+Terms are defined in the [glossary](README.md#glossary).
 
 - [Animation](#animation)
 - [Particle effects](#particle-effects)
@@ -12,8 +12,9 @@ step these from entities. Terms are defined in the [glossary](README.md#glossary
 ## Animation
 
 Animation data and arithmetic are in `v3d::animation`
-([api/animation/](../../api/animation/), `v3dlib_animation`). Playing an animation on an entity is
-`ecs::component::Mixer`, covered in [ECS.md](ECS.md#mixer).
+([api/animation/](../../api/animation/), `v3dlib_animation`). It links `v3dlib_curve`, whose curves
+[path constraints](#laying-joints-along-a-path) follow, and `v3dlib_type`. Playing an animation on
+an entity is `ecs::component::Mixer`, covered in [ECS.md](ECS.md#mixer).
 
 | Type or function | What it is |
 |---|---|
@@ -436,11 +437,65 @@ A clip can key these values, and `Mapping` names the index of each:
 | `ADD` | switch | off |
 | `CLAMP` | switch | on |
 
+#### Laying joints along a path
+
+A path constraint lays joints along a curve, such as a tail along a bend or a train on its track.
+`constraint::Path` ([Path.h](../../api/animation/constraint/Path.h)) solves it on a skeleton, and
+`rig::constraint::Path` ([Path.h](../../api/animation/rig/constraint/Path.h)) on a rig.
+
+```cpp
+using constraint::Layout;
+figure.constraints.push_back(boost::make_shared<rig::constraint::Path>(figure, rig::constraint::Path::Settings{
+    .name = "tail", .joints = { root, middle, tip }, .slot = bend, .layout = { .turn = Layout::Turn::Chain } }));
+```
+
+- **The curve on a skeleton** is a [`curve::Curve`](Curves.md) in the space of the joint `target`,
+  and moves, turns and scales with it. The target stands below none of the joints.
+- **The path on a rig** is the `attachment::Path` that `slot` shows. It moves with the slot's joint,
+  or bends with the joints that weight it. Without a path in the slot, or while the skin leaves out
+  the slot's joint, the constraint changes nothing. The constraint is made with the rig, and lists
+  every joint that moves a path the slot can show as one it reads. Make it again after changing
+  those.
+- **The position** says where the first joint stands. It is a fraction of the curve's length, or a
+  length in the skeleton's or the rig's space, as `layout.position` says.
+- **Past the ends.** A closed curve goes round again. An open one goes on in a straight line.
+- **Along the tangent.** With `Turn::Tangent`, each joint stands the spacing past the one before it,
+  and turns the way the curve runs there. The spacing is a length, or a fraction of the curve's, as
+  `layout.spacing` says.
+- **As a chain.** With `Turn::Chain`, every joint keeps its length. Each starts where the one before
+  it ends, and turns so that its own end is on the curve too. The spacing is then a gap between
+  them, and is usually 0. A rig joint's length is its `length`. A skeleton joint's is the distance
+  to the next joint listed, and the last turns the way the curve runs.
+- **The turn.** A rig's joint turns its x axis along the path, and then by `OFFSET`. The offset
+  turns the other way when the slot's joint is mirrored. A skeleton's joint turns its `axis` along
+  the curve, by default its y axis. It turns the shortest way, so it keeps its roll, and a row of
+  joints does not twist.
+- **The weights.** Translation has a weight for each axis of the skeleton's or the rig's space, and
+  rotation has one. The constraint's own weight multiplies them. Each joint is mixed from where it
+  stood before the first of them moved.
+- **Constant speed.** Distances are true ones along the curve as it stands. A rig's path whose
+  `constantSpeed` is false is measured by its own `lengths` instead, and a point moves evenly by
+  each curve's parameter. Joints then bunch up where a curve's handles are short.
+- **What does not solve.** A curve that has no length, or that cannot be evaluated, changes nothing.
+
+List a joint after any joint above it. A clip can key these values, and `Path` names the index of
+each:
+
+| Value | Kind | On a skeleton | On a rig |
+|---|---|---|---|
+| `POSITION` | number | where the first joint stands, default 0 | the same |
+| `SPACING` | number | how far apart the joints stand, default 0 | the same |
+| `TRANSLATION` | numbers | the weights on x, y and z | the weights on x and y |
+| `ROTATION` | number | the weight | the weight |
+| `OFFSET` | number | none | the angle added to each joint, in radians |
+
 #### Writing a solver
 
 A kind of constraint derives from `constraint::Solver` and defines `solve(values, &pose)`, which
 moves joints with `Solved::place()`. It mixes by `values.weight()` itself, and poses only the joints
-in its `writes`. A game can add a kind of its own this way.
+in its `writes`. A game can add a kind of its own this way. A rig's solver is also given a
+`rig::constraint::Subject` ([Subject.h](../../api/animation/rig/constraint/Subject.h)): the rig, the
+pose the clips gave, which says what each slot shows, and the skin.
 
 - `place(joint, local)` puts a joint relative to its parent, and `place(joint, world)` puts it in
   the skeleton's space. Either carries every joint below it. `above(joint)` is what the joint is

@@ -85,7 +85,7 @@ class Transform final : public Solver {
      **/
     const Settings& settings() const noexcept;
 
-    void solve(const animation::constraint::Values& values, Solved* pose) const override;
+    void solve(const animation::constraint::Values& values, const Subject& subject, Solved* pose) const override;
 
     /**
      * @param pose the joints, such as a rig's in its setup pose

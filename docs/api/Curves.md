@@ -1,14 +1,15 @@
 # Curves
 
 This page is for someone writing against the api. It covers `api/curve`: the four types of
-curve, how each is evaluated, how a Bezier curve's handles behave, the geometry that holds many
-curves, and the conversion to the basis curves a renderer takes. Terms are defined in the
-[glossary](README.md#glossary).
+curve, how each is evaluated, how a Bezier curve's handles behave, and how to find a point at a
+length along a curve. It also covers the geometry that holds many curves, and the conversion to the
+basis curves a renderer takes. Terms are defined in the [glossary](README.md#glossary).
 
 - [What the library is](#what-the-library-is)
 - [The four types](#the-four-types)
 - [Bezier handles](#bezier-handles)
 - [Evaluation](#evaluation)
+- [A point at a length](#a-point-at-a-length)
 - [The geometry](#the-geometry)
 - [Basis curves](#basis-curves)
 
@@ -73,6 +74,26 @@ A `Handle` type says how a handle is placed:
 - A poly curve gives its points as they are.
 - A NURBS segment is a span between two knots. Spans of no length are skipped.
 - A closed curve ends with its first point again.
+
+## A point at a length
+
+A `Measured` ([api/curve/Measured.h](../../api/curve/Measured.h)) holds a curve measured along its
+length. Points evenly spaced in it are evenly spaced on the curve, which points evenly spaced in a
+segment's parameter are not. Make it from a curve that `validate()` accepts, or from a
+[basis curve](#basis-curves).
+
+- `length()` is the whole curve's length, and `closed()` says whether its end meets its start.
+- `at(distance)` gives the point a distance from the start, and the direction the curve runs there
+  as a unit vector. A closed curve goes round again past its end. An open one goes on in a straight
+  line past either end.
+- `reach(from, span)` gives how far along the curve is the first place that is a straight distance
+  `span` from the point at `from`. A stick of that length laid on the curve ends there. A closed
+  curve that never gets that far from the point gives `from + span`.
+- `along(segment, t)` gives how far along the curve a parameter of one segment is. The segments are
+  those of the basis curve, and `segments()` counts them.
+- A curve that has no length gives its first point and a direction of zero.
+- A curve that has no exact [basis curve](#basis-curves) is approximated by `Measured::SPLIT` Bezier
+  segments for each span.
 
 ## The geometry
 

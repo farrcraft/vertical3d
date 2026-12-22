@@ -76,7 +76,7 @@ number with no record, as the ADR index requires.
 | [3](#step-3--solving-in-order) | Solving in order | `api/animation` | 0318, **0328** | done |
 | [4](#step-4--ik) | IK | `api/animation` | 0318 | done |
 | [5](#step-5--transform-constraints) | Transform constraints | `api/animation` | 0318 | done |
-| [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | open |
+| [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | done |
 | [7](#step-7--physics) | Physics | `api/animation` | 0319 | open |
 | [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | open |
 | [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs` | 0318, 0319 | open |
@@ -299,9 +299,28 @@ pose. A mapping turns a wheel as its axle moves, and stops at its limit.
 
 ### Step 6 — Path constraints
 
-**Open.** Joints lie along a curve from `api/curve`, at a position and spacing given as a length or
-a fraction of the curve. They turn along the curve's tangent, or as a chain that keeps each joint's
+Joints lie along a curve from `api/curve`, at a position and spacing given as a length or a
+fraction of the curve. They turn along the curve's tangent, or as a chain that keeps each joint's
 length. `api/curve` gains the point at a length along a curve, which the constraint needs.
+
+**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#laying-joints-along-a-path) and
+[Curves.md](../api/Curves.md#a-point-at-a-length) state the rules. The objects of its sources are
+clean in the `verify` tree. `failsfirst.ts` has yet to run on the branch. What the later steps build
+on:
+
+* **`curve::Measured`** gives the point and direction at a length, and the first place a straight
+  distance away, which a chain uses to keep each joint's length.
+* **`v3dlib_animation` links `v3dlib_curve` publicly**, as `constraint/Path.h` holds a curve. The
+  manifest in `cmake/v3dApiLibraries.cmake` lists it.
+* **A rig's solver is given a `rig::constraint::Subject`**: the rig, the clips' pose and the skin. A
+  path needs them to find what its slot shows. A slider can use them too.
+* **A rig follows the path its slot shows**, and a skeleton a curve in its settings that moves
+  rigidly with one joint.
+* **The layout cannot be keyed**: what the position and spacing are given in, and how joints turn.
+* **Spine's chain with scale has no equal here**, which lengthens each joint to reach the next.
+* **Step 10** checks that a skeleton's target stands below none of the joints, that its curve passes
+  `curve::validate()`, and that joints are listed after those above them. It makes a rig's
+  constraint after the rig's slots, skins and attachments, which its reads are worked out from.
 
 **Done when** tests find the point at a length along a straight curve and along a quarter circle
 within a tolerance. A chain of joints on a quarter circle lies on it with even spacing, each turned

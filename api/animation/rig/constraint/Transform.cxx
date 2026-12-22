@@ -90,7 +90,7 @@ Pose::Joint Transform::followed(const animation::constraint::Values& values, con
     return place;
 }
 
-void Transform::solve(const animation::constraint::Values& values, Solved* pose) const {
+void Transform::solve(const animation::constraint::Values& values, const Subject& /*subject*/, Solved* pose) const {
     const bool add = values.switches[ADD];
     const glm::vec2 translation = weightsAt(values, TRANSLATION);
     const float rotation = animation::internal::held(values.numbers[ROTATION]) * values.weight();

@@ -11,6 +11,7 @@
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/Skin.h>
 #include <api/animation/rig/constraint/Solver.h>
+#include <api/animation/rig/constraint/Subject.h>
 #include <api/animation/rig/internal/Compose.h>
 
 #include <algorithm>
@@ -99,10 +100,11 @@ void Solved::carry(std::size_t joint) {
 
 void solve(const Rig& rig, const Pose& pose, std::size_t skin, Solved* out) {
     out->start(rig, pose);
+    const constraint::Subject subject{ .rig = rig, .pose = pose, .skin = skin };
     for (std::size_t index = 0; index < rig.constraints.size(); index++) {
         if (!leftOut(rig, index, skin)) {
             const constraint::Solver& solver = *rig.constraints[index];
-            animation::internal::solveOne(solver, pose.constraints, index, out);
+            animation::internal::solveOne(solver, pose.constraints, index, out, subject);
         }
     }
 }

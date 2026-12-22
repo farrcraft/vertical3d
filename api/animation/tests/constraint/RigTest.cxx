@@ -14,6 +14,7 @@
 #include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/constraint/Solver.h>
+#include <api/animation/rig/constraint/Subject.h>
 
 #include <cmath>
 #include <cstddef>
@@ -53,7 +54,7 @@ class Follow final : public rig::constraint::Solver {
         return boost::make_shared<Follow>(Constraint{ .name = "follow", .reads = { target }, .writes = { joint }, .numbers = { weight } });
     }
 
-    void solve(const Values& values, rig::Solved* pose) const override {
+    void solve(const Values& values, const rig::constraint::Subject& /*subject*/, rig::Solved* pose) const override {
         const std::uint16_t joint = constraint().writes.front();
         glm::mat3 world = pose->world(joint);
         world[2] = glm::mix(world[2], pose->world(constraint().reads.front())[2], values.weight());

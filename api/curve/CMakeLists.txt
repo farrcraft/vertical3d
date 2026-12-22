@@ -5,6 +5,7 @@ v3d_add_api_library(curve
 	"CatmullRom.h"
 	"Curve.h" "Curve.cxx"
 	"Curves.h" "Curves.cxx"
+	"Measured.h" "Measured.cxx"
 	"Nurbs.h"
 	"Poly.h"
 	"Segment.h"

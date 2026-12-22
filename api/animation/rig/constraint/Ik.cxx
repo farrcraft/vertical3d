@@ -75,7 +75,7 @@ animation::constraint::Constraint Ik::constraintOf(const Settings& settings) {
     return made;
 }
 
-void Ik::solve(const animation::constraint::Values& values, Solved* pose) const {
+void Ik::solve(const animation::constraint::Values& values, const Subject& /*subject*/, Solved* pose) const {
     if (settings_.second.has_value()) {
         reach(*settings_.second, values, pose);
     } else {

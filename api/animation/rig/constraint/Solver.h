@@ -19,6 +19,8 @@ class Solved;
  **/
 namespace v3d::animation::rig::constraint {
 
+struct Subject;
+
 /**
  * A constraint on a rig's joints. Each kind of constraint derives from this.
  *
@@ -38,9 +40,10 @@ class Solver {
      * out by the skin, and names joints the rig has.
      *
      * @param values as many numbers and switches as the constraint has
+     * @param subject the rig, what its slots show and the skin
      * @param pose what the clips and the constraints listed before this one left
      **/
-    virtual void solve(const animation::constraint::Values& values, Solved* pose) const = 0;
+    virtual void solve(const animation::constraint::Values& values, const Subject& subject, Solved* pose) const = 0;
 
  private:
     animation::constraint::Constraint constraint_;

@@ -14,8 +14,10 @@ v3d_add_api_library(animation
 	"constraint/Constraint.h" "constraint/Constraint.cxx"
 	"constraint/Ik.h" "constraint/Ik.cxx"
 	"constraint/Keys.h"
+	"constraint/Layout.h"
 	"constraint/Mapping.h" "constraint/Mapping.cxx"
 	"constraint/Order.h" "constraint/Order.cxx"
+	"constraint/Path.h" "constraint/Path.cxx"
 	"constraint/Solver.h" "constraint/Solver.cxx"
 	"constraint/Space.h"
 	"constraint/Transform.h" "constraint/Transform.cxx"
@@ -23,12 +25,14 @@ v3d_add_api_library(animation
 	"internal/Chain.h" "internal/Chain.cxx"
 	"internal/Constraints.h" "internal/Constraints.cxx"
 	"internal/Keyed.h"
+	"internal/Laid.h" "internal/Laid.cxx"
 	"internal/Local.h" "internal/Local.cxx"
 	"internal/Numbers.h"
 	"internal/Placed.h" "internal/Placed.cxx"
 	"internal/Range.h" "internal/Range.cxx"
 	"internal/Segment.h"
 	"internal/Steps.h"
+	"internal/Turn.h" "internal/Turn.cxx"
 	"rig/Clip.h"
 	"rig/Image.h"
 	"rig/Joint.h"
@@ -51,7 +55,9 @@ v3d_add_api_library(animation
 	"rig/attachment/Vertices.h"
 	"rig/constraint/Ik.h" "rig/constraint/Ik.cxx"
 	"rig/constraint/Mapping.h" "rig/constraint/Mapping.cxx"
+	"rig/constraint/Path.h" "rig/constraint/Path.cxx"
 	"rig/constraint/Solver.h" "rig/constraint/Solver.cxx"
+	"rig/constraint/Subject.h"
 	"rig/constraint/Transform.h" "rig/constraint/Transform.cxx"
 	"rig/internal/Compose.h" "rig/internal/Compose.cxx"
 	"rig/internal/Figure.h" "rig/internal/Figure.cxx"
@@ -63,9 +69,9 @@ v3d_add_api_library(animation
 	"rig/internal/Sample.h" "rig/internal/Sample.cxx"
 )
 
-# PUBLIC: every header here holds glm values, and Curve, Event, Track and SpriteClip return the
-# type library's failure from validate().
-target_link_libraries(v3dlib_animation PUBLIC glm::glm v3dlib_type)
+# PUBLIC: every header here holds glm values, constraint/Path.h holds a curve, and Curve, Event,
+# Track and SpriteClip return the type library's failure from validate().
+target_link_libraries(v3dlib_animation PUBLIC glm::glm v3dlib_curve v3dlib_type)
 
 if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")

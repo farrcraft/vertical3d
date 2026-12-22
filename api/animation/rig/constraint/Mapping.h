@@ -86,7 +86,7 @@ class Mapping final : public Solver {
      **/
     const Settings& settings() const noexcept;
 
-    void solve(const animation::constraint::Values& values, Solved* pose) const override;
+    void solve(const animation::constraint::Values& values, const Subject& subject, Solved* pose) const override;
 
  private:
     static animation::constraint::Constraint constraintOf(const Settings& settings);

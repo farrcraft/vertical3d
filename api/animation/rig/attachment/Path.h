@@ -20,8 +20,13 @@ struct Path final {
      * path.
      **/
     Vertices vertices;
-    std::vector<float> lengths;  /**< the length of each curve **/
+    std::vector<float> lengths;  /**< the length of each curve between two points **/
     bool closed{ false };
+
+    /**
+     * Whether distances along the path are true ones on the path as it stands. When false they are
+     * measured by lengths, and evenly in the parameter of each curve.
+     **/
     bool constantSpeed{ true };
 };
 

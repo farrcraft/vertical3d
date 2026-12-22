@@ -65,6 +65,10 @@ that section to its version, and the section becomes the release's notes.
   rotation, scale and, on a rig, shear. Each has its own weight and offset, in world or local space,
   matched or added. `constraint::Mapping` and `rig::constraint::Mapping` drive one property of a
   joint from a property of another, within a range.
+- Path constraints lay joints along a curve, by position and spacing, turned along its tangent or as
+  a chain that keeps each joint's length. `constraint::Path` lays a skeleton's joints along a curve,
+  and `rig::constraint::Path` a rig's along the path a slot shows. `curve::Measured` gives the point
+  at a length along any curve. `api/animation` now links `api/curve`.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.

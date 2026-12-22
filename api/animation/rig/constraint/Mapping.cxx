@@ -72,7 +72,7 @@ animation::constraint::Constraint Mapping::constraintOf(const Settings& settings
     return made;
 }
 
-void Mapping::solve(const animation::constraint::Values& values, Solved* pose) const {
+void Mapping::solve(const animation::constraint::Values& values, const Subject& /*subject*/, Solved* pose) const {
     const animation::internal::Range range{ .inputStart = values.numbers[INPUT_START],
         .inputEnd = values.numbers[INPUT_END],
         .outputStart = values.numbers[OUTPUT_START],

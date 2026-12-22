@@ -4,6 +4,7 @@ v3d_add_test(curve
 	"TestMain.cxx"
 	"BasisTest.cxx"
 	"CurveTest.cxx"
-	"CurvesTest.cxx")
+	"CurvesTest.cxx"
+	"MeasuredTest.cxx")
 
 target_link_libraries(v3dtest_curve PRIVATE v3dlib_curve)

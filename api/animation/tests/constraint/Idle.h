@@ -8,6 +8,7 @@
 #include <api/animation/constraint/Values.h>
 #include <api/animation/rig/Solved.h>
 #include <api/animation/rig/constraint/Solver.h>
+#include <api/animation/rig/constraint/Subject.h>
 
 namespace v3d::animation::rig::constraint {
 
@@ -18,7 +19,7 @@ class Idle final : public Solver {
  public:
     using Solver::Solver;
 
-    void solve(const animation::constraint::Values& /* values */, Solved* /* pose */) const override {
+    void solve(const animation::constraint::Values& /* values */, const Subject& /* subject */, Solved* /* pose */) const override {
     }
 };
 

@@ -62,7 +62,8 @@ rows of the libraries it links. Every library also links Boost.
 | `log` | none | spdlog |
 | `version` | none | (Boost only) |
 | `type` | none | glm |
-| `animation` | type | glm |
+| `curve` | type | glm |
+| `animation` | curve, type | glm |
 | `grid` | type | glm |
 | `image` | log, type | libpng, libjpeg, NanoSVG, glm |
 | `asset` | log, type | (Boost only) |
@@ -72,7 +73,6 @@ rows of the libraries it links. Every library also links Boost.
 | `brep` | type | glm |
 | `colour` | type | **OpenColorIO**, glm |
 | `image_production` | colour, image, type | **OpenImageIO**, glm |
-| `curve` | type | glm |
 | `model` | animation | glm |
 | `font` | log, image, type | FreeType, HarfBuzz, ICU, ThorVG, glm |
 | `input` | event, type | **SDL3**, glm, EnTT |

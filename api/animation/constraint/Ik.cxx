@@ -10,6 +10,7 @@
 #include <api/animation/constraint/Solver.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Chain.h>
+#include <api/animation/internal/Turn.h>
 
 #include <cmath>
 #include <cstdint>
@@ -40,30 +41,6 @@ constexpr float TOO_NEAR = 0.4F;
 
 bool hasLength(float length) {
     return std::isfinite(length) && length > std::numeric_limits<float>::min();
-}
-
-/**
- * Any direction square to one.
- **/
-glm::vec3 squareTo(const glm::vec3& direction) {
-    const glm::vec3 other = std::abs(direction.x) < std::abs(direction.y) ? glm::vec3(1.0F, 0.0F, 0.0F) : glm::vec3(0.0F, 1.0F, 0.0F);
-    return glm::normalize(glm::cross(direction, other));
-}
-
-/**
- * A share of the shortest turn from one direction to another.
- *
- * @param axis square to from, to turn half a circle about
- **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - from, then onto, then what to turn about
-glm::quat shortest(const glm::vec3& from, const glm::vec3& onto, const glm::vec3& axis, float weight) {
-    const glm::vec3 about = glm::cross(from, onto);
-    const float sine = glm::length(about);
-    const float angle = std::atan2(sine, glm::dot(from, onto));
-    if (sine > std::numeric_limits<float>::epsilon()) {
-        return glm::angleAxis(angle * weight, about / sine);
-    }
-    return glm::angleAxis(angle * weight, axis);
 }
 
 /**
@@ -129,7 +106,7 @@ void Ik::aim(const Values& values, Solved* pose) const {
     }
     if (hasLength(distance)) {
         const glm::vec3 from = along / length;
-        world = turned(world, shortest(from, wanted / distance, squareTo(from), weight));
+        world = turned(world, internal::shortestTurn(from, wanted / distance, internal::squareTo(from), weight));
     }
     pose->place(settings_.first, world);
 }
@@ -186,7 +163,7 @@ glm::vec3 Ik::hinge(const glm::mat4& world, const glm::vec3& along, const glm::v
             return about / size;
         }
     }
-    return squareTo(along);
+    return internal::squareTo(along);
 }
 
 glm::quat Ik::swing(const glm::vec3& from, const glm::vec3& onto, const glm::vec3& axis, const std::optional<glm::vec3>& towards, float weight) {
@@ -203,7 +180,7 @@ glm::quat Ik::swing(const glm::vec3& from, const glm::vec3& onto, const glm::vec
             return glm::slerp(glm::identity<glm::quat>(), whole, weight);
         }
     }
-    return shortest(from, onto, axis, weight);
+    return internal::shortestTurn(from, onto, axis, weight);
 }
 
 };  // namespace v3d::animation::constraint

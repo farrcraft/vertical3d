@@ -19,12 +19,14 @@ v3d_add_test(animation
 	"constraint/IkTest.cxx"
 	"constraint/MappingTest.cxx"
 	"constraint/OrderTest.cxx"
+	"constraint/PathTest.cxx"
 	"constraint/RigIkTest.cxx"
 	"constraint/RigMappingTest.cxx"
+	"constraint/RigPathTest.cxx"
 	"constraint/RigTest.cxx"
 	"constraint/RigTransformTest.cxx"
 	"constraint/SolveTest.cxx"
 	"constraint/TransformTest.cxx"
 	"constraint/ValuesTest.cxx")
 
-target_link_libraries(v3dtest_animation PRIVATE v3dlib_animation v3dlib_type)
+target_link_libraries(v3dtest_animation PRIVATE v3dlib_animation v3dlib_curve v3dlib_type)

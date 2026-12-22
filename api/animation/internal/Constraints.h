@@ -46,20 +46,22 @@ constraint::Values added(const constraint::Values& base, const constraint::Value
  *
  * @tparam Solver a skeleton's or a rig's
  * @tparam Solved the solved pose the solver writes
+ * @tparam Subject what else the solver is given: a rig's subject, or nothing for a skeleton
  * @param solver the constraint
  * @param posed the values a pose holds for each constraint
  * @param index the constraint's place in the list
  * @param out the pose so far, and written to
+ * @param subject passed to the solver after the values
  **/
-template <typename Solver, typename Solved>
-void solveOne(const Solver& solver, const std::vector<constraint::Values>& posed, std::size_t index, Solved* out) {
+template <typename Solver, typename Solved, typename... Subject>
+void solveOne(const Solver& solver, const std::vector<constraint::Values>& posed, std::size_t index, Solved* out, const Subject&... subject) {
     const constraint::Constraint& rule = solver.constraint();
     const bool fits = index < posed.size() && posed[index].numbers.size() == rule.numbers.size() &&
         posed[index].switches.size() == rule.switches.size();
     const constraint::Values setup = fits ? constraint::Values{} : rule.rest();
     const constraint::Values& values = fits ? posed[index] : setup;
     if (values.on() && values.weight() > 0.0F && rule.within(out->size())) {
-        solver.solve(values, out);
+        solver.solve(values, subject..., out);
     }
 }
 
