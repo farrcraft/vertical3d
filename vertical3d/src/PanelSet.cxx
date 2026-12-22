@@ -13,6 +13,7 @@
 #include <vertical3d/src/control/PropertiesEditor.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
+#include <vertical3d/src/control/shading/InputRows.h>
 #include <vertical3d/src/control/shading/MaterialEditor.h>
 #include <vertical3d/src/control/shading/MaterialsPanel.h>
 #include <vertical3d/src/control/TimelineEditor.h>

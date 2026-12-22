@@ -13,7 +13,6 @@
 #include <vertical3d/src/app/Subjects.h>
 #include <vertical3d/src/control/shading/InputRows.h>
 #include <vertical3d/src/document/Document.h>
-#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
@@ -24,6 +23,20 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::app {
+
+namespace {
+
+/**
+ * What an input of a type takes, as the end of the sentence that refuses any other value.
+ **/
+std::string taken(v3d::material::Type type) {
+    if (v3d::material::isColour(type)) {
+        return " takes a color";
+    }
+    return type == v3d::material::Type::Float ? " takes a value" : " is neither a number nor a color";
+}
+
+};  // namespace
 
 /**
  **/
@@ -70,8 +83,7 @@ Ran MaterialCommands::set(script::Arguments* arguments) const {
     } else if (parameter->type == v3d::material::Type::Float && arguments->has("value")) {
         constant.value = static_cast<float>(arguments->number("value", []() { return 0.0; }));
     } else {
-        return parts_.reporter.refuse("set: " + input + (v3d::material::isColour(parameter->type) ? " takes a color" :
-            parameter->type == v3d::material::Type::Float ? " takes a value" : " is neither a number nor a color"));
+        return parts_.reporter.refuse("set: " + input + taken(parameter->type));
     }
     return parts_.reporter.report(parts_.document->setMaterialInput(material->id, { .input = input }, constant));
 }

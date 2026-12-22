@@ -152,6 +152,22 @@ class ShadedPass final {
     static constexpr std::size_t BACK = 1;
 
     /**
+     * What tells the shaded pipelines apart: the side of a triangle, FRONT or BACK, and its
+     * fill.
+     **/
+    struct Variant final {
+        std::size_t side = FRONT;
+        ViewPort::Fill fill = ViewPort::Fill::Fill;
+
+        auto operator<=>(const Variant&) const = default;
+    };
+
+    /**
+     * The sides a display's cull leaves in, each in the fill the display gives it, the front first.
+     **/
+    static std::vector<Variant> kept(const ViewPort::Display& display);
+
+    /**
      * One mesh's triangles on the device, the runs its slots divide them into, and the change
      * count they were built at.
      **/
@@ -193,16 +209,6 @@ class ShadedPass final {
     boost::shared_ptr<v3d::render::realtime::vulkan::device::Device> device_;
     boost::shared_ptr<v3d::render::realtime::vulkan::memory::Uploader> uploader_;
     boost::shared_ptr<v3d::render::realtime::vulkan::frame::Ring> ring_;
-    /**
-     * What tells the shaded pipelines apart: the side of a triangle, FRONT or BACK, and its
-     * fill.
-     **/
-    struct Variant final {
-        std::size_t side = FRONT;
-        ViewPort::Fill fill = ViewPort::Fill::Fill;
-
-        auto operator<=>(const Variant&) const = default;
-    };
 
     std::optional<v3d::render::realtime::resource::Variants<Variant>> pipelines_;
     bool nonSolid_;

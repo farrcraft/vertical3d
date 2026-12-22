@@ -6,7 +6,6 @@
 #include "DisplayColours.h"
 
 #include <api/material/Constant.h>
-#include <api/material/Input.h>
 #include <api/material/Material.h>
 #include <api/material/OpenPbr.h>
 #include <api/material/Shader.h>

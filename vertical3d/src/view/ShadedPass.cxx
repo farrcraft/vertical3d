@@ -131,9 +131,8 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
     if (pass == nullptr) {
         return;
     }
-    const bool front = display.cull == ViewPort::Cull::None || display.cull == ViewPort::Cull::Back;
-    const bool back = display.cull == ViewPort::Cull::None || display.cull == ViewPort::Cull::Front;
-    if (!front && !back) {
+    const std::vector<Variant> sides = kept(display);
+    if (sides.empty()) {
         return;
     }
     pass->depthBias(BIAS_CONSTANT, BIAS_SLOPE);
@@ -159,16 +158,25 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
             const Object object{ .model = world, .material = material };
             std::memcpy(draw.push.data(), &object, sizeof(object));
             draw.pushSize = sizeof(object);
-            if (front) {
-                draw.pipeline = pipelines_ ? pipelines_->pick({.side = FRONT, .fill = display.front}) : v3d::render::realtime::resource::PipelineHandle();
-                pass->submit(draw);
-            }
-            if (back) {
-                draw.pipeline = pipelines_ ? pipelines_->pick({.side = BACK, .fill = display.back}) : v3d::render::realtime::resource::PipelineHandle();
+            for (const Variant& side : sides) {
+                draw.pipeline = pipelines_ ? pipelines_->pick(side) : v3d::render::realtime::resource::PipelineHandle();
                 pass->submit(draw);
             }
         }
     }
+}
+
+/**
+ **/
+std::vector<ShadedPass::Variant> ShadedPass::kept(const ViewPort::Display& display) {
+    std::vector<Variant> sides;
+    if (display.cull == ViewPort::Cull::None || display.cull == ViewPort::Cull::Back) {
+        sides.push_back({ .side = FRONT, .fill = display.front });
+    }
+    if (display.cull == ViewPort::Cull::None || display.cull == ViewPort::Cull::Front) {
+        sides.push_back({ .side = BACK, .fill = display.back });
+    }
+    return sides;
 }
 
 /**

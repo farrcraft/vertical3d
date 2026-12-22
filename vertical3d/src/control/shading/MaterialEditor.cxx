@@ -15,9 +15,12 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include "InputRows.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>

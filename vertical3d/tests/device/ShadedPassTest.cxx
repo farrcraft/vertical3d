@@ -22,6 +22,7 @@
 #include <api/material/Id.h>
 #include <api/material/Material.h>
 #include <api/material/Type.h>
+#include <api/material/tests/Required.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
@@ -51,6 +52,8 @@
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+
+using v3d::material::test::required;
 
 namespace {
 
@@ -342,9 +345,9 @@ BOOST_AUTO_TEST_CASE(a_face_is_drawn_in_its_materials_base_colour) {
     scene.add(item);
     v3d::material::Material paint = v3d::material::Material::make("Paint");
     // a linear half, which the display shows at 0.735
-    paint.surface->inputs.emplace("base_color", v3d::material::Constant{ .type = v3d::material::Type::Color3,
+    required(paint.surface).inputs.emplace("base_color", v3d::material::Constant{ .type = v3d::material::Type::Color3,
         .value = glm::vec3(0.5F, 0.0F, 1.0F), .colourSpace = "lin_rec709_scene" });
-    paint.surface->inputs.emplace("base_weight", v3d::material::Constant{ .type = v3d::material::Type::Float, .value = 1.0F });
+    required(paint.surface).inputs.emplace("base_weight", v3d::material::Constant{ .type = v3d::material::Type::Float, .value = 1.0F });
     BOOST_REQUIRE(scene.add(paint));
 
     const boost::shared_ptr<v3d::editor::scene::Scene> held(&scene, [](v3d::editor::scene::Scene*) {});
@@ -359,7 +362,7 @@ BOOST_AUTO_TEST_CASE(a_face_is_drawn_in_its_materials_base_colour) {
 
     // a weight of zero makes the material black
     const std::size_t built = shaded.built();
-    paint.surface->inputs["base_weight"] = v3d::material::Constant{ .type = v3d::material::Type::Float, .value = 0.0F };
+    required(paint.surface).inputs["base_weight"] = v3d::material::Constant{ .type = v3d::material::Type::Float, .value = 0.0F };
     BOOST_REQUIRE(scene.replace(paint));
     BOOST_CHECK(!lit(middle(&headless, &shaded, scene, display, "shaded_material_black")));
     BOOST_CHECK_EQUAL(shaded.built(), built);
