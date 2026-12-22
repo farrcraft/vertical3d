@@ -313,9 +313,11 @@ The next record is ADR-0328.
 | [0123](scene/0123-interchange-file-readers-fill-a-neutral-scene.md) | Interchange: file readers fill a neutral scene | amended by 0326 | interchange |
 | [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed | amended by 0326 | interchange, animation, lighting |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed | amended by 0326 | interchange, animation, lighting, offline |
-| [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension | amended by 0317 | animation, assets, skinning, interchange |
+| [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension | amended by 0317, 0318 | animation, assets, skinning, interchange |
 | [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers | accepted | animation, ecs, skinning |
 | [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values | accepted | animation, assets, audio |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose | accepted | animation, assets, skinning, interchange |
+| [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step | accepted | animation, ecs, loop |
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns | accepted | materials, editor, offline, interchange, rendering |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart | accepted | images, colour, textures, build, offline, editor |
 | [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets | accepted | materials, textures, interchange |

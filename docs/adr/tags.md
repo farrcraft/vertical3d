@@ -86,6 +86,8 @@ reported, so the table lists only tags in use.
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 | [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
 | [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
+| [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
 
 ### apps
 
@@ -109,6 +111,7 @@ reported, so the table lists only tags in use.
 | [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 | [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 
 ### audio
 
@@ -245,6 +248,7 @@ reported, so the table lists only tags in use.
 | [0060](scene/0060-ecs-interpolate-from-a-previous-step-component.md) | ECS: interpolate from a previous-step component |
 | [0063](scene/0063-ecs-draw-from-a-transform-plus-a-component-per-kind.md) | ECS: draw from a transform plus a component per kind |
 | [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
+| [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
 
 ### editor
 
@@ -383,6 +387,7 @@ reported, so the table lists only tags in use.
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0311](project/0311-tooling-a-test-may-import-a-development-dependency.md) | Tooling: a test may import a development dependency |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
 | [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
@@ -432,6 +437,7 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0032](engine/0032-loop-fixed-step-simulation-variable-rate-rendering.md) | Loop: fixed-step simulation, variable-rate rendering |
 | [0262](engine/0262-loop-the-engine-holds-a-games-pause.md) | Loop: the engine holds a game's pause |
+| [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
 
 ### materials
 
@@ -709,6 +715,7 @@ reported, so the table lists only tags in use.
 | [0071](rendering/0071-skinning-joint-matrices-in-one-storage-buffer.md) | Skinning: joint matrices in one storage buffer |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 | [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 
 ### swapchain
 
