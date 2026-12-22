@@ -102,7 +102,8 @@ animation::sample(mixer, clips, &pose);         // when drawing
 
 - **`play(layer, start)`** starts a clip now and drops what was queued on the layer. Playing the
   clip the layer is already playing changes nothing, unless `restart` is set, so a game can call it
-  every step.
+  every step. The call then keeps what is queued and ignores the other fields of `start`. A clip
+  that holds its last pose is still playing.
 - **`queue(layer, start, delay)`** starts a clip after the last one on the layer reaches its end,
   and then `delay` seconds. A looping clip is at its end when the loop it is then on finishes. A
   clip that already holds its last pose, an empty entry and a layer that plays nothing are at their
@@ -112,13 +113,23 @@ animation::sample(mixer, clips, &pose);         // when drawing
 - Both `play()` and `queue()` return the entry's id, which its notices carry.
 
 **Layers.** A layer changes only the joints its clip keys and its mask allows. Every other joint
-shows the layers below, and the lowest layer plays over the pose `sample()` is given.
+shows the layers below, and the lowest layer plays over the pose `sample()` is given. While a layer
+fades, each of its entries is first applied to the layers below by its own weight and mask. The
+results are then blended from the oldest entry to the newest, each by its share of its fade.
 
 **Fades.** A fade's length is the entry's own, else the time `Fades` holds for that pair of clips,
 else the default of `Fades`. A length of 0 is a cut, and a mixer with no `Fades` cuts. A pair is
 ordered, so a change and the change back have their own times. The easing curve gives the share of
 the fade that is done by the part of its time that has passed. Both run from 0 to 1, so the curve is
 keyed 0 at frame 0 and 1 at frame 1. A fade with no curve is a straight line.
+
+```cpp
+auto fades = boost::make_shared<animation::Fades>(0.2F);       // the default, in seconds
+fades->set({ .from = walk, .to = run }, 0.4F);                 // one pair's own time
+fades->set({ .from = animation::Mixer::none, .to = walk }, 0.1F);  // from an empty entry
+```
+
+Many mixers can share one `Fades`.
 
 - **An empty entry** fades a layer out to the layers below, or to the rest pose on the lowest layer.
   A clip played after it fades in from there. The first entry on a layer has nothing to fade from
@@ -155,7 +166,7 @@ reads it after each step.
 | `Started` | The entry began to play. |
 | `Interrupted` | Another entry started after it on its layer, from `play()` or the queue. |
 | `Ended` | It stopped playing, as an entry above it on its layer had faded in, or it was replaced before its own fade had begun. |
-| `Completed` | It reached its end. A looping entry lists one for each loop, up to 1024 in a step, and an entry being faded from still lists them. A still pose lists one, on its first step. |
+| `Completed` | It reached its end. A looping entry lists one for each loop, up to 1024 in a step, and an entry being faded from still lists them. A still pose lists one, on its first step, and an empty entry lists none. |
 | `Fired` | It passed an event key, as [Events](#events) describes. |
 
 Background: [ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md)

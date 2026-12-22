@@ -361,6 +361,7 @@ events of the file's rig N, and is an empty object for a rig with no keys.
 
 - **A value left out of a key is its event's**, and one left out of an event is the table's.
 - **Keys are listed in the order of their times.** Two can share a time.
+- **A volume and a balance are read as the file gives them**, and are not held to the ranges above.
 - **A clip lasts until its last key**, an event's included. An animation that keys only a rig's
   events is a clip of that rig.
 - **Each loader reads its own.** A file loaded as a `kind::Model` gives the model's events, and one
@@ -370,7 +371,7 @@ A file is refused with the reason, and loads as nothing, when:
 
 - an event has no name, or another event's name
 - a key names no event, has no time or a negative one, or comes before the key listed before it
-- a field is of the wrong kind or out of range
+- a field is of the wrong kind, or a number is outside the range of the type that holds it
 - an animation keys more rigs than the file has
 
 Background: [ADR-0069](../adr/scene/0069-models-material-parts-over-one-vertex-buffer.md),

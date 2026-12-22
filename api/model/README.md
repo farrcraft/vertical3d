@@ -1,6 +1,6 @@
 # model
 
-The geometry, materials, skeleton and clips a model file gives.
+The geometry, materials, skeleton, clips and events a model file gives.
 
 Its CMake target is `v3dlib_model`. A project outside the tree links it as `v3d::model`.
 

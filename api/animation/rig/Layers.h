@@ -24,6 +24,7 @@ namespace v3d::animation::rig {
  * A mask weighs a slot as it weighs the slot's joint. It does not weigh the draw order. An entry
  * at a weight of 0 changes nothing.
  *
+ * @param rig the slots, their joints and the attachments, which the clips' tracks index
  * @param mixer what plays
  * @param clips the clips its entries index. An entry whose clip lies past the end changes nothing
  * @param pose holds the pose the lowest layer plays over, usually from rest(), and is written to

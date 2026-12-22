@@ -6,7 +6,7 @@ clip at a time, crossfades into the next over a time set for that pair of clips,
 clips to follow. A layer can be weighted, masked to some joints, or added on top of the layers below
 it, so a wave plays over a walk and a breath over both. A clip holds event keys with a name and an
 integer, number and text value, and the mixer reports the events a step passes. The mixer serves
-the 3D models the engine already skins and the cut-out rigs of [CutOutFigures](completed/CutOutFigures.md).
+the 3D models the engine already skins and the cut-out rigs of [CutOutFigures](CutOutFigures.md).
 
 Spine's runtime holds this as its animation state, and its licence rules it out for the games built
 on the engine. Unity's animator layers, Godot's `AnimationTree` and ozz-animation's blending hold
@@ -50,8 +50,8 @@ complete a loop and fire an event.
 
 | ADR | Decides | Step |
 |---|---|---|
-| [0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | How a mixer holds layers and applies them to a pose and a rig | [1](#step-1--the-record-the-mixer) |
-| [0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md) | What an event key holds, and how a step reports the events it passed | [2](#step-2--the-record-events) |
+| [0316](../../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | How a mixer holds layers and applies them to a pose and a rig | [1](#step-1--the-record-the-mixer) |
+| [0317](../../adr/scene/0317-animation-clips-key-named-events-with-default-values.md) | What an event key holds, and how a step reports the events it passed | [2](#step-2--the-record-events) |
 
 Each record step researches how established tools make the choice, and the owner chooses among the
 options before the record is drafted. A record that a later step shows is not needed is listed as a
@@ -71,7 +71,7 @@ number with no record, as the ADR index requires.
 | [6](#step-6--the-mixer-on-an-entity) | The mixer on an entity | `api/ecs` | 0316 | done |
 | [7](#step-7--the-mixer-on-a-rig) | The mixer on a rig | `api/animation` | 0316 | done |
 | [8](#step-8--events-from-gltf) | Events from glTF | `api/asset/media`, `api/model` | 0317 | done |
-| [9](#step-9--the-documents) | The documents | `docs` | — | open |
+| [9](#step-9--the-documents) | The documents | `docs` | — | done |
 
 ## What blocks what
 
@@ -93,7 +93,7 @@ CutOutFigures' record defines. Step 9 reads the documents as a whole.
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
   clang-tidy and every review gate stay clean. Each commit builds the objects of the files it
   changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
-  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+  [Linting.md](../../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_animation`, `v3dtest_ecs` and `v3dtest_asset_media` pass. Each step with
   code adds cases, and `failsfirst.ts` is run on the branch before it is pushed, to show that each
   new case fails without it.
@@ -137,8 +137,8 @@ ozz-animation's blending and additive jobs hold the same work.
   record says how either keeps a game's simulation independent of the frame rate.
 
 **Decided, on 2026-12-20**, in
-[ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md), which amends
-[ADR-0070](../adr/scene/0070-animation-cpu-sampling-playback-on-the-fixed-step.md):
+[ADR-0316](../../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md), which amends
+[ADR-0070](../../adr/scene/0070-animation-cpu-sampling-playback-on-the-fixed-step.md):
 
 * **A stack of layers**, applied from lowest to highest, as Spine's tracks, ozz-animation's
   layers and DragonBones' layers are. They are called layers because `animation::Track` already
@@ -176,8 +176,8 @@ method tracks and glTF's `extras` hold an event.
   a clip that is fading out still reports its events, and whether that depends on its weight.
 
 **Decided, on 2026-12-20**, in
-[ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md), which amends
-[ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md):
+[ADR-0317](../../adr/scene/0317-animation-clips-key-named-events-with-default-values.md), which amends
+[ADR-0313](../../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md):
 
 * **An event is defined once, as Spine's are.** A model or a rig defines each event by a unique
   name, with an integer, a number and a text value as defaults. An event may hold a sound's path,
@@ -388,9 +388,42 @@ the second. `docs/api/Models.md` has a section on events, and `docs/api/Animatio
 
 ### Step 9 — The documents
 
-**Open.** [Animation.md](../api/Animation.md) gains a section on the mixer: layers, entries, fades
-and their chains, masks, additive layers, thresholds, notices and events. [ECS.md](../api/ECS.md)
-describes the mixer's component, which replaced `Playback`. [Models.md](../api/Models.md) states
+[Animation.md](../../api/Animation.md) gains a section on the mixer: layers, entries, fades
+and their chains, masks, additive layers, thresholds, notices and events. [ECS.md](../../api/ECS.md)
+describes the mixer's component, which replaced `Playback`. [Models.md](../../api/Models.md) states
 what the reader takes from an event key. The changelog records the mixer and its events.
 
 **Done when** each document states its rule in full and the plan moves to `completed/`.
+
+**State, 2026-12-21: finished.** The documents were read as a whole against the code. The steps
+before had already written the sections on the mixer, its events, its component and events in glTF.
+`docs/api/Animation.md` now also says how a fading layer's entries are blended, how `Fades` is
+filled, and what `play()` keeps when its clip is already playing. `docs/api/ECS.md` says that the
+component plays a model's clips alone, and where a game finds the events a notice names.
+`docs/api/Models.md` says that a volume and a balance are not held to a range.
+`docs/api/rendering/TexturesAndMeshes.md` named the deleted `ecs::component::play()`, and
+`LinesAndWorldQuads.md` now links the mixer. The parameters that `scripts/docs.ts` reported in
+`api/animation/Mixer.h` and `api/animation/rig/Layers.h` are documented. The comment on
+`MeshRegistry::clip()`, the description of `api/model` and two roadmaps name the mixer and its
+events. What is left is the
+orchestrator's: the move to `completed/` and the entries in `docs/TODO.md`.
+
+## Outcome
+
+Closed on 2026-12-21, with every step done. `animation::Mixer` plays clips on layers, each with a
+weight, a mask, a speed, a queue and fades that chain, and `Fades` holds a time for each pair of
+clips. A layer can be added to those below it. One mixer plays a model's skeleton or a cut-out rig,
+whose attachments and draw order follow thresholds. Models and rigs define events, clips key them,
+and each step lists its events and what its entries did. The glTF loaders read events from
+`V3D_rig`. `ecs::component::Mixer` replaced `Playback`, and draws every fade between steps.
+
+* **What turned out differently.** An entry leaves a chain once any entry above it has faded in,
+  not only the newest, as the owner chose in step 4. An entry that ended in a step is drawn until
+  that step's fade has finished, where `Playback` dropped it at once. No demo played a clip, so
+  only the device tests moved from `Playback`. `model::Model` gained its event definitions in step
+  8, with the reader, rather than in step 5.
+* **What was left open.** Two items, for [TODO.md](../../TODO.md):
+  * `MeshRegistry` keeps a model's clips and drops its events, so a game that loads a model by path
+    cannot look up the event a notice names without reading the file again.
+  * No component plays a cut-out rig, so a game steps, interpolates and samples a rig's mixer
+    itself.

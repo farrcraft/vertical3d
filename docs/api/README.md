@@ -40,7 +40,7 @@ is `v3d::type::camera`. Four libraries sit inside another library's directory: `
 | [`log`](../../api/log/) | The process log, a thin wrapper over spdlog. |
 | [`material`](../../api/material/) | Materials as plain data: OpenPBR Surface's inputs, each a constant, a texture, a mesh attribute or a pattern's output, and OpenPBR's table of inputs. See [Materials.md](Materials.md). |
 | [`material_materialx`](../../api/material/materialx/) | Materials written to and read from MaterialX documents, checked against MaterialX's definitions, and other surfaces translated onto OpenPBR. It is the one api library that links MaterialX. |
-| [`model`](../../api/model/) | The geometry, materials, skeleton and clips a model file gives. |
+| [`model`](../../api/model/) | The geometry, materials, skeleton, clips and events a model file gives. |
 | [`render`](../../api/render/) | The Vulkan realtime renderer: the surface it presents to, frames, passes, draw items, canvases, sprites, meshes and lighting. |
 | [`rib`](../../api/rib/) | RIB, the RenderMan Interface Bytestream: its reader, writer and recorder, and the requests a handler takes. moya reads it and the editor writes it. It uses no Vulkan and no SDL. |
 | [`script`](../../api/script/) | TypeScript run on QuickJS: a runtime that strips a script's types and runs it, with the functions a host binds into it. See [Scripting.md](Scripting.md). |

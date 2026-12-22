@@ -104,8 +104,11 @@ meshes.release(crate->handle);
 - The vertex layout is `model::Model::Vertex`: position, normal and uv, 32 bytes. A model with a
   skeleton is uploaded as `resource::MeshRegistry::SkinnedVertex`, 56 bytes, which adds four joint
   indices and four weights.
-- `clip(handle, name)` returns the index of a skinned entry's animation clip, for
-  `ecs::component::play()`.
+- `clip(handle, name)` returns the index of a skinned entry's animation clip, for the `clip` of an
+  `animation::Mixer::Start` ([Animation.md](../Animation.md#mixer)).
+- An entry keeps a model's skeleton and clips, and not its events. A game that reads
+  [events](../Animation.md#events) keeps `Model::events()` itself, from the `model` that
+  `decodeModel()` returns or from its own load of the file.
 
 ### Requesting a mesh
 

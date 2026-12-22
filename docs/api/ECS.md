@@ -135,6 +135,12 @@ registry().emplace<component::Mixer>(entity, playing);
   as the next step replaces it.
 - **`clips` are read for their event keys alone.** With none, the mixer plays the same and reports
   no events. The renderer samples the clips of the entity's mesh.
+- **A `Fired` notice names its event by an index** into `Model::events()`. The renderer's
+  `MeshRegistry` keeps a model's clips and not its events, so a game that reads events keeps the
+  model's list itself.
+- **The component plays a model's clips alone.** A game that plays a cut-out rig holds the
+  `animation::Mixer` itself, and steps and samples it as
+  [Animation.md](Animation.md#a-rig-through-a-mixer) describes.
 - **An empty entry**, whose clip is `animation::Mixer::none`, draws the skeleton's rest pose on the
   lowest layer. Playing it with a fade fades the old clip out into the rest pose.
 - It holds no pose. The renderer samples the pose from the interpolated mixer each frame.

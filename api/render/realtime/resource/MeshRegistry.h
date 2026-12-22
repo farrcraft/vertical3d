@@ -232,7 +232,7 @@ class MeshRegistry final {
     bool pending(const MeshHandle& handle) const;
 
     /**
-     * @return the index of an entry's clip of that name, which ecs::component::play() takes, or
+     * @return the index of an entry's clip of that name, for animation::Mixer::Start::clip, or
      *         nothing when the entry has no skin or no such clip
      **/
     std::optional<uint32_t> clip(const MeshHandle& handle, const std::string& name) const;

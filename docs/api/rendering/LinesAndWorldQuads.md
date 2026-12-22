@@ -210,6 +210,8 @@ drawer.draw(key, parts, textures, place, &order);         // one group under key
 drawer.draw(parts, textures, place, &world);               // or straight onto the canvas
 ```
 
+- A figure that plays several clips at once is sampled from a mixer instead, as
+  [A rig through a mixer](../Animation.md#a-rig-through-a-mixer) describes.
 - `place` puts the figure's 2D space in the world: the figure lies in the plane z = 0 of the
   matrix, with x right and y up.
 - `textures` holds the texture of each of the rig's images, in the order of `Rig::images`. The

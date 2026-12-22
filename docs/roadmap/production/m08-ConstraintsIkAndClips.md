@@ -17,8 +17,9 @@ animated.
   is three Euler angles in one of six orders.
   [editor/Animation.md](../../editor/Animation.md) describes the timeline and the graph editor.
 - **The games half has clips.** `Clip` in [api/animation/Clip.h](../../../api/animation/Clip.h)
-  holds channels of joint transforms, and `sample()` poses a skeleton from one. Clips are mixed
-  only by `blend()` and by the fades of the `Playback` component.
+  holds channels of joint transforms and event keys, and `sample()` poses a skeleton from one.
+  `Mixer` in [api/animation/Mixer.h](../../../api/animation/Mixer.h) plays several clips at once on
+  layers, with fades, masks and additive layers, and `ecs::component::Mixer` plays it on an entity.
 - **glTF's cubic splines import as Bezier keys.**
 - **There is no IK, no constraint and no clip** in the editor.
 
@@ -36,7 +37,7 @@ animation scalar curves on item properties.
 - **Baking**: every solver and constraint bakes to keys on joints, over a range.
 - **Clips**: a range of keys on a set of items, placed on the timeline, offset, and blended with
   another clip. There are no animation layers.
-- **glTF animations exported** from baked rigs and clips, so a game's `Playback` plays them.
+- **glTF animations exported** from baked rigs and clips, so a game's `Mixer` plays them.
 
 ## Decisions
 

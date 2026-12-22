@@ -99,6 +99,15 @@ parameter one value per face of a polygon mesh or subdivision mesh, so a uniform
 `api/ui/Immediate*.cpp` files, and the editor's area layout in `vertical3d/src/view/AreaLayout.cxx`.
 Some may be nested classes, which the rule allows.
 
+## Animation
+
+[] **A model loaded by path loses its events.** `MeshRegistry` keeps a model's skeleton and clips
+but not `Model::events()`, so a game cannot look up the event a `Fired` notice names without reading
+the file again. The registry should keep the events beside the clips.
+
+[] **No component plays a cut-out rig.** `ecs::component::Mixer` holds a model's clips alone, so a
+game steps, interpolates and samples a rig's mixer itself.
+
 ## Offline rendering
 
 Open work on moya. [offline/](offline/README.md) describes it.

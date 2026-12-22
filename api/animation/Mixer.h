@@ -208,6 +208,7 @@ class Mixer final {
      * starts at its full weight. Play an empty entry first to fade it in.
      *
      * @param layer counted from 0, the lowest. The layers up to it are made when it is first used
+     * @param start the clip and how it plays
      * @return the id of the entry that plays
      **/
     uint32_t play(std::size_t layer, const Start& start);
@@ -219,6 +220,8 @@ class Mixer final {
      * An empty entry, a still pose and a layer that plays nothing are at their end already, as is
      * a clip that holds its last pose. The delay then counts from the next step.
      *
+     * @param layer as play() takes it
+     * @param start the clip and how it plays. Start::restart changes nothing here
      * @param delay in seconds. One that is negative or not finite is 0
      * @return the id the entry will have
      **/

@@ -4,9 +4,10 @@ What the editor needs to make a cut-out rig with no other tool, and in what orde
 a 2D figure of painted parts on a skeleton, as [Animation.md](../api/Animation.md#cut-out-rigs)
 describes it. This roadmap is written for whoever decides what the editor works on next.
 
-The engine plays and draws a rig. [AnimationMixing](../plans/AnimationMixing.md) adds a mixer and
-events, and [AnimationConstraints](../plans/AnimationConstraints.md) adds IK, physics and the other
-constraints. Their fixtures are made in Blender 5.3, with a script that writes the engine's glTF
+The engine plays and draws a rig. Its mixer plays several clips at once and reports their events, as
+[AnimationMixing](../plans/completed/AnimationMixing.md) built it.
+[AnimationConstraints](../plans/AnimationConstraints.md) adds IK, physics and the other constraints.
+Their fixtures are made in Blender 5.3, with a script that writes the engine's glTF
 extension. A game's own rigs are made the
 same way until the editor can make them. When this roadmap is done, an artist takes a layered
 image to a rig that a game plays in the editor alone. Blender stays an interchange partner: a rig
@@ -118,8 +119,8 @@ solves it, or bakes to keys, as M8 has it.
 
 ### 7. Playing as a game plays
 
-A preview area plays a rig's clips on tracks through AnimationMixing's mixer, with weights, fades,
-masks and additive tracks. The artist sets fade times for pairs of clips and hears events, so the
+A preview area plays a rig's clips on layers through AnimationMixing's mixer, with weights, fades,
+masks and additive layers. The artist sets fade times for pairs of clips and hears events, so the
 rig is judged as a game will play it.
 
 - **Gated by**: nothing.
