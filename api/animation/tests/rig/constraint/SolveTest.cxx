@@ -193,17 +193,17 @@ BOOST_AUTO_TEST_CASE(a_figure_is_drawn_from_its_solved_joints) {
     std::vector<rig::Part> before;
     rig::parts(made, pose, 0, &before);
     std::vector<rig::Part> after;
-    rig::parts(made, pose, solved(made), 0, &after);
+    rig::parts(made, solved(made), 0, &after);
     BOOST_REQUIRE_EQUAL(before.size(), 1U);
     BOOST_REQUIRE_EQUAL(after.size(), 1U);
     BOOST_CHECK(after[0].positions == before[0].positions);
 
     made.constraints = { Follow::make(HAND, BALL) };
-    rig::parts(made, pose, solved(made), 0, &after);
+    rig::parts(made, solved(made), 0, &after);
     BOOST_REQUIRE_EQUAL(after.size(), 1U);
     checkNear((after[0].positions[0] + after[0].positions[2]) * 0.5F, glm::vec2(-4.0F, 6.0F));
 
-    const rig::Outline spot = rig::outline(made, pose, solved(made), 0, 1).value_or(rig::Outline{});
+    const rig::Outline spot = rig::outline(made, solved(made), 0, 1).value_or(rig::Outline{});
     BOOST_REQUIRE_EQUAL(spot.positions.size(), 1U);
     checkNear(spot.positions[0], glm::vec2(-4.0F, 6.0F));
 }
@@ -211,7 +211,7 @@ BOOST_AUTO_TEST_CASE(a_figure_is_drawn_from_its_solved_joints) {
 BOOST_AUTO_TEST_CASE(a_solved_pose_of_another_rig_is_refused) {
     const rig::Rig made = figure();
     std::vector<rig::Part> out;
-    BOOST_CHECK_THROW(rig::parts(made, rig::rest(made), rig::Solved(), 0, &out), std::invalid_argument);
+    BOOST_CHECK_THROW(rig::parts(made, rig::Solved(), 0, &out), std::invalid_argument);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

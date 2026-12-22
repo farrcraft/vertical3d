@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/animation/Springs.h>
+#include <api/animation/constraint/Values.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
 
@@ -18,8 +19,9 @@
 namespace v3d::animation::rig {
 
 /**
- * A rig's joints as its constraints pose them, each relative to its parent and in the rig's space.
- * Drawing reads it.
+ * A figure as its rig's constraints pose it: each joint relative to its parent and in the rig's
+ * space, what its slots show, the order they are drawn in, and the constraints' values. Drawing
+ * reads it.
  *
  * It is worked out from a Pose each time and holds nothing from one time to the next. A joint that
  * is placed carries every joint below it, which keep their places relative to their parents. A
@@ -28,10 +30,11 @@ namespace v3d::animation::rig {
 class Solved final {
  public:
     /**
-     * Put every joint where a pose has it.
+     * Take everything a pose holds.
      *
-     * @param rig the joints and their parents
-     * @param pose the local transforms. A joint past its end uses its setup transform.
+     * @param rig the joints, their parents and the constraints
+     * @param pose the figure's. A joint past its end uses its setup transform, and a constraint
+     *        whose values are missing or do not match it uses the ones it is set up with.
      **/
     void start(const Rig& rig, const Pose& pose);
 
@@ -39,6 +42,11 @@ class Solved final {
      * @return how many joints there are
      **/
     std::size_t size() const noexcept;
+
+    /**
+     * @return the figure as it is posed so far, with each joint relative to its parent
+     **/
+    const Pose& pose() const noexcept;
 
     /**
      * @return the joint relative to its parent
@@ -73,6 +81,26 @@ class Solved final {
      **/
     const std::vector<glm::mat3>& worlds() const noexcept;
 
+    /**
+     * Change what a slot shows. A slot past the end throws std::out_of_range.
+     **/
+    void show(std::size_t slot, const Pose::Slot& shown);
+
+    /**
+     * Change the order the slots are drawn in.
+     *
+     * @param order every slot once, the back first
+     **/
+    void reorder(const std::vector<std::uint16_t>& order);
+
+    /**
+     * Change what a constraint solves with, for one listed after the constraint that calls this. A
+     * constraint past the end throws std::out_of_range.
+     *
+     * @param values as many numbers and switches as the constraint has
+     **/
+    void steer(std::size_t constraint, const animation::constraint::Values& values);
+
  private:
     /**
      * @return the joint's parent in the rig's space, or null for a joint with none
@@ -86,13 +114,13 @@ class Solved final {
 
     glm::mat3 root_{ 1.0F };            /**< what a joint with no parent is relative to **/
     std::vector<std::int32_t> parents_;
-    std::vector<Pose::Joint> locals_;
+    Pose pose_;
     std::vector<glm::mat3> worlds_;
     std::vector<bool> moved_;           /**< kept so that carrying joints allocates nothing **/
 };
 
 /**
- * Pose a rig by its constraints, in the order it lists them, over the pose its clips gave.
+ * Pose a figure by its rig's constraints, in the order it lists them, over the pose its clips gave.
  *
  * It changes nothing but the solved pose, so it can run in a step and again when drawing.
  *

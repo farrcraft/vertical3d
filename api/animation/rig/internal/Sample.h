@@ -14,16 +14,11 @@
 namespace v3d::animation::rig::internal {
 
 /**
- * Write the joint transforms a clip keys into a pose.
+ * Write what a clip keys that can be mixed into a pose: joint transforms, colours, deform
+ * weights and constraints' numbers.
  *
  * This and the functions below skip a malformed track and one that names what the pose or the rig
  * lacks.
- **/
-void sampleJoints(const Clip& clip, float time, Pose* pose);
-
-/**
- * Write what a clip keys that can be mixed into a pose: joint transforms, colours, deform
- * weights and constraints' numbers.
  **/
 void sampleNumbers(const Rig& rig, const Clip& clip, float time, Pose* pose);
 

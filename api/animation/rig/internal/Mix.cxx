@@ -5,8 +5,10 @@
 
 #include "Mix.h"
 
+#include <api/animation/internal/Constraints.h>
 #include <api/animation/internal/Numbers.h>
 #include <api/animation/rig/Pose.h>
+#include <api/animation/rig/Rig.h>
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +19,8 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+
+#include "Reach.h"
 
 namespace v3d::animation::rig::internal {
 
@@ -104,6 +108,20 @@ Pose::Slot added(const Pose::Slot& base, const Pose::Slot& change, float weight)
         slot.deform[target] = base.deform[target] + (change.deform[target] * weight);
     }
     return slot;
+}
+
+Pose mixed(const Rig& rig, const Pose& from, const Pose& to, const Reach& reach) {
+    Pose pose = from;
+    for (std::size_t joint = 0; joint < pose.joints.size(); joint++) {
+        pose.joints[joint] = mixed(from.joints[joint], to.joints[joint], reach.joint(joint));
+    }
+    for (std::size_t slot = 0; slot < pose.slots.size(); slot++) {
+        pose.slots[slot] = mixed(from.slots[slot], to.slots[slot], reach.slot(rig, slot));
+    }
+    for (std::size_t index = 0; index < pose.constraints.size(); index++) {
+        pose.constraints[index] = animation::internal::mixed(from.constraints[index], to.constraints[index], reach.joint(from.constraints[index].joint));
+    }
+    return pose;
 }
 
 };  // namespace v3d::animation::rig::internal

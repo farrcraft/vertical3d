@@ -24,6 +24,9 @@ namespace v3d::animation::constraint {
  * A constraint reads what another writes when that one poses a joint it reads, a joint above one it
  * reads, or a joint above one it poses. Two constraints that pose one joint have no order between
  * them, unless one reads another joint the other poses.
+ *
+ * It reads joints alone. A rig's slider can also change a slot or another constraint's values, and
+ * the author lists it before what uses those.
  **/
 class Order final {
  public:

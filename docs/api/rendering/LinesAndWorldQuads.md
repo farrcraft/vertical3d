@@ -212,6 +212,8 @@ drawer.draw(parts, textures, place, &world);               // or straight onto t
 
 - A figure that plays several clips at once is sampled from a mixer instead, as
   [A rig through a mixer](../Animation.md#a-rig-through-a-mixer) describes.
+- A figure with [constraints](../Animation.md#constraints) is solved after sampling, and `parts()`
+  takes the solved pose in place of the pose.
 - `place` puts the figure's 2D space in the world: the figure lies in the plane z = 0 of the
   matrix, with x right and y up.
 - `textures` holds the texture of each of the rig's images, in the order of `Rig::images`. The

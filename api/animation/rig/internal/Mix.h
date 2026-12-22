@@ -6,6 +6,9 @@
 #pragma once
 
 #include <api/animation/rig/Pose.h>
+#include <api/animation/rig/Rig.h>
+
+#include "Reach.h"
 
 namespace v3d::animation::rig::internal {
 
@@ -44,5 +47,10 @@ Pose::Slot difference(const Pose::Slot& slot, const Pose::Slot& reference);
  * 0 and 1, or at the base's own where that is outside. The rest is the base's.
  **/
 Pose::Slot added(const Pose::Slot& base, const Pose::Slot& change, float weight);
+
+/**
+ * Two poses' joints, slots and constraints' numbers mixed, each by its reach. The rest is from's.
+ **/
+Pose mixed(const Rig& rig, const Pose& from, const Pose& to, const Reach& reach);
 
 };  // namespace v3d::animation::rig::internal

@@ -67,8 +67,8 @@ std::optional<Outline> outline(const Rig& rig, const Pose& pose, std::size_t ski
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the skin then the slot, as in parts()
-std::optional<Outline> outline(const Rig& rig, const Pose& pose, const Solved& solved, std::size_t skin, std::uint16_t slot) {
-    return traced(rig, pose, internal::Figure(rig, solved, skin), slot);
+std::optional<Outline> outline(const Rig& rig, const Solved& solved, std::size_t skin, std::uint16_t slot) {
+    return traced(rig, solved.pose(), internal::Figure(rig, solved, skin), slot);
 }
 
 };  // namespace v3d::animation::rig

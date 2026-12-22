@@ -23,12 +23,11 @@ struct Rig;
 namespace v3d::animation::rig::constraint {
 
 /**
- * The figure a rig's constraints are solved for. A constraint reads from it what is not a joint,
- * such as the path a slot shows or its
- * spring.
+ * The figure a rig's constraints are solved for. A constraint reads from it what solving does not
+ * change, such as the rig's attachments or its own spring.
  *
- * Its joints are where the clips put them. The solved pose has them as the constraints listed
- * before this one left them.
+ * Its pose is as the clips left it. The solved pose has the joints, the slots and the constraints'
+ * values as the constraints listed before this one left them.
  **/
 struct Subject final {
     const Rig& rig;

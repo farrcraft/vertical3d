@@ -108,6 +108,11 @@ the file again. The registry should keep the events beside the clips.
 [] **No component plays a cut-out rig.** `ecs::component::Mixer` holds a model's clips alone, so a
 game steps, interpolates and samples a rig's mixer itself.
 
+[] **A rig's slot holds the deform weights of one mesh.** When a clip keys deforms for two meshes in
+one slot, `rig::sample()` keeps the last channel's weights, whichever mesh the slot shows. The other
+mesh is drawn without its deform, and so it is under a slider. Found by reading the code, and no
+test shows it yet.
+
 ## Offline rendering
 
 Open work on moya. [offline/](offline/README.md) describes it.

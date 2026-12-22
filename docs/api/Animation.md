@@ -252,8 +252,11 @@ animation::palette(skeleton, solved, &matrices);
   skeleton lacks changes nothing. A skeleton with no constraint gives the palette its pose gives.
 - **A rig.** `rig::solve(rig, pose, skin, &solved)` takes the skin that is shown. A skin lists the
   constraints it owns in `Skin::constraints`. A constraint some skin owns does not solve while a
-  skin that does not own it is shown. `parts()` and `outline()` each have a form that takes the
-  `rig::Solved` after the pose. The slots and the draw order still come from the pose.
+  skin that does not own it is shown.
+- **A rig's solved pose** also holds what each slot shows, the draw order and the constraints'
+  values, since a [slider](#sliding-through-a-clip) can change them. `pose()` gives them as they
+  stand. `parts()` and `outline()` each have a form that takes a `rig::Solved` in place of the pose,
+  so a figure with constraints is drawn from its solved pose alone.
 
 #### A constraint's values
 
@@ -296,6 +299,8 @@ plays. It is for an editor, or for whatever writes a file.
 - **`suggested()`** gives an order with every writer before its readers. Constraints with no order
   between them stay as listed. A loop has no right order, so its first listed constraint goes first,
   and `late()` always reports at least one of a loop.
+- **Joints alone count.** A rig's slider that shows a path, or keys another constraint's values, is
+  not seen as writing what that constraint reads. The author lists it first.
 
 #### Inverse kinematics
 
@@ -594,11 +599,14 @@ figure.constraints.push_back(boost::make_shared<rig::constraint::Slider>(rig::co
     .inputStart = -1.0F, .inputEnd = 1.0F }));
 ```
 
-- **The clip.** The slider shares the clip, and works out the joints it poses from it when it is
+- **The clip.** The slider shares the clip, and works out what it poses from it when it is
   made. Make the slider again after changing the clip. A slider with no clip poses nothing.
-- **What it poses.** It poses the joints the clip keys, and only the parts of each that are keyed.
-  The clip's events and resets, its keys of constraints, and a rig's slots and draw order do
-  nothing.
+- **What it poses.** On a skeleton it poses the joints the clip keys, and only the parts of each
+  that are keyed. The clip's keys of constraints do nothing. On a rig it poses everything the clip
+  keys: joints, attachments, sequences, colours, deforms, the draw order and constraints' values.
+  The clip's events and resets do nothing on either, as they belong to a clip that plays.
+- **Constraints a rig's slider keys.** Only one listed after the slider solves with the values. One
+  listed before it has solved already.
 - **A keyed frame.** Without a `source`, the frame is the one at `TIME`, in seconds into the clip.
 - **A frame from a joint.** With a `source`, `TIME` is not used. The source's property is read as
   [a mapping](#driving-one-property-with-another) reads one, in the space the source names. Its
@@ -607,12 +615,18 @@ figure.constraints.push_back(boost::make_shared<rig::constraint::Slider>(rig::co
 - **Looping.** Without `LOOP`, a source outside its range gives the nearer end of the times, and a
   time outside the clip gives the clip's nearer end. With it, the source goes on past its range at
   the same rate, and the time wraps into the clip's duration. The end of the clip is then its start.
-- **Matching.** Without `ADD`, each joint goes from where it stood to the frame by the weight.
+- **Matching.** Without `ADD`, each joint goes from where it stood to the frame by the weight. A
+  rig's colours, deform weights and constraints' numbers do the same.
 - **Adding.** With `ADD`, the frame's change since the clip's frame at `reference` is added to each
-  joint, by the weight, as [`add()`](#masks-and-additive-poses) adds one. The reference is the
-  clip's start by default. A clip whose rest is in its middle gives that time.
-- **What a rig's joint inherits** cannot be mixed, so it is the frame's at any weight above 0, with
-  `ADD` or without.
+  joint, by the weight, as [`add()`](#masks-and-additive-poses) adds one. On a rig the change of
+  each colour, deform weight and constraint's number is added too, and a colour is held between 0
+  and 1.
+  The reference is the clip's start by default. A clip whose rest is in its middle gives that time.
+- **What cannot be mixed** on a rig is the frame's at any weight above 0, with `ADD` or without: an
+  attachment, a sequence's image, the draw order, a constraint's switch and what a joint inherits.
+- **Deform weights** mix from 0 on a mesh that the pose does not bend. A slot holds the weights of
+  one mesh, so a frame that bends another takes the slot from the mesh the pose bent.
+- **A mask** weighs a slider that poses no joint as it weighs joint 0.
 - **What does not solve.** A time that is not finite changes nothing.
 
 A clip can key these values, and `Slider` names the index of each:
@@ -632,8 +646,9 @@ which moves joints with `Solved::place()`. It mixes by `values.weight()` itself,
 joints in its `writes`. A game can add a kind of its own this way. The subject is the figure: a
 `constraint::Subject` ([Subject.h](../../api/animation/constraint/Subject.h)) holds the skeleton,
 the pose the clips gave and the figure's spring for this constraint. A `rig::constraint::Subject`
-([Subject.h](../../api/animation/rig/constraint/Subject.h)) holds the rig, the pose, which says what
-each slot shows, the skin and the spring.
+([Subject.h](../../api/animation/rig/constraint/Subject.h)) holds the rig, the pose the clips gave,
+the skin and the spring. What a slot shows now, and a constraint's values now, are in the
+`rig::Solved`.
 
 A kind that keeps state between steps also defines `advance()`, which writes the figure's `Spring`
 ([Spring.h](../../api/animation/Spring.h)). `step()` calls it before `solve()` at any weight, with
@@ -649,10 +664,14 @@ gravity in the figure's space.
   one it had, and a shear turns its y axis alone. A mirroring becomes a negative scale of y.
 - A joint whose parent is scaled to nothing stands where it is placed, and keeps its local
   transform.
+- On a rig, `show(slot, shown)` changes what a slot shows, `reorder(order)` changes the draw order,
+  and `steer(constraint, values)` changes what a constraint listed later solves with.
 
 Background: [ADR-0318](../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md)
 
 Background: [ADR-0328](../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md)
+
+Background: [ADR-0330](../adr/scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md)
 
 ### Clock
 
@@ -738,9 +757,9 @@ and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#r
 | `blend(from, to, weight)` | Mixes two poses. |
 | `sample(rig, mixer, clips, &pose)` | Writes the pose a [mixer's](#a-rig-through-a-mixer) layers make over a pose. |
 | `world(rig, pose, &out)` | Each joint's 2D affine matrix in the rig's space, before any constraint. |
-| `solve(rig, pose, skin, &solved)` | Poses the joints by the rig's [constraints](#constraints). |
-| `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. A form takes the solved pose after the pose. |
-| `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. A form takes the solved pose after the pose. |
+| `solve(rig, pose, skin, &solved)` | Poses the figure by the rig's [constraints](#constraints). |
+| `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. A form takes the solved pose instead of the pose. |
+| `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. A form takes the solved pose instead of the pose. |
 
 **Joints.** A joint inherits all of its parent's transform, or only the translation, or all but
 the turn and any mirroring, or all but the scale, or all but the scale and any mirroring. A shear

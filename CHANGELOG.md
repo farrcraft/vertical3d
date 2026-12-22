@@ -77,6 +77,9 @@ that section to its version, and the section becomes the release's notes.
 - Slider constraints pose a skeleton's or a cut-out rig's joints with one frame of a clip. The frame
   is keyed, or read from a joint's property across a range, in world or local space. A slider can
   loop past the clip's end, and can add its frame's change to the pose.
+- A slider on a cut-out rig applies everything its clip keys but events and resets: attachments,
+  sequences, colours, deforms, the draw order and constraints' values as well as joints.
+  `rig::parts()` and `rig::outline()` take a `rig::Solved` in place of the pose.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.

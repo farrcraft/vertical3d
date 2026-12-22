@@ -42,22 +42,32 @@ bool leftOut(const Rig& rig, std::size_t constraint, std::size_t skin) {
 
 void Solved::start(const Rig& rig, const Pose& pose) {
     rig::world(rig, pose, &worlds_);
+    pose_ = pose;
     parents_.resize(rig.joints.size());
-    locals_.resize(rig.joints.size());
+    pose_.joints.resize(rig.joints.size());
     for (std::size_t index = 0; index < rig.joints.size(); index++) {
         const Joint& joint = rig.joints[index];
         // a parent that does not come before its child is no parent, as world() has it
         parents_[index] = joint.parent >= 0 && static_cast<std::size_t>(joint.parent) < index ? joint.parent : -1;
-        locals_[index] = internal::localOf(rig, pose, index);
+        pose_.joints[index] = internal::localOf(rig, pose, index);
+    }
+    pose_.constraints.resize(rig.constraints.size());
+    for (std::size_t index = 0; index < rig.constraints.size(); index++) {
+        animation::constraint::Values setup;
+        pose_.constraints[index] = animation::internal::fitting(rig.constraints[index]->constraint(), pose.constraints, index, &setup);
     }
 }
 
 std::size_t Solved::size() const noexcept {
-    return locals_.size();
+    return pose_.joints.size();
+}
+
+const Pose& Solved::pose() const noexcept {
+    return pose_;
 }
 
 const Pose::Joint& Solved::local(std::size_t joint) const {
-    return locals_.at(joint);
+    return pose_.joints.at(joint);
 }
 
 const glm::mat3& Solved::world(std::size_t joint) const {
@@ -70,19 +80,31 @@ const glm::mat3& Solved::above(std::size_t joint) const {
 }
 
 void Solved::place(std::size_t joint, const Pose::Joint& local) {
-    locals_.at(joint) = local;
+    pose_.joints.at(joint) = local;
     worlds_[joint] = internal::compose(local, parentOf(joint));
     carry(joint);
 }
 
 void Solved::place(std::size_t joint, const glm::mat3& world) {
-    internal::localise(world, parentOf(joint), &locals_.at(joint));
+    internal::localise(world, parentOf(joint), &pose_.joints.at(joint));
     worlds_[joint] = world;
     carry(joint);
 }
 
 const std::vector<glm::mat3>& Solved::worlds() const noexcept {
     return worlds_;
+}
+
+void Solved::show(std::size_t slot, const Pose::Slot& shown) {
+    pose_.slots.at(slot) = shown;
+}
+
+void Solved::reorder(const std::vector<std::uint16_t>& order) {
+    pose_.order = order;
+}
+
+void Solved::steer(std::size_t constraint, const animation::constraint::Values& values) {
+    pose_.constraints.at(constraint) = values;
 }
 
 const glm::mat3* Solved::parentOf(std::size_t joint) const {
@@ -96,7 +118,7 @@ void Solved::carry(std::size_t joint) {
     for (std::size_t below = joint + 1; below < size(); below++) {
         if (parents_[below] >= 0 && moved_[static_cast<std::size_t>(parents_[below])]) {
             moved_[below] = true;
-            worlds_[below] = internal::compose(locals_[below], parentOf(below));
+            worlds_[below] = internal::compose(pose_.joints[below], parentOf(below));
         }
     }
 }
@@ -112,8 +134,8 @@ void solve(const Rig& rig, const Pose& pose, std::size_t skin, const Springs& sp
             continue;
         }
         const constraint::Solver& solver = *rig.constraints[index];
-        animation::constraint::Values setup;
-        const animation::constraint::Values& values = animation::internal::fitting(solver.constraint(), pose.constraints, index, &setup);
+        // a copy, as solving can change what the solved pose holds
+        const animation::constraint::Values values = out->pose().constraints[index];
         const constraint::Subject subject{ .rig = rig, .pose = pose, .skin = skin, .spring = springs.at(index) };
         animation::internal::solveOne(solver, values, subject, out);
     }
@@ -133,8 +155,8 @@ void step(const Rig& rig, const Pose& pose, std::size_t skin, const Springs::Mot
             continue;
         }
         const constraint::Solver& solver = *rig.constraints[index];
-        animation::constraint::Values setup;
-        const animation::constraint::Values& values = animation::internal::fitting(solver.constraint(), pose.constraints, index, &setup);
+        // a copy, as solving can change what the solved pose holds
+        const animation::constraint::Values values = out->pose().constraints[index];
         const constraint::Subject subject{ .rig = rig, .pose = pose, .skin = skin, .spring = *spring };
         animation::internal::advanceOne(solver, values, subject, seen, *out, spring);
         animation::internal::solveOne(solver, values, subject, out);

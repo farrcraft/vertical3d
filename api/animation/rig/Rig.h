@@ -56,7 +56,7 @@ struct Rig final {
     std::vector<Event> events{};  /**< what its clips' event keys name, each by a name of its own **/
 
     /**
-     * What poses the joints after the clips have, in the order they solve. None is null.
+     * What poses the figure after its clips have, in the order they solve. None is null.
      **/
     std::vector<boost::shared_ptr<const constraint::Solver>> constraints{};
 };

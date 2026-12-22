@@ -24,8 +24,8 @@ struct Clip;
  * One figure's state at a time: its joints, what its slots show and in which colours, and the
  * order they are drawn in, and the values its constraints solve with. Sampling a clip gives one.
  *
- * The joints are as the clips put them. solve() works out where the constraints put them, and
- * leaves the pose as it is.
+ * It is as the clips left it. solve() works out what the constraints make of it, and leaves the
+ * pose as it is.
  **/
 struct Pose final {
     /**

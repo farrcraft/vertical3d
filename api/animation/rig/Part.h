@@ -63,15 +63,15 @@ struct Part final {
 void parts(const Rig& rig, const Pose& pose, std::size_t skin, std::vector<Part>* out);
 
 /**
- * The parts a figure shows with its joints where its constraints put them.
+ * The parts a figure shows as its constraints pose it.
  *
  * @param rig the slots and attachments
- * @param pose what each slot shows, and the order
- * @param solved the joints, from solve() with the same rig, pose and skin
+ * @param solved the joints, what each slot shows, and the order, from solve() with the same rig and
+ *        skin
  * @param skin as the form above takes it
  * @param out as the form above writes it
  * @throw std::invalid_argument for a solved pose with another number of joints than the rig
  **/
-void parts(const Rig& rig, const Pose& pose, const Solved& solved, std::size_t skin, std::vector<Part>* out);
+void parts(const Rig& rig, const Solved& solved, std::size_t skin, std::vector<Part>* out);
 
 };  // namespace v3d::animation::rig

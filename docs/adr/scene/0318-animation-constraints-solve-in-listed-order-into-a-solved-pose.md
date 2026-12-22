@@ -1,9 +1,10 @@
 # ADR-0318: Animation: constraints solve in listed order into a solved pose
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-21
 **Tags**: animation, assets, skinning, interchange
 **Amends**: [ADR-0313](0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md)
+**Amended by**: [ADR-0330](0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md)
 **Documented in**: [api/Animation.md](../../api/Animation.md)
 
 ## Context

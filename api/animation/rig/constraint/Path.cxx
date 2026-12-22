@@ -108,12 +108,12 @@ std::vector<float> Path::measuredBy(const attachment::Path& path, std::size_t se
 }
 
 void Path::solve(const animation::constraint::Values& values, const Subject& subject, Solved* pose) const {
-    if (settings_.slot >= subject.rig.slots.size() || settings_.slot >= subject.pose.slots.size()) {
+    if (settings_.slot >= subject.rig.slots.size() || settings_.slot >= pose->pose().slots.size()) {
         return;
     }
     const internal::Figure figure(subject.rig, *pose, subject.skin);
     const std::uint16_t stand = figure.slotJoint(settings_.slot);
-    const std::optional<std::uint32_t> shown = figure.attachment(settings_.slot, subject.pose.slots[settings_.slot].attachment);
+    const std::optional<std::uint32_t> shown = figure.attachment(settings_.slot, pose->pose().slots[settings_.slot].attachment);
     const attachment::Path* path = shown.has_value() ? std::get_if<attachment::Path>(&subject.rig.attachments[*shown]) : nullptr;
     std::vector<glm::vec2> points;
     if (path == nullptr || !figure.shown(stand) || !figure.place(path->vertices, stand, nullptr, &points)) {

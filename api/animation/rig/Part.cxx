@@ -229,8 +229,8 @@ void parts(const Rig& rig, const Pose& pose, std::size_t skin, std::vector<Part>
     assemble(rig, pose, internal::Figure(rig, pose, skin), out);
 }
 
-void parts(const Rig& rig, const Pose& pose, const Solved& solved, std::size_t skin, std::vector<Part>* out) {
-    assemble(rig, pose, internal::Figure(rig, solved, skin), out);
+void parts(const Rig& rig, const Solved& solved, std::size_t skin, std::vector<Part>* out) {
+    assemble(rig, solved.pose(), internal::Figure(rig, solved, skin), out);
 }
 
 };  // namespace v3d::animation::rig

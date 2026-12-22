@@ -30,6 +30,7 @@ v3d_add_test(animation
 	"rig/constraint/MappingTest.cxx"
 	"rig/constraint/PathTest.cxx"
 	"rig/constraint/PhysicsTest.cxx"
+	"rig/constraint/SliderSlotsTest.cxx"
 	"rig/constraint/SliderTest.cxx"
 	"rig/constraint/SolveTest.cxx"
 	"rig/constraint/TransformTest.cxx")

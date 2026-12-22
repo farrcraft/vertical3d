@@ -10,7 +10,6 @@
 #include <api/animation/constraint/Space.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/rig/Clip.h>
-#include <api/animation/rig/Pose.h>
 #include <api/animation/rig/constraint/Mapping.h>
 #include <api/animation/rig/constraint/Solver.h>
 
@@ -18,6 +17,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <boost/shared_ptr.hpp>
 
@@ -26,9 +26,13 @@ namespace v3d::animation::rig::constraint {
 /**
  * Poses a rig with one frame of a clip, such as a head that turns as its clip is slid along.
  *
- * The frame is a time a clip or a game sets, or follows a property of a joint. Only the joints the
- * clip keys are posed. What the clip keys of slots, the draw order, events and constraints does
- * nothing here.
+ * The frame is a time a clip or a game sets, or follows a property of a joint. Everything the clip
+ * keys is posed but its events and resets: joints, what slots show and in which colours, the draw
+ * order, and the values of constraints. Only a constraint listed after the slider solves with the
+ * values it keys.
+ *
+ * Attachments, their sequences, the draw order, constraints' switches and what a joint inherits
+ * cannot be mixed. Each is the frame's at any weight above 0, whether the slider adds or not.
  **/
 class Slider final : public Solver {
  public:
@@ -79,8 +83,8 @@ class Slider final : public Solver {
         bool on{ true };
 
         /**
-         * Whether the frame's change is added to the joints. When false the frame replaces what
-         * its clip keys of them. What a joint inherits is replaced either way.
+         * Whether the frame's change is added to the pose. When false the frame replaces what its
+         * clip keys. What cannot be mixed is replaced either way.
          **/
         bool add{ false };
 
@@ -102,6 +106,7 @@ class Slider final : public Solver {
 
  private:
     static animation::constraint::Constraint constraintOf(const Settings& settings);
+    static std::vector<std::uint16_t> slotsOf(const Settings& settings);
 
     /**
      * @return the time in the clip, or a number that is not finite when there is none
@@ -109,7 +114,7 @@ class Slider final : public Solver {
     float timeOf(const animation::constraint::Values& values, const Solved& pose) const;
 
     Settings settings_;
-    Pose reference_;  /**< the joints of the frame a change is measured from, as far as the last the clip keys **/
+    std::vector<std::uint16_t> slots_;  /**< the slots the clip keys **/
 };
 
 };  // namespace v3d::animation::rig::constraint

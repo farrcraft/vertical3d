@@ -228,16 +228,12 @@ bool permutes(const std::vector<std::uint16_t>& order, std::size_t count) {
 
 };  // namespace
 
-void sampleJoints(const Clip& clip, float time, Pose* pose) {
+void sampleNumbers(const Rig& rig, const Clip& clip, float time, Pose* pose) {
     for (const Clip::JointChannel& channel : clip.joints) {
         if (channel.joint < pose->joints.size() && wellFormed(channel.keys)) {
             sampleJoint(channel, time, &pose->joints[channel.joint]);
         }
     }
-}
-
-void sampleNumbers(const Rig& rig, const Clip& clip, float time, Pose* pose) {
-    sampleJoints(clip, time, pose);
     for (const Clip::ColourChannel& channel : clip.colours) {
         sampleColour(channel, time, pose);
     }

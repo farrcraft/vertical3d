@@ -89,6 +89,7 @@ reported, so the table lists only tags in use.
 | [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 | [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
+| [0330](scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | Animation: a rig's solved pose holds everything a clip poses |
 
 ### apps
 
@@ -114,6 +115,7 @@ reported, so the table lists only tags in use.
 | [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
 | [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
+| [0330](scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | Animation: a rig's solved pose holds everything a clip poses |
 
 ### audio
 

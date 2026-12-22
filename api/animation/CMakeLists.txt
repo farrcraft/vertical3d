@@ -71,6 +71,7 @@ v3d_add_api_library(animation
 	"rig/constraint/Transform.h" "rig/constraint/Transform.cxx"
 	"rig/internal/Compose.h" "rig/internal/Compose.cxx"
 	"rig/internal/Figure.h" "rig/internal/Figure.cxx"
+	"rig/internal/Frame.h" "rig/internal/Frame.cxx"
 	"rig/internal/Images.h"
 	"rig/internal/Mix.h" "rig/internal/Mix.cxx"
 	"rig/internal/PartList.h"
