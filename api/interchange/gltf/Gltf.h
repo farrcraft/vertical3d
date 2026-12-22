@@ -5,16 +5,22 @@
 
 #pragma once
 
+#include <api/interchange/Imported.h>
+#include <api/interchange/Scene.h>
 #include <api/type/Failure.h>
 
 #include <expected>
 #include <string>
 #include <vector>
 
-#include "Imported.h"
-#include "Scene.h"
+#include <boost/filesystem/path.hpp>
 
-namespace v3d::interchange {
+/**
+ * The glTF reader and writer. This is a library of its own, linked as `v3d::interchange_gltf`,
+ * because the reader translates materials through MaterialX, which a game that only opens a glTF
+ * file does without.
+ **/
+namespace v3d::interchange::gltf {
 
 /**
  * Read a glTF 2.0 file, .gltf or .glb, as a scene.
@@ -34,17 +40,25 @@ namespace v3d::interchange {
  * every node that holds that camera or light. A number of a property that no pointer keys keeps
  * its value at rest.
  *
+ * Every material is read, and each is OpenPBR Surface, translated as moya translates glTF's own
+ * surface to render it. The mesh has a slot for each material its primitives name, and a face is
+ * in the slot of its primitive. An image the file holds within itself is one of the scene's, and
+ * any other is named where it is. A surface that transmits with no thickness is thin walled.
+ *
  * Left out, each with a note: primitives of points or lines, skins and morph targets, and a
  * pointer to anything else. A second channel for a part of a node that an earlier channel already
- * keys is left out too.
+ * keys is left out too. A material leaves out what OpenPBR has no counterpart of,
+ * such as an occlusion, and every extension Khronos has not ratified or cgltf does not read.
  *
+ * @param materialx the directory of MaterialX's standard libraries, which a file with materials is
+ *        read against. Without them each material is read with no surface, with a note
  * @return the scene, or why the file cannot be read, parsed or validated
  **/
-[[nodiscard]] Read readGltf(const std::string& path);
+[[nodiscard]] Read read(const std::string& path, const boost::filesystem::path& materialx);
 
 /**
  * Write a scene as a glTF 2.0 file: a .glb, or a .gltf with its buffer in a .bin of the same
- * name beside it, as the path's extension says. A file that reads back through readGltf() gives
+ * name beside it, as the path's extension says. A file that reads back through read() gives
  * the scene it was written from, within what glTF holds.
  *
  * Every node is written, with its name, its parent, its placement and its mesh, camera and light
@@ -68,6 +82,6 @@ namespace v3d::interchange {
  * @return what the scene held that glTF cannot, one line each, or why the file could not be
  *         written: its extension is neither .glb nor .gltf, or a file cannot be written
  **/
-[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> writeGltf(const Scene& scene, const std::string& path);
+[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path);
 
-};  // namespace v3d::interchange
+};  // namespace v3d::interchange::gltf

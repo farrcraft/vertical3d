@@ -160,16 +160,30 @@ A read returns its materials and a note of each thing it left out or changed.
 - **A node whose definition the libraries do not hold** is noted and left out, with the inputs it
   feeds. An input of a type a material does not hold, such as a matrix, is noted and left out
   too, and so is a back surface.
+- **A colour space** is named by its ASWF Color Interop Forum id, so MaterialX's `srgb_texture`
+  reads as `srgb_rec709_scene` and its `lin_rec709` as `lin_rec709_scene`.
 - **A surface** of Standard Surface, UsdPreviewSurface or glTF PBR is translated onto OpenPBR
-  Surface, with a note, and its translation node becomes one of the material's pattern nodes. Any
-  other surface is kept as it is, with a note when it is not OpenPBR Surface.
+  Surface, and `Read::translated` says so. Any other surface is kept as it is, with a note when it
+  is not OpenPBR Surface.
+- **An input of a translated surface** is the value, the texture or the attribute the translation
+  comes to. Constants are worked out through the translation's graph. A texture keeps what scales
+  and biases it, and which channel is read.
+  - An input the translation works out from a texture in any other way, such as a mask, is a
+    pattern's output. The translation node is that pattern, with only the inputs it needs.
+  - An input at OpenPBR's default is left out, and so are those of a lobe whose weight is zero.
+  - An input the surface sets and the translation has no use for, such as an occlusion, is noted.
+
+`materialx::onOpenPbr()` does the same to materials that are in memory. A reader of another format
+fills a `material::Material` whose surface is glTF PBR, UsdPreviewSurface or Standard Surface, and
+gets it back as OpenPBR Surface, with its name and its id. It takes the libraries, or the directory
+they are read from. An input the definition does not declare is noted and left out.
 
 ## Translations onto OpenPBR
 
 `materialx::translated()`, in [Translate.h](../../api/material/materialx/Translate.h), replaces a
 surface node of Standard Surface, UsdPreviewSurface or glTF PBR by two nodes: a translation node,
 and an `open_pbr_surface` node that each of the translation's outputs feeds.
-`materialx::translatorOf()` names the translation of a definition. The editor's import and moya's
+`materialx::translatorOf()` names the translation of a definition. The file readers and moya's
 renders translate through the same code, so a file reads as moya renders it.
 
 - **The translation of a shader** is the node definition `ND_<shader>_to_open_pbr_surface`, whose

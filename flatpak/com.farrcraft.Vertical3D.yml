@@ -421,7 +421,8 @@ modules:
   # moya installs the standard libraries beside itself, so the prefix's copy is removed, with the
   # documents MaterialX installs at the prefix's root. MaterialX installs the standard libraries
   # only when it builds a shader generator, so post-install copies them as that install would,
-  # without their CMakeLists.txt files. moya's configure reads them from the prefix
+  # without their CMakeLists.txt files. moya's configure reads them from the prefix, and so does
+  # OpenUSD's, which installs a copy of its own with usdMtlx, so this module comes before openusd's
   - name: materialx
     buildsystem: cmake-ninja
     cleanup:
@@ -543,6 +544,10 @@ modules:
         url: https://github.com/AcademySoftwareFoundation/openvdb/archive/v12.0.1.tar.gz
         sha256: a3c8724ecadabaf558b6e1bd6f1d695e93b82a7cfdf144b8551e5253340ddce0
 
+  # OpenUSD with Hydra and MaterialX, as vcpkg's port is built. usdMtlx opens the .mtlx files a
+  # stage refers to. It and usdUI, which it loads, are libraries in lib/, and Plug finds usdMtlx
+  # by its plugInfo.json in lib/usd/. MaterialX's static libraries hide their symbols, so usdMtlx,
+  # hdMtlx and moya each hold a copy that no other sees
   - name: openusd
     buildsystem: cmake-ninja
     config-opts:
@@ -556,7 +561,7 @@ modules:
       - -DPXR_BUILD_USD_IMAGING=ON
       - -DPXR_ENABLE_GL_SUPPORT=OFF
       - -DPXR_ENABLE_VULKAN_SUPPORT=OFF
-      - -DPXR_ENABLE_MATERIALX_SUPPORT=OFF
+      - -DPXR_ENABLE_MATERIALX_SUPPORT=ON
       - -DPXR_ENABLE_OPENVDB_SUPPORT=OFF
       - -DPXR_ENABLE_PTEX_SUPPORT=OFF
       - -DPXR_ENABLE_PYTHON_SUPPORT=OFF

@@ -1,42 +1,32 @@
 v3d_add_api_library(interchange
-	"Attribute.h"
 	"Camera.h"
 	"Channel.h" "Channel.cxx"
-	"Crease.h"
 	"Curves.h"
+	"Image.h" "Image.cxx"
 	"Imported.h"
 	"Light.h"
 	"Mesh.h"
+	"mesh/Attribute.h"
+	"mesh/Crease.h"
+	"mesh/PointCrease.h"
+	"mesh/Slot.h" "mesh/Slot.cxx"
 	"Node.h"
-	"PointCrease.h"
 	"Scene.h"
 	"Placement.h" "Placement.cxx"
 	"Rescale.h" "Rescale.cxx"
-	"Gltf.h" "Gltf.cxx"
 	"GltfFile.h" "GltfFile.cxx"
-	"CgltfImpl.cxx"
-	"internal/Reader.h" "internal/Reader.cxx"
-	"internal/Writer.h" "internal/Writer.cxx")
+	"CgltfImpl.cxx")
 
-# PUBLIC: a scene places each node by a type::Transform and holds curve::Curve values. glm, for
-# the points and values.
-target_link_libraries(v3dlib_interchange PUBLIC v3dlib_curve v3dlib_type glm::glm)
+# PUBLIC: a scene places each node by a type::Transform and holds curve::Curve and
+# material::Material values. glm, for the points and values.
+target_link_libraries(v3dlib_interchange PUBLIC v3dlib_curve v3dlib_material v3dlib_type glm::glm)
 
-# PRIVATE: GltfFile reads a document and its buffers through asset::readFile, and the glTF
-# writer writes its files through asset::writeFile.
+# PRIVATE: GltfFile reads a document and its buffers through asset::readFile.
 target_link_libraries(v3dlib_interchange PRIVATE v3dlib_asset)
 
-# PRIVATE: the glTF writer cuts each face into triangles through brep::triangulatePolygon.
-target_link_libraries(v3dlib_interchange PRIVATE v3dlib_brep)
-
-# PRIVATE: the glTF reader parses the JSON text cgltf keeps for an extension it has no struct
-# for, and the glTF writer builds its document as JSON.
-target_link_libraries(v3dlib_interchange PRIVATE Boost::json)
-
-# PRIVATE: no header here includes cgltf's. GltfFile.h declares cgltf_data without it, and
-# internal/Reader.h, which includes it, is included only by this library's own sources. The
-# implementation is compiled here, once for every program. asset_media's model loader opens its
-# files through GltfFile, and includes the header itself to read them.
+# PRIVATE: no header here includes cgltf's. GltfFile.h declares cgltf_data without it. The
+# implementation is compiled here, once for every program. interchange_gltf and asset_media's
+# model loader open their files through GltfFile, and include the header themselves to read them.
 target_include_directories(v3dlib_interchange PRIVATE "${V3D_CGLTF_INCLUDE_DIR}")
 
 # cgltf is a third party header compiled here rather than vendored into the tree. Its

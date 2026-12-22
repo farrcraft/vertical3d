@@ -13,14 +13,14 @@
 #include <api/brep/Slots.h>
 #include <api/curve/Curves.h>
 #include <api/curve/Poly.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Channel.h>
-#include <api/interchange/Crease.h>
-#include <api/interchange/Gltf.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Crease.h>
+#include <api/interchange/mesh/PointCrease.h>
 #include <api/interchange/Node.h>
-#include <api/interchange/PointCrease.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
 #include <vertical3d/src/scene/Evaluation.h>
@@ -151,7 +151,7 @@ void putInto(scene::Scene* into, const scene::Import& imported) {
 std::vector<std::tuple<std::uint32_t, std::uint32_t, float>> creasesOf(const v3d::interchange::Mesh& mesh) {
     std::vector<std::tuple<std::uint32_t, std::uint32_t, float>> found;
     found.reserve(mesh.creases.size());
-    for (const v3d::interchange::Crease& crease : mesh.creases) {
+    for (const v3d::interchange::mesh::Crease& crease : mesh.creases) {
         found.emplace_back(std::min(crease.from, crease.to), std::max(crease.from, crease.to), crease.sharpness);
     }
     std::ranges::sort(found);
@@ -273,8 +273,8 @@ BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_attributes) {
         centre += point / static_cast<float>(mesh.points.size());
     }
     BOOST_REQUIRE(mesh.normals);
-    const v3d::interchange::Attribute<glm::vec3>& normals = *mesh.normals;
-    BOOST_CHECK(normals.domain == v3d::interchange::Domain::Corner);
+    const v3d::interchange::mesh::Attribute<glm::vec3>& normals = *mesh.normals;
+    BOOST_CHECK(normals.domain == v3d::interchange::mesh::Domain::Corner);
     BOOST_REQUIRE_EQUAL(normals.values.size(), mesh.indices.size());
     std::size_t corner = 0;
     for (const std::uint32_t count : mesh.counts) {
@@ -291,24 +291,24 @@ BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_attributes) {
     }
     BOOST_REQUIRE_EQUAL(mesh.uvs.size(), 1U);
     BOOST_CHECK_EQUAL(mesh.uvs.front().name, "uv");
-    BOOST_CHECK(mesh.uvs.front().domain == v3d::interchange::Domain::Corner);
+    BOOST_CHECK(mesh.uvs.front().domain == v3d::interchange::mesh::Domain::Corner);
     BOOST_CHECK_EQUAL(mesh.uvs.front().values.size(), mesh.indices.size());
     BOOST_REQUIRE_EQUAL(mesh.colors.size(), 1U);
-    BOOST_CHECK(mesh.colors.front().domain == v3d::interchange::Domain::Point);
+    BOOST_CHECK(mesh.colors.front().domain == v3d::interchange::mesh::Domain::Point);
     BOOST_CHECK(mesh.colors.front().values.front() == glm::vec4(1, 0, 0, 1));
     BOOST_REQUIRE_EQUAL(mesh.creases.size(), 1U);
     BOOST_CHECK_EQUAL(mesh.creases.front().sharpness, 2.0F);
     BOOST_REQUIRE_EQUAL(mesh.pointCreases.size(), 1U);
-    BOOST_CHECK(mesh.pointCreases.front() == (v3d::interchange::PointCrease{ .point = 1, .sharpness = 3.0F }));
+    BOOST_CHECK(mesh.pointCreases.front() == (v3d::interchange::mesh::PointCrease{ .point = 1, .sharpness = 3.0F }));
     BOOST_REQUIRE_EQUAL(mesh.others.size(), 2U);
-    const auto* weight = std::get_if<v3d::interchange::Attribute<float>>(mesh.others.data());
+    const auto* weight = std::get_if<v3d::interchange::mesh::Attribute<float>>(mesh.others.data());
     BOOST_REQUIRE(weight);
     BOOST_CHECK_EQUAL(weight->name, "weight");
-    BOOST_CHECK(weight->domain == v3d::interchange::Domain::Point);
+    BOOST_CHECK(weight->domain == v3d::interchange::mesh::Domain::Point);
     BOOST_CHECK_EQUAL(weight->values.size(), mesh.points.size());
-    const auto* marked = std::get_if<v3d::interchange::Attribute<bool>>(&mesh.others[1]);
+    const auto* marked = std::get_if<v3d::interchange::mesh::Attribute<bool>>(&mesh.others[1]);
     BOOST_REQUIRE(marked);
-    BOOST_CHECK(marked->domain == v3d::interchange::Domain::Face);
+    BOOST_CHECK(marked->domain == v3d::interchange::mesh::Domain::Face);
     BOOST_CHECK_EQUAL(marked->values.size(), mesh.counts.size());
     BOOST_REQUIRE_EQUAL(exported.notes.size(), 1U);
     BOOST_CHECK(exported.notes.front().find("seam") != std::string::npos);
@@ -614,12 +614,12 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_gltf) {
     fillRoundTrip(&made);
     const scene::Export exported = scene::exportScene(made);
     boost::filesystem::create_directories("written");
-    const auto written = v3d::interchange::writeGltf(exported.scene, "written/round trip.glb");
+    const auto written = v3d::interchange::gltf::write(exported.scene, "written/round trip.glb");
     BOOST_REQUIRE_MESSAGE(written, (written ? std::string() : written.error().describe()));
     BOOST_CHECK_EQUAL(written->size(), 2U);
     BOOST_CHECK(std::ranges::any_of(*written, [](const std::string& note) { return note.find("has creases") != std::string::npos; }));
     BOOST_CHECK(std::ranges::any_of(*written, [](const std::string& note) { return note.find("the keys of node shot") != std::string::npos; }));
-    const v3d::interchange::Read read = v3d::interchange::readGltf("written/round trip.glb");
+    const v3d::interchange::Read read = v3d::interchange::gltf::read("written/round trip.glb", {});
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     BOOST_CHECK(read->notes.empty());
     const scene::Import imported = scene::importScene(read->scene, { .rate = 30.0F, .metres = scene::metres(scene::Length::Centimetre) });
@@ -642,15 +642,15 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_gltf) {
     BOOST_REQUIRE_EQUAL(second.uvs.size(), 1U);
     BOOST_REQUIRE_EQUAL(second.colors.size(), 1U);
     const auto cornerOf = [](const v3d::interchange::Mesh& mesh, std::size_t corner, std::size_t face) {
-        const auto colourOf = [&](const v3d::interchange::Attribute<glm::vec4>& colours) {
+        const auto colourOf = [&](const v3d::interchange::mesh::Attribute<glm::vec4>& colours) {
             switch (colours.domain) {
-                case v3d::interchange::Domain::Face:
+                case v3d::interchange::mesh::Domain::Face:
                     return colours.values[face];
-                case v3d::interchange::Domain::Point:
+                case v3d::interchange::mesh::Domain::Point:
                     return colours.values[mesh.indices[corner]];
-                case v3d::interchange::Domain::Corner:
+                case v3d::interchange::mesh::Domain::Corner:
                     return colours.values[corner];
-                case v3d::interchange::Domain::Mesh:
+                case v3d::interchange::mesh::Domain::Mesh:
                     break;
             }
             return colours.values.front();
@@ -709,7 +709,7 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_usd) {
     BOOST_REQUIRE_MESSAGE(written, (written ? std::string() : written.error().describe()));
     BOOST_REQUIRE_EQUAL(written->size(), 1U);
     BOOST_CHECK(written->front().find("camera shot") != std::string::npos);
-    const v3d::interchange::Read read = v3d::interchange::usd::read("written/round trip.usda");
+    const v3d::interchange::Read read = v3d::interchange::usd::read("written/round trip.usda", {});
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     BOOST_CHECK(read->notes.empty());
     const scene::Import imported = scene::importScene(read->scene, { .rate = 30.0F, .metres = scene::metres(scene::Length::Centimetre) });

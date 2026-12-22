@@ -9,8 +9,8 @@
 #include <api/interchange/GltfFile.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Scene.h>
-#include <api/interchange/internal/Reader.h>
-#include <api/interchange/internal/Writer.h>
+#include <api/interchange/gltf/internal/Reader.h>
+#include <api/interchange/gltf/internal/Writer.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
@@ -27,7 +27,7 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
 
-namespace v3d::interchange {
+namespace v3d::interchange::gltf {
 
 namespace {
 
@@ -101,15 +101,15 @@ std::string lowered(std::string text) {
 
 };  // namespace
 
-Read readGltf(const std::string& path) {
+Read read(const std::string& path, const boost::filesystem::path& materialx) {
     const std::expected<GltfFile, v3d::type::Failure> file = GltfFile::open(path);
     if (!file) {
         return std::unexpected(file.error());
     }
-    return internal::Reader(file->data()).read();
+    return internal::Reader(file->data(), boost::filesystem::path(path).parent_path()).read(materialx);
 }
 
-std::expected<std::vector<std::string>, v3d::type::Failure> writeGltf(const Scene& scene, const std::string& path) {
+std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path) {
     const boost::filesystem::path file(path);
     const std::string extension = lowered(file.extension().string());
     if (extension != ".glb" && extension != ".gltf") {
@@ -142,4 +142,4 @@ std::expected<std::vector<std::string>, v3d::type::Failure> writeGltf(const Scen
     return writer.notes();
 }
 
-};  // namespace v3d::interchange
+};  // namespace v3d::interchange::gltf

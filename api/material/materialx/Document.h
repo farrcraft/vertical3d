@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
+
 /**
  * Materials as MaterialX documents: written and read back, checked against MaterialX's
  * definitions, and other surfaces translated onto OpenPBR Surface. This is a library of its own,
@@ -33,7 +35,8 @@ namespace v3d::material::materialx {
  * A texture is an image node, read through the UVs of a geompropvalue node when it names a UV
  * layer, and through a multiply, a rotate2d and an add when it is placed. A channel is an extract
  * node, a scale a multiply and a bias an add. A normal map is a normalmap node, with its green
- * channel turned over first by a multiply and an add when it points down. An attribute is a
+ * channel turned over first by a multiply and an add when it points down. On UsdPreviewSurface,
+ * whose normal is in tangent space, it is a multiply and an add alone. An attribute is a
  * geompropvalue node. A name that MaterialX cannot hold is written with each character it cannot
  * hold made an underscore.
  *
@@ -42,10 +45,14 @@ namespace v3d::material::materialx {
  **/
 [[nodiscard]] std::expected<MaterialX::DocumentPtr, v3d::type::Failure> write(const std::vector<Material>& materials, const MaterialX::ConstDocumentPtr& libraries);
 
-/** What reading a document gave: its materials, and a note of each thing left out or changed. **/
+/**
+ * What reading a document gave: its materials, a note of each thing left out, and a line for each
+ * surface that was translated onto OpenPBR Surface.
+ **/
 struct Read {
     std::vector<Material> materials;
     std::vector<std::string> notes;
+    std::vector<std::string> translated;
 };
 
 /**
@@ -53,9 +60,12 @@ struct Read {
  * Each surfacematerial and volumematerial node is a material of its name, with a new id. A
  * volumematerial named as a surfacematerial with _volume after it is that material's volume.
  *
- * A surface of a definition translatorOf() names is translated onto OpenPBR Surface, and the
- * translation node becomes one of the material's pattern nodes. Any other surface is kept as it
- * is, with a note when it is not OpenPBR Surface.
+ * A surface of a definition translatorOf() names is translated onto OpenPBR Surface. Each input
+ * the translation comes to a value, a texture or an attribute for reads as one. Any other is fed
+ * by the translation node, which becomes one of the material's pattern nodes, so the surface looks
+ * as the translation makes it. An input that comes to OpenPBR's default is left out, and so are
+ * those of a lobe whose weight is zero. An input the surface sets and OpenPBR has no counterpart
+ * of is noted. Any other surface is kept as it is, with a note when it is not OpenPBR Surface.
  *
  * Each input is read back as write() writes it. A value is a constant. A chain of nodes that
  * write() makes of a texture or an attribute is one, when it sets nothing write() would not.
@@ -65,6 +75,21 @@ struct Read {
  * the libraries do not hold is noted and left out, with the inputs it feeds.
  **/
 Read read(const MaterialX::ConstDocumentPtr& document);
+
+/**
+ * Materials whose surfaces are of any model the libraries hold, each translated onto OpenPBR
+ * Surface as read() translates it, for a reader of another format that has filled them in the
+ * terms of its file. They are given in the same order, with the same names and ids. An input that
+ * its definition does not declare is left out with a note. A material that cannot be translated
+ * keeps its name and its id and has no shader, with a note of why.
+ **/
+Read onOpenPbr(const std::vector<Material>& materials, const MaterialX::ConstDocumentPtr& libraries);
+
+/**
+ * The same, against the libraries of a directory, which are read only when there is a material.
+ * When they cannot be read no material has a shader, and one note says why.
+ **/
+Read onOpenPbr(const std::vector<Material>& materials, const boost::filesystem::path& libraries);
 
 /** A document written as write() writes it, as MaterialX's XML. **/
 [[nodiscard]] std::expected<std::string, v3d::type::Failure> writeText(const std::vector<Material>& materials, const MaterialX::ConstDocumentPtr& libraries);

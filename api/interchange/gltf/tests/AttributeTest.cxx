@@ -3,10 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/interchange/Attribute.h>
-#include <api/interchange/Gltf.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Scene.h>
 
 #include <algorithm>
@@ -24,15 +24,15 @@
 
 namespace {
 
-using v3d::interchange::Domain;
 using v3d::interchange::Imported;
+using v3d::interchange::mesh::Domain;
 using v3d::interchange::Mesh;
 using v3d::interchange::Read;
 
 const float TOLERANCE = 0.0001F;
 
 Imported readFile(const std::string& path) {
-    const Read read = v3d::interchange::readGltf(path);
+    const Read read = v3d::interchange::gltf::read(path, V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     return *read;
 }
@@ -146,12 +146,11 @@ BOOST_AUTO_TEST_CASE(gltf_leaves_out_what_its_primitives_do_not_share_test) {
     BOOST_CHECK(pair.uvs.empty());
     BOOST_CHECK(pair.colors.empty());
     BOOST_CHECK(pair.others.empty());
-    BOOST_CHECK_EQUAL(imported.notes.size(), 5U);
+    BOOST_CHECK_EQUAL(imported.notes.size(), 4U);
     BOOST_CHECK(hasNote(imported, "mesh Pair gives COLOR_0 to some of its points and not others"));
     BOOST_CHECK(hasNote(imported, "mesh Pair gives TEXCOORD_0 to some of its points and not others"));
     BOOST_CHECK(hasNote(imported, "mesh Pair has TANGENT, which is left out"));
     BOOST_CHECK(hasNote(imported, "mesh Pair gives _WEIGHT to some of its points and not others"));
-    BOOST_CHECK(hasNote(imported, "mesh Pair has a material, which is left out"));
 
     BOOST_CHECK(!lone.normals);
     BOOST_REQUIRE_EQUAL(lone.colors.size(), 1U);

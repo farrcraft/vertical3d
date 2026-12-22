@@ -1,0 +1,281 @@
+#usda 1.0
+(
+    doc = "Written by hand. Materials of each network the reader takes, and the ways a mesh binds them"
+    metersPerUnit = 0.01
+    upAxis = "Y"
+)
+
+class Mesh "Proto"
+{
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+    uniform token subdivisionScheme = "none"
+}
+
+class Xform "Holder"
+{
+    def Mesh "Held" (
+        references = </Proto>
+    )
+    {
+    }
+}
+
+def Mesh "Sheet" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    int[] faceVertexCounts = [3, 3, 3, 3]
+    int[] faceVertexIndices = [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2]
+    rel material:binding = </Looks/Preview>
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+    uniform token subdivisionScheme = "none"
+
+    def GeomSubset "First" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token elementType = "face"
+        uniform token familyName = "materialBind"
+        int[] indices = [0]
+        rel material:binding = </Looks/Standard>
+    }
+
+    def GeomSubset "Second" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token elementType = "face"
+        uniform token familyName = "materialBind"
+        int[] indices = [0, 1, 9]
+        rel material:binding = </Looks/Open>
+    }
+
+    def GeomSubset "Unbound"
+    {
+        uniform token elementType = "face"
+        uniform token familyName = "materialBind"
+        int[] indices = [2]
+    }
+}
+
+def Mesh "Finished" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    references = </Proto>
+)
+{
+    rel material:binding = </Looks/Preview>
+    rel material:binding:full = </Looks/Open>
+}
+
+def Xform "One" (
+    instanceable = true
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    references = </Holder>
+)
+{
+    rel material:binding = </Looks/Standard>
+}
+
+def Xform "Two" (
+    instanceable = true
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    references = </Holder>
+)
+{
+    rel material:binding = </Looks/Open>
+}
+
+def Xform "Three" (
+    instanceable = true
+    prepend apiSchemas = ["MaterialBindingAPI"]
+    references = </Holder>
+)
+{
+    rel material:binding = </Looks/Standard>
+}
+
+def Scope "Looks"
+{
+    def Material "Preview"
+    {
+        float inputs:rough = 0.25
+        token outputs:surface.connect = </Looks/Preview/Graph.outputs:surface>
+        token outputs:displacement.connect = </Looks/Preview/Graph/Surface.outputs:displacement>
+
+        def NodeGraph "Graph"
+        {
+            float inputs:rough.connect = </Looks/Preview.inputs:rough>
+            token outputs:surface.connect = </Looks/Preview/Graph/Surface.outputs:surface>
+
+            def Shader "Surface"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor.connect = </Looks/Preview/Graph/Tiles.outputs:rgb>
+                int inputs:useSpecularWorkflow = 0
+                float inputs:metallic.connect = </Looks/Preview/Graph/Mask.outputs:r>
+                float inputs:roughness.connect = </Looks/Preview/Graph.inputs:rough>
+                float inputs:clearcoat.connect = </Looks/Preview/Graph/Worn.outputs:result>
+                float inputs:clearcoatRoughness = 0.2
+                float inputs:opacity = 0.5
+                token inputs:opacityMode = "presence"
+                normal3f inputs:normal.connect = </Looks/Preview/Graph/Bumps.outputs:rgb>
+                float inputs:occlusion = 0.5
+                float inputs:displacement = 2
+                float inputs:ior = 1.4
+                token outputs:surface
+                token outputs:displacement
+            }
+
+            def Shader "Tiles"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @textures/tiles.<UDIM>.png@
+                float4 inputs:scale = (0.5, 0.6, 0.7, 1)
+                float4 inputs:bias = (0.1, 0.2, 0.3, 0)
+                token inputs:sourceColorSpace = "sRGB"
+                token inputs:wrapS = "mirror"
+                token inputs:wrapT = "black"
+                float2 inputs:st.connect = </Looks/Preview/Graph/Place.outputs:result>
+                float3 outputs:rgb
+            }
+
+            def Shader "Place"
+            {
+                uniform token info:id = "UsdTransform2d"
+                float2 inputs:in.connect = </Looks/Preview/Graph/Uvs.outputs:result>
+                float inputs:rotation = 90
+                float2 inputs:scale = (2, 3)
+                float2 inputs:translation = (0.25, 0.5)
+                float2 outputs:result
+            }
+
+            def Shader "Uvs"
+            {
+                uniform token info:id = "UsdPrimvarReader_float2"
+                string inputs:varname = "detail"
+                float2 outputs:result
+            }
+
+            def Shader "Mask"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @textures/packed.png@
+                float4 inputs:scale = (0.5, 1, 1, 1)
+                float4 inputs:bias = (0.25, 0, 0, 0)
+                token inputs:sourceColorSpace = "raw"
+                float outputs:r
+            }
+
+            def Shader "Worn"
+            {
+                uniform token info:id = "UsdPrimvarReader_float"
+                string inputs:varname = "worn"
+                float outputs:result
+            }
+
+            def Shader "Bumps"
+            {
+                uniform token info:id = "UsdUVTexture"
+                asset inputs:file = @textures/bumps.png@
+                float4 inputs:scale = (1, -1, 2, 1)
+                float4 inputs:bias = (-0.5, 0.5, -1, 0)
+                token inputs:sourceColorSpace = "raw"
+                float3 outputs:rgb
+            }
+        }
+    }
+
+    def Material "Standard"
+    {
+        token outputs:mtlx:surface.connect = </Looks/Standard/Surface.outputs:out>
+        token outputs:surface.connect = </Looks/Standard/Fallback.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "ND_standard_surface_surfaceshader"
+            float inputs:base = 0.9
+            color3f inputs:base_color = (0.2, 0.4, 0.6)
+            float inputs:specular_roughness.connect = </Looks/Standard/Graph.outputs:rough>
+            float inputs:coat = 0.7
+            float inputs:coat_roughness = 0.15
+            token outputs:out
+        }
+
+        def NodeGraph "Graph"
+        {
+            float outputs:rough.connect = </Looks/Standard/Graph/Image.outputs:out>
+
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_float"
+                asset inputs:file = @textures/packed.png@
+                float outputs:out
+            }
+        }
+
+        def Shader "Fallback"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor = (1, 0, 0)
+            token outputs:surface
+        }
+    }
+
+    def Material "Open"
+    {
+        token outputs:mtlx:surface.connect = </Looks/Open/Surface.outputs:out>
+        token outputs:mtlx:displacement.connect = </Looks/Open/Raise.outputs:out>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.3, 0.2, 0.1) (
+                colorSpace = "lin_ap1_scene"
+            )
+            float inputs:specular_roughness.connect = </Looks/Open/Speckle.outputs:out>
+            float inputs:transmission_weight = 0.5
+            float inputs:transmission_depth = 4
+            bool inputs:geometry_thin_walled = 1
+            token outputs:out
+        }
+
+        def Shader "Speckle"
+        {
+            uniform token info:id = "ND_noise2d_float"
+            float inputs:amplitude = 0.5
+            float inputs:pivot = 0.25
+            float outputs:out
+        }
+
+        def Shader "Raise"
+        {
+            uniform token info:id = "ND_displacement_float"
+            float inputs:displacement = 3
+            float inputs:scale = 2
+            token outputs:out
+        }
+    }
+
+    def Material "Renderer"
+    {
+        token outputs:ri:surface.connect = </Looks/Renderer/Surface.outputs:bxdf_out>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "PxrSurface"
+            token outputs:bxdf_out
+        }
+    }
+
+    def Material "Bare"
+    {
+    }
+
+    def Material "Shared" (
+        references = @looks.mtlx@</MaterialX/Materials/Shared>
+    )
+    {
+    }
+}

@@ -11,15 +11,15 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Nurbs.h>
 #include <api/curve/Poly.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
-#include <api/interchange/Crease.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Crease.h>
+#include <api/interchange/mesh/PointCrease.h>
 #include <api/interchange/Node.h>
-#include <api/interchange/PointCrease.h>
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/internal/Marks.h>
@@ -104,29 +104,29 @@ glm::quat quaternionOf(const glm::vec4& value) {
     return { value.w, value.x, value.y, value.z };
 }
 
-std::size_t partsOf(const Mesh& mesh, Domain domain) {
+std::size_t partsOf(const Mesh& mesh, mesh::Domain domain) {
     switch (domain) {
-        case Domain::Face:
+        case mesh::Domain::Face:
             return mesh.counts.size();
-        case Domain::Point:
+        case mesh::Domain::Point:
             return mesh.points.size();
-        case Domain::Corner:
+        case mesh::Domain::Corner:
             return mesh.indices.size();
-        case Domain::Mesh:
+        case mesh::Domain::Mesh:
             break;
     }
     return 1;
 }
 
-pxr::TfToken interpolationOf(Domain domain) {
+pxr::TfToken interpolationOf(mesh::Domain domain) {
     switch (domain) {
-        case Domain::Face:
+        case mesh::Domain::Face:
             return pxr::UsdGeomTokens->uniform;
-        case Domain::Point:
+        case mesh::Domain::Point:
             return pxr::UsdGeomTokens->vertex;
-        case Domain::Corner:
+        case mesh::Domain::Corner:
             return pxr::UsdGeomTokens->faceVarying;
-        case Domain::Mesh:
+        case mesh::Domain::Mesh:
             break;
     }
     return pxr::UsdGeomTokens->constant;
@@ -597,7 +597,7 @@ void Writer::fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
 }
 
 template <typename T>
-bool Writer::fits(const Mesh& mesh, const Attribute<T>& attribute) {
+bool Writer::fits(const Mesh& mesh, const mesh::Attribute<T>& attribute) {
     if (attribute.values.size() == partsOf(mesh, attribute.domain)) {
         return true;
     }
@@ -633,12 +633,12 @@ void Writer::addPrimvars(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
 }
 
 void Writer::addNormals(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
-    const Attribute<glm::vec3>& normals = *mesh.normals;
-    Domain domain = normals.domain;
+    const mesh::Attribute<glm::vec3>& normals = *mesh.normals;
+    mesh::Domain domain = normals.domain;
     std::vector<glm::vec3> values = normals.values;
-    if (domain == Domain::Corner) {
+    if (domain == mesh::Domain::Corner) {
         if (std::optional<std::vector<glm::vec3>> points = onPoints(mesh, values)) {
-            domain = Domain::Point;
+            domain = mesh::Domain::Point;
             values = std::move(*points);
         }
     }
@@ -653,7 +653,7 @@ void Writer::addNormals(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
 
 void Writer::addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, std::set<std::string>* taken) {
     for (std::size_t set = 0; set < mesh.colors.size(); set++) {
-        const Attribute<glm::vec4>& colour = mesh.colors[set];
+        const mesh::Attribute<glm::vec4>& colour = mesh.colors[set];
         if (!fits(mesh, colour)) {
             continue;
         }
@@ -673,7 +673,7 @@ void Writer::addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mes
 }
 
 void Writer::addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, std::set<std::string>* taken) {
-    for (const AnyAttribute& other : mesh.others) {
+    for (const mesh::AnyAttribute& other : mesh.others) {
         std::visit(
             [this, &primvars, &mesh, taken](const auto& attribute) {
                 using T = std::decay_t<decltype(attribute.values)>::value_type;
@@ -700,11 +700,11 @@ void Writer::addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh
 }
 
 template <typename T, typename Usd, typename Convert>
-void Writer::addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const Attribute<T>& attribute,
+void Writer::addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const mesh::Attribute<T>& attribute,
     const pxr::SdfValueTypeName& type, Convert convert) {
     const pxr::UsdGeomPrimvar primvar = primvars.CreatePrimvar(pxr::TfToken(name), type, interpolationOf(attribute.domain));
     pxr::VtArray<Usd> values;
-    if (attribute.domain != Domain::Corner) {
+    if (attribute.domain != mesh::Domain::Corner) {
         for (const T& value : attribute.values) {
             values.push_back(convert(value));
         }
@@ -729,7 +729,7 @@ void Writer::addCreases(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
         pxr::VtIntArray indices;
         pxr::VtIntArray lengths;
         pxr::VtFloatArray sharpnesses;
-        for (const Crease& crease : mesh.creases) {
+        for (const mesh::Crease& crease : mesh.creases) {
             indices.push_back(static_cast<int>(crease.from));
             indices.push_back(static_cast<int>(crease.to));
             lengths.push_back(2);
@@ -742,7 +742,7 @@ void Writer::addCreases(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     if (!mesh.pointCreases.empty()) {
         pxr::VtIntArray corners;
         pxr::VtFloatArray sharpnesses;
-        for (const PointCrease& crease : mesh.pointCreases) {
+        for (const mesh::PointCrease& crease : mesh.pointCreases) {
             corners.push_back(static_cast<int>(crease.point));
             sharpnesses.push_back(crease.sharpness);
         }

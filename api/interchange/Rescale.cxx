@@ -17,7 +17,14 @@
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/material/Constant.h>
+#include <api/material/Material.h>
+#include <api/material/OpenPbr.h>
+#include <api/material/Shader.h>
+#include <api/material/Texture.h>
+#include <api/material/Type.h>
 
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -47,6 +54,41 @@ void scaleCurve(v3d::curve::Curve* curve, float factor) {
         scalePoints(&smooth->points, factor);
     } else if (auto* nurbs = std::get_if<v3d::curve::Nurbs>(&curve->shape)) {
         scalePoints(&nurbs->points, factor);
+    }
+}
+
+/**
+ * Scale the length an input of a shader gives. A pattern's output and an attribute are kept.
+ **/
+void scaleInput(v3d::material::Shader* shader, const std::string& name, float factor) {
+    const auto found = shader->inputs.find(name);
+    if (found == shader->inputs.end()) {
+        return;
+    }
+    if (auto* constant = std::get_if<v3d::material::Constant>(&found->second)) {
+        if (float* length = std::get_if<float>(&constant->value)) {
+            *length *= factor;
+        }
+    } else if (auto* texture = std::get_if<v3d::material::Texture>(&found->second)) {
+        texture->scale.x *= factor;
+        texture->bias.x *= factor;
+    }
+}
+
+void scaleMaterial(v3d::material::Material* material, float factor) {
+    const v3d::material::Constant one { .type = v3d::material::Type::Float, .value = 1.0F, .colourSpace = {} };
+    if (material->surface && material->surface->definition == v3d::material::kOpenPbrSurface) {
+        // a subsurface with no radius has the default one, which is one of the lengths scaled
+        if (material->surface->inputs.contains("subsurface_weight")) {
+            material->surface->inputs.try_emplace("subsurface_radius", one);
+        }
+        scaleInput(&*material->surface, "transmission_depth", factor);
+        scaleInput(&*material->surface, "subsurface_radius", factor);
+    }
+    if (material->displacement) {
+        // the definition multiplies its displacement, whatever feeds it, by a scale of one
+        material->displacement->inputs.try_emplace("scale", one);
+        scaleInput(&*material->displacement, "scale", factor);
     }
 }
 
@@ -82,6 +124,11 @@ void rescale(Scene* scene, float factor) {
             scaleCurve(&curve, factor);
         }
         curves.width *= factor;
+    }
+    if (factor != 1.0F) {
+        for (v3d::material::Material& material : scene->materials) {
+            scaleMaterial(&material, factor);
+        }
     }
     for (Camera& camera : scene->cameras) {
         camera.clipping *= factor;

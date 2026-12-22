@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace v3d::interchange {
+namespace v3d::interchange::mesh {
 
 /**
  * A crease along the edge between two points, with a sharpness from 0 to 10, where 10 is
@@ -21,4 +21,4 @@ struct Crease {
     bool operator==(const Crease& other) const = default;
 };
 
-};  // namespace v3d::interchange
+};  // namespace v3d::interchange::mesh

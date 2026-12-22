@@ -17,6 +17,7 @@
 #include <expected>
 #include <map>
 #include <string>
+#include <string_view>
 
 #include <glm/vec4.hpp>
 
@@ -32,6 +33,9 @@ class Writer {
     [[nodiscard]] std::expected<void, v3d::type::Failure> write();
 
  private:
+    /** The surface whose normal is in tangent space, where every other's is in world space. **/
+    static constexpr std::string_view kTangentNormals = "ND_UsdPreviewSurface_surfaceshader";
+
     using Written = std::expected<void, v3d::type::Failure>;
 
     /** A node of a definition, named as near to a name as is free in a graph, or none. **/
@@ -75,6 +79,9 @@ class Writer {
      * the last.
      **/
     MaterialX::NodePtr normalNodes(const Texture& texture, MaterialX::NodePtr top, const std::string& base);
+
+    /** The nodes that read a normal map as a normal in tangent space, and the last of them. **/
+    MaterialX::NodePtr tangentNodes(const Texture& texture, const std::string& base);
 
     /** Adds the nodes after the top one for a texture's scale and bias, and gives the last. **/
     MaterialX::NodePtr adjustedNodes(const Texture& texture, Type type, MaterialX::NodePtr top, const std::string& base);

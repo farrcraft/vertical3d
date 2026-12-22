@@ -25,6 +25,7 @@
 #include <MaterialXCore/Node.h>
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <map>
 #include <optional>
@@ -40,6 +41,7 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+#include "Folder.h"
 #include "Values.h"
 
 namespace v3d::material::materialx::internal {
@@ -111,13 +113,22 @@ std::optional<Shader> Reader::shader(const mx::NodePtr& material, const std::str
     }
     if (terminal == "surface" && !translatorOf(def->getName()).empty()) {
         const std::string from = def->getName();
+        const std::vector<std::string> left = untranslated(node);
         node = translated(document_, node, out_.notes);
         def = node->getNodeDef();
         if (!def) {
             return std::nullopt;
         }
         if (def->getName() != from) {
-            out_.notes.push_back("material " + material_ + "'s surface of " + from + " is translated onto OpenPBR Surface");
+            out_.translated.push_back("material " + material_ + "'s surface of " + from + " is translated onto OpenPBR Surface");
+            for (const std::string& input : left) {
+                out_.notes.push_back("material " + material_ + "'s " + input + " has no counterpart in OpenPBR Surface, and is left out");
+            }
+            Shader out { .definition = def->getName(), .version = def->getVersionString(), .inputs = translatedInputs(node, def) };
+            dropUnseen(&out.inputs);
+            building_.surface = out;
+            dropUnread();
+            return out;
         }
     } else if (terminal == "surface" && def->getName() != kOpenPbrSurface) {
         out_.notes.push_back("material " + material_ + "'s surface is " + def->getName() + ", not OpenPBR Surface");
@@ -146,6 +157,109 @@ std::map<std::string, Input> Reader::inputsOf(const mx::NodePtr& node, const mx:
     return out;
 }
 
+std::map<std::string, Input> Reader::translatedInputs(const mx::NodePtr& node, const mx::NodeDefPtr& def) {
+    std::map<std::string, Input> out;
+    std::set<std::string> needed;
+    std::string pattern;
+    for (const mx::InputPtr& input : node->getInputs()) {
+        const std::string& name = input->getName();
+        const mx::InputPtr declared = def->getActiveInput(name);
+        const std::optional<Type> type = typeNamed(declared ? declared->getType() : input->getType());
+        if (!type) {
+            continue;
+        }
+        const mx::NodePtr from = input->getConnectedNode();
+        std::optional<Input> read;
+        if (from && from->getCategory().ends_with("_to_open_pbr_surface")) {
+            const Folder folder(from);
+            const std::optional<Folder::Term> term = folder.output(input->getOutputString());
+            if (term && term->absent) {
+                continue;
+            }
+            if (term && term->given) {
+                read = inputOf(term->given, *type);
+            } else if (term && term->texture) {
+                read = *term->texture;
+            } else if (term && term->constant) {
+                read = *term->constant;
+            } else {
+                read = inputOf(input, *type);
+                if (read && std::holds_alternative<Output>(*read)) {
+                    pattern = std::get<Output>(*read).node;
+                    needed.merge(folder.needs(input->getOutputString()));
+                }
+            }
+        } else {
+            read = inputOf(input, *type);
+        }
+        const Parameter* parameter = openPbrInput(name);
+        const Constant* constant = read ? std::get_if<Constant>(&*read) : nullptr;
+        if (!read || (constant != nullptr && parameter != nullptr && parameter->geometry.empty() && constant->value == parameter->value)) {
+            continue;
+        }
+        out.emplace(name, std::move(*read));
+    }
+    if (!pattern.empty()) {
+        std::erase_if(building_.nodes.at(pattern).inputs, [&needed](const auto& each) { return !needed.contains(each.first); });
+    }
+    return out;
+}
+
+void Reader::dropUnseen(std::map<std::string, Input>* inputs) {
+    // each lobe's weight, and what the names of the lobe's other inputs start with
+    struct Lobe {
+        std::string_view weight;
+        std::string_view prefix;
+        std::string_view normal;
+    };
+    constexpr std::array<Lobe, 6> LOBES { {
+        { .weight = "transmission_weight", .prefix = "transmission_", .normal = {} },
+        { .weight = "subsurface_weight", .prefix = "subsurface_", .normal = {} },
+        { .weight = "coat_weight", .prefix = "coat_", .normal = "geometry_coat_normal" },
+        { .weight = "fuzz_weight", .prefix = "fuzz_", .normal = {} },
+        { .weight = "thin_film_weight", .prefix = "thin_film_", .normal = {} },
+        { .weight = "emission_luminance", .prefix = "emission_", .normal = {} }
+    } };
+    const auto zero = [inputs](std::string_view name) {
+        const auto found = inputs->find(std::string(name));
+        const Constant* constant = found != inputs->end() ? std::get_if<Constant>(&found->second) : nullptr;
+        return constant != nullptr && componentsOf(constant->value) == glm::vec4(0.0F);
+    };
+    for (const Lobe& lobe : LOBES) {
+        // an input at its default was left out, and each of these weights is zero by default
+        const bool unseen = !inputs->contains(std::string(lobe.weight)) || (lobe.weight == "emission_luminance" && zero("emission_color"));
+        if (unseen) {
+            std::erase_if(*inputs, [&lobe](const auto& each) { return each.first.starts_with(lobe.prefix) || each.first == lobe.normal; });
+        }
+    }
+}
+
+void Reader::dropUnread() {
+    std::set<std::string> read;
+    std::vector<std::string> pending;
+    const auto follow = [&pending](const std::map<std::string, Input>& inputs) {
+        for (const auto& [name, input] : inputs) {
+            if (const Output* output = std::get_if<Output>(&input)) {
+                pending.push_back(output->node);
+            }
+        }
+    };
+    for (const std::optional<Shader>* shader : { &building_.surface, &building_.displacement, &building_.volume }) {
+        if (*shader) {
+            follow((*shader)->inputs);
+        }
+    }
+    while (!pending.empty()) {
+        const std::string name = pending.back();
+        pending.pop_back();
+        if (const auto node = building_.nodes.find(name); node != building_.nodes.end() && read.insert(name).second) {
+            follow(node->second.inputs);
+        }
+    }
+    std::erase_if(building_.nodes, [&read](const auto& each) { return !read.contains(each.first); });
+    std::erase_if(nodes_, [&read](const auto& each) { return !read.contains(each.second); });
+}
+
 std::optional<Input> Reader::inputOf(const mx::InputPtr& input, Type type) {
     const std::optional<Source> source = sourceOf(input);
     if (!source) {
@@ -157,7 +271,7 @@ std::optional<Input> Reader::inputOf(const mx::InputPtr& input, Type type) {
             out_.notes.push_back("material " + material_ + "'s input " + input->getName() + " holds no " + std::string(nameOf(type)) + ", and is left out");
             return std::nullopt;
         }
-        return Constant { .type = type, .value = *value, .colourSpace = source->value->getColorSpace() };
+        return Constant { .type = type, .value = *value, .colourSpace = interopSpace(source->value->getColorSpace()) };
     }
     const Upstream& upstream = source->upstream;
     if (upstream.output.empty()) {
@@ -351,7 +465,7 @@ bool Reader::readImage(const mx::NodePtr& image, Texture& texture) {
         return false;
     }
     texture.file = std::get<std::string>(*name);
-    texture.colourSpace = file->getColorSpace();
+    texture.colourSpace = interopSpace(file->getColorSpace());
     const std::optional<std::string> wrapU = textAt(image, "uaddressmode");
     const std::optional<std::string> wrapV = textAt(image, "vaddressmode");
     const std::optional<std::string> filter = textAt(image, "filtertype");

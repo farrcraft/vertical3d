@@ -38,9 +38,11 @@ window, the device or the audio needs goes in that feature.
 OpenUSD is in the manifest's `usd` feature, also a default one, for the same reason: of the api
 libraries only `v3dlib_interchange_usd` uses it, and it is the largest package in the tree. Its
 first install builds TBB and OpenUSD from source, which takes a long time. That feature builds
-OpenUSD without its imaging. The `moya` feature asks for `usd[imaging]`, so a build of moya installs
-OpenUSD with Hydra, and a cold install of the port takes about 33 minutes against 15. moya.exe,
-its Hydra render delegate and the delegate's suite take OpenUSD through that feature.
+OpenUSD without its imaging and with its MaterialX support, and brings MaterialX, which
+`v3dlib_material_materialx` and the glTF and USD readers translate materials with. The `moya`
+feature asks for `usd[imaging,materialx]`, so a build of moya installs OpenUSD with Hydra, and a
+cold install of the port takes about 33 minutes against 15. moya.exe, its Hydra render delegate
+and the delegate's suite take OpenUSD through that feature.
 
 What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
 Imath, OpenSubdiv, OIDN, OpenVDB, and OpenUSD with its imaging. `cmake/v3dDependencies.cmake` looks
@@ -65,7 +67,7 @@ libraries with moya, as the Linux clang job is, names the feature with
 | libjpeg-turbo | |
 | libpng | |
 | llvm | LLVM with Clang's libraries, its tools, and the x86 and NVPTX targets, in the `osl` feature, which `V3D_MOYA_OSL` asks for. **The manifest names it with `default-features: false` itself**, since a port's own dependency does not turn LLVM's default features off, and they add lld, libxml2, zstd and the bindings. vcpkg builds it static, and OSL links it into its own DLLs, so nothing in the tree links it. The Flatpak takes LLVM from the SDK's `llvm23` extension, which is shared, and carries its `libLLVM` and `libclang-cpp`, since the runtime has no LLVM |
-| materialx | MaterialX, in the `moya` feature, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
+| materialx | MaterialX, in the `moya` and `usd` features, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
 | nanosvg | `v3dlib_image` rasterises SVG through it, as the `NanoSVG::nanosvg` and `NanoSVG::nanosvgrast` targets of the `NanoSVG` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
 | oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it as the triplet links, so shared on Windows. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
 | opencolorio | OpenColorIO, in the `moya` feature. `v3dlib_colour` converts between colour spaces through it, for moya and the editor. It is the `OpenColorIO::OpenColorIO` target, linked PRIVATE because no public header includes it. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
@@ -82,7 +84,7 @@ libraries with moya, as the Linux clang job is, names the feature with
 | sqlite3 | `v3dlib_database` reaches it, as the `unofficial::sqlite3::sqlite3` target of the `unofficial-sqlite3` config package. It is linked PRIVATE because no public header includes it. Its JSON functions are built in |
 | tbb | oneTBB, in the `moya` feature. moya's CPU device schedules its work on it, through the `TBB::tbb` target, linked PRIVATE by `v3dlib_moya` because only the device's source includes it. moya.exe also links it, to limit its threads to `--threads`. OpenUSD needs it too, and the Flatpak builds it as a module for both |
 | thorvg | `v3dlib_font` reads the SVG glyphs of colour fonts through it. It comes from the tree's [overlay port](#the-thorvg-overlay-port), not vcpkg's own. The port installs pkg-config files and no CMake config, so `v3d_find_packages` finds its header and library by name and makes the `thorvg::thorvg` target, linked PRIVATE because no public header includes it. vcpkg builds it as a DLL |
-| usd | OpenUSD. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom`, `usdLux` and `usdShade` targets, linked PRIVATE because no public header includes it. The `usd` feature builds it without its imaging. The `moya` feature builds it with Hydra and no OpenGL, Metal or Vulkan, and `cmake/v3dDependencies.cmake` fails the configure of a build of moya whose OpenUSD has no `hd`, `hdsi` or `usdImaging`. A release installs every library of OpenUSD's with its plugins, since Plug loads them by name. The Flatpak builds it as a module, with Hydra and no OpenGL or Vulkan |
+| usd | OpenUSD. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom`, `usdLux` and `usdShade` targets, linked PRIVATE because no public header includes it. The `usd` feature builds it without its imaging, and both features build it with MaterialX, so a stage can refer to a `.mtlx` file. The `moya` feature builds it with Hydra and no OpenGL, Metal or Vulkan, and `cmake/v3dDependencies.cmake` fails the configure of a build of moya whose OpenUSD has no `hd`, `hdsi` or `usdImaging`. A release installs every library of OpenUSD's with its plugins, since Plug loads them by name. The Flatpak builds it as a module, with Hydra and no OpenGL or Vulkan |
 | vcpkg-tool-ispc | The ISPC compiler, a host tool OIDN's port compiles its CPU device with. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), and nothing ships it |
 | vulkan | |
 | vulkan-loader | Linux only. On Windows the loader comes with the GPU driver. **It must have its `wayland`, `xcb` and `xlib` features.** Without them the loader has no surface for a window, and no app can present |
@@ -175,7 +177,7 @@ replace. AddressSanitizer then reports a mismatch on every allocation, and a rep
 
 ### The OpenUSD overlay port
 
-The port in [ports/usd/](../../ports/usd/) is vcpkg's own, from the baseline commit, with two
+The port in [ports/usd/](../../ports/usd/) is vcpkg's own, from the baseline commit, with three
 changes.
 
 **Hydra without OpenGL.** vcpkg's `imaging` feature builds OpenGL, and its `vulkan` feature builds
@@ -191,6 +193,16 @@ moya's render delegate needs only Hydra.
   of `vk_mem_alloc`.
 - When the baseline moves OpenUSD to a new version and the new port is copied over `ports/usd/`,
   make these changes to it again.
+
+**MaterialX without its shader generators.** vcpkg's `materialx` feature asks for MaterialX with its
+GLSL generator and its renderer, which only Storm uses. They need OpenGL.
+
+- The port's `materialx` feature asks for `materialx` with no features. It sets
+  `PXR_ENABLE_MATERIALX_SUPPORT`, which builds `usdMtlx` and `hdMtlx`. Both need MaterialX's core
+  and format libraries alone. The Flatpak's OpenUSD module sets the same option.
+- `usdMtlx` is the plugin that opens a `.mtlx` file as a layer. It is copied beside each program
+  with OpenUSD's other plugins.
+- When the baseline moves OpenUSD to a new version, make the change to the new port again.
 
 **A header Clang cannot build.** OpenUSD's `schemaRegistry.h` holds maps whose values own a
 `unique_ptr` to `UsdPrimDefinition`, a type the header only declares, and looks them up in

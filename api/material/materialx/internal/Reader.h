@@ -35,7 +35,6 @@ class Reader {
     /** The document's materials, and the notes on what was left out or translated. **/
     Read read();
 
- private:
     /** The node and the output of it that an input reads. **/
     struct Upstream {
         MaterialX::NodePtr node;
@@ -52,6 +51,17 @@ class Reader {
         Upstream upstream;
     };
 
+    /** What an input reads, or none when it reads nothing. **/
+    static std::optional<Source> sourceOf(const MaterialX::InputPtr& input);
+
+    /**
+     * A texture read as the writer writes one onto an input of a type: an image, then a channel's
+     * extract, a scale's multiply and a bias's add, each there only when it changes the image.
+     * None for any other shape.
+     **/
+    static std::optional<Texture> textureOf(const MaterialX::NodePtr& top, Type type);
+
+ private:
     /** Starts a material of a name, with a new id and no terminal, whose shaders are read next. **/
     void begin(const std::string& name);
 
@@ -70,8 +80,20 @@ class Reader {
     /** The name of a pattern node read into the material, reading it the first time, or none. **/
     std::optional<std::string> pattern(const MaterialX::NodePtr& node);
 
-    /** What an input reads, or none when it reads nothing. **/
-    static std::optional<Source> sourceOf(const MaterialX::InputPtr& input);
+    /**
+     * The inputs of OpenPBR's node that a translation node feeds, each as the value, the texture
+     * or the attribute the translation comes to. An input it does not come to one for is fed by
+     * the translation node, which becomes a pattern node with only the inputs those need. An
+     * input at OpenPBR's default is left out, and so are the inputs of a lobe whose weight is
+     * zero.
+     **/
+    std::map<std::string, Input> translatedInputs(const MaterialX::NodePtr& node, const MaterialX::NodeDefPtr& def);
+
+    /** Takes out of a surface's inputs those of each lobe that a weight of zero leaves unseen. **/
+    static void dropUnseen(std::map<std::string, Input>* inputs);
+
+    /** Takes out of the material being read the pattern nodes that nothing reads. **/
+    void dropUnread();
 
     /** The node that feeds an input of a node by its only output, or none. **/
     static MaterialX::NodePtr feeding(const MaterialX::NodePtr& node, const std::string& input);
@@ -105,13 +127,6 @@ class Reader {
 
     /** A texture read as a normal map, as the writer writes one, or none. **/
     static std::optional<Texture> normalMap(const MaterialX::NodePtr& top);
-
-    /**
-     * A texture read as the writer writes one onto an input of a type: an image, then a channel's
-     * extract, a scale's multiply and a bias's add, each there only when it changes the image.
-     * None for any other shape.
-     **/
-    static std::optional<Texture> textureOf(const MaterialX::NodePtr& top, Type type);
 
     MaterialX::DocumentPtr document_;
     Read out_;

@@ -60,6 +60,9 @@ that section to its version, and the section becomes the release's notes.
   mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
   export writes the materials to a `.mtlx` document that the RIB file names. An item with no
   material renders as before.
+- `api/interchange` reads materials from glTF and USD, translated onto OpenPBR, with the slot each
+  face of a mesh is in and the images a file embeds. The glTF reader and writer are a library of
+  their own, `v3dlib_interchange_gltf`, and OpenUSD is built with MaterialX.
 - The Shading workspace edits materials. A Materials panel makes, renames, duplicates, deletes and
   assigns them, and a Material Editor sets each of OpenPBR's inputs to a value or a texture. A
   rendered view sits beside the shaded one, and shaded views draw a face in its material's base

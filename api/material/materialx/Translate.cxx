@@ -40,7 +40,10 @@ constexpr std::array kTranslations {
             // number at a scale of one
             Passed { .from = "transmission_dispersion", .to = "transmission_dispersion_abbe_number", .valued = true },
             Passed { .to = "transmission_dispersion_scale", .fixed = "1" } } },
-    Translation { .definition = "ND_UsdPreviewSurface_surfaceshader", .translator = "ND_UsdPreviewSurface_to_open_pbr_surface", .passed = {} },
+    Translation { .definition = "ND_UsdPreviewSurface_surfaceshader", .translator = "ND_UsdPreviewSurface_to_open_pbr_surface",
+        // the opacity is OpenPBR's in either of its modes
+        .passed = {},
+        .either = "opacityMode" },
     Translation { .definition = "ND_gltf_pbr_surfaceshader",
         .translator = "ND_gltf_pbr_to_open_pbr_surface",
         .passed = { Passed { .from = "normal", .to = "geometry_normal" }, Passed { .from = "tangent", .to = "geometry_tangent" },
@@ -133,6 +136,31 @@ mx::NodeDefPtr definitionIn(const mx::DocumentPtr& document, const std::string& 
 std::string translatorOf(const std::string& definition) {
     const Translation* translation = translationOf(definition);
     return translation != nullptr ? std::string(translation->translator) : std::string();
+}
+
+std::vector<std::string> untranslated(const MaterialX::NodePtr& surface) {
+    std::vector<std::string> names;
+    const mx::NodeDefPtr def = surface->getNodeDef();
+    const Translation* translation = def ? translationOf(def->getName()) : nullptr;
+    const mx::NodeDefPtr translator = translation != nullptr ? definitionIn(surface->getDocument(), translation->translator) : nullptr;
+    if (!translator) {
+        return names;
+    }
+    for (const mx::InputPtr& input : surface->getInputs()) {
+        const std::string& name = input->getName();
+        const bool passes = std::ranges::any_of(translation->passed, [&name](const Passed& passed) {
+            return passed.from != nullptr && name == passed.from;
+        });
+        const bool taken = passes || translator->getActiveInput(name) || (translation->either != nullptr && name == translation->either);
+        const mx::InputPtr declared = def->getActiveInput(name);
+        const mx::ValuePtr value = input->getValue();
+        const mx::ValuePtr rest = declared ? declared->getValue() : nullptr;
+        const bool atRest = value && rest && value->getValueString() == rest->getValueString();
+        if (!taken && !atRest) {
+            names.push_back(name);
+        }
+    }
+    return names;
 }
 
 MaterialX::NodePtr translated(const MaterialX::DocumentPtr& document, const MaterialX::NodePtr& surface, std::vector<std::string>& reports) {

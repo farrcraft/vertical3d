@@ -14,12 +14,12 @@
 #include <api/brep/Topology.h>
 #include <api/brep/Triangulation.h>
 #include <api/curve/Curves.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Scene.h>
@@ -93,14 +93,14 @@ std::vector<T> ordered(const std::vector<T>& values, v3d::brep::Domain domain, c
  * The interchange domain of a layer's domain, or none for an edge, which an interchange mesh
  * gives no values for.
  **/
-std::optional<interchange::Domain> domainOf(v3d::brep::Domain domain) {
+std::optional<interchange::mesh::Domain> domainOf(v3d::brep::Domain domain) {
     switch (domain) {
         case v3d::brep::Domain::Point:
-            return interchange::Domain::Point;
+            return interchange::mesh::Domain::Point;
         case v3d::brep::Domain::Face:
-            return interchange::Domain::Face;
+            return interchange::mesh::Domain::Face;
         case v3d::brep::Domain::Corner:
-            return interchange::Domain::Corner;
+            return interchange::mesh::Domain::Corner;
         case v3d::brep::Domain::Edge:
             break;
     }
@@ -163,7 +163,7 @@ bool carry(const v3d::brep::Layer& layer, const std::vector<v3d::brep::Index>& c
         }
         return true;
     }
-    const std::optional<interchange::Domain> domain = domainOf(layer.domain);
+    const std::optional<interchange::mesh::Domain> domain = domainOf(layer.domain);
     if (layer.type == v3d::brep::Type::Uv && domain) {
         made->uvs.push_back({ .name = layer.name, .domain = *domain,
             .values = ordered(std::get<std::vector<glm::vec2>>(layer.values), layer.domain, corners) });
@@ -180,7 +180,7 @@ bool carry(const v3d::brep::Layer& layer, const std::vector<v3d::brep::Index>& c
     std::visit(
         [&](const auto& values) {
             using Value = std::decay_t<decltype(values)>::value_type;
-            made->others.emplace_back(interchange::Attribute<Value>{ .name = layer.name, .domain = *domain,
+            made->others.emplace_back(interchange::mesh::Attribute<Value>{ .name = layer.name, .domain = *domain,
                 .values = ordered(values, layer.domain, corners) });
         },
         layer.values);
@@ -462,7 +462,7 @@ interchange::Mesh Exporter::meshOf(const v3d::brep::BRep& geometry, const std::s
     }
     Ends ends;
     const std::vector<v3d::brep::Index> corners = addFaces(geometry, &made, &ends);
-    made.normals = interchange::Attribute<glm::vec3>{ .name = "normals", .domain = interchange::Domain::Corner,
+    made.normals = interchange::mesh::Attribute<glm::vec3>{ .name = "normals", .domain = interchange::mesh::Domain::Corner,
         .values = ordered(v3d::brep::cornerNormals(geometry), v3d::brep::Domain::Corner, corners) };
     if (!geometry.slots().empty()) {
         export_.notes.push_back("the materials of mesh " + name + " are left out");

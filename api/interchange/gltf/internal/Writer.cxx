@@ -6,11 +6,11 @@
 #include "Writer.h"
 
 #include <api/brep/Triangulation.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 
@@ -36,7 +36,7 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::interchange::internal {
+namespace v3d::interchange::gltf::internal {
 
 namespace {
 
@@ -85,15 +85,15 @@ std::string_view interpolationOf(Channel::Interpolation interpolation) {
 /**
  * How many parts of a mesh an attribute on a domain gives a value for.
  **/
-std::size_t partsOf(const Mesh& mesh, Domain domain) {
+std::size_t partsOf(const Mesh& mesh, mesh::Domain domain) {
     switch (domain) {
-        case Domain::Face:
+        case mesh::Domain::Face:
             return mesh.counts.size();
-        case Domain::Point:
+        case mesh::Domain::Point:
             return mesh.points.size();
-        case Domain::Corner:
+        case mesh::Domain::Corner:
             return mesh.indices.size();
-        case Domain::Mesh:
+        case mesh::Domain::Mesh:
             break;
     }
     return 1;
@@ -145,15 +145,15 @@ glm::vec3 faceNormal(const Mesh& mesh, std::size_t start, std::size_t count) {
  *
  * @param faceOf the face of each corner
  **/
-std::size_t partOf(const Mesh& mesh, const std::vector<std::size_t>& faceOf, Domain domain, std::size_t corner) {
+std::size_t partOf(const Mesh& mesh, const std::vector<std::size_t>& faceOf, mesh::Domain domain, std::size_t corner) {
     switch (domain) {
-        case Domain::Face:
+        case mesh::Domain::Face:
             return faceOf[corner];
-        case Domain::Point:
+        case mesh::Domain::Point:
             return mesh.indices[corner];
-        case Domain::Corner:
+        case mesh::Domain::Corner:
             return corner;
-        case Domain::Mesh:
+        case mesh::Domain::Mesh:
             break;
     }
     return 0;
@@ -277,7 +277,7 @@ std::size_t Writer::addIndices(const std::vector<std::uint32_t>& indices) {
 }
 
 template <typename T, typename Convert>
-void Writer::addColumn(const Mesh& mesh, const std::vector<std::size_t>& faceOf, const std::string& name, const Attribute<T>& attribute,
+void Writer::addColumn(const Mesh& mesh, const std::vector<std::size_t>& faceOf, const std::string& name, const mesh::Attribute<T>& attribute,
     Convert convert, std::vector<Column>* columns) {
     if (attribute.values.size() != partsOf(mesh, attribute.domain)) {
         notes_.push_back("attribute " + attribute.name + " of mesh " + mesh.name + " does not hold one value for each part, so it is left out");
@@ -333,7 +333,7 @@ std::vector<Writer::Column> Writer::columnsOf(const Mesh& mesh, const std::vecto
     for (std::size_t index = 0; index < mesh.colors.size(); index++) {
         addColumn(mesh, faceOf, "COLOR_" + std::to_string(index), mesh.colors[index], same, &columns);
     }
-    for (const AnyAttribute& other : mesh.others) {
+    for (const mesh::AnyAttribute& other : mesh.others) {
         std::visit(
             [&](const auto& attribute) {
                 using Value = std::decay_t<decltype(attribute.values)>::value_type;
@@ -695,4 +695,4 @@ void Writer::addAnimation() {
     }
 }
 
-};  // namespace v3d::interchange::internal
+};  // namespace v3d::interchange::gltf::internal

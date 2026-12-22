@@ -63,7 +63,7 @@ boost::filesystem::path layerFor(const boost::filesystem::path& package) {
 
 };  // namespace
 
-Read read(const std::string& path) {
+Read read(const std::string& path, const boost::filesystem::path& materialx) {
     // OpenUSD says why it could not open a stage by posting errors to the thread, and returns
     // null. The mark collects them for the reason
     const pxr::TfErrorMark mark;
@@ -71,7 +71,7 @@ Read read(const std::string& path) {
     try {
         const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
         if (stage != nullptr) {
-            return internal::Reader(stage).read();
+            return internal::Reader(stage).read(materialx);
         }
     } catch (const std::exception& exception) {
         thrown.emplace_back(exception.what());

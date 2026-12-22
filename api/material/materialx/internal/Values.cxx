@@ -16,6 +16,8 @@
 #include <charconv>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <variant>
 
 #include <glm/vec2.hpp>
@@ -85,6 +87,22 @@ Value valueFrom(const glm::vec4& components, Type type) {
         case 4: return components;
         default: return components.x;
     }
+}
+
+std::string interopSpace(const std::string& name) {
+    constexpr std::array<std::pair<std::string_view, std::string_view>, 13> SPACES { {
+        { "srgb_texture", "srgb_rec709_scene" }, { "sRGB", "srgb_rec709_scene" }, { "lin_rec709", "lin_rec709_scene" },
+        { "g18_rec709", "g18_rec709_scene" }, { "g22_rec709", "g22_rec709_scene" }, { "lin_ap1", "lin_ap1_scene" },
+        { "acescg", "lin_ap1_scene" }, { "g22_ap1", "g22_ap1_scene" }, { "lin_adobergb", "lin_adobergb_scene" },
+        { "adobergb", "g22_adobergb_scene" }, { "srgb_displayp3", "srgb_p3d65_scene" }, { "lin_displayp3", "lin_p3d65_scene" },
+        { "raw", "data" }
+    } };
+    for (const auto& [named, id] : SPACES) {
+        if (name == named) {
+            return std::string(id);
+        }
+    }
+    return name;
 }
 
 std::optional<Value> valueOf(const MaterialX::ValueElement& element, Type type) {

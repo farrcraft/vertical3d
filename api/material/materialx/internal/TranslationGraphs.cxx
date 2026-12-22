@@ -177,7 +177,10 @@ constexpr const char* kUsd = R"(
 // micrometres. An alpha mode of MASK cuts the surface out where alpha falls below the cutoff,
 // BLEND takes alpha as the opacity, and OPAQUE is opaque. The clearcoat's index is glTF's fixed
 // 1.5. The dispersion, 20 over an Abbe number, is OpenPBR's dispersion scale at OpenPBR's default
-// Abbe number of 20. The volume and occlusion inputs have no counterpart, and are left out.
+// Abbe number of 20. Light that passes through is tinted by the base colour at the surface where
+// the volume does not attenuate it. Where it does, the attenuation's colour is reached at the
+// attenuation's distance, which is OpenPBR's transmission depth, and OpenPBR has no second tint for
+// the base colour. The thickness and occlusion inputs have no counterpart, and are left out.
 constexpr const char* kGltf = R"(
   <nodedef name="ND_gltf_pbr_to_open_pbr_surface" node="gltf_pbr_to_open_pbr_surface" nodegroup="translation">
     <input name="base_color" type="color3" value="1, 1, 1" />
@@ -201,6 +204,8 @@ constexpr const char* kGltf = R"(
     <input name="emissive_strength" type="float" value="1" />
     <input name="anisotropy_strength" type="float" value="0" />
     <input name="dispersion" type="float" value="0" />
+    <input name="attenuation_distance" type="float" value="0" />
+    <input name="attenuation_color" type="color3" value="1, 1, 1" />
     <output name="base_weight_out" type="float" />
     <output name="base_color_out" type="color3" />
     <output name="base_metalness_out" type="float" />
@@ -210,6 +215,8 @@ constexpr const char* kGltf = R"(
     <output name="specular_roughness_anisotropy_out" type="float" />
     <output name="specular_ior_out" type="float" />
     <output name="transmission_weight_out" type="float" />
+    <output name="transmission_color_out" type="color3" />
+    <output name="transmission_depth_out" type="float" />
     <output name="transmission_dispersion_scale_out" type="float" />
     <output name="coat_weight_out" type="float" />
     <output name="coat_roughness_out" type="float" />
@@ -251,6 +258,15 @@ constexpr const char* kGltf = R"(
     </dot>
     <dot name="transmissionWeight" type="float">
       <input name="in" type="float" interfacename="transmission" />
+    </dot>
+    <ifgreater name="transmissionColor" type="color3">
+      <input name="value1" type="float" interfacename="attenuation_distance" />
+      <input name="value2" type="float" value="0" />
+      <input name="in1" type="color3" interfacename="attenuation_color" />
+      <input name="in2" type="color3" interfacename="base_color" />
+    </ifgreater>
+    <dot name="transmissionDepth" type="float">
+      <input name="in" type="float" interfacename="attenuation_distance" />
     </dot>
     <dot name="transmissionDispersionScale" type="float">
       <input name="in" type="float" interfacename="dispersion" />
@@ -326,6 +342,8 @@ constexpr const char* kGltf = R"(
     <output name="specular_roughness_anisotropy_out" type="float" nodename="specularAnisotropy" />
     <output name="specular_ior_out" type="float" nodename="specularIor" />
     <output name="transmission_weight_out" type="float" nodename="transmissionWeight" />
+    <output name="transmission_color_out" type="color3" nodename="transmissionColor" />
+    <output name="transmission_depth_out" type="float" nodename="transmissionDepth" />
     <output name="transmission_dispersion_scale_out" type="float" nodename="transmissionDispersionScale" />
     <output name="coat_weight_out" type="float" nodename="coatWeight" />
     <output name="coat_roughness_out" type="float" nodename="coatRoughness" />

@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-namespace v3d::interchange {
+namespace v3d::interchange::mesh {
 
 /**
  * A crease at a point, with a sharpness from 0 to 10, where 10 is infinitely sharp.
@@ -19,4 +19,4 @@ struct PointCrease {
     bool operator==(const PointCrease& other) const = default;
 };
 
-};  // namespace v3d::interchange
+};  // namespace v3d::interchange::mesh

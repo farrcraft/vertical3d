@@ -179,8 +179,10 @@ name, and a node graph implements it.
   iridescence's thickness is in nanometres and the thin film's in micrometres. An `alpha_mode`
   of MASK cuts the surface out by `alpha_cutoff`, BLEND takes `alpha` as the opacity, and
   OPAQUE is opaque. Its `dispersion`, 20 over an Abbe number, is the dispersion scale at
-  OpenPBR's default Abbe number of 20. Its volume and occlusion have no counterpart, and its
-  clearcoat's index is a fixed 1.5.
+  OpenPBR's default Abbe number of 20. An `attenuation_distance` above zero is the
+  transmission's depth, with `attenuation_color` as its colour. Without one, the base colour
+  tints the transmission at the surface. Its `thickness` and `occlusion` have no counterpart, and
+  its clearcoat's index is a fixed 1.5.
 - **A translation missing from the libraries is reported**, and the surface is left as it was.
 - **Without the libraries**, a MaterialX material is diffuse, and the reason is reported.
 

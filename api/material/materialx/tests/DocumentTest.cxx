@@ -28,6 +28,7 @@
 #include <variant>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -246,16 +247,19 @@ BOOST_AUTO_TEST_CASE(usd_preview_surface_reads_as_openpbr) {
 )";
     const std::expected<Read, v3d::type::Failure> read = v3d::material::materialx::readText(text, libraries());
     BOOST_TEST_REQUIRE(read.has_value());
-    BOOST_TEST(notes(*read, "surface of ND_UsdPreviewSurface_surfaceshader is translated onto OpenPBR Surface"));
+    BOOST_TEST(read->notes.empty());
+    BOOST_TEST_REQUIRE(read->translated.size() == 1U);
+    BOOST_TEST(read->translated.front() == "material previewed's surface of ND_UsdPreviewSurface_surfaceshader is translated onto OpenPBR Surface");
     BOOST_TEST_REQUIRE(read->materials.size() == 1U);
     const Material& previewed = read->materials.front();
     const Shader& surface = required(previewed.surface);
     BOOST_TEST(surface.definition == v3d::material::kOpenPbrSurface);
-    BOOST_TEST((surface.inputs.at("base_color") == Input(Output { .node = "preview_translation", .output = "base_color_out" })));
-    const Node& translation = previewed.nodes.at("preview_translation");
-    BOOST_TEST(translation.definition == "ND_UsdPreviewSurface_to_open_pbr_surface");
-    BOOST_TEST((translation.inputs.at("diffuseColor") == Input(Constant { .type = Type::Color3, .value = glm::vec3(0.2F, 0.4F, 0.6F), .colourSpace = {} })));
-    BOOST_TEST((translation.inputs.at("roughness") == Input(Constant { .type = Type::Float, .value = 0.25F, .colourSpace = {} })));
+    // each input the translation comes to a value for reads as one, and the rest are at OpenPBR's
+    // defaults
+    BOOST_TEST(surface.inputs.size() == 2U);
+    BOOST_TEST((surface.inputs.at("base_color") == Input(Constant { .type = Type::Color3, .value = glm::vec3(0.2F, 0.4F, 0.6F), .colourSpace = {} })));
+    BOOST_TEST((surface.inputs.at("specular_roughness") == Input(number(0.25F))));
+    BOOST_TEST(previewed.nodes.empty());
     BOOST_TEST(v3d::material::materialx::check(previewed, libraries()).empty());
 }
 
@@ -278,7 +282,78 @@ BOOST_AUTO_TEST_CASE(standard_surface_passes_thin_walled) {
     const Shader& surface = required(sheet.surface);
     BOOST_TEST(surface.definition == v3d::material::kOpenPbrSurface);
     BOOST_TEST((surface.inputs.at("geometry_thin_walled") == Input(Constant { .type = Type::Boolean, .value = true, .colourSpace = {} })));
-    BOOST_TEST(sheet.nodes.at("paper_translation").definition == "ND_standard_surface_to_open_pbr_surface");
+    BOOST_TEST(sheet.nodes.empty());
+}
+
+// a texture keeps through its translation what scales it, a normal map keeps its strength and the
+// way its green points, and an input no translation takes is noted
+BOOST_AUTO_TEST_CASE(textures_read_through_a_translation) {
+    Texture base;
+    base.file = "bark.png";
+    base.colourSpace = "srgb_rec709_scene";
+    base.scale = glm::vec4(0.5F, 0.25F, 1.0F, 1.0F);
+    Texture metal;
+    metal.file = "packed.png";
+    metal.channel = Texture::Channel::Blue;
+    metal.scale.x = 0.5F;
+    metal.bias.x = 0.25F;
+    Texture bumps;
+    bumps.file = "bumps.png";
+    bumps.normalScale = 0.75F;
+    bumps.green = Texture::Green::Down;
+    Material bark = Material::make("bark");
+    bark.surface = Shader { .definition = "ND_UsdPreviewSurface_surfaceshader",
+        .version = {},
+        .inputs = { { "diffuseColor", base }, { "metallic", metal }, { "normal", bumps }, { "occlusion", number(0.5F) }, { "sheen", number(1.0F) } } };
+    const Read read = v3d::material::materialx::onOpenPbr({ bark }, libraries());
+
+    BOOST_TEST_REQUIRE(read.materials.size() == 1U);
+    const Material& made = read.materials.front();
+    BOOST_TEST((made.id == bark.id));
+    const Shader& surface = required(made.surface);
+    BOOST_TEST((surface.inputs.at("base_color") == Input(base)));
+    BOOST_TEST((surface.inputs.at("base_metalness") == Input(metal)));
+    BOOST_TEST((surface.inputs.at("geometry_normal") == Input(bumps)));
+    BOOST_TEST(made.nodes.empty());
+    BOOST_TEST(read.notes.size() == 2U);
+    BOOST_TEST(notes(read, "material bark's input sheen is not one ND_UsdPreviewSurface_surfaceshader has, and is left out"));
+    BOOST_TEST(notes(read, "material bark's occlusion has no counterpart in OpenPBR Surface, and is left out"));
+}
+
+// an input the translation works out from a texture as no texture can say is fed by the
+// translation, which keeps only the inputs that input needs
+BOOST_AUTO_TEST_CASE(what_no_texture_says_stays_a_pattern) {
+    Texture leaf;
+    leaf.file = "leaf.png";
+    leaf.channel = Texture::Channel::Alpha;
+    Material masked = Material::make("masked");
+    masked.surface = Shader { .definition = "ND_UsdPreviewSurface_surfaceshader",
+        .version = {},
+        .inputs = { { "roughness", number(0.25F) }, { "opacity", leaf }, { "opacityThreshold", number(0.5F) } } };
+    const Read read = v3d::material::materialx::onOpenPbr({ masked }, libraries());
+
+    BOOST_TEST_REQUIRE(read.materials.size() == 1U);
+    const Material& made = read.materials.front();
+    const Shader& surface = required(made.surface);
+    BOOST_TEST((surface.inputs.at("specular_roughness") == Input(number(0.25F))));
+    BOOST_TEST_REQUIRE(made.nodes.size() == 1U);
+    const auto& [name, node] = *made.nodes.begin();
+    BOOST_TEST((surface.inputs.at("geometry_opacity") == Input(Output { .node = name, .output = "geometry_opacity_out" })));
+    BOOST_TEST(node.definition == "ND_UsdPreviewSurface_to_open_pbr_surface");
+    BOOST_TEST((node.inputs.at("opacity") == Input(leaf)));
+    BOOST_TEST(!node.inputs.contains("roughness"));
+    BOOST_TEST(v3d::material::materialx::check(made, libraries()).empty());
+}
+
+// without the libraries a material keeps its name and has no surface
+BOOST_AUTO_TEST_CASE(a_translation_needs_the_libraries) {
+    const Material plain = Material::make("plain");
+    const Read read = v3d::material::materialx::onOpenPbr({ plain }, boost::filesystem::path("no such directory"));
+
+    BOOST_TEST_REQUIRE(read.materials.size() == 1U);
+    BOOST_TEST(read.materials.front().name == "plain");
+    BOOST_TEST(!read.materials.front().surface.has_value());
+    BOOST_TEST(notes(read, "the materials have no surface"));
 }
 
 // a surface of no translation is kept with a note, a node of no definition is noted and left out,

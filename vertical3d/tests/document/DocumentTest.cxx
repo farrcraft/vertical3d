@@ -577,7 +577,7 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_imports_as_one_change) {
 
 /**
  * A stage whose mesh is bound to a material written in OSL imports the mesh, and its outcome
- * counts the material it left out.
+ * counts the surface it left out. The scope that holds the material is no item.
  **/
 BOOST_AUTO_TEST_CASE(a_usd_stage_says_it_left_its_materials_out) {
     const Scratch scratch("materials");
@@ -585,7 +585,7 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_says_it_left_its_materials_out) {
 
     const v3d::editor::document::Outcome imported = edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "osl_material.usda");
     BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
-    BOOST_CHECK_EQUAL(said(imported), "imported 2 items from osl_material.usda - 1 thing left out, which the log lists");
+    BOOST_CHECK_EQUAL(said(imported), "imported 1 item from osl_material.usda - 1 thing left out, which the log lists");
 }
 
 /**

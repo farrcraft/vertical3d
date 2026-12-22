@@ -253,8 +253,9 @@ long checks, on a pull request with the label `long-checks` and on every push to
   under `V3D_SANITIZE`, so their suites run under both sanitizers. See
   [Testing.md](Testing.md#sanitizers).
   [scripts/portable/build.sh](../../scripts/portable/build.sh) holds the list: asset,
-  asset_media, brep, curve, database, ecs, event, font, grid, image, interchange, log, rib
-  and type. It configures with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which
+  asset_media, brep, curve, database, ecs, event, font, grid, image, interchange,
+  interchange_gltf, log, material, material_materialx, rib and type. It configures with
+  `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which
   leaves out the manifest's `platform` and `usd` features. The script has four stages, and
   the job runs each on a runner of its own. `libraries` builds the libraries and runs their
   suites, `moya` builds moya and runs its suite, `rgb` does the same for moya's RGB build, and
@@ -651,8 +652,9 @@ to a temporary.
   new packages, run `ninja -C out/build/<config> -t clean`, configure again and build. It
   deletes the build's outputs and leaves `vcpkg_installed/` alone.
 - **cgltf has no CMake config.** It is a single header. `cmake/v3dDependencies.cmake` finds it with
-  `find_path(V3D_CGLTF_INCLUDE_DIR ...)`, and `v3dlib_interchange` and `v3dlib_asset_media` each
-  add that directory to their own include path. Its implementation is compiled once for every
+  `find_path(V3D_CGLTF_INCLUDE_DIR ...)`, and `v3dlib_interchange`,
+  `v3dlib_interchange_gltf` and `v3dlib_asset_media` each add that directory to their own include
+  path. Its implementation is compiled once for every
   program, in
   [api/interchange/CgltfImpl.cxx](../../api/interchange/CgltfImpl.cxx). That file is
   excluded from both static analysers.

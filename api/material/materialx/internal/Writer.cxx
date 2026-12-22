@@ -170,7 +170,8 @@ Writer::Written Writer::setInput(const mx::NodePtr& node, const std::string& nam
                 feeding->setInputValue("geomprop", attribute->name, "string");
             }
         } else {
-            feeding = textureNodes(std::get<Texture>(input), *type, isNormal(name), base);
+            const Texture& texture = std::get<Texture>(input);
+            feeding = def->getName() == kTangentNormals && name == "normal" ? tangentNodes(texture, base) : textureNodes(texture, *type, isNormal(name), base);
         }
         if (!feeding) {
             return v3d::type::fail(where + " needs a definition the libraries do not hold");
@@ -312,6 +313,18 @@ mx::NodePtr Writer::normalNodes(const Texture& texture, mx::NodePtr top, const s
         top->setInputValue("scale", valueString(texture.normalScale, Type::Float), "float");
     }
     return top;
+}
+
+mx::NodePtr Writer::tangentNodes(const Texture& texture, const std::string& base) {
+    // a sample t stands for the normal 2t - 1, with x and y scaled by the map's strength and y
+    // turned over where green points down
+    const float strength = texture.normalScale;
+    const float green = texture.green == Texture::Green::Down ? -strength : strength;
+    Texture moved = texture;
+    moved.scale = glm::vec4(2.0F * strength, 2.0F * green, 2.0F, 1.0F);
+    moved.bias = glm::vec4(-strength, -green, -1.0F, 0.0F);
+    const mx::NodePtr image = imageNode(texture, Type::Vector3, base);
+    return image ? adjustedNodes(moved, Type::Vector3, image, base) : nullptr;
 }
 
 mx::NodePtr Writer::adjustedNodes(const Texture& texture, Type type, mx::NodePtr top, const std::string& base) {

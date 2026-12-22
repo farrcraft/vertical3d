@@ -11,7 +11,7 @@
 #include <api/animation/Curve.h>
 #include <api/brep/Primitives.h>
 #include <api/colour/Config.h>
-#include <api/interchange/Gltf.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
@@ -24,6 +24,8 @@
 #include <api/material/textures/Set.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <moya/libmoya/Executable.h>
+#include <moya/libmoya/material/Library.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Create.h>
@@ -237,11 +239,13 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
     std::string extension = file.extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
         [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+    // the renders' own libraries, which a file's materials are translated against
+    const boost::filesystem::path materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory;
     v3d::interchange::Read read;
     if (extension == ".gltf" || extension == ".glb") {
-        read = v3d::interchange::readGltf(file.string());
+        read = v3d::interchange::gltf::read(file.string(), materialx);
     } else if (extension == ".usd" || extension == ".usda" || extension == ".usdc" || extension == ".usdz") {
-        read = v3d::interchange::usd::read(file.string());
+        read = v3d::interchange::usd::read(file.string(), materialx);
     } else {
         return v3d::type::fail("import: " + name + " is neither glTF nor USD");
     }
@@ -822,7 +826,7 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     boost::filesystem::create_directories(file.parent_path(), made);
     const scene::Export exported = scene::exportScene(*scene_);
     const std::expected<std::vector<std::string>, v3d::type::Failure> written = gltf
-        ? v3d::interchange::writeGltf(exported.scene, file.string())
+        ? v3d::interchange::gltf::write(exported.scene, file.string())
         : v3d::interchange::usd::write(exported.scene, file.string(), scene::metres(scene_->length()));
     if (!written) {
         return v3d::type::fail("export: " + written.error().describe());

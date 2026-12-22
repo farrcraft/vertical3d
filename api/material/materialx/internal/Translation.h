@@ -34,6 +34,8 @@ struct Translation {
     const char* definition { nullptr };
     const char* translator { nullptr };
     std::array<Passed, kMostPassed> passed {};
+    /** An input the translation gives the same surface for whatever its value, or none. **/
+    const char* either { nullptr };
 };
 
 };  // namespace v3d::material::materialx::internal

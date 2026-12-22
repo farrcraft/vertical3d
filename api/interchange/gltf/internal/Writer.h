@@ -5,11 +5,11 @@
 
 #pragma once
 
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 
@@ -22,10 +22,10 @@
 
 #include <boost/json.hpp>
 
-namespace v3d::interchange::internal {
+namespace v3d::interchange::gltf::internal {
 
 /**
- * Makes a glTF 2.0 document of a scene, with the one buffer its accessors read, as writeGltf()
+ * Makes a glTF 2.0 document of a scene, with the one buffer its accessors read, as gltf::write()
  * describes. A writer runs once.
  **/
 class Writer final {
@@ -125,7 +125,7 @@ class Writer final {
      * left out when it does not hold one value for each part.
      **/
     template <typename T, typename Convert>
-    void addColumn(const Mesh& mesh, const std::vector<std::size_t>& faceOf, const std::string& name, const Attribute<T>& attribute,
+    void addColumn(const Mesh& mesh, const std::vector<std::size_t>& faceOf, const std::string& name, const mesh::Attribute<T>& attribute,
         Convert convert, std::vector<Column>* columns);
 
     /**
@@ -189,4 +189,4 @@ class Writer final {
     std::vector<std::optional<std::size_t>> meshes_;
 };
 
-};  // namespace v3d::interchange::internal
+};  // namespace v3d::interchange::gltf::internal

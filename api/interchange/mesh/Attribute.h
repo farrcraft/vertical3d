@@ -14,7 +14,10 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::interchange {
+/**
+ * What a mesh holds beside its points and faces: attributes, creases and material slots.
+ **/
+namespace v3d::interchange::mesh {
 
 /**
  * The part of a mesh an attribute gives one value for.
@@ -43,4 +46,4 @@ struct Attribute {
  **/
 using AnyAttribute = std::variant<Attribute<bool>, Attribute<std::int32_t>, Attribute<float>, Attribute<glm::vec2>, Attribute<glm::vec3>, Attribute<glm::vec4>>;
 
-};  // namespace v3d::interchange
+};  // namespace v3d::interchange::mesh

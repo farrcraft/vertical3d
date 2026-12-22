@@ -9,12 +9,12 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Layer.h>
 #include <api/brep/build/Polygons.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -119,7 +119,7 @@ class Importer final {
      * onPoints.
      **/
     template <typename T>
-    void addCorners(const Corners& corners, const v3d::interchange::Attribute<T>& attribute, std::string_view name, v3d::brep::Type type);
+    void addCorners(const Corners& corners, const v3d::interchange::mesh::Attribute<T>& attribute, std::string_view name, v3d::brep::Type type);
 
     void addChannel(const v3d::interchange::Channel& channel, std::size_t item);
 

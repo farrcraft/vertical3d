@@ -3,13 +3,13 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
-#include <api/interchange/Gltf.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 
@@ -38,13 +38,13 @@
 
 namespace {
 
-using v3d::interchange::AnyAttribute;
-using v3d::interchange::Attribute;
 using v3d::interchange::Camera;
 using v3d::interchange::Channel;
-using v3d::interchange::Domain;
 using v3d::interchange::Imported;
 using v3d::interchange::Light;
+using v3d::interchange::mesh::AnyAttribute;
+using v3d::interchange::mesh::Attribute;
+using v3d::interchange::mesh::Domain;
 using v3d::interchange::Mesh;
 using v3d::interchange::Node;
 using v3d::interchange::Scene;
@@ -61,13 +61,13 @@ std::string writtenPath(const std::string& name) {
 }
 
 Imported readFile(const std::string& path) {
-    const v3d::interchange::Read read = v3d::interchange::readGltf(path);
+    const v3d::interchange::Read read = v3d::interchange::gltf::read(path, V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     return *read;
 }
 
 std::vector<std::string> writeFile(const Scene& scene, const std::string& path) {
-    const auto written = v3d::interchange::writeGltf(scene, path);
+    const auto written = v3d::interchange::gltf::write(scene, path);
     BOOST_REQUIRE_MESSAGE(written, (written ? std::string() : written.error().describe()));
     return *written;
 }
@@ -624,11 +624,11 @@ BOOST_AUTO_TEST_CASE(gltf_writes_nodes_cameras_lights_and_keys_test) {
 
 BOOST_AUTO_TEST_CASE(gltf_write_refuses_test) {
     const Scene scene = everything();
-    const auto named = v3d::interchange::writeGltf(scene, writtenPath("scene.usda"));
+    const auto named = v3d::interchange::gltf::write(scene, writtenPath("scene.usda"));
     BOOST_REQUIRE(!named);
     BOOST_CHECK_NE(named.error().reason.find("neither a .glb nor a .gltf"), std::string::npos);
     BOOST_CHECK(!boost::filesystem::exists("written/scene.usda"));
-    BOOST_CHECK(!v3d::interchange::writeGltf(scene, "written/no such directory/scene.glb"));
+    BOOST_CHECK(!v3d::interchange::gltf::write(scene, "written/no such directory/scene.glb"));
 }
 
 };  // namespace

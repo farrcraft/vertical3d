@@ -22,6 +22,12 @@ namespace v3d::material::materialx {
 std::string translatorOf(const std::string& definition);
 
 /**
+ * The inputs a surface node sets that its translation onto OpenPBR Surface has no use for, such as
+ * an occlusion. One set to its definition's default changes nothing, and is not among them.
+ **/
+std::vector<std::string> untranslated(const MaterialX::NodePtr& surface);
+
+/**
  * A surface node translated onto OpenPBR Surface by the translation translatorOf() names, or the
  * node as it was for a definition with none.
  **/

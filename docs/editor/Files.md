@@ -369,7 +369,7 @@ that calls it gets the same import. A script imports a file it names through
 File > Import > Texture Set reads images into a material instead, as [Texture sets](#texture-sets)
 describes.
 
-The file is read by `interchange::readGltf()` or `interchange::usd::read()`, described in
+The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, described in
 [api/Interchange.md](../api/Interchange.md), and `editor::importScene()` in
 `src/scene/Import.h` makes the items from either:
 
@@ -503,7 +503,7 @@ extension, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes. 
 entries are not commands a script can run.
 
 `Document::exportScene()` writes glTF and USD. `editor::exportScene()` in `src/scene/Export.h`
-makes an interchange scene, and `interchange::writeGltf()` or `interchange::usd::write()`,
+makes an interchange scene, and `interchange::gltf::write()` or `interchange::usd::write()`,
 described in [api/Interchange.md](../api/Interchange.md), writes it. A glTF file is written in
 metres, and a stage in the scene's unit of length. What the scene holds that the file cannot,
 such as a curve in glTF, is logged as a warning, one line each, and the notice counts it.

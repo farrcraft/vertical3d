@@ -210,14 +210,14 @@ class Writer final {
      * corners is indexed, so each different value is stored once.
      **/
     template <typename T, typename Usd, typename Convert>
-    void addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const Attribute<T>& attribute,
+    void addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const mesh::Attribute<T>& attribute,
         const pxr::SdfValueTypeName& type, Convert convert);
     /**
      * Whether an attribute holds one value for each part of its domain. One that does not is
      * noted.
      **/
     template <typename T>
-    bool fits(const Mesh& mesh, const Attribute<T>& attribute);
+    bool fits(const Mesh& mesh, const mesh::Attribute<T>& attribute);
     /**
      * A name for a primvar that the mesh's other primvars do not have.
      **/

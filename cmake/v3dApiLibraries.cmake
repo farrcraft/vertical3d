@@ -12,7 +12,7 @@
 # Every api library, by the name that follows v3dlib_ and v3d::.
 set(V3D_API_LIBRARIES
 	animation asset asset_media audio brep colour curve database ecs engine event font grid image
-	image_production input interchange interchange_usd log material material_materialx material_textures model render
+	image_production input interchange interchange_gltf interchange_usd log material material_materialx material_textures model render
 	rib script shell type ui version window)
 
 # PATH is the directory under api/ holding the library, which is the name except where a
@@ -98,19 +98,25 @@ set(V3D_API_input_PATH "input")
 set(V3D_API_input_REQUIRES event type)
 set(V3D_API_input_PACKAGES SDL3 glm EnTT)
 
-# Scenes read from and written to interchange formats, in no format's terms. It owns cgltf's
-# implementation. asset only for readFile and writeFile, which every file the api reads and
-# writes goes through, so that one function decides how a file is opened. A leaf library holding
-# them would save interchange only log and Boost.Filesystem. brep for the ear clipping that cuts a
-# polygon into the triangles glTF holds.
+# A scene in no format's terms, and the glTF file a game's models are opened through. It owns
+# cgltf's implementation. asset only for readFile, which every file the api reads goes through, so
+# that one function decides how a file is opened. A leaf library holding it would save interchange
+# only log and Boost.Filesystem.
 set(V3D_API_interchange_PATH "interchange")
-set(V3D_API_interchange_REQUIRES asset brep curve type)
+set(V3D_API_interchange_REQUIRES asset curve material type)
 set(V3D_API_interchange_PACKAGES cgltf glm)
 
-# Under api/interchange but a separate library: the USD reader, the one library that links
-# OpenUSD. The package comes from the manifest's usd feature.
+# Under api/interchange but a separate library: scenes read from and written to glTF. It translates
+# materials through MaterialX, which a game that opens a model does without. brep for the ear
+# clipping that cuts a polygon into the triangles glTF holds.
+set(V3D_API_interchange_gltf_PATH "interchange/gltf")
+set(V3D_API_interchange_gltf_REQUIRES asset brep interchange material material_materialx type)
+set(V3D_API_interchange_gltf_PACKAGES cgltf glm)
+
+# Under api/interchange but a separate library: the USD reader and writer, the one library that
+# links OpenUSD. The package comes from the manifest's usd feature.
 set(V3D_API_interchange_usd_PATH "interchange/usd")
-set(V3D_API_interchange_usd_REQUIRES interchange curve type)
+set(V3D_API_interchange_usd_REQUIRES interchange curve material material_materialx type)
 set(V3D_API_interchange_usd_PACKAGES glm pxr)
 
 set(V3D_API_log_PATH "log")
@@ -125,7 +131,7 @@ set(V3D_API_material_PACKAGES glm)
 
 # Under api/material but a separate library: materials as MaterialX documents, checked against
 # MaterialX's definitions, and other surfaces translated onto OpenPBR. The one api library that
-# links MaterialX, which comes from the manifest's moya feature.
+# links MaterialX, which comes from the manifest's moya and usd features.
 set(V3D_API_material_materialx_PATH "material/materialx")
 set(V3D_API_material_materialx_REQUIRES material type)
 set(V3D_API_material_materialx_PACKAGES MaterialX glm)

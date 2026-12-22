@@ -5,15 +5,16 @@
 
 #pragma once
 
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Transform.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -24,22 +25,29 @@
 #include <utility>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <glm/vec4.hpp>
 
 // cgltf.h is a C header, and cpplint sorts it with the C system headers rather than with
 // the third party ones.
 #include <cgltf.h>  // NOLINT(build/include_order)
 
-namespace v3d::interchange::internal {
+namespace v3d::interchange::gltf::internal {
 
 /**
  * Fills a scene from a file cgltf has parsed, loaded and validated.
  **/
 class Reader final {
  public:
-    explicit Reader(const cgltf_data& data);
+    /**
+     * @param directory the file's directory, which its images' paths are relative to
+     **/
+    Reader(const cgltf_data& data, boost::filesystem::path directory);
 
-    Imported read();
+    /**
+     * @param materialx the directory of MaterialX's standard libraries
+     **/
+    Imported read(const boost::filesystem::path& materialx);
 
  private:
     /**
@@ -84,18 +92,29 @@ class Reader final {
     static bool visibleOf(const cgltf_node& source);
 
     /**
-     * What a mesh's primitives held that is left out. uneven names an attribute some of its
-     * points have and others do not, which happens when one primitive has it and another does
-     * not. unread names what the scene holds nothing for, such as TANGENT.
+     * What a mesh's primitives held, kept until the last is read. uneven names an attribute some
+     * of its points have and others do not, which happens when one primitive has it and another
+     * does not. unread names what the scene holds nothing for, such as TANGENT. slots is the slot
+     * of each material the primitives name, by the material's index, and faces how many the mesh
+     * has so far. tinted says that a primitive with a material has COLOR_0.
      **/
-    struct Dropped {
+    struct Tally {
         std::set<std::string> uneven;
         std::set<std::string> unread;
+        std::map<std::size_t, std::int32_t> slots;
+        std::size_t faces = 0;
+        bool tinted = false;
     };
 
     std::size_t mesh(const cgltf_mesh& source);
 
-    void addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Dropped* dropped);
+    void addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Tally* tally);
+
+    /**
+     * Put the faces of a primitive in the slot of its material, which is made when the primitive
+     * is the first of its mesh to name it.
+     **/
+    void addSlots(const cgltf_primitive& primitive, Tally* tally, Mesh* mesh) const;
 
     /**
      * Add one of a primitive's attributes to the values its mesh holds for its earlier
@@ -105,21 +124,21 @@ class Reader final {
      * @param count how many points the primitive has
      * @param base how many points its mesh held before it
      **/
-    static void addAttribute(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped);
+    static void addAttribute(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Tally* tally);
 
     /**
      * Add a primitive's values to the attribute of a name in a list, which is made when the
      * primitive is its mesh's first.
      **/
     template <typename T, typename Convert>
-    static void addToSet(const cgltf_attribute& source, cgltf_size count, std::size_t base, std::vector<Attribute<T>>* sets,
-        Dropped* dropped, Convert convert);
+    static void addToSet(const cgltf_attribute& source, cgltf_size count, std::size_t base, std::vector<mesh::Attribute<T>>* sets,
+        Tally* tally, Convert convert);
 
     /**
      * Add a primitive's values to the attribute of a name in a mesh's others, which is made when
      * the primitive is its mesh's first, as floats of the accessor's width.
      **/
-    static void addOther(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped);
+    static void addOther(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Tally* tally);
 
     /**
      * Read an accessor's values onto the end of an attribute, each by convert.
@@ -128,7 +147,7 @@ class Reader final {
      *         before the primitive, or the accessor does not hold one for each of its points
      **/
     template <typename T, typename Convert>
-    static bool append(const cgltf_accessor& accessor, cgltf_size count, std::size_t base, Attribute<T>* attribute, Convert convert);
+    static bool append(const cgltf_accessor& accessor, cgltf_size count, std::size_t base, mesh::Attribute<T>* attribute, Convert convert);
 
     std::size_t camera(const cgltf_camera& source);
 
@@ -238,6 +257,7 @@ class Reader final {
     static void readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel);
 
     const cgltf_data& data_;
+    boost::filesystem::path directory_;
     Scene scene_;
     std::vector<std::string> notes_;
     std::unordered_map<const cgltf_node*, std::size_t> nodes_;
@@ -248,4 +268,4 @@ class Reader final {
     std::vector<Pointed> pointed_;
 };
 
-};  // namespace v3d::interchange::internal
+};  // namespace v3d::interchange::gltf::internal

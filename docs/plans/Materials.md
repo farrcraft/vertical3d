@@ -194,7 +194,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [14b](#step-14b--the-editor-uses-the-platforms-dialogs) | The editor uses the platform's dialogs | `src/app` | — | done |
 | [15](#step-15--the-shading-workspace) | The Shading workspace | `src/control`, `src/view`, `data` | 0321, 0323 | done |
 | [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | open |
-| [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | open |
+| [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | done |
 | [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | open |
 | [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | open |
 | [20](#step-20--commands-and-scripts) | Commands and scripts | `src/app`, `data/scripts` | — | open |
@@ -1009,6 +1009,28 @@ Fixtures are written by Blender 5.3's exporters, by the generators in
 `api/interchange/tests/data`: a mesh with two materials on its faces, textures on each lobe Blender
 writes, and glTF's extensions. A hand-written file covers what no exporter writes. Cases read each
 and compare every input.
+
+**State, 2026-12-22: finished.** The glTF reader and writer are a library of their own,
+`api/interchange/gltf` (`v3dlib_interchange_gltf`), since a game's model loader links
+`v3dlib_interchange` and must not gain MaterialX. `interchange::Scene` holds `materials` and
+`images`, the images a file holds within itself, and a `Mesh` its `slots` and `faceSlots`. The parts
+of a mesh, its slots with them, are in `api/interchange/mesh`. Each reader's
+`internal/Materials` fills a material in its file's own surface, and `materialx::onOpenPbr()`
+translates it. `internal/Folder` in `api/material/materialx` works each input out to a value, a
+texture or an attribute, and what is none of them is the translation's own node. Notes for the
+steps that follow:
+
+* The editor's import reads the materials and drops them, with no note, until step 18. A file whose
+  materials sit in a `Scope` of their own imports without that group.
+* A texture names an image the file holds by the name of one of `Scene::images`, whose bytes the
+  import has to write into the project.
+* Blender renames a mesh's first UV set to `st` in USD, and its textures still read `UVMap`. The
+  import has to take a set the mesh does not have as its first.
+* A masked opacity and a textured sheen are read as `ND_gltf_pbr_to_open_pbr_surface` or
+  `ND_UsdPreviewSurface_to_open_pbr_surface` nodes. Step 19 writes or bakes them.
+* The Flatpak's OpenUSD module sets `PXR_ENABLE_MATERIALX_SUPPORT`, and has not been built.
+* `interchange_gltf` is in build.sh's `libraries` stage, whose suites run on Linux and macOS. It
+  brings the `material` and `material_materialx` suites with it. The stage has not been run.
 
 ### Step 18 — Import keeps them
 

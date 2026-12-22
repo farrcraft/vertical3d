@@ -12,7 +12,14 @@
 #include <api/interchange/Light.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/tests/Looks.h>
+#include <api/material/Material.h>
+#include <api/material/OpenPbr.h>
+#include <api/material/Output.h>
+#include <api/material/Shader.h>
+#include <api/material/Texture.h>
 
+#include <string>
 #include <variant>
 
 #include <boost/test/unit_test.hpp>
@@ -81,6 +88,42 @@ BOOST_AUTO_TEST_CASE(every_length_is_scaled_and_nothing_else) {
     BOOST_CHECK_CLOSE(scene.cameras[0].clipping.y, 10000.0F, 0.001F);
     BOOST_CHECK(scene.cameras[0].magnification == glm::vec2(500.0F, 400.0F));
     BOOST_CHECK_EQUAL(scene.lights[0].intensity, 30.0F);
+}
+
+/**
+ * A material's lengths are scaled where a value or a texture gives them, and its other inputs and
+ * a length a pattern gives are kept. A length left at a default of one is set.
+ **/
+BOOST_AUTO_TEST_CASE(a_materials_lengths_are_scaled) {
+    using v3d::interchange::test::channel;
+    using v3d::interchange::test::number;
+    using v3d::interchange::test::same;
+    using v3d::material::Texture;
+    const std::string surface(v3d::material::kOpenPbrSurface);
+
+    v3d::material::Material glass;
+    glass.surface = v3d::material::Shader { .definition = surface,
+        .inputs = { { "transmission_depth", number(0.5F) }, { "specular_ior", number(1.4F) },
+            { "subsurface_radius", channel("depth.png", Texture::Channel::Red, 2.0F, 1.0F) } } };
+    glass.displacement = v3d::material::Shader { .definition = "ND_displacement_float", .inputs = { { "displacement", number(3.0F) } } };
+    v3d::material::Material wax;
+    wax.surface = v3d::material::Shader { .definition = surface,
+        .inputs = { { "subsurface_weight", number(0.5F) }, { "transmission_depth", v3d::material::Output { .node = "Deep", .output = {} } } } };
+    v3d::interchange::Scene scene;
+    scene.materials = { glass, wax };
+
+    v3d::interchange::rescale(&scene, 100.0F);
+
+    const auto& clear = scene.materials[0].surface->inputs;
+    BOOST_CHECK(same(clear.at("transmission_depth"), number(50.0F)));
+    BOOST_CHECK(same(clear.at("specular_ior"), number(1.4F)));
+    BOOST_CHECK(same(clear.at("subsurface_radius"), channel("depth.png", Texture::Channel::Red, 200.0F, 100.0F)));
+    BOOST_CHECK(same(scene.materials[0].displacement->inputs.at("displacement"), number(3.0F)));
+    BOOST_CHECK(same(scene.materials[0].displacement->inputs.at("scale"), number(100.0F)));
+    const auto& waxy = scene.materials[1].surface->inputs;
+    BOOST_CHECK(same(waxy.at("subsurface_radius"), number(100.0F)));
+    BOOST_CHECK(waxy.at("transmission_depth") == wax.surface->inputs.at("transmission_depth"));
+    BOOST_CHECK_EQUAL(waxy.size(), 3U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

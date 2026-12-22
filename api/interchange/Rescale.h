@@ -15,7 +15,9 @@ namespace v3d::interchange {
  *
  * The lengths are a mesh's points and a node's position. They are the values and tangents of a
  * translation, a magnification or a clipping channel. They are a curve's points, handles and
- * width, and a camera's clipping planes and orthographic extent. Rotations, scales, angles, a
+ * width, and a camera's clipping planes and orthographic extent. They are a material's
+ * transmission depth and subsurface radius, set as a value or a texture, and how far it
+ * displaces. One of the first two that a pattern gives is kept. Rotations, scales, angles, a
  * NURBS curve's weights and knots, and a light's power are not lengths, and are kept.
  **/
 void rescale(Scene* scene, float factor);

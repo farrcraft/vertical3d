@@ -74,10 +74,11 @@ configure() {
         "$@"
 }
 
-# The libraries whose closure names neither SDL3, Vulkan nor OpenUSD. ctest runs as many suites
-# at once as the machine has cores.
+# The libraries whose closure names neither SDL3, Vulkan nor OpenUSD. interchange_gltf brings
+# material_materialx, whose MaterialX is one of moya's packages. ctest runs as many suites at once
+# as the machine has cores.
 stage_libraries() {
-    local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;log;rib;type"
+    local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;interchange_gltf;log;rib;type"
     configure "$work/build" -DV3D_BUILD_MOYA=OFF "-DV3D_LIBRARIES=$libraries"
     cmake --build "$work/build"
     ctest --test-dir "$work/build" --output-on-failure -j "$cores"

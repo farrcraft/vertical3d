@@ -189,10 +189,20 @@ endfunction()
 # bin/usd, which is copied whole. The source is found from the imported usd target, so a Debug
 # build copies the debug plugins.
 #
+# usdMtlx is a plugin whose library is one of OpenUSD's own, which it loads to open a .mtlx file.
+# A program that does not import it has no copy from vcpkg, so it is copied here with usdUI, which
+# it loads. An OpenUSD built without MaterialX has no such target.
+#
 # @param target the executable that links v3dlib_interchange_usd, directly or not
 function(v3d_copy_usd_plugins target)
+	set(libraries)
+	if(WIN32 AND TARGET usdMtlx)
+		set(libraries COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:usdMtlx>" "$<TARGET_FILE:usdUI>"
+			"$<TARGET_FILE_DIR:${target}>")
+	endif()
 	add_custom_command(TARGET ${target} POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_FILE_DIR:usd>/usd" "$<TARGET_FILE_DIR:${target}>/usd"
+		${libraries}
 		COMMENT "Copying OpenUSD's plugins for ${target}"
 		VERBATIM)
 endfunction()

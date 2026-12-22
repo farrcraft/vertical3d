@@ -28,6 +28,12 @@ Value valueFrom(const glm::vec4& components, Type type);
 /** The components of a number, a colour or a vector, the rest zero. **/
 glm::vec4 componentsOf(const Value& value);
 
+/**
+ * A colour space's ASWF Color Interop Forum id, by the name MaterialX's documents give the space,
+ * such as srgb_rec709_scene for srgb_texture. A name that is not one of MaterialX's is kept.
+ **/
+std::string interopSpace(const std::string& name);
+
 /** The value an element of MaterialX gives, of a type, or none when it gives none of that type. **/
 std::optional<Value> valueOf(const MaterialX::ValueElement& element, Type type);
 

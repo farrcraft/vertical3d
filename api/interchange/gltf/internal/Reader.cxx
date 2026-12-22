@@ -5,14 +5,15 @@
 
 #include "Reader.h"
 
-#include <api/interchange/Attribute.h>
-#include <api/interchange/Placement.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Slot.h>
 #include <api/interchange/Node.h>
+#include <api/interchange/Placement.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Transform.h>
 
@@ -35,6 +36,7 @@
 
 // cgltf.h is a C header, and cpplint sorts it with the C system headers rather than with
 // the third party ones.
+#include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
 #include <cgltf.h>  // NOLINT(build/include_order)
 #include <glm/geometric.hpp>
@@ -45,12 +47,20 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::interchange::internal {
+#include "Materials.h"
 
-Reader::Reader(const cgltf_data& data) : data_(data) {
+namespace v3d::interchange::gltf::internal {
+
+Reader::Reader(const cgltf_data& data, boost::filesystem::path directory) : data_(data), directory_(std::move(directory)) {
 }
 
-Imported Reader::read() {
+Imported Reader::read(const boost::filesystem::path& materialx) {
+    // a slot is named after its material, so the materials are read before the meshes
+    Materials materials(data_, directory_);
+    materials.read(materialx);
+    scene_.materials = std::move(materials.materials());
+    scene_.images = std::move(materials.images());
+    notes_ = materials.notes();
     for (const cgltf_node* root : roots()) {
         addTree(*root);
     }
@@ -151,27 +161,30 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     Mesh mesh;
     mesh.name = nameOf(source.name);
     mesh.triangulated = true;
-    Dropped dropped;
+    Tally tally;
     for (cgltf_size index = 0; index < source.primitives_count; index++) {
-        addPrimitive(source.primitives[index], &mesh, &dropped);
+        addPrimitive(source.primitives[index], &mesh, &tally);
     }
-    const auto uneven = [&dropped](const auto& attribute) { return dropped.uneven.contains(attribute.name); };
+    const auto uneven = [&tally](const auto& attribute) { return tally.uneven.contains(attribute.name); };
     if (mesh.normals && uneven(*mesh.normals)) {
         mesh.normals.reset();
     }
     std::erase_if(mesh.uvs, uneven);
     std::erase_if(mesh.colors, uneven);
-    std::erase_if(mesh.others, [&uneven](const AnyAttribute& other) { return std::visit(uneven, other); });
+    std::erase_if(mesh.others, [&uneven](const mesh::AnyAttribute& other) { return std::visit(uneven, other); });
     // the file's name for an attribute of its own starts with an underscore, which the scene's
     // does not
-    for (AnyAttribute& other : mesh.others) {
+    for (mesh::AnyAttribute& other : mesh.others) {
         std::visit([](auto& attribute) { attribute.name.erase(0, 1); }, other);
     }
-    for (const std::string& name : dropped.uneven) {
+    for (const std::string& name : tally.uneven) {
         notes_.push_back("mesh " + mesh.name + " gives " + name + " to some of its points and not others, and it is left out");
     }
-    for (const std::string& what : dropped.unread) {
+    for (const std::string& what : tally.unread) {
         notes_.push_back("mesh " + mesh.name + " has " + what + ", which is left out");
+    }
+    if (tally.tinted) {
+        notes_.push_back("mesh " + mesh.name + "'s COLOR_0 multiplies its material's base colour in glTF, and is read as an attribute alone");
     }
     const std::size_t index = scene_.meshes.size();
     meshes_.emplace(&source, index);
@@ -179,7 +192,25 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     return index;
 }
 
-void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Dropped* dropped) {
+void Reader::addSlots(const cgltf_primitive& primitive, Tally* tally, Mesh* mesh) const {
+    std::int32_t slot = Mesh::NO_SLOT;
+    if (primitive.material != nullptr) {
+        const std::size_t material = cgltf_material_index(&data_, primitive.material);
+        const auto [found, made] = tally->slots.try_emplace(material, Mesh::NO_SLOT);
+        if (made) {
+            found->second = static_cast<std::int32_t>(mesh::addSlot(&mesh->slots, scene_.materials[material].name, material));
+        }
+        slot = found->second;
+    }
+    if (!mesh->slots.empty()) {
+        // the faces of the primitives before the first that names a material are in none
+        mesh->faceSlots.resize(tally->faces, Mesh::NO_SLOT);
+        mesh->faceSlots.resize(mesh->counts.size(), slot);
+    }
+    tally->faces = mesh->counts.size();
+}
+
+void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Tally* tally) {
     if (primitive.type != cgltf_primitive_type_triangles && primitive.type != cgltf_primitive_type_triangle_strip &&
         primitive.type != cgltf_primitive_type_triangle_fan) {
         notes_.push_back("mesh " + mesh->name + " has a primitive of points or lines, which is left out");
@@ -193,12 +224,15 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Dropped*
     if (primitive.targets_count > 0) {
         notes_.push_back("mesh " + mesh->name + " has morph targets, which are left out");
     }
-    if (primitive.material != nullptr) {
-        dropped->unread.insert("a material");
+    if (primitive.mappings_count > 0) {
+        tally->unread.insert("material variants");
+    }
+    if (primitive.material != nullptr && cgltf_find_accessor(&primitive, cgltf_attribute_type_color, 0) != nullptr) {
+        tally->tinted = true;
     }
     const auto base = static_cast<std::uint32_t>(mesh->points.size());
     for (cgltf_size index = 0; index < primitive.attributes_count; index++) {
-        addAttribute(primitive.attributes[index], positions->count, base, mesh, dropped);
+        addAttribute(primitive.attributes[index], positions->count, base, mesh, tally);
     }
     for (cgltf_size index = 0; index < positions->count; index++) {
         glm::vec3 point(0.0F);
@@ -209,10 +243,11 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Dropped*
         mesh->indices.push_back(base + corner);
     }
     mesh->counts.resize(mesh->indices.size() / 3, 3);
+    addSlots(primitive, tally, mesh);
     // an attribute this primitive did not have is now short of the mesh's points
-    const auto checkSize = [mesh, dropped](const auto& attribute) {
+    const auto checkSize = [mesh, tally](const auto& attribute) {
         if (attribute.values.size() != mesh->points.size()) {
-            dropped->uneven.insert(attribute.name);
+            tally->uneven.insert(attribute.name);
         }
     };
     if (mesh->normals) {
@@ -220,25 +255,25 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Dropped*
     }
     std::ranges::for_each(mesh->uvs, checkSize);
     std::ranges::for_each(mesh->colors, checkSize);
-    for (const AnyAttribute& other : mesh->others) {
+    for (const mesh::AnyAttribute& other : mesh->others) {
         std::visit(checkSize, other);
     }
 }
 
-void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped) {
+void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Tally* tally) {
     const std::string name = nameOf(source.name);
     if (source.data == nullptr) {
-        dropped->uneven.insert(name);
+        tally->uneven.insert(name);
         return;
     }
     switch (source.type) {
     case cgltf_attribute_type_normal: {
         if (!mesh->normals) {
             if (base > 0) {
-                dropped->uneven.insert(name);
+                tally->uneven.insert(name);
                 return;
             }
-            mesh->normals = Attribute<glm::vec3>{ .name = name, .domain = Domain::Point, .values = {} };
+            mesh->normals = mesh::Attribute<glm::vec3>{ .name = name, .domain = mesh::Domain::Point, .values = {} };
         }
         const bool added = append(*source.data, count, base, &*mesh->normals, [](const cgltf_accessor& accessor, cgltf_size index) {
             glm::vec3 normal(0.0F);
@@ -246,12 +281,12 @@ void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::
             return normal;
         });
         if (!added) {
-            dropped->uneven.insert(name);
+            tally->uneven.insert(name);
         }
         return;
     }
     case cgltf_attribute_type_texcoord:
-        addToSet(source, count, base, &mesh->uvs, dropped, [](const cgltf_accessor& accessor, cgltf_size index) {
+        addToSet(source, count, base, &mesh->uvs, tally, [](const cgltf_accessor& accessor, cgltf_size index) {
             glm::vec2 uv(0.0F);
             cgltf_accessor_read_float(&accessor, index, glm::value_ptr(uv), 2);
             // glTF's v runs down from the top left
@@ -259,7 +294,7 @@ void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::
         });
         return;
     case cgltf_attribute_type_color:
-        addToSet(source, count, base, &mesh->colors, dropped, [](const cgltf_accessor& accessor, cgltf_size index) {
+        addToSet(source, count, base, &mesh->colors, tally, [](const cgltf_accessor& accessor, cgltf_size index) {
             glm::vec4 colour(0.0F, 0.0F, 0.0F, 1.0F);
             cgltf_accessor_read_float(&accessor, index, glm::value_ptr(colour), std::min<cgltf_size>(cgltf_num_components(accessor.type), 4));
             return colour;
@@ -267,13 +302,13 @@ void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::
         return;
     case cgltf_attribute_type_custom:
         if (name.starts_with('_') && name.size() > 1) {
-            addOther(source, count, base, mesh, dropped);
+            addOther(source, count, base, mesh, tally);
         } else {
-            dropped->unread.insert(name);
+            tally->unread.insert(name);
         }
         return;
     case cgltf_attribute_type_tangent:
-        dropped->unread.insert(name);
+        tally->unread.insert(name);
         return;
     default:
         // a position is the primitive's points, and joints and weights are its skin, which is
@@ -283,48 +318,48 @@ void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::
 }
 
 template <typename T, typename Convert>
-void Reader::addToSet(const cgltf_attribute& source, cgltf_size count, std::size_t base, std::vector<Attribute<T>>* sets,
-    Dropped* dropped, Convert convert) {
+void Reader::addToSet(const cgltf_attribute& source, cgltf_size count, std::size_t base, std::vector<mesh::Attribute<T>>* sets,
+    Tally* tally, Convert convert) {
     const std::string name = nameOf(source.name);
-    auto set = std::ranges::find(*sets, name, &Attribute<T>::name);
+    auto set = std::ranges::find(*sets, name, &mesh::Attribute<T>::name);
     if (set == sets->end()) {
         if (base > 0) {
-            dropped->uneven.insert(name);
+            tally->uneven.insert(name);
             return;
         }
-        set = sets->insert(sets->end(), Attribute<T>{ .name = name, .domain = Domain::Point, .values = {} });
+        set = sets->insert(sets->end(), mesh::Attribute<T>{ .name = name, .domain = mesh::Domain::Point, .values = {} });
     }
     if (!append(*source.data, count, base, &*set, convert)) {
-        dropped->uneven.insert(name);
+        tally->uneven.insert(name);
     }
 }
 
-void Reader::addOther(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Dropped* dropped) {
+void Reader::addOther(const cgltf_attribute& source, cgltf_size count, std::size_t base, Mesh* mesh, Tally* tally) {
     const std::string name = nameOf(source.name);
     const cgltf_type type = source.data->type;
     if (type != cgltf_type_scalar && type != cgltf_type_vec2 && type != cgltf_type_vec3 && type != cgltf_type_vec4) {
-        dropped->unread.insert(name);
+        tally->unread.insert(name);
         return;
     }
     auto found = std::ranges::find_if(mesh->others,
-        [&name](const AnyAttribute& other) { return std::visit([](const auto& attribute) { return attribute.name; }, other) == name; });
+        [&name](const mesh::AnyAttribute& other) { return std::visit([](const auto& attribute) { return attribute.name; }, other) == name; });
     if (found == mesh->others.end()) {
         if (base > 0) {
-            dropped->uneven.insert(name);
+            tally->uneven.insert(name);
             return;
         }
         if (type == cgltf_type_scalar) {
-            mesh->others.emplace_back(Attribute<float>{ .name = name, .domain = Domain::Point, .values = {} });
+            mesh->others.emplace_back(mesh::Attribute<float>{ .name = name, .domain = mesh::Domain::Point, .values = {} });
         } else if (type == cgltf_type_vec2) {
-            mesh->others.emplace_back(Attribute<glm::vec2>{ .name = name, .domain = Domain::Point, .values = {} });
+            mesh->others.emplace_back(mesh::Attribute<glm::vec2>{ .name = name, .domain = mesh::Domain::Point, .values = {} });
         } else if (type == cgltf_type_vec3) {
-            mesh->others.emplace_back(Attribute<glm::vec3>{ .name = name, .domain = Domain::Point, .values = {} });
+            mesh->others.emplace_back(mesh::Attribute<glm::vec3>{ .name = name, .domain = mesh::Domain::Point, .values = {} });
         } else {
-            mesh->others.emplace_back(Attribute<glm::vec4>{ .name = name, .domain = Domain::Point, .values = {} });
+            mesh->others.emplace_back(mesh::Attribute<glm::vec4>{ .name = name, .domain = mesh::Domain::Point, .values = {} });
         }
         found = std::prev(mesh->others.end());
     }
-    AnyAttribute& other = *found;
+    mesh::AnyAttribute& other = *found;
     const bool added = std::visit(
         [&source, count, base](auto& attribute) {
             using Value = std::decay_t<decltype(attribute.values)>::value_type;
@@ -344,12 +379,12 @@ void Reader::addOther(const cgltf_attribute& source, cgltf_size count, std::size
         },
         other);
     if (!added) {
-        dropped->uneven.insert(name);
+        tally->uneven.insert(name);
     }
 }
 
 template <typename T, typename Convert>
-bool Reader::append(const cgltf_accessor& accessor, cgltf_size count, std::size_t base, Attribute<T>* attribute, Convert convert) {
+bool Reader::append(const cgltf_accessor& accessor, cgltf_size count, std::size_t base, mesh::Attribute<T>* attribute, Convert convert) {
     if (attribute->values.size() != base || accessor.count != count) {
         return false;
     }
@@ -765,4 +800,4 @@ const cgltf_accessor* Reader::positionsOf(const cgltf_primitive& primitive) {
     return nullptr;
 }
 
-};  // namespace v3d::interchange::internal
+};  // namespace v3d::interchange::gltf::internal

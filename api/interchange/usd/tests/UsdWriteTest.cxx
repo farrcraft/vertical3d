@@ -9,14 +9,14 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Nurbs.h>
 #include <api/curve/Poly.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
-#include <api/interchange/Gltf.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
@@ -73,14 +73,14 @@
 
 namespace {
 
-using v3d::interchange::AnyAttribute;
-using v3d::interchange::Attribute;
 using v3d::interchange::Camera;
 using v3d::interchange::Channel;
 using v3d::interchange::Curves;
-using v3d::interchange::Domain;
 using v3d::interchange::Imported;
 using v3d::interchange::Light;
+using v3d::interchange::mesh::AnyAttribute;
+using v3d::interchange::mesh::Attribute;
+using v3d::interchange::mesh::Domain;
 using v3d::interchange::Mesh;
 using v3d::interchange::Node;
 using v3d::interchange::Scene;
@@ -140,7 +140,7 @@ void validate(const std::string& path) {
 }
 
 Imported readFile(const std::string& path) {
-    const v3d::interchange::Read read = v3d::interchange::usd::read(path);
+    const v3d::interchange::Read read = v3d::interchange::usd::read(path, V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     return *read;
 }
@@ -433,7 +433,7 @@ BOOST_AUTO_TEST_CASE(usd_writes_every_usd_fixture_back_as_it_read_test) {
 }
 
 BOOST_AUTO_TEST_CASE(usd_writes_a_gltf_fixture_back_as_it_read_test) {
-    const v3d::interchange::Read read = v3d::interchange::readGltf("data/scene.glb");
+    const v3d::interchange::Read read = v3d::interchange::gltf::read("data/scene.glb", V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE(read);
     roundTrip(read->scene, "scene_from_gltf");
 }

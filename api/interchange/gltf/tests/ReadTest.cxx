@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/interchange/Gltf.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Imported.h>
@@ -55,7 +55,7 @@ void checkVector(const glm::vec3& actual, const glm::vec3& expected) {
 }
 
 Scene readScene(const std::string& path) {
-    const Read read = v3d::interchange::readGltf(path);
+    const Read read = v3d::interchange::gltf::read(path, V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     return read->scene;
 }
@@ -203,8 +203,8 @@ BOOST_AUTO_TEST_CASE(gltf_reads_an_orthographic_camera_and_a_distant_light_test)
 }
 
 BOOST_AUTO_TEST_CASE(gltf_reports_a_file_it_cannot_read_test) {
-    const Read missing = v3d::interchange::readGltf("data/missing.glb");
-    const Read notGltf = v3d::interchange::readGltf("data/make_scene_fixture.py");
+    const Read missing = v3d::interchange::gltf::read("data/missing.glb", V3D_MATERIALX_LIBRARIES);
+    const Read notGltf = v3d::interchange::gltf::read("data/make_scene_fixture.py", V3D_MATERIALX_LIBRARIES);
 
     BOOST_REQUIRE(!missing);
     BOOST_CHECK_EQUAL(missing.error().reason, "could not read data/missing.glb");

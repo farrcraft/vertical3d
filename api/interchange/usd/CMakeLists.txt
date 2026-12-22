@@ -4,16 +4,20 @@ v3d_add_api_library(interchange_usd
 	"internal/Reader.h" "internal/Reader.cxx"
 	"internal/Rotation.h" "internal/Rotation.cxx"
 	"internal/Marks.h"
+	"internal/Materials.h" "internal/Materials.cxx"
 	"internal/Writer.h" "internal/Writer.cxx")
 
 # PUBLIC: the reader returns an interchange::Scene, the writer takes one, and the writer says why
-# it failed by a type::Failure. glm, for the scene's points and values.
-target_link_libraries(v3dlib_interchange_usd PUBLIC v3dlib_interchange v3dlib_type glm::glm)
+# it failed by a type::Failure. Usd.h names MaterialX's directory as a Boost.Filesystem path. glm,
+# for the scene's points and values.
+target_link_libraries(v3dlib_interchange_usd PUBLIC v3dlib_interchange v3dlib_type Boost::filesystem glm::glm)
 
-# PRIVATE: the reader builds curve::Curve values. Usd.h names no OpenUSD type. internal/Reader.h
+# PRIVATE: the reader builds curve::Curve and material::Material values, and translates each
+# material onto OpenPBR through material_materialx. ar and sdf open an asset a .usdz holds and read
+# a shader's types. Usd.h names no OpenUSD type. internal/Reader.h
 # and internal/Writer.h do, and only this library's own sources include them. usdUtils packages
-# a .usdz, and Boost.Filesystem names the layer it packages.
-target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_curve usd usdGeom usdLux usdShade usdUtils Boost::filesystem)
+# a .usdz.
+target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_curve v3dlib_material v3dlib_material_materialx ar sdf usd usdGeom usdLux usdShade usdUtils)
 
 # OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
 # a build that treats warnings as errors. The warning is OpenUSD's, so it is off for this library.

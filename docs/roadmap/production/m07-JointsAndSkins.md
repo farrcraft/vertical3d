@@ -24,7 +24,7 @@ character skinned in the editor reaches a game as a glTF skin and a film as UsdS
 - **The realtime renderer skins** in its lit and shadow passes, with joint matrices in one storage
   buffer, as [api/rendering/Lighting.md](../../api/rendering/Lighting.md#skinned-models)
   describes.
-- **The editor has no joint or skin.** Its importer reads glTF through `interchange::readGltf()`,
+- **The editor has no joint or skin.** Its importer reads glTF through `interchange::gltf::read()`,
   which reads a skinned mesh at rest and leaves the skin out. `editor::importScene()` logs the
   skin as a warning.
 - **moya has no skin**, and its Hydra delegate does not read UsdSkel.

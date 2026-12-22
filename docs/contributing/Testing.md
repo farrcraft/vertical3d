@@ -48,8 +48,10 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
 
 - **One suite per api library**, in `api/<lib>/tests/`, built as `v3dtest_<lib>`. A library nested
   inside another one's directory has its own suite: `asset_media` is in
-  `api/asset/media/tests/`, `image_production` is in `api/image/production/tests/` and
-  `interchange_usd` is in `api/interchange/usd/tests/`.
+  `api/asset/media/tests/`, `image_production` in `api/image/production/tests/`,
+  `interchange_gltf` in `api/interchange/gltf/tests/`, `interchange_usd` in
+  `api/interchange/usd/tests/`, and `material_materialx` and `material_textures` in
+  `api/material/materialx/tests/` and `api/material/textures/tests/`.
 - **One extra suite for the realtime renderer on a real device**, `render_device`, from
   `api/render/tests/device/`. See [The render device suite](#the-render-device-suite).
 - **One more for the frame loop on a real window**, `render_window`, from
@@ -74,7 +76,7 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   suite's headless device, whose `Headless.cpp` it compiles. It skips where there is no device,
 as that suite does, and CI fails it on a skip, as it does that suite.
 
-- **A check of the glTF files a suite writes**, `<suite>_gltf_valid`, for `interchange` and
+- **A check of the glTF files a suite writes**, `<suite>_gltf_valid`, for `interchange_gltf` and
   `vertical3d`. The suite writes each file into `written/` beside its executable, and ctest
   then runs the Khronos glTF validator over them through
   `api/interchange/tests/validate.ts`. A file passes with no error and no warning. The validator
