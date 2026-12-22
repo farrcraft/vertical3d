@@ -13,7 +13,8 @@
 namespace v3d::moya::tracing::hip {
 namespace {
 
-// the denoiser's cases, run on the GPU, where OIDN's HIP device denoises the GPU's own memory
+// the denoiser's cases, run on the GPU, where OIDN's HIP device denoises the GPU's own memory. With
+// a runtime that device does not load, OIDN denoises copies on the CPU instead.
 
 BOOST_AUTO_TEST_SUITE(moya_hip_denoiser)
 
@@ -24,7 +25,8 @@ BOOST_AUTO_TEST_CASE(moya_hip_denoiser_resolves_pictures_as_a_snapshot_reads_the
 
 BOOST_AUTO_TEST_CASE(moya_hip_denoiser_denoised_twice_is_the_same_test) {
     device::CpuDevice host;
-    cases::denoising::denoisedTwiceIsTheSame(*opened(host));
+    const auto device = opened(host);
+    cases::denoising::denoisedTwiceIsTheSame(*device, !oidnFindsItsRuntime());
 }
 
 BOOST_AUTO_TEST_CASE(moya_hip_denoiser_near_the_cpu_test) {

@@ -17,6 +17,16 @@
 
 #include <boost/shared_ptr.hpp>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace v3d::moya::tracing::hip {
 
 std::string unavailable() {
@@ -31,6 +41,14 @@ boost::shared_ptr<v3d::moya::device::gpu::HipDevice> opened(v3d::moya::device::C
         throw std::runtime_error(device.error().reason);
     }
     return *device;
+}
+
+bool oidnFindsItsRuntime() {
+#ifdef _WIN32
+    return GetModuleHandleW(L"amdhip64_7.dll") != nullptr;
+#else
+    return true;
+#endif
 }
 
 std::vector<std::string> codeObjects(const std::string & joined) {

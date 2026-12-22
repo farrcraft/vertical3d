@@ -16,7 +16,14 @@ endif()
 # builds the rest of the tree.
 
 set(V3D_HIP_PATH "$ENV{HIP_PATH}" CACHE PATH "The ROCm whose clang compiles moya's HIP kernels")
-set(V3D_MOYA_HIP_TARGETS "gfx10-3-generic;gfx11-generic;gfx12-generic" CACHE STRING "The GPU targets moya's HIP kernels are compiled for")
+# A generic target covers every GPU of its generation, and only HIP 7 loads one. No Windows driver
+# gives an RDNA 2 GPU HIP 7. Each of those GPUs is therefore named there, and HIP 6 loads its code.
+if(WIN32)
+	set(rdna2 gfx1030 gfx1031 gfx1032 gfx1033 gfx1034 gfx1035 gfx1036)
+else()
+	set(rdna2 gfx10-3-generic)
+endif()
+set(V3D_MOYA_HIP_TARGETS "${rdna2};gfx11-generic;gfx12-generic" CACHE STRING "The GPU targets moya's HIP kernels are compiled for")
 
 # A wheel of ROCm keeps its clang and device libraries under lib/llvm, and the HIP SDK's installer
 # keeps them at its root.

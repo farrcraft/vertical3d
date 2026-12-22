@@ -1,10 +1,10 @@
 # Moya GPU Releases — AMD Rendering in What a Release Ships
 
 Drafted 2026-12-21 against `b41fe2a1`. When this plan closes, moya, the editor and hdMoya from a
-release render on an AMD GPU with no ROCm installed. They render on the CPU, as they do today,
-where no GPU opens. The Windows release is checked on an RX 6600. The Flatpak ships with its GPU
-rendering marked as untested. The denoiser's weights are carried once, so the download does not
-grow for it.
+release render on an AMD GPU with no ROCm installed. On Windows they use the HIP runtime the GPU's
+driver installs, and the Flatpak carries AMD's. They render on the CPU, as they do today, where no
+GPU opens. The Windows release is checked on an RX 6600. The Flatpak ships with its GPU rendering
+marked as untested. The denoiser's weights are carried once, so the download does not grow for it.
 
 The plan follows these records:
 
@@ -12,6 +12,8 @@ The plan follows these records:
   end is a build option, and its kernels are compiled ahead of time.
 * [ADR-0273](../adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md): OIDN's HIP
   device is built by OIDN's overlay port.
+* [ADR-0329](../adr/project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md):
+  Windows uses the driver's HIP, the Flatpak carries AMD's.
 * [ADR-0176](../adr/project/0176-releases-the-windows-release-links-its-libraries-as-dlls.md): the
   Windows release links its libraries as DLLs.
 * [ADR-0180](../adr/project/0180-releases-signpath-foundation-signs-the-windows-release.md):
@@ -47,19 +49,27 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 
 **What the back end adds:**
 
-* **The back end is 49 MB installed, and about 6 MB compressed with xz.** It is `moya_hip`, three
-  code objects, HIP RT's library and kernels, and OIDN's HIP device, from `out/build/hip-release`.
-* **AMD's runtime is 145 MB installed, and about 34 MB compressed.** It is `amdhip64_7.dll`, which
-  imports `rocm_kpack.dll`, and `amd_comgr.dll`.
+* **The back end was 49 MB installed with one kernel for each RDNA generation**, and about 6 MB
+  compressed with xz. It is `moya_hip`, the code objects, HIP RT's library and kernels, and OIDN's
+  HIP device, from `out/build/hip-release`.
+* **Naming each RDNA 2 GPU makes it about 120 MB installed.** The kernels are then 112 MB, against
+  39 MB. Compressed together with xz they are 12 MB, since the seven for RDNA 2 are nearly alike.
+  A zip compresses each file alone, and holds them in about 50 MB.
 
 **The runtime:**
 
 * **`moya_hip` holds the runtime's path on the build machine.** `V3D_HIP_RUNTIME` is compiled in as
   an absolute path. The library tries that path first, and then the runtime's name.
-* **A driver may not have the runtime.** The driver of this machine is from November 2024. It
-  installs `amdhip64_6.dll` and no `amdhip64_7.dll`.
-* **AMD's newer runtime works on that driver.** The HIP trees here name the ROCm wheels' runtime,
-  so the HIP suite's passes on the RX 6600 came from it.
+* **The driver of an RDNA 2 GPU has HIP 6 alone.** The driver of this machine is from November 2024.
+  It installs `amdhip64_6.dll`, version 6.2, and no `amdhip64_7.dll`.
+* **HIP 6 loads no generic target.** It loads kernels compiled for the GPU by name, and the HIP
+  suite passes on it.
+* **HIP RT traces in hardware only on a named target.** Under a generic target it runs the same
+  tests as ordinary code. RDNA 2 is now named on Windows. RDNA 3 and 4 are still generic, on both
+  systems.
+* **RDNA 4 is in doubt.** By HIP RT's source, its host library lays out hierarchies for RDNA 4's
+  hardware, while its kernels under the generic target are built for no hardware. No RDNA 4 GPU
+  has run them.
 
 **The release build:**
 
@@ -83,8 +93,8 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-denoisers-weights-once) | The denoiser's weights once | `ports/oidn`, `cmake`, `flatpak` | 0176 | done, but the Flatpak is unbuilt |
-| [2](#step-2--the-record-the-hip-runtime) | The record: the HIP runtime | `docs/adr` | **0329** | chosen, record not drafted |
-| [3](#step-3--loading-the-runtime) | Loading the runtime | `moya/libmoya/device/hip` | 0329 | open |
+| [2](#step-2--the-record-the-hip-runtime) | The record: the HIP runtime | `docs/adr`, `moya/libmoya/device/hip` | **0329** | done |
+| [3](#step-3--loading-the-runtime) | Loading the runtime | `moya/libmoya/device/hip`, `ports/hiprt` | 0329 | open |
 | [4](#step-4--the-install-rules) | The install rules | `moya`, `cmake/v3dInstall.cmake` | 0329 | open |
 | [5](#step-5--notices-and-signing) | Notices and signing | `scripts/notices.ts`, `Releasing.md` | 0180 | open |
 | [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | open |
@@ -103,10 +113,11 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
                                                          (all) ──> 10 Documents
 ```
 
-Step 1 depends on nothing and can ship by itself. Step 3 needs the record, and step 4 installs
-the files step 3 loads. Steps 5, 6 and 9 need the install rules. Step 7 checks what step 6 builds,
-and step 8 needs a candidate with its notices in place. Each step updates its own section of the
-reference documents as it lands, and step 10 checks that they read as a whole.
+Step 1 depends on nothing and can ship by itself. Step 3 needs the record. Step 4 installs what
+step 3 loads from beside itself, and no runtime. Steps 5, 6 and 9 need the install rules. Step 7
+checks what step 6 builds, and step 8 needs a candidate with its notices in place. Each step
+updates its own section of the reference documents as it lands, and step 10 checks that they read as
+a whole.
 
 ## How every step is verified
 
@@ -114,7 +125,9 @@ reference documents as it lands, and step 10 checks that they read as a whole.
   objects of the files it changes in the `verify` tree, and the whole tree is analysed before the
   branch is pushed, as [Linting.md](../contributing/Linting.md#analysing-a-change) has it. Cases a
   step adds are checked by `failsfirst.ts` before the push.
-* **The HIP suite passes on the RX 6600** after each step that changes the back end or OIDN.
+* **The HIP suite passes on the RX 6600** after each step that changes the back end or OIDN, on the
+  driver's HIP 6 and on ROCm's HIP 7. [Devices.md](../offline/Devices.md#the-hip-runtime) says how
+  each is chosen.
 * **No picture changes.** Every committed reference render gives the same bytes on the CPU.
 * **A build with HIP off installs no GPU file.**
 * **The cold build is checked before a tag.** The scheduled run builds as a release does. No CI run
@@ -158,20 +171,10 @@ an install.
 
 ### Step 2 — The record: the HIP runtime
 
-ADR-0329 chooses between two:
+ADR-0329 says where a release's HIP runtime comes from, on Windows and in the Flatpak. The choice
+was between carrying AMD's runtime and using the driver's.
 
-* **A release carries AMD's runtime** beside moya. The download grows by about 34 MB. moya runs on
-  the version it was tested with, and an older driver serves. This plan assumes it.
-* **A release requires a driver that has the runtime.** The download stays smaller. Users with an
-  older driver render on the CPU until they update it.
-
-Before the record is drafted, read how Blender and other renderers ship HIP, and which driver first
-installs `amdhip64_7.dll`. Confirm that the licences of `amdhip64_7.dll` and `rocm_kpack.dll` allow
-distribution. `amd_comgr`'s is Apache 2.0 with LLVM exceptions.
-
-**State:** the survey is done, and the owner has not chosen. ADR-0329 is not drafted. It covers
-Windows and Linux apart, because their runtimes have different licences. No file but this plan
-changed.
+**State:** done. The survey found this:
 
 * **AMD's Windows runtime is not wholly open source.** ROCm's build links closed libraries into
   `amdhip64_7.dll`, from
@@ -191,52 +194,85 @@ changed.
   ([158350](https://projects.blender.org/blender/blender/issues/158350)). HIP 6 came back in 26.6.2.
   AMD does not say which driver first installed 7. It is later than this machine's, of November
   2024, and no later than 25.10.
-* **HIP 6 refuses moya's kernels as they are built.** On the RX 6600, a copy of moya pointed at the
-  driver's `amdhip64_6.dll` found the GPU. It then refused the `gfx10-3-generic` code object and HIP
-  RT's two bundles. The same runtime loaded Blender 5.3's kernel for `gfx1032`, so a target that
-  names the GPU loads. No moya kernel for `gfx1032` was built, so no picture was rendered on HIP 6.
+* **HIP 6 refuses moya's kernels for a generic target.** On the RX 6600, a copy of moya pointed at
+  the driver's `amdhip64_6.dll` found the GPU. It then refused the `gfx10-3-generic` code object
+  and HIP RT's two bundles.
 * **HIP RT 3.2 looks for HIP 6 as well as 7. OIDN's HIP device looks for 7 alone.**
 * **What others do.** Blender uses the driver's runtime, 7 and then 6, and lost OIDN on RDNA 2 in
   5.2. llama.cpp and Ollama carry the runtime.
-* **What is left:** the owner's choice, and then the record. If the driver's HIP 6 is to serve,
-  steps 3, 4 and 8 change with it.
 
 **The owner chose, 2026-12-22:**
 
 * **On Windows, moya uses the driver's HIP 7, or else its HIP 6.** The kernels are built for each
-  RDNA 2 GPU by name. The choice holds only if the HIP suite passes on the RX 6600 through the
-  driver's `amdhip64_6.dll`. If it fails, the owner is asked again.
+  RDNA 2 GPU by name. No AMD runtime is installed. On RDNA 2, denoising may run on the CPU.
 * **The Flatpak carries AMD's Linux runtime.** Step 9 checks the licence of each library it loads.
-* **Steps 3, 4, 5 and 8 follow this**, and are rewritten when the record is drafted. No AMD runtime
-  is installed on Windows.
+
+**The proof:** the HIP suite's 73 cases pass on the RX 6600, on the driver's `amdhip64_6.dll` and
+on ROCm 10.2's `amdhip64_7.dll`, with the same kernels. The runtime was read from the running
+suite's list of modules.
+
+* **The default targets name each RDNA 2 GPU on Windows**, `gfx1030` to `gfx1036`. Linux keeps
+  `gfx10-3-generic`, since the Flatpak runs HIP 7.
+* **Naming the GPU turned on HIP RT's hardware tests, which counted misses as hits.** The GPU gives
+  a miss a distance of infinity, and moya's rays end at infinity. Six cases failed on both runtimes
+  until `Tracing.h` held a ray's end to the largest number.
+* **OIDN denoises on the CPU under HIP 6**, as expected. The denoiser's case checks which device
+  it used on each runtime.
+* **An older build tree keeps the generic targets** until it is configured with
+  `-UV3D_MOYA_HIP_TARGETS`. `out/build/hip` has been, and is back on ROCm's runtime.
+* **Unchecked:** the analysers on the changed objects, any GPU but the RX 6600, and a HIP 7 that a
+  driver installed.
 
 ### Step 3 — Loading the runtime
 
-* **The library looks beside itself first**, and then by name. A release holds no path from the
-  build machine. A developer's build still finds its ROCm.
-* **HIP RT and OIDN use the same runtime.** HIP RT looks under `HIP_PATH` and `ROCM_PATH` before it
-  looks by name, so a user's own ROCm must not be loaded beside moya's.
-* **The log says why no GPU opened**, and names the runtime it looked for.
+* **On Windows a release loads the driver's HIP 7, or else its HIP 6.** It moves on to HIP 6 when
+  HIP 7 does not load, does not start, finds no GPU or loads none of the code objects. It loads
+  both from the system's directory, so a ROCm on the user's `PATH` is never taken for the driver's.
+* **A release holds no path from the build machine.** A developer's build still tries the ROCm it
+  was compiled against first.
+* **In the Flatpak the library loads the runtime from beside itself.**
+* **HIP RT uses the runtime moya chose.** It looks for HIP 8, 7 and then 6 by name, under
+  `HIP_PATH` and `ROCM_PATH` first. On a machine whose HIP 7 finds no GPU,
+  moya would run on HIP 6 and HIP RT on HIP 7. HIP RT's port is patched to take the path of the
+  runtime moya loaded.
+* **OIDN's HIP device is asked for only on HIP 7**, so that it does not load a second runtime beside
+  HIP 6. The denoiser logs that it denoises on the CPU, and why.
+* **The log names the runtime and its version**, and says why no GPU opened and what it looked for.
+  On a newer GPU whose driver has HIP 6 alone, it says that a newer driver is needed.
 
-**Tests:** the HIP suite passes with the runtime beside it, with `HIP_PATH` unset and with
-`HIP_PATH` naming another ROCm. A missing runtime gives its reason and renders on the CPU.
+**Tests:** the HIP suite passes on HIP 6 and on HIP 7, with `HIP_PATH` unset and with `HIP_PATH`
+naming another ROCm. The order is tested with a runtime that does not load and one that finds no
+GPU. A missing runtime gives its reason and renders on the CPU.
+
+**The owner chose, 2026-12-22:** the kernels name each RDNA 3 and RDNA 4 GPU on Windows, as they
+name RDNA 2's, so that HIP RT traces in hardware and HIP 6 loads them. This step changes the
+targets, and the lines of ADR-0329 and Devices.md that say a newer GPU has a generic target. The
+manual says that neither generation is tested.
 
 ### Step 4 — The install rules
 
-* **`v3d_install_moya_hip()`** installs the libraries, the code objects, HIP RT's kernels, OIDN's
-  HIP device and the runtime beside the apps. `moya/CMakeLists.txt` calls it when `V3D_MOYA_HIP`
-  is on, as it calls `v3d_install_moya_osl()`.
-* **The DLL scan reads the new libraries too**, and reports one it cannot find.
+* **`v3d_install_moya_hip()`** installs the libraries, the code objects, HIP RT's kernels and OIDN's
+  HIP device beside the apps. `moya/CMakeLists.txt` calls it when `V3D_MOYA_HIP` is on, as it calls
+  `v3d_install_moya_osl()`.
+* **No AMD runtime is installed on Windows.** The DLL scan reads the new libraries too, and treats
+  the HIP runtime as the driver's, as it does the Vulkan loader. It reports any other library it
+  cannot find.
+* **The size of the zip and the installer is recorded here.** The kernels should add about 50 MB to
+  the zip, and less to an installer that compresses its files together.
 * **The installer, the zip and the uninstaller follow** from the same rules.
 
 **Tests:** moya, the editor and hdMoya render on the RX 6600 from `out/install`, denoising included.
+The install holds no `amdhip64` and no `amd_comgr`.
 
 ### Step 5 — Notices and signing
 
-* **`NOTICES.txt` covers AMD's runtime**, which does not come from vcpkg. HIP RT's notice comes from
-  its port, as every package's does. `notices.ts` fails when a runtime ships with no notice.
+* **`NOTICES.txt` covers what ROCm puts in the kernels**: its device libraries, which are linked
+  into each code object, and HIP's headers. Neither comes from vcpkg. HIP RT's notice comes from its
+  port, as every package's does. `notices.ts` fails when the back end ships without ROCm's notice.
+* **The Windows release has no notice for AMD's runtime**, since it holds none of it. The Flatpak's
+  notices are step 9's.
 * **Every new component has an OSI licence**, as SignPath's terms ask. Releasing.md lists what was
-  checked.
+  checked, and says that the driver's runtime is a system library the release does not hold.
 
 **Tests:** the script's own cases, and the notices file of an install with HIP on.
 
@@ -258,21 +294,25 @@ changed.
 A hosted runner has no GPU, so the check stops where a GPU is needed.
 
 * **Every file step 4 installs is present**, in the install and after the installer runs.
-* **`moya_hip` and the runtime load.** A render asked of the GPU finishes on the CPU, and the reason
-  is that no GPU was found, not that a file is missing.
+* **`moya_hip` loads.** A render asked of the GPU finishes on the CPU. The reason is that the
+  machine has no HIP runtime, not that a file of the release is missing.
 * **The install denoises.** `moya.exe --denoise` exits 0 with a noisy picture when OIDN's CPU device
   is missing, so the check reads the log for the reason.
 * **The uninstaller removes every file.**
 
-**Tests:** the check fails when a code object or the runtime is left out of the install.
+**Tests:** the check fails when a code object is left out of the install, and when an AMD runtime is
+in it.
 
 ### Step 8 — A release candidate on the RX 6600
 
 * **The check runs as a user would**, with `HIP_PATH` unset and ROCm's directory out of reach, on
-  the November 2024 driver.
+  the November 2024 driver and its HIP 6.
 * **The zip and the installer each render the reference scenes** on the GPU, through moya, the
-  editor and hdMoya. Denoising is included. The pictures agree with the CPU's within the HIP suite's
-  tolerance.
+  editor and hdMoya. The pictures agree with the CPU's within the HIP suite's tolerance. The log
+  names the driver's `amdhip64_6.dll`.
+* **Denoising is included, and runs on the CPU**, since the GPU is RDNA 2. The log says so.
+* **HIP 7 is checked by the HIP suite alone**, on ROCm's runtime. No GPU here has a driver that
+  installs it, and Releasing.md says so.
 * **Releasing.md gains the check** as a step of every release, since no CI job can run it.
 
 ### Step 9 — The Flatpak
@@ -281,17 +321,20 @@ There is no Linux machine with an AMD GPU here. The Flatpak ships its GPU render
 owner's choice.
 
 * **The back end is built by modules of the manifest**, with ROCm's compiler as a source the build
-  uses and the Flatpak does not carry. It carries AMD's Linux runtime as step 2 decides.
+  uses and the Flatpak does not carry. Its kernels are compiled for the generic targets.
+* **The Flatpak carries AMD's Linux HIP runtime** beside moya, with each library the runtime loads.
+  The step lists those libraries, checks that each licence allows distribution, and adds each
+  notice. It stops and asks the owner if one does not. The size they add is recorded here.
 * **The sandbox needs `/dev/kfd`** beside `/dev/dri`. Check whether `--device=dri` covers it, and
   add the narrowest permission that does if not.
-* **CI checks that the libraries load** and that a render asked of the GPU finishes on the CPU with
-  the expected reason.
+* **CI checks that the runtime loads from the Flatpak**, and that a render asked of the GPU finishes
+  on the CPU because no GPU was found.
 * **The changelog and moya's manual say** that GPU rendering on Linux is untested.
 
 ### Step 10 — The documents
 
 * **Releasing.md, Build.md, CI.md and Dependencies.md** describe the install, the release build and
   the runtime. **Devices.md** says where the library finds the runtime.
-* **The moya manual and the editor's manual** list the GPUs a release renders on, and what was
-  tested.
+* **The moya manual and the editor's manual** list the GPUs a release renders on, the driver each
+  needs on Windows, and what was tested.
 * **The plan closes** and moves to `completed/`.

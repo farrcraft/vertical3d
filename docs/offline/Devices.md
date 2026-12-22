@@ -272,9 +272,17 @@ on. The build finds ROCm at `V3D_HIP_PATH`, which is `HIP_PATH` unless it is set
 without the option, and a machine without HIP, render on the CPU as before.
 
 - **The kernels are compiled ahead of time**, by ROCm's clang, for the GPU targets
-  `V3D_MOYA_HIP_TARGETS` lists. By default the list is the generic targets of RDNA 2, 3 and 4,
-  `gfx10-3-generic`, `gfx11-generic` and `gfx12-generic`. Each target's kernels are linked with
-  HIP RT's bitcode into one code object. Nothing compiles kernel code at run time.
+  `V3D_MOYA_HIP_TARGETS` lists. By default the list holds the generic targets of RDNA 3 and 4,
+  `gfx11-generic` and `gfx12-generic`. For RDNA 2 it holds each GPU by name on Windows, `gfx1030`
+  to `gfx1036`, and `gfx10-3-generic` on Linux. Each target's kernels are linked with HIP RT's
+  bitcode into one code object. Nothing compiles kernel code at run time. A build tree keeps the
+  list it was first configured with, so a tree older than a change of the default is configured
+  with `-UV3D_MOYA_HIP_TARGETS`.
+- **HIP RT traces in hardware only on a target that names its GPU.** Its device code tests boxes and
+  triangles with the GPU's own instructions there. Under a generic target it runs the same tests
+  as ordinary code.
+- **A ray given to HIP RT ends at the largest number, never at infinity.** The GPU's triangle test
+  gives a miss a distance of infinity, which HIP RT takes for a hit on a ray that ends there.
 - **The configure stops when ROCm's clang cannot compile HIP against the host's standard
   library.** It compiles a source that includes `<cmath>` for the first target, and gives the
   compiler's reason. MSVC's standard library refuses a clang older than the one it expects.
@@ -316,6 +324,25 @@ Background: [ADR-0265](../adr/offline/0265-offline-hip-kernels-are-compiled-ahea
 [ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md),
 [ADR-0273](../adr/offline/0273-offline-oidns-hip-device-is-built-by-its-port.md)
 
+## The HIP runtime
+
+AMD's HIP runtime loads the code objects and runs the kernels. moya runs on HIP 7 and on HIP 6.
+
+- **HIP 6 loads no generic target.** It loads a code object that names the GPU. No Windows driver
+  gives an RDNA 2 GPU HIP 7, so those GPUs are named on Windows.
+- **OIDN's HIP device loads HIP 7 alone.** Under HIP 6 the denoiser logs that it cannot denoise on
+  the GPU, and denoises copies of its pictures on the CPU.
+- **A Windows release holds no HIP runtime.** It uses the driver's HIP 7, or else its HIP 6. AMD's
+  Windows runtime links closed libraries, which a signed release may not hold.
+- **The Flatpak carries AMD's Linux runtime**, since its sandbox hides the machine's own.
+- **No release holds the back end yet.** A build loads the ROCm it was compiled against, as
+  [the HIP device](#the-hip-device) says.
+- **A change to the back end is tested on both versions.** To run the suite on the driver's HIP 6,
+  configure with `-DV3D_HIP_RUNTIME=C:/Windows/System32/amdhip64_6.dll`, and then with
+  `-UV3D_HIP_RUNTIME` to return to ROCm's.
+
+Background: [ADR-0329](../adr/project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md)
+
 ## The HIP device
 
 `gpu::HipDevice` is libmoya's GPU layer's device over HIP, and is built whether or not the back
@@ -339,7 +366,7 @@ opens there.
   such as one a driver installs.
 - **The device's code objects lie beside the library.** It loads the first of them, in
   `V3D_MOYA_HIP_TARGETS` order, that the GPU runs. `name()` gives the GPU's name and the target
-  loaded, such as `HIP on AMD Radeon RX 6600, gfx10-3-generic`.
+  loaded, such as `HIP on AMD Radeon RX 6600, gfx1032`.
 - **Memory is the GPU's.** A buffer holds the library, so the library is unloaded only after the
   last buffer and code object are given back. The runtime aligns memory to 256 bytes. A copy
   that fails on the GPU throws `std::runtime_error` with HIP's reason.

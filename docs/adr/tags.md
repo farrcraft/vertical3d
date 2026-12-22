@@ -608,6 +608,7 @@ reported, so the table lists only tags in use.
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 | [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 | [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
+| [0329](project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md) | Releases: Windows uses the driver's HIP, the Flatpak carries AMD's |
 
 ### particles
 
@@ -654,6 +655,7 @@ reported, so the table lists only tags in use.
 | [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
 | [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
 | [0309](project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md) | Releases: an unnotarized macOS release, installed by a Homebrew formula |
+| [0329](project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md) | Releases: Windows uses the driver's HIP, the Flatpak carries AMD's |
 
 ### rendering
 

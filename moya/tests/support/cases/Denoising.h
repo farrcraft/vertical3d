@@ -23,9 +23,12 @@ void resolvedAsASnapshotReads(device::Device & device);
 
 /**
  * A film's beauty denoised twice, by two denoisers, gives the same bytes. The denoiser reads the
- * device's own memory, never copies of its pictures on the CPU.
+ * device's own memory, and copies its pictures to the CPU only where the device is expected to
+ * have no OIDN device, which it logs.
+ *
+ * @param copied whether the denoiser is expected to denoise copies on the CPU
  **/
-void denoisedTwiceIsTheSame(device::Device & device);
+void denoisedTwiceIsTheSame(device::Device & device, bool copied = false);
 
 /**
  * A film's beauty denoised on the device lies near the same film's beauty denoised on the CPU. The

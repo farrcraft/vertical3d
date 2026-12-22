@@ -147,7 +147,7 @@ void resolvedAsASnapshotReads(device::Device & device) {
     }
 }
 
-void denoisedTwiceIsTheSame(device::Device & device) {
+void denoisedTwiceIsTheSame(device::Device & device, bool copied) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const handling::Heard heard(logger->get());
     const boost::shared_ptr<film::Film> made = filled(device);
@@ -155,7 +155,7 @@ void denoisedTwiceIsTheSame(device::Device & device) {
     const std::vector<float> second = denoised(device, *made, logger);
     BOOST_TEST(same(first, second));
     BOOST_TEST(!same(first, pictureAt(made->snapshot(), 0)));
-    BOOST_TEST(!heard.said("OIDN"));
+    BOOST_TEST(heard.said("OIDN") == copied);
 }
 
 void nearTheCpu(device::Device & device, device::Device & cpu) {

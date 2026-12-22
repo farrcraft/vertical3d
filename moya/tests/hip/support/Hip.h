@@ -28,6 +28,12 @@ std::string unavailable();
 /** A HIP device, with host work on the given CPU. Throws with the reason when none opens. **/
 boost::shared_ptr<v3d::moya::device::gpu::HipDevice> opened(v3d::moya::device::CpuDevice & host);
 
+/**
+ * Whether the process holds the HIP runtime OIDN's HIP device looks for, HIP 7. A HIP device that
+ * opened on Windows may have loaded a driver's HIP 6 instead. Called once a device has opened.
+ **/
+bool oidnFindsItsRuntime();
+
 /** The code objects a build compiled from one source, one for each GPU target, by their paths. **/
 std::vector<std::string> codeObjects(const std::string & joined);
 
