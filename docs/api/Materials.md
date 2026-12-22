@@ -8,6 +8,10 @@ nodes that feed them. It links no MaterialX, so a game reads a material with it 
 them against MaterialX's definitions, and translates other surfaces onto OpenPBR Surface. It is
 the one api library that links MaterialX, and moya renders through its translations.
 
+`v3dlib_material_textures`, in `api/material/textures` (namespace `v3d::material::textures`), reads
+the images a painter writes for a surface into a material, and writes them from one.
+[Texture sets](#texture-sets) describes it.
+
 Background: [ADR-0321](../adr/scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md)
 
 ## A material
@@ -184,3 +188,155 @@ renders translate through the same code, so a file reads as moya renders it.
 
 [offline/Materials.md](../offline/Materials.md#other-surface-shaders) says how each shader's inputs
 map onto OpenPBR's, and how moya translates RI's built-in surfaces the same way.
+
+## Texture sets
+
+A texture set is the images of one surface, a file for each channel or for a packing of several,
+named by the template of the painter that wrote it. A preset says how a set is named and packed,
+and one preset both reads a set and writes one.
+
+```cpp
+v3d::material::textures::Presets presets;
+for (const std::string& fault : presets.add(project / "presets" / "textures")) {
+    logger->get()->warn("{}", fault);
+}
+const std::expected<v3d::material::textures::Found, v3d::type::Failure> found =
+    v3d::material::textures::find("textures/robot", presets.defaults(), v3d::colour::Config());
+if (!found) {
+    return v3d::type::fail(found.error().reason);
+}
+v3d::material::Material material = v3d::material::Material::make(found->sets.front().name);
+return v3d::material::textures::apply(found->sets.front(), &material);
+```
+
+The library reads and writes images through `api/image/production` and converts colours through
+`api/colour`, so no game links it.
+
+Background: [ADR-0325](../adr/scene/0325-materials-texture-sets-are-read-and-written-by-presets.md)
+
+### Presets
+
+`textures::Presets` ([Presets.h](../../api/material/textures/Presets.h)) holds the defaults, which
+are compiled into the library, and the presets `add()` reads from a project's directory. The
+defaults are the documents in
+[api/material/textures/presets/](../../api/material/textures/presets/), in this order:
+
+| Preset | Reads |
+|---|---|
+| `painter-metal-rough` | Substance 3D Painter's metallic and roughness export, one channel to an image |
+| `painter-openpbr` | An image for each input of OpenPBR that an image can feed, by the input's name |
+| `gltf` | glTF's packing: occlusion, roughness and metalness in one image, and opacity in the base colour's alpha |
+| `generic` | The names painters and texture libraries commonly use, such as `diff`, `nor`, `gloss` and `arm` |
+
+A preset added with a default's name takes the default's place in the order. One with a name of its
+own is used only when it is named. `add()` returns why each file that is not a preset was left out.
+
+A preset is a JSON document:
+
+```json
+{
+  "version": 1,
+  "format": "v3d-texture-preset",
+  "name": "studio",
+  "description": "A studio's own names, with DirectX normals",
+  "file": "<set>_<image>",
+  "tiled": "<set>_<image>.<UDIM>",
+  "type": "png",
+  "normals": "directx",
+  "images": [
+    { "name": "colour", "tags": ["col"], "channels": [{ "input": "base_color", "colour_space": "srgb_rec709_scene" }] },
+    { "name": "mix", "channels": [{ "part": "red", "input": "specular_roughness" }, { "part": "green", "holds": "ambient occlusion" }] },
+    { "name": "nrm", "channels": [{ "input": "geometry_normal" }] },
+    { "name": "glow", "channels": [{ "input": "emission_color", "colour_space": "srgb_rec709_scene" }], "constants": { "emission_luminance": 1 } }
+  ]
+}
+```
+
+- **`file` and `tiled`** are the names a set is written with, for one with no tiles and for one
+  tile. `type` is the format it is written in. A set is read in any format
+  [the production library](ProductionImages.md) reads.
+- **`normals`** is `opengl`, the default, or `directx`.
+- **An image** is written by its `name`, and read by its name or any of its `tags`.
+- **A channel** feeds an `input` of OpenPBR Surface. `part` is `red`, `green`, `blue` or `alpha`,
+  and left out it is the whole image. A colour states its `colour_space`. `inverted` says the image
+  holds one minus the input, as a gloss does. A channel no input takes says what it `holds`.
+- **`constants`** are inputs that take a value when the set has the image and the material gives
+  them none. An emission's colour is not seen until `emission_luminance` is above 0, so each default
+  gives it 1, as the translations of glTF PBR and UsdPreviewSurface do.
+
+`parsePreset()` and `documentOf()` read and write the document, and `check()` returns a sentence for
+each fault in a preset. A member the document does not have is refused, and so is an image whose
+written name would not read back as that image.
+
+### Reading a set
+
+`textures::find()` ([Find.h](../../api/material/textures/Find.h)) reads a folder, or the one set an
+image of it belongs to. Folders within it are not read. Only its images are looked at, by their
+extensions.
+
+- **A name is parted into words** at each underscore, dash, dot and space, and case is ignored. The
+  words nearest the end that make an image's name or tag name the image, so `Base_Color` and
+  `BaseColor` are the same. What is left is the set's name. A set with nothing left takes the
+  folder's name.
+- **A number from 1001 to 1100 is a tile.** An image's tiles become one file name with `<UDIM>` in
+  it. A tile that another image of the set has is noted when it is missing. A lone 1024, which may
+  be a size, is noted too.
+- **Each set is read by the preset that places the most of its files**, and by the first of those
+  when several place as many. `Set::preset` says which.
+- **A colour's space** is the first of these that names one, and a note says where it is not the
+  preset's:
+  1. the file rules of a configuration a studio supplies, as
+     [`Config::ruledSpace()`](Colour.md#naming-a-space) gives them. A built-in configuration has
+     none to follow.
+  2. the file, as [the production library](ProductionImages.md#the-colour-space) reads it. A `png`,
+     `jpg` or `bmp` that reads as sRGB may state nothing, so its preset decides.
+  3. the preset. A file of floats that states no space and is read as sRGB is noted, since floats
+     are linear as a rule.
+- **Tiles share one space**, the first tile's. A tile that states another is noted.
+- **A normal map's convention** is the preset's, unless a word of the file's name says otherwise:
+  `dx` or `directx`, and `gl`, `ogl` or `opengl`. The word may be joined to the image's name, as in
+  `NormalDX`. It is no part of the set's name.
+- **Nothing is dropped in silence.** A note tells of a channel with no input, such as an ambient
+  occlusion or a height. Others tell of two files that are the same image, a file that cannot be
+  read and images that differ in size. `Found::notes` lists each image of a folder no preset places.
+
+`textures::apply()` sets what a set holds on a material whose surface is OpenPBR Surface. A texture
+replaces what fed its input, a constant is set only where the material has none, and every other
+input is left alone.
+
+The defaults read each channel so:
+
+| Channel | Input | Read as |
+|---|---|---|
+| Base colour | `base_color` | `srgb_rec709_scene` |
+| Metallic | `base_metalness` | Data |
+| Roughness | `specular_roughness` | Data |
+| Gloss | `specular_roughness` | Data, one minus the image |
+| Normal | `geometry_normal` | A normal map, OpenGL's |
+| Emissive | `emission_color`, with `emission_luminance` at 1 | `srgb_rec709_scene` |
+| Opacity | `geometry_opacity` | Data |
+| Transmission | `transmission_weight` | Data |
+| Ambient occlusion, height, bump | None. Noted and left out | |
+| Specular, in `generic` | None. The name does not say whether it is a level or a colour | |
+
+### Writing a set
+
+`textures::write()` ([Write.h](../../api/material/textures/Write.h)) writes the textures of a
+material's surface as a set, by a preset. A set written by a preset reads back by it.
+
+- **An image is written when a texture feeds one of its channels**, once for each tile. A packed
+  channel with no texture holds the material's constant or the input's default, and one that no
+  input takes is white. Two textures packed into one image must be of one size.
+- **The values are the preset's.** A colour is converted into the preset's space, and a normal map's
+  green is turned over when the conventions differ. A texture's scale, bias and normal scale are
+  worked in.
+- **A studio's file rules come before the preset's space**, as they do when the set is read. A
+  colour is converted into the space they name for the file, so it reads back in the space it is
+  written in.
+- **An `hdr` is always linear Rec. 709**, so `check()` refuses a preset of that type with a colour
+  in any other space.
+- **The channel type is the deepest among the textures**, and at least a half for `exr` and `hdr`.
+  A format of integers refuses halves and floats.
+- **What a set cannot hold is noted**: a constant with no image, an input fed by a pattern or an
+  attribute, an input the preset has no image for, and a texture's placement.
+- **Every image is made before the first is written**, so a set that cannot be made writes nothing.

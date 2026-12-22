@@ -40,6 +40,15 @@ has an ID, or an empty string when none has.
 
 An empty name is the working space.
 
+**A configuration's file rules can name a file's space.** `ruledSpace(file)` gives the ID of the
+space the rules name for a path, or its name when it has no ID. It is empty when only the default
+rule matches. The rules read the path alone, and nothing in the file.
+[Texture sets](Materials.md#texture-sets) follow them.
+
+**A built-in configuration names no file's space.** `ruledSpace()` is empty for one, whether it is
+the default or is opened by its `ocio://` name. OpenColorIO's own rules name ACES2065-1 for every
+`exr`, which is no choice a studio made about its files.
+
 **A file can name a linear space by its chromaticities instead**, as an EXR file does.
 `linearIdOf(xy)` ([api/colour/Chromaticities.h](../../api/colour/Chromaticities.h)) gives the ID
 of the space whose primaries and white they are, each within 0.001, or an empty string for any

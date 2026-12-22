@@ -37,7 +37,8 @@
                   "type": "submenu",
                   "items": [
                     { "label": "glTF", "type": "action", "context": "project", "command": "import::gltf" },
-                    { "label": "USD", "type": "action", "context": "project", "command": "import::usd" }
+                    { "label": "USD", "type": "action", "context": "project", "command": "import::usd" },
+                    { "label": "Texture Set", "type": "action", "context": "project", "command": "import::textures" }
                   ]
                 },
                 {

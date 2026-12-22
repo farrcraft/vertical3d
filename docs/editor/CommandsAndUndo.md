@@ -78,6 +78,10 @@ changed geometry's slots and attributes, and each changed item's materials, from
 and from after it. No part is renumbered, so the component selection is kept.
 [Scene.md](Scene.md#materials) says what an assignment does.
 
+A texture set read into a material records one `command::TextureSet`. It holds the
+`command::Material` that sets the inputs, and the `command::Look` that gives the material to the
+items that are to wear it. Undo takes back the look and then the material.
+
 While auto key is on, a `command::Transform` or a `command::Edit` is recorded inside a
 `command::Keyed` with the key it set, as [Animation.md](Animation.md#auto-key) describes.
 Undo takes back the key and then the edit, and redo makes the edit and then the key.

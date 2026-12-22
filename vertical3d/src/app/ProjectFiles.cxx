@@ -11,9 +11,11 @@
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
@@ -57,6 +59,7 @@ void ProjectFiles::registerCommands(CommandTable* table) const {
     table->press("project::export::rib", [this]() { exportScene({ ".rib" }); });
     table->press("project::import::gltf", [this]() { importScene({ ".gltf", ".glb" }); });
     table->press("project::import::usd", [this]() { importScene({ ".usd", ".usda", ".usdc", ".usdz" }); });
+    table->press("project::import::textures", [this]() { importTextures(); });
     // there is no file to fill when no script names one
     table->script("project::import_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return importNamed(arguments); });
     table->script("project::export_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return exportNamed(arguments); });
@@ -165,6 +168,20 @@ void ProjectFiles::importScene(const std::vector<std::string>& extensions) const
     const Parts parts = parts_;
     parts.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, parts.document->project()->directory().parent_path(), extensions,
         [parts](const boost::filesystem::path& chosen) { std::ignore = parts.reporter.report(parts.document->importScene(chosen)); });
+}
+
+/**
+ **/
+void ProjectFiles::importTextures() const {
+    const Parts parts = parts_;
+    parts.chooser->open(v3d::ui::shell::FileChooser::Mode::Open, parts.document->project()->directory().parent_path(),
+        { ".png", ".exr", ".tif", ".tiff", ".tga", ".jpg", ".jpeg", ".bmp", ".hdr", ".psd", ".psb", ".dds" }, [parts](const boost::filesystem::path& chosen) {
+            document::Document::Textures textures;
+            for (const boost::shared_ptr<scene::item::Mesh>& mesh : parts.document->scene()->selected<scene::item::Mesh>()) {
+                textures.into.wearers.push_back(mesh);
+            }
+            std::ignore = parts.reporter.report(parts.document->readTextures(chosen, textures));
+        });
 }
 
 /**

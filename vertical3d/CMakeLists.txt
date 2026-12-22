@@ -153,6 +153,7 @@ add_library("v3dlib_editor"
 	"src/command/Units.h" "src/command/Units.cxx"
 	"src/command/Material.h" "src/command/Material.cxx"
 	"src/command/Look.h" "src/command/Look.cxx"
+	"src/command/TextureSet.h" "src/command/TextureSet.cxx"
 	"src/command/Placement.h" "src/command/Placement.cxx"
 	"src/command/Transform.h" "src/command/Transform.cxx"
 	"src/command/Vertex.h" "src/command/Vertex.cxx"
@@ -192,6 +193,7 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_interchange
 	v3dlib_log
 	v3dlib_material
+	v3dlib_material_textures
 	v3dlib_moya
 	v3dlib_render
 	v3dlib_rib

@@ -488,8 +488,9 @@ Background: [ADR-0099](../adr/editor/0099-editor-scene-items-own-identity-and-pl
 
 A scene holds a list of materials apart from its items. A material is a `material::Material`, which
 [Materials.md](../api/Materials.md) describes. It has no placement and no parent. The scene keeps
-every material, whether an item wears it or not, and the document saves it. The views and the
-renders do not show materials yet: every mesh is drawn and rendered as one with none.
+every material, whether an item wears it or not, and the document saves it. The views
+do not show materials yet, and draw every mesh as one with none. A render shows them, as
+[Rendering.md](Rendering.md#materials) describes.
 
 - **Id.** A material is named by its `material::Id`, a UUID, which a save, a rename and an undo each
   keep. No two materials in a scene share one. `Scene::material(id)` finds a material by it.
@@ -519,7 +520,9 @@ renders do not show materials yet: every mesh is drawn and rendered as one with 
 
 `Document::assignMaterial()` gives items a material on every face, and
 `Document::assignMaterialToFaces()` gives one to the selected faces of each selected mesh. The nil
-id takes the material off. No menu or script runs either yet. An assignment follows these rules:
+id takes the material off. No menu or script runs either yet. A
+[texture set](Files.md#texture-sets) read in gives its material to items as the first does. An
+assignment follows these rules:
 
 - **It changes no other item.** An item that shares the geometry wears what it did on every face.
 - **On an item**, every slot of the geometry has the material and each face stays in its slot. The

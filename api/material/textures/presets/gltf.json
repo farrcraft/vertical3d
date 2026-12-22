@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "format": "v3d-texture-preset",
+  "name": "gltf",
+  "description": "glTF's packing: occlusion, roughness and metalness in one image, and opacity in the base colour's alpha",
+  "file": "<set>_<image>",
+  "tiled": "<set>_<image>.<UDIM>",
+  "type": "png",
+  "normals": "opengl",
+  "images": [
+    { "name": "baseColor", "tags": ["base_color"], "channels": [{ "input": "base_color", "colour_space": "srgb_rec709_scene" }, { "part": "alpha", "input": "geometry_opacity" }] },
+    { "name": "occlusionRoughnessMetallic", "tags": ["ORM"], "channels": [{ "part": "red", "holds": "ambient occlusion" }, { "part": "green", "input": "specular_roughness" }, { "part": "blue", "input": "base_metalness" }] },
+    { "name": "normal", "channels": [{ "input": "geometry_normal" }] },
+    { "name": "emissive", "channels": [{ "input": "emission_color", "colour_space": "srgb_rec709_scene" }], "constants": { "emission_luminance": 1 } }
+  ]
+}

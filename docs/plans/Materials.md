@@ -189,7 +189,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | done |
 | [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | done |
 | [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | open |
-| [13](#step-13--texture-sets-read-in) | Texture sets read in | `api/`, `src/command`, `src/app` | 0325 | open |
+| [13](#step-13--texture-sets-read-in) | Texture sets read in | `api/`, `src/command`, `src/app` | 0325 | done |
 | [14](#step-14--widgets-for-a-look) | Widgets for a look | `api/ui` | — | open |
 | [15](#step-15--the-shading-workspace) | The Shading workspace | `src/control`, `src/view`, `data` | 0321, 0323 | open |
 | [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | open |
@@ -484,7 +484,10 @@ the reference document.
   are taken out, and duplicate and unplaced files are reported. A number from 1001 to 1100 is a
   tile, and a channel's tiles become one file with `<UDIM>`.
 * **Nothing is guessed.** A normal map is OpenGL unless the preset or a `dx` or `directx` token
-  says DirectX. A preset's colour space gives way where OpenColorIO's file rules name one.
+  says DirectX. A preset's colour space gives way where the file rules of a configuration a studio
+  supplies name one. The built-in configuration's rules are not followed, as the owner chose on
+  2026-12-22, since they name ACES2065-1 for every `exr`. With it, the space is the one the file
+  states, or else the preset's.
 * **Ambient occlusion** has no OpenPBR input, so it is noted and left out.
 * **The presets live in an api library beside the material library**, so a pipeline command
   line reads sets with no editor.
@@ -833,7 +836,8 @@ the rules.
 * **A mesh in which only some faces have a material loses its colour layer on the others**, which
   are moya's mid grey. moya's `Cs` replaces the base colour of every material on a mesh, so such a
   mesh cannot send one. Changing that is moya's to do.
-* **Not run:** the `verify` and `tidy` trees.
+* **The step's eleven objects are clean in the `verify` tree**, at clang-tidy and `/analyze`. The
+  whole tree was not built.
 
 ### Step 13 — Texture sets read in
 
@@ -853,6 +857,25 @@ A texture set becomes a material, as record 0325 says.
 Fixtures are sets in the names of each default preset, with a UDIM set, a packed image and a
 DirectX normal map. Cases read each and check every input, space and note, write each back by its
 preset and read it again, and read a set by a project's own preset.
+
+**State, 2026-12-22: finished.** `api/material/textures` (`v3dlib_material_textures`) holds the
+presets, `find()`, `apply()` and `write()`, as [Materials.md](../api/Materials.md#texture-sets)
+describes. `command::TextureSet` and `Document::readTextures()` run it in the editor, and File >
+Import > Texture Set reads a set from one of its images. `colour::Config::ruledSpace()` gives the
+space a configuration's file rules name.
+
+* **`Config::ruledSpace()` names no space for a built-in configuration**, so no caller has to know
+  which kind it holds. `write()` puts a colour in the space a studio's rules name for the file, so a
+  set reads back in the space it was written in.
+* **A texture names its file by its whole path.** `render::Networks` takes a relative one from the
+  working directory, so a project that is moved loses its textures.
+* **Height is noted and left out**, as ambient occlusion is, since OpenPBR has no input for it.
+* **The names of Painter's own OpenPBR export are not confirmed.** `painter-openpbr` uses the names
+  of OpenPBR's inputs, whatever their case and separators.
+* **For steps 15 and 20:** `Document::readTextures()` takes a preset, a set and a material of the
+  scene. The menu gives none of them, and no script command runs it.
+* **The step's objects are clean in the `verify` tree**, at clang-tidy and `/analyze`. The whole
+  tree was not built.
 
 ### Step 14 — Widgets for a look
 

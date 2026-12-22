@@ -10,11 +10,17 @@
 
 #include <api/animation/Curve.h>
 #include <api/brep/Primitives.h>
+#include <api/colour/Config.h>
 #include <api/interchange/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
 #include <api/material/Id.h>
+#include <api/material/textures/Find.h>
+#include <api/material/textures/Found.h>
+#include <api/material/textures/Preset.h>
+#include <api/material/textures/Presets.h>
+#include <api/material/textures/Set.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Attribute.h>
@@ -34,6 +40,7 @@
 #include <vertical3d/src/command/Settings.h>
 #include <vertical3d/src/command/Show.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Timeline.h>
 #include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
@@ -80,6 +87,8 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::document {
+
+const char* const Document::TEXTURE_PRESETS = "presets/textures";
 
 Document::Document(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& project) :
     logger_(logger),
@@ -252,6 +261,58 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
         message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
     }
     return commit(boost::make_shared<command::Import>(scene_, imported, name), message);
+}
+
+Outcome Document::readTextures(const boost::filesystem::path& from, const Textures& textures) {
+    const std::string said = "read texture set: ";
+    v3d::material::textures::Presets presets;
+    for (const std::string& fault : presets.add(project_->directory() / TEXTURE_PRESETS)) {
+        logger_->get()->warn("{}{}", said, fault);
+    }
+    std::vector<v3d::material::textures::Preset> turn = presets.defaults();
+    if (!textures.preset.empty()) {
+        const v3d::material::textures::Preset* const named = presets.named(textures.preset);
+        if (named == nullptr) {
+            return v3d::type::fail(said + "there is no preset " + textures.preset + ", among " + joined(presets.names()));
+        }
+        turn = { *named };
+    }
+    const std::expected<v3d::material::textures::Found, v3d::type::Failure> found = v3d::material::textures::find(from, turn, v3d::colour::Config());
+    if (!found) {
+        return v3d::type::fail(said + found.error().describe());
+    }
+    const std::vector<v3d::material::textures::Set>& sets = found->sets;
+    auto set = sets.begin();
+    if (!textures.set.empty() || sets.size() > 1) {
+        set = std::ranges::find(sets, textures.set, &v3d::material::textures::Set::name);
+    }
+    if (set == sets.end()) {
+        std::vector<std::string> names;
+        names.reserve(sets.size());
+        for (const v3d::material::textures::Set& each : sets) {
+            names.push_back(each.name);
+        }
+        return v3d::type::fail(said + (textures.set.empty() ? "one set is named" : "there is no set " + textures.set) + ", among " + joined(names));
+    }
+    const command::TextureSet::Made made = command::TextureSet::read(scene_, *set, textures.into);
+    if (!made) {
+        return v3d::type::fail(said + made.error().reason);
+    }
+    std::vector<std::string> notes = set->notes;
+    notes.insert(notes.end(), found->notes.begin(), found->notes.end());
+    for (const std::string& note : notes) {
+        logger_->get()->warn("{}{}", said, note);
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = said + "the material holds " + set->name + " already", .undoable = false };
+    }
+    return commit(*made, [&]() {
+        std::string message = "read the texture set " + set->name + " into " + scene_->material((*made)->material())->name + ", by the preset " + set->preset;
+        if (!notes.empty()) {
+            message += " - " + counted(notes.size(), "note", "notes") + ", which the log lists";
+        }
+        return message;
+    });
 }
 
 Outcome Document::key(const scene::Items& items, int frame) {
@@ -738,6 +799,14 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
         message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
     }
     return Done{ .message = message };
+}
+
+std::string Document::joined(const std::vector<std::string>& names) {
+    std::string made;
+    for (const std::string& name : names) {
+        made += (made.empty() ? "" : ", ") + name;
+    }
+    return made;
 }
 
 std::string Document::items(std::size_t count) {

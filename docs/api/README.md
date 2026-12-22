@@ -13,9 +13,10 @@ and says where to read next. It ends with a glossary of the terms the other api 
 
 Each directory under `api/` is one library. Its CMake target is `v3dlib_<name>`, and a project
 outside the tree links it as `v3d::<name>`. Its namespace follows its path, so `api/type/camera`
-is `v3d::type::camera`. Four libraries sit inside another library's directory: `asset_media` in
+is `v3d::type::camera`. Five libraries sit inside another library's directory: `asset_media` in
 `api/asset/media`, `image_production` in `api/image/production`, `interchange_usd` in
-`api/interchange/usd` and `material_materialx` in `api/material/materialx`.
+`api/interchange/usd`, and `material_materialx` and `material_textures` in `api/material/materialx`
+and `api/material/textures`.
 
 | Library | What it is for |
 |---|---|
@@ -40,6 +41,7 @@ is `v3d::type::camera`. Four libraries sit inside another library's directory: `
 | [`log`](../../api/log/) | The process log, a thin wrapper over spdlog. |
 | [`material`](../../api/material/) | Materials as plain data: OpenPBR Surface's inputs, each a constant, a texture, a mesh attribute or a pattern's output, and OpenPBR's table of inputs. See [Materials.md](Materials.md). |
 | [`material_materialx`](../../api/material/materialx/) | Materials written to and read from MaterialX documents, checked against MaterialX's definitions, and other surfaces translated onto OpenPBR. It is the one api library that links MaterialX. |
+| [`material_textures`](../../api/material/textures/) | Texture sets, the images a painter writes for one surface, read into a material and written from one by presets that say how the files are named and packed. |
 | [`model`](../../api/model/) | The geometry, materials, skeleton, clips and events a model file gives. |
 | [`render`](../../api/render/) | The Vulkan realtime renderer: the surface it presents to, frames, passes, draw items, canvases, sprites, meshes and lighting. |
 | [`rib`](../../api/rib/) | RIB, the RenderMan Interface Bytestream: its reader, writer and recorder, and the requests a handler takes. moya reads it and the editor writes it. It uses no Vulkan and no SDL. |
@@ -80,6 +82,7 @@ rows of the libraries it links. Every library also links Boost.
 | `interchange_usd` | interchange, curve, type | **OpenUSD**, glm |
 | `material` | none | glm |
 | `material_materialx` | material, type | **MaterialX**, glm |
+| `material_textures` | asset, colour, image, image_production, material, type | glm |
 | `asset_media` | log, animation, asset, image, interchange, model, type | cgltf, glm |
 | `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |
 | `rib` | log, type | glm |
@@ -100,6 +103,7 @@ interchange_usd                            OpenUSD
 material_materialx                         MaterialX
 colour                                     OpenColorIO
 image_production                           OpenImageIO, OpenColorIO
+material_textures                          OpenImageIO, OpenColorIO (through image_production)
 font   asset_media  event
 input  window                              SDL3
 audio                                      SDL3_mixer

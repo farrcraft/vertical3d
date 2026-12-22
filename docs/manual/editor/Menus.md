@@ -35,6 +35,7 @@ The first menu shows the editor's mark.
 | Save As | | Saves the scene as a new project, in a new directory, and makes it the open project |
 | Import > glTF | | Adds the scene of a `.gltf` or `.glb` file |
 | Import > USD | | Adds the scene of a `.usd`, `.usda`, `.usdc` or `.usdz` file |
+| Import > Texture Set | | Reads a set of texture images into a new material, and gives it to the selected meshes |
 | Export > glTF | | Writes the scene as a `.glb` or `.gltf` file you name |
 | Export > USD | | Writes the scene as a `.usda`, `.usdc`, `.usd` or `.usdz` file you name |
 | Export > RIB | | Writes the scene as a `.rib` file you name, for moya to render |

@@ -112,6 +112,22 @@ Anything the editor cannot hold, such as a skin, is left out. The notice says ho
 were left out, and the log lists them. A file the editor cannot read changes nothing, and the
 notice says why.
 
+## Import a texture set
+
+A texture set is the images a painting program writes for one surface, such as its base colour,
+roughness and normal map.
+
+1. Select the meshes that are to wear the material. This is optional.
+2. Choose **File > Import > Texture Set**.
+3. Choose any one image of the set and click **Accept**.
+
+The editor finds the set's other images beside the one you chose, by their names. It reads them into
+a new material, named for the set, and gives it to every face of the selected meshes. One undo takes
+all of it back.
+
+An image the material has no use for, such as an ambient occlusion or a height map, is left out. The
+notice says how many notes there are, and the log lists them.
+
 ## Export
 
 Choose **File > Export > glTF**, **USD** or **RIB**, then name the file in the project's folder

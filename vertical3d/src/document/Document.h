@@ -17,6 +17,7 @@
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
@@ -133,6 +134,27 @@ class Document final {
      * scene cannot is logged as a warning.
      **/
     Outcome importScene(const boost::filesystem::path& file);
+
+    /** Which texture set readTextures() reads, and what it is read into. **/
+    struct Textures final {
+        std::string preset{};  /**< the preset to read by, or empty for the default that suits it **/
+        std::string set{};     /**< the set's name, which only a folder of several needs **/
+        command::TextureSet::Target into{};
+    };
+
+    /**
+     * Read a texture set into a new material or one of the scene's, and give the material to the
+     * items that are to wear it, as one change. It is read from its folder or one image of it.
+     * The presets are the defaults and those in the project's own folder. What the set holds that
+     * the material cannot is logged as a warning, and so is a preset of the project's that is not
+     * sound.
+     **/
+    Outcome readTextures(const boost::filesystem::path& from, const Textures& textures);
+
+    /**
+     * Where a project keeps its texture presets, from its directory.
+     **/
+    static const char* const TEXTURE_PRESETS;
 
     /**
      * Key every property of each item at a frame.
@@ -372,6 +394,11 @@ class Document final {
      * @return a count of items, singular for one: "1 item", "3 items"
      **/
     static std::string items(std::size_t count);
+
+    /**
+     * @return names in one line, parted by commas
+     **/
+    static std::string joined(const std::vector<std::string>& names);
 
     /**
      * @return a count of keys, singular for one: "1 key", "3 keys"

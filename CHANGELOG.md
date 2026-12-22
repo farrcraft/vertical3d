@@ -51,6 +51,12 @@ that section to its version, and the section becomes the release's notes.
   says which slot each face is in. Every modelling operation keeps them. In the editor's document
   each mesh item gives each slot a material, so items that share a geometry can wear different ones.
   No menu or script assigns a material yet.
+- File > Import > Texture Set reads the images a painter wrote for a surface into a material, and
+  gives it to the selected meshes, as one change. The new library `api/material/textures` finds a
+  set by presets, with UDIM tiles, packed images and DirectX normals, and writes a set from a
+  material. Presets ship for Painter's metallic and roughness export, OpenPBR's names, glTF's
+  packing and common texture library names. A project adds its own in `presets/textures/`.
+  `colour::Config::ruledSpace()` gives the space a configuration's file rules name.
 - The editor's renders show its materials. The render view and the RIB export send each material a
   mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
   export writes the materials to a `.mtlx` document that the RIB file names. An item with no

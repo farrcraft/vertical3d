@@ -69,6 +69,17 @@ class Config final {
     std::string spaceOf(const std::string & interopId) const;
 
     /**
+     * The space the configuration's file rules name for a file, by its Color Interop Forum ID, or
+     * by its name when it has none. The rules read the path alone, and the file need not exist. A
+     * built-in configuration names no space, since its rules are no choice of a studio's.
+     *
+     * @param file the file's path, as UTF-8, with forward slashes
+     * @return the space, or empty for a built-in configuration, or when only the default rule
+     *         matches, which every file does
+     **/
+    std::string ruledSpace(const std::string & file) const;
+
+    /**
      * Whether a colour space holds data rather than colour, as Raw does, so no conversion
      * touches its values.
      *

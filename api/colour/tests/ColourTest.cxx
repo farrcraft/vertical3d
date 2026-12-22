@@ -223,6 +223,31 @@ BOOST_AUTO_TEST_CASE(a_space_named_by_its_interop_id_converts_as_by_its_name_tes
     BOOST_TEST(compared > 0);
 }
 
+// a file rule names a file's space by its ID. The default rule, which matches every file, names
+// none, and neither does a built-in configuration, however it is opened
+BOOST_AUTO_TEST_CASE(a_file_rule_names_a_files_space_test) {
+    // OpenColorIO's own rules match every exr
+    BOOST_REQUIRE(!builtIn()->filepathOnlyMatchesDefaultRule("maps/wall.exr"));
+    BOOST_TEST(colour::Config().ruledSpace("maps/wall.exr").empty());
+    BOOST_TEST(colour::Config::open("ocio://default").value().ruledSpace("maps/wall.exr").empty());
+
+    const ocio::ConfigRcPtr edited = builtIn()->createEditableCopy();
+    const ocio::FileRulesRcPtr rules = edited->getFileRules()->createEditableCopy();
+    rules->insertRule(0, "acescg", "ACEScg", "*_acescg", "exr");
+    edited->setFileRules(rules);
+    const std::string path = (boost::filesystem::temp_directory_path() / "v3d_colour_rules.ocio").string();
+    {
+        std::ofstream file(path);
+        edited->serialize(file);
+    }
+    const colour::Config config = colour::Config::open(path).value();
+    boost::filesystem::remove(path);
+    BOOST_TEST(config.ruledSpace("maps/wall_acescg.exr") == "lin_ap1_scene");
+    BOOST_TEST(config.ruledSpace("maps/wall_acescg.png").empty());
+    // the same rule in a file is the studio's, and is followed
+    BOOST_TEST(config.ruledSpace("maps/wall.exr") == "lin_ap0_scene");
+}
+
 // a space whose ID is no name or alias could not be found by the ID, so its configuration is
 // refused
 BOOST_AUTO_TEST_CASE(a_configuration_with_an_id_that_names_no_space_is_refused_test) {

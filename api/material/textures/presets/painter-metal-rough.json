@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "format": "v3d-texture-preset",
+  "name": "painter-metal-rough",
+  "description": "Substance 3D Painter's metallic and roughness export, one channel to an image",
+  "file": "<set>_<image>",
+  "tiled": "<set>_<image>.<UDIM>",
+  "type": "png",
+  "normals": "opengl",
+  "images": [
+    { "name": "BaseColor", "tags": ["Base_Color"], "channels": [{ "input": "base_color", "colour_space": "srgb_rec709_scene" }] },
+    { "name": "Metallic", "channels": [{ "input": "base_metalness" }] },
+    { "name": "Roughness", "channels": [{ "input": "specular_roughness" }] },
+    { "name": "Normal", "channels": [{ "input": "geometry_normal" }] },
+    { "name": "Emissive", "channels": [{ "input": "emission_color", "colour_space": "srgb_rec709_scene" }], "constants": { "emission_luminance": 1 } },
+    { "name": "Opacity", "channels": [{ "input": "geometry_opacity" }] },
+    { "name": "Height", "channels": [{ "holds": "height" }] },
+    { "name": "AO", "tags": ["AmbientOcclusion", "Ambient_Occlusion", "Mixed_AO"], "channels": [{ "holds": "ambient occlusion" }] }
+  ]
+}

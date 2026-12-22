@@ -3,8 +3,14 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/asset/Writer.h>
 #include <api/event/Commands.h>
+#include <api/event/Event.h>
+#include <api/image/Image.h>
+#include <api/image/production/Encode.h>
+#include <api/image/Writer.h>
 #include <api/log/Logger.h>
+#include <api/material/Material.h>
 #include <api/type/camera/Profile.h>
 #include <api/ui/shell/FileChooser.h>
 #include <api/ui/shell/Prompt.h>
@@ -33,6 +39,7 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
 
 namespace {
 
@@ -141,6 +148,38 @@ BOOST_FIXTURE_TEST_CASE(an_import_reads_the_file_a_script_names, Files) {
     BOOST_REQUIRE(!missing);
     BOOST_CHECK_NE(missing.error().reason.find("missing.glb"), std::string::npos);
     BOOST_CHECK_EQUAL(document->scene()->count(), 2U);
+}
+
+/**
+ * File > Import > Texture Set opens the chooser on images alone. The one chosen is read with the
+ * rest of its set into a new material, which the selected mesh wears, and one undo takes both back.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_chosen_image_is_read_with_its_set, Files) {
+    chooser = boost::make_shared<v3d::ui::shell::FileChooser>(nullptr);
+    boost::filesystem::create_directories(project);
+    const v3d::image::Image grey(glm::uvec2(2U), v3d::image::Image::Format::Grey, v3d::image::Image::ChannelType::Integer8);
+    const v3d::image::Encoded bytes = v3d::image::production::encode(grey, "png", "");
+    BOOST_REQUIRE(bytes.has_value());
+    for (const std::string name : { "Robot_Roughness.png", "Robot_Metallic.png" }) {
+        BOOST_REQUIRE(v3d::asset::writeFile(project / name, *bytes).has_value());
+    }
+    std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube =
+        boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(document->scene()->items().front());
+    cube->selected(true);
+
+    BOOST_REQUIRE(commands.invoke(v3d::event::Event("project::import::textures")));
+    BOOST_REQUIRE(chooser->visible());
+    BOOST_REQUIRE(chooser->list(project));
+    chooser->name("Robot_Roughness.png");
+    BOOST_REQUIRE(chooser->accept());
+    const boost::shared_ptr<const v3d::material::Material> made = document->scene()->materialNamed("Robot");
+    BOOST_REQUIRE(made);
+    BOOST_CHECK(made->surface && made->surface->inputs.contains("base_metalness"));
+    BOOST_CHECK(cube->worn(0) == made->id);
+    std::ignore = document->undo();
+    BOOST_CHECK(document->scene()->materials().empty());
+    BOOST_CHECK(cube->worn(0).nil());
 }
 
 /**

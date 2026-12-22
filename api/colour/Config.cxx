@@ -31,7 +31,7 @@ Transform transformOf(const ocio::ConstProcessorRcPtr & processor) {
 
 };  // namespace
 
-Config::Config() : config_(boost::make_shared<const internal::Configuration>(ocio::Config::CreateFromFile(std::string(kBuiltIn).c_str()))) {
+Config::Config() : config_(boost::make_shared<const internal::Configuration>(ocio::Config::CreateFromFile(std::string(kBuiltIn).c_str()), true)) {
 }
 
 Config::Config(boost::shared_ptr<const internal::Configuration> config) : config_(std::move(config)) {
@@ -40,9 +40,10 @@ Config::Config(boost::shared_ptr<const internal::Configuration> config) : config
 std::expected<Config, v3d::type::Failure> Config::open(const std::string & path) {
     try {
         // OpenColorIO reads an ocio:// name as one of its built-in configurations
+        const bool builtIn = path.starts_with("ocio://");
         const ocio::ConstConfigRcPtr config = ocio::Config::CreateFromFile(path.c_str());
         config->validate();
-        Config out(boost::make_shared<const internal::Configuration>(config));
+        Config out(boost::make_shared<const internal::Configuration>(config, builtIn));
         // every conversion into or out of ACEScg passes through the working space
         static_cast<void>(out.working());
         static_cast<void>(out.output());
@@ -76,6 +77,17 @@ std::string Config::spaceOf(const std::string & interopId) const {
         }
     }
     return {};
+}
+
+std::string Config::ruledSpace(const std::string & file) const {
+    const ocio::ConstConfigRcPtr & config = config_->get();
+    if (config_->builtIn() || config->filepathOnlyMatchesDefaultRule(file.c_str())) {
+        return {};
+    }
+    const std::string name = config->getColorSpaceFromFilepath(file.c_str());
+    const ocio::ConstColorSpaceRcPtr space = config->getColorSpace(name.c_str());
+    const std::string id = space ? space->getInteropID() : std::string();
+    return id.empty() ? name : id;
 }
 
 std::expected<bool, v3d::type::Failure> Config::data(const std::string & space) const {

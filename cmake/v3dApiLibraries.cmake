@@ -12,8 +12,8 @@
 # Every api library, by the name that follows v3dlib_ and v3d::.
 set(V3D_API_LIBRARIES
 	animation asset asset_media audio brep colour curve database ecs engine event font grid image
-	image_production input interchange interchange_usd log material material_materialx model render rib script
-	shell type ui version window)
+	image_production input interchange interchange_usd log material material_materialx material_textures model render
+	rib script shell type ui version window)
 
 # PATH is the directory under api/ holding the library, which is the name except where a
 # library sits under another one's directory. REQUIRES is the api libraries it links;
@@ -129,6 +129,12 @@ set(V3D_API_material_PACKAGES glm)
 set(V3D_API_material_materialx_PATH "material/materialx")
 set(V3D_API_material_materialx_REQUIRES material type)
 set(V3D_API_material_materialx_PACKAGES MaterialX glm)
+
+# Under api/material but a separate library: texture sets read into materials and written from them
+# by presets. It reads and writes the images through image_production, so no game links it.
+set(V3D_API_material_textures_PATH "material/textures")
+set(V3D_API_material_textures_REQUIRES asset colour image image_production material type)
+set(V3D_API_material_textures_PACKAGES glm)
 
 set(V3D_API_model_PATH "model")
 set(V3D_API_model_REQUIRES animation)

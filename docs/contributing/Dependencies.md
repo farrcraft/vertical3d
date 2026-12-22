@@ -43,12 +43,13 @@ OpenUSD with Hydra, and a cold install of the port takes about 33 minutes agains
 its Hydra render delegate and the delegate's suite take OpenUSD through that feature.
 
 What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
-Imath, OpenSubdiv, OIDN, OpenVDB, and OpenUSD with its imaging. `cmake/v3dDependencies.cmake`
-looks for them only when moya is built. The feature also holds one package for each of three api
+Imath, OpenSubdiv, OIDN, OpenVDB, and OpenUSD with its imaging. `cmake/v3dDependencies.cmake` looks
+for them only when moya is built. The feature also holds one package for each of three api
 libraries: OpenColorIO for `v3dlib_colour`, OpenImageIO for `v3dlib_image_production`, and MaterialX
-for `v3dlib_material_materialx`. A consumer of the api that builds none of the three leaves the
-feature out. A build of the api libraries with moya, as the Linux clang
-job is, names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
+for `v3dlib_material_materialx`. `v3dlib_material_textures` uses the first two of those libraries. A
+consumer of the api that builds none of the four leaves the feature out. A build of the api
+libraries with moya, as the Linux clang job is, names the feature with
+`-DVCPKG_MANIFEST_FEATURES=moya`.
 
 | Port | Notes |
 |---|---|

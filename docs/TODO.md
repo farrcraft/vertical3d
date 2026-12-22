@@ -309,6 +309,10 @@ the menu has a handler. Each group below is a piece of work of its own, in any o
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
 
+[] **A project that is moved loses its textures.** A material names each texture by its whole path,
+because `render::Networks` takes a relative one from the working directory. A relative path should
+be taken from the project's directory, and a texture under it stored that way.
+
 [] **A mesh with materials on only some faces loses its colours on the others.** A render shows
 the bare faces in moya's mid grey, not in the mesh's colour layer or white. moya's `Cs` replaces the
 base colour of every material on a mesh, so the editor sends no `Cs` for such a mesh. Either `Cs`

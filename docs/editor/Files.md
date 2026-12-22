@@ -15,6 +15,7 @@ A project is a directory, held by `v3d::editor::store::Project`:
   cache/           data that can be rebuilt; safe to delete
   renders/         pictures the renderer writes
   autosave/        recovery data
+  presets/         presets of the project's own, which a save does not make
 ```
 
 The manifest is a JSON document, written atomically by `asset::writeDocument`:
@@ -351,6 +352,9 @@ the top of the import become the selection. `Document::importScene()` does the w
 that calls it gets the same import. A script imports a file it names through
 `project::import_scene`, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes.
 
+File > Import > Texture Set reads images into a material instead, as [Texture sets](#texture-sets)
+describes.
+
 The file is read by `interchange::readGltf()` or `interchange::usd::read()`, described in
 [api/Interchange.md](../api/Interchange.md), and `editor::importScene()` in
 `src/scene/Import.h` makes the items from either:
@@ -407,6 +411,34 @@ logged as a warning, one line each, and the outcome counts them. A file that can
 refused, and the document is left as it was.
 
 Background: [ADR-0122](../adr/editor/0122-editor-import-gltf-and-usd-as-scenes-of-items.md)
+
+### Texture sets
+
+File > Import > Texture Set (`project::import::textures`) chooses one image of a texture set. The
+whole set is read into a new material, named for the set, which every selected mesh then wears on
+every face. It is one change, and one undo takes it back. `Document::readTextures()` does the work.
+It takes a folder too, and can also:
+
+- read by a preset it is given the name of;
+- read one set of a folder that holds several, by its name, without which such a folder is refused;
+- read into one of the scene's materials, whose other inputs it leaves alone.
+
+**The presets** are the library's defaults and the project's own, each a `.json` file in
+`presets/textures/` in the project's directory. A project's preset that has a default's name takes
+its place, and any other is used only by name. One that is not sound is logged as a warning, and
+stops no other. [api/Materials.md](../api/Materials.md#texture-sets) describes
+the document and how a set is found.
+
+**What is left out**, such as an ambient occlusion, is logged as a warning, and the notice counts
+the notes.
+
+**A colour is in the space** its file states, or else its preset's. The editor uses the built-in
+colour configuration, which has no file rules to follow.
+
+**A texture names its file by its whole path**, since a render takes a relative one from the working
+directory.
+
+Background: [ADR-0325](../adr/scene/0325-materials-texture-sets-are-read-and-written-by-presets.md)
 
 ## The scene an export writes
 

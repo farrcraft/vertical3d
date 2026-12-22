@@ -46,6 +46,7 @@ v3d_add_test(vertical3d
 	"command/ModellingTest.cxx"
 
 	"document/DocumentTest.cxx"
+	"document/TexturesTest.cxx"
 
 	"control/PlaybackTest.cxx"
 	"control/chrome/PointerTest.cxx"
@@ -113,10 +114,12 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_engine
 	v3dlib_event
 	v3dlib_image
+	v3dlib_image_production
 	v3dlib_interchange
 	v3dlib_interchange_usd
 	v3dlib_log
 	v3dlib_material
+	v3dlib_material_textures
 	v3dlib_moya
 	v3dlib_render
 	v3dlib_rib

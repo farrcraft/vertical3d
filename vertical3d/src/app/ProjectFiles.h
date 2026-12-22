@@ -26,8 +26,9 @@ namespace v3d::editor::app {
 
 /**
  * The project's files: opening a project, saving it under a new name, importing a scene into
- * it and exporting it as glTF, USD or RIB. It also asks before unsaved changes are lost, and
- * offers to recover an autosave. The file chooser and the prompt carry out the asking.
+ * it and exporting it as glTF, USD or RIB, and reading a texture set into a material. It also asks
+ * before unsaved changes are lost, and offers to recover an autosave. The file chooser and the
+ * prompt carry out the asking.
  **/
 class ProjectFiles final {
  public:
@@ -89,6 +90,12 @@ class ProjectFiles final {
      * Choose a file to import into the document, of the extensions one format is read from.
      **/
     void importScene(const std::vector<std::string>& extensions) const;
+
+    /**
+     * Choose one image of a texture set, and read the set into a new material. The selected mesh
+     * items wear it on every face.
+     **/
+    void importTextures() const;
 
     /**
      * Import the file a script names, as Import does a file chosen. A relative file is in the
