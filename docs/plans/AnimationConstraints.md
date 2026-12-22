@@ -78,7 +78,7 @@ number with no record, as the ADR index requires.
 | [5](#step-5--transform-constraints) | Transform constraints | `api/animation` | 0318 | done |
 | [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | done |
 | [7](#step-7--physics) | Physics | `api/animation` | 0319 | done |
-| [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | open |
+| [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | done |
 | [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs` | 0318, 0319 | open |
 | [10](#step-10--constraints-from-gltf) | Constraints from glTF | `api/asset/media` | 0318 | open |
 | [11](#step-11--the-documents) | The documents | `docs` | — | open |
@@ -365,9 +365,27 @@ keeps the swing. A stiff spring stays stable. Solving at draw changes no state.
 
 ### Step 8 — Sliders
 
-**Open.** A slider poses the skeleton with one frame of a clip. The frame is keyed, or read from a
+A slider poses the skeleton with one frame of a clip. The frame is keyed, or read from a
 joint's property across a range, in world or local space. A slider can loop, and can add its pose
 on top as an additive track does.
+
+**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#sliding-through-a-clip) states the
+rules. The objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on
+the branch. What the later steps build on:
+
+* **`constraint::Slider` and `rig::constraint::Slider` each share a clip** by pointer. Step 10 gives
+  a slider the clip after reading it, as the joints it writes are worked out from the clip.
+* **A slider poses joints alone**, as a solved pose holds nothing else. What its clip keys of a
+  rig's slots, colours, deforms and draw order, of other constraints, and of events and resets does
+  nothing. Spine's slider does pose slots, so step 10 reports a file whose slider's clip keys them.
+* **An added change is measured from the clip's frame at `reference`**, a setting that a clip cannot
+  key. Step 10 gives it the time that a file's clip is at rest.
+* **The range is given as two ends and two times.** A file that gives an offset and a scale is
+  converted.
+* **`internal::Property` and `rig::internal::Reading`** read a joint's property for a mapping and a
+  slider.
+* **Step 10** checks that the clip's joints are in the skeleton or the rig. Solving skips the whole
+  slider when one is not.
 
 **Done when** tests find a slider driven by a joint's turn picks the clip's frame for that turn. A
 looping slider wraps past the clip's end. An additive slider adds its frame's change to the pose.

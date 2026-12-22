@@ -93,29 +93,7 @@ class Mapping final : public Solver {
     void solve(const Values& values, const Subject& subject, Solved* pose) const override;
 
  private:
-    /**
-     * Which of a joint's three values a property is of.
-     **/
-    enum class Channel : std::uint8_t {
-        Translation,
-        Rotation,
-        Scale
-    };
-
-    static constexpr int AXES = 3;  /**< how many properties each channel has, in the order of the axes **/
-
     static Constraint constraintOf(const Settings& settings);
-    static Channel channelOf(Property property);
-    static glm::length_t axisOf(Property property);
-
-    /**
-     * One property of a place.
-     *
-     * @param place the joint's
-     * @param property which one
-     * @param rest the turn an angle is measured from
-     **/
-    static float valueOf(const Pose::Joint& place, Property property, const glm::quat& rest);
 
     /**
      * Change one property of a place.

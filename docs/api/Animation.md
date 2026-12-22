@@ -580,6 +580,51 @@ first seven.
 
 Background: [ADR-0319](../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md)
 
+#### Sliding through a clip
+
+A slider poses a figure with one frame of a clip, such as a hand that closes as one number changes,
+or a head that turns through its clip as a joint turns. `constraint::Slider`
+([Slider.h](../../api/animation/constraint/Slider.h)) solves it on a skeleton, and
+`rig::constraint::Slider` ([Slider.h](../../api/animation/rig/constraint/Slider.h)) on a rig.
+
+```cpp
+using Property = rig::constraint::Mapping::Property;
+figure.constraints.push_back(boost::make_shared<rig::constraint::Slider>(rig::constraint::Slider::Settings{
+    .name = "look", .clip = turning, .source = rig::constraint::Slider::Source{ .joint = dial, .property = Property::Rotation },
+    .inputStart = -1.0F, .inputEnd = 1.0F }));
+```
+
+- **The clip.** The slider shares the clip, and works out the joints it poses from it when it is
+  made. Make the slider again after changing the clip. A slider with no clip poses nothing.
+- **What it poses.** It poses the joints the clip keys, and only the parts of each that are keyed.
+  The clip's events and resets, its keys of constraints, and a rig's slots and draw order do
+  nothing.
+- **A keyed frame.** Without a `source`, the frame is the one at `TIME`, in seconds into the clip.
+- **A frame from a joint.** With a `source`, `TIME` is not used. The source's property is read as
+  [a mapping](#driving-one-property-with-another) reads one, in the space the source names. Its
+  range, from `INPUT_START` to `INPUT_END`, is taken onto the times from `TIME_START` to `TIME_END`.
+  The times can run backwards. A range of no width gives `TIME_START`.
+- **Looping.** Without `LOOP`, a source outside its range gives the nearer end of the times, and a
+  time outside the clip gives the clip's nearer end. With it, the source goes on past its range at
+  the same rate, and the time wraps into the clip's duration. The end of the clip is then its start.
+- **Matching.** Without `ADD`, each joint goes from where it stood to the frame by the weight.
+- **Adding.** With `ADD`, the frame's change since the clip's frame at `reference` is added to each
+  joint, by the weight, as [`add()`](#masks-and-additive-poses) adds one. The reference is the
+  clip's start by default. A clip whose rest is in its middle gives that time.
+- **What a rig's joint inherits** cannot be mixed, so it is the frame's at any weight above 0, with
+  `ADD` or without.
+- **What does not solve.** A time that is not finite changes nothing.
+
+A clip can key these values, and `Slider` names the index of each:
+
+| Value | Kind | Default |
+|---|---|---|
+| `TIME` | number | 0 |
+| `INPUT_START`, `INPUT_END` | numbers | 0 and 1 |
+| `TIME_START`, `TIME_END` | numbers | 0 and the clip's duration |
+| `ADD` | switch | off |
+| `LOOP` | switch | off |
+
 #### Writing a solver
 
 A kind of constraint derives from `constraint::Solver` and defines `solve(values, subject, &pose)`,

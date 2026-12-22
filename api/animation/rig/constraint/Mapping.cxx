@@ -6,7 +6,6 @@
 #include "Mapping.h"
 
 #include <api/animation/constraint/Constraint.h>
-#include <api/animation/constraint/Space.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Numbers.h>
 #include <api/animation/internal/Range.h>
@@ -14,33 +13,13 @@
 #include <api/animation/rig/Solved.h>
 #include <api/animation/rig/constraint/Solver.h>
 #include <api/animation/rig/internal/Placed.h>
+#include <api/animation/rig/internal/Property.h>
 
 #include <cmath>
 
 namespace v3d::animation::rig::constraint {
 
 namespace {
-
-/**
- * Where a place holds a property.
- **/
-float* valueOf(Pose::Joint* place, Mapping::Property property) {
-    switch (property) {
-        case Mapping::Property::TranslationX:
-            return &place->translation.x;
-        case Mapping::Property::TranslationY:
-            return &place->translation.y;
-        case Mapping::Property::Rotation:
-            return &place->rotation;
-        case Mapping::Property::ScaleX:
-            return &place->scale.x;
-        case Mapping::Property::ScaleY:
-            return &place->scale.y;
-        case Mapping::Property::ShearY:
-            return &place->shear.y;
-    }
-    return &place->rotation;
-}
 
 bool isAngle(Mapping::Property property) {
     return property == Mapping::Property::Rotation || property == Mapping::Property::ShearY;
@@ -77,19 +56,15 @@ void Mapping::solve(const animation::constraint::Values& values, const Subject& 
         .inputEnd = values.numbers[INPUT_END],
         .outputStart = values.numbers[OUTPUT_START],
         .outputEnd = values.numbers[OUTPUT_END] };
-    Pose::Joint source = internal::placeOf(*pose, settings_.source, settings_.sourceSpace);
-    float input = *valueOf(&source, settings_.from);
-    if (settings_.from == Property::Rotation && settings_.sourceSpace == animation::constraint::Space::World) {
-        input = range.turned(input);
-    }
-    const float value = range.mapped(input, values.switches[CLAMP]);
+    const internal::Reading source{ .joint = settings_.source, .property = settings_.from, .space = settings_.sourceSpace };
+    const float value = range.mapped(source.in(*pose, range), values.switches[CLAMP]);
     if (!std::isfinite(value)) {
         return;
     }
 
     const float weight = values.weight();
     Pose::Joint place = internal::placeOf(*pose, settings_.joint, settings_.jointSpace);
-    float* const own = valueOf(&place, settings_.to);
+    float* const own = internal::valueOf(&place, settings_.to);
     if (values.switches[ADD]) {
         *own = isScale(settings_.to) ? *own * std::lerp(1.0F, value, weight) : *own + (value * weight);
     } else if (isAngle(settings_.to)) {
