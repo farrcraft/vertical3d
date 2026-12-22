@@ -7,6 +7,8 @@
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
+#include <api/material/Id.h>
+#include <api/material/Material.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -18,6 +20,7 @@
 #include <set>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "Evaluation.h"
@@ -47,6 +50,13 @@ using Meshes = std::vector<boost::shared_ptr<item::Mesh>>;
 using Curves = std::map<std::string, v3d::animation::Curve>;
 
 /**
+ * The materials of a scene, in the order of their names. A material the scene holds never changes.
+ * An edit puts another in its place, so a pointer kept from before the edit still holds what the
+ * material was.
+ **/
+using Materials = std::vector<boost::shared_ptr<const v3d::material::Material>>;
+
+/**
  * What the editor is editing: the items of one document, of every kind, in one list.
  *
  * Its cameras are part of the document. They are not the views' cameras: the views own
@@ -68,6 +78,11 @@ using Curves = std::map<std::string, v3d::animation::Curve>;
  * parent, so the items form a set of trees. The scene holds each link, naming both ends by
  * document id, and every link has both ends in the scene. An item's placement is local to its
  * parent. evaluate() composes the world matrices, and every reader takes placement from it.
+ *
+ * **Materials.** The scene holds its materials in a list apart from its items. A material has no
+ * placement and no parent, and is found by its id or its name. No two share an id, and no two
+ * share a name. An item and a material may share one. The scene keeps a material that nothing
+ * uses.
  *
  * **Animation.** The scene holds the curves that drive its items' properties, each by its
  * item's document id and the property's path, and the document's timeline. An item holds only
@@ -93,11 +108,11 @@ class Scene final {
      * A point in the scene's history. Two scenes never share one, and one scene shows the same
      * thing at two equal revisions.
      *
-     * The scene counts its own changes: an item added or removed, a link, a curve, the frame,
-     * the timeline, the render settings, the unit and the next document id. Its items count
-     * theirs, a change to their values or their geometry, which only go up. Between two of the
-     * scene's own changes it holds the same items, so the sum of their counts goes up with every
-     * change to one.
+     * The scene counts its own changes: an item added or removed, a link, a curve, a material,
+     * the frame, the timeline, the render settings, the unit and the next document id. Its items
+     * count theirs, a change to their values or their geometry, which only go up. Between two
+     * of the scene's own changes it holds the same items, so the sum of their counts goes up with
+     * every change to one.
      **/
     struct Revision final {
         std::uint64_t scene = 0;
@@ -255,6 +270,53 @@ class Scene final {
     std::string available(const std::string& wanted, const item::Item& item) const;
 
     /**
+     * @return the materials, in the order of their names
+     **/
+    const Materials& materials() const noexcept;
+
+    /**
+     * @return the material of that id, or an empty pointer
+     **/
+    boost::shared_ptr<const v3d::material::Material> material(const v3d::material::Id& id) const;
+
+    /**
+     * @return the material of that name, or an empty pointer
+     **/
+    boost::shared_ptr<const v3d::material::Material> materialNamed(const std::string& name) const;
+
+    /**
+     * Hold a material, under a name no other material has, as available() makes one from its own.
+     * One with the nil id is given a new id.
+     *
+     * @return the material as the scene holds it, or an empty pointer, changing nothing, when the
+     *         scene already holds one of its id
+     **/
+    boost::shared_ptr<const v3d::material::Material> add(const v3d::material::Material& material);
+
+    /**
+     * Put a material in the place of the one that has its id, under a name no other material has.
+     *
+     * @return the material as the scene holds it, or an empty pointer, changing nothing, when the
+     *         scene holds none of its id
+     **/
+    boost::shared_ptr<const v3d::material::Material> replace(const v3d::material::Material& material);
+
+    /**
+     * Take a material out of the scene.
+     *
+     * @return whether a material of that id was there to remove
+     **/
+    bool remove(const v3d::material::Id& id);
+
+    /**
+     * A name for a material that no other material in the scene has, made from the name wanted as
+     * an item's is. An empty name is "Material".
+     * @param id the id of the material the name is for, whose own name does not count as taken.
+     *        The nil id is for a material the scene does not hold
+     **/
+    std::string available(const std::string& wanted, const v3d::material::Id& id) const;
+
+    /**
      * @return the mesh item of that id, or an empty pointer when there is none or the item
      *         of that id is another kind
      **/
@@ -292,8 +354,8 @@ class Scene final {
     std::size_t count() const noexcept;
 
     /**
-     * Drop everything, the hierarchy and the curves with it, as closing a document does. The
-     * next document id goes back to 1, and the timeline and the render settings to their
+     * Drop everything, the hierarchy, the curves and the materials with it, as closing a document
+     * does. The next document id goes back to 1, and the timeline and the render settings to their
      * defaults.
      **/
     void clear() noexcept;
@@ -384,6 +446,19 @@ class Scene final {
     static void walk(const Walk& walk, const boost::shared_ptr<item::Item>& item);
 
     /**
+     * A name that is not among those taken. The name wanted is kept when it is free. Otherwise a
+     * number of three or more digits after its last dot is taken off, and the lowest free one from
+     * ".001" is put on.
+     **/
+    static std::string unused(const std::string& wanted, const std::unordered_set<std::string>& taken);
+
+    /**
+     * Put a material that nothing else holds in the list, at its name's place, and count the
+     * change. It is given an id first when it has none, and a name no other has.
+     **/
+    boost::shared_ptr<const v3d::material::Material> hold(const boost::shared_ptr<v3d::material::Material>& held);
+
+    /**
      * The item of a document id, or an empty pointer.
      **/
     boost::shared_ptr<item::Item> document(std::int64_t id) const;
@@ -437,6 +512,8 @@ class Scene final {
     std::map<std::int64_t, Curves> curves_;
     // each item's values when the frame was last set or the item was added, by document id
     std::unordered_map<std::int64_t, std::map<std::string, float>> settled_;
+    // in the order of their names
+    Materials materials_;
     Timeline timeline_;
     v3d::animation::Curve::Interpolation keying_ = v3d::animation::Curve::Interpolation::Bezier;
     RenderSettings renderSettings_;

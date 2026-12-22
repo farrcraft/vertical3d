@@ -16,7 +16,8 @@ Background: [ADR-0321](../adr/scene/0321-materials-openpbr-inputs-fed-by-texture
 
 - **A name**, unique in its scene, for people and scripts.
 - **An id**, a `material::Id`: a version 4 UUID made by `Material::make()` and kept through every
-  save, duplicate and publish, so another document can name the material. `Id::text()` writes it
+  save and publish, so another document can name the material. A copy of a material is another
+  material, with an id of its own. `Id::text()` writes it
   in RFC 9562's form and `Id::parse()` reads it in either case. The nil UUID names no material.
 - **A shader on each terminal that has one**: a surface, a displacement and a volume, as
   MaterialX, UsdShade and moya's `material` name them. A `material::Shader` names its MaterialX
@@ -91,6 +92,7 @@ It needs no MaterialX.
   only a soft bound is sound.
 - On any shader or node: a constant whose value is not of its own type, an output of a node the
   material lacks, and a node that reads its own output through other nodes.
+- On any constant or texture: a number that is not finite.
 
 `materialx::check()`, in [Libraries.h](../../api/material/materialx/Libraries.h), adds what
 MaterialX's definitions say. It reports:

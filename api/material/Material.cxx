@@ -5,6 +5,8 @@
 
 #include "Material.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -28,6 +30,7 @@
 #include "OpenPbr.h"
 #include "Output.h"
 #include "Shader.h"
+#include "Texture.h"
 #include "Type.h"
 
 namespace v3d::material {
@@ -54,6 +57,19 @@ std::vector<float> componentsOf(const Value& value) {
     return {};
 }
 
+/** Whether each number of a value is finite, as every value that is not a number is. **/
+bool finite(const Value& value) {
+    return std::ranges::all_of(componentsOf(value), [](float component) {
+        return std::isfinite(component);
+    });
+}
+
+/** Whether each number of a texture's placement and of its scales and bias is finite. **/
+bool finite(const Texture& texture) {
+    return finite(Value(texture.offset)) && finite(Value(texture.rotation)) && finite(Value(texture.uvScale)) && finite(Value(texture.scale)) &&
+        finite(Value(texture.bias)) && finite(Value(texture.normalScale));
+}
+
 /** A value as a person reads it: its components apart by commas, as MaterialX writes them. **/
 std::string describe(const Value& value) {
     if (const bool* flag = std::get_if<bool>(&value)) {
@@ -78,12 +94,21 @@ std::string inputAt(const std::string& where, const std::string& input) {
     return where + " input " + input;
 }
 
-/** Reports a constant whose value is not of its type, and an output of a node not there. **/
+/**
+ * Reports a constant whose value is not of its type, a number that is not finite, and an output of
+ * a node not there.
+ **/
 void checkInput(const Material& material, const std::string& where, const std::string& name, const Input& input, std::vector<std::string>& out) {
     const std::string at = inputAt(where, name);
     if (const Constant* constant = std::get_if<Constant>(&input)) {
         if (!holds(constant->value, constant->type)) {
             out.push_back(at + " is a " + std::string(nameOf(constant->type)) + " whose value is not one");
+        } else if (!finite(constant->value)) {
+            out.push_back(at + " holds a number that is not finite");
+        }
+    } else if (const Texture* texture = std::get_if<Texture>(&input)) {
+        if (!finite(*texture)) {
+            out.push_back(at + " is a texture with a number that is not finite");
         }
     } else if (const Output* output = std::get_if<Output>(&input)) {
         if (!material.nodes.contains(output->node)) {

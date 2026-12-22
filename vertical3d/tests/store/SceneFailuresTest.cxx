@@ -114,7 +114,7 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_damaged_document_test) {
         { "a blob that belongs to no mesh",
             "INSERT INTO buffers (item, role, count, data) SELECT id, 'extra', 0, X'' FROM items WHERE kind = 'camera'" },
         { "a next id that is not above every id", "UPDATE meta SET value = 1 WHERE key = 'next_id'" },
-        { "tables from a later build", "PRAGMA user_version = 7" },
+        { "tables from a later build", "PRAGMA user_version = 8" },
         { "a curve on a property its owner does not have",
             "INSERT INTO curves SELECT id, 'lens.fov', 1, 0, X'' FROM items WHERE kind = 'light'" },
         { "a curve with no keys", "INSERT INTO curves SELECT id, 'translation.x', 1, 0, X'' FROM items WHERE kind = 'light'" },
@@ -173,7 +173,7 @@ BOOST_AUTO_TEST_CASE(store_says_why_a_document_cannot_be_read_test) {
         { "its payload has no order", "UPDATE items SET payload = json_remove(payload, '$.order') WHERE kind = 'light'" },
         { "its kind, teapot, is not one this build reads", "UPDATE items SET kind = 'teapot' WHERE kind = 'camera'" },
         { "translation.x of item", "INSERT INTO curves SELECT id, 'translation.x', 1, 0, X'' FROM items WHERE kind = 'light'" },
-        { "it was written by a later build", "PRAGMA user_version = 7" },
+        { "it was written by a later build", "PRAGMA user_version = 8" },
         { "its next id is missing", "UPDATE meta SET value = 1 WHERE key = 'next_id'" },
     };
 

@@ -16,8 +16,8 @@ namespace v3d::material {
 
 /**
  * A material's identity: a UUID of RFC 9562's version 4, made when the material is and kept
- * through every save, duplicate and publish, so another document can name the material by it.
- * The nil UUID, all zeros, names no material.
+ * through every save and publish, so another document can name the material by it. A copy of a
+ * material is another material, with an id of its own. The nil UUID, all zeros, names no material.
  **/
 struct Id {
     std::array<std::uint8_t, 16> bytes {};

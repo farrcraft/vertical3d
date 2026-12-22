@@ -20,6 +20,7 @@ v3d_add_test(vertical3d
 	"scene/ComponentsTest.cxx"
 	"scene/CurvePartsTest.cxx"
 	"scene/SceneTest.cxx"
+	"scene/MaterialsTest.cxx"
 	"scene/EvaluationTest.cxx"
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"
@@ -35,6 +36,7 @@ v3d_add_test(vertical3d
 	"render/SceneTranslatorTest.cxx"
 	"store/ProjectTest.cxx"
 	"store/CodecTest.cxx"
+	"store/MaterialsTest.cxx"
 	"store/SceneTest.cxx"
 	"store/SceneChangesTest.cxx"
 	"store/SceneFailuresTest.cxx"
@@ -80,6 +82,7 @@ v3d_add_test(vertical3d
 	"command/TimelineTest.cxx"
 	"command/SettingsTest.cxx"
 	"command/UnitsTest.cxx"
+	"command/MaterialTest.cxx"
 	"command/ReorderTest.cxx"
 	"command/PlaceTest.cxx"
 
@@ -112,6 +115,7 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_interchange
 	v3dlib_interchange_usd
 	v3dlib_log
+	v3dlib_material
 	v3dlib_moya
 	v3dlib_render
 	v3dlib_rib

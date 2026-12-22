@@ -4,6 +4,7 @@
  */
 
 #include <api/brep/Primitives.h>
+#include <api/material/Material.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/canvas/Canvas.h>
 #include <api/ui/Image.h>
@@ -261,6 +262,41 @@ BOOST_FIXTURE_TEST_CASE(the_scene_row_holds_every_item, Drawn) {
     BOOST_CHECK(at("Scene"));
     BOOST_CHECK(!at("Rig"));
     BOOST_CHECK(!at("Lamp"));
+}
+
+/**
+ * The materials are listed under a row of their own beneath the tree, by name. The filter keeps
+ * those it matches, the row's mark folds them, and a click on one leaves the selection alone. A
+ * scene with none has no such row.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_materials_are_listed_apart, Drawn) {
+    lamp->selected(true);
+    frame({});
+    BOOST_CHECK(!at("Materials"));
+
+    scene.add(v3d::material::Material::make("Red Paint"));
+    scene.add(v3d::material::Material::make("Gold"));
+    frame({});
+    const glm::vec2 last = at("Lamp").value_or(glm::vec2(1000.0F));
+    const glm::vec2 heading = at("Materials").value_or(glm::vec2(0.0F));
+    const glm::vec2 gold = at("Gold").value_or(glm::vec2(0.0F));
+    const glm::vec2 paint = at("Red Paint").value_or(glm::vec2(0.0F));
+    BOOST_CHECK_LT(last.y, heading.y);
+    BOOST_CHECK_LT(heading.y, gold.y);
+    BOOST_CHECK_LT(gold.y, paint.y);
+    BOOST_CHECK_LT(heading.x, gold.x);
+
+    click(gold);
+    BOOST_CHECK(lamp->selected());
+    BOOST_CHECK_EQUAL(Outliner::materials(scene, "").size(), 2U);
+    BOOST_REQUIRE_EQUAL(Outliner::materials(scene, "paint RED").size(), 1U);
+    BOOST_CHECK_EQUAL(Outliner::materials(scene, "paint RED")[0]->name, "Red Paint");
+
+    click(at("Materials", -6.0F).value_or(glm::vec2(0.0F)));
+    frame({});
+    BOOST_CHECK(at("Materials"));
+    BOOST_CHECK(!at("Gold"));
+    BOOST_CHECK(at("Lamp"));
 }
 
 /**

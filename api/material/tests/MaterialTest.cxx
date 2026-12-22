@@ -16,6 +16,7 @@
 #include <api/material/tests/Required.h>
 
 #include <algorithm>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -155,6 +156,24 @@ BOOST_AUTO_TEST_CASE(a_value_out_of_range_is_reported) {
     BOOST_TEST(reports(found, "input base_weight is 1.5, above its greatest, 1"));
     BOOST_TEST(reports(found, "input transmission_scatter_anisotropy is -2, below its least, -1"));
     BOOST_TEST(reports(found, "input base_color is 0.5, 1.25, 0.5, above its greatest, 1"));
+}
+
+// a constant and a texture with a number that is not finite are each reported, on any surface
+BOOST_AUTO_TEST_CASE(a_number_that_is_not_finite_is_reported) {
+    Material material = Material::make("Broken");
+    Shader& surface = required(material.surface);
+    surface.definition = "ND_standard_surface_surfaceshader";
+    surface.inputs["base"] = number(std::numeric_limits<float>::quiet_NaN());
+    surface.inputs["base_color"] = colour({ 0.5F, std::numeric_limits<float>::infinity(), 0.5F });
+    Texture texture;
+    texture.bias.w = std::numeric_limits<float>::quiet_NaN();
+    surface.inputs["specular"] = texture;
+    surface.inputs["metalness"] = number(1.0F);
+    const std::vector<std::string> found = v3d::material::check(material);
+    BOOST_TEST(found.size() == 3U);
+    BOOST_TEST(reports(found, "input base holds a number that is not finite"));
+    BOOST_TEST(reports(found, "input base_color holds a number that is not finite"));
+    BOOST_TEST(reports(found, "input specular is a texture with a number that is not finite"));
 }
 
 // each is reported: an input OpenPBR lacks, a constant of the wrong type or of a wrong value, a

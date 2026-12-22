@@ -185,7 +185,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [6](#step-6--the-record-materials-in-gltf-and-usd) | The record: materials in glTF and USD | `docs/adr` | **0326** | done |
 | [7](#step-7--the-material-library) | The material library | `api/` | 0321 | done |
 | [8](#step-8--images-and-colour) | Images and colour | `api/`, `moya/libmoya` | 0324 | done |
-| [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | open |
+| [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | done |
 | [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | open |
 | [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | open |
 | [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | open |
@@ -683,6 +683,25 @@ The scene holds materials, and the document saves them.
 
 Cases save and reload every input kind, undo each command, read a version 6 document and its
 migration, and keep an unassigned material.
+
+**State, 2026-12-21: done, not yet committed.** `scene::Scene` holds the materials in
+the order of their names, each a `boost::shared_ptr<const material::Material>` that an edit
+replaces. `command::Material` creates, duplicates, renames, deletes and sets an input, and refuses
+an input that gives the material a fault `material::check()` finds. `store::MaterialCodec` writes
+the payload, and `src/store/internal/Materials.*` the table's rows. The outliner lists the
+materials under a row of their own. `material::check()` reports a number that is not finite.
+
+* **The suites.** New are `scene/MaterialsTest.cxx`, `command/MaterialTest.cxx` and
+  `store/MaterialsTest.cxx`, with cases in `SceneVersionsTest.cxx`, `OutlinerTest.cxx` and
+  `MaterialTest.cxx`. `v3dtest_vertical3d` and `v3dtest_material` pass in `x64-Debug`.
+* **The analysers.** The objects of the 14 changed sources build clean in the `verify` tree. The
+  whole tree is analysed before the push.
+* **For step 10:** deleting a material changes no item, since none names one. A mapping to a
+  deleted material has to read as mapped to nothing, and undo gives the material back under its
+  id.
+* **For steps 15 and 20:** `document::Document` has no material operations yet, so nothing in the
+  running editor makes a material. The outliner's material rows have no icon, since the icon
+  sheet has none for a material.
 
 ### Step 10 — Assignment
 

@@ -432,8 +432,9 @@ five kinds:
   it. A save writes an item again only when its revision has moved.
 - **The scene's revision.** `Scene::revision()` moves whenever anything the scene shows changes.
   It is two counts. The first is the scene's own, which an item added or removed, a link, a
-  curve, the frame, the timeline, the render settings, the unit and the next document id each
-  move. It is taken from one count every scene shares, so no two scenes have the same revision.
+  curve, a material, the frame, the timeline, the render settings, the unit and the next document
+  id each move. It is taken from one count every scene shares, so no two scenes have the same
+  revision.
   The second is the sum of its items' revisions. Between two of the scene's own changes it holds
   the same items, and each of their counts only goes up, so the sum moves with every change to
   one. A reader that keeps what it made from the scene compares revisions to know whether to
@@ -472,6 +473,30 @@ five kinds:
 
 Background: [ADR-0099](../adr/editor/0099-editor-scene-items-own-identity-and-placement.md),
 [ADR-0103](../adr/editor/0103-editor-items-have-persistent-document-ids.md)
+
+### Materials
+
+A scene holds a list of materials apart from its items. A material is a `material::Material`, which
+[Materials.md](../api/Materials.md) describes. It has no placement and no parent. No item names a
+material, so none changes how a mesh is drawn or rendered. The scene keeps every material, and the
+document saves it.
+
+- **Id.** A material is named by its `material::Id`, a UUID, which a save, a rename and an undo each
+  keep. No two materials in a scene share one. `Scene::material(id)` finds a material by it.
+- **Name.** No two materials in a scene share a name. A taken name is given a number by the rule
+  for an item's, so `Gold.001` follows `Gold`, and one added with no name is `Material`. An item and
+  a material may share a name. `Scene::materialNamed()` finds a material by its name.
+- **Order.** `Scene::materials()` lists the materials in the order of their names, compared byte by
+  byte.
+- **An edit replaces the material.** A material the scene holds never changes, so a pointer to it
+  still shows what it was after an edit. `Scene::replace()` puts another in the place of the one
+  with its id. `Scene::add()` and `Scene::remove()` add and remove one. Each moves the scene's
+  revision.
+- **Changes are commands.** `command::Material` creates, duplicates, renames and deletes a
+  material, and sets its inputs, as [CommandsAndUndo.md](CommandsAndUndo.md#undo) describes. A
+  duplicate has an id of its own.
+
+Background: [ADR-0321](../adr/scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md)
 
 ### Hierarchy
 
@@ -1110,6 +1135,9 @@ in `src/control/` draws it.
 - A click on a row selects its item and nothing else. While Shift is held, as for the select
   tool, a click selects an item that is not selected, deselects one that is, and leaves the
   rest. The selected items' rows are drawn on the theme's `selected` tint.
+- The scene's materials are listed under a Materials row beneath the tree, in the order of their
+  names. Its mark folds them, and the filter keeps those whose name holds every word typed. A click
+  on one selects nothing. A scene with no material has no Materials row.
 - Each outliner keeps its own filter and folds while the editor runs. Neither is saved.
 
 **The properties editor** (`properties`) shows the selected item's name, parent, placement and

@@ -55,6 +55,21 @@ let go, a field gives up the keyboard, or a choice is made. It holds the item's 
 lens, emission and style from the start and the end of the edit, and undo and redo write either
 end back whole. An edit that changed nothing records nothing.
 
+A change to a material records one `command::Material`. It holds the whole material from before the
+change and from after it, and undo and redo put either in the scene. Its functions `create()`,
+`duplicate()`, `rename()`, `remove()` and `set()` each make one and leave the scene as it is, and
+`redo()` makes the change.
+
+- **`set()` sets or clears one input**, named by a `command::Material::Address`: a terminal's shader
+  or a pattern node, and the input's name there. Clearing an input lets it take its definition's
+  default.
+- **A change that cannot be made is a `type::Failure`** that says why. The scene may have no such
+  material, or the material no such shader or node. An input is refused when it would give the
+  material a fault that `material::check()` finds.
+  A fault the material has already does not stop another input being set.
+- **A change that changes nothing is a command whose `empty()` is true**, such as a rename to the
+  name the material has.
+
 While auto key is on, a `command::Transform` or a `command::Edit` is recorded inside a
 `command::Keyed` with the key it set, as [Animation.md](Animation.md#auto-key) describes.
 Undo takes back the key and then the edit, and redo makes the edit and then the key.

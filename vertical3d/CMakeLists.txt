@@ -110,6 +110,7 @@ add_library("v3dlib_editor"
 	"src/store/Scene.h" "src/store/Scene.cxx"
 	"src/store/internal/Loaded.h"
 	"src/store/internal/Inserts.h"
+	"src/store/internal/Materials.h" "src/store/internal/Materials.cxx"
 	"src/store/internal/Writes.h"
 	"src/store/Bytes.h" "src/store/Bytes.cxx"
 	"src/store/Blob.h"
@@ -119,6 +120,7 @@ add_library("v3dlib_editor"
 	"src/store/Records.h" "src/store/Records.cxx"
 	"src/store/Buffer.h"
 	"src/store/MeshCodec.h" "src/store/MeshCodec.cxx"
+	"src/store/MaterialCodec.h" "src/store/MaterialCodec.cxx"
 	"src/store/CameraCodec.h" "src/store/CameraCodec.cxx"
 	"src/store/LightCodec.h" "src/store/LightCodec.cxx"
 	"src/store/GroupCodec.h" "src/store/GroupCodec.cxx"
@@ -146,6 +148,7 @@ add_library("v3dlib_editor"
 	"src/command/Keyed.h" "src/command/Keyed.cxx"
 	"src/command/Settings.h" "src/command/Settings.cxx"
 	"src/command/Units.h" "src/command/Units.cxx"
+	"src/command/Material.h" "src/command/Material.cxx"
 	"src/command/Placement.h" "src/command/Placement.cxx"
 	"src/command/Transform.h" "src/command/Transform.cxx"
 	"src/command/Vertex.h" "src/command/Vertex.cxx"
@@ -184,6 +187,7 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_image
 	v3dlib_interchange
 	v3dlib_log
+	v3dlib_material
 	v3dlib_moya
 	v3dlib_render
 	v3dlib_rib

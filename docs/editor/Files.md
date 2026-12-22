@@ -47,9 +47,9 @@ A scene document is a SQLite database, read and written by `v3d::editor::store::
 
 **The header.** The database's `application_id` is `0x56334453` ("V3DS"), so a database another
 program wrote is refused. Its `user_version` is the version of the tables,
-`store::Scene::SCHEMA_VERSION`, which is 6.
+`store::Scene::SCHEMA_VERSION`, which is 7.
 
-**The tables.** All six are `STRICT`, so a value of the wrong type is refused as it is written.
+**The tables.** All seven are `STRICT`, so a value of the wrong type is refused as it is written.
 
 | Table | Column | Holds |
 |---|---|---|
@@ -79,6 +79,10 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 2 |
 | `geometry_buffers` | `geometry` | The geometry the blob belongs to. Deleting the geometry deletes its blobs |
 | | `role`, `count`, `data` | As in `buffers`: what the blob is, how many entries it holds, and the entries |
+| `materials` | `id` | The material's id, a UUID as text in lower case, the primary key |
+| | `name` | What the material is called |
+| | `type_version` | The version of its payload, `store::MaterialCodec::VERSION`, which is 1 |
+| | `payload` | A JSON object of what the material holds. The table checks that it is JSON |
 
 **The kinds**, each at version 2. Every kind's payload holds `order`, the item's rotation order,
 as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what the table gives:
@@ -116,6 +120,23 @@ shared one saves its attributes once. A geometry is these blobs:
   domain. A Bool is a byte of 0 or 1, an Int a signed 32-bit integer, and the others 1, 2, 3 or 4
   floats.
 
+**A material is a record of its own.** `MaterialCodec` writes and reads its payload. Every material
+the scene holds is written, though no item uses it. The payload has four fields:
+
+- `surface`, `displacement` and `volume`: the terminal's shader, or `null` for none. A shader is
+  `definition`, `version` and `inputs`.
+- `nodes`: the pattern nodes by their names, each with `definition` and `inputs`.
+
+`inputs` holds the inputs an artist set, by their names, and no other. Each is an object of one
+field, which says what feeds the input:
+
+| Field | Holds |
+|---|---|
+| `constant` | `type`, MaterialX's name for the type, such as `color3`. `value`: a boolean, a number, an array of 2 to 4 numbers or a string, as the type has it. `colour_space`, which may be empty |
+| `texture` | `file`, `colour_space` and `uvs` as strings. `wrap_u` and `wrap_v`: `repeat`, `clamp` or `mirror`. `filter`: `linear`, `closest` or `cubic`. `offset` and `uv_scale`, two numbers each. `rotation` in radians. `channel`: `all`, `red`, `green`, `blue` or `alpha`. `scale` and `bias`, four numbers each. `normal_scale`. `green`: `up` or `down` |
+| `attribute` | `name`, the mesh attribute's |
+| `output` | `node` and `output`, the pattern node's name and its output's |
+
 **Each curve item stores its own curves.** Two items that share a `curve::Curves` are written
 with a copy each, and read back as two.
 
@@ -139,11 +160,13 @@ on the edge it was on.
 **Reading.** `store::Scene::read` replaces the whole scene, in the saved order, with the saved
 document ids and parents, and nothing comes back selected. It returns a `type::Failure`, and
 leaves the scene untouched, if any of the following is true. The reason names the document, then
-the item or curve at fault, then what is wrong with it. A null scene is a caller's bug and throws
+the item, curve or material at fault, then what is wrong with it. A null scene is a caller's bug
+and throws
 `std::invalid_argument`.
 
 - the file is not a database, or its `application_id` is not the editor's
-- its schema version, or any item's or geometry's type version, is newer than this build's, or
+- its schema version, or any item's, geometry's or material's type version, is newer than this
+  build's, or
   is one no build wrote
 - an item's kind is not one this build reads
 - a payload is missing a field its version defines, has one it does not define, or has a value
@@ -166,9 +189,14 @@ the item or curve at fault, then what is wrong with it. A null scene is a caller
   build's curves
 - a curve's keys do not fill their blob, are not finite, do not rise in frame, or have an
   interpolation that is not step, linear or Bezier
+- a material's id is not a UUID in lower case, or is the nil one
 - the timeline's rate is not a positive number, its range runs backwards, or its frame is
   outside the range
 - the unit of length is a symbol this build does not have
+
+A material's values are not checked against its shader's ranges, so a document with one out of range
+reads. A material whose name an earlier one has reads with a number after its name, and the next
+save writes that name.
 
 **Writing.** `store::Scene::write` writes in one transaction. A write that fails at any point leaves
 the document as the last save left it, and a document the write was making is removed. It returns
@@ -191,7 +219,12 @@ write to that document:
 - writes the row of each curve that is new or whose keys changed, and deletes the row of each
   curve the scene no longer has. A curve belongs to the scene rather than to its item, so a key
   does not move the item's revision
+- writes the row of each material that is new or differs from the one saved, and deletes the row of
+  each the scene no longer holds
 - writes `next_id`, the timeline, the render settings and the unit of length
+
+A material that would not read back as it is stops the write, and the reason names it. A constant
+whose value is not of its type is one, and so is a number that is not finite.
 
 A write to any other path, a document the store has neither written nor read, is written whole:
 everything it held is deleted and every item is written. The next write after a write that
@@ -212,20 +245,22 @@ that does not move it is not saved.
 
 Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions
 1 to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column.
-Versions 1 to 5 have no `geometry` or `geometry_buffers` table. A read takes an older document
+Versions 1 to 5 have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no
+`materials` table. A read takes an older document
 as it is. Every item of a version 1 document is at the top of the scene, and nothing in a
 version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty name,
-and every item of a version 1 to 4 document is shown in the views and in renders. The first
-write to it adds what it lacks and sets the version to 6, in the same transaction as the rest of
+and every item of a version 1 to 4 document is shown in the views and in renders. A version 1 to 6
+document has no materials. The first
+write to it adds what it lacks and sets the version to 7, in the same transaction as the rest of
 the write.
 
-Every kind and the geometry are at version 2, and the curves at version 1. A geometry at
-version 1 has its three blobs alone, and reads with no attributes, so every face is flat. The
-first write to the document writes every such geometry again at version 2, under its id, whether
-it changed or not. A row at version 1 of its kind has no `order` in its payload, and its item
-turns in `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in
-`buffers`, so each one reads back with geometry of its own. A read takes such a row as it is. The
-first write to the document writes every such row again at version 2, whether its item changed
+Every kind and the geometry are at version 2, and the curves and the materials at version 1. A
+geometry at version 1 has its three blobs alone, and reads with no attributes, so every face is
+flat. The first write to the document writes every such geometry again at version 2, under its id,
+whether it changed or not. A row at version 1 of its kind has no `order` in its payload, and its
+item turns in `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs
+in `buffers`, so each one reads back with geometry of its own. A read takes such a row as it is.
+The first write to the document writes every such row again at version 2, whether its item changed
 or not, so the write leaves no row at version 1.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,

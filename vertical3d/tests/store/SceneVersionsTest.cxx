@@ -7,6 +7,7 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Primitives.h>
 #include <api/database/Database.h>
+#include <api/material/Material.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -136,8 +137,8 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_1_test) {
 
 /**
  * A document of each schema version from 1 to 5 reads with what its version holds. Its first
- * write takes it to version 6 in the same transaction. Every row is then at its kind's version,
- * and each mesh's geometry is a record of its own.
+ * write takes it to the latest version in the same transaction. Every row is then at its kind's
+ * version, and each mesh's geometry is a record of its own.
  **/
 BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
     const Scratch source("versions_source");
@@ -192,7 +193,8 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
             BOOST_CHECK(scene.items()[0]->shown() == (version >= 5 ? box->shown() : v3d::editor::scene::item::Item::Shown{}));
             BOOST_CHECK_EQUAL(query(old, "PRAGMA user_version"), version);
 
-            // the first write takes it to version 6, rewriting every row, though no item changed
+            // the first write takes it to the latest version. It rewrites every row, though no
+            // item changed
             BOOST_REQUIRE(store.write(old.path(), scene).has_value());
             BOOST_CHECK(!store.written().whole);
             BOOST_CHECK_EQUAL(store.written().rows, 3U);
@@ -211,6 +213,48 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
                 same(scene.items()[index], again.items()[index]);
             }
             BOOST_CHECK_EQUAL(again.curves(again.items()[2]->id()).size(), scene.curves(scene.items()[2]->id()).size());
+        }
+    }
+}
+
+/**
+ * A document of version 6 has no materials table. It reads with no materials, and its first write
+ * adds the table and rewrites no row, whether or not the scene has a material by then.
+ **/
+BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_6_test) {
+    for (const bool added : { false, true }) {
+        BOOST_TEST_CONTEXT((added ? "with a material added" : "unchanged")) {
+            const Scratch scratch("version_6");
+            v3d::editor::store::Scene writer(logger());
+            const boost::shared_ptr<v3d::editor::scene::Scene> written = everyKind();
+            BOOST_REQUIRE(writer.write(scratch.path(), *written).has_value());
+            alter(scratch, "DROP TABLE materials; PRAGMA user_version = 6");
+
+            v3d::editor::store::Scene store(logger());
+            v3d::editor::scene::Scene scene;
+            const std::expected<void, v3d::type::Failure> read = store.read(scratch.path(), &scene);
+            BOOST_REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? std::string() : read.error().reason));
+            BOOST_REQUIRE_EQUAL(scene.count(), written->count());
+            BOOST_CHECK(scene.materials().empty());
+            for (std::size_t index = 0; index < scene.count(); index++) {
+                same(written->items()[index], scene.items()[index]);
+            }
+            BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), 6);
+
+            if (added) {
+                scene.add(v3d::material::Material::make("Gold"));
+            }
+            BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
+            BOOST_CHECK(!store.written().whole);
+            BOOST_CHECK_EQUAL(store.written().rows, 0U);
+            BOOST_CHECK_EQUAL(store.written().geometries, 0U);
+            BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
+            BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM materials"), added ? 1 : 0);
+            v3d::editor::store::Scene reader(logger());
+            v3d::editor::scene::Scene again;
+            BOOST_REQUIRE(reader.read(scratch.path(), &again).has_value());
+            BOOST_CHECK_EQUAL(again.count(), scene.count());
+            BOOST_CHECK_EQUAL(again.materials().size(), added ? 1U : 0U);
         }
     }
 }

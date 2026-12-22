@@ -44,6 +44,10 @@ namespace v3d::editor::control {
  * A mesh item whose geometry other items show as well is shared, and its row says by how many
  * items, itself among them, since an edit of the geometry changes each of them.
  *
+ * The scene's materials are listed under a Materials row of their own, beneath the tree, in the
+ * order of their names. The filter keeps those whose name holds every word of it. A click on one
+ * selects nothing, and a scene with no material has no such row.
+ *
  * Each item's row ends in an eye, open while the item itself is shown in the views and closed
  * while it is hidden. A click on the eye is handed to whoever asked, which hides or shows the
  * item. A row whose item does not show in the views, by its own flag or a parent's, is dimmed.
@@ -127,6 +131,13 @@ class Outliner final : public Panel {
     static std::vector<Row> rows(const scene::Scene& scene, const std::string& filter, const std::set<std::int64_t>& folded);
 
     /**
+     * The materials of a scene an outliner lists, in the order they are shown.
+     *
+     * @param filter the words a shown material's name holds, or empty for every material
+     **/
+    static scene::Materials materials(const scene::Scene& scene, const std::string& filter);
+
+    /**
      * Draw one outliner editor into a region of the window, and select what a click asks for.
      *
      * @param editor the editor's id, which keeps its filter and folds apart from another's
@@ -163,6 +174,7 @@ class Outliner final : public Panel {
         std::string filter;
         std::set<std::int64_t> folded;
         bool sceneFolded = false;
+        bool materialsFolded = false;
     };
 
     /**
@@ -195,6 +207,16 @@ class Outliner final : public Panel {
      * @return whether the item is shown
      **/
     static bool gather(const Walk& walk, const boost::shared_ptr<scene::item::Item>& item, unsigned int depth, std::vector<Row>* into);
+
+    /**
+     * Whether a label holds each of a filter's words, ignoring case.
+     **/
+    static bool holds(const std::string& label, const std::vector<std::string>& words);
+
+    /**
+     * Draw the Materials row and the rows beneath it, or nothing for a scene with no material.
+     **/
+    static void drawMaterials(v3d::ui::Immediate* ui, const scene::Scene& scene, State* state);
 
     std::map<std::size_t, State> states_;
     Icons icons_;

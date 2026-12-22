@@ -44,6 +44,9 @@ that section to its version, and the section becomes the release's notes.
   states. A texture made earlier from a 16-bit PNG keeps its 8-bit values until the
   `moya-textures` directory is deleted.
 - imagetool reads and writes those formats too, and `--info` prints the colour space a file states.
+- The editor's scene holds materials, apart from its items, and a scene document saves them.
+  Documents are at schema version 7. An older document reads with no materials and is brought up to
+  date by its first save. The outliner lists the materials under a row of their own.
 - A cut-out rig plays through `animation::Mixer`: `rig::sample(rig, mixer, clips, &pose)` mixes its
   joints, colours and deform weights. An entry's `attachmentThreshold` and `drawOrderThreshold` say
   how far into a fade the outgoing clip keeps its attachments and its draw order.
