@@ -16,7 +16,9 @@ v3d_add_test(animation
 	"TrackTest.cxx"
 	"constraint/Follow.h"
 	"constraint/Idle.h"
+	"constraint/IkTest.cxx"
 	"constraint/OrderTest.cxx"
+	"constraint/RigIkTest.cxx"
 	"constraint/RigTest.cxx"
 	"constraint/SolveTest.cxx"
 	"constraint/ValuesTest.cxx")

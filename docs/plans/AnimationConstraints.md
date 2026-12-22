@@ -74,7 +74,7 @@ number with no record, as the ADR index requires.
 | [1](#step-1--the-record-constraints-on-a-skeleton) | The record: constraints on a skeleton | `docs/adr` | **0318** | done |
 | [2](#step-2--the-record-physics) | The record: physics | `docs/adr` | **0319** | done |
 | [3](#step-3--solving-in-order) | Solving in order | `api/animation` | 0318, **0328** | done |
-| [4](#step-4--ik) | IK | `api/animation` | 0318 | open |
+| [4](#step-4--ik) | IK | `api/animation` | 0318 | done |
 | [5](#step-5--transform-constraints) | Transform constraints | `api/animation` | 0318 | open |
 | [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | open |
 | [7](#step-7--physics) | Physics | `api/animation` | 0319 | open |
@@ -245,10 +245,23 @@ in the order they are listed, and the suggested order puts the writer first.
 
 ### Step 4 — IK
 
-**Open.** One joint aims at a target. Two joints bend so the tip of the second reaches a target,
+One joint aims at a target. Two joints bend so the tip of the second reaches a target,
 bent one way or the other, and softened as the chain nears its full reach. A single joint can
 stretch to reach, or compress. A 3D chain bends towards a pole target. A weight mixes the solved
 pose with the pose the clips gave.
+
+**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#inverse-kinematics) states the rules.
+`constraint::Ik` and `rig::constraint::Ik` hold the two forms, and `api/animation/internal/Chain`
+the arithmetic they share. The objects of its sources are clean in the `verify` tree.
+`failsfirst.ts` has yet to run on the branch. What the later steps build on:
+
+* **Softness is a fraction of the chain's full reach**, not a distance, so it holds at any size of
+  figure. A file that gives a distance has to be converted.
+* **The tip is a setting**: a point in the last joint's space on a skeleton, and a length along its
+  x axis on a rig. Solving cannot read a rig joint's `length`, so step 10 fills it in.
+* **Only a single joint stretches or compresses.** The switches do nothing on a chain of two.
+* **Step 10** checks that `second` stands below `first`, and that neither the target nor the pole
+  stands below the chain. Solving does not.
 
 **Done when** tests find a two-bone arm's tip on a target within reach, and the arm straight
 towards a target out of reach. The bend flips with its direction, and with its pole target in 3D.

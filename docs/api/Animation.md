@@ -291,6 +291,55 @@ plays. It is for an editor, or for whatever writes a file.
   between them stay as listed. A loop has no right order, so its first listed constraint goes first,
   and `late()` always reports at least one of a loop.
 
+#### Inverse kinematics
+
+Inverse kinematics (IK) turns joints so that the end of the last one, its tip, reaches a target
+joint. `constraint::Ik` ([Ik.h](../../api/animation/constraint/Ik.h)) solves it on a skeleton, and
+`rig::constraint::Ik` ([Ik.h](../../api/animation/rig/constraint/Ik.h)) on a rig.
+
+```cpp
+skeleton.constraints.push_back(boost::make_shared<constraint::Ik>(constraint::Ik::Settings{
+    .name = "left leg", .first = thigh, .second = shin, .target = heel, .pole = knee, .tip = glm::vec3(0.0F, 0.4F, 0.0F) }));
+```
+
+- **The chain.** With only `first` set, that joint turns to point its tip at the target. With
+  `second` set, both joints bend to put the tip of the second on the target. `second` stands below
+  `first`. The target and the pole are not below either.
+- **The tip.** A skeleton's `tip` is a point in the last joint's own space. A rig's `length` is a
+  distance along the last joint's x axis, usually the joint's `length`.
+- **Out of reach.** A chain of two is straight towards a target that is too far. It folds back on
+  itself when the target is nearer than the difference of its joints' lengths.
+- **The turn.** Joints turn in the skeleton's or the rig's space and keep their shape, so the tip
+  reaches the target under an uneven scale too. The weight is the share of each joint's turn that
+  is made, and of a single joint's change in length.
+- **What does not solve.** A chain of two where either joint has no length is left alone. A single
+  joint with no length still turns on a rig, and is left alone on a skeleton.
+
+A clip can key these values, and `Ik` names the index of each:
+
+| Value | Kind | What it does |
+|---|---|---|
+| `SOFTNESS` | number | How soon a chain of two slows as it straightens, as a fraction of its full reach from 0 to 1. Default 0. |
+| `BEND` | switch | Which way a chain of two bends. Default on. |
+| `COMPRESS` | switch | Lets a single joint shrink along its length to a target nearer than its tip. Default off. |
+| `STRETCH` | switch | Lets a single joint grow along its length to a target past its tip. Default off. |
+| `UNIFORM` | switch | Scales a single joint's width by the same factor as its length. Default off. |
+
+- **Softness.** Without it, a chain snaps straight as its target passes the full reach. With a
+  softness of 0.1, the tip begins to fall behind the target at 0.9 of the reach, and the chain is
+  straight when the target is at 1.1. In between, the tip stops short of the target. At the full
+  reach it is short by a quarter of the softness.
+- **The bend on a rig.** The second joint turns counter-clockwise from the first when `BEND` is on,
+  and clockwise when it is off. The two swap when the joint the chain stands on is mirrored, so a
+  figure that is turned over bends as its mirror image.
+- **The bend on a skeleton.** With a `pole` joint, the chain bends towards the pole when `BEND` is
+  on and away from it when it is off. Without one, the chain bends in the plane it stands in before
+  it solves, the way it is bent already when `BEND` is on. A pole in line with the target gives no
+  direction, and is not used.
+- **A straight chain** on a skeleton has no plane of its own. Without a pole it bends about a
+  direction taken from the first joint's axes, which turns with the joint but can be any way round.
+  Give a chain that can stand straight a pole, or bend it a little in its clips.
+
 #### Writing a solver
 
 A kind of constraint derives from `constraint::Solver` and defines `solve(values, &pose)`, which

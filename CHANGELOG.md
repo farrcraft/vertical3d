@@ -56,7 +56,11 @@ that section to its version, and the section becomes the release's notes.
   `palette()`, `parts()` and `outline()` can read. A clip keys any number or switch of a constraint,
   a mixer mixes them, and a skin can own constraints. `constraint::Order` suggests an order and
   lists each constraint that reads what a later one writes. A game can add a kind of its own by
-  deriving from `constraint::Solver`. No kind of constraint is provided yet.
+  deriving from `constraint::Solver`.
+- Inverse kinematics poses a skeleton or a cut-out rig while it plays. `constraint::Ik` and
+  `rig::constraint::Ik` aim one joint at a target, or bend two to put the tip on it. A single joint
+  can stretch or compress to reach. A chain of two has softness, a bend direction and, in 3D, a
+  pole.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.
