@@ -26,6 +26,7 @@
 #include <api/asset/media/internal/RigFields.h>
 #include <api/asset/media/internal/RigFile.h>
 #include <api/asset/media/internal/RigNodes.h>
+#include <api/asset/media/internal/constraint/RigConstraints.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
@@ -170,6 +171,12 @@ RigReader::Read<void> RigReader::readRig(const boost::json::object& extension, s
     if (const Read<void> done = links(); !done) {
         return v3d::type::fail("the rig '" + rig_.name + "': " + done.error().reason);
     }
+    // a path constraint reads the slots, the skins and the attachments, so constraints are last
+    Read<constraint::RigConstraints::Found> constraints = constraint::RigConstraints::read(data_, extension, nodes_.joints, &rig_);
+    if (!constraints) {
+        return v3d::type::fail("the rig '" + rig_.name + "': " + constraints.error().reason);
+    }
+    nodes_.constraints = std::move(*constraints);
     file_->rigs.push_back(std::move(rig_));
     file_->nodes.push_back(std::move(nodes_));
     file_->clips.emplace_back();

@@ -217,10 +217,11 @@ says why its fixture is shaped as it is. A `make_*_fixture.ts` generator writes 
 through `gltf_writer.ts`, and Node runs it from the root of the tree:
 `node api/asset/tests/generators/make_skin_fixture.ts`. `make_blender_fixture.py` builds a rig in
 Blender and exports it with Blender's own exporter. `make_rig_fixtures.py` builds the cut-out
-rigs in Blender, exports them, and adds what Blender's exporter does not write. moya's
-`make_blender_smoke.py` simulates a puff of smoke in Blender and keeps the grid Blender's own
-OpenVDB cache writes, and
-`make_blender_fire.py` does the same for a small fire, whose flame grid lights it.
+rigs in Blender, exports them, and adds what Blender's exporter does not write.
+`make_constraint_fixture.py` sets up constraints in Blender, exports the skeleton with them, and
+writes the poses Blender solves them to. moya's `make_blender_smoke.py` simulates a puff of smoke in
+Blender and keeps the grid Blender's own OpenVDB cache writes, and `make_blender_fire.py` does the
+same for a small fire, whose flame grid lights it.
 `make_blender_scene.py` makes a scene in Blender, saves it as `blender/scene.blend`, and writes it
 with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for Blender is held to.
 The editor's `vertical3d/tests/fixtures/make_blender_robot.py` imports the robot example's two

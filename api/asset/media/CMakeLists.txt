@@ -22,7 +22,16 @@ v3d_add_api_library(asset_media
 	"internal/RigFile.h"
 	"internal/RigNodes.h"
 	"internal/RigReader.h" "internal/RigReader.cpp"
-	"internal/Span.h")
+	"internal/Sampled.h" "internal/Sampled.cpp"
+	"internal/Span.h"
+	"internal/constraint/Fields.h" "internal/constraint/Fields.cpp"
+	"internal/constraint/Joints.h" "internal/constraint/Joints.cpp"
+	"internal/constraint/Keying.h" "internal/constraint/Keying.cpp"
+	"internal/constraint/Kind.h" "internal/constraint/Kind.cpp"
+	"internal/constraint/Listed.h"
+	"internal/constraint/RigConstraints.h" "internal/constraint/RigConstraints.cpp"
+	"internal/constraint/SkeletonConstraints.h" "internal/constraint/SkeletonConstraints.cpp"
+	"internal/constraint/Words.h" "internal/constraint/Words.cpp")
 
 # PUBLIC: the kinds derive from asset::Asset and the loaders from asset::Loader, and each kind
 # names the payload it carries - an image::Image, a model::Model, or an animation::rig::Rig and

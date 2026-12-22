@@ -32,14 +32,16 @@ namespace v3d::asset::media::loader {
  * one before. Keyed visibility becomes the attachment a slot shows: the one a key makes visible,
  * or none once the one shown is hidden. The slots' order keys become one key of the whole draw
  * order at each of their times. A rig's events and the keys of them are read from V3D_rig, and
- * a clip lasts until its last key, an event's included.
+ * a clip lasts until its last key, an event's included. Its constraints are read from there too,
+ * with the keys and resets of them, and a slider holds the clip of the animation it names.
  *
  * A file whose indices do not hold is refused with the reason. That is a joint whose parent
  * comes after it, or a slot, skin, attachment or key that names what the file or the rig lacks.
  * It is also a mesh whose uvs, triangles, weights or targets do not match its points, and a
  * linked mesh whose source is not a mesh. An event with no name or another's is refused too, and
- * so is an event key that names no event or comes before the one listed before it. Keys of a node
- * no rig holds are left out, and noted.
+ * so is an event key that names no event or comes before the one listed before it. A constraint
+ * that lacks what it needs, or poses the joint it follows, is refused as well. Keys of a node no
+ * rig holds are left out, and noted.
  **/
 class GltfRig final : public Loader {
  public:

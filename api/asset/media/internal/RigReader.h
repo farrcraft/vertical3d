@@ -41,7 +41,7 @@ namespace v3d::asset::media::internal {
 
 /**
  * Reads the rigs of a file's V3D_rig extension: their joints, slots, attachments, skins,
- * images and events, in their setup pose. One reader reads one rig.
+ * images, events and constraints, in their setup pose. One reader reads one rig.
  **/
 class RigReader final {
  public:

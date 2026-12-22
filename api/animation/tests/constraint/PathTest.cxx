@@ -9,6 +9,7 @@
 #include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Layout.h>
 #include <api/animation/constraint/Path.h>
+#include <api/curve/Bezier.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Nurbs.h>
 #include <api/curve/Poly.h>
@@ -17,6 +18,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
+#include <variant>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -266,6 +269,35 @@ BOOST_AUTO_TEST_CASE(a_path_lists_its_values_and_its_joints) {
     BOOST_TEST(held.numbers[Path::SPACING] == 2.0F);
     BOOST_TEST(held.numbers[Path::TRANSLATION + 2] == 0.3F);
     BOOST_TEST(held.numbers[Path::ROTATION] == 0.4F);
+}
+
+BOOST_AUTO_TEST_CASE(a_curve_goes_through_the_points_a_file_gives) {
+    // a handle, a point and a handle each, along x and then up
+    const std::vector<glm::vec3> points{ { -1.0F, 0.0F, 0.0F }, { 0.0F, 0.0F, 0.0F }, { 1.0F, 0.0F, 0.0F },
+        { 3.0F, 1.0F, 0.0F }, { 3.0F, 2.0F, 0.0F }, { 3.0F, 3.0F, 0.0F } };
+    const auto made = Path::through(points, true);
+    BOOST_REQUIRE(made.has_value());
+    BOOST_TEST(made->closed);
+    const auto* bezier = std::get_if<v3d::curve::Bezier>(&made->shape);
+    BOOST_REQUIRE(bezier != nullptr);
+    BOOST_REQUIRE(bezier->points.size() == 2U);
+    checkNear(bezier->points[0].left, points[0]);
+    checkNear(bezier->points[0].position, points[1]);
+    checkNear(bezier->points[0].right, points[2]);
+    checkNear(bezier->points[1].left, points[3]);
+    checkNear(bezier->points[1].position, points[4]);
+    checkNear(bezier->points[1].right, points[5]);
+}
+
+BOOST_AUTO_TEST_CASE(points_that_make_no_curve_are_refused) {
+    const std::vector<glm::vec3> points(6, glm::vec3(1.0F));
+    BOOST_TEST(Path::through(points, false).has_value());
+    BOOST_TEST(!Path::through(std::span(points).first(5), false).has_value());
+    BOOST_TEST(!Path::through(std::span(points).first(3), false).has_value());
+    BOOST_TEST(!Path::through({}, false).has_value());
+    std::vector<glm::vec3> broken = points;
+    broken[1].x = std::numeric_limits<float>::quiet_NaN();
+    BOOST_TEST(!Path::through(broken, false).has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

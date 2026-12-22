@@ -8,9 +8,9 @@
 // cgltf.h is a C header, and cpplint sorts it with the C system headers.
 #include <cgltf.h>
 
-#include <api/animation/Channel.h>
 #include <api/animation/rig/Clip.h>
 #include <api/asset/media/internal/RigFile.h>
+#include <api/asset/media/internal/Sampled.h>
 #include <api/type/Checked.h>
 #include <api/type/Failure.h>
 
@@ -50,32 +50,6 @@ class RigAnimation final {
     static constexpr v3d::type::Range<std::int32_t> WHOLE{ std::numeric_limits<std::int32_t>::min(), std::numeric_limits<std::int32_t>::max() };
 
     /**
-     * A sampler's keys: the times, and the values of each key, width numbers a value and three
-     * values a key for a cubic spline.
-     **/
-    struct Sampled final {
-        v3d::animation::Channel::Interpolation interpolation{ v3d::animation::Channel::Interpolation::Linear };
-        std::vector<float> times;
-        std::vector<float> values;
-        std::size_t width{ 1 };
-
-        /**
-         * The values a key holds: one, or the in tangent, the value and the out tangent.
-         **/
-        std::size_t perKey() const;
-
-        /**
-         * The value of a key, the middle of three for a cubic spline.
-         **/
-        const float* value(std::size_t key) const;
-
-        /**
-         * The value held at a time: the last key at or before it, or the first before any.
-         **/
-        const float* stepAt(float time) const;
-    };
-
-    /**
      * A rig's clip as one animation's channels are read into it, with the keys that are merged
      * into its tracks once every channel is read.
      **/
@@ -106,22 +80,19 @@ class RigAnimation final {
         building_(file->rigs.size()) {
     }
 
-    /**
-     * The keys of a sampler, each the given number of floats.
-     **/
-    static Read<Sampled> sampled(const cgltf_animation_sampler& sampler, std::size_t width, const std::string& what);
-
-    /**
-     * Keys of a whole number or a choice, which cannot be mixed.
-     **/
-    static Read<Sampled> stepped(const cgltf_animation_sampler& sampler, const std::string& what);
-
     Read<void> channel(const cgltf_animation_channel& channel);
 
     /**
      * Merge the keys read into each rig's tracks, and add each clip that keys anything.
+     *
+     * @param index the animation's place in the file, which a slider names it by
      **/
-    Read<void> finish(const std::string& name);
+    Read<void> finish(const std::string& name, std::size_t index);
+
+    /**
+     * Make each rig's sliders with the clips finish() gave them.
+     **/
+    static Read<void> slide(RigFile* file);
 
     /**
      * The rig that holds a node as a joint, and its index there.
@@ -143,6 +114,7 @@ class RigAnimation final {
     Read<void> weights(const cgltf_animation_channel& channel);
     Read<void> pointer(const cgltf_animation_channel& channel, const std::string& pointer);
     Read<void> slotPointer(const cgltf_animation_channel& channel, const std::string& pointer, const std::vector<std::string>& parts);
+    Read<void> constraintPointer(const cgltf_animation_channel& channel, const std::string& pointer, const std::vector<std::string>& parts);
     Read<void> nodePointer(const cgltf_animation_channel& channel, const std::string& pointer, const std::vector<std::string>& parts);
     Read<void> visibility(const cgltf_animation_channel& channel, const std::string& pointer, const cgltf_node* node);
     Read<void> shear(const cgltf_animation_channel& channel, const std::string& pointer, const cgltf_node* node);
@@ -153,6 +125,11 @@ class RigAnimation final {
      * alone are keyed gets a clip as well.
      **/
     Read<void> events(const cgltf_animation& source);
+
+    /**
+     * Read the animation's resets of springs into the clip of each rig they are for.
+     **/
+    Read<void> resets(const cgltf_animation& source);
 
     void attachments(std::size_t rig, Building* building) const;
     Read<void> order(std::size_t rig, Building* building) const;

@@ -25,6 +25,8 @@
 #include <api/asset/media/internal/Placed.h>
 #include <api/asset/media/internal/Rig.h>
 #include <api/asset/media/internal/Span.h>
+#include <api/asset/media/internal/constraint/Keying.h>
+#include <api/asset/media/internal/constraint/SkeletonConstraints.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -563,6 +565,48 @@ std::vector<v3d::animation::Clip> readClips(const cgltf_data& data, const intern
 }
 
 /**
+ * The keys one animation gives a model's constraints, and its resets of their springs.
+ *
+ * @param clip given the keys, and as long as the last of them
+ * @return nothing, or why not: a key is of what the model does not hold, or is broken
+ **/
+std::expected<void, v3d::type::Failure> readConstraintKeys(const cgltf_animation& animation, const internal::constraint::Keying& keying, v3d::animation::Clip* clip) {
+    // a pointer to a model's constraint is /extensions/V3D_rig/constraints/{}/{}
+    constexpr std::size_t PARTS = 5;
+    for (cgltf_size index = 0; index < animation.channels_count; ++index) {
+        const cgltf_animation_channel& channel = animation.channels[index];
+        const std::expected<std::optional<std::string>, v3d::type::Failure> pointer = internal::pointerOf(channel);
+        if (!pointer) {
+            return std::unexpected(pointer.error());
+        }
+        const std::vector<std::string> parts = internal::pointerParts(pointer->value_or(std::string()));
+        if (channel.sampler == nullptr || parts.size() < 3 || parts[0] != "extensions" || parts[1] != "V3D_rig" || parts[2] != "constraints") {
+            continue;
+        }
+        if (parts.size() != PARTS) {
+            return v3d::type::fail("the keys of " + **pointer + " key nothing V3D_rig holds");
+        }
+        const std::expected<float, v3d::type::Failure> last = keying.read(*channel.sampler, **pointer, &clip->constraints);
+        if (!last) {
+            return std::unexpected(last.error());
+        }
+        clip->duration = std::max(clip->duration, *last);
+    }
+    std::expected<internal::constraint::Keying::Resets, v3d::type::Failure> resets = internal::constraint::Keying::resets(animation);
+    if (!resets) {
+        return std::unexpected(resets.error());
+    }
+    if (const std::expected<void, v3d::type::Failure> valid = keying.check(resets->model); !valid) {
+        return valid;
+    }
+    if (!resets->model.empty()) {
+        clip->duration = std::max(clip->duration, resets->model.back().time);
+        clip->constraints.resets = std::move(resets->model);
+    }
+    return {};
+}
+
+/**
  * The events V3D_rig defines for a model, and the keys each animation gives them.
  *
  * @param model given the events, and its clips the keys. It has a clip for each animation, or
@@ -603,6 +647,39 @@ std::expected<void, v3d::type::Failure> readEvents(const cgltf_data& data, v3d::
         clip.events = std::move(keys->model);
     }
     return {};
+}
+
+/**
+ * The constraints V3D_rig gives a model's skeleton, and the keys each animation gives them.
+ *
+ * @param rig the skeleton's joints
+ * @param model given the constraints, and its clips the keys. It has a clip for each animation, or
+ *        none when it has no skeleton
+ * @return nothing, or why not: a constraint or a key is broken
+ **/
+std::expected<void, v3d::type::Failure> readConstraints(const cgltf_data& data, const internal::Rig& rig, v3d::model::Model* model) {
+    using internal::constraint::Keying;
+    using internal::constraint::SkeletonConstraints;
+    const std::expected<std::optional<boost::json::object>, v3d::type::Failure> extension = internal::extension(data.data_extensions, data.data_extensions_count, "V3D_rig");
+    if (!extension) {
+        return std::unexpected(extension.error());
+    }
+    const boost::json::object holder = extension->value_or(boost::json::object());
+    const std::expected<SkeletonConstraints::Found, v3d::type::Failure> found = SkeletonConstraints::read(data, holder, rig.joints, &model->skeleton());
+    if (!found) {
+        return std::unexpected(found.error());
+    }
+    const Keying keying(found->kinds);
+    for (cgltf_size index = 0; index < data.animations_count; ++index) {
+        // without a skeleton there is no clip to keep the keys, and they are still checked
+        v3d::animation::Clip unkept;
+        v3d::animation::Clip* clip = model->clips().empty() ? &unkept : &model->clips()[index];
+        if (const std::expected<void, v3d::type::Failure> done = readConstraintKeys(data.animations[index], keying, clip); !done) {
+            const char* name = data.animations[index].name;
+            return v3d::type::fail("the animation '" + std::string(name != nullptr ? name : "") + "': " + done.error().reason);
+        }
+    }
+    return SkeletonConstraints::slide(*found, model->clips(), &model->skeleton());
 }
 
 /**
@@ -679,6 +756,10 @@ Loaded Gltf::load(std::string_view name) {
     }
     if (const std::expected<void, v3d::type::Failure> events = readEvents(data, model.get(), &dropped); !events) {
         return v3d::type::fail("the gltf asset " + path + " holds events that cannot be read: " + events.error().reason);
+    }
+
+    if (const std::expected<void, v3d::type::Failure> constraints = readConstraints(data, rig, model.get()); !constraints) {
+        return v3d::type::fail("the gltf asset " + path + " holds constraints that cannot be read: " + constraints.error().reason);
     }
 
     std::vector<internal::Bucket> buckets;

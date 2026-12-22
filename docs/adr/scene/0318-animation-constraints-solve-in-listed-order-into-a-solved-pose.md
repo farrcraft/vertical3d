@@ -5,7 +5,7 @@
 **Tags**: animation, assets, skinning, interchange
 **Amends**: [ADR-0313](0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md)
 **Amended by**: [ADR-0330](0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md)
-**Documented in**: [api/Animation.md](../../api/Animation.md)
+**Documented in**: [api/Animation.md](../../api/Animation.md), [api/Models.md](../../api/Models.md)
 
 ## Context
 

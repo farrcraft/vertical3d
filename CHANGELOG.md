@@ -94,6 +94,10 @@ that section to its version, and the section becomes the release's notes.
   and `springs`, `advance()` steps the springs and takes an `ecs::Forces` for wind and gravity, and
   `solve()` gives the constrained pose. `realtime::entity::poses()` draws a model as its constraints
   pose it. `ecs::component::Figure` plays a cut-out rig on an entity, stepped by `animate()`.
+- glTF files can hold constraints. The `V3D_rig` extension gives a model's skeleton or a cut-out rig
+  IK, transform, mapping, path, physics and slider constraints, with keyed values and resets of
+  springs. A file with a broken constraint is refused with the reason. `constraint::Path::through()`
+  makes a path's curve from Bezier points.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.

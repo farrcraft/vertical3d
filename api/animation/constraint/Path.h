@@ -11,10 +11,13 @@
 #include <api/animation/constraint/Values.h>
 #include <api/curve/Basis.h>
 #include <api/curve/Curve.h>
+#include <api/type/Failure.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -64,6 +67,15 @@ class Path final : public Solver {
     };
 
     explicit Path(const Settings& settings);
+
+    /**
+     * A Bezier curve for the settings, from the points a file gives for a path.
+     *
+     * @param points the handle before each point, the point, and the handle after it
+     * @param closed whether the curve joins its last point back to its first
+     * @return the curve, or why not: the points are not in threes, or curve::validate() refuses it
+     **/
+    static std::expected<curve::Curve, v3d::type::Failure> through(std::span<const glm::vec3> points, bool closed);
 
     /**
      * @return what it is set up with

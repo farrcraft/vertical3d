@@ -17,13 +17,19 @@
 #include <api/animation/internal/Placed.h>
 #include <api/animation/internal/Turn.h>
 #include <api/curve/Basis.h>
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Measured.h>
+#include <api/type/Failure.h>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <limits>
+#include <span>
+#include <utility>
 #include <vector>
 
 #include <glm/common.hpp>
@@ -42,6 +48,23 @@ Path::Path(const Settings& settings) :
     if (curve::validate(settings.curve).has_value()) {
         shape_ = curve::toBasis(settings.curve, curve::Measured::SPLIT);
     }
+}
+
+std::expected<curve::Curve, v3d::type::Failure> Path::through(std::span<const glm::vec3> points, bool closed) {
+    constexpr std::size_t PER_POINT = 3;
+    if (points.size() % PER_POINT != 0) {
+        return v3d::type::fail("a path's points are not a handle, a point and a handle each");
+    }
+    curve::Bezier shape;
+    for (std::size_t at = 0; at < points.size(); at += PER_POINT) {
+        shape.points.push_back({ .position = points[at + 1], .left = points[at], .right = points[at + 2],
+            .leftType = curve::Handle::Free, .rightType = curve::Handle::Free });
+    }
+    curve::Curve made{ .shape = std::move(shape), .closed = closed };
+    if (const std::expected<void, v3d::type::Failure> valid = curve::validate(made); !valid) {
+        return std::unexpected(valid.error());
+    }
+    return made;
 }
 
 const Path::Settings& Path::settings() const noexcept {

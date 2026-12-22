@@ -10,8 +10,6 @@
 #include <api/asset/media/internal/RigFields.h>
 #include <api/type/Failure.h>
 
-#include <cmath>
-#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <limits>
@@ -28,23 +26,6 @@ namespace v3d::asset::media::internal {
 namespace {
 
 using v3d::animation::Event;
-
-/**
- * A number a float can hold, or nothing when the key is absent.
- **/
-Read<std::optional<float>> floatAt(const boost::json::object& object, std::string_view key, const std::string& what) {
-    if (!object.contains(key)) {
-        return std::nullopt;
-    }
-    const Read<double> value = numberOr(object, key, 0.0, what);
-    if (!value) {
-        return std::unexpected(value.error());
-    }
-    if (std::abs(*value) > static_cast<double>(std::numeric_limits<float>::max())) {
-        return v3d::type::fail(what + "'s " + std::string(key) + " is out of range");
-    }
-    return static_cast<float>(*value);
-}
 
 /**
  * A whole number of a type, or nothing when the key is absent.
@@ -111,39 +92,6 @@ Read<Event::Key> keyOf(const boost::json::object& object, const std::string& wha
     key->time = **time;
     key->event = **event;
     return key;
-}
-
-/**
- * Each object of an array, read by a function, or an empty list when the array is absent.
- *
- * @param what names one of the array's items, before its index
- **/
-template <typename T>
-Read<std::vector<T>> listOf(const boost::json::object& holder, std::string_view key, const std::string& what,
-    Read<T> (*read)(const boost::json::object& object, const std::string& what)) {
-    std::vector<T> found;
-    const boost::json::value* listed = holder.if_contains(key);
-    if (listed == nullptr) {
-        return found;
-    }
-    const boost::json::array* array = listed->if_array();
-    if (array == nullptr) {
-        return v3d::type::fail("its " + std::string(key) + " are not an array");
-    }
-    found.reserve(array->size());
-    for (const boost::json::value& item : *array) {
-        const std::string named = what + " at index " + std::to_string(found.size());
-        const boost::json::object* object = item.if_object();
-        if (object == nullptr) {
-            return v3d::type::fail(named + " is not an object");
-        }
-        Read<T> value = read(*object, named);
-        if (!value) {
-            return std::unexpected(value.error());
-        }
-        found.push_back(std::move(*value));
-    }
-    return found;
 }
 
 Read<std::vector<Event::Key>> keysOf(const boost::json::object& holder) {

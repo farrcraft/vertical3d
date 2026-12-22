@@ -8,6 +8,8 @@
 // cgltf.h is a C header, and cpplint sorts it with the C system headers.
 #include <cgltf.h>
 
+#include <api/asset/media/internal/constraint/RigConstraints.h>
+
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -38,6 +40,7 @@ struct RigNodes final {
      * none.
      **/
     std::vector<boost::json::object> sequences;
+    constraint::RigConstraints::Found constraints;  /**< what can be keyed of each constraint, and the sliders to give clips **/
 };
 
 };  // namespace v3d::asset::media::internal

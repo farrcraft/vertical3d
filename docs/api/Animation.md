@@ -270,6 +270,9 @@ A pose holds a `constraint::Values` for each constraint, in the same order, and 
 from the setup. `weight()` holds the weight between 0 and 1, and gives 0 for one that is not finite.
 A constraint solves with its setup when the pose has no values for it, or values of another length.
 
+A glTF file can hold every kind of constraint, with its keys and resets.
+[Models.md](Models.md#constraints-in-gltf) lists the fields.
+
 #### Keying a constraint
 
 A clip's `constraints` hold a `constraint::Keys`, which keys any number or switch of a constraint
@@ -462,6 +465,7 @@ figure.constraints.push_back(boost::make_shared<rig::constraint::Path>(figure, r
 
 - **The curve on a skeleton** is a [`curve::Curve`](Curves.md) in the space of the joint `target`,
   and moves, turns and scales with it. The target stands below none of the joints.
+  `Path::through()` makes one from Bezier points, each a handle, a point and a handle.
 - **The path on a rig** is the `attachment::Path` that `slot` shows. It moves with the slot's joint,
   or bends with the joints that weight it. Without a path in the slot, or while the skin leaves out
   the slot's joint, the constraint changes nothing. The constraint is made with the rig, and lists

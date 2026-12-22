@@ -134,6 +134,8 @@ file as a scene that keeps its nodes, cameras and lights apart, use
 - **The model's events, and each clip's keys of them**, are read from the engine's extension, as
   [Events in glTF](#events-in-gltf) describes. The keys of a file with no skeleton are left out,
   with a note.
+- **The skeleton's constraints, and each clip's keys of them**, are read from it too, as
+  [Constraints in glTF](#constraints-in-gltf) describes.
 
 ### Drawing a model
 
@@ -189,9 +191,12 @@ shows at rest, and plays its joints.
   tinted by colour alone. `blend` is `normal`, `additive`, `multiply` or `screen`, and defaults
   to `normal`. `order` defaults to the slot's index.
 - **`skins`** are the rig's skins, the default first. `attachments` lists the nodes of the
-  attachments the skin gives. `joints` lists the joint nodes the skin owns.
+  attachments the skin gives. `joints` lists the joint nodes the skin owns, and `constraints` the
+  constraints, by index.
 - **`events`** are what the rig's clips report, and may be left out.
   [Events in glTF](#events-in-gltf) lists their fields.
+- **`constraints`** pose the rig's joints after its clips, and may be left out.
+  [Constraints in glTF](#constraints-in-gltf) lists their fields.
 
 `V3D_rig` on a joint node holds what a node's transform cannot. Each field is optional.
 
@@ -233,6 +238,7 @@ type.
 | `/extensions/V3D_rig/rigs/{}/slots/{}/color` | float4 | a slot's colour |
 | `/extensions/V3D_rig/rigs/{}/slots/{}/dark` | float3 | a slot's dark colour |
 | `/extensions/V3D_rig/rigs/{}/slots/{}/order` | int, `STEP` | the draw order. The slots are drawn by rising order, and slots of equal order in the setup order |
+| `/extensions/V3D_rig/rigs/{}/constraints/{}/{field}` | the field's, a bool as `STEP` | a number or a switch of a constraint, as [Constraints in glTF](#constraints-in-gltf) lists |
 | `/nodes/{}/extensions/V3D_rig/shear` | float2 | a joint's shear |
 | `/nodes/{}/extensions/V3D_rig/inherit` | int, `STEP` | what a joint inherits |
 | `/nodes/{}/extensions/V3D_rig/sequence/frame` | int, `STEP` | the frame a sequence starts from |
@@ -308,6 +314,8 @@ A file is refused with the reason, and loads as nothing, when:
   or a choice as a cubic spline
 - a channel's times do not rise, or its values are not the width its pointer keys
 - an event or an event key is broken, as [Events in glTF](#events-in-gltf) lists
+- a constraint, a key of one or a reset is broken, as
+  [Constraints in glTF](#constraints-in-gltf) lists
 
 ### What Blender writes
 
@@ -374,5 +382,138 @@ A file is refused with the reason, and loads as nothing, when:
 - a field is of the wrong kind, or a number is outside the range of the type that holds it
 - an animation keys more rigs than the file has
 
+## Constraints in glTF
+
+`V3D_rig` holds the constraints of a model's skeleton and of a rig, as
+[Animation.md](Animation.md#constraints) describes them. A model's are in `constraints` at the top
+of the extension, and a rig's in the `constraints` of its entry in `rigs`. They solve in the order
+they are listed. A file with a model alone has no `rigs`.
+
+```json
+"extensions": { "V3D_rig": { "constraints": [
+    { "name": "leg", "type": "ik", "joints": [ 11, 10 ], "target": 2, "pole": 4, "tip": [ 0, 0.96, 0 ] },
+    { "name": "tail", "type": "path", "joints": [ 9, 8, 7, 6 ], "target": 5, "turn": "chain", "vertices": 30 },
+    { "name": "ear", "type": "physics", "joint": 0, "tip": [ 0, 0.4, 0 ], "strength": 60 }
+] } }
+```
+
+A joint is named by its node's index. Every constraint has these fields:
+
+| Field | Holds | Default |
+|---|---|---|
+| `type` | `ik`, `transform`, `mapping`, `path`, `physics` or `slider` | none, and it has to be given |
+| `name` | what an editor shows | empty |
+| `weight` | how much of the constraint shows, from 0 to 1 | 1 |
+| `on` | whether it solves | true |
+
+The others depend on the type. A field marked `*` has to be given. "Vector" is three numbers for a
+model and two for a rig.
+
+| `type` | Field | Holds | Default |
+|---|---|---|---|
+| `ik` | `joints`* | one joint, or two with the second below the first | |
+| | `target`* | the joint to reach for | |
+| | `pole` | the joint a chain of two bends towards. A model's alone | none |
+| | `tip`* | the chain's end, in its last joint's space. A model's alone | |
+| | `length` | the chain's end along its last joint's x. A rig's alone | the joint's `length` |
+| | `softness` | how soon the chain slows as it straightens | 0 |
+| | `bend`, `compress`, `stretch`, `uniform` | the solver's switches | true, false, false, false |
+| `transform` | `joints`* | the joints that follow | |
+| | `target`* | the joint they follow | |
+| | `targetSpace`, `jointSpace` | `world` or `local` | `world` |
+| | `translation`, `scale` | the weight of each axis, a vector | ones |
+| | `rotation`, `shear` | a weight. `shear` is a rig's alone | 1 |
+| | `offsetTranslation`, `offsetScale` | added to what the target gives, a vector | zeros, ones |
+| | `offsetRotation` | a quaternion as x, y, z and w for a model, radians for a rig | no turn |
+| | `offsetShear` | two numbers in radians. A rig's alone | zeros |
+| | `add` | whether the joints add the target's movement from rest to their own | false |
+| `mapping` | `source`*, `joint`* | the joint read, and the joint posed | |
+| | `sourceProperty`, `jointProperty` | `translationX`, `Y` or `Z`, `rotationX`, `Y` or `Z`, or `scaleX`, `Y` or `Z` for a model. `translationX`, `translationY`, `rotation`, `scaleX`, `scaleY` or `shearY` for a rig | `translationX` |
+| | `sourceSpace`, `jointSpace` | `world` or `local` | `local` |
+| | `inputStart`, `inputEnd`, `outputStart`, `outputEnd` | the range read, and the range it gives | 0, 1, 0, 1 |
+| | `add`, `clamp` | the solver's switches | false, true |
+| `path` | `joints`* | the joints laid, each after any joint above it | |
+| | `target`* | the joint the curve moves with. A model's alone | |
+| | `vertices`* | an accessor of `VEC3` floats in the target's space: the in handle, the point and the out handle of each point. A model's alone | |
+| | `closed`, `axis` | whether the curve is closed, and the axis of a joint that is turned along it. A model's alone | false, `[0, 1, 0]` |
+| | `slot`* | the slot whose path attachment is followed, by index. A rig's alone | |
+| | `positionMeasure`, `spacingMeasure` | `fraction` or `length` | `fraction`, `length` |
+| | `turn` | `tangent` or `chain` | `tangent` |
+| | `position`, `spacing` | where the first joint stands, and how far apart they are | 0 |
+| | `translation`, `rotation` | the weight of each axis, a vector, and a weight | ones |
+| | `offset` | the angle added to each joint, in radians. A rig's alone | 0 |
+| `physics` | `joint`* | the joint that springs | |
+| | `tip`* | a point along it, in its space. A model's alone | |
+| | `inertia`, `strength`, `damping`, `mass`, `wind`, `gravity`, `limit` | the spring's tuning, in the units of [the solver](Animation.md#springing-a-joint) | the solver's |
+| | `translation` | the weight of each axis, a vector | zeros |
+| | `rotation`, `scale`, `shear` | weights. `shear` is a rig's alone | 1, 0, 0 |
+| `slider` | `animation`* | the animation it slides through, by its index in the file | |
+| | `source`, `sourceProperty`, `sourceSpace` | the joint that moves it, as a mapping's | none, and `time` moves it |
+| | `reference` | what the source's property is measured from | 0 |
+| | `time` | the time shown without a source | 0 |
+| | `inputStart`, `inputEnd`, `timeStart` | the range read, and the time it starts from | 0, 1, 0 |
+| | `timeEnd` | the time it ends at | the animation's end |
+| | `add`, `loop` | the solver's switches | false |
+
+- **A skin of a rig owns constraints** by listing their indices in its own `constraints`.
+- **What a constraint measures from rest is worked out by the reader**, and is in no field. That is
+  a transform's target, and the joints a mapping or a slider names, as they stand with no
+  constraint solved.
+- **A model's path in a chain has a joint at its end.** A skeleton's joint has no length of its own,
+  so each is as long as the distance to the next one listed.
+
+### Keying a constraint in a file
+
+A clip keys a field with a pointer, `/extensions/V3D_rig/constraints/{}/{field}` for a model and
+`/extensions/V3D_rig/rigs/{}/constraints/{}/{field}` for a rig. A number is keyed as a float, a
+vector as a `VEC2` or a `VEC3`, a quaternion as a `VEC4`, and a switch as a bool with `STEP`. These
+fields can be keyed:
+
+| `type` | Fields |
+|---|---|
+| every one | `weight`, `on` |
+| `ik` | `softness`, `bend`, `compress`, `stretch`, `uniform` |
+| `transform` | `translation`, `rotation`, `scale`, `shear`, each `offset`, `add` |
+| `mapping` | `inputStart`, `inputEnd`, `outputStart`, `outputEnd`, `add`, `clamp` |
+| `path` | `position`, `spacing`, `translation`, `rotation`, `offset` |
+| `physics` | the spring's tuning, `translation`, `rotation`, `scale`, `shear` |
+| `slider` | `time`, `inputStart`, `inputEnd`, `timeStart`, `timeEnd`, `add`, `loop` |
+
+`V3D_rig` on an animation puts springs at rest, in `resets` for a model and in the `resets` of the
+rig's entry in `rigs`. `constraint` is left out for every spring.
+
+```json
+"animations": [ { "name": "land", "extensions": { "V3D_rig": {
+    "resets": [ { "time": 0.5, "constraint": 2 } ],
+    "rigs": [ { "resets": [ { "time": 0 } ] } ]
+} } } ]
+```
+
+A clip lasts until its last key, a constraint's and a reset's included. A slider's clip is the whole
+clip of its animation, which also stays in the file's list of clips.
+
+A file is refused with the reason, and loads as nothing, when:
+
+- a model has constraints and no skeleton
+- a constraint is of no type listed above, lacks a field it needs, or has a field of the wrong kind
+- a constraint names a node that is not a joint, or lists one twice
+- a target or a pole is one of the joints posed, or below one
+- a chain has more than two joints, or its second does not stand below its first
+- a path lists a joint before one above it, its points make no curve, its axis has no direction, or
+  no skin gives its slot a path
+- a slider names an animation the file lacks, or one that keys no joint of the model or nothing of
+  the rig
+- a skin lists a constraint its rig lacks
+- a key names a constraint the file lacks or a field that cannot be keyed, or its values do not
+  match the field
+- a reset has no time or a negative one, comes before the one listed before it, or names a
+  constraint that is not of the type `physics`
+
+`api/asset/tests/generators/make_constraint_fixture.py` writes such a file from Blender. It turns an
+IK constraint on two bones, a Copy Transforms constraint and a Spline IK constraint into the
+extension's, and Blender's exporter bakes any other into its bone's keys. The script prints which
+those are. Blender has no spring, so the script sets one up itself.
+
 Background: [ADR-0069](../adr/scene/0069-models-material-parts-over-one-vertex-buffer.md),
-[ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md)
+[ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md),
+[ADR-0318](../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md)

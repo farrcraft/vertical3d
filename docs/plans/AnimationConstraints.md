@@ -82,7 +82,7 @@ number with no record, as the ADR index requires.
 | [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | done |
 | [8b](#step-8b--sliders-pose-a-rigs-slots) | Sliders pose a rig's slots | `docs/adr`, `api/animation` | **0330** | done |
 | [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs`, `api/render/realtime` | 0318, 0319 | done |
-| [10](#step-10--constraints-from-gltf) | Constraints from glTF | `api/asset/media` | 0318 | open |
+| [10](#step-10--constraints-from-gltf) | Constraints from glTF | `api/asset/media` | 0318 | done |
 | [11](#step-11--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -442,7 +442,21 @@ between steps.
 
 ### Step 10 — Constraints from glTF
 
-**Open.** `api/asset/media` reads every kind of constraint from the engine's glTF extension into a
+**Done, on 2026-12-22.** [Models.md](../api/Models.md#constraints-in-gltf) states the format and the
+rules. `v3dtest_asset_media`, `v3dtest_animation` and `v3dtest_ecs` pass in x64-Debug. The objects
+of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the branch. What
+the later steps build on:
+
+* **`api/asset/media/internal/constraint/` reads both kinds.** `SkeletonConstraints` and
+  `RigConstraints` hold a table for each type of the fields a clip can key.
+* **`skins/constrained.glb` holds Blender's constraints**, and `constrained_poses.json` the poses
+  Blender solves. IK, a Copy Transforms with a keyed influence and a Spline IK agree to 0.004
+  of a unit. Blender turns a chain's last bone until its end is on the curve, so the script lists
+  the bone at that end too.
+* **Nothing writes the extension but the fixtures' scripts.** Only a constraint named in
+  `written()` of the script is converted, and Blender's exporter bakes any other.
+
+`api/asset/media` reads every kind of constraint from the engine's glTF extension into a
 skeleton or a rig, with their keyed values and resets. A Blender script beside CutOutFigures'
 writes a fixture from Blender's own IK, copy-transform and spline constraints and a spring set
 up in its extension. The record of step 1 says the fields, and amends CutOutFigures' record to add

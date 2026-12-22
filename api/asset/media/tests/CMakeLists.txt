@@ -3,8 +3,11 @@
 v3d_add_test(asset_media
 	"TestMain.cpp"
 	"ChangedGlb.h"
+	"LoadedGlb.h"
 	"GltfTest.cpp"
+	"GltfConstraintsTest.cpp"
 	"GltfEventsTest.cpp"
+	"GltfRigConstraintsTest.cpp"
 	"GltfRigTest.cpp"
 	"MediaTest.cpp"
 	"ThreadTest.cpp"
