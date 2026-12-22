@@ -4,6 +4,8 @@ v3d_add_test(ecs
 	"TestMain.cpp"
 	"EffectTest.cxx"
 	"EmitterTest.cpp"
+	"FigureTest.cpp"
+	"MixerConstraintTest.cpp"
 	"MixerTest.cpp"
 	"Positions.h"
 	"PreviousTest.cpp"

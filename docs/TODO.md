@@ -105,8 +105,9 @@ Some may be nested classes, which the rule allows.
 but not `Model::events()`, so a game cannot look up the event a `Fired` notice names without reading
 the file again. The registry should keep the events beside the clips.
 
-[] **No component plays a cut-out rig.** `ecs::component::Mixer` holds a model's clips alone, so a
-game steps, interpolates and samples a rig's mixer itself.
+[] **A game cannot change an entity's pose before its constraints solve.** `advance()`, `animate()`,
+`solve()` and `realtime::entity::poses()` sample the clips and solve in one call. A game that moves
+an IK target to the ground has to step and solve with `api/animation` itself.
 
 [] **A rig's slot holds the deform weights of one mesh.** When a clip keys deforms for two meshes in
 one slot, `rig::sample()` keeps the last channel's weights, whichever mesh the slot shows. The other

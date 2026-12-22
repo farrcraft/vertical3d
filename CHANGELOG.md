@@ -90,6 +90,10 @@ that section to its version, and the section becomes the release's notes.
 - A slider on a cut-out rig applies everything its clip keys but events and resets: attachments,
   sequences, colours, deforms, the draw order and constraints' values as well as joints.
   `rig::parts()` and `rig::outline()` take a `rig::Solved` in place of the pose.
+- An entity's constraints are stepped, solved and drawn. `ecs::component::Mixer` gains `skeleton`
+  and `springs`, `advance()` steps the springs and takes an `ecs::Forces` for wind and gravity, and
+  `solve()` gives the constrained pose. `realtime::entity::poses()` draws a model as its constraints
+  pose it. `ecs::component::Figure` plays a cut-out rig on an entity, stepped by `animate()`.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.

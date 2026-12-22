@@ -3,9 +3,15 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Pose.h>
+#include <api/animation/Skeleton.h>
+#include <api/animation/Solved.h>
+#include <api/animation/constraint/Ik.h>
+#include <api/animation/constraint/Physics.h>
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
 #include <api/asset/media/kind/Model.h>
+#include <api/ecs/Previous.h>
 #include <api/ecs/component/Mixer.h>
 #include <api/ecs/component/Transform.h>
 #include <api/image/Image.h>
@@ -40,6 +46,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 #include <entt/entt.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -75,13 +82,29 @@ boost::shared_ptr<v3d::asset::Manager> assets(const v3d::test::Headless& headles
 }
 
 /**
- * The strip as a static model: the same vertices, parts and materials with its skin taken off.
+ * The strip as its file has it, to be given constraints.
  **/
-v3d::model::Model stripped(const boost::shared_ptr<v3d::asset::Manager>& manager) {
+v3d::model::Model skinned(const boost::shared_ptr<v3d::asset::Manager>& manager) {
     const boost::shared_ptr<v3d::asset::media::kind::Model> loaded =
         manager->load<v3d::asset::media::kind::Model>(STRIP).value_or(nullptr);
     BOOST_REQUIRE(loaded && loaded->model());
-    v3d::model::Model model = *loaded->model();
+    return *loaded->model();
+}
+
+/**
+ * Where a joint stands in the skeleton's space at rest.
+ **/
+glm::vec3 restOf(const v3d::animation::Skeleton& skeleton, std::size_t joint) {
+    v3d::animation::Solved solved;
+    solved.start(skeleton, v3d::animation::rest(skeleton));
+    return glm::vec3(solved.world(joint)[3]);
+}
+
+/**
+ * The strip as a static model: the same vertices, parts and materials with its skin taken off.
+ **/
+v3d::model::Model stripped(const boost::shared_ptr<v3d::asset::Manager>& manager) {
+    v3d::model::Model model = skinned(manager);
     model.skeleton() = v3d::animation::Skeleton();
     model.influences().clear();
     model.clips().clear();
@@ -237,12 +260,12 @@ BOOST_AUTO_TEST_CASE(a_skin_at_rest_draws_its_unskinned_mesh) {
     MeshRegistry meshes(headless.logger, headless.context, manager);
     Lit lit = makeLit(&headless, target, VK_FORMAT_UNDEFINED);
 
-    entt::registry skinned;
-    lay(&skinned, meshes.load(STRIP).value().handle);
+    entt::registry posedOnes;
+    lay(&posedOnes, meshes.load(STRIP).value().handle);
     entt::registry unskinned;
     lay(&unskinned, meshes.add("stripped", stripped(manager)));
 
-    const boost::shared_ptr<v3d::image::Image> posed = draw(&headless, skinned, meshes, &lit, target, "data_out/skinned_rest.png");
+    const boost::shared_ptr<v3d::image::Image> posed = draw(&headless, posedOnes, meshes, &lit, target, "data_out/skinned_rest.png");
     const boost::shared_ptr<v3d::image::Image> still = draw(&headless, unskinned, meshes, &lit, target, "data_out/unskinned_rest.png");
     BOOST_REQUIRE(posed && still);
     BOOST_CHECK(headless.silent());
@@ -321,6 +344,91 @@ BOOST_AUTO_TEST_CASE(an_exported_rig_is_drawn_mid_clip) {
         BOOST_TEST_MESSAGE("frame " << frame << " moved " << differing(*pictures[frame - 1], *pictures[frame]) << " pixels");
         BOOST_CHECK_GT(differing(*pictures[frame - 1], *pictures[frame]), 50U);
     }
+}
+
+/**
+ * A strip whose middle joint is aimed at a target by IK is drawn bent with nothing playing. With
+ * the constraint's weight at 0 it draws the picture the strip without a constraint draws.
+ *
+ * The picture is written to data_out/skinned_aimed.png for a person to look at.
+ **/
+BOOST_AUTO_TEST_CASE(a_constrained_strip_is_drawn_as_its_constraint_poses_it) {
+    v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless.context,
+        RenderTarget::Spec{.width = width, .height = height, .colour = colourFormat, .depth = true});
+    const boost::shared_ptr<v3d::asset::Manager> manager = assets(headless);
+    MeshRegistry meshes(headless.logger, headless.context, manager);
+    Lit lit = makeLit(&headless, target, VK_FORMAT_UNDEFINED);
+    v3d::model::Model aimed = skinned(manager);
+    const glm::vec3 middle = restOf(aimed.skeleton(), 1);
+    // a joint no vertex follows, level with the middle joint and to one side
+    v3d::animation::Skeleton::Joint aim;
+    aim.translation = middle + glm::vec3(1.0F, 0.0F, 0.0F);
+    aimed.skeleton().joints.push_back(aim);
+    const uint16_t followed = 3;
+    const auto constrained = [&aimed](float weight) {
+        v3d::model::Model model = aimed;
+        model.skeleton().constraints = {boost::make_shared<v3d::animation::constraint::Ik>(
+            v3d::animation::constraint::Ik::Settings{.name = "aim", .first = 1, .target = followed, .weight = weight})};
+        return model;
+    };
+
+    entt::registry plain;
+    lay(&plain, meshes.load(STRIP).value().handle);
+    entt::registry off;
+    lay(&off, meshes.add("off", constrained(0.0F)));
+    entt::registry on;
+    lay(&on, meshes.add("on", constrained(1.0F)));
+
+    // a point above the middle joint is carried round to the target
+    const Poses poses = v3d::render::realtime::entity::poses(on, 1.0F, meshes);
+    BOOST_REQUIRE_EQUAL(poses.palette().size(), 4U);
+    const glm::vec3 carried(poses.palette()[1] * glm::vec4(middle + glm::vec3(0.0F, 1.0F, 0.0F), 1.0F));
+    BOOST_CHECK_SMALL(glm::distance(carried, aim.translation), 1e-4F);
+
+    const boost::shared_ptr<v3d::image::Image> rested = draw(&headless, plain, meshes, &lit, target, "data_out/skinned_rest.png");
+    const boost::shared_ptr<v3d::image::Image> unmoved = draw(&headless, off, meshes, &lit, target, "data_out/skinned_unaimed.png");
+    const boost::shared_ptr<v3d::image::Image> bent = draw(&headless, on, meshes, &lit, target, "data_out/skinned_aimed.png");
+    BOOST_REQUIRE(rested && unmoved && bent);
+    BOOST_CHECK(headless.silent());
+    BOOST_CHECK_GT(covered(*rested), 500U);
+    BOOST_CHECK_EQUAL(differing(*rested, *unmoved), 0U);
+    BOOST_TEST_MESSAGE("aiming moved " << differing(*rested, *bent) << " pixels");
+    BOOST_CHECK_GT(differing(*rested, *bent), 100U);
+}
+
+/**
+ * A strip whose end springs is posed by its entity's springs, part of the way between the last two
+ * steps.
+ **/
+BOOST_AUTO_TEST_CASE(a_spring_is_posed_between_steps) {
+    const v3d::test::Headless headless(colourFormat, width, height);
+    const boost::shared_ptr<v3d::asset::Manager> manager = assets(headless);
+    MeshRegistry meshes(headless.logger, headless.context, manager);
+    v3d::model::Model springy = skinned(manager);
+    springy.skeleton().constraints = {boost::make_shared<v3d::animation::constraint::Physics>(
+        v3d::animation::constraint::Physics::Settings{.name = "end", .joint = 2})};
+    const MeshHandle strip = meshes.add("springy", springy);
+
+    entt::registry registry;
+    const entt::entity entity = lay(&registry, strip);
+    registry.emplace<Mixer>(entity).skeleton = boost::make_shared<const v3d::animation::Skeleton>(springy.skeleton());
+    for (int step = 0; step < 4; step++) {
+        v3d::ecs::snapshot<Mixer>(registry);
+        registry.get<Transform>(entity).position.x += 0.1F;
+        v3d::ecs::component::advance(registry, 1.0F / 60.0F);
+    }
+
+    // how far the end leans to the side at an alpha
+    const auto lean = [&](float alpha) {
+        const Poses poses = v3d::render::realtime::entity::poses(registry, alpha, meshes);
+        return poses.palette().at(2)[1].x;
+    };
+    // the end lags behind a strip that moves along x
+    BOOST_CHECK_LT(lean(0.0F), -0.01F);
+    BOOST_CHECK_LT(lean(1.0F), lean(0.0F) - 0.01F);
+    BOOST_CHECK_CLOSE(lean(0.5F), (lean(0.0F) + lean(1.0F)) / 2.0F, 1.0F);
+    BOOST_CHECK(headless.silent());
 }
 
 /**

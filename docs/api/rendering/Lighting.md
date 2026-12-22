@@ -296,6 +296,10 @@ entity::meshes(registry, alpha(), meshes, &lit, settings.outline, pass.get(), po
 - `poses()` samples each skinned entity's `ecs::component::Mixer` over the rest pose, from the
   mesh's own clips and drawn between steps by `alpha()`. An entity with no mixer stands in its rest
   pose.
+- The skeleton's [constraints](../Animation.md#constraints) then solve over that pose, with the
+  springs of the entity's `Mixer` drawn between steps the same way. Drawing steps no spring, so
+  physics swings only when the game steps the `Mixer` with its `skeleton` set, as
+  [ECS.md](../ECS.md#constraints-on-an-entity) describes.
 - **Pass the same `Poses` to `scene()`, `casters()` and `meshes()`.** A mismatch makes a draw
   read another entity's joints.
 - A skinned entity the `Poses` does not name is skipped. Calls given no `Poses` draw static

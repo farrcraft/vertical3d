@@ -14,7 +14,8 @@ Terms are defined in the [glossary](README.md#glossary).
 Animation data and arithmetic are in `v3d::animation`
 ([api/animation/](../../api/animation/), `v3dlib_animation`). It links `v3dlib_curve`, whose curves
 [path constraints](#laying-joints-along-a-path) follow, and `v3dlib_type`. Playing an animation on
-an entity is `ecs::component::Mixer`, covered in [ECS.md](ECS.md#mixer).
+an entity is `ecs::component::Mixer`, or `ecs::component::Figure` for a cut-out rig, covered in
+[ECS.md](ECS.md#mixer).
 
 | Type or function | What it is |
 |---|---|
@@ -523,6 +524,8 @@ const animation::Springs drawn = interpolate(before, springs, alpha);   // when 
 animation::solve(skeleton, drawnPose, drawn, &solved);
 ```
 
+- **On an entity**, `ecs::component::Mixer` and `ecs::component::Figure` hold the springs and step
+  them, as [ECS.md](ECS.md#constraints-on-an-entity) describes.
 - **The figure's state.** The settings are shared by every figure. How far each joint is from its
   place, and how fast it moves, are in the figure's `Springs`
   ([Springs.h](../../api/animation/Springs.h)). It is a value, and a copy swings on apart.
@@ -793,7 +796,8 @@ A [`Mixer`](#mixer) plays a rig's clips as it plays a skeleton's, with the same 
 queues and notices. A clip is then an index into the rig's clips. `step(seconds, clips)` takes
 those clips for their event keys, and `interpolate()` draws between steps.
 `sample(rig, mixer, clips, &pose)`, in
-[api/animation/rig/Layers.h](../../api/animation/rig/Layers.h), writes the pose.
+[api/animation/rig/Layers.h](../../api/animation/rig/Layers.h), writes the pose. An entity holds a
+rig and its mixer in `ecs::component::Figure`, covered in [ECS.md](ECS.md#figure).
 
 ```cpp
 mixer.play(0, { .clip = walk, .end = clips[walk].duration, .loops = true });

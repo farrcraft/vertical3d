@@ -57,8 +57,9 @@ class Poses final {
  * a skin. Sampling happens on the CPU.
  *
  * An entity with an ecs::component::Mixer is sampled from it, drawn alpha of the way from its
- * previous step. One with none, or playing nothing, stands in its rest pose. An entity whose handle
- * was released is skipped.
+ * previous step. One with none, or playing nothing, stands in its rest pose. The skeleton's
+ * constraints then solve over that pose with the mixer's springs, and step none of them. An entity
+ * whose handle was released is skipped.
  *
  * Called once a frame, before Lit::scene(), while the frame is built.
  *

@@ -81,7 +81,7 @@ number with no record, as the ADR index requires.
 | [7](#step-7--physics) | Physics | `api/animation` | 0319 | done |
 | [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | done |
 | [8b](#step-8b--sliders-pose-a-rigs-slots) | Sliders pose a rig's slots | `docs/adr`, `api/animation` | **0330** | done |
-| [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs` | 0318, 0319 | open |
+| [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs`, `api/render/realtime` | 0318, 0319 | done |
 | [10](#step-10--constraints-from-gltf) | Constraints from glTF | `api/asset/media` | 0318 | open |
 | [11](#step-11--the-documents) | The documents | `docs` | — | open |
 
@@ -420,7 +420,19 @@ draws as before.
 
 ### Step 9 — Constraints on an entity
 
-**Open.** `api/ecs` holds each entity's constraint state beside its playback. Constraints solve in
+**Done, on 2026-12-22.** [ECS.md](../api/ECS.md#constraints-on-an-entity) and
+[Lighting.md](../api/rendering/Lighting.md#skinned-models) state the rules. The objects of its
+sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the branch. What the later
+steps build on:
+
+* **`entity::poses()` solves the constraints of an entity's mesh** with the springs of its `Mixer`,
+  and builds the palette from the solved pose.
+* **`Mixer` holds its springs and shares its skeleton**, so one `Previous<Mixer>` covers both.
+* **`component::Figure` plays a cut-out rig**, stepped by `animate()`. The game draws its parts.
+* **Neither lets a game change the pose before it is solved**, such as to move a target to the
+  ground. That game samples, steps and solves with `api/animation` itself.
+
+`api/ecs` holds each entity's constraint state beside its playback. Constraints solve in
 `simulate()` after the clips, and physics steps there. An entity drawn between steps interpolates
 its mixer and its springs, and solves its constraints again without stepping a spring.
 
