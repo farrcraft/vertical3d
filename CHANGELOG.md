@@ -61,6 +61,11 @@ that section to its version, and the section becomes the release's notes.
   mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
   export writes the materials to a `.mtlx` document that the RIB file names. An item with no
   material renders as before.
+- `api/ui` has a colour picker, a node graph and the platform's file dialogs. `Immediate::colour()`
+  draws a swatch that opens a picker of hue, saturation and value, with a number for each channel,
+  in the space the caller names. `ui::graph::Graph` shows nodes with named inputs and outputs, and
+  returns the links made and removed and the nodes moved. `ui::shell::FileDialog` opens SDL's open
+  and save dialogs and hands the path back on the app's thread.
 - `api/animation` solves constraints after a figure's clips. A `Skeleton` or a `Rig` lists its
   constraints, and `solve()` poses its joints in that order into a separate `Solved` pose, which
   `palette()`, `parts()` and `outline()` can read. A clip keys any number or switch of a constraint,

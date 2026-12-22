@@ -12,8 +12,8 @@ library works inside is in [internals/ui/](../../internals/ui/README.md).
 | [Themes.md](Themes.md) | Style the ui from a theme, and supply the images a theme names |
 | [Mouse.md](Mouse.md) | Know where a click goes, and when the app gets it instead |
 | [Keyboard.md](Keyboard.md) | Handle focus, tab order, keys, typed text and text editing |
-| [ImmediateMode.md](ImmediateMode.md) | Build a panel from live state every frame |
-| [ShellComponents.md](ShellComponents.md) | Use the game menu, the statistics overlay, the file chooser and the prompt |
+| [ImmediateMode.md](ImmediateMode.md) | Build a panel from live state every frame, pick a colour, or edit a graph of nodes |
+| [ShellComponents.md](ShellComponents.md) | Use the game menu, the statistics overlay, the file chooser, the platform's file dialog and the prompt |
 
 ## Two ways to write a ui
 

@@ -11,6 +11,7 @@
 #include <api/ui/immediate/Field.h>
 #include <api/ui/immediate/Id.h>
 #include <api/ui/immediate/Number.h>
+#include <api/ui/immediate/Picker.h>
 #include <api/ui/immediate/Popup.h>
 #include <api/ui/immediate/Reaction.h>
 #include <api/ui/immediate/Retained.h>
@@ -34,6 +35,7 @@
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::render::realtime::canvas {
@@ -134,6 +136,11 @@ class Context final {
      * @param under whether the cursor is on it
      **/
     glm::vec4 face(bool lit, bool under) const;
+
+    /**
+     * @return what a colour of a look's space is drawn as, opaque and kept to what a display shows
+     **/
+    static glm::vec4 displayed(const Immediate::ColourLook& look, const glm::vec3& colour);
 
     /**
      * Ease a widget's fill toward a colour over the dressing's hover duration, from wherever
@@ -300,6 +307,7 @@ class Context final {
     bool itemTyping;    /**< whether that item is a field that holds the keyboard **/
 
     Popup popup;
+    Picker picker;
     Tip tip;
 
  private:

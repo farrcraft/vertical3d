@@ -1,8 +1,8 @@
 # Game menu, statistics overlay, file chooser and prompt
 
-Four ready-made pieces of ui in `ui::shell` that games and the editor share.
+Five ready-made pieces of ui in `ui::shell` that games and the editor share.
 
-## GameMenu, StatisticsOverlay, FileChooser and Prompt
+## GameMenu, StatisticsOverlay, FileChooser, FileDialog and Prompt
 
 These classes in `v3d::ui::shell` are the parts of a game's shell that every game would
 otherwise write the same way. An app that writes its own version of one has diverged from
@@ -102,6 +102,44 @@ chooser_->open(FileChooser::Mode::Save, directory, { ".json" }, [this](const boo
   existing file asks first: `accept()` returns false and `confirming()` is true. Listing another
   directory clears the question. Accepting the same name again in the same directory replaces
   the file.
+
+### FileDialog
+
+`FileDialog` opens the platform's own dialog for a file to open or a name to save under. Use it in a
+windowed tool, where a person expects the platform's places and previews. Use `FileChooser` in a
+game, since a platform dialog is not drawn over a full screen game and does not follow the theme.
+
+```cpp
+dialog_ = boost::make_shared<v3d::ui::shell::FileDialog>(window());
+
+const auto opened = dialog_->open({ .mode = FileDialog::Mode::Open, .location = directory,
+    .filters = { { .name = "Images", .extensions = { ".png", ".exr" } } } }, [this](const FileDialog::Answer& answer) {
+    if (answer && *answer) {
+        read(**answer);
+    }
+});
+
+dialog_->update();      // once a frame
+```
+
+- `open()` is called on the main thread and returns at once. The app keeps running while the dialog
+  is up.
+- The platform may answer on another thread. The answer waits until `update()`, which calls the
+  handler on the thread that calls it and returns true. An app that does not call `update()` gets no
+  answer.
+- The answer is a path, no path when the person cancelled, or a `Failure` with the platform's
+  reason.
+- One dialog is up at a time. `open()` fails while `waiting()` is true. A handler can open the next.
+- **A headless app gets no dialog.** `open()` fails when the app has no window, or its window is not
+  created. Give a command that opens a dialog a path parameter too, so that a script can pass one.
+- A `Filter` with no extensions lists every file, and so does a request with no filters.
+- `location` is a directory that exists, or a file to start from. A path that is not a directory is
+  read as a file in the directory above it, so an app that may name a missing directory looks for
+  the nearest one above it that exists. It can be relative, with either separator.
+- In `Save` mode the platform asks before it answers with a file that exists. The name is as it was
+  typed, so it may have none of the extensions. An app that adds one then checks
+  whether that file exists and asks before it replaces it, since the platform did not ask about it.
+- An answer that comes after the `FileDialog` has gone is dropped.
 
 ### Prompt
 

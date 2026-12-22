@@ -21,6 +21,8 @@ v3d_add_test(ui
 	"component/menu/MenuBarKeyboardTest.cpp"
 	"component/menu/MenuBarPointerTest.cpp"
 	"component/menu/MenuItemsTest.cpp"
+	"graph/GraphTest.cpp"
+	"immediate/ImmediateColourTest.cpp"
 	"immediate/ImmediateInputTest.cpp"
 	"immediate/ImmediatePanelTest.cpp"
 	"immediate/ImmediatePopupTest.cpp"
@@ -38,6 +40,7 @@ v3d_add_test(ui
 	"paint/PaletteTest.cpp"
 	"paint/TextRendererTest.cpp"
 	"shell/FileChooserTest.cpp"
+	"shell/FileDialogTest.cpp"
 	"shell/GameMenuTest.cpp"
 	"shell/PromptTest.cpp"
 	"shell/ScreenTest.cpp"
@@ -96,6 +99,7 @@ v3d_add_shared_data(v3dtest_ui_device)
 # no window can be made, or nothing can present to it, the binary exits with 77.
 v3d_add_test(ui_window
 	"window/TestMain.cpp"
+	"window/FileDialogTest.cpp"
 	"window/ScreenTest.cpp"
 
 	"../../render/tests/window/Windowed.cpp")
