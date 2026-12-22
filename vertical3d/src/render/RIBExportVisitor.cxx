@@ -5,7 +5,6 @@
 
 #include "RIBExportVisitor.h"
 
-#include <api/brep/BRep.h>
 #include <api/curve/Basis.h>
 #include <api/curve/Curves.h>
 #include <api/rib/Bases.h>
@@ -17,6 +16,7 @@
 #include <api/rib/requests/Curves.h>
 #include <api/rib/requests/PointsPolygons.h>
 #include <api/rib/requests/ScreenWindow.h>
+#include <api/rib/requests/ShadingNode.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
@@ -28,20 +28,23 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
-#include <vertical3d/src/scene/Scene.h>
 
+#include <cstdint>
 #include <expected>
-#include <map>
+#include <fstream>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 #include "Aim.h"
+#include "Layers.h"
+#include "Looks.h"
+#include "Networks.h"
 #include "Runs.h"
 #include "Triangles.h"
 
@@ -55,6 +58,13 @@ typedef v3d::rib::ParameterList ParameterList;
 const Declaration UNIFORM_FLOAT(Declaration::Storage::UNIFORM, Declaration::Type::FLOAT, 1);
 const Declaration UNIFORM_POINT(Declaration::Storage::UNIFORM, Declaration::Type::POINT, 1);
 const Declaration UNIFORM_STRING(Declaration::Storage::UNIFORM, Declaration::Type::STRING, 1);
+
+/** The parameter that lists the materials of what follows, by slot. **/
+ParameterList listing(const std::vector<std::string>& materials) {
+    ParameterList list;
+    list.add("materials", Declaration(Declaration::Storage::UNIFORM, Declaration::Type::STRING, static_cast<unsigned int>(materials.size())), {}, materials);
+    return list;
+}
 
 /** The storage class of values for each point or for each corner. **/
 Declaration::Storage storageOf(bool corners) {
@@ -74,8 +84,14 @@ std::vector<float> flattened(const std::vector<T>& values) {
     return floats;
 }
 
-/** A mesh's points, and its normals, texture coordinates and colours as N, st and Cs. **/
-ParameterList parametersOf(const Triangles& cut) {
+/** Add the colour of what has no material and no colour of its own. **/
+void unpainted(ParameterList* list) {
+    list->add("Cs", Declaration(Declaration::Storage::CONSTANT, Declaration::Type::COLOR, 1), flattened(std::vector<glm::vec3>{ RIBExportVisitor::UNPAINTED }), {});
+}
+
+};  // namespace
+
+ParameterList RIBExportVisitor::parametersOf(const Triangles& cut, bool dressed) {
     ParameterList list;
     list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), flattened(cut.points), {});
     if (cut.normals) {
@@ -84,28 +100,34 @@ ParameterList parametersOf(const Triangles& cut) {
     if (cut.uvs) {
         list.add("st", Declaration(storageOf(cut.uvs->corners), Declaration::Type::FLOAT, 2), flattened(cut.uvs->values), {});
     }
-    if (cut.colors) {
+    if (dressed) {
+        std::vector<float> slots;
+        slots.reserve(cut.slots.size());
+        for (const std::int32_t slot : cut.slots) {
+            slots.push_back(static_cast<float>(slot));
+        }
+        list.add("slot", Declaration(Declaration::Storage::UNIFORM, Declaration::Type::INTEGER, 1), slots, {});
+        for (const Triangles::Named& named : cut.named) {
+            const Declaration declared(storageOf(named.corners), named.colour ? Declaration::Type::COLOR : Declaration::Type::FLOAT, named.colour ? 1U : named.width);
+            list.add(layerPrimvar(named.name), declared, named.floats, {});
+        }
+    } else if (cut.colors) {
         list.add("Cs", Declaration(storageOf(cut.colors->corners), Declaration::Type::COLOR, 1), flattened(cut.colors->values), {});
+    } else {
+        unpainted(&list);
     }
     return list;
 }
 
-};  // namespace
-
-RIBExportVisitor::Geometries RIBExportVisitor::shared(const scene::Scene& scene) {
-    std::map<const v3d::brep::BRep*, unsigned int> counts;
-    Geometries found;
-    for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
-        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-        if (mesh && scene.shown(mesh->id()).renders && ++counts[mesh->geometry().get()] == 2) {
-            found.insert(mesh->geometry().get());
-        }
-    }
-    return found;
+void RIBExportVisitor::looks(const Looks& looks) {
+    worn_ = looks;
 }
 
-void RIBExportVisitor::share(const Geometries& geometries) {
-    shared_ = geometries;
+std::string RIBExportVisitor::documentOf(const Output& output) {
+    if (!output.materials.empty() || output.file.empty()) {
+        return output.materials;
+    }
+    return boost::filesystem::path(output.file).replace_extension(".mtlx").generic_string();
 }
 
 /**
@@ -157,7 +179,56 @@ void RIBExportVisitor::begin(const v3d::type::camera::Camera& camera, const Outp
     send(handler_->transform(camera.view()));  // NOLINT(build/include_what_you_use)
 
     send(handler_->worldBegin());
-    send(handler_->surface(SURFACE, ParameterList()));
+    define(output);
+    // what lists no materials of its own has none
+    send(handler_->attribute("moya", listing({ std::string() })));
+}
+
+void RIBExportVisitor::define(const Output& output) {
+    if (worn_.materials().empty()) {
+        return;
+    }
+    const Networks networks = Networks::of(worn_.materials());
+    if (!networks.faults().empty()) {
+        send(v3d::type::fail(networks.faults().front()));
+        return;
+    }
+    const std::string document = documentOf(output);
+    if (document.empty()) {
+        send(v3d::type::fail("the export names no file to write its materials to"));
+        return;
+    }
+    const std::expected<std::string, v3d::type::Failure> text = networks.text();
+    if (!text) {
+        send(std::unexpected(text.error()));
+        return;
+    }
+    std::ofstream file(document);
+    file << *text;
+    file.close();
+    if (!file) {
+        send(v3d::type::fail("could not write " + document));
+        return;
+    }
+    for (const Networks::Network& network : networks.all()) {
+        ParameterList named;
+        named.add("file", UNIFORM_STRING, {}, { document });
+        named.add("material", UNIFORM_STRING, {}, { network.named });
+        ParameterList name;
+        name.add("materialName", UNIFORM_STRING, {}, { network.material });
+        send(handler_->attributeBegin());
+        send(handler_->bxdf({ .type = "materialx", .handle = network.material }, named));
+        send(handler_->attribute("moya", name));
+        send(handler_->attributeEnd());
+    }
+}
+
+void RIBExportVisitor::wear(const std::vector<std::string>& materials) {
+    Block& block = blocks_.back();
+    if (block.materials != materials) {
+        send(body_.attribute("moya", listing(materials)));
+        block.materials = materials;
+    }
 }
 
 std::expected<void, v3d::type::Failure> RIBExportVisitor::end() {
@@ -187,7 +258,8 @@ void RIBExportVisitor::send(const v3d::rib::Accepted& accepted) {
 }
 
 void RIBExportVisitor::enter(const std::string& name, const glm::mat4x4& local) {
-    blocks_.push_back({ .name = name, .local = local });
+    // a block starts with the materials in force around it, which are none at world level
+    blocks_.push_back({ .name = name, .local = local, .materials = blocks_.empty() ? std::vector<std::string>{ std::string() } : blocks_.back().materials });
 }
 
 v3d::rib::requests::ScreenWindow RIBExportVisitor::screen(const v3d::type::camera::Profile& profile) {
@@ -233,26 +305,27 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
         return;
     }
     open();
-    const v3d::brep::BRep* geometry = item->geometry().get();
-    const auto written = objects_.find(geometry);
+    const Looks::Shape shape = worn_.shape(*item);
+    wear(worn_.worn(*item));
+    const auto written = objects_.find(shape);
     if (written != objects_.end()) {
         send(body_.objectInstance(written->second));
         return;
     }
-    const Triangles cut = Triangles::of(*item->geometry());
+    const Triangles cut = Triangles::of(*item->geometry(), worn_.layers(shape));
     if (cut.indices.empty()) {
         return;
     }
     v3d::rib::requests::PointsPolygons faces;
     faces.counts.assign(cut.indices.size() / 3, 3U);
     faces.indices.assign(cut.indices.begin(), cut.indices.end());
-    const ParameterList list = parametersOf(cut);
-    if (!shared_.contains(geometry)) {
+    const ParameterList list = parametersOf(cut, shape.dressed);
+    if (!worn_.shared(shape)) {
         send(body_.pointsPolygons(faces, list));
         return;
     }
     const std::string handle = std::to_string(objects_.size() + 1);
-    objects_.emplace(geometry, handle);
+    objects_.emplace(shape, handle);
     send(body_.objectBegin(handle));
     send(body_.pointsPolygons(faces, list));
     send(body_.objectEnd());
@@ -279,6 +352,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve,
         return;
     }
     open();
+    wear({ std::string() });
 
     for (const std::vector<v3d::curve::BasisCurve>& run : runs(*curve->geometry())) {
         const v3d::curve::BasisCurve& first = run.front();
@@ -299,6 +373,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve,
         ParameterList list;
         list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), points, {});
         list.add("constantwidth", Declaration(Declaration::Storage::CONSTANT, Declaration::Type::FLOAT, 1), { curve->style().width }, {});
+        unpainted(&list);
         send(body_.curves(request, list));
     }
 }

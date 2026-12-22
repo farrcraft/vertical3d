@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <api/brep/BRep.h>
 #include <api/type/camera/Profile.h>
 #include <moya/libmoya/scene/build/Light.h>
 #include <moya/libmoya/scene/build/Parameters.h>
@@ -30,6 +29,8 @@
 #include <utility>
 #include <vector>
 
+#include "Looks.h"
+#include "Networks.h"
 #include "RIBExportVisitor.h"
 #include "Triangles.h"
 
@@ -42,14 +43,20 @@ namespace v3d::editor::render {
  * makes through moya's RIB client, so the two describe alike. The options, the camera, the
  * output, each light and each mesh and run of curves come from moya's builders, which the RIB
  * client calls too. The options, the camera and the output come first. Each mesh is a prototype
- * and an instance, and each run of a curve's curves is a prototype and an instance. Every surface
- * takes one material of RI's `matte`, and a scene with no light gets the camera's distant light.
+ * and an instance, and each run of a curve's curves is a prototype and an instance. A scene with
+ * no light gets the camera's distant light.
  *
- * **Geometry several items show is one prototype**, as the RIB export's object is through moya's
- * RIB client. The prototype is a group that holds a mesh of the geometry and an instance of the
- * mesh. All three are named after the first item the walk meets that shows the geometry. Each
- * item that shows it places the group with an instance of its own. A geometry one item shows is
- * a mesh and an instance as any other.
+ * **Each material the items wear is a network** of shader nodes and connections, as Networks
+ * gives it, and a material of the scene's name for it. A dressed item's instance lists the
+ * material of each slot, and its mesh gives each triangle its slot. Any other instance lists one
+ * slot with no material. Setting an input declares it again on its node, and one no longer set
+ * makes the node again. A material that has no network is a fault, and its slots have none.
+ *
+ * **A shape several items show, as Looks has it, is one prototype**, as the RIB export's
+ * object is through moya's RIB client. The prototype is a group that holds a mesh of the
+ * geometry and an instance of the mesh. All three are named after the first item the walk
+ * meets that shows the shape. Each item that shows it places the group with an instance of
+ * its own. A shape one item shows is a mesh and an instance as any other.
  *
  * **An update changes only what moved.** Each object is kept by its kind and name, which come
  * from the item, and a parameter is set only when its value differs from the one set before. A
@@ -59,10 +66,13 @@ namespace v3d::editor::render {
  * one of them, then each keep an instance of their own.
  * Moving one item sets its instance's transformation alone. An object no item makes any more is
  * removed. A primvar is declared again only when it changes. A scene takes no primvar back, so a
- * mesh that loses one is removed and made again. An update that changes anything commits once.
+ * mesh or a node that loses one is removed and made again. An update that changes
+ * anything commits once.
  *
  * **A mesh carries its normals, texture coordinates and colours** as the primvars N, st and Cs,
- * declared as moya's RIB client declares the RIB export's parameters of the same names.
+ * declared as moya's RIB client declares the RIB export's parameters of the same names. A
+ * dressed item's mesh has no Cs, and has the attributes its materials read. Any other mesh with
+ * no colour, and every run of curves, has a white Cs.
  **/
 class SceneTranslator final {
  public:
@@ -83,6 +93,11 @@ class SceneTranslator final {
     bool update(const scene::Scene& scene, const scene::Evaluation& evaluation, const v3d::type::camera::Profile& from,
         const RIBExportVisitor::Output& output);
 
+    /**
+     * Why each material that the last update's items wear and that has no network has none.
+     **/
+    std::vector<std::string> faults() const;
+
  private:
     /**
      * Walks the editor's scene, making each item's objects. Lights are made as they are met, and
@@ -91,9 +106,9 @@ class SceneTranslator final {
     class Walk final : public scene::Visitor {
      public:
         /**
-         * @param shared the geometry two or more of the items the walk visits show
+         * @param looks what the items the walk visits wear
          **/
-        Walk(SceneTranslator* translator, RIBExportVisitor::Geometries shared);
+        Walk(SceneTranslator* translator, Looks looks);
 
         unsigned int lights() const;
 
@@ -105,20 +120,20 @@ class SceneTranslator final {
         void leave(const boost::shared_ptr<scene::item::Item>& item) override;
 
      private:
-        /** An instance of a prototype at an item's placement, with the one material. **/
-        void place(const v3d::moya::scene::Handle& prototype, const std::string& name, const scene::Placed& placed);
+        /** An instance of a prototype at an item's placement, with the material of each slot. **/
+        void place(const v3d::moya::scene::Handle& prototype, const std::string& name, const scene::Placed& placed, const std::vector<std::string>& worn);
 
         /**
-         * The group of a geometry several items show, made with its mesh and the mesh's instance
+         * The group of a shape several items show, made with its mesh and the mesh's instance
          * the first time an item shows it. An empty handle for a geometry of no triangle.
          **/
-        v3d::moya::scene::Handle group(const v3d::brep::BRep& geometry, const std::string& name);
+        v3d::moya::scene::Handle group(const Looks::Shape& shape, const std::string& name);
 
         SceneTranslator* translator_;
         unsigned int lights_ = 0;
-        RIBExportVisitor::Geometries shared_;
-        /** The group of each shared geometry, or an empty handle for one of no triangle. **/
-        std::map<const v3d::brep::BRep*, v3d::moya::scene::Handle> groups_;
+        Looks looks_;
+        /** The group of each shared shape, or an empty handle for one of no triangle. **/
+        std::map<Looks::Shape, v3d::moya::scene::Handle> groups_;
 
         /** The curve basis each block the walk is inside holds, outermost first. **/
         std::vector<std::string> bases_ { "bezier" };
@@ -140,10 +155,16 @@ class SceneTranslator final {
     void assign(const v3d::moya::scene::Handle& object, const v3d::moya::scene::build::Parameters& parameters);
 
     /**
+     * The object of a kind and name with these primvars and no other. A primvar is declared when
+     * it differs from the one declared before, and an object that loses one is made again.
+     **/
+    v3d::moya::scene::Handle declared(const std::string& kind, const std::string& name, const std::vector<v3d::moya::scene::Declaration>& primvars);
+
+    /**
      * The mesh of a geometry's triangles, named for the item that makes it, with the primvars the
      * RIB export's parameters declare through moya's RIB client.
      **/
-    v3d::moya::scene::Handle mesh(const std::string& name, const Triangles& cut);
+    v3d::moya::scene::Handle mesh(const std::string& name, const Triangles& cut, bool dressed);
 
     /** Remove an object from the scene, and what is held of its values and primvars. **/
     void forget(const v3d::moya::scene::Handle& object);
@@ -151,8 +172,11 @@ class SceneTranslator final {
     /** The light of some terms, named for the item that makes it. **/
     void light(const v3d::moya::scene::build::Light& terms, const std::string& name);
 
-    /** The one material every surface takes, made when the first surface needs it. **/
-    v3d::moya::scene::Handle material();
+    /** Make the network of each material the items wear, and the materials. **/
+    void networks(const scene::Materials& worn);
+
+    /** The material of a network, with its nodes and connections. **/
+    v3d::moya::scene::Handle material(const Networks::Network& network);
 
     v3d::moya::scene::Scene* scene_;
     bool guides_;
@@ -162,6 +186,11 @@ class SceneTranslator final {
     /** The primvars declared on each object, by its handle's index and generation. **/
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<v3d::moya::scene::Declaration>> primvars_;
     std::set<std::pair<std::string, std::string>> seen_;
+    /** The materials the networks are of, which are made again when an edit replaces one. **/
+    scene::Materials worn_;
+    Networks networks_;
+    /** Each material made in this update, by its name in the editor's scene. **/
+    std::map<std::string, v3d::moya::scene::Handle> materials_;
     bool changed_ = false;
 };
 

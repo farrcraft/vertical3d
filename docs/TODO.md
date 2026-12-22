@@ -309,6 +309,12 @@ the menu has a handler. Each group below is a piece of work of its own, in any o
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
 
+[] **A mesh with materials on only some faces loses its colours on the others.** A render shows
+the bare faces in moya's mid grey, not in the mesh's colour layer or white. moya's `Cs` replaces the
+base colour of every material on a mesh, so the editor sends no `Cs` for such a mesh. Either `Cs`
+colours only the faces with no material, or the editor sends the bare faces a matte material that
+reads the colour layer. Found by reading the code, and no test renders it yet.
+
 [] **A script cannot open or make a project.** `project::save`, `project::import_scene` and
 `project::export_scene` are the only project commands a script can run. File > Open and File >
 Save As choose through the file chooser, which a headless run does not have. A script that works

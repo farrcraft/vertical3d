@@ -157,8 +157,11 @@ class ImportHandler final : public v3d::rib::Handler {
         return {};
     }
     v3d::rib::Accepted attribute(const std::string & name, const v3d::rib::ParameterList & parameters) override {
-        (void)name;
-        names_.push_back(parameters.string("name"));
+        if (name == "identifier") {
+            names_.push_back(parameters.string("name"));
+        } else if (parameters.has("materials")) {
+            materials_.push_back(parameters.strings("materials"));
+        }
         return {};
     }
     v3d::rib::Accepted lightSource(const v3d::rib::requests::LightSource & request,
@@ -223,6 +226,8 @@ class ImportHandler final : public v3d::rib::Handler {
     std::vector<std::string> instances_;
     std::vector<glm::mat4x4> placements_;
     std::vector<std::string> names_;
+    /** Each list of materials by slot, in the order they were read. **/
+    std::vector<std::vector<std::string>> materials_;
     std::vector<glm::vec3> points_;
     std::vector<std::array<glm::vec3, 3>> triangles_;
     glm::mat4x4 camera_ = glm::mat4x4(1.0F);
@@ -547,7 +552,9 @@ BOOST_AUTO_TEST_CASE(ribexport_picture_test) {
     BOOST_CHECK(!handler.hid_);
     BOOST_CHECK_EQUAL(handler.display_.name, "C:/renders/frame.png");
     BOOST_CHECK_EQUAL(handler.display_.type, "file");
-    BOOST_CHECK_EQUAL(handler.surface_, "matte");
+    // the world begins with no surface, and lists what it holds as having no material
+    BOOST_CHECK_EQUAL(handler.surface_, "");
+    BOOST_CHECK(handler.materials_ == (std::vector<std::vector<std::string>>{ { "" } }));
 
     // with no file the picture stays in the renderer
     output.file.clear();
@@ -714,17 +721,16 @@ std::vector<v3d::brep::Index> everyFace(const v3d::brep::BRep & mesh) {
 }
 
 /**
- * A mesh that holds no attribute writes its points alone, as every mesh did before meshes held
- * attributes.
+ * A mesh that holds no attribute writes its points, and a white Cs in place of a colour.
  **/
-BOOST_AUTO_TEST_CASE(ribexport_a_mesh_of_no_attribute_writes_its_points_alone_test) {
+BOOST_AUTO_TEST_CASE(ribexport_a_mesh_of_no_attribute_writes_its_points_and_white_test) {
     const v3d::brep::build::Polygons square = v3d::brep::build::Polygons::of({ { glm::vec3(0.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F),
         glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(1.0F, 0.0F, 0.0F) } });
     const boost::shared_ptr<v3d::brep::BRep> shape = v3d::brep::build::mesh(square, v3d::brep::build::Options{}).value().mesh;
     BOOST_REQUIRE(shape->attributes().layers().empty());
     const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
     scene->add(boost::make_shared<v3d::editor::scene::item::Mesh>(shape));
-    BOOST_CHECK_EQUAL(meshLine(scene), "PointsPolygons [ 3 3 ] [ 0 2 3 2 0 1 ] \"P\" [ 0 0 0 0 1 0 1 1 0 1 0 0 ]");
+    BOOST_CHECK_EQUAL(meshLine(scene), "PointsPolygons [ 3 3 ] [ 0 2 3 2 0 1 ] \"constant color Cs\" [ 1 1 1 ] \"P\" [ 0 0 0 0 1 0 1 1 0 1 0 0 ]");
 }
 
 /**
@@ -749,7 +755,7 @@ BOOST_AUTO_TEST_CASE(ribexport_a_smooth_mesh_writes_its_normals_test) {
     BOOST_REQUIRE(v3d::brep::setFlat(*round, { 0 }, true).has_value());
     line = meshLine(scene);
     BOOST_CHECK(line.find("\"facevarying normal N\"") != std::string::npos);
-    BOOST_CHECK(line.find("Cs") == std::string::npos);
+    BOOST_CHECK(line.find("\"constant color Cs\" [ 1 1 1 ]") != std::string::npos);
 }
 
 /**

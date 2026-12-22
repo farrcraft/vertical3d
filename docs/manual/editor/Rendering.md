@@ -78,7 +78,8 @@ A batch render and a RIB export render on the device the settings name too.
 
 ## What a render shows
 
-- Every mesh, in a plain matte surface. The editor has no materials.
+- Every mesh, in the materials its faces wear. A mesh with no material is a plain matte surface, in
+  its own colours or white.
 - Each curve whose **Renders** box is checked, at its **Width**.
 - Every light. A scene with no light is lit by a distant light from the camera.
 - Cameras, groups and the grid are not drawn.

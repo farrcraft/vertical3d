@@ -102,6 +102,9 @@ add_library("v3dlib_editor"
 	"src/view/Picture.h"
 	"src/view/WireframeVisitor.h" "src/view/WireframeVisitor.cxx"
 	"src/render/Aim.h" "src/render/Aim.cxx"
+	"src/render/Layers.h" "src/render/Layers.cxx"
+	"src/render/Looks.h" "src/render/Looks.cxx"
+	"src/render/Networks.h" "src/render/Networks.cxx"
 	"src/render/RIBExportVisitor.h" "src/render/RIBExportVisitor.cxx"
 	"src/render/Runs.h" "src/render/Runs.cxx"
 	"src/render/SceneTranslator.h" "src/render/SceneTranslator.cxx"
@@ -199,11 +202,11 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_window)
 
 # PRIVATE: what only the editor's sources use. The renderer loads the ui's images, the project
-# store writes through the database, the document imports USD, and the controller reads the
-# mouse's held buttons and shows the version. moya is PUBLIC, since the moya delegate's header
-# holds moya's scene
+# store writes through the database, and the document imports USD. A render's materials are written
+# as MaterialX, and the controller reads the mouse's held buttons and shows the version. moya is
+# PUBLIC, since the moya delegate's header holds moya's scene
 target_link_libraries("v3dlib_editor" PRIVATE v3dlib_asset_media v3dlib_database v3dlib_input v3dlib_interchange_usd
-	v3dlib_version)
+	v3dlib_material_materialx v3dlib_version)
 
 # the shaded pass's own stages, which a view draws its meshes' surfaces with
 v3d_add_shader("v3dlib_editor" "shaders/shaded.vert")

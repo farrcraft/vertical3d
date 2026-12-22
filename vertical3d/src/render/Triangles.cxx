@@ -11,6 +11,7 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
+#include <api/brep/Slots.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Triangulation.h>
 #include <api/brep/Vertex.h>
@@ -20,6 +21,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
+#include <string>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -93,18 +97,88 @@ std::vector<glm::vec3> opaque(const std::vector<glm::vec4>& colours) {
     return made;
 }
 
+/** Vectors, or numbers, as their floats, one after another. **/
+template <typename T>
+std::vector<float> flattened(const std::vector<T>& values) {
+    std::vector<float> floats;
+    for (const T& value : values) {
+        if constexpr (std::is_same_v<T, float>) {
+            floats.push_back(value);
+        } else {
+            for (typename T::length_type at = 0; at < T::length(); at++) {
+                floats.push_back(value[at]);
+            }
+        }
+    }
+    return floats;
+}
+
+/**
+ * A layer's values as one of a mesh's named attributes.
+ *
+ * @param parts the face or the half edge each index's triangle takes a value from, or null for a
+ *        layer on points
+ * @param indices the point of each corner of each triangle
+ * @param points how many points the mesh has
+ **/
+template <typename T>
+Triangles::Named namedOf(const brep::Layer& layer, const std::vector<T>& values, const std::vector<brep::Index>* parts, const std::vector<std::int32_t>& indices,
+    std::size_t points) {
+    Varying<T> varying;
+    if (parts == nullptr) {
+        varying.values = values;
+    } else {
+        varying = spread(atCorners(values, *parts), indices, points);
+    }
+    std::uint32_t width = 1;
+    if constexpr (!std::is_same_v<T, float>) {
+        width = static_cast<std::uint32_t>(T::length());
+    }
+    return { .name = layer.name,
+        .colour = layer.type == brep::Type::Color,
+        .width = width,
+        .floats = flattened(varying.values),
+        .corners = varying.corners };
+}
+
+/** A layer as one of a mesh's named attributes, with namedOf()'s parameters. **/
+Triangles::Named layerOf(const brep::Layer& layer, const std::vector<brep::Index>* parts, const std::vector<std::int32_t>& indices, std::size_t points) {
+    return std::visit([&layer, parts, &indices, points](const auto& values) {
+        using Value = std::decay_t<decltype(values)>::value_type;
+        if constexpr (std::is_same_v<Value, bool> || std::is_same_v<Value, std::int32_t>) {
+            std::vector<float> floats;
+            floats.reserve(values.size());
+            for (const Value value : values) {
+                floats.push_back(static_cast<float>(value));
+            }
+            return namedOf(layer, floats, parts, indices, points);
+        } else if constexpr (std::is_same_v<Value, glm::vec4>) {
+            return layer.type == brep::Type::Color ? namedOf(layer, opaque(values), parts, indices, points) : namedOf(layer, values, parts, indices, points);
+        } else {
+            return namedOf(layer, values, parts, indices, points);
+        }
+    }, layer.values);
+}
+
 };  // namespace
 
-Triangles Triangles::of(const brep::BRep& mesh) {
+Triangles Triangles::of(const brep::BRep& mesh, const std::set<std::string>& names) {
     Triangles made;
     // the half edge each index stands for, which is the corner its values are held on
     std::vector<brep::Index> corners;
+    // the face each index's triangle is cut from
+    std::vector<brep::Index> faces;
     for (brep::Index face = 0; face < mesh.faceCount(); face++) {
         const std::vector<brep::Index> loop = brep::faceLoop(mesh, face);
         for (const std::array<brep::Index, 3>& triangle : brep::triangulateFace(mesh, face)) {
             for (const brep::Index vertex : { triangle[0], triangle[2], triangle[1] }) {
                 made.indices.push_back(static_cast<std::int32_t>(vertex));
+                faces.push_back(face);
                 corners.push_back(*std::ranges::find_if(loop, [&mesh, vertex](brep::Index edge) { return mesh.edge(edge)->vertex() == vertex; }));
+            }
+            if (!mesh.slots().empty()) {
+                const std::optional<brep::Index> slot = brep::slotOf(mesh, face);
+                made.slots.push_back(slot ? static_cast<std::int32_t>(*slot) : NO_SLOT);
             }
         }
     }
@@ -126,6 +200,13 @@ Triangles Triangles::of(const brep::BRep& mesh) {
         const std::vector<glm::vec3> values = opaque(std::get<std::vector<glm::vec4>>(colours->values));
         made.colors = colours->domain == brep::Domain::Point ? Varying<glm::vec3>{ .values = values }
                                                                         : spread(atCorners(values, corners), made.indices, made.points.size());
+    }
+    for (const brep::Layer& layer : mesh.attributes().layers()) {
+        if (!names.contains(layer.name) || layer.domain == brep::Domain::Edge) {
+            continue;
+        }
+        const std::vector<brep::Index>* const parts = layer.domain == brep::Domain::Point ? nullptr : layer.domain == brep::Domain::Face ? &faces : &corners;
+        made.named.push_back(layerOf(layer, parts, made.indices, made.points.size()));
     }
     return made;
 }

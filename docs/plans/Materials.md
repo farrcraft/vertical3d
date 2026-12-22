@@ -819,6 +819,22 @@ Cases compare the translator's description of a scene with materials with its RI
 `SceneTranslatorTest` does now, and render a textured cube through both within five standard
 errors.
 
+**State, 2026-12-22: finished.** `render::Looks` finds what each mesh item wears and which items
+can be one shape, `render::Networks` makes the materials' networks, and `render::Layers` names the
+attributes they read. `SceneTranslator` and `RIBExportVisitor` both send them.
+`tests/render/MaterialsTest.cxx` holds the cases, and [Rendering.md](../editor/Rendering.md#materials)
+the rules.
+
+* **The export writes a MaterialX document**, which `Bxdf "materialx"` names, in place of inline
+  `Pattern` and `Bxdf` requests. An inline parameter has no colour space, and an inline network no
+  displacement.
+* **The pictures are the same bytes** in the view and from moya.exe, for a textured cube and after
+  an edit. An item with no material renders the bytes `matte` gave, with a colour layer or without.
+* **A mesh in which only some faces have a material loses its colour layer on the others**, which
+  are moya's mid grey. moya's `Cs` replaces the base colour of every material on a mesh, so such a
+  mesh cannot send one. Changing that is moya's to do.
+* **Not run:** the `verify` and `tidy` trees.
+
 ### Step 13 — Texture sets read in
 
 A texture set becomes a material, as record 0325 says.

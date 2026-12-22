@@ -34,6 +34,7 @@ v3d_add_test(vertical3d
 	"view/WireframeVisitorTest.cxx"
 	"render/RIBExportVisitorTest.cxx"
 	"render/SceneTranslatorTest.cxx"
+	"render/MaterialsTest.cxx"
 	"store/ProjectTest.cxx"
 	"store/CodecTest.cxx"
 	"store/MaterialsTest.cxx"

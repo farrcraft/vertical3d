@@ -51,6 +51,10 @@ that section to its version, and the section becomes the release's notes.
   says which slot each face is in. Every modelling operation keeps them. In the editor's document
   each mesh item gives each slot a material, so items that share a geometry can wear different ones.
   No menu or script assigns a material yet.
+- The editor's renders show its materials. The render view and the RIB export send each material a
+  mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
+  export writes the materials to a `.mtlx` document that the RIB file names. An item with no
+  material renders as before.
 - `api/animation` solves constraints after a figure's clips. A `Skeleton` or a `Rig` lists its
   constraints, and `solve()` poses its joints in that order into a separate `Solved` pose, which
   `palette()`, `parts()` and `outline()` can read. A clip keys any number or switch of a constraint,

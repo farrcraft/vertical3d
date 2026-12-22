@@ -1,0 +1,73 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <api/brep/BRep.h>
+#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Scene.h>
+
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace v3d::editor::render {
+
+/**
+ * What the mesh items a render of a scene shows wear, and which of them can be one shape.
+ *
+ * **An item is dressed when one of its faces has a material.** A dressed item's colour layer is
+ * not its colour, since its materials say that, and any other item's is. The two send a renderer
+ * different values, so two items that show one geometry are one shape only when both are dressed
+ * or neither is.
+ **/
+class Looks final {
+ public:
+    /** A geometry as a renderer is sent it. **/
+    struct Shape {
+        const v3d::brep::BRep* geometry = nullptr;
+        bool dressed = false;
+
+        auto operator<=>(const Shape& other) const = default;
+    };
+
+    /** The looks of a scene of no mesh, in which no item is dressed. **/
+    Looks() = default;
+
+    static Looks of(const scene::Scene& scene);
+
+    /**
+     * The materials the items wear, in the order of their names.
+     **/
+    const scene::Materials& materials() const noexcept;
+
+    Shape shape(const scene::item::Mesh& item) const;
+
+    /**
+     * The name of each slot's material on an item, in the order of the slots. A slot that has none,
+     * or that no face is in, has an empty name. An item that is not dressed has one slot with none.
+     **/
+    std::vector<std::string> worn(const scene::item::Mesh& item) const;
+
+    /**
+     * Whether two or more of the items show a shape.
+     **/
+    bool shared(const Shape& shape) const;
+
+    /**
+     * The names of the mesh attributes that the materials on a shape read.
+     **/
+    std::set<std::string> layers(const Shape& shape) const;
+
+ private:
+    scene::Materials materials_;
+    /** The names worn() gives each dressed item. **/
+    std::map<const scene::item::Mesh*, std::vector<std::string>> worn_;
+    std::map<Shape, unsigned int> counts_;
+    std::map<Shape, std::set<std::string>> layers_;
+};
+
+};  // namespace v3d::editor::render

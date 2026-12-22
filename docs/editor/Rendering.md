@@ -84,12 +84,15 @@ file stands between the render and its picture.
 - **The translator makes what the RIB export makes through moya's RIB client**, so the two
   describe alike. The options, the camera and the output come first. Each mesh is a prototype
   and an instance, each run of a curve's curves is a prototype and an instance, and each light
-  is one of UsdLux's. Every surface takes one `matte` material, and a scene with no light gets the
-  camera's distant light. Every instance is two-sided, as RI's default `Sides` is, since the
-  export names none.
+  is one of UsdLux's. A scene with no light gets the camera's distant light. Every instance is
+  two-sided, as RI's default `Sides` is, since the export names none.
+- **Each material an item wears is a network** of `shader` nodes and connections, and a `material`
+  named as the scene names it. [Materials](#materials) says how they are made.
 - **Geometry several items show is one prototype**, as the export's object is through moya's RIB
   client. It is a `group`, which holds a mesh of the geometry and an instance of that mesh, and
-  each item that shows the geometry places the group with an instance of its own. The group's
+  each item that shows the geometry places the group with an instance of its own. Items that wear
+  a material and items that wear none are sent different values, so one geometry both kinds show
+  is a prototype for each kind. The group's
   instance of the mesh takes no material, since each instance that places the group gives one.
 - **Each object is named after its item**, and kept by its kind and name from one render to the
   next. A name its kind already holds gets a number after it, from `2`, in the order the walk
@@ -97,9 +100,11 @@ file stands between the render and its picture.
   and a mesh named that way after it gets its own instance. The camera's light is `camera light`.
   A shared geometry's group, mesh and instance of the mesh are named after the first item the
   walk meets that shows it, so that item's own instance is its name and `2`.
-- **An update sets only what changed.** A parameter is set when its value differs from the one
-  set before, so moving one item sets its instance's transformation alone. An object no item
-  makes any more is removed. An update that changes nothing commits nothing.
+- **An update sets only what changed.** An edit to a material's input sets that value on its
+  node, and the render goes on. A node that loses a value is made again. A parameter
+  is set when its value differs from the one set before, so moving one item sets its instance's
+  transformation alone. An object no item makes any more is removed. An update that changes
+  nothing commits nothing.
 
 A renderer failure during Render View takes the editor down with it, because moya runs in the
 editor's process. One during a batch fails only that frame.
@@ -128,20 +133,50 @@ gives the camera both a shot and the translator look through.
   since RI draws a polygon only when it is flat and convex.
 - **A mesh carries its normals, UVs and colours.** Its normals are a `normal N`, each corner's
   as `brep::cornerNormals()` gives it. Its first UV attribute is a `float[2] st`, and its first
-  colour on corners or points a `color Cs` without its alpha, which RI's `matte` shades with.
+  colour on corners or points a `color Cs` without its alpha. A mesh with no colour, and every
+  curve, has a white `Cs`. A mesh that wears a material has no `Cs`, and carries the attributes
+  its materials read, as [Materials](#materials) describes.
   Each is `vertex` where every corner at a point holds the same value, and `facevarying`
   otherwise, one value for each corner of each triangle. A mesh whose faces are all flat, with
   no custom normal, has no `N`, and RI lights each triangle by its own normal. Creases are not
   sent, since RI and moya read them only on a subdivision mesh. The translator declares the same
-  three as primvars of moya's mesh, as moya's RIB client declares the export's parameters. A
+  values as primvars of moya's mesh, as moya's RIB client declares the export's parameters. A
   scene takes no primvar back, so a mesh that loses one is made again in the retained scene.
 - **Geometry two or more rendered items show is written once**, as an object. The block of the
   first item the walk meets that shows it holds `ObjectBegin`, the geometry's `PointsPolygons`
   and `ObjectEnd`, then `ObjectInstance`, and the block of each later item holds `ObjectInstance`
   alone. Objects are numbered from `1` in the order they are written. A geometry only one
   rendered item shows, because the others are left out of renders or because no other item
-  shares it, is written in that item's block as any mesh is. `RIBExportVisitor::shared()` finds
-  the shared geometry, and `shoot()` gives it to the export before the walk.
+  shares it, is written in that item's block as any mesh is. As in the translator, items that
+  wear a material and items that wear none share no object. `Looks::of()` finds what each item
+  wears and what is shared, and both the export and the translator use it.
+
+### Materials
+
+A render sends the materials that a face of a rendered mesh wears, and no other.
+
+- **Both paths send one network.** `Networks::of()` in `src/render/Networks.h` has
+  `material::materialx::write()` write the materials as one MaterialX document. The translator
+  makes the document's nodes in moya's scene, and an export writes the document to a `.mtlx` file
+  that its RIB file names. A colour keeps its colour space, and a material its surface,
+  displacement and volume.
+- **An item lists the material of each slot**, in the order of the geometry's slots, and its mesh
+  says which slot each triangle is in. A slot with no material, a slot no face is in and a face in
+  no slot have none.
+- **What has no material** takes moya's surface for none, a matte in the colour `Cs` gives. A mesh
+  in which no face has a material shows its colour layer, or white.
+- **A mesh in which only some faces have a material has no `Cs`.** `Cs` would replace the base
+  colour of its materials. Its other faces are then moya's mid grey, and do not show its colour
+  layer.
+- **An attribute a material reads is sent by its name**: a UV layer a texture names, an attribute
+  an input names, and one a `geompropvalue` node names. An attribute on edges is not sent. A flag
+  or a whole number is sent as a float. A name a renderer gives a meaning, such as `st`, `N` or
+  `Cs`, and a name RIB cannot hold, is sent as `layer_` and the name. Each byte RIB cannot hold is
+  then `_` and two hexadecimal digits. The material is sent reading that name.
+- **An image's file** that is not absolute is taken from the working directory.
+- **A material that cannot be written**, because MaterialX has no definition of a node of it or
+  because it has neither a surface nor a volume, has no network. The render view logs a warning that
+  names it and renders its faces with none. An export is refused.
 
 **Render settings** belong to the document and are saved with it:
 
@@ -238,6 +273,9 @@ A batch renders from each scene camera, so a scene with a camera needs no view. 
 camera is rendered from the view the batch's parameters describe, which the active view fills.
 With no camera and no active view, a batch is refused unless a script gives every parameter, as
 [Scripting.md](Scripting.md#commands-a-script-can-run) says.
+
+**A batch writes its materials once**, as `materials.mtlx` in its directory, which every RIB file
+names.
 
 **A batch writes files and runs moya.exe.** `Batch` writes one RIB file for each frame of the
 timeline's range from each camera, then runs `moya.exe --file <job>.rib --silent --threads <n>`

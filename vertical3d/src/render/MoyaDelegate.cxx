@@ -127,7 +127,15 @@ boost::shared_ptr<v3d::image::Image> MoyaDelegate::picture(Channel channel) cons
 bool MoyaDelegate::translate(const scene::Scene& scene, const v3d::type::camera::Profile& from, const scene::RenderSettings& settings) {
     const scene::Evaluation evaluation = scene.evaluate();
     const RIBExportVisitor::Output output{ .settings = settings };
-    return translator_.update(scene, evaluation, from, output);
+    const bool changed = translator_.update(scene, evaluation, from, output);
+    // a fault is logged once for as long as it lasts, since an update comes with every edit
+    if (const std::vector<std::string> faults = translator_.faults(); faults != faults_) {
+        for (const std::string& fault : faults) {
+            logger_->get()->warn("{}", fault);
+        }
+        faults_ = faults;
+    }
+    return changed;
 }
 
 /**

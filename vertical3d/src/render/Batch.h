@@ -28,6 +28,7 @@ namespace v3d::editor::render {
  * Every frame of the timeline's range, rendered from each scene camera, by moya.exe.
  *
  * Each frame of each camera is two files: a RIB file and the picture moya.exe writes from it.
+ * The materials the scene's items wear are one MaterialX document, which every RIB file names.
  * A scene with no camera is rendered from the view instead. The RIB files are written when the
  * batch starts, on the caller's thread, each from an evaluation of its frame, so a pending edit
  * is not rendered and the scene is not changed. A thread then runs moya.exe on the files, several
@@ -44,6 +45,9 @@ class Batch final {
         boost::filesystem::path rib;
         boost::filesystem::path picture;
     };
+
+    /** The name of the document of the materials, in the batch's directory. **/
+    static constexpr const char* MATERIALS = "materials.mtlx";
 
     struct Status {
         bool running = false;

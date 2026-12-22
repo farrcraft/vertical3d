@@ -141,7 +141,7 @@ std::expected<std::vector<Batch::Job>, v3d::type::Failure> Batch::start(const sc
             // a RIB string is read with backslashes as escapes, so the picture's path is written
             // with forward slashes
             const std::expected<void, v3d::type::Failure> shot = writeShot(&file, *scene, evaluation, shotFrom(evaluation, camera, view),
-                RIBExportVisitor::Output{ .settings = settings, .file = job.picture.generic_string() });
+                RIBExportVisitor::Output{ .settings = settings, .file = job.picture.generic_string(), .materials = (directory / MATERIALS).generic_string() });
             if (!shot) {
                 return v3d::type::fail("could not write " + job.rib.string() + ": " + shot.error().describe());
             }

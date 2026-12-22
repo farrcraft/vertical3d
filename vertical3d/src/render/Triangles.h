@@ -9,6 +9,8 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 #include <glm/vec2.hpp>
@@ -23,6 +25,22 @@ namespace v3d::editor::render {
  * normals, texture coordinates and colours the mesh holds.
  **/
 struct Triangles {
+    /** The slot of a triangle that is in none. **/
+    static constexpr std::int32_t NO_SLOT = -1;
+
+    /** One of the mesh's attributes as floats, so many to a value. **/
+    struct Named {
+        /** The attribute's name on the mesh. **/
+        std::string name;
+        /** Whether a value is a colour, which is three floats, without its alpha. **/
+        bool colour = false;
+        std::uint32_t width = 1;
+        /** The floats of every value, one value after another. **/
+        std::vector<float> floats;
+        /** Whether there is a value for each corner rather than for each point. **/
+        bool corners = false;
+    };
+
     std::vector<glm::vec3> points;
     std::vector<std::int32_t> indices;
     /**
@@ -38,6 +56,13 @@ struct Triangles {
      * alpha, or nothing when it has none. One on points always has a value for each point.
      **/
     std::optional<Varying<glm::vec3>> colors;
+    /**
+     * The material slot each triangle is in, which is its face's, or NO_SLOT. Empty for a mesh of
+     * no slots.
+     **/
+    std::vector<std::int32_t> slots;
+    /** The attributes asked for, in the mesh's order. **/
+    std::vector<Named> named;
 
     /**
      * A mesh cut into triangles. A renderer draws a polygon only when it is flat and convex,
@@ -47,9 +72,11 @@ struct Triangles {
      *
      * A point no face uses has the type's zero for a value a corner gives.
      *
+     * @param names the attributes named holds. One the mesh does not have, or has on its edges, is
+     *        left out. A flag or a whole number becomes a float
      * @return no indices when no face makes a triangle
      **/
-    static Triangles of(const v3d::brep::BRep& mesh);
+    static Triangles of(const v3d::brep::BRep& mesh, const std::set<std::string>& names = {});
 };
 
 };  // namespace v3d::editor::render

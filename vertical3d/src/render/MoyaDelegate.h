@@ -28,7 +28,9 @@
 #include <mutex>
 #include <optional>
 #include <stop_token>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include "Delegate.h"
 #include "SceneTranslator.h"
@@ -154,6 +156,8 @@ class MoyaDelegate final : public Delegate {
     v3d::moya::scene::Scene retained_{ v3d::moya::scene::kinds() };
     // the film holds the guides, so that a picture can be denoised and can show them
     SceneTranslator translator_{ &retained_, true };
+    // why each material left out has no network, as last logged
+    std::vector<std::string> faults_;
     const v3d::colour::Config colours_;
 
     // the device the settings asked for, which start() sets before the render's thread runs

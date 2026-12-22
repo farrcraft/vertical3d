@@ -484,8 +484,11 @@ editor. The scene document stays the editor's own format, and the offline render
   active view's shot. With no active view, as in a headless run, it renders from the first
   camera item, and a scene with none is refused. Either way the camera takes the picture's size
   and frame aspect
-- `Surface "matte"` after `WorldBegin`, so that the lights shade every surface. RI's default
-  surface, `constant`, ignores lights
+- after `WorldBegin`, a block for each material that a rendered mesh wears. Its
+  `Bxdf "materialx"` names the MaterialX document the export writes and the material in it, and
+  its `Attribute "moya" "string materialName"` gives the scene's name for it. Then
+  `Attribute "moya" "string[1] materials"` lists one slot with no material, for whatever lists no
+  other
 - inside `WorldBegin` and `WorldEnd`, every light first, as a `LightSource` of RI's standard
   shader for its type: `pointlight`, `distantlight` or `spotlight`. Each has its `intensity`,
   its `lightcolor`, and a `from` in world space where the scene's evaluation puts the light. A
@@ -496,9 +499,12 @@ editor. The scene document stays the editor's own format, and the offline render
   name, the item's own, and a `ConcatTransform` of its local matrix. A mesh's block then has one
   `PointsPolygons` of its triangles, and the blocks of the items beneath it follow inside it.
   The mesh's normals, UVs and colours are its `N`, `st` and `Cs`, as
-  [Rendering.md](Rendering.md) gives them. A curve item that renders writes its curves as RI
-  `Curves` in its block. A block is written only when a mesh or a curve that renders is inside
-  it, so a camera, a light, or a group with neither beneath it writes none
+  [Rendering.md](Rendering.md) gives them. A mesh that wears materials lists them by slot in
+  `Attribute "moya" "string[n] materials"`, and its `uniform int slot` gives each triangle its
+  slot. The list is written only where it differs from the one in force. A curve
+  item that renders writes its curves as RI `Curves` in its block. A block is written only when a
+  mesh or a curve that renders is inside it, so a camera, a light, or a group with neither beneath
+  it writes none
 - every face is cut into triangles as `brep::triangulateFace()` cuts it, because RI draws a
   polygon only when it is convex and flat, and a face of more than three corners need be
   neither. Each triangle winds as its face's loop does
@@ -509,11 +515,17 @@ editor. The scene document stays the editor's own format, and the offline render
 RI lights only what is declared after a light, so the lights come before every mesh whatever
 the scene's order. RI also turns a light off when the block it was declared in ends, so a light
 is written at world level from its world matrix rather than inside its parent's block. A camera
-item is never written as an item. The export writes no materials, so every surface is matte, in
-the colours its `Cs` gives, or white without them. [offline/](../offline/README.md) covers what
+item is never written as an item. [offline/](../offline/README.md) covers what
 moya does with the file.
 
-A request the handler refuses ends the export. The handler is sent nothing after it, and
+**The materials are a MaterialX document**, a file beside the RIB file with the picture's name and
+the extension `.mtlx`. A scene in which no rendered mesh wears a material writes none. RIB's own
+`Pattern` and `Bxdf` parameters have no colour space, and a document keeps each colour's. The RIB
+file names the document by its path, so one that moves has to be named again.
+[Rendering.md](Rendering.md#materials) says what the document holds.
+
+A request the handler refuses ends the export. A material that cannot be written ends
+it too, and so does a document that cannot. The handler is sent nothing after it, and
 `shoot()` and `writeShot()` return the refusal. A file that cannot be written is such a
 refusal, and the export's notice gives the file and the reason. `Batch::start()` returns it and
 starts no render, and the batch's notice gives it.
