@@ -60,6 +60,7 @@ transform just before a constraint needs it.
 | [0318](../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | How a skeleton holds constraints, the order it solves them in, and where solving sits between the clips and the palette | [1](#step-1--the-record-constraints-on-a-skeleton) |
 | [0319](../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | How a physics constraint keeps state and steps, and how a game resets it | [2](#step-2--the-record-physics) |
 | [0328](../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md) | What a kind of constraint is in code, and who can add one | [3](#step-3--solving-in-order) |
+| 0330 | A rig's solved pose holds its slots, so a slider can pose them | [8b](#step-8b--sliders-pose-a-rigs-slots) |
 
 Each record step researches how established tools make the choice, and the owner chooses among the
 options before the record is drafted. A record that a later step shows is not needed is listed as a
@@ -79,6 +80,7 @@ number with no record, as the ADR index requires.
 | [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | done |
 | [7](#step-7--physics) | Physics | `api/animation` | 0319 | done |
 | [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | done |
+| [8b](#step-8b--sliders-pose-a-rigs-slots) | Sliders pose a rig's slots | `docs/adr`, `api/animation` | **0330** | open |
 | [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs` | 0318, 0319 | open |
 | [10](#step-10--constraints-from-gltf) | Constraints from glTF | `api/asset/media` | 0318 | open |
 | [11](#step-11--the-documents) | The documents | `docs` | — | open |
@@ -90,13 +92,14 @@ number with no record, as the ADR index requires.
                     ├──> 5 Transform ──┤
                     ├──> 6 Path ───────┤
 2 ADR ──────────────┼──> 7 Physics ────┼──> 9 Entity ──┐
-AnimationMixing 3 ──┴──> 8 Sliders ────┴──> 10 glTF ───┴──> 11 Documents
+AnimationMixing 3 ──┴──> 8, 8b Sliders ┴──> 10 glTF ───┴──> 11 Documents
 ```
 
 Step 3 needs its record. Steps 4 to 8 each add a kind of constraint to step 3's order, and can be
 done in any order. Step 7 also needs its own record. Step 8 needs AnimationMixing's additive poses
-for an additive slider. Step 9 puts constraints and their physics state on an entity. Step 10 reads
-every kind from the extension. Step 11 reads the documents as a whole.
+for an additive slider. Step 8b follows step 8, and steps 9 and 10 follow it, since both read what a
+solved pose holds. Step 9 puts constraints and their physics state on an entity. Step 10 reads every
+kind from the extension. Step 11 reads the documents as a whole.
 
 ## How every step is verified
 
@@ -123,7 +126,7 @@ every kind from the extension. Step 11 reads the documents as a whole.
   constraint's weight mixes as a joint's key does. A slider samples a clip as a track does.
 * **M8.** The editor's IK, aim, parent and point constraints call this plan's solvers, and bake
   their results to keys. A rig the editor exports can keep its constraints rather than bake them.
-* **This plan takes ADR-0318, ADR-0319 and ADR-0328.**
+* **This plan takes ADR-0318, ADR-0319, ADR-0328 and ADR-0330.**
 * **Each commit names its paths**, with `git commit -- <paths>`.
 
 ---
@@ -389,6 +392,24 @@ the branch. What the later steps build on:
 
 **Done when** tests find a slider driven by a joint's turn picks the clip's frame for that turn. A
 looping slider wraps past the clip's end. An additive slider adds its frame's change to the pose.
+
+### Step 8b — Sliders pose a rig's slots
+
+**Open.** The owner chose on 2026-12-22 that a slider on a rig applies every key of its clip, not
+its joints alone. Turning a painted face by a slider needs the attachments, colours, deforms and
+draw order its clip keys.
+
+* **The record is drafted first**, as ADR-0330, which amends ADR-0318: a rig's solved pose holds its
+  slots as well as its joints. It rejects a slider that poses joints alone. Before it is drafted,
+  read what Spine's slider applies, and how it mixes a key that cannot be blended. Step 8's note
+  says what Spine does from memory.
+* **Then the code.** The clips' pose is still only read. What draws a rig's parts reads the solved
+  slots. An added slider adds a colour's and a deform's change, and the record says what it does
+  with an attachment and a draw order.
+
+**Done when** tests find a slider that deforms a mesh, swaps an attachment and fades a colour by a
+joint's turn. A slider at half weight mixes the colour and the deform half way. A rig with no slider
+draws as before.
 
 ### Step 9 — Constraints on an entity
 
