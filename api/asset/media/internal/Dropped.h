@@ -17,6 +17,7 @@ struct Dropped final {
     bool channels{ false };    /**< a channel animating a node that is not one of the skeleton's joints **/
     bool lines{ false };       /**< a primitive of points or lines, which a model of triangles cannot hold **/
     bool joints{ false };      /**< a weight given to a joint the skin does not have **/
+    bool events{ false };      /**< an event key in a file with no skeleton, and so no clips **/
 };
 
 };  // namespace v3d::asset::media::internal

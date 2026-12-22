@@ -70,7 +70,7 @@ number with no record, as the ADR index requires.
 | [5](#step-5--event-keys) | Event keys | `api/animation` | 0317 | done |
 | [6](#step-6--the-mixer-on-an-entity) | The mixer on an entity | `api/ecs` | 0316 | done |
 | [7](#step-7--the-mixer-on-a-rig) | The mixer on a rig | `api/animation` | 0316 | done |
-| [8](#step-8--events-from-gltf) | Events from glTF | `api/asset/media`, `api/model` | 0317 | open |
+| [8](#step-8--events-from-gltf) | Events from glTF | `api/asset/media`, `api/model` | 0317 | done |
 | [9](#step-9--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -369,6 +369,22 @@ from markers on Blender's timeline. ADR-0317 amends CutOutFigures' record to add
 **Done when** the fixture's events read into its clips with their names, times and values, and a
 mixer playing the clip reports them. A file with a broken event is refused with its reason: a key
 naming no event, two events of one name, or a value of the wrong kind.
+
+**State, 2026-12-21: finished.** `model::Model` has `events()`. The file's `V3D_rig` defines a
+model's events in `events` and a rig's in `rigs[].events`, and an animation's `V3D_rig` keys them in
+the same two places. `api/asset/media/internal/EventFields.h` and `EventFields.cpp` read both for
+`loader/Gltf.cpp`, `internal/RigReader.cpp` and `internal/RigAnimation.cpp`.
+`make_rig_fixtures.py` keys `figure.glb`'s events from Blender's timeline markers.
+`api/asset/media/tests/GltfEventsTest.cpp` and `ChangedGlb.h` are new, and `GltfRigTest.cpp` uses
+the second. `docs/api/Models.md` has a section on events, and `docs/api/Animation.md` links it.
+`v3dtest_animation`, `v3dtest_ecs`, `v3dtest_asset_media`, `v3dtest_render` and
+`v3dtest_render_device` pass. The changed sources build clean in `out/build/verify`.
+
+* **A Blender marker holds a name and a frame alone**, so the script gives the values a key
+  overrides.
+* **A model with no skeleton has no clips**, so its event keys are left out and noted.
+* **A model's events are tested from a changed fixture**, since no committed file holds a model with
+  events.
 
 ### Step 9 — The documents
 

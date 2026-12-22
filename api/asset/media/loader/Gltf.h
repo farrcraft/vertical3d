@@ -41,6 +41,10 @@ namespace v3d::asset::media::loader {
  * Every animation in the file becomes a clip, keeping the channels that animate the
  * skeleton's joints. A file with no skeleton has no clips.
  *
+ * The file's V3D_rig extension may define the model's events, and an animation's V3D_rig may key
+ * them. The events of a cut-out rig in the file are left to GltfRig. An event or a key that does
+ * not hold is refused with the reason. A clip lasts until its last key, an event's included.
+ *
  * Only the base colour of the metallic-roughness model is read. A texture in a separate file
  * arrives as its uri, on v3d::model::Model::Material. A texture stored inside the file, in a
  * .glb's own buffer or as a data uri, has no name. It arrives decoded, on
@@ -54,8 +58,8 @@ class Gltf final : public Loader {
 
     /**
      * @param name the path to a .gltf or .glb file
-     * @return the model, or why not: the file cannot be read, parsed or validated, or holds no
-     *         geometry
+     * @return the model, or why not: the file cannot be read, parsed or validated, holds an
+     *         event or an event key that does not hold together, or holds no geometry
      **/
     [[nodiscard]] Loaded load(std::string_view name) override;
 };

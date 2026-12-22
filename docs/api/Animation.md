@@ -164,10 +164,10 @@ Background: [ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stac
 
 A clip keys events, such as a footstep, a sound or a hit, and a mixer reports the ones a step
 passes. An `Event` ([api/animation/Event.h](../../api/animation/Event.h)) is defined once by a model
-or a rig, and a rig holds its own in `Rig::events`. Each has a name no other event there has, and
-defaults for an integer, a number and a text value. An audio event also has the path of a sound, and
-its defaults hold the sound's volume, 1 for unchanged, and its balance, from -1 on the left to 1 on
-the right.
+or a rig, which holds its own in `Model::events()` or `Rig::events`. Each has a name no other event
+there has, and defaults for an integer, a number and a text value. An audio event also has the path
+of a sound, and its defaults hold the sound's volume, 1 for unchanged, and its balance, from -1 on
+the left to 1 on the right.
 
 A clip's `events` are `Event::Key`s in the order of their times. A key has a time in seconds into
 the clip, the index of its event, and any value it overrides. `Event::at(key)` gives what the
@@ -201,6 +201,8 @@ for (const animation::Mixer::Notice& notice : mixer.notices()) {
   has no name or another's name, or a number that is not finite. `Event::validate(keys, events)`
   returns the reason keys cannot go in a clip: one names no event, its time is negative or falls, or
   a number is not finite.
+- **In a file.** The glTF loaders read a model's and a rig's events and their keys from the engine's
+  extension, as [Models.md](Models.md#events-in-gltf) describes.
 
 Background: [ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md)
 

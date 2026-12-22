@@ -2,7 +2,9 @@
 # None of them needs a window or a device.
 v3d_add_test(asset_media
 	"TestMain.cpp"
+	"ChangedGlb.h"
 	"GltfTest.cpp"
+	"GltfEventsTest.cpp"
 	"GltfRigTest.cpp"
 	"MediaTest.cpp"
 	"ThreadTest.cpp"
@@ -16,6 +18,7 @@ target_link_libraries(v3dtest_asset_media PRIVATE
 	v3dlib_log
 	v3dlib_image
 	v3dlib_model
+	v3dlib_type
 	${Boost_LIBRARIES}
 	Boost::json
 	${PNG_LIBRARIES}

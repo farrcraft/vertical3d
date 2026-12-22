@@ -6,10 +6,12 @@
 #include "RigAnimation.h"
 
 #include <api/animation/Channel.h>
+#include <api/animation/Event.h>
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/attachment/Mesh.h>
+#include <api/asset/media/internal/EventFields.h>
 #include <api/asset/media/internal/GltfData.h>
 #include <api/asset/media/internal/RigFile.h>
 #include <api/type/Checked.h>
@@ -459,6 +461,30 @@ RigAnimation::Read<void> RigAnimation::inherit(const cgltf_animation_channel& ch
     return {};
 }
 
+RigAnimation::Read<void> RigAnimation::events(const cgltf_animation& source) {
+    Read<EventKeys> keys = readEventKeys(source);
+    if (!keys) {
+        return std::unexpected(keys.error());
+    }
+    if (keys->rigs.size() > building_.size()) {
+        return v3d::type::fail("it keys the events of a rig the file does not hold");
+    }
+    for (std::size_t rig = 0; rig < keys->rigs.size(); rig++) {
+        std::vector<v3d::animation::Event::Key>& keyed = keys->rigs[rig];
+        if (const Read<void> valid = v3d::animation::Event::validate(keyed, file_->rigs[rig].events); !valid) {
+            return v3d::type::fail("the rig '" + file_->rigs[rig].name + "': " + valid.error().reason);
+        }
+        if (keyed.empty()) {
+            continue;
+        }
+        Building& building = building_[rig];
+        building.clip.duration = std::max(building.clip.duration, keyed.back().time);
+        building.keyed = true;
+        building.clip.events = std::move(keyed);
+    }
+    return {};
+}
+
 void RigAnimation::attachments(std::size_t rig, Building* building) const {
     const RigNodes& nodes = file_->nodes[rig];
     for (const auto& [slot, keyed] : building->visible) {
@@ -587,11 +613,15 @@ RigAnimation::Read<void> RigAnimation::finish(const std::string& name) {
 std::expected<void, v3d::type::Failure> RigAnimation::read(const cgltf_data& data, RigFile* file) {
     for (cgltf_size index = 0; index < data.animations_count; index++) {
         const cgltf_animation& source = data.animations[index];
+        const std::string what = "the animation '" + std::string(source.name != nullptr ? source.name : "") + "': ";
         RigAnimation animation(data, file);
         for (cgltf_size channel = 0; channel < source.channels_count; channel++) {
             if (const Read<void> done = animation.channel(source.channels[channel]); !done) {
-                return v3d::type::fail("the animation '" + std::string(source.name != nullptr ? source.name : "") + "': " + done.error().reason);
+                return v3d::type::fail(what + done.error().reason);
             }
+        }
+        if (const Read<void> done = animation.events(source); !done) {
+            return v3d::type::fail(what + done.error().reason);
         }
         if (const Read<void> done = animation.finish(source.name != nullptr ? source.name : ""); !done) {
             return done;

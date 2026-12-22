@@ -3,6 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include "ChangedGlb.h"
+
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Image.h>
 #include <api/animation/rig/Joint.h>
@@ -27,11 +29,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <functional>
 #include <map>
-#include <ios>
-#include <iterator>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -39,7 +38,6 @@
 #include <variant>
 #include <vector>
 
-#include <boost/filesystem/fstream.hpp>
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
@@ -91,38 +89,10 @@ boost::shared_ptr<v3d::asset::media::kind::Rig> load(const char* name) {
  * @return why the load was refused, or nothing when it loaded
  **/
 std::optional<std::string> refusal(const char* name, const std::function<void(boost::json::object&)>& change) {
-    boost::filesystem::ifstream in(boost::filesystem::path("data") / name, std::ios::binary);
-    const std::vector<char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    BOOST_REQUIRE(bytes.size() > 20);
-
-    // a .glb is a header of twelve bytes, a chunk of JSON, and a chunk of binary
-    std::uint32_t length = 0;
-    std::memcpy(&length, bytes.data() + 12, sizeof(length));
-    boost::json::value document = boost::json::parse(std::string(bytes.data() + 20, length));
-    change(document.as_object());
-    std::string json = boost::json::serialize(document);
-    json.resize((json.size() + 3) / 4 * 4, ' ');
-
-    std::vector<char> written(bytes.begin(), bytes.begin() + 12);
-    const auto put = [&written](std::uint32_t value) {
-        const char* at = reinterpret_cast<const char*>(&value);
-        written.insert(written.end(), at, at + sizeof(value));
-    };
-    put(static_cast<std::uint32_t>(json.size()));
-    written.insert(written.end(), bytes.begin() + 16, bytes.begin() + 20);
-    written.insert(written.end(), json.begin(), json.end());
-    written.insert(written.end(), bytes.begin() + 20 + length, bytes.end());
-    const auto total = static_cast<std::uint32_t>(written.size());
-    std::memcpy(written.data() + 8, &total, sizeof(total));
-
     const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_gltf_rig";
-    boost::filesystem::create_directories(directory);
-    {
-        boost::filesystem::ofstream out(directory / "changed.glb", std::ios::binary | std::ios::trunc);
-        out.write(written.data(), static_cast<std::streamsize>(written.size()));
-    }
+    fixtures::writeChanged(name, directory, change);
     v3d::asset::Manager assets = manager(directory.string());
-    const auto loaded = assets.load<v3d::asset::media::kind::Rig>("changed.glb");
+    const auto loaded = assets.load<v3d::asset::media::kind::Rig>(fixtures::CHANGED);
     boost::filesystem::remove_all(directory);
     if (loaded) {
         return std::nullopt;

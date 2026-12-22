@@ -148,6 +148,12 @@ class RigAnimation final {
     Read<void> shear(const cgltf_animation_channel& channel, const std::string& pointer, const cgltf_node* node);
     Read<void> inherit(const cgltf_animation_channel& channel, const std::string& pointer, const cgltf_node* node);
 
+    /**
+     * Read the animation's event keys into the clip of each rig they are for. A rig whose events
+     * alone are keyed gets a clip as well.
+     **/
+    Read<void> events(const cgltf_animation& source);
+
     void attachments(std::size_t rig, Building* building) const;
     Read<void> order(std::size_t rig, Building* building) const;
     Read<void> sequences(std::size_t rig, Building* building) const;

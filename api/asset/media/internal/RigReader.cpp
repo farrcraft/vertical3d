@@ -5,6 +5,7 @@
 
 #include "RigReader.h"
 
+#include <api/animation/Event.h>
 #include <api/animation/rig/Image.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Pose.h>
@@ -20,6 +21,7 @@
 #include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/attachment/Vertices.h>
+#include <api/asset/media/internal/EventFields.h>
 #include <api/asset/media/internal/GltfData.h>
 #include <api/asset/media/internal/RigFields.h>
 #include <api/asset/media/internal/RigFile.h>
@@ -160,7 +162,7 @@ RigReader::Read<void> RigReader::readRig(const boost::json::object& extension, s
         return std::unexpected(name.error());
     }
     rig_.name = name->value_or(std::string());
-    for (const auto& step : { &RigReader::joints, &RigReader::slots, &RigReader::skins }) {
+    for (const auto& step : { &RigReader::joints, &RigReader::slots, &RigReader::skins, &RigReader::events }) {
         if (const Read<void> done = (this->*step)(extension); !done) {
             return v3d::type::fail("the rig '" + rig_.name + "': " + done.error().reason);
         }
@@ -906,6 +908,15 @@ RigReader::Read<rig::attachment::Vertices> RigReader::vertices(const Holder& hol
         }
     }
     return found;
+}
+
+RigReader::Read<void> RigReader::events(const boost::json::object& source) {
+    Read<std::vector<v3d::animation::Event>> found = readEvents(source);
+    if (!found) {
+        return std::unexpected(found.error());
+    }
+    rig_.events = std::move(*found);
+    return {};
 }
 
 RigReader::Read<void> RigReader::links() {

@@ -1,8 +1,8 @@
 # Models
 
 This page is for someone writing an app against the api. It covers `model::Model`, the geometry,
-materials, skeleton and clips a model file gives, and the glTF loader that builds one. Drawing a
-model is in [rendering/](rendering/README.md). Terms are defined in the
+materials, skeleton, clips and events a model file gives, and the glTF loader that builds one.
+Drawing a model is in [rendering/](rendering/README.md). Terms are defined in the
 [glossary](README.md#glossary).
 
 `v3dlib_model` holds `model::Model`, and depends on `animation`. The loader is in
@@ -13,6 +13,7 @@ model is in [rendering/](rendering/README.md). Terms are defined in the
 - [Skeleton](#skeleton)
 - [Loading glTF](#loading-gltf)
 - [Cut-out rigs in glTF](#cut-out-rigs-in-gltf)
+- [Events in glTF](#events-in-gltf)
 
 ## Three things called a mesh
 
@@ -40,6 +41,8 @@ list for a whole file, so a model is one upload.
 - **`skeleton()`, `influences()` and `clips()`** are empty for a static model. A skinned model
   has a `Skeleton`, one `Influence` per vertex in a separate array parallel to the vertices,
   and its animation clips.
+- **`events()`** defines what the clips' event keys name, as
+  [Animation.md](Animation.md#events) describes. It is empty for a file that defines none.
 - `vertexBytes()` is the size of the vertex array, for creating a device buffer. `empty()` is
   true when there is no geometry.
 
@@ -128,6 +131,9 @@ file as a scene that keeps its nodes, cameras and lights apart, use
   at rest.
 - **Every animation in the file becomes a clip**, keeping the channels that animate the
   skeleton's joints. A file with no skeleton has no clips.
+- **The model's events, and each clip's keys of them**, are read from the engine's extension, as
+  [Events in glTF](#events-in-gltf) describes. The keys of a file with no skeleton are left out,
+  with a note.
 
 ### Drawing a model
 
@@ -184,6 +190,8 @@ shows at rest, and plays its joints.
   to `normal`. `order` defaults to the slot's index.
 - **`skins`** are the rig's skins, the default first. `attachments` lists the nodes of the
   attachments the skin gives. `joints` lists the joint nodes the skin owns.
+- **`events`** are what the rig's clips report, and may be left out.
+  [Events in glTF](#events-in-gltf) lists their fields.
 
 `V3D_rig` on a joint node holds what a node's transform cannot. Each field is optional.
 
@@ -299,6 +307,7 @@ A file is refused with the reason, and loads as nothing, when:
 - a key holds an inheritance, a mode, a frame or an order out of range, or keys a whole number
   or a choice as a cubic spline
 - a channel's times do not rise, or its values are not the width its pointer keys
+- an event or an event key is broken, as [Events in glTF](#events-in-gltf) lists
 
 ### What Blender writes
 
@@ -308,7 +317,61 @@ keys. It writes no node visibility and nothing of `V3D_rig`, and its bones run a
 `api/asset/tests/generators/make_rig_fixtures.py` makes the asset suite's rigs in Blender and
 then turns each joint a quarter about z so that x runs along the bone, keeping every node, key
 and inverse bind matrix where it was. It writes the rest visibility, the extension, the nodes of
-the attachments that have no Blender object, and the pointer keys. The editor is to write rigs
-in the same form.
+the attachments that have no Blender object, and the pointer keys. It writes each marker on
+Blender's timeline as a key of the event the marker is named for, at the marker's frame. A marker
+holds a name and a frame alone, so the values a key overrides are written by the script. The editor
+is to write rigs in the same form.
 
-Background: [ADR-0069](../adr/scene/0069-models-material-parts-over-one-vertex-buffer.md)
+## Events in glTF
+
+glTF has no field for a timed event, so `V3D_rig` holds the events of a model and of a rig, as
+[Animation.md](Animation.md#events) describes them. The extension at the top of the file defines
+them: a model's in `events`, and a rig's in the `events` of its entry in `rigs`. A file with a model
+alone has no `rigs`.
+
+```json
+"extensions": { "V3D_rig": {
+    "events": [ { "name": "land", "integer": 1 } ],
+    "rigs": [ { "name": "figure",
+                "events": [ { "name": "swish", "sound": "sounds/swish.wav", "volume": 0.5 } ] } ]
+} }
+```
+
+`V3D_rig` on an animation keys the events in the same two places. Entry N of its `rigs` keys the
+events of the file's rig N, and is an empty object for a rig with no keys.
+
+```json
+"animations": [ { "name": "walk", "extensions": { "V3D_rig": {
+    "events": [ { "time": 0.25, "event": 0, "integer": 3 } ],
+    "rigs": [ { "events": [ { "time": 0.5, "event": 0 } ] } ]
+} } } ]
+```
+
+| Field | On | Holds | When left out |
+|---|---|---|---|
+| `name` | an event | its name, which no other event of the same model or rig has | the file is refused |
+| `sound` | an event | the path of an audio event's sound, which the loader does not open | not an audio event |
+| `time` | a key | the seconds into the clip | the file is refused |
+| `event` | a key | an index into the `events` of the key's model or rig | the file is refused |
+| `integer` | both | a whole number of 32 bits | 0 |
+| `number` | both | a number | 0 |
+| `text` | both | a string | empty |
+| `volume` | both | the sound's volume, 1 for unchanged | 1 |
+| `balance` | both | the sound's balance, from -1 on the left to 1 on the right | 0 |
+
+- **A value left out of a key is its event's**, and one left out of an event is the table's.
+- **Keys are listed in the order of their times.** Two can share a time.
+- **A clip lasts until its last key**, an event's included. An animation that keys only a rig's
+  events is a clip of that rig.
+- **Each loader reads its own.** A file loaded as a `kind::Model` gives the model's events, and one
+  loaded as a `kind::Rig` gives its rigs'.
+
+A file is refused with the reason, and loads as nothing, when:
+
+- an event has no name, or another event's name
+- a key names no event, has no time or a negative one, or comes before the key listed before it
+- a field is of the wrong kind or out of range
+- an animation keys more rigs than the file has
+
+Background: [ADR-0069](../adr/scene/0069-models-material-parts-over-one-vertex-buffer.md),
+[ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md)

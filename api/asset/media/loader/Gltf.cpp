@@ -15,10 +15,13 @@
 #include <api/animation/Skeleton.h>
 #include <api/animation/Channel.h>
 #include <api/animation/Clip.h>
+#include <api/animation/Event.h>
 #include <api/asset/media/internal/Attributes.h>
 #include <api/asset/media/internal/Bucket.h>
 #include <api/asset/media/internal/Dropped.h>
 #include <api/asset/media/internal/Embedded.h>
+#include <api/asset/media/internal/EventFields.h>
+#include <api/asset/media/internal/GltfData.h>
 #include <api/asset/media/internal/Placed.h>
 #include <api/asset/media/internal/Rig.h>
 #include <api/asset/media/internal/Span.h>
@@ -30,14 +33,17 @@
 #include <expected>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // cgltf.h is a C header, and cpplint sorts it with the C system headers rather than with
 // the third party ones. Its implementation half is compiled once, in v3dlib_interchange.
 #include <cgltf.h>  // NOLINT(build/include_order)
 
+#include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -345,6 +351,9 @@ std::vector<std::string> notesOf(const internal::Dropped& dropped) {
     if (dropped.joints) {
         notes.emplace_back("some vertices are weighted to joints outside their skin, and those weights are left out");
     }
+    if (dropped.events) {
+        notes.emplace_back("event keys are left out, since a model without a skeleton has no clips");
+    }
     return notes;
 }
 
@@ -554,6 +563,49 @@ std::vector<v3d::animation::Clip> readClips(const cgltf_data& data, const intern
 }
 
 /**
+ * The events V3D_rig defines for a model, and the keys each animation gives them.
+ *
+ * @param model given the events, and its clips the keys. It has a clip for each animation, or
+ *        none when it has no skeleton
+ * @return nothing, or why not: an event or a key is not one the model can hold
+ **/
+std::expected<void, v3d::type::Failure> readEvents(const cgltf_data& data, v3d::model::Model* model, internal::Dropped* dropped) {
+    const std::expected<std::optional<boost::json::object>, v3d::type::Failure> extension = internal::extension(data.data_extensions, data.data_extensions_count, "V3D_rig");
+    if (!extension) {
+        return std::unexpected(extension.error());
+    }
+    if (*extension) {
+        std::expected<std::vector<v3d::animation::Event>, v3d::type::Failure> events = internal::readEvents(**extension);
+        if (!events) {
+            return std::unexpected(events.error());
+        }
+        model->events() = std::move(*events);
+    }
+    for (cgltf_size index = 0; index < data.animations_count; ++index) {
+        const cgltf_animation& animation = data.animations[index];
+        const std::string what = "the animation '" + std::string(animation.name != nullptr ? animation.name : "") + "': ";
+        std::expected<internal::EventKeys, v3d::type::Failure> keys = internal::readEventKeys(animation);
+        if (!keys) {
+            return v3d::type::fail(what + keys.error().reason);
+        }
+        if (const std::expected<void, v3d::type::Failure> valid = v3d::animation::Event::validate(keys->model, model->events()); !valid) {
+            return v3d::type::fail(what + valid.error().reason);
+        }
+        if (keys->model.empty()) {
+            continue;
+        }
+        if (model->clips().empty()) {
+            dropped->events = true;
+            continue;
+        }
+        v3d::animation::Clip& clip = model->clips()[index];
+        clip.duration = std::max(clip.duration, keys->model.back().time);
+        clip.events = std::move(keys->model);
+    }
+    return {};
+}
+
+/**
  * The base colour and the name of the image tinting it.
  *
  * @param embedded set to the image when it is stored inside the file instead of named by uri.
@@ -624,6 +676,9 @@ Loaded Gltf::load(std::string_view name) {
     internal::Dropped dropped;
     if (rig.skin != nullptr) {
         model->clips() = readClips(data, rig, &dropped);
+    }
+    if (const std::expected<void, v3d::type::Failure> events = readEvents(data, model.get(), &dropped); !events) {
+        return v3d::type::fail("the gltf asset " + path + " holds events that cannot be read: " + events.error().reason);
     }
 
     std::vector<internal::Bucket> buckets;
