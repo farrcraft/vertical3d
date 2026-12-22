@@ -14,7 +14,8 @@
 namespace v3d::animation::rig {
 
 /**
- * A set of attachments for the slots' names, and the joints that exist only while it is shown.
+ * A set of attachments for the slots' names, and the joints and constraints that exist only while
+ * it is shown.
  **/
 struct Skin final {
     std::string name;
@@ -30,6 +31,12 @@ struct Skin final {
      * while a skin that does not own it is shown.
      **/
     std::vector<std::uint16_t> joints;
+
+    /**
+     * The constraints the skin owns, indexing the rig's. A constraint some skin owns does not solve
+     * while a skin that does not own it is shown.
+     **/
+    std::vector<std::uint16_t> constraints{};
 };
 
 };  // namespace v3d::animation::rig

@@ -88,6 +88,7 @@ reported, so the table lists only tags in use.
 | [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
 | [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 | [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 
 ### apps
 
@@ -112,6 +113,7 @@ reported, so the table lists only tags in use.
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 | [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
 | [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 
 ### audio
 
@@ -306,6 +308,7 @@ reported, so the table lists only tags in use.
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 | [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 
 ### files
 
@@ -394,6 +397,7 @@ reported, so the table lists only tags in use.
 | [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
 | [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets |
 | [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 
 ### lighting
 
@@ -716,6 +720,7 @@ reported, so the table lists only tags in use.
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
 | [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
 | [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 
 ### swapchain
 

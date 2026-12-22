@@ -59,6 +59,7 @@ transform just before a constraint needs it.
 |---|---|---|
 | [0318](../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | How a skeleton holds constraints, the order it solves them in, and where solving sits between the clips and the palette | [1](#step-1--the-record-constraints-on-a-skeleton) |
 | [0319](../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | How a physics constraint keeps state and steps, and how a game resets it | [2](#step-2--the-record-physics) |
+| [0328](../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md) | What a kind of constraint is in code, and who can add one | [3](#step-3--solving-in-order) |
 
 Each record step researches how established tools make the choice, and the owner chooses among the
 options before the record is drafted. A record that a later step shows is not needed is listed as a
@@ -72,7 +73,7 @@ number with no record, as the ADR index requires.
 |---|---|---|---|---|
 | [1](#step-1--the-record-constraints-on-a-skeleton) | The record: constraints on a skeleton | `docs/adr` | **0318** | done |
 | [2](#step-2--the-record-physics) | The record: physics | `docs/adr` | **0319** | done |
-| [3](#step-3--solving-in-order) | Solving in order | `api/animation` | 0318 | open |
+| [3](#step-3--solving-in-order) | Solving in order | `api/animation` | 0318, **0328** | done |
 | [4](#step-4--ik) | IK | `api/animation` | 0318 | open |
 | [5](#step-5--transform-constraints) | Transform constraints | `api/animation` | 0318 | open |
 | [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | open |
@@ -122,7 +123,7 @@ every kind from the extension. Step 11 reads the documents as a whole.
   constraint's weight mixes as a joint's key does. A slider samples a clip as a track does.
 * **M8.** The editor's IK, aim, parent and point constraints call this plan's solvers, and bake
   their results to keys. A rig the editor exports can keep its constraints rather than bake them.
-* **This plan takes ADR-0318 and ADR-0319.**
+* **This plan takes ADR-0318, ADR-0319 and ADR-0328.**
 * **Each commit names its paths**, with `git commit -- <paths>`.
 
 ---
@@ -210,9 +211,33 @@ Settled by the research:
 
 ### Step 3 — Solving in order
 
-**Open.** `api/animation` gains a list of constraints for a skeleton, solved in the order step 1
-decides between the clips and the palette. Each constraint has a weight from 0 to 1, where 0 leaves
-the pose as the clips put it.
+`api/animation` gains a list of constraints for a skeleton, solved in the order step 1 decides
+between the clips and the palette. Each constraint has a weight from 0 to 1, where 0 leaves the pose
+as the clips put it.
+
+**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#constraints) states the rules. The
+objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the branch.
+What the later steps build on:
+
+* **A kind of constraint is a class**, as [ADR-0328](../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md)
+  has it, so a game can add its own. It derives from `constraint::Solver` for a skeleton and from
+  `rig::constraint::Solver` for a rig. Its `constraint::Constraint` names the joints it reads and
+  writes and holds its numbers and switches. Number 0 is the weight and switch 0 is whether it is
+  on, so a kind numbers its own from 1.
+* **A solver mixes by the weight itself**, as a kind with a weight for each channel has to.
+  `solve()` skips one that is off or has a weight of 0.
+* **`Solved::place()`** puts a joint relative to its parent or in the skeleton's or rig's space, and
+  carries the joints below it.
+* **A mask** weighs a constraint as the first joint it writes, so a kind lists its main joint first.
+* **Step 7** adds the springs' state, which `solve()` does not take yet. A spring keeps stepping at
+  a weight of 0, so stepping cannot rely on `solve()` calling the constraint.
+* **Step 8** gives a slider the joints its clip moves as its `writes`.
+* **Step 9** calls `solve()` where `entity::Poses` builds a palette. Nothing outside `api/animation`
+  solves constraints yet.
+* **Step 10** checks indexes when it reads a file. Solving and sampling skip a bad one in silence.
+* **The compiler does not list the kinds.** Steps 4 to 8 each add a kind, and step 10 needs a test
+  that reads every one of them. The editor and a writer test for each kind at run time, and report
+  one they do not recognise.
 
 **Done when** tests find a skeleton with no constraint poses and gives its palette as before. A
 constraint of weight 0 changes nothing. Two constraints, one reading what the other writes, solve

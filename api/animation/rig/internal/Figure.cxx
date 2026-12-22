@@ -7,12 +7,14 @@
 
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
+#include <api/animation/rig/Solved.h>
 #include <api/animation/rig/attachment/Vertices.h>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -28,8 +30,23 @@ Figure::Figure(const Rig& rig, const Pose& pose, std::size_t skin) :
     skin_(skin),
     shown_(showing(rig, skin)) {
     world(rig, pose, &world_);
+    move();
+}
+
+Figure::Figure(const Rig& rig, const Solved& solved, std::size_t skin) :
+    rig_(rig),
+    skin_(skin),
+    world_(solved.worlds()),
+    shown_(showing(rig, skin)) {
+    if (world_.size() != rig.joints.size()) {
+        throw std::invalid_argument("a solved pose has another number of joints than its rig");
+    }
+    move();
+}
+
+void Figure::move() {
     std::vector<glm::mat3> setup;
-    world(rig, rest(rig), &setup);
+    world(rig_, rest(rig_), &setup);
     moves_.resize(setup.size());
     for (std::size_t index = 0; index < setup.size(); index++) {
         // a joint scaled to nothing in its setup pose has no inverse, and its points move with

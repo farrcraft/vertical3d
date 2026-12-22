@@ -6,6 +6,9 @@
 #include "Sample.h"
 
 #include <api/animation/Channel.h>
+#include <api/animation/constraint/Values.h>
+#include <api/animation/internal/Constraints.h>
+#include <api/animation/internal/Keyed.h>
 #include <api/animation/internal/Segment.h>
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Pose.h>
@@ -17,7 +20,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <numeric>
 #include <optional>
 #include <variant>
@@ -36,6 +38,10 @@ namespace v3d::animation::rig::internal {
 namespace {
 
 using Interpolation = Channel::Interpolation;
+using animation::internal::Segment;
+using animation::internal::hermite;
+using animation::internal::locate;
+using animation::internal::perKey;
 
 /**
  * Added to the images a sequence has stepped through, so an image does not show a step late
@@ -48,42 +54,6 @@ constexpr float SEQUENCE_ROUNDING = 0.0001F;
  **/
 constexpr float MOST_SEQUENCE_STEPS = 1e9F;
 
-std::size_t perKey(Interpolation interpolation) {
-    return interpolation == Interpolation::CubicSpline ? 3 : 1;
-}
-
-/**
- * The key at or before a time and how far on to the next. Before the first key, after the
- * last, or at a time that is not finite, the span is zero and the key is held.
- **/
-v3d::animation::internal::Segment locate(const std::vector<float>& times, float time) {
-    if (!std::isfinite(time) || time <= times.front()) {
-        return {};
-    }
-    if (time >= times.back()) {
-        return { .key = times.size() - 1, .u = 0.0F, .span = 0.0F };
-    }
-    const std::size_t key = static_cast<std::size_t>(std::distance(times.begin(), std::upper_bound(times.begin(), times.end(), time))) - 1;
-    const float span = times[key + 1] - times[key];
-    return { .key = key, .u = span > 0.0F ? (time - times[key]) / span : 0.0F, .span = span };
-}
-
-/**
- * Hermite between two values, as glTF's cubic spline defines it: the tangents are scaled by
- * the time between the keys.
- **/
-template <typename T>
-T hermite(const T& from, const T& out, const T& in, const T& to, const v3d::animation::internal::Segment& segment) {
-    const float u = segment.u;
-    const float u2 = u * u;
-    const float u3 = u2 * u;
-    const float fromWeight = (2.0F * u3) - (3.0F * u2) + 1.0F;
-    const float outWeight = u3 - (2.0F * u2) + u;
-    const float toWeight = (-2.0F * u3) + (3.0F * u2);
-    const float inWeight = u3 - u2;
-    return (fromWeight * from) + ((outWeight * segment.span) * out) + (toWeight * to) + ((inWeight * segment.span) * in);
-}
-
 template <typename T>
 bool wellFormed(const Clip::Keys<T>& keys) {
     return !keys.times.empty() && keys.values.size() >= keys.times.size() * perKey(keys.interpolation);
@@ -91,7 +61,7 @@ bool wellFormed(const Clip::Keys<T>& keys) {
 
 template <typename T>
 T sampleKeys(const Clip::Keys<T>& keys, float time) {
-    const v3d::animation::internal::Segment segment = locate(keys.times, time);
+    const Segment segment = locate(keys.times, time);
     const std::size_t key = segment.key;
     if (keys.interpolation == Interpolation::CubicSpline) {
         if (segment.span <= 0.0F) {
@@ -144,7 +114,7 @@ void sampleDeform(const Rig& rig, const Clip::DeformChannel& channel, float time
     if (channel.weights.size() < channel.times.size() * count * per) {
         return;
     }
-    const v3d::animation::internal::Segment segment = locate(channel.times, time);
+    const Segment segment = locate(channel.times, time);
     const std::size_t key = segment.key;
     // one target's weight in run `which` of a key: the weights, or for a cubic spline the in
     // tangents, the weights or the out tangents
@@ -272,6 +242,7 @@ void sampleNumbers(const Rig& rig, const Clip& clip, float time, Pose* pose) {
             sampleDeform(rig, channel, time, &pose->slots[channel.slot]);
         }
     }
+    animation::internal::sampleNumbers(clip.constraints, time, &pose->constraints);
 }
 
 void sampleInherits(const Clip& clip, float time, const Reach& reach, Pose* pose) {
@@ -279,6 +250,16 @@ void sampleInherits(const Clip& clip, float time, const Reach& reach, Pose* pose
         const std::optional<std::size_t> key = stepAt(track.keys, time);
         if (track.joint < pose->joints.size() && key && reach.joint(track.joint) > 0.0F) {
             pose->joints[track.joint].inherit = track.keys.values[*key];
+        }
+    }
+}
+
+void sampleSwitches(const Clip& clip, float time, const Reach& reach, Pose* pose) {
+    std::vector<animation::constraint::Values> keyed = pose->constraints;
+    animation::internal::sampleSwitches(clip.constraints, time, &keyed);
+    for (std::size_t index = 0; index < keyed.size(); index++) {
+        if (reach.joint(keyed[index].joint) > 0.0F) {
+            pose->constraints[index].switches = keyed[index].switches;
         }
     }
 }

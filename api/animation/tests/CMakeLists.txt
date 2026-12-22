@@ -13,6 +13,12 @@ v3d_add_test(animation
 	"PoseTest.cxx"
 	"RigTest.cxx"
 	"SpriteClipTest.cxx"
-	"TrackTest.cxx")
+	"TrackTest.cxx"
+	"constraint/Follow.h"
+	"constraint/Idle.h"
+	"constraint/OrderTest.cxx"
+	"constraint/RigTest.cxx"
+	"constraint/SolveTest.cxx"
+	"constraint/ValuesTest.cxx")
 
 target_link_libraries(v3dtest_animation PRIVATE v3dlib_animation v3dlib_type)

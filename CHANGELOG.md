@@ -51,6 +51,12 @@ that section to its version, and the section becomes the release's notes.
   says which slot each face is in. Every modelling operation keeps them. In the editor's document
   each mesh item gives each slot a material, so items that share a geometry can wear different ones.
   No menu or script assigns a material yet.
+- `api/animation` solves constraints after a figure's clips. A `Skeleton` or a `Rig` lists its
+  constraints, and `solve()` poses its joints in that order into a separate `Solved` pose, which
+  `palette()`, `parts()` and `outline()` can read. A clip keys any number or switch of a constraint,
+  a mixer mixes them, and a skin can own constraints. `constraint::Order` suggests an order and
+  lists each constraint that reads what a later one writes. A game can add a kind of its own by
+  deriving from `constraint::Solver`. No kind of constraint is provided yet.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.

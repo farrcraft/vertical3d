@@ -17,10 +17,13 @@
 #include <api/animation/rig/attachment/Path.h>
 #include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
+#include <api/animation/rig/constraint/Solver.h>
 
 #include <string>
 #include <variant>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 /**
  * Cut-out rigs: painted parts on 2D joints, shown through slots, swapped by skins and keyed by
@@ -51,6 +54,11 @@ struct Rig final {
     std::vector<Skin> skins;
 
     std::vector<Event> events{};  /**< what its clips' event keys name, each by a name of its own **/
+
+    /**
+     * What poses the joints after the clips have, in the order they solve. None is null.
+     **/
+    std::vector<boost::shared_ptr<const constraint::Solver>> constraints{};
 };
 
 };  // namespace v3d::animation::rig

@@ -18,16 +18,19 @@ Animation data and arithmetic are in `v3d::animation`
 | Type or function | What it is |
 |---|---|
 | `Channel` | One joint's translation, rotation or scale keyed in time, as glTF stores it. Interpolation is step, linear or cubic spline. |
-| `Clip` | A named set of channels, a duration and [event keys](#events). |
+| `Clip` | A named set of channels, a duration, [event keys](#events) and [keys of constraints](#keying-a-constraint). |
 | `Event` | Something a clip tells the game at a time in it, with a name, default values and an optional sound. |
 | `sample(clip, time, &pose)` | Writes the joints a clip animates into a pose at a time. Joints the clip does not animate are left as they were. Times before the first key hold the first key; times after the last hold the last. A time that is not finite reads as the first key. |
-| `Pose` | Every joint's local translation, rotation and scale, in skeleton order. |
+| `Pose` | Every joint's local translation, rotation and scale, in skeleton order, and the values its [constraints](#constraints) solve with. |
 | `rest(skeleton)` | The skeleton's rest pose. Sample a clip over this. |
 | `blend(from, to, weight)` | Mixes two poses: lerps translations and scales, slerps rotations. Weight 0 is `from`, 1 is `to`. |
 | `blend(from, to, mask, weight)` | Mixes two poses joint by joint, each joint by the weight times its weight in the mask. |
 | `difference(pose, reference)` | The change from a reference pose to a pose, held as a pose. |
 | `add(base, change, weight)` | Adds a weighted change on top of a base. A masked form weighs each joint as the masked blend does. |
 | `palette(skeleton, pose, &out)` | The matrices a vertex is skinned by: each joint made global, then multiplied by its inverse bind. A skeleton in its bind pose gives identity matrices. `out` is resized, so it can be reused across frames. |
+| `Solved` | Where a skeleton's [constraints](#constraints) put its joints, each relative to its parent and in the skeleton's space. |
+| `solve(skeleton, pose, &solved)` | Poses the joints by the skeleton's constraints, over the pose its clips gave. |
+| `palette(skeleton, solved, &out)` | The matrices a vertex is skinned by, from a solved pose. |
 | `Mixer` | Plays several clips on one figure at once, on layers, with fades and queues. |
 | `Fades` | How long a mixer takes to change clips: a default, and a time for each pair that has its own. |
 | `sample(mixer, clips, &pose)` | Writes the pose a mixer's layers make over a pose. |
@@ -217,6 +220,97 @@ for (const animation::Mixer::Notice& notice : mixer.notices()) {
 
 Background: [ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-default-values.md)
 
+### Constraints
+
+A constraint poses joints after the clips have, such as a foot held on a target. A `Skeleton` and a
+[`Rig`](#cut-out-rigs) each list theirs in `constraints`. Each is a `constraint::Solver`
+([api/animation/constraint/](../../api/animation/constraint/)), or a `rig::constraint::Solver` for a
+rig. Many figures share them, so a solver holds no state of a figure.
+
+```cpp
+animation::Pose pose = animation::rest(skeleton);
+animation::sample(mixer, clips, &pose);             // where the clips put the joints
+animation::solve(skeleton, pose, &solved);          // where the constraints put them
+animation::palette(skeleton, solved, &matrices);
+```
+
+- **The order.** Constraints solve in the order they are listed. Each reads what those before it
+  left, and mixes over it by its own weight. Of two that pose one joint, the later mixes over the
+  earlier.
+- **The solved pose.** `solve()` reads the skeleton and the pose and changes neither. It writes a
+  `Solved`, which holds each joint relative to its parent in `local()` and in the skeleton's space
+  in `world()`. The same pose always gives the same result, so solving can run in `simulate()` and
+  again when drawing. A game can change a constraint's values, or move its target joint, in the
+  pose before it solves.
+- **What does not solve.** A constraint that is off, has a weight of 0, or names a joint the
+  skeleton lacks changes nothing. A skeleton with no constraint gives the palette its pose gives.
+- **A rig.** `rig::solve(rig, pose, skin, &solved)` takes the skin that is shown. A skin lists the
+  constraints it owns in `Skin::constraints`. A constraint some skin owns does not solve while a
+  skin that does not own it is shown. `parts()` and `outline()` each have a form that takes the
+  `rig::Solved` after the pose. The slots and the draw order still come from the pose.
+
+#### A constraint's values
+
+A `constraint::Constraint` holds a name, the joints the constraint reads, the joints it writes, and
+its numbers and switches as they are set up. `reads` names a joint such as a target, and leaves out
+the joints in `writes`. The first number is the weight, from 0 to 1. The first switch is whether the
+constraint is on. What the others mean depends on the kind of constraint.
+
+A pose holds a `constraint::Values` for each constraint, in the same order, and `rest()` fills them
+from the setup. `weight()` holds the weight between 0 and 1, and gives 0 for one that is not finite.
+A constraint solves with its setup when the pose has no values for it, or values of another length.
+
+#### Keying a constraint
+
+A clip's `constraints` hold a `constraint::Keys`, which keys any number or switch of a constraint
+by its index. A clip cannot key the joints a constraint names. A number's keys are step, linear or
+cubic spline, and a switch holds each key until the next. Keys that are malformed, or name a
+constraint, a number or a switch that is not there, are skipped.
+
+- **Numbers mix** as a joint's translation does, in `blend()`, `difference()` and `add()` and
+  through a [mixer](#mixer). An angle is mixed as the number it is, not the short way round.
+- **Switches do not.** `blend()` takes each from `from` at a weight up to one half and from `to`
+  above it. `add()` keeps the base's. On each layer of a mixer the newest entry gives the switches
+  its clip keys, from the moment it starts and at any weight above 0. The rest show the layers
+  below.
+- **A mask** weighs a constraint as it weighs the first joint the constraint writes. A switch
+  changes where that weight is above 0.
+- Poses with different numbers of constraints keep the first's values.
+
+#### Checking the order
+
+`constraint::Order` reads the constraints of a skeleton or a rig. Nothing calls it while a figure
+plays. It is for an editor, or for whatever writes a file.
+
+- **What counts as reading.** A constraint reads what another writes when that one poses a joint in
+  its `reads`, a joint above one of those, or a joint above one it poses itself. Two constraints
+  that pose one joint have no order between them, unless one also has a joint in its `reads` that
+  the other moves.
+- **`late()`** lists each constraint that reads what one listed after it writes, with the joint.
+- **`suggested()`** gives an order with every writer before its readers. Constraints with no order
+  between them stay as listed. A loop has no right order, so its first listed constraint goes first,
+  and `late()` always reports at least one of a loop.
+
+#### Writing a solver
+
+A kind of constraint derives from `constraint::Solver` and defines `solve(values, &pose)`, which
+moves joints with `Solved::place()`. It mixes by `values.weight()` itself, and poses only the joints
+in its `writes`. A game can add a kind of its own this way.
+
+- `place(joint, local)` puts a joint relative to its parent, and `place(joint, world)` puts it in
+  the skeleton's space. Either carries every joint below it. `above(joint)` is what the joint is
+  relative to.
+- A skeleton's joint placed with a shear keeps it in `world()`. `local()` has no shear, so it gives
+  the nearest translation, rotation and scale.
+- A rig's joint keeps what it inherits. The turn of its x axis becomes its angle, the nearest to the
+  one it had, and a shear turns its y axis alone. A mirroring becomes a negative scale of y.
+- A joint whose parent is scaled to nothing stands where it is placed, and keeps its local
+  transform.
+
+Background: [ADR-0318](../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md)
+
+Background: [ADR-0328](../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md)
+
 ### Clock
 
 A `Clock` keeps no time of its own. Whoever plays something keeps the time and passes it to
@@ -289,20 +383,21 @@ and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#r
 |---|---|
 | `Joint` | A translation, an angle, a 2D scale, a shear and what it inherits, relative to its parent. Angles are radians, counter-clockwise, with y up. A parent comes before its children. |
 | `Slot` | A place in the draw order on one joint. It names the attachments it can show and shows one or none. It has a colour, an optional dark colour for a two-colour tint, and a blend mode of normal, additive, multiply or screen. |
-| `Skin` | Maps each slot's names to attachments, and owns joints that exist only while it is shown. Skin 0 is the default. |
+| `Skin` | Maps each slot's names to attachments, and owns joints and constraints that exist only while it is shown. Skin 0 is the default. |
 | `attachment::Region` | A rectangle of an image placed on the slot's joint by an offset, a turn, a scale and a size. |
 | `attachment::Mesh` | Triangles with uvs, weighted to joints, with targets that deform keys weight. |
 | `attachment::LinkedMesh` | Another mesh's shape with its own images and colour. It bends by its source's deform keys, or by its own. |
 | `attachment::Clipping`, `BoundingBox`, `Point`, `Path` | A clipping polygon, a polygon for hit tests, a place and direction, and a path for constraints. None is drawn. |
 | `Image` | A texture by name and the rectangle of uvs an attachment's 0 to 1 uvs map onto. |
-| `Clip` | Joint channels, tracks of inheritance, colour, attachment, deform, sequence and draw order, and [event keys](#events). |
+| `Clip` | Joint channels, tracks of inheritance, colour, attachment, deform, sequence and draw order, [event keys](#events) and [keys of constraints](#keying-a-constraint). |
 | `rest(rig)` | The setup pose. Sample a clip over it. |
 | `sample(rig, clip, time, &pose)` | Writes what the clip keys into the pose. |
 | `blend(from, to, weight)` | Mixes two poses. |
 | `sample(rig, mixer, clips, &pose)` | Writes the pose a [mixer's](#a-rig-through-a-mixer) layers make over a pose. |
-| `world(rig, pose, &out)` | Each joint's 2D affine matrix in the rig's space. |
-| `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. |
-| `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. |
+| `world(rig, pose, &out)` | Each joint's 2D affine matrix in the rig's space, before any constraint. |
+| `solve(rig, pose, skin, &solved)` | Poses the joints by the rig's [constraints](#constraints). |
+| `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. A form takes the solved pose after the pose. |
+| `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. A form takes the solved pose after the pose. |
 
 **Joints.** A joint inherits all of its parent's transform, or only the translation, or all but
 the turn and any mirroring, or all but the scale, or all but the scale and any mirroring. A shear
@@ -325,9 +420,10 @@ for each image. Hold shows the key's image. Once runs forward and stops at the l
 Loop wraps. Pingpong runs forward then back. The three reverse modes run the other way. A sequence
 keyed for one attachment leaves any other attachment the slot shows on its setup image.
 
-**Blending.** `blend()` lerps translations, scales and colours, and turns angles and shears the
-short way round. It lerps the deform weights of one mesh. The attachments, sequence images, draw
-order and inheritance come from `from` at a weight up to one half and from `to` above it.
+**Blending.** `blend()` lerps translations, scales, colours and constraints' numbers, and turns
+angles and shears the short way round. It lerps the deform weights of one mesh. The attachments,
+sequence images, draw order, inheritance and constraints' switches come from `from` at a weight up
+to one half and from `to` above it.
 
 #### A rig through a mixer
 
@@ -347,27 +443,27 @@ animation::rig::Pose pose = animation::rig::rest(rig);
 animation::rig::sample(rig, mixer, clips, &pose);   // when drawing
 ```
 
-- **What mixes.** Joint transforms, slot colours and deform weights mix by each entry's weight and
-  fade. Angles and shears turn the short way round.
-- **What does not.** An attachment, a sequence's image, the draw order and what a joint inherits
-  cannot be mixed. On each layer the newest entry gives those its clip keys, from the moment it
-  starts and at any weight above 0. The rest show the layers below.
+- **What mixes.** Joint transforms, slot colours, deform weights and constraints' numbers mix by
+  each entry's weight and fade. Angles and shears turn the short way round.
+- **What does not.** An attachment, a sequence's image, the draw order, a constraint's switch and
+  what a joint inherits cannot be mixed. On each layer the newest entry gives those its clip keys,
+  from the moment it starts and at any weight above 0. The rest show the layers below.
 - **Thresholds.** An entry being faded from keeps its attachments and their sequences while the fade
   is below its `attachmentThreshold`, and its draw order while the fade is below its
   `drawOrderThreshold`. The fade is read after its easing. In a chain, it is the fade above the
   entry that has gone furthest, and the oldest entry that still holds is the one that shows. Both
   thresholds are 0 unless the entry sets them, so the clip fading in changes them at once. What a
-  joint inherits has no threshold, and always changes at once.
+  joint inherits and a constraint's switches have no threshold, and always change at once.
 - **Deform weights** mix from 0 for an entry that bends a mesh nothing else does. A slot holds the
   weights of one mesh. Where a layer's entries bend different ones, it is the mesh of the entry
   whose attachments show.
-- **A mask** weighs a slot as it weighs the joint the slot stands on. An attachment, a sequence and
-  what a joint inherits change where that weight is above 0. The draw order belongs to the whole
-  figure, so a mask does not hold it back.
+- **A mask** weighs a slot as it weighs the joint the slot stands on, and a constraint as the first
+  joint it writes. An attachment, a sequence, a switch and what a joint inherits change where that
+  weight is above 0. The draw order belongs to the whole figure, so a mask does not hold it back.
 - **An additive entry** adds each joint's movement and turn, the factor its scale grew by, and the
-  change in each colour and deform weight, all from its own pose at `begin`. A turn of more than
-  half a circle is kept. A colour is held between 0 and 1. What cannot be mixed is set, as any
-  other entry sets it.
+  change in each colour, deform weight and constraint's number, all from its own pose at `begin`. A
+  turn of more than half a circle is kept. A colour is held between 0 and 1. What cannot be mixed
+  is set, as any other entry sets it.
 
 #### Drawing a rig
 

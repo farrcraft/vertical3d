@@ -6,6 +6,8 @@
 #include "Layers.h"
 
 #include <api/animation/Mixer.h>
+#include <api/animation/constraint/Values.h>
+#include <api/animation/internal/Constraints.h>
 #include <api/animation/rig/attachment/Mesh.h>
 #include <api/animation/rig/internal/Mix.h>
 #include <api/animation/rig/internal/Reach.h>
@@ -105,6 +107,9 @@ Pose mixed(const Rig& rig, const Pose& from, const Pose& to, const internal::Rea
     for (std::size_t slot = 0; slot < pose.slots.size(); slot++) {
         pose.slots[slot] = internal::mixed(from.slots[slot], to.slots[slot], reach.slot(rig, slot));
     }
+    for (std::size_t index = 0; index < pose.constraints.size(); index++) {
+        pose.constraints[index] = animation::internal::mixed(from.constraints[index], to.constraints[index], reach.joint(from.constraints[index].joint));
+    }
     return pose;
 }
 
@@ -127,6 +132,10 @@ Pose posed(const Rig& rig, const Mixer::Entry& entry, std::span<const Clip> clip
     }
     for (std::size_t slot = 0; slot < pose.slots.size(); slot++) {
         pose.slots[slot] = internal::added(below.slots[slot], internal::difference(over.slots[slot], reference.slots[slot]), reach.slot(rig, slot));
+    }
+    for (std::size_t index = 0; index < pose.constraints.size(); index++) {
+        const animation::constraint::Values change = animation::internal::difference(over.constraints[index], reference.constraints[index]);
+        pose.constraints[index] = animation::internal::added(below.constraints[index], change, reach.joint(below.constraints[index].joint));
     }
     return pose;
 }
@@ -165,6 +174,7 @@ void choose(const Rig& rig, std::span<const Mixer::Entry> entries, std::span<con
         const std::span<const Mixer::Entry> above = entries.subspan(left);
         if (above.empty()) {
             internal::sampleInherits(clip, time, reachOf(entry), pose);
+            internal::sampleSwitches(clip, time, reachOf(entry), pose);
         }
         if (Mixer::holds(above, entry.attachmentThreshold)) {
             internal::sampleShown(rig, clip, time, reachOf(entry), pose);

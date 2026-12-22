@@ -5,6 +5,7 @@
 
 #include "Clip.h"
 
+#include <api/animation/internal/Constraints.h>
 #include <api/animation/internal/Segment.h>
 
 #include <algorithm>
@@ -125,6 +126,8 @@ void sample(const Clip& clip, float time, Pose* pose) {
         }
         sampleChannel(channel, time, &pose->joints[channel.joint]);
     }
+    internal::sampleNumbers(clip.constraints, time, &pose->constraints);
+    internal::sampleSwitches(clip.constraints, time, &pose->constraints);
 }
 
 };  // namespace v3d::animation

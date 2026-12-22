@@ -45,7 +45,8 @@ class Mixer final {
     static constexpr uint32_t none = std::numeric_limits<uint32_t>::max();
 
     /**
-     * A weight for each joint, in the skeleton's order. A joint past its end has a weight of 0.
+     * A weight for each joint, in the skeleton's order. A joint past its end has a weight of 0. A
+     * constraint is weighed as the first joint it poses.
      **/
     using Mask = std::vector<float>;
 
@@ -440,6 +441,9 @@ Mixer interpolate(const Mixer& from, const Mixer& to, float alpha);
 
 /**
  * Write the pose a mixer's layers make over a pose, from the lowest layer to the highest.
+ *
+ * Constraints' numbers mix as joints do. A switch cannot be mixed, so on each layer the entry
+ * playing gives it, where its clip keys it.
  *
  * @param mixer what plays
  * @param clips the clips its entries index. An entry whose clip lies past the end moves nothing

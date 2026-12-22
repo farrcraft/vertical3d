@@ -6,6 +6,10 @@
 #include "Pose.h"
 
 #include <api/animation/Skeleton.h>
+#include <api/animation/constraint/Solver.h>
+#include <api/animation/constraint/Values.h>
+#include <api/animation/internal/Constraints.h>
+#include <api/animation/internal/Local.h>
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +17,12 @@
 #include <span>
 #include <vector>
 
-#include <glm/gtc/matrix_transform.hpp>
+#include <boost/shared_ptr.hpp>
+
+#include <glm/common.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::animation {
 
@@ -53,6 +62,20 @@ Pose::Joint added(const Pose::Joint& base, const Pose::Joint& change, float weig
         base.scale * glm::mix(glm::vec3(1.0F), change.scale, weight) };
 }
 
+constraint::Values blended(const constraint::Values& from, const constraint::Values& to, float weight) {
+    if (weight <= 0.0F) {
+        return from;
+    }
+    if (weight >= 1.0F) {
+        return to;
+    }
+    constraint::Values values = internal::mixed(from, to, weight);
+    if (weight > 0.5F) {
+        values.switches = to.switches;
+    }
+    return values;
+}
+
 };  // namespace
 
 Pose rest(const Skeleton& skeleton) {
@@ -60,6 +83,10 @@ Pose rest(const Skeleton& skeleton) {
     pose.joints.reserve(skeleton.joints.size());
     for (const Skeleton::Joint& joint : skeleton.joints) {
         pose.joints.push_back(Pose::Joint{ joint.translation, joint.rotation, joint.scale });
+    }
+    pose.constraints.reserve(skeleton.constraints.size());
+    for (const boost::shared_ptr<const constraint::Solver>& solver : skeleton.constraints) {
+        pose.constraints.push_back(solver->constraint().rest());
     }
     return pose;
 }
@@ -76,6 +103,12 @@ Pose blend(const Pose& from, const Pose& to, float weight) {
     for (std::size_t joint = 0; joint < from.joints.size(); joint++) {
         mixed.joints[joint] = blended(from.joints[joint], to.joints[joint], weight);
     }
+    mixed.constraints = from.constraints;
+    if (from.constraints.size() == to.constraints.size()) {
+        for (std::size_t index = 0; index < from.constraints.size(); index++) {
+            mixed.constraints[index] = blended(from.constraints[index], to.constraints[index], weight);
+        }
+    }
     return mixed;
 }
 
@@ -88,13 +121,26 @@ Pose blend(const Pose& from, const Pose& to, std::span<const float> mask, float 
     for (std::size_t joint = 0; joint < from.joints.size(); joint++) {
         mixed.joints[joint] = blended(from.joints[joint], to.joints[joint], masked(mask, joint, weight));
     }
+    mixed.constraints = from.constraints;
+    if (from.constraints.size() == to.constraints.size()) {
+        for (std::size_t index = 0; index < from.constraints.size(); index++) {
+            mixed.constraints[index] = blended(from.constraints[index], to.constraints[index], masked(mask, from.constraints[index].joint, weight));
+        }
+    }
     return mixed;
 }
 
 Pose difference(const Pose& pose, const Pose& reference) {
     Pose change;
     change.joints.resize(pose.joints.size());
-    if (pose.joints.size() != reference.joints.size()) {
+    const bool alike = pose.joints.size() == reference.joints.size();
+    change.constraints.reserve(pose.constraints.size());
+    for (std::size_t index = 0; index < pose.constraints.size(); index++) {
+        // with no reference of its own, a constraint is compared with itself, which gives no change
+        const bool known = alike && pose.constraints.size() == reference.constraints.size();
+        change.constraints.push_back(internal::difference(pose.constraints[index], known ? reference.constraints[index] : pose.constraints[index]));
+    }
+    if (!alike) {
         return change;
     }
     for (std::size_t joint = 0; joint < pose.joints.size(); joint++) {
@@ -125,6 +171,12 @@ Pose add(const Pose& base, const Pose& change, float weight) {
     for (std::size_t joint = 0; joint < base.joints.size(); joint++) {
         sum.joints[joint] = added(base.joints[joint], change.joints[joint], clamped);
     }
+    sum.constraints = base.constraints;
+    if (base.constraints.size() == change.constraints.size()) {
+        for (std::size_t index = 0; index < base.constraints.size(); index++) {
+            sum.constraints[index] = internal::added(base.constraints[index], change.constraints[index], clamped);
+        }
+    }
     return sum;
 }
 
@@ -137,6 +189,13 @@ Pose add(const Pose& base, const Pose& change, std::span<const float> mask, floa
     for (std::size_t joint = 0; joint < base.joints.size(); joint++) {
         sum.joints[joint] = added(base.joints[joint], change.joints[joint], masked(mask, joint, weight));
     }
+    sum.constraints = base.constraints;
+    if (base.constraints.size() == change.constraints.size()) {
+        for (std::size_t index = 0; index < base.constraints.size(); index++) {
+            sum.constraints[index] =
+                internal::added(base.constraints[index], change.constraints[index], masked(mask, base.constraints[index].joint, weight));
+        }
+    }
     return sum;
 }
 
@@ -145,11 +204,7 @@ void palette(const Skeleton& skeleton, const Pose& pose, std::vector<glm::mat4>*
     // a parent precedes its children, so its global matrix is ready by the time a child needs it
     for (std::size_t index = 0; index < skeleton.joints.size(); index++) {
         const Skeleton::Joint& joint = skeleton.joints[index];
-        const Pose::Joint local = index < pose.joints.size()
-            ? pose.joints[index]
-            : Pose::Joint{ joint.translation, joint.rotation, joint.scale };
-        const glm::mat4 matrix = glm::translate(glm::mat4(1.0F), local.translation) * glm::mat4_cast(local.rotation) *
-            glm::scale(glm::mat4(1.0F), local.scale);
+        const glm::mat4 matrix = internal::matrixOf(internal::localOf(skeleton, pose, index));
         const glm::mat4& above = joint.parent < 0 ? skeleton.root : (*out)[static_cast<std::size_t>(joint.parent)];
         (*out)[index] = above * matrix;
     }

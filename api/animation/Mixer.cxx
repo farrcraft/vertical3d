@@ -5,6 +5,8 @@
 
 #include "Mixer.h"
 
+#include <api/animation/constraint/Values.h>
+#include <api/animation/internal/Constraints.h>
 #include <api/animation/internal/Steps.h>
 #include <api/animation/rig/Clip.h>
 
@@ -68,6 +70,7 @@ Pose posed(const Mixer::Entry& entry, std::span<const Clip> clips, const Pose& b
         // both are sampled over default joints, so a joint the clip does not key has no change
         Pose reference;
         reference.joints.resize(below.joints.size());
+        reference.constraints = below.constraints;
         Pose moved = reference;
         sample(clip, entry.begin, &reference);
         sample(clip, time, &moved);
@@ -77,6 +80,29 @@ Pose posed(const Mixer::Entry& entry, std::span<const Clip> clips, const Pose& b
     Pose over = below;
     sample(clip, time, &over);
     return entry.mask ? blend(below, over, *entry.mask, entry.weight) : blend(below, over, entry.weight);
+}
+
+/**
+ * Whether any of an entry shows on a joint.
+ **/
+bool reaches(const Mixer::Entry& entry, std::size_t joint) {
+    return entry.weight > 0.0F && (!entry.mask || (joint < entry.mask->size() && unit((*entry.mask)[joint]) > 0.0F));
+}
+
+/**
+ * Set the constraints' switches on a layer: those of the layers below, and over them what the
+ * newest entry's clip keys.
+ **/
+void switchOver(std::span<const Mixer::Entry> entries, std::span<const Clip> clips, const Pose& below, Pose* pose) {
+    std::vector<constraint::Values> keyed = below.constraints;
+    if (!entries.empty() && entries.back().clip < clips.size()) {
+        const Mixer::Entry& newest = entries.back();
+        internal::sampleSwitches(clips[newest.clip].constraints, newest.begin + newest.time, &keyed);
+    }
+    for (std::size_t index = 0; index < keyed.size(); index++) {
+        const bool shows = !entries.empty() && reaches(entries.back(), keyed[index].joint);
+        pose->constraints[index].switches = shows ? keyed[index].switches : below.constraints[index].switches;
+    }
 }
 
 /**
@@ -457,6 +483,7 @@ void sample(const Mixer& mixer, std::span<const Clip> clips, Pose* pose) {
             *pose = lowest ? alone : blend(*pose, alone, entry.share());
             lowest = false;
         }
+        switchOver(layer.showing(), clips, below, pose);
     }
 }
 

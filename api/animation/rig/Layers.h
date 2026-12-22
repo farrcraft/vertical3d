@@ -17,12 +17,13 @@ namespace v3d::animation::rig {
 /**
  * Write the pose a mixer's layers make over a rig's pose, from the lowest layer to the highest.
  *
- * Joints, colours and deform weights are mixed. The rest cannot be, so on each layer the entry
- * playing gives it, where its clip keys it. An entry being faded from keeps its attachments, their
- * sequences and its draw order until it reaches its thresholds, over every entry after it.
+ * Joints, colours, deform weights and constraints' numbers are mixed. The rest cannot be, so on
+ * each layer the entry playing gives it, where its clip keys it. An entry being faded from keeps
+ * its attachments, their sequences and its draw order until it reaches its thresholds, over every
+ * entry after it.
  *
- * A mask weighs a slot as it weighs the slot's joint. It does not weigh the draw order. An entry
- * at a weight of 0 changes nothing.
+ * A mask weighs a slot as it weighs the slot's joint, and a constraint as the first joint it
+ * poses. It does not weigh the draw order. An entry at a weight of 0 changes nothing.
  *
  * @param rig the slots, their joints and the attachments, which the clips' tracks index
  * @param mixer what plays
