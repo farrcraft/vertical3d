@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/constraint/Keys.h>
 #include <api/animation/rig/Clip.h>
 
 #include "Clip.h"
@@ -179,7 +180,8 @@ class Mixer final {
             Interrupted,  /**< another entry started after it on its layer **/
             Ended,        /**< it stopped playing, as an entry above it had faded in **/
             Completed,    /**< it reached its end, listed for each loop **/
-            Fired         /**< it passed an event key, listed for each loop **/
+            Fired,        /**< it passed an event key, listed for each loop **/
+            Reset         /**< it passed a key that puts springs at rest, listed for each loop **/
         };
 
         Kind kind = Kind::Started;
@@ -187,7 +189,7 @@ class Mixer final {
         uint32_t entry = 0;     /**< the entry's id **/
         uint32_t clip = none;
         float at = 0.0F;        /**< seconds into the step **/
-        std::size_t key = 0;    /**< for Fired, the key's place in the clip's events **/
+        std::size_t key = 0;    /**< for Fired, the key's place in the clip's events, and for Reset in its resets **/
         uint32_t event = 0;     /**< for Fired, the event the key names **/
     };
 
@@ -301,6 +303,11 @@ class Mixer final {
          * @return the event keys of a clip, none when it lies past the end
          **/
         std::span<const Event::Key> keys(uint32_t clip) const;
+
+        /**
+         * @return the resets of a clip, none when it lies past the end
+         **/
+        std::span<const constraint::Keys::Reset> resets(uint32_t clip) const;
     };
 
     /**
@@ -319,15 +326,20 @@ class Mixer final {
     struct Stretch final {
         Report report;
         std::span<const Event::Key> keys;   /**< its clip's **/
+        std::span<const constraint::Keys::Reset> resets;    /**< its clip's **/
         std::span<const Entry> above;       /**< the entries after it on its layer, as they stand at from **/
         float from;                         /**< seconds into the step **/
         float seconds;                      /**< how long the stretch is **/
         bool replaced;                      /**< whether another entry starts after it as the stretch ends **/
 
         /**
-         * Report one of the entry's keys, unless the entry is faded from and past its threshold.
+         * Report the entry's events and resets that are passed, unless the entry is faded from and
+         * past its threshold.
+         *
+         * @param when gives the seconds into the step that a key's time is passed at, or none
          **/
-        void fire(const Entry& entry, std::size_t key, float at) const;
+        template <typename When>
+        void fire(const Entry& entry, const When& when) const;
     };
 
     /**

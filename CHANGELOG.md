@@ -69,6 +69,11 @@ that section to its version, and the section becomes the release's notes.
   a chain that keeps each joint's length. `constraint::Path` lays a skeleton's joints along a curve,
   and `rig::constraint::Path` a rig's along the path a slot shows. `curve::Measured` gives the point
   at a length along any curve. `api/animation` now links `api/curve`.
+- Physics constraints spring a joint's translation, rotation, scale and, on a rig, shear, with
+  inertia, strength, damping, mass, wind, gravity and a limit on speed. `constraint::Physics` serves
+  a skeleton and `rig::constraint::Physics` a rig. Each figure keeps its own `Springs`, stepped by
+  `animation::step()` or `rig::step()` and interpolated to draw. A game can reset or carry them, and
+  a clip can key a reset.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.

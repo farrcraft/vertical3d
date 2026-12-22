@@ -25,4 +25,16 @@ glm::vec3 squareTo(const glm::vec3& direction);
  **/
 glm::quat shortestTurn(const glm::vec3& from, const glm::vec3& onto, const glm::vec3& axis, float weight);
 
+/**
+ * The turn about a vector by its length in radians.
+ **/
+glm::quat turnOf(const glm::vec3& vector);
+
+/**
+ * The vector turnOf() makes a turn from, the short way round.
+ *
+ * @param turn of unit length
+ **/
+glm::vec3 vectorOf(const glm::quat& turn);
+
 };  // namespace v3d::animation::internal

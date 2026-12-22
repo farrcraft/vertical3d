@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/Springs.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
 
@@ -105,5 +106,29 @@ class Solved final {
  * @param out written to, so a caller can reuse one across frames
  **/
 void solve(const Rig& rig, const Pose& pose, std::size_t skin, Solved* out);
+
+/**
+ * Solve with a figure's springs as they stand, without moving them on. Drawing calls it with
+ * springs interpolated between two steps.
+ *
+ * @param springs the figure's own. A figure without any solves as if every spring were at rest
+ **/
+void solve(const Rig& rig, const Pose& pose, std::size_t skin, const Springs& springs, Solved* out);
+
+/**
+ * Move a figure's springs on by one step and solve with them. Call it from simulate(), once in each
+ * step.
+ *
+ * Each spring moves as its constraint's turn comes, so it follows the constraints listed before it.
+ * One whose constraint is off, or left out by the skin, is put at rest.
+ *
+ * @param rig the joints, the constraints and the skins that own them
+ * @param pose the joints and the constraints' values at the end of the step, from the clips
+ * @param skin the skin shown, an index into the rig's
+ * @param motion how long the step is, where the figure stands and what blows on it
+ * @param springs the figure's own, written to
+ * @param out written to, so a caller can reuse one across steps
+ **/
+void step(const Rig& rig, const Pose& pose, std::size_t skin, const Springs::Motion& motion, Springs* springs, Solved* out);
 
 };  // namespace v3d::animation::rig

@@ -7,6 +7,12 @@
 
 #include <cstddef>
 
+namespace v3d::animation {
+
+struct Spring;
+
+};  // namespace v3d::animation
+
 namespace v3d::animation::rig {
 
 struct Pose;
@@ -18,7 +24,8 @@ namespace v3d::animation::rig::constraint {
 
 /**
  * The figure a rig's constraints are solved for. A constraint reads from it what is not a joint,
- * such as the path a slot shows.
+ * such as the path a slot shows or its
+ * spring.
  *
  * Its joints are where the clips put them. The solved pose has them as the constraints listed
  * before this one left them.
@@ -27,6 +34,7 @@ struct Subject final {
     const Rig& rig;
     const Pose& pose;
     std::size_t skin;  /**< the skin shown, an index into the rig's **/
+    const Spring& spring;  /**< the figure's own for this constraint, at rest for a figure without springs **/
 };
 
 };  // namespace v3d::animation::rig::constraint

@@ -15,18 +15,21 @@ v3d_add_test(animation
 	"SpriteClipTest.cxx"
 	"TrackTest.cxx"
 	"constraint/Follow.h"
-	"constraint/Idle.h"
 	"constraint/IkTest.cxx"
 	"constraint/MappingTest.cxx"
 	"constraint/OrderTest.cxx"
 	"constraint/PathTest.cxx"
-	"constraint/RigIkTest.cxx"
-	"constraint/RigMappingTest.cxx"
-	"constraint/RigPathTest.cxx"
-	"constraint/RigTest.cxx"
-	"constraint/RigTransformTest.cxx"
+	"constraint/PhysicsTest.cxx"
+	"constraint/ResetTest.cxx"
 	"constraint/SolveTest.cxx"
 	"constraint/TransformTest.cxx"
-	"constraint/ValuesTest.cxx")
+	"constraint/ValuesTest.cxx"
+	"rig/constraint/Idle.h"
+	"rig/constraint/IkTest.cxx"
+	"rig/constraint/MappingTest.cxx"
+	"rig/constraint/PathTest.cxx"
+	"rig/constraint/PhysicsTest.cxx"
+	"rig/constraint/SolveTest.cxx"
+	"rig/constraint/TransformTest.cxx")
 
 target_link_libraries(v3dtest_animation PRIVATE v3dlib_animation v3dlib_curve v3dlib_type)

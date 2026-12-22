@@ -31,6 +31,9 @@ an entity is `ecs::component::Mixer`, covered in [ECS.md](ECS.md#mixer).
 | `palette(skeleton, pose, &out)` | The matrices a vertex is skinned by: each joint made global, then multiplied by its inverse bind. A skeleton in its bind pose gives identity matrices. `out` is resized, so it can be reused across frames. |
 | `Solved` | Where a skeleton's [constraints](#constraints) put its joints, each relative to its parent and in the skeleton's space. |
 | `solve(skeleton, pose, &solved)` | Poses the joints by the skeleton's constraints, over the pose its clips gave. |
+| `Springs` | One figure's [springs](#springing-a-joint), kept from each step to the next. |
+| `step(skeleton, pose, motion, &springs, &solved)` | Moves a figure's springs on by a step, and poses the joints with them. |
+| `solve(skeleton, pose, springs, &solved)` | Poses the joints with a figure's springs as they stand, to draw them. |
 | `palette(skeleton, solved, &out)` | The matrices a vertex is skinned by, from a solved pose. |
 | `Mixer` | Plays several clips on one figure at once, on layers, with fades and queues. |
 | `Fades` | How long a mixer takes to change clips: a default, and a time for each pair that has its own. |
@@ -161,9 +164,9 @@ stepped.
 
 **Notices.** `notices()` lists what happened in the last step, by time and then by layer. Each holds
 its kind, its layer, the entry's id and clip, and the seconds into the step. A `Fired` one also
-holds the key's place in the clip and the event it names. What `play()` did since the step before
-is listed at the start of the next one. The next step replaces the list, so a game
-reads it after each step.
+holds the key's place in the clip and the event it names, and a `Reset` one the key's place. What
+`play()` did since the step before is listed at the start of the next one. The next step replaces
+the list, so a game reads it after each step.
 
 | Kind | When |
 |---|---|
@@ -172,6 +175,7 @@ reads it after each step.
 | `Ended` | It stopped playing, as an entry above it on its layer had faded in, or it was replaced before its own fade had begun. |
 | `Completed` | It reached its end. A looping entry lists one for each loop, up to 1024 in a step, and an entry being faded from still lists them. A still pose lists one, on its first step, and an empty entry lists none. |
 | `Fired` | It passed an event key, as [Events](#events) describes. |
+| `Reset` | It passed a key that puts [springs](#springing-a-joint) at rest. |
 
 Background: [ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md)
 
@@ -226,7 +230,8 @@ Background: [ADR-0317](../adr/scene/0317-animation-clips-key-named-events-with-d
 A constraint poses joints after the clips have, such as a foot held on a target. A `Skeleton` and a
 [`Rig`](#cut-out-rigs) each list theirs in `constraints`. Each is a `constraint::Solver`
 ([api/animation/constraint/](../../api/animation/constraint/)), or a `rig::constraint::Solver` for a
-rig. Many figures share them, so a solver holds no state of a figure.
+rig. Many figures share them, so a solver holds no state of a figure. Only a
+[physics constraint](#springing-a-joint) needs any, which each figure holds in its own `Springs`.
 
 ```cpp
 animation::Pose pose = animation::rest(skeleton);
@@ -489,13 +494,106 @@ each:
 | `ROTATION` | number | the weight | the weight |
 | `OFFSET` | number | none | the angle added to each joint, in radians |
 
+#### Springing a joint
+
+A physics constraint springs a joint towards where its clips and the constraints before put it.
+Hair, a tail or a cape then swings as its figure moves, falls under gravity and is blown by the
+wind.
+`constraint::Physics` ([Physics.h](../../api/animation/constraint/Physics.h)) solves it on a
+skeleton, and `rig::constraint::Physics`
+([Physics.h](../../api/animation/rig/constraint/Physics.h)) on a rig. A chain has one constraint for
+each joint, each listed after the one above it.
+
+```cpp
+skeleton.constraints.push_back(boost::make_shared<constraint::Physics>(constraint::Physics::Settings{
+    .name = "tail", .joint = tail, .tip = glm::vec3(0.0F, 0.3F, 0.0F), .tuning = { .strength = 60.0F, .gravity = 9.8F } }));
+...
+mixer.step(step, clips);                                          // in simulate()
+springs.reset(mixer, clips);                                      // the resets its clips key
+animation::Pose pose = animation::rest(skeleton);
+animation::sample(mixer, clips, &pose);
+animation::step(skeleton, pose, { .seconds = step, .place = transform.matrix() }, &springs, &solved);
+...
+const animation::Springs drawn = interpolate(before, springs, alpha);   // when drawing
+animation::solve(skeleton, drawnPose, drawn, &solved);
+```
+
+- **The figure's state.** The settings are shared by every figure. How far each joint is from its
+  place, and how fast it moves, are in the figure's `Springs`
+  ([Springs.h](../../api/animation/Springs.h)). It is a value, and a copy swings on apart.
+- **Stepping.** `animation::step()` and `rig::step()` move the springs on once and solve every
+  constraint. Call one in each `simulate()`, with the pose at the end of the step. A spring is
+  solved exactly over the step, so it is stable at any strength, and the same steps give the same
+  pose on every run.
+- **Drawing.** `solve()` with springs only reads them. Keep the springs from before the step, and
+  solve the drawn pose with `interpolate(from, to, alpha)`. `solve()` without springs leaves a
+  physics constraint's joint where it was.
+- **What moves a spring.** A joint's end stays behind as the joint moves or turns, whether its clips
+  or the figure's transform moved it. `Motion::place` takes the figure's space to the world at the
+  end of the step.
+- **The channels.** Translation springs the joint's origin, rotation turns the joint, and scale
+  stretches it along its length. On a rig, shear turns the x axis alone, by the same spring as the
+  rotation, and the two weights add. Each has a weight. Only the rotation's is above 0 by default.
+- **The end of the joint** is a skeleton constraint's `tip`, a point in the joint's space. On a rig
+  it is the joint's `length` along its x axis. A longer joint turns less for the same movement or
+  push. A rig's joint of no length feels only its turns. A skeleton's with its tip on its origin
+  neither turns nor stretches.
+- **A skeleton's joint** swings in any direction and never spins about its own length.
+- **Wind and gravity.** `Motion::wind` and `Motion::gravity` are directions in the world, whose
+  lengths multiply each constraint's `WIND` and `GRAVITY`. By default the wind blows along x and
+  things fall along -y. A game whose y runs down gives its own gravity, and one with gusts changes
+  the wind in each step. Both are held for the step.
+- **The units** of a movement, a limit, the wind and gravity are the skeleton's or the rig's own,
+  whatever size the figure is placed at.
+
+**When a figure jumps**, the game says so, before the next step. Without it the springs swing as if
+the figure had crossed the distance, at most at the limit.
+
+- `springs.reset()` puts every spring at rest, and `reset(index)` one constraint's. The joint
+  stands where the clips put it, with no velocity. The next step only notes where it stands. It is
+  drawn as a cut.
+- `springs.carry()` forgets how the figure's transform changes before the next step, and keeps the
+  swing. What the clips do in that step is still felt.
+- **A clip can key a reset.** `constraint::Keys::resets` holds the time of each, and the constraint
+  it is for or none for every one. A mixer lists it as a `Reset` notice when a step passes it, by
+  the same rules as an [event key](#events), the `eventThreshold` included.
+  `springs.reset(mixer, clips)` follows the notices.
+- A figure's first step starts at rest. A constraint that has just been turned on, or that the rig's
+  skin has just brought back, starts at rest too. At a weight of 0 a spring keeps stepping, unseen.
+
+A clip can key these values, and `Physics` names the index of each. `Settings::tuning` holds the
+first seven.
+
+| Value | Kind | What it does | Default |
+|---|---|---|---|
+| `INERTIA` | number | How much of the joint's movement is felt, from 0 to 1. At 0 only wind and gravity move it. | 1 |
+| `STRENGTH` | number | The pull back to its place, for each unit or radian away. | 100 |
+| `DAMPING` | number | The pull against its speed, for each unit or radian a second. It settles soonest near twice the square root of the strength times the mass. Above that it creeps back. | 10 |
+| `MASS` | number | Divides the strength, the damping and the wind, but not gravity. At least 0.0001. | 1 |
+| `WIND` | number | The push along the wind. | 0 |
+| `GRAVITY` | number | The speed gained in a second along gravity. | 0 |
+| `LIMIT` | number | The fastest movement that is felt, in units a second. | 100, or 5000 on a rig |
+| `TRANSLATION` | numbers | The weights on x, y and z of the skeleton's space, or on x and y of the rig's. | 0 |
+| `ROTATION` | number | The weight. | 1 |
+| `SCALE` | number | The weight along the joint's length. | 0 |
+| `SHEAR` | number | The weight, on a rig alone. | 0 |
+
+Background: [ADR-0319](../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md)
+
 #### Writing a solver
 
-A kind of constraint derives from `constraint::Solver` and defines `solve(values, &pose)`, which
-moves joints with `Solved::place()`. It mixes by `values.weight()` itself, and poses only the joints
-in its `writes`. A game can add a kind of its own this way. A rig's solver is also given a
-`rig::constraint::Subject` ([Subject.h](../../api/animation/rig/constraint/Subject.h)): the rig, the
-pose the clips gave, which says what each slot shows, and the skin.
+A kind of constraint derives from `constraint::Solver` and defines `solve(values, subject, &pose)`,
+which moves joints with `Solved::place()`. It mixes by `values.weight()` itself, and poses only the
+joints in its `writes`. A game can add a kind of its own this way. The subject is the figure: a
+`constraint::Subject` ([Subject.h](../../api/animation/constraint/Subject.h)) holds the skeleton,
+the pose the clips gave and the figure's spring for this constraint. A `rig::constraint::Subject`
+([Subject.h](../../api/animation/rig/constraint/Subject.h)) holds the rig, the pose, which says what
+each slot shows, the skin and the spring.
+
+A kind that keeps state between steps also defines `advance()`, which writes the figure's `Spring`
+([Spring.h](../../api/animation/Spring.h)). `step()` calls it before `solve()` at any weight, with
+the step as the figure sees it: its seconds, how the world seems to have moved, and the wind and
+gravity in the figure's space.
 
 - `place(joint, local)` puts a joint relative to its parent, and `place(joint, world)` puts it in
   the skeleton's space. Either carries every joint below it. `above(joint)` is what the joint is

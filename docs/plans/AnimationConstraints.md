@@ -77,7 +77,7 @@ number with no record, as the ADR index requires.
 | [4](#step-4--ik) | IK | `api/animation` | 0318 | done |
 | [5](#step-5--transform-constraints) | Transform constraints | `api/animation` | 0318 | done |
 | [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | done |
-| [7](#step-7--physics) | Physics | `api/animation` | 0319 | open |
+| [7](#step-7--physics) | Physics | `api/animation` | 0319 | done |
 | [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | open |
 | [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs` | 0318, 0319 | open |
 | [10](#step-10--constraints-from-gltf) | Constraints from glTF | `api/asset/media` | 0318 | open |
@@ -328,10 +328,34 @@ along its tangent. Moving the position slides the chain along the curve.
 
 ### Step 7 — Physics
 
-**Open.** A physics constraint springs a joint's translation, rotation, scale and shear towards
+A physics constraint springs a joint's translation, rotation, scale and shear towards
 where the clips and earlier constraints put it. Its settings are inertia, strength, damping, mass,
 wind, gravity and a limit on speed, each channel with a weight of its own. It steps and resets as
 step 2 decides.
+
+**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#springing-a-joint) states the rules. The
+objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the
+branch. What the later steps build on:
+
+* **`constraint::Physics` and `rig::constraint::Physics` each spring one joint**, so a chain has a
+  constraint for each. `internal/Swing` holds the arithmetic they share, and `internal/Damped` the
+  closed form.
+* **A figure's state is a `Springs`**, a value with a `Spring` for each constraint. One type serves
+  a skeleton and a rig.
+* **`step()` moves the springs and solves, and `solve()` with springs only reads them.** Step 9
+  calls the first in `simulate()`, and the second at draw with `interpolate(from, to, alpha)`.
+* **A skeleton's solver is given a `constraint::Subject`**, as a rig's is: the skeleton, the clips'
+  pose and the figure's spring. A slider can use it.
+* **A spring is held in the figure's space**, so a carry is drawn without a jump, and a reset is
+  drawn as a cut. Neither needs the springs' `Previous<>` settled, as step 2 expected.
+* **A keyed reset is `constraint::Keys::resets`**, which a mixer lists as a `Reset` notice.
+  `Springs::reset(mixer, clips)` follows it, between the mixer's step and the springs'. Step 9 calls
+  it.
+* **Damping is a rate, not the share of speed kept in a frame**, and gravity is not divided by the
+  mass. Step 10 converts a file that has them otherwise. It also checks that a time of a reset is
+  finite, and gives a skeleton's `tip`.
+* **A rig's cases are in `api/animation/tests/rig/constraint`**, and a skeleton's in
+  `api/animation/tests/constraint`.
 
 **Done when** tests find a joint at rest stays at rest. A joint whose parent moves swings and
 settles back where the clips put it. More damping settles it sooner. Gravity and wind pull it down

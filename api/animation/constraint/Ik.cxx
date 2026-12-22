@@ -8,6 +8,7 @@
 #include <api/animation/Solved.h>
 #include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Solver.h>
+#include <api/animation/constraint/Subject.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Chain.h>
 #include <api/animation/internal/Turn.h>
@@ -78,7 +79,7 @@ Constraint Ik::constraintOf(const Settings& settings) {
     return made;
 }
 
-void Ik::solve(const Values& values, Solved* pose) const {
+void Ik::solve(const Values& values, const Subject& /*subject*/, Solved* pose) const {
     if (settings_.second.has_value()) {
         reach(*settings_.second, values, pose);
     } else {

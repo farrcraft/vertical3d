@@ -78,7 +78,7 @@ class Ik final : public Solver {
      **/
     const Settings& settings() const noexcept;
 
-    void solve(const Values& values, Solved* pose) const override;
+    void solve(const Values& values, const Subject& subject, Solved* pose) const override;
 
  private:
     static Constraint constraintOf(const Settings& settings);

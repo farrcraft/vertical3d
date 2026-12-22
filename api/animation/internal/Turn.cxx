@@ -30,4 +30,15 @@ glm::quat shortestTurn(const glm::vec3& from, const glm::vec3& onto, const glm::
     return glm::angleAxis(angle * weight, axis);
 }
 
+glm::quat turnOf(const glm::vec3& vector) {
+    const float angle = glm::length(vector);
+    return angle > std::numeric_limits<float>::min() ? glm::angleAxis(angle, vector / angle) : glm::identity<glm::quat>();
+}
+
+glm::vec3 vectorOf(const glm::quat& turn) {
+    const glm::vec3 about = glm::vec3(turn.x, turn.y, turn.z) * (turn.w < 0.0F ? -1.0F : 1.0F);
+    const float sine = glm::length(about);
+    return sine > std::numeric_limits<float>::min() ? about * (2.0F * std::atan2(sine, std::abs(turn.w)) / sine) : glm::vec3(0.0F);
+}
+
 };  // namespace v3d::animation::internal

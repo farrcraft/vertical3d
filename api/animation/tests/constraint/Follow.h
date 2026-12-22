@@ -9,6 +9,7 @@
 #include <api/animation/Solved.h>
 #include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Solver.h>
+#include <api/animation/constraint/Subject.h>
 #include <api/animation/constraint/Values.h>
 
 #include <cstdint>
@@ -45,7 +46,7 @@ class Follow final : public Solver {
             .name = "follow", .reads = { target }, .writes = { joint }, .numbers = { weight, 0.0F }, .switches = { true, false } });
     }
 
-    void solve(const Values& values, Solved* pose) const override {
+    void solve(const Values& values, const Subject& /*subject*/, Solved* pose) const override {
         const std::uint16_t joint = constraint().writes.front();
         glm::mat4 world = pose->world(joint);
         glm::vec4 there = pose->world(constraint().reads.front())[3];

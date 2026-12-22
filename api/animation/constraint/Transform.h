@@ -79,7 +79,7 @@ class Transform final : public Solver {
      **/
     const Settings& settings() const noexcept;
 
-    void solve(const Values& values, Solved* pose) const override;
+    void solve(const Values& values, const Subject& subject, Solved* pose) const override;
 
     /**
      * @param pose the joints, such as a skeleton's at rest

@@ -7,6 +7,7 @@
 #include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Order.h>
 #include <api/animation/rig/Rig.h>
+#include <api/animation/tests/rig/constraint/Idle.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -18,7 +19,6 @@
 #include <boost/test/unit_test.hpp>
 
 #include "Follow.h"
-#include "Idle.h"
 
 using v3d::animation::Skeleton;
 using v3d::animation::constraint::Constraint;

@@ -5,6 +5,7 @@
 
 #include "Mixer.h"
 
+#include <api/animation/constraint/Keys.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Constraints.h>
 #include <api/animation/internal/Steps.h>
@@ -15,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -179,14 +181,32 @@ std::span<const Event::Key> Mixer::Sources::keys(uint32_t clip) const {
     return clip < figures.size() ? std::span<const Event::Key>(figures[clip].events) : std::span<const Event::Key>();
 }
 
+std::span<const constraint::Keys::Reset> Mixer::Sources::resets(uint32_t clip) const {
+    if (clip < clips.size()) {
+        return clips[clip].constraints.resets;
+    }
+    return clip < figures.size() ? std::span<const constraint::Keys::Reset>(figures[clip].constraints.resets) : std::span<const constraint::Keys::Reset>();
+}
+
 void Mixer::Report::add(Notice::Kind kind, const Entry& entry, float at) const {
     list->push_back(Notice{ .kind = kind, .layer = layer, .entry = entry.id, .clip = entry.clip, .at = at });
 }
 
-void Mixer::Stretch::fire(const Entry& entry, std::size_t key, float at) const {
-    if (holds(above, entry.eventThreshold, at - from)) {
-        report.list->push_back(Notice{ .kind = Notice::Kind::Fired, .layer = report.layer, .entry = entry.id, .clip = entry.clip,
-            .at = at, .key = key, .event = keys[key].event });
+template <typename When>
+void Mixer::Stretch::fire(const Entry& entry, const When& when) const {
+    for (std::size_t key = 0; key < keys.size(); key++) {
+        const std::optional<float> at = when(keys[key].time);
+        if (at.has_value() && holds(above, entry.eventThreshold, *at - from)) {
+            report.list->push_back(Notice{ .kind = Notice::Kind::Fired, .layer = report.layer, .entry = entry.id, .clip = entry.clip,
+                .at = *at, .key = key, .event = keys[key].event });
+        }
+    }
+    for (std::size_t key = 0; key < resets.size(); key++) {
+        const std::optional<float> at = when(resets[key].time);
+        if (at.has_value() && holds(above, entry.eventThreshold, *at - from)) {
+            report.list->push_back(Notice{ .kind = Notice::Kind::Reset, .layer = report.layer, .entry = entry.id, .clip = entry.clip,
+                .at = *at, .key = key });
+        }
     }
 }
 
@@ -310,21 +330,18 @@ void Mixer::open(Entry* entry, const Stretch& stretch, float at) {
         return;
     }
     entry->opened = true;
-    for (std::size_t key = 0; key < stretch.keys.size(); key++) {
-        if (stretch.keys[key].time == entry->begin) {
-            stretch.fire(*entry, key, at);
-        }
-    }
+    stretch.fire(*entry, [&](float key) { return key == entry->begin ? std::optional<float>(at) : std::nullopt; });
 }
 
 void Mixer::pass(Entry* entry, const Stretch& stretch, float time, float at) {
-    for (std::size_t key = 0; key < stretch.keys.size(); key++) {
-        const float keyed = stretch.keys[key].time - entry->begin;
+    stretch.fire(*entry, [&](float key) -> std::optional<float> {
+        const float keyed = key - entry->begin;
         if (entry->time < keyed && keyed <= time) {
             // rounding could put the key just outside the stretch
-            stretch.fire(*entry, key, std::clamp(at - ((time - keyed) / entry->speed), stretch.from, at));
+            return std::clamp(at - ((time - keyed) / entry->speed), stretch.from, at);
         }
-    }
+        return std::nullopt;
+    });
     entry->time = time;
 }
 
@@ -425,6 +442,7 @@ void Mixer::travel(const Report& report, const Sources& sources, float seconds) 
             const Stretch stretch{
                 .report = report,
                 .keys = sources.keys(entry.clip),
+                .resets = sources.resets(entry.clip),
                 .above = above,
                 .from = at,
                 .seconds = span,

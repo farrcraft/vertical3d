@@ -9,6 +9,7 @@
 #include <api/animation/Solved.h>
 #include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Solver.h>
+#include <api/animation/constraint/Subject.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Numbers.h>
 #include <api/animation/internal/Placed.h>
@@ -64,7 +65,7 @@ float Mapping::valueOf(const Pose::Joint& place, Property property, const glm::q
     return 0.0F;
 }
 
-void Mapping::solve(const Values& values, Solved* pose) const {
+void Mapping::solve(const Values& values, const Subject& /*subject*/, Solved* pose) const {
     const internal::Range range{ .inputStart = values.numbers[INPUT_START],
         .inputEnd = values.numbers[INPUT_END],
         .outputStart = values.numbers[OUTPUT_START],

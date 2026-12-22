@@ -8,6 +8,7 @@
 #include <api/animation/Channel.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace v3d::animation::constraint {
@@ -42,8 +43,17 @@ struct Keys final {
         std::vector<bool> values;       /**< one for each time **/
     };
 
+    /**
+     * A moment a clip puts springs at rest.
+     **/
+    struct Reset final {
+        std::optional<std::uint16_t> constraint{};  /**< into the skeleton's or the rig's constraints, or none for every one **/
+        float time{ 0.0F };                         /**< in seconds **/
+    };
+
     std::vector<Number> numbers{};
     std::vector<Switch> switches{};
+    std::vector<Reset> resets{};  /**< for a Mixer to report, and Springs to follow **/
 };
 
 };  // namespace v3d::animation::constraint

@@ -10,6 +10,7 @@
 #include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Solver.h>
 #include <api/animation/constraint/Space.h>
+#include <api/animation/constraint/Subject.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Laid.h>
 #include <api/animation/internal/Numbers.h>
@@ -64,7 +65,7 @@ std::vector<float> Path::lengths(const Solved& pose) const {
     return each;
 }
 
-void Path::solve(const Values& values, Solved* pose) const {
+void Path::solve(const Values& values, const Subject& /*subject*/, Solved* pose) const {
     if (!shape_.has_value()) {
         return;
     }

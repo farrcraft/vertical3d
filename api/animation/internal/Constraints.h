@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/Spring.h>
 #include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Keys.h>
 #include <api/animation/constraint/Values.h>
@@ -41,27 +42,46 @@ constraint::Values difference(const constraint::Values& values, const constraint
 constraint::Values added(const constraint::Values& base, const constraint::Values& change, float weight);
 
 /**
- * Solve one constraint of a list, unless it is off, weighs nothing or names a joint the pose lacks.
- * It solves with the values it is set up with when the pose holds none that fit it.
+ * The values a constraint solves with: a pose's, or the ones it is set up with when the pose holds
+ * none that fit it.
  *
- * @tparam Solver a skeleton's or a rig's
- * @tparam Solved the solved pose the solver writes
- * @tparam Subject what else the solver is given: a rig's subject, or nothing for a skeleton
- * @param solver the constraint
+ * @param rule the constraint
  * @param posed the values a pose holds for each constraint
  * @param index the constraint's place in the list
- * @param out the pose so far, and written to
- * @param subject passed to the solver after the values
+ * @param setup filled and returned when the pose's do not fit
  **/
-template <typename Solver, typename Solved, typename... Subject>
-void solveOne(const Solver& solver, const std::vector<constraint::Values>& posed, std::size_t index, Solved* out, const Subject&... subject) {
-    const constraint::Constraint& rule = solver.constraint();
-    const bool fits = index < posed.size() && posed[index].numbers.size() == rule.numbers.size() &&
-        posed[index].switches.size() == rule.switches.size();
-    const constraint::Values setup = fits ? constraint::Values{} : rule.rest();
-    const constraint::Values& values = fits ? posed[index] : setup;
-    if (values.on() && values.weight() > 0.0F && rule.within(out->size())) {
-        solver.solve(values, subject..., out);
+const constraint::Values& fitting(const constraint::Constraint& rule, const std::vector<constraint::Values>& posed, std::size_t index,
+    constraint::Values* setup);
+
+/**
+ * Solve one constraint, unless it is off, weighs nothing or names a joint the pose lacks.
+ *
+ * @tparam Solver a skeleton's or a rig's
+ * @tparam Subject what the solver is given of the figure
+ * @tparam Solved the solved pose the solver writes
+ * @param out the pose so far, and written to
+ **/
+template <typename Solver, typename Subject, typename Solved>
+void solveOne(const Solver& solver, const constraint::Values& values, const Subject& subject, Solved* out) {
+    if (values.on() && values.weight() > 0.0F && solver.constraint().within(out->size())) {
+        solver.solve(values, subject, out);
+    }
+}
+
+/**
+ * Move one constraint's spring on, or put it at rest when the constraint is off or names a joint
+ * the pose lacks.
+ *
+ * @param pose the pose so far
+ * @param spring the one the subject holds, and written to
+ **/
+template <typename Solver, typename Subject, typename Solved>
+void advanceOne(const Solver& solver, const constraint::Values& values, const Subject& subject, const Spring::Step& step, const Solved& pose,
+    Spring* spring) {
+    if (values.on() && solver.constraint().within(pose.size())) {
+        solver.advance(values, subject, step, pose, spring);
+    } else {
+        *spring = Spring{};
     }
 }
 

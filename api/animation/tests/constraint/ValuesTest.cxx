@@ -15,6 +15,7 @@
 #include <api/animation/rig/Layers.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
+#include <api/animation/tests/rig/constraint/Idle.h>
 
 #include <cstdint>
 #include <limits>
@@ -24,7 +25,6 @@
 #include <boost/test/unit_test.hpp>
 
 #include "Follow.h"
-#include "Idle.h"
 
 using v3d::animation::Channel;
 using v3d::animation::Clip;

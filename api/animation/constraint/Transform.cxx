@@ -10,6 +10,7 @@
 #include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Solver.h>
 #include <api/animation/constraint/Space.h>
+#include <api/animation/constraint/Subject.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Numbers.h>
 #include <api/animation/internal/Placed.h>
@@ -107,7 +108,7 @@ Pose::Joint Transform::followed(const Values& values, const Solved& pose) const 
         .scale = target.place().scale * threeAt(values.numbers, OFFSET_SCALE, 1.0F) };
 }
 
-void Transform::solve(const Values& values, Solved* pose) const {
+void Transform::solve(const Values& values, const Subject& /*subject*/, Solved* pose) const {
     const bool add = values.switches[ADD];
     const glm::vec3 translation = weightsAt(values, TRANSLATION);
     const float rotation = internal::held(values.numbers[ROTATION]) * values.weight();

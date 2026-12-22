@@ -5,6 +5,9 @@
 
 #include "Solved.h"
 
+#include <api/animation/Spring.h>
+#include <api/animation/Springs.h>
+#include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Constraints.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Pose.h>
@@ -99,13 +102,42 @@ void Solved::carry(std::size_t joint) {
 }
 
 void solve(const Rig& rig, const Pose& pose, std::size_t skin, Solved* out) {
+    solve(rig, pose, skin, Springs{}, out);
+}
+
+void solve(const Rig& rig, const Pose& pose, std::size_t skin, const Springs& springs, Solved* out) {
     out->start(rig, pose);
-    const constraint::Subject subject{ .rig = rig, .pose = pose, .skin = skin };
     for (std::size_t index = 0; index < rig.constraints.size(); index++) {
-        if (!leftOut(rig, index, skin)) {
-            const constraint::Solver& solver = *rig.constraints[index];
-            animation::internal::solveOne(solver, pose.constraints, index, out, subject);
+        if (leftOut(rig, index, skin)) {
+            continue;
         }
+        const constraint::Solver& solver = *rig.constraints[index];
+        animation::constraint::Values setup;
+        const animation::constraint::Values& values = animation::internal::fitting(solver.constraint(), pose.constraints, index, &setup);
+        const constraint::Subject subject{ .rig = rig, .pose = pose, .skin = skin, .spring = springs.at(index) };
+        animation::internal::solveOne(solver, values, subject, out);
+    }
+}
+
+void step(const Rig& rig, const Pose& pose, std::size_t skin, const Springs::Motion& motion, Springs* springs, Solved* out) {
+    const Spring::Step seen = springs->begin(motion, rig.constraints.size());
+    if (seen.seconds <= 0.0F) {
+        solve(rig, pose, skin, *springs, out);
+        return;
+    }
+    out->start(rig, pose);
+    for (std::size_t index = 0; index < rig.constraints.size(); index++) {
+        Spring* spring = springs->hold(index);
+        if (leftOut(rig, index, skin)) {
+            *spring = Spring{};
+            continue;
+        }
+        const constraint::Solver& solver = *rig.constraints[index];
+        animation::constraint::Values setup;
+        const animation::constraint::Values& values = animation::internal::fitting(solver.constraint(), pose.constraints, index, &setup);
+        const constraint::Subject subject{ .rig = rig, .pose = pose, .skin = skin, .spring = *spring };
+        animation::internal::advanceOne(solver, values, subject, seen, *out, spring);
+        animation::internal::solveOne(solver, values, subject, out);
     }
 }
 

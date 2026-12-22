@@ -6,6 +6,7 @@
 #include "Constraints.h"
 
 #include <api/animation/Channel.h>
+#include <api/animation/constraint/Constraint.h>
 #include <api/animation/constraint/Keys.h>
 #include <api/animation/constraint/Values.h>
 
@@ -80,6 +81,15 @@ constraint::Values added(const constraint::Values& base, const constraint::Value
         sum.numbers[number] = base.numbers[number] + (change.numbers[number] * weight);
     }
     return sum;
+}
+
+const constraint::Values& fitting(const constraint::Constraint& rule, const std::vector<constraint::Values>& posed, std::size_t index,
+    constraint::Values* setup) {
+    if (index < posed.size() && posed[index].numbers.size() == rule.numbers.size() && posed[index].switches.size() == rule.switches.size()) {
+        return posed[index];
+    }
+    *setup = rule.rest();
+    return *setup;
 }
 
 };  // namespace v3d::animation::internal

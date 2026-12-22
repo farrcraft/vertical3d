@@ -7,6 +7,7 @@
 
 #include <api/animation/Pose.h>
 #include <api/animation/Skeleton.h>
+#include <api/animation/Springs.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -100,6 +101,29 @@ class Solved final {
  * @param out written to, so a caller can reuse one across frames
  **/
 void solve(const Skeleton& skeleton, const Pose& pose, Solved* out);
+
+/**
+ * Solve with a figure's springs as they stand, without moving them on. Drawing calls it with
+ * springs interpolated between two steps.
+ *
+ * @param springs the figure's own. A figure without any solves as if every spring were at rest
+ **/
+void solve(const Skeleton& skeleton, const Pose& pose, const Springs& springs, Solved* out);
+
+/**
+ * Move a figure's springs on by one step and solve with them. Call it from simulate(), once in each
+ * step.
+ *
+ * Each spring moves as its constraint's turn comes, so it follows the constraints listed before it.
+ * One whose constraint is off is put at rest.
+ *
+ * @param skeleton the joints and the constraints
+ * @param pose the joints and the constraints' values at the end of the step, from the clips
+ * @param motion how long the step is, where the figure stands and what blows on it
+ * @param springs the figure's own, written to
+ * @param out written to, so a caller can reuse one across steps
+ **/
+void step(const Skeleton& skeleton, const Pose& pose, const Springs::Motion& motion, Springs* springs, Solved* out);
 
 /**
  * The matrices a vertex is skinned by, from a solved pose: each joint times its inverse bind.

@@ -7,7 +7,11 @@
 
 #include <api/animation/Pose.h>
 #include <api/animation/Skeleton.h>
+#include <api/animation/Spring.h>
+#include <api/animation/Springs.h>
 #include <api/animation/constraint/Solver.h>
+#include <api/animation/constraint/Subject.h>
+#include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Constraints.h>
 #include <api/animation/internal/Local.h>
 
@@ -90,10 +94,34 @@ void Solved::carry(std::size_t joint) {
 }
 
 void solve(const Skeleton& skeleton, const Pose& pose, Solved* out) {
+    solve(skeleton, pose, Springs{}, out);
+}
+
+void solve(const Skeleton& skeleton, const Pose& pose, const Springs& springs, Solved* out) {
     out->start(skeleton, pose);
     for (std::size_t index = 0; index < skeleton.constraints.size(); index++) {
         const constraint::Solver& solver = *skeleton.constraints[index];
-        internal::solveOne(solver, pose.constraints, index, out);
+        constraint::Values setup;
+        const constraint::Values& values = internal::fitting(solver.constraint(), pose.constraints, index, &setup);
+        internal::solveOne(solver, values, constraint::Subject{ .skeleton = skeleton, .pose = pose, .spring = springs.at(index) }, out);
+    }
+}
+
+void step(const Skeleton& skeleton, const Pose& pose, const Springs::Motion& motion, Springs* springs, Solved* out) {
+    const Spring::Step seen = springs->begin(motion, skeleton.constraints.size());
+    if (seen.seconds <= 0.0F) {
+        solve(skeleton, pose, *springs, out);
+        return;
+    }
+    out->start(skeleton, pose);
+    for (std::size_t index = 0; index < skeleton.constraints.size(); index++) {
+        const constraint::Solver& solver = *skeleton.constraints[index];
+        constraint::Values setup;
+        const constraint::Values& values = internal::fitting(solver.constraint(), pose.constraints, index, &setup);
+        Spring* spring = springs->hold(index);
+        const constraint::Subject subject{ .skeleton = skeleton, .pose = pose, .spring = *spring };
+        internal::advanceOne(solver, values, subject, seen, *out, spring);
+        internal::solveOne(solver, values, subject, out);
     }
 }
 
