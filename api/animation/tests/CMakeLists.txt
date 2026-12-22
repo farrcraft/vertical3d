@@ -7,6 +7,7 @@ v3d_add_test(animation
 	"EventTest.cxx"
 	"MixerEventTest.cxx"
 	"MixerInterpolateTest.cxx"
+	"MixerRigTest.cxx"
 	"MixerTest.cxx"
 	"MixerTimingTest.cxx"
 	"PoseTest.cxx"

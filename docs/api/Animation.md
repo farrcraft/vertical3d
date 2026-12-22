@@ -66,7 +66,8 @@ A mask is a weight for each joint, in skeleton order, so a clip can move only an
 
 A `Mixer` ([api/animation/Mixer.h](../../api/animation/Mixer.h)) plays clips on a stack of layers,
 applied from lowest to highest. Each layer plays one clip at a time. A clip is an index into the
-model's clips, and the mixer holds only where each stands, so many figures play one set of clips.
+clips of a model or [a rig](#a-rig-through-a-mixer), and the mixer holds only where each stands, so
+many figures play one set of clips.
 The mixer is a value, reads no file and draws nothing. Which clip plays, and when, is the game's
 decision.
 
@@ -95,6 +96,8 @@ animation::sample(mixer, clips, &pose);         // when drawing
 | `fade` | The seconds its fade in takes. Without one, the mixer's `Fades` give it. |
 | `easing` | The fade's `Curve`, or null for the easing of the mixer's `Fades`. |
 | `eventThreshold` | How far the clip still reports its [events](#events) while it is faded from, from 0 for never to 1 for until it ends. |
+| `attachmentThreshold` | How far a rig's clip keeps its attachments and their sequences while it is faded from, on the same scale. |
+| `drawOrderThreshold` | How far a rig's clip keeps its draw order while it is faded from, on the same scale. |
 | `restart` | Whether `play()` starts the clip again when the layer is already playing it. |
 
 - **`play(layer, start)`** starts a clip now and drops what was queued on the layer. Playing the
@@ -283,6 +286,7 @@ and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#r
 | `rest(rig)` | The setup pose. Sample a clip over it. |
 | `sample(rig, clip, time, &pose)` | Writes what the clip keys into the pose. |
 | `blend(from, to, weight)` | Mixes two poses. |
+| `sample(rig, mixer, clips, &pose)` | Writes the pose a [mixer's](#a-rig-through-a-mixer) layers make over a pose. |
 | `world(rig, pose, &out)` | Each joint's 2D affine matrix in the rig's space. |
 | `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. |
 | `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. |
@@ -311,6 +315,48 @@ keyed for one attachment leaves any other attachment the slot shows on its setup
 **Blending.** `blend()` lerps translations, scales and colours, and turns angles and shears the
 short way round. It lerps the deform weights of one mesh. The attachments, sequence images, draw
 order and inheritance come from `from` at a weight up to one half and from `to` above it.
+
+#### A rig through a mixer
+
+A [`Mixer`](#mixer) plays a rig's clips as it plays a skeleton's, with the same layers, fades,
+queues and notices. A clip is then an index into the rig's clips. `step(seconds, clips)` takes
+those clips for their event keys, and `interpolate()` draws between steps.
+`sample(rig, mixer, clips, &pose)`, in
+[api/animation/rig/Layers.h](../../api/animation/rig/Layers.h), writes the pose.
+
+```cpp
+mixer.play(0, { .clip = walk, .end = clips[walk].duration, .loops = true });
+mixer.play(1, { .clip = fist });
+...
+mixer.step(step, clips);                        // in simulate()
+...
+animation::rig::Pose pose = animation::rig::rest(rig);
+animation::rig::sample(rig, mixer, clips, &pose);   // when drawing
+```
+
+- **What mixes.** Joint transforms, slot colours and deform weights mix by each entry's weight and
+  fade. Angles and shears turn the short way round.
+- **What does not.** An attachment, a sequence's image, the draw order and what a joint inherits
+  cannot be mixed. On each layer the newest entry gives those its clip keys, from the moment it
+  starts and at any weight above 0. The rest show the layers below.
+- **Thresholds.** An entry being faded from keeps its attachments and their sequences while the fade
+  is below its `attachmentThreshold`, and its draw order while the fade is below its
+  `drawOrderThreshold`. The fade is read after its easing. In a chain, it is the fade above the
+  entry that has gone furthest, and the oldest entry that still holds is the one that shows. Both
+  thresholds are 0 unless the entry sets them, so the clip fading in changes them at once. What a
+  joint inherits has no threshold, and always changes at once.
+- **Deform weights** mix from 0 for an entry that bends a mesh nothing else does. A slot holds the
+  weights of one mesh. Where a layer's entries bend different ones, it is the mesh of the entry
+  whose attachments show.
+- **A mask** weighs a slot as it weighs the joint the slot stands on. An attachment, a sequence and
+  what a joint inherits change where that weight is above 0. The draw order belongs to the whole
+  figure, so a mask does not hold it back.
+- **An additive entry** adds each joint's movement and turn, the factor its scale grew by, and the
+  change in each colour and deform weight, all from its own pose at `begin`. A turn of more than
+  half a circle is kept. A colour is held between 0 and 1. What cannot be mixed is set, as any
+  other entry sets it.
+
+#### Drawing a rig
 
 **Parts.** `parts()` skips a slot that shows nothing, shows an attachment that is not drawn, or
 stands on a joint the skin leaves out. A joint a skin owns is left out while another skin is shown,

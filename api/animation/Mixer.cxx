@@ -6,6 +6,7 @@
 #include "Mixer.h"
 
 #include <api/animation/internal/Steps.h>
+#include <api/animation/rig/Clip.h>
 
 #include <algorithm>
 #include <cmath>
@@ -135,16 +136,29 @@ float Mixer::Entry::share(float ahead) const {
     return easing ? unit(easing->sample(passed)) : passed;
 }
 
+std::span<const Mixer::Entry> Mixer::Layer::showing() const {
+    const std::span<const Entry> all(entries);
+    std::size_t first = all.empty() ? 0 : all.size() - 1;
+    // an entry that has faded in covers every one before it
+    while (first > 0 && all[first].share() < 1.0F) {
+        first--;
+    }
+    return all.subspan(first);
+}
+
+std::span<const Event::Key> Mixer::Sources::keys(uint32_t clip) const {
+    if (clip < clips.size()) {
+        return clips[clip].events;
+    }
+    return clip < figures.size() ? std::span<const Event::Key>(figures[clip].events) : std::span<const Event::Key>();
+}
+
 void Mixer::Report::add(Notice::Kind kind, const Entry& entry, float at) const {
     list->push_back(Notice{ .kind = kind, .layer = layer, .entry = entry.id, .clip = entry.clip, .at = at });
 }
 
 void Mixer::Stretch::fire(const Entry& entry, std::size_t key, float at) const {
-    float covered = 0.0F;
-    for (const Entry& over : above) {
-        covered = std::max(covered, over.share(at - from));
-    }
-    if (above.empty() || covered < entry.eventThreshold) {
+    if (holds(above, entry.eventThreshold, at - from)) {
         report.list->push_back(Notice{ .kind = Notice::Kind::Fired, .layer = report.layer, .entry = entry.id, .clip = entry.clip,
             .at = at, .key = key, .event = keys[key].event });
     }
@@ -185,11 +199,19 @@ void Mixer::speed(std::size_t layer, float value) {
 }
 
 void Mixer::step(float seconds, std::span<const Clip> clips) {
+    run({ .clips = clips, .figures = {} }, seconds);
+}
+
+void Mixer::step(float seconds, std::span<const rig::Clip> clips) {
+    run({ .clips = {}, .figures = clips }, seconds);
+}
+
+void Mixer::run(const Sources& sources, float seconds) {
     notices_.clear();
     std::swap(notices_, pending_);
     if (std::isfinite(seconds) && seconds > 0.0F) {
         for (std::size_t layer = 0; layer < layers_.size(); layer++) {
-            travel(Report{ .layer = layer, .list = &notices_ }, clips, seconds);
+            travel(Report{ .layer = layer, .list = &notices_ }, sources, seconds);
         }
     }
     std::ranges::stable_sort(notices_, [](const Notice& one, const Notice& other) {
@@ -203,6 +225,10 @@ const std::vector<Mixer::Notice>& Mixer::notices() const noexcept {
 
 const std::vector<Mixer::Layer>& Mixer::layers() const noexcept {
     return layers_;
+}
+
+bool Mixer::holds(std::span<const Entry> above, float threshold, float ahead) {
+    return std::ranges::all_of(above, [&](const Entry& over) { return over.share(ahead) < threshold; });
 }
 
 Mixer::Entry Mixer::entered(uint32_t id, const Start& start) {
@@ -219,6 +245,8 @@ Mixer::Entry Mixer::entered(uint32_t id, const Start& start) {
     entry.mask = start.mask;
     entry.easing = start.easing;
     entry.eventThreshold = unit(start.eventThreshold);
+    entry.attachmentThreshold = unit(start.attachmentThreshold);
+    entry.drawOrderThreshold = unit(start.drawOrderThreshold);
     return entry;
 }
 
@@ -352,7 +380,7 @@ void Mixer::turn(const Report& report, float at) {
     enter(next, report, at);
 }
 
-void Mixer::travel(const Report& report, std::span<const Clip> clips, float seconds) {
+void Mixer::travel(const Report& report, const Sources& sources, float seconds) {
     Layer& layer = layers_[report.layer];
     float at = 0.0F;
     // the step is cut at each moment a fade finishes or a queued clip's wait changes, so that
@@ -370,7 +398,7 @@ void Mixer::travel(const Report& report, std::span<const Clip> clips, float seco
             const std::span<const Entry> above = std::span<const Entry>(layer.entries).subspan(index + 1);
             const Stretch stretch{
                 .report = report,
-                .keys = entry.clip < clips.size() ? std::span<const Event::Key>(clips[entry.clip].events) : std::span<const Event::Key>(),
+                .keys = sources.keys(entry.clip),
                 .above = above,
                 .from = at,
                 .seconds = span,
@@ -422,19 +450,12 @@ Mixer interpolate(const Mixer& from, const Mixer& to, float alpha) {
 
 void sample(const Mixer& mixer, std::span<const Clip> clips, Pose* pose) {
     for (const Mixer::Layer& layer : mixer.layers()) {
-        const std::vector<Mixer::Entry>& entries = layer.entries;
-        if (entries.empty()) {
-            continue;
-        }
-        // an entry that has faded in covers every one before it
-        std::size_t first = entries.size() - 1;
-        while (first > 0 && entries[first].share() < 1.0F) {
-            first--;
-        }
         const Pose below = *pose;
-        *pose = posed(entries[first], clips, below);
-        for (std::size_t entry = first + 1; entry < entries.size(); entry++) {
-            *pose = blend(*pose, posed(entries[entry], clips, below), entries[entry].share());
+        bool lowest = true;
+        for (const Mixer::Entry& entry : layer.showing()) {
+            const Pose alone = posed(entry, clips, below);
+            *pose = lowest ? alone : blend(*pose, alone, entry.share());
+            lowest = false;
         }
     }
 }

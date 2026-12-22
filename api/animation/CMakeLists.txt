@@ -15,6 +15,7 @@ v3d_add_api_library(animation
 	"rig/Clip.h"
 	"rig/Image.h"
 	"rig/Joint.h"
+	"rig/Layers.h" "rig/Layers.cxx"
 	"rig/Outline.h" "rig/Outline.cxx"
 	"rig/Part.h" "rig/Part.cxx"
 	"rig/Pose.h" "rig/Pose.cxx"
@@ -32,7 +33,10 @@ v3d_add_api_library(animation
 	"rig/attachment/Vertices.h"
 	"rig/internal/Figure.h" "rig/internal/Figure.cxx"
 	"rig/internal/Images.h"
+	"rig/internal/Mix.h" "rig/internal/Mix.cxx"
 	"rig/internal/PartList.h"
+	"rig/internal/Reach.h"
+	"rig/internal/Sample.h" "rig/internal/Sample.cxx"
 )
 
 # PUBLIC: every header here holds glm values, and Curve, Event, Track and SpriteClip return the

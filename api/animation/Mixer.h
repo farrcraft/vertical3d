@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <api/animation/rig/Clip.h>
+
 #include "Clip.h"
 #include "Curve.h"
 #include "Event.h"
@@ -95,6 +97,15 @@ class Mixer final {
          **/
         float eventThreshold = 0.0F;
 
+        /**
+         * How far a rig's clip keeps its attachments and their sequences while it is faded from,
+         * and how far it keeps its draw order. Each holds while the share of the entries above it
+         * is below its threshold. At 0 the clip fading in gives them at once, and at 1 this one
+         * gives them until it ends. A skeleton has neither.
+         **/
+        float attachmentThreshold = 0.0F;
+        float drawOrderThreshold = 0.0F;
+
         /** Whether play() starts the clip again when the layer is already playing it. **/
         bool restart = false;
     };
@@ -119,6 +130,8 @@ class Mixer final {
         float faded = 0.0F;     /**< the seconds of the fade that have passed **/
         boost::shared_ptr<const Curve> easing{};
         float eventThreshold = 0.0F;    /**< as Start::eventThreshold **/
+        float attachmentThreshold = 0.0F;   /**< as Start::attachmentThreshold **/
+        float drawOrderThreshold = 0.0F;    /**< as Start::drawOrderThreshold **/
 
         /**
          * @param ahead reads the share the entry will have after this many more seconds
@@ -148,6 +161,12 @@ class Mixer final {
          **/
         std::vector<Entry> entries{};
         std::vector<Queued> queued{};   /**< in the order they will start **/
+
+        /**
+         * @return the entries that show, oldest first: the newest that has faded in, and those
+         *         after it
+         **/
+        std::span<const Entry> showing() const;
     };
 
     /**
@@ -229,6 +248,11 @@ class Mixer final {
     void step(float seconds, std::span<const Clip> clips = {});
 
     /**
+     * Move every layer on, for a mixer that plays a rig's clips.
+     **/
+    void step(float seconds, std::span<const rig::Clip> clips);
+
+    /**
      * @return what happened in the last step, by time and then by layer. What play() did since the
      *         step before is listed at its start. The next step replaces the list
      **/
@@ -238,6 +262,15 @@ class Mixer final {
      * @return what every layer plays, lowest first
      **/
     const std::vector<Layer>& layers() const noexcept;
+
+    /**
+     * Whether an entry still gives what cannot be mixed, such as its events and its attachments.
+     *
+     * @param above the entries after it on its layer. With none, it is the one playing, and holds
+     * @param threshold it holds while the share of every entry above it is below this
+     * @param ahead reads the shares after this many more seconds
+     **/
+    static bool holds(std::span<const Entry> above, float threshold, float ahead = 0.0F);
 
     friend Mixer interpolate(const Mixer& from, const Mixer& to, float alpha);
 
@@ -252,6 +285,19 @@ class Mixer final {
      * leaves the entry at the start of its loop.
      **/
     static constexpr uint32_t MOST_ENDS = 1024;
+
+    /**
+     * The clips a step reads event keys from. One of the two lists is empty.
+     **/
+    struct Sources final {
+        std::span<const Clip> clips;
+        std::span<const rig::Clip> figures;     /**< a rig's **/
+
+        /**
+         * @return the event keys of a clip, none when it lies past the end
+         **/
+        std::span<const Event::Key> keys(uint32_t clip) const;
+    };
 
     /**
      * Where a notice is written: the layer it is about, and the list.
@@ -346,9 +392,14 @@ class Mixer final {
     void enter(const Queued& queued, const Report& report, float at);
 
     /**
+     * Move every layer on by a step, and list what it did.
+     **/
+    void run(const Sources& sources, float seconds);
+
+    /**
      * Move one layer on by a step.
      **/
-    void travel(const Report& report, std::span<const Clip> clips, float seconds);
+    void travel(const Report& report, const Sources& sources, float seconds);
 
     /**
      * Take a layer's first queued clip through the wait that has just passed: the clip before it

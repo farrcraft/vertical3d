@@ -69,7 +69,7 @@ number with no record, as the ADR index requires.
 | [4](#step-4--the-mixer) | The mixer | `api/animation` | 0316 | done |
 | [5](#step-5--event-keys) | Event keys | `api/animation` | 0317 | done |
 | [6](#step-6--the-mixer-on-an-entity) | The mixer on an entity | `api/ecs` | 0316 | done |
-| [7](#step-7--the-mixer-on-a-rig) | The mixer on a rig | `api/animation` | 0316 | open |
+| [7](#step-7--the-mixer-on-a-rig) | The mixer on a rig | `api/animation` | 0316 | done |
 | [8](#step-8--events-from-gltf) | Events from glTF | `api/asset/media`, `api/model` | 0317 | open |
 | [9](#step-9--the-documents) | The documents | `docs` | — | open |
 
@@ -340,6 +340,23 @@ once.
 and the swapped hand. A fade between two clips that key different attachments shows the incoming
 clip's attachment at once by default, and the outgoing clip's until the fade passes a threshold the
 entry is given. Draw order follows the same rule.
+
+**State, 2026-12-21: finished.** `api/animation/rig/Layers.h` and `Layers.cxx` hold
+`rig::sample(rig, mixer, clips, &pose)`. `Mixer.h` and `Mixer.cxx` gain a `step()` that takes a
+rig's clips, `attachmentThreshold` and `drawOrderThreshold` on `Start` and `Entry`,
+`Layer::showing()`, and `Mixer::holds()`, which events share. The sampling of a clip moved from
+`rig/Pose.cxx` to `rig/internal/Sample.h` and `Sample.cxx`, beside the new `Mix.h`, `Mix.cxx` and
+`Reach.h`. `tests/MixerRigTest.cxx` is new, both `CMakeLists.txt` list the files, and
+`docs/api/Animation.md` has a section on a rig through a mixer. `v3dtest_animation`,
+`v3dtest_ecs`, `v3dtest_asset_media`, `v3dtest_render` and `v3dtest_render_device` pass. The six
+changed sources build clean in `out/build/verify`. What the later steps need to know:
+
+* **What the record leaves open** was settled here. A sequence's image holds with its attachment.
+  What a joint inherits changes at once. In a chain, the oldest entry that still holds shows. A mask
+  weighs a slot by the joint it stands on, and does not hold back the draw order.
+* **Step 8** reports a rig's events through `step(seconds, clips)` with the rig's clips.
+* **No component plays a rig.** `ecs::component::Mixer` holds a model's clips, so a game steps and
+  samples a rig's mixer itself.
 
 ### Step 8 — Events from glTF
 
