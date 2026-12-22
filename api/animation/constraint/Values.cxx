@@ -5,16 +5,12 @@
 
 #include "Values.h"
 
-#include <algorithm>
-#include <cmath>
+#include <api/animation/internal/Numbers.h>
 
 namespace v3d::animation::constraint {
 
 float Values::weight() const {
-    if (numbers.empty() || !std::isfinite(numbers[WEIGHT])) {
-        return 0.0F;
-    }
-    return std::clamp(numbers[WEIGHT], 0.0F, 1.0F);
+    return numbers.empty() ? 0.0F : internal::held(numbers[WEIGHT]);
 }
 
 bool Values::on() const {

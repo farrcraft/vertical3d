@@ -61,6 +61,10 @@ that section to its version, and the section becomes the release's notes.
   `rig::constraint::Ik` aim one joint at a target, or bend two to put the tip on it. A single joint
   can stretch or compress to reach. A chain of two has softness, a bend direction and, in 3D, a
   pole.
+- Transform constraints make a skeleton's or a cut-out rig's joints follow a target's translation,
+  rotation, scale and, on a rig, shear. Each has its own weight and offset, in world or local space,
+  matched or added. `constraint::Mapping` and `rig::constraint::Mapping` drive one property of a
+  joint from a property of another, within a range.
 - The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
   with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
   A file with a broken event is refused with the reason.

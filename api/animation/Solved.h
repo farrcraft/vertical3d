@@ -74,11 +74,6 @@ class Solved final {
 
  private:
     /**
-     * The nearest translation, turn and scale to a transform. A joint with no width keeps its turn.
-     **/
-    static Pose::Joint nearest(const glm::mat4& matrix, const Pose::Joint& was);
-
-    /**
      * Carry every joint below one that has moved.
      **/
     void carry(std::size_t joint);

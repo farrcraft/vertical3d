@@ -75,7 +75,7 @@ number with no record, as the ADR index requires.
 | [2](#step-2--the-record-physics) | The record: physics | `docs/adr` | **0319** | done |
 | [3](#step-3--solving-in-order) | Solving in order | `api/animation` | 0318, **0328** | done |
 | [4](#step-4--ik) | IK | `api/animation` | 0318 | done |
-| [5](#step-5--transform-constraints) | Transform constraints | `api/animation` | 0318 | open |
+| [5](#step-5--transform-constraints) | Transform constraints | `api/animation` | 0318 | done |
 | [6](#step-6--path-constraints) | Path constraints | `api/animation`, `api/curve` | 0318 | open |
 | [7](#step-7--physics) | Physics | `api/animation` | 0319 | open |
 | [8](#step-8--sliders) | Sliders | `api/animation` | 0318 | open |
@@ -270,9 +270,28 @@ reaches a far target. A weight of a half lands between the two poses.
 
 ### Step 5 — Transform constraints
 
-**Open.** Joints follow a target joint's translation, rotation, scale and shear, each with a weight
-and an offset, in world or local space, matched or added to. A mapping drives any one property from
+Joints follow a target joint's translation, rotation, scale and shear, each with a weight and an
+offset, in world or local space, matched or added to. A mapping drives any one property from
 another, within limits, as Spine 4.3's does. Only a rig's joints have shear.
+
+**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#following-a-joint) states the rules. The
+objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the
+branch. What the later steps build on:
+
+* **There are two kinds.** `constraint::Transform` makes joints follow a target, and
+  `constraint::Mapping` drives one property of one joint from one property of another. Each has a
+  form for a rig in `rig::constraint`. Spine 4.3 holds both in one constraint, so a file that maps
+  several properties becomes several mappings.
+* **`constraint::Space`** says whether a joint is read or posed in the world or relative to its
+  parent. `internal::Placed` and `rig::internal::Placed` take a joint apart in either space and
+  put it back, which a spring or a slider can use.
+* **An added change is measured from a `rest` in the settings**, because solving cannot read the
+  skeleton's rest pose. `Transform::placeOf()` gives it. Step 10 fills it in, and a mapping's
+  `sourceRest` and `jointRest`.
+* **A clip cannot key the spaces or the rests.** They are neither numbers of the constraint nor
+  switches.
+* **Step 10** checks that a target stands below none of the joints that follow it, and that
+  `joints` is not empty. Solving does not.
 
 **Done when** tests find a joint matching its target's rotation at full weight and half way at half
 weight. An offset holds as the target moves. Added mode adds the target's change to the joint's own

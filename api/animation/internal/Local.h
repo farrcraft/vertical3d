@@ -31,4 +31,10 @@ inline glm::mat4 matrixOf(const Pose::Joint& local) {
     return glm::translate(glm::mat4(1.0F), local.translation) * glm::mat4_cast(local.rotation) * glm::scale(glm::mat4(1.0F), local.scale);
 }
 
+/**
+ * The nearest translation, turn and scale to a transform. A mirroring is held as a negative scale
+ * of x. A joint with no width keeps its turn.
+ **/
+Pose::Joint nearest(const glm::mat4& matrix, const Pose::Joint& was);
+
 };  // namespace v3d::animation::internal

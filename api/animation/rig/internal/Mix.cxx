@@ -5,6 +5,7 @@
 
 #include "Mix.h"
 
+#include <api/animation/internal/Numbers.h>
 #include <api/animation/rig/Pose.h>
 
 #include <algorithm>
@@ -26,13 +27,6 @@ namespace {
  **/
 float mixAngle(float from, float to, float weight) {
     return from + (std::remainder(to - from, 2.0F * glm::pi<float>()) * weight);
-}
-
-/**
- * The factor a scale grew by, or 1 from a scale of 0.
- **/
-float growth(float scale, float reference) {
-    return reference == 0.0F ? 1.0F : scale / reference;
 }
 
 template <typename Colour>
@@ -61,7 +55,8 @@ Pose::Joint difference(const Pose::Joint& joint, const Pose::Joint& reference) {
     return {
         .translation = joint.translation - reference.translation,
         .rotation = joint.rotation - reference.rotation,
-        .scale = glm::vec2(growth(joint.scale.x, reference.scale.x), growth(joint.scale.y, reference.scale.y)),
+        .scale = glm::vec2(animation::internal::growth(joint.scale.x, reference.scale.x),
+            animation::internal::growth(joint.scale.y, reference.scale.y)),
         .shear = joint.shear - reference.shear,
         .inherit = joint.inherit
     };

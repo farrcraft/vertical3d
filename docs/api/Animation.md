@@ -340,6 +340,102 @@ A clip can key these values, and `Ik` names the index of each:
   direction taken from the first joint's axes, which turns with the joint but can be any way round.
   Give a chain that can stand straight a pole, or bend it a little in its clips.
 
+#### Following a joint
+
+A transform constraint makes joints follow a target joint, such as a sword that takes a hand's
+place. `constraint::Transform` ([Transform.h](../../api/animation/constraint/Transform.h)) solves
+it on a skeleton, and `rig::constraint::Transform`
+([Transform.h](../../api/animation/rig/constraint/Transform.h)) on a rig.
+
+```cpp
+skeleton.constraints.push_back(boost::make_shared<constraint::Transform>(constraint::Transform::Settings{
+    .name = "sword in hand", .joints = { sword }, .target = hand, .scale = glm::vec3(0.0F) }));
+```
+
+- **The joints.** Every joint in `joints` follows the target as it stood before the first of them
+  was posed. They are posed in the order listed. The target stands below none of them.
+- **The space.** `from` says whether the target's place is read in the skeleton's or the rig's
+  space, `Space::World`, or relative to its parent, `Space::Local`. `to` says the same of the place
+  each joint is given. Both are the world by default.
+- **The weights.** Translation, rotation, scale and, on a rig, shear each have a weight, and the
+  constraint's own weight multiplies them all. Translation has one for each axis of the space in
+  `to`, and scale one for each of the joint's own axes. A channel with a weight of 0 stays as it
+  was.
+- **The offset** moves, turns and scales what the joints follow, along the target's own axes. A
+  joint that follows at full weight stands as a child of the target would, and keeps its place
+  beside the target as the target moves, turns or is mirrored. An uneven scale of the target scales
+  the joint along its own axes, where it would shear a child that is turned.
+- **Matching.** Without `ADD`, each joint goes from its own place to the target's by the weights.
+  It turns the short way round.
+- **Adding.** With `ADD`, the target's change since `rest` is added to each joint: how far it moved
+  and turned, and the factor it grew by. Fill `rest` with `Transform::placeOf(solved, target,
+  from)`, where `solved` is the skeleton solved at its rest pose, before it has the constraint. In
+  the world, the target's change includes any movement of the whole figure's root. Use
+  `Space::Local` for a figure whose clips move it.
+- **Shear.** A skeleton's joints have no shear to follow. Posed in the world, a joint keeps the
+  shear it stands with. Posed relative to its parent, it has none. On a rig in the world, a joint's
+  shear is that of its y axis.
+
+A clip can key these values, and `Transform` names the index of each. A value of several numbers is
+in consecutive places, and the name gives the first.
+
+| Value | Kind | On a skeleton | On a rig |
+|---|---|---|---|
+| `TRANSLATION` | numbers | the weights on x, y and z | the weights on x and y |
+| `ROTATION` | number | the weight | the weight |
+| `SCALE` | numbers | the weights on x, y and z | the weights on x and y |
+| `SHEAR` | number | none | the weight |
+| `OFFSET_TRANSLATION` | numbers | x, y and z | x and y |
+| `OFFSET_ROTATION` | numbers | a quaternion's x, y, z and w | an angle in radians |
+| `OFFSET_SCALE` | numbers | the factors on x, y and z | the factors on x and y |
+| `OFFSET_SHEAR` | numbers | none | the shear of x and y in radians |
+| `ADD` | switch | adds the target's change | adds the target's change |
+
+Weights are held between 0 and 1 and default to 1. A clip mixes a quaternion's four numbers
+separately, and the solver makes them unit length.
+
+#### Driving one property with another
+
+A mapping drives one property of a joint from one property of another, such as a wheel's turn from
+how far its axle has moved. `constraint::Mapping`
+([Mapping.h](../../api/animation/constraint/Mapping.h)) solves it on a skeleton, and
+`rig::constraint::Mapping` ([Mapping.h](../../api/animation/rig/constraint/Mapping.h)) on a rig.
+
+```cpp
+using Property = rig::constraint::Mapping::Property;
+figure.constraints.push_back(boost::make_shared<rig::constraint::Mapping>(rig::constraint::Mapping::Settings{
+    .name = "roll", .source = axle, .from = Property::TranslationX, .joint = wheel, .to = Property::Rotation,
+    .inputEnd = circumference, .outputEnd = -glm::two_pi<float>(), .add = true, .clamp = false }));
+```
+
+- **The properties** are a translation, rotation or scale on one axis, and on a rig the rotation
+  and the shear of the y axis. The source's is `from` and the joint's is `to`. Each is relative to
+  the joint's parent, unless `sourceSpace` or `jointSpace` is `Space::World`.
+- **The ranges.** The source's range, from `INPUT_START` to `INPUT_END`, is taken onto the joint's,
+  from `OUTPUT_START` to `OUTPUT_END`. Either can run downwards. A source's range of no width gives
+  the output's start.
+- **The limit.** With `CLAMP`, a source outside its range leaves the joint at the nearer end of its
+  own. Without it, the joint goes on past the end at the same rate.
+- **Matching and adding.** The result replaces the joint's property, by the weight. With `ADD` it
+  is added to the property instead, and multiplies a scale. A replaced rotation turns the short way
+  round. An added one turns by the whole result, so use it for a wheel that turns many times.
+- **A skeleton's rotations** are about one of the joint's own axes. They leave out any turn about
+  the other two. They are measured from `sourceRest` and `jointRest`, usually each joint's rest
+  rotation.
+- **Whole turns.** A rig's rotation relative to its parent counts whole turns. Any other rotation
+  is read as the angle nearest the middle of the source's range, so a range can run past half a
+  circle.
+- **What does not solve.** A range that is not finite changes nothing.
+
+A clip can key these values, and `Mapping` names the index of each:
+
+| Value | Kind | Default |
+|---|---|---|
+| `INPUT_START`, `INPUT_END` | numbers | 0 and 1 |
+| `OUTPUT_START`, `OUTPUT_END` | numbers | 0 and 1 |
+| `ADD` | switch | off |
+| `CLAMP` | switch | on |
+
 #### Writing a solver
 
 A kind of constraint derives from `constraint::Solver` and defines `solve(values, &pose)`, which
