@@ -336,6 +336,13 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
     scene::Handle instance(const scene::Handle & prototype, const std::string & name, bool lit);
 
     /**
+     * Read `Attribute "moya"`'s `"materialName"`, which names the material in force, and its
+     * `"materials"`, the names of the materials each later instance lists by slot. A name given
+     * outside the world is logged and not kept.
+     **/
+    void nameMaterials(const v3d::rib::ParameterList & parameters);
+
+    /**
      * Keep a displacement bound in the attribute state, taken into object space from the
      * `"coordinatesystem"` it names. A bound that is not a distance, or a space no request named,
      * is logged.

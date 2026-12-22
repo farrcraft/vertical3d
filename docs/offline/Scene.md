@@ -192,6 +192,8 @@ materials.
   asked, since the innermost list settles every slot.
 - **Slots that are not one for each face are reported**, and every face takes slot 0.
 - **Every other geometry is in slot 0**: curves, points, the quadrics and volumes.
+- **RIB lists materials by name**, as [Rib.md](Rib.md#the-scene-client) says, and the Hydra delegate
+  makes slots of a mesh's geometry subsets, as [Hydra.md](Hydra.md#geometry-subsets) says.
 
 Background: [ADR-0327](../adr/offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md)
 

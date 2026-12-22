@@ -37,6 +37,17 @@ namespace v3d::rib::internal {
  **/
 class Operands final {
  public:
+    /** How many elements a primitive's parameters hold, by their storage class. **/
+    struct Elements {
+        /** One for each vertex, or 0 when the count is not known until the list has been read. **/
+        unsigned int vertices { 0 };
+        /** One for each face of a mesh or curve of a curves primitive, and 1 for any other. **/
+        unsigned int uniforms { 1 };
+
+        /** How many elements a parameter of a declaration holds, or 0 when it is not known. **/
+        unsigned int of(const Declaration & declaration) const;
+    };
+
     explicit Operands(const boost::shared_ptr<v3d::log::Logger> & logger);
 
     /** Forget what an earlier stream declared and reported, and what stopped it. **/
@@ -100,18 +111,16 @@ class Operands final {
      * The token-value pairs that close a request. A parameter that was not declared is skipped
      * when an array bounds it, and reported once.
      *
-     * @param vertices how many vertices the primitive has, or 0 when the count is the
-     *        length of "P" and is not known until the list has been read. With 0, an
-     *        unbracketed varying, vertex or facevarying parameter has no known length,
-     *        and ends the parse.
+     * @param elements how many elements the primitive's parameters hold. An unbracketed
+     *        parameter whose count is not known ends the parse.
      **/
-    bool parameters(Lexer * lexer, unsigned int vertices, ParameterList * list);
+    bool parameters(Lexer * lexer, const Elements & elements, ParameterList * list);
 
  private:
     typedef Token::Kind Kind;
 
     /** One parameter's values: a bracketed array, or the bare values its declaration counts. **/
-    bool values(Lexer * lexer, const Declaration & declaration, unsigned int vertices,
+    bool values(Lexer * lexer, const Declaration & declaration, const Elements & elements,
         const std::string & name, std::vector<float> * floats, std::vector<std::string> * strings);
 
     static void skipArray(Lexer * lexer);

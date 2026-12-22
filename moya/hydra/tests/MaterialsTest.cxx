@@ -4,7 +4,9 @@
  */
 
 #include <pxr/base/gf/vec3f.h>
+#include <pxr/base/tf/errorMark.h>
 #include <pxr/base/tf/token.h>
+#include <pxr/base/vt/types.h>
 #include <pxr/base/vt/value.h>
 #include <pxr/imaging/hd/materialConnectionSchema.h>
 #include <pxr/imaging/hd/materialNetworkSchema.h>
@@ -17,6 +19,7 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/relationship.h>
 #include <pxr/usd/usd/stage.h>
 
 #include <cstddef>
@@ -377,6 +380,87 @@ BOOST_AUTO_TEST_CASE(hydra_a_material_is_edited_and_removed_test) {
     described = host.describe();
     holds(described, "instance \"/mesh\"", "material handle[1] = none");
     BOOST_TEST(described.find("\"/Looks/Pbr") == std::string::npos, described);
+}
+
+/** A mesh of four triangles bound to a material, with what a case adds to it. **/
+std::string facesOf(const std::string & added) {
+    return std::string(kMaterials) + R"(def Material "Bare" {
+}
+def Mesh "mesh" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0.5, 0.5, 0)]
+    int[] faceVertexCounts = [3, 3, 3, 3]
+    int[] faceVertexIndices = [0, 1, 4, 1, 2, 4, 2, 3, 4, 3, 0, 4]
+    rel material:binding = </Looks/Pbr>
+)" + added +
+        "}\n";
+}
+
+/** A geometry subset of a name, bound as its lines say. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the name, the indices, then the lines
+std::string subsetOf(const std::string & name, const std::string & indices, const std::string & lines) {
+    return "    def GeomSubset \"" + name + "\" (\n        prepend apiSchemas = [\"MaterialBindingAPI\"]\n    ) {\n        uniform token elementType = \"face\"\n" +
+        "        uniform token familyName = \"materialBind\"\n        int[] indices = [" + indices + "]\n        " + lines + "\n    }\n";
+}
+
+/**
+ * Each subset bound to a material is a slot after the mesh's own, in the order of the subsets'
+ * paths, and the mesh's instance lists their materials. A subset with no binding of its own, and
+ * faces in none, take the mesh's material. A subset whose binding no purpose rendered names takes
+ * the mesh's too.
+ **/
+BOOST_AUTO_TEST_CASE(hydra_a_meshs_subsets_are_its_slots_test) {
+    const std::string subsets = subsetOf("b", "3, 1", "rel material:binding = </Looks/Other>") + subsetOf("a", "2", "rel material:binding = </Bare>") +
+        subsetOf("plain", "0, 1", "") + subsetOf("seen", "0", "rel material:binding:preview = </Bare>");
+    const std::string described = Host(stageOf(facesOf(subsets)), 4, 2).describe();
+    holds(described, "mesh \"/mesh\"", "slot integer[4] = 3 2 1 2");
+    holds(described, "instance \"/mesh\"",
+        "material handle[4] = material \"/Looks/Pbr\" material \"/Bare\" material \"/Looks/Other\" material \"/Looks/Pbr\"");
+}
+
+/**
+ * The faces of a subset are the prim's own, so a hole left out of the mesh takes its slot with it,
+ * and a left-handed mesh keeps the order of its faces. A face another subset has keeps its first,
+ * and an index of no face is left out.
+ **/
+BOOST_AUTO_TEST_CASE(hydra_a_subsets_faces_are_the_prims_own_test) {
+    const std::string subsets = subsetOf("a", "2, 9, -1", "rel material:binding = </Bare>") + subsetOf("b", "2, 3", "rel material:binding = </Looks/Other>");
+    const std::string described =
+        Host(stageOf(facesOf("    int[] holeIndices = [1]\n    uniform token orientation = \"leftHanded\"\n" + subsets)), 4, 2).describe();
+    holds(described, "mesh \"/mesh\"", "vertices integer[3] = 3 3 3");
+    holds(described, "mesh \"/mesh\"", "slot integer[3] = 0 1 2");
+}
+
+/**
+ * A subset edited while a host renders sets its mesh's slots, its binding sets the list alone, and
+ * the last one removed gives every face the mesh's own material back.
+ **/
+BOOST_AUTO_TEST_CASE(hydra_a_meshs_subsets_are_edited_test) {
+    // OpenUSD posts its errors to the thread, and none may come of a subset
+    const PXR_NS::TfErrorMark mark;
+    const PXR_NS::UsdStageRefPtr stage = stageOf(facesOf(subsetOf("a", "2", "rel material:binding = </Looks/Other>")));
+    Host host(stage, 4, 2);
+    std::string described = host.describe();
+    holds(described, "mesh \"/mesh\"", "slot integer[4] = 0 0 1 0");
+
+    const PXR_NS::SdfPath path("/mesh/a");
+    BOOST_REQUIRE(stage->GetAttributeAtPath(path.AppendProperty(PXR_NS::TfToken("indices"))).Set(PXR_NS::VtIntArray { 0, 1 }));
+    described = host.describe();
+    holds(described, "mesh \"/mesh\"", "slot integer[4] = 1 1 0 0");
+    holds(described, "instance \"/mesh\"", "material handle[2] = material \"/Looks/Pbr\" material \"/Looks/Other\"");
+
+    BOOST_REQUIRE(stage->GetRelationshipAtPath(path.AppendProperty(PXR_NS::TfToken("material:binding"))).SetTargets({ PXR_NS::SdfPath("/Bare") }));
+    described = host.describe();
+    holds(described, "mesh \"/mesh\"", "slot integer[4] = 1 1 0 0");
+    holds(described, "instance \"/mesh\"", "material handle[2] = material \"/Looks/Pbr\" material \"/Bare\"");
+
+    BOOST_REQUIRE(stage->RemovePrim(path));
+    described = host.describe();
+    holds(described, "mesh \"/mesh\"", "slot integer[0] =");
+    holds(described, "instance \"/mesh\"", "material handle[1] = material \"/Looks/Pbr\"");
+    BOOST_TEST(mark.IsClean());
 }
 
 // an emitting material bound to a wall that fills the view lights every pixel, and the wall gives

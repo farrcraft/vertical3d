@@ -2,6 +2,7 @@
 # it, which names the module and its renderer plugin's type. prim/ reads each prim type the walk
 # takes from the scene index. The same sources build the module for Blender, in Blender.cmake.
 add_library(hdMoya MODULE
+	"Fields.h" "Fields.cxx"
 	"Materials.h" "Materials.cxx"
 	"Observer.h" "Observer.cxx"
 	"Products.h" "Products.cxx"
@@ -11,6 +12,8 @@ add_library(hdMoya MODULE
 	"Renderer.h" "Renderer.cxx"
 	"RendererPlugin.h" "RendererPlugin.cxx"
 	"Setter.h" "Setter.cxx"
+	"SubsetSprim.h" "SubsetSprim.cxx"
+	"Subsets.h" "Subsets.cxx"
 	"Walk.h" "Walk.cxx"
 	"prim/Camera.h" "prim/Camera.cxx"
 	"prim/Curves.h" "prim/Curves.cxx"

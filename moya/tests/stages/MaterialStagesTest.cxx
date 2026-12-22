@@ -17,8 +17,8 @@ using v3d::moya::tracing::stages::materialsStages;
 using v3d::moya::tracing::stages::volumesStages;
 
 /**
- * The materials scenes in USD: OpenPBR surfaces, MaterialX networks, a displacement terminal, and
- * OSL shaders named by their files.
+ * The materials scenes in USD: OpenPBR surfaces, MaterialX networks, a displacement terminal, a
+ * mesh whose faces take two materials, and OSL shaders named by their files.
  *
  * Fails before the change: the delegate left out a node that names its OSL file by its source
  * asset, so materials-osl's stage held neither OSL shader, nor the connection from its pattern.
@@ -83,6 +83,10 @@ const std::vector<Stage> & materialsStages() {
                 { "/Looks/rough/finer", "finer" }, { "/Looks/rough/ridged", "ridged" }, { "/Looks/rough/raise", "raise" }, { "/Looks/rough/stone", "stone" },
                 { "/Looks/rough/finer.in1", "where to in1 of finer" }, { "/Looks/rough/ridged.position", "finer to position of ridged" },
                 { "/Looks/rough/raise.displacement", "ridged to displacement of raise" } } },
+        Stage { .name = "materials-faces",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/rect", "light rect" }, { "/floor", "Polygon 1" }, { "/cube", "PointsPolygons 1" },
+                { "/Looks/floor", "material" }, { "/Looks/paint", "paint" }, { "/Looks/gold", "gold" }, { "/Looks/floor/surface", "floor" },
+                { "/Looks/paint/surface", "paint" }, { "/Looks/gold/surface", "gold" } } },
         Stage { .name = "materials-network",
             .names = { { "/camera", "camera" }, { "/sun", "light 1" }, { "/gold", "Sphere 1" }, { "/painted", "Sphere 2" }, { "/Looks/gold", "material" },
                 { "/Looks/painted", "material 2" }, { "/Looks/gold/surface", "gold" }, { "/Looks/gold/tint", "tint" }, { "/Looks/painted/shading", "shading" },

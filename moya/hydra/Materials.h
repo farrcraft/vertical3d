@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "prim/Material.h"
+#include "prim/Placing.h"
 #include "Setter.h"
 
 namespace v3d::moya::hydra {
@@ -46,6 +47,13 @@ class Materials final {
 
     /** The `material` object of a material prim, or nothing when it holds none of that path. **/
     std::optional<scene::Handle> find(const PXR_NS::SdfPath & path) const;
+
+    /**
+     * The material a prim's bindings give it: the material of the first binding purpose that binds
+     * one, or nothing when no purpose binds one. What is bound and is no material is logged, and is
+     * the null handle.
+     **/
+    std::optional<scene::Handle> boundTo(const PXR_NS::SdfPath & prim, const prim::Placing::Bindings & bindings, const std::vector<std::string> & purposes) const;
 
     /** The path of every material prim it holds a material of. **/
     std::vector<PXR_NS::SdfPath> paths() const;

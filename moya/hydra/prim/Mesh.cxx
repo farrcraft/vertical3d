@@ -198,6 +198,7 @@ Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim, float time) {
     const PXR_NS::HdMeshTopologySchema topology = schema.GetTopology();
     mesh.shape.vertices = integersOf(topology.GetFaceVertexCounts());
     mesh.shape.indices = integersOf(topology.GetFaceVertexIndices());
+    mesh.faces.count = mesh.shape.vertices.size();
     const std::vector<std::int32_t> holes = integersOf(topology.GetHoleIndices());
     const bool leftHanded = valueOf(topology.GetOrientation(), PXR_NS::HdMeshTopologySchemaTokens->rightHanded) == PXR_NS::HdMeshTopologySchemaTokens->leftHanded;
     if (const std::optional<std::string> scheme = schemeOf(valueOf(schema.GetSubdivisionScheme(), PXR_NS::PxOsdOpenSubdivTokens->catmullClark), mesh.notes)) {
@@ -210,6 +211,9 @@ Mesh Mesh::read(const PXR_NS::HdContainerDataSourceHandle & prim, float time) {
     if (leftHanded || !leftOut.empty()) {
         if (const std::optional<Mesh::Order> order = orderOf(mesh.shape.vertices, mesh.shape.indices.size(), leftOut, leftHanded)) {
             reorder(*order, mesh);
+            if (!leftOut.empty()) {
+                mesh.faces.kept = order->faces;
+            }
         }
     }
 

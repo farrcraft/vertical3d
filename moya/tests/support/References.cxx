@@ -433,6 +433,7 @@ const std::vector<std::string> & pathScenes() {
         "materials-lobes",
         "materials-surfaces",
         "materials-displaced",
+        "materials-faces",
         "volumes-fog",
         "volumes-chromatic",
         "volumes-glass",

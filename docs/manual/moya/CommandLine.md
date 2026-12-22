@@ -184,8 +184,8 @@ its settings prim, its geometry, its materials and its lights.
 - **Geometry is shaded by the material bound to it**, a MaterialX network or a UsdPreviewSurface.
   The `full` binding is looked for first, then the one for every purpose, unless the settings
   prim's `materialBindingPurposes` names others. Geometry bound to none shades as a grey diffuse
-  surface, or in its `displayColor`. A material bound to a subset of a mesh's faces is not read,
-  and the log says so.
+  surface, or in its `displayColor`. A material bound to a `GeomSubset` of a mesh's faces shades
+  those faces, and the rest take the mesh's.
 - **A shader whose `info:id` names an RI surface shades as that surface**, such as
   `ND_ri_plastic_surfaceshader`. A surface of your own, written as
   [Materials.md](Materials.md) says, is read from its document on the settings prim's

@@ -51,12 +51,12 @@ v3d::rib::Accepted Shaping<Base>::take(const internal::primitives::Shape & shape
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::polygon(unsigned int vertices, const ParameterList & parameters) {
-    return take(Shapes::polygon(vertices, parameters));
+    return take(Shapes::polygon(vertices, parameters, warnings()));
 }
 
 template <class Base>
 v3d::rib::Accepted Shaping<Base>::pointsPolygons(const v3d::rib::requests::PointsPolygons & request, const ParameterList & parameters) {
-    return take(Shapes::mesh(request, parameters));
+    return take(Shapes::mesh(request, parameters, warnings()));
 }
 
 template <class Base>

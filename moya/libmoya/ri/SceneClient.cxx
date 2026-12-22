@@ -232,6 +232,7 @@ v3d::rib::Accepted SceneClient::worldBegin() {
     state_->lights.clear();
     state_->objects.clear();
     state_->spaces.clear();
+    state_->materials.clear();
     state_->current.lights.clear();
     internal::shading::Materials::reshade(&state_->current);
     state_->worldAttributes = state_->attributes.size();
@@ -333,7 +334,7 @@ v3d::rib::Accepted SceneClient::motionEnd() {
 v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "identifier", { "name" } },
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
-        { "shade", { "intersectpriority" } }, { "moya", { "caster" } } };
+        { "shade", { "intersectpriority" } }, { "moya", { "caster", "materialName", "materials" } } };
     const auto read = kRead.find(name);
     state_->warnings.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
@@ -356,7 +357,19 @@ v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::r
     if (name == "moya" && parameters.has("caster")) {
         state_->current.caster = parameters.number("caster", 0.0F) != 0.0F;
     }
+    if (name == "moya") {
+        nameMaterials(parameters);
+    }
     return {};
+}
+
+void SceneClient::nameMaterials(const v3d::rib::ParameterList & parameters) {
+    if (const std::string given = parameters.string("materialName"); !given.empty() && inWorld("a material named", "is not kept")) {
+        state_->materials.name(state_->current, state_->frame.shaderSearchPath(), given);
+    }
+    if (parameters.has("materials")) {
+        state_->current.materials = parameters.strings("materials");
+    }
 }
 
 void SceneClient::displacementBound(const v3d::rib::ParameterList & parameters) {
@@ -473,7 +486,7 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
         // an object's geometry takes the material in force where the object is placed
         scene_.set(placed, "group", scene::Value::handle(state_->current.group));
     } else {
-        scene_.set(placed, "material", scene::Value::handle(state_->materials.material(state_->current, state_->frame.shaderSearchPath())));
+        scene_.set(placed, "material", scene::Value::handles(state_->materials.listed(state_->current, state_->frame.shaderSearchPath())));
     }
     if (lit) {
         state_->lights.lit(placed, state_->current.lights);

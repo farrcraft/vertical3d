@@ -37,15 +37,7 @@ Placing Placing::read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vec
         placing.instancer = instancers.front();
         placing.prototype = roots.empty() ? PXR_NS::SdfPath() : roots.front();
     }
-    const PXR_NS::HdMaterialBindingsSchema bindings = PXR_NS::HdMaterialBindingsSchema::GetFromParent(prim);
-    if (bindings) {
-        for (const PXR_NS::TfToken & purpose : bindings.GetContainer()->GetNames()) {
-            const PXR_NS::SdfPath bound = valueOf(bindings.GetMaterialBinding(purpose).GetPath(), PXR_NS::SdfPath());
-            if (!bound.IsEmpty()) {
-                placing.bindings.emplace(purpose.GetString(), bound);
-            }
-        }
-    }
+    placing.bindings = bindingsOf(prim);
     if (PXR_NS::HdCategoriesSchema categories = PXR_NS::HdCategoriesSchema::GetFromParent(prim)) {
         for (const PXR_NS::TfToken & category : categories.GetIncludedCategoryNames()) {
             placing.categories.push_back(category);
@@ -55,6 +47,20 @@ Placing Placing::read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vec
         notes.push_back("is placed by " + std::to_string(instancers.size()) + " instancers, so only by " + placing.instancer.GetString());
     }
     return placing;
+}
+
+Placing::Bindings Placing::bindingsOf(const PXR_NS::HdContainerDataSourceHandle & prim) {
+    Bindings found;
+    const PXR_NS::HdMaterialBindingsSchema bindings = PXR_NS::HdMaterialBindingsSchema::GetFromParent(prim);
+    if (bindings) {
+        for (const PXR_NS::TfToken & purpose : bindings.GetContainer()->GetNames()) {
+            const PXR_NS::SdfPath bound = valueOf(bindings.GetMaterialBinding(purpose).GetPath(), PXR_NS::SdfPath());
+            if (!bound.IsEmpty()) {
+                found.emplace(purpose.GetString(), bound);
+            }
+        }
+    }
+    return found;
 }
 
 };  // namespace v3d::moya::hydra::prim

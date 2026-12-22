@@ -87,6 +87,10 @@ that section to its version, and the section becomes the release's notes.
   integer for each face, and an instance's `material` is a list with an entry for each slot.
   Cut-outs, displacement, emission, enclosed media and Cryptomatte follow each face's material, on
   the CPU and on both GPUs. An edit of a slot or of the list reaches a render that is running.
+- RIB and USD give the faces of one mesh different materials. RIB names materials with
+  `Attribute "moya" "materialName"`, lists them with `"materials"`, and gives each face a
+  `"uniform int slot"`. The Hydra delegate reads the materials bound to a mesh's `GeomSubset`s. The
+  RIB reader takes a uniform parameter as one value for each face of a mesh or curve of a `Curves`.
 
 ### Changed
 

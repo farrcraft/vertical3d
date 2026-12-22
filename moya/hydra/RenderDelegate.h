@@ -40,9 +40,9 @@ namespace v3d::moya::hydra {
  * **It reads the scene index, not Hydra 1.0's prims.** It observes the terminal scene index, and
  * makes no Rprims. Update() takes the notices gathered since the last, turns them into edits of
  * the scene, and commits them as one batch. Its only Bprim is the render buffer, and Hydra 1.0 is
- * kept for the render pass, its buffers and the renderer's settings. Its only Sprim is Hydra's own
- * camera, which reads nothing for the scene, so that a host's task can name the camera a pass
- * looks through.
+ * kept for the render pass, its buffers and the renderer's settings. Its Sprims read nothing for
+ * the scene. Hydra's own camera lets a host's task name the camera a pass looks through, and a
+ * geometry subset's keeps the render index from looking for its mesh among the Rprims.
  *
  * **Its session renders on a thread of its own**, which a render pass starts and the delegate's
  * destruction ends, before the scene it reads is released.

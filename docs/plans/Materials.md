@@ -187,7 +187,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [8](#step-8--images-and-colour) | Images and colour | `api/`, `moya/libmoya` | 0324 | done |
 | [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | done |
 | [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | done |
-| [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | open |
+| [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | done |
 | [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | open |
 | [13](#step-13--texture-sets-read-in) | Texture sets read in | `api/`, `src/command`, `src/app` | 0325 | open |
 | [14](#step-14--widgets-for-a-look) | Widgets for a look | `api/ui` | — | open |
@@ -766,7 +766,7 @@ A scene of one mesh with two materials on its faces is committed in RIB and USD,
 are held to each other within five standard errors. A case changes one face's material while
 rendering. The `hip` tree runs its suite.
 
-**State, 2026-12-21: 11a is done, and 11b is left.** A mesh and a subdivision surface declare
+**State, 2026-12-21: 11a is done.** A mesh and a subdivision surface declare
 `slot`, and an instance's `material` is a list that may hold null handles.
 `kernel::surface::Surfaces::materialOf()` gives a hit's material. `geometry::slot::Slots` and
 `geometry::slot::CutOuts` give the materials a geometry's faces take and whether it is cut out. The
@@ -783,8 +783,23 @@ a list, unless it changes whether a mesh is cut out or how a face is displaced.
   reached a closed mesh of an emitting medium, and is fixed.
 - The objects of the 36 changed sources build clean in the `verify` tree. The whole tree and
   `failsfirst.ts` are still to run before the push.
-- 11b makes RIB and the Hydra delegate give slots and lists, and commits the scene in both. Both
-  still give one material for each instance, as a list of one.
+
+**State, 2026-12-21: 11b is done.** RIB names materials, lists them on an instance and gives each
+face a slot. The Hydra delegate makes slots of a mesh's bound face sets.
+
+- **In RIB**, `Attribute "moya" "string materialName"` names the material in force, and
+  `"string[n] materials"` lists names by slot. `"uniform int slot"` gives the faces theirs. Names
+  are kept in `ri/internal/shading/Materials`.
+- **`api/rib` counts a uniform parameter's values** by the faces of a mesh or the curves of a
+  `Curves`. It counted one, and warned of every other length.
+- **In the delegate**, `Subsets` holds the face sets and `Walk::slotAll()` gives the slots.
+  `Fields` is split from `Walk`, which had passed the length limit. `SubsetSprim` stops OpenUSD
+  posting an error for every subset.
+- **The scene** is `moya/tests/data/materials/materials-faces`, in RIB and USD.
+- The suites of moya, the delegate and RIB pass in x64-Debug, `moya_hip` on an AMD GPU, and the
+  OSL, materials and lights suites in the OSL tree. The CUDA tree compiles, and has not run.
+- The objects of the changed sources build clean in the `verify` tree. The whole tree and
+  `failsfirst.ts` are still to run before the push.
 
 ### Step 12 — moya renders the editor's materials
 

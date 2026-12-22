@@ -102,30 +102,46 @@ void Shapes::widths(const ParameterList & parameters, Shape * shape) {
     }
 }
 
+void Shapes::slots(const ParameterList & parameters, Warnings * warnings, Shape * shape) {
+    if (!parameters.has("slot")) {
+        return;
+    }
+    const std::optional<scene::Value> given = valueOf(parameters, "slot");
+    if (!given || given->type() != scene::Type::Integer) {
+        warnings->once("slot " + shape->request, "a " + shape->request + "'s \"slot\" holds something other than integers, so its faces take the first material");
+        return;
+    }
+    shape->parameters.emplace_back("slot", *given);
+}
+
 Shape Shapes::quadric(const std::string & kind, const std::string & request, const ParameterList & parameters,
     const std::vector<std::pair<std::string, scene::Value>> & dimensions) {
     return Shape { .kind = kind, .request = request, .parameters = dimensions, .primvars = parameters, .taken = {} };
 }
 
-Shape Shapes::polygon(unsigned int vertices, const ParameterList & parameters) {
+Shape Shapes::polygon(unsigned int vertices, const ParameterList & parameters, Warnings * warnings) {
     std::vector<std::int32_t> indices;
     indices.reserve(vertices);
     for (unsigned int i = 0; i < vertices; ++i) {
         indices.push_back(static_cast<std::int32_t>(i));
     }
-    return Shape { .kind = "mesh",
+    Shape shape { .kind = "mesh",
         .request = "Polygon",
         .parameters = scene::build::Mesh { .points = pointsOf(parameters), .vertices = { static_cast<std::int32_t>(vertices) }, .indices = indices }.parameters(),
         .primvars = parameters,
         .taken = { "P", "Pw", "Pz" } };
+    slots(parameters, warnings, &shape);
+    return shape;
 }
 
-Shape Shapes::mesh(const v3d::rib::requests::PointsPolygons & request, const ParameterList & parameters) {
-    return Shape { .kind = "mesh",
+Shape Shapes::mesh(const v3d::rib::requests::PointsPolygons & request, const ParameterList & parameters, Warnings * warnings) {
+    Shape shape { .kind = "mesh",
         .request = "PointsPolygons",
         .parameters = scene::build::Mesh { .points = pointsOf(parameters), .vertices = countsOf(request.counts), .indices = countsOf(request.indices) }.parameters(),
         .primvars = parameters,
         .taken = { "P", "Pw", "Pz" } };
+    slots(parameters, warnings, &shape);
+    return shape;
 }
 
 Shape Shapes::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters, const std::string & basis) {
@@ -189,7 +205,9 @@ Shape Shapes::subdivision(const v3d::rib::requests::SubdivisionMesh & request, c
         .vertices = countsOf(request.counts),
         .indices = countsOf(request.indices),
         .subdivision = edges };
-    return Shape { .kind = mesh.kind(), .request = "SubdivisionMesh", .parameters = mesh.parameters(), .primvars = parameters, .taken = { "P", "Pw", "Pz" } };
+    Shape shape { .kind = mesh.kind(), .request = "SubdivisionMesh", .parameters = mesh.parameters(), .primvars = parameters, .taken = { "P", "Pw", "Pz" } };
+    slots(parameters, warnings, &shape);
+    return shape;
 }
 
 Shape Shapes::sphere(const v3d::rib::requests::Sphere & request, const ParameterList & parameters) {

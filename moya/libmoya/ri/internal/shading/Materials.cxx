@@ -20,6 +20,7 @@
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 
@@ -59,9 +60,42 @@ void Materials::displace(const scene::Handle & material, const Attributes & stat
 }
 
 scene::Handle Materials::material(const Attributes & state, const std::string & shaderSearchPath) {
-    if (state.material->valid()) {
-        return *state.material;
+    if (!state.material->valid()) {
+        *state.material = make(state, shaderSearchPath, {});
     }
+    return *state.material;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path the shaders are on, then the name
+void Materials::name(const Attributes & state, const std::string & shaderSearchPath, const std::string & name) {
+    if (!state.material->valid()) {
+        *state.material = make(state, shaderSearchPath, name);
+    }
+    named_.insert_or_assign(name, *state.material);
+}
+
+std::vector<scene::Handle> Materials::listed(const Attributes & state, const std::string & shaderSearchPath) {
+    if (state.materials.empty()) {
+        return { material(state, shaderSearchPath) };
+    }
+    std::vector<scene::Handle> list;
+    list.reserve(state.materials.size());
+    for (const std::string & name : state.materials) {
+        const auto found = named_.find(name);
+        if (found == named_.end() && !name.empty()) {
+            warnings_->once("material " + name, "no material is named \"" + name + "\", so the faces of its slot have none");
+        }
+        list.push_back(found == named_.end() ? scene::Handle {} : found->second);
+    }
+    return list;
+}
+
+void Materials::clear() {
+    named_.clear();
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the path the shaders are on, then the name
+scene::Handle Materials::make(const Attributes & state, const std::string & shaderSearchPath, const std::string & name) {
     const bool networked = std::ranges::any_of(state.network, [](const Network::Node & node) {
         return node.bxdf;
     });
@@ -71,7 +105,7 @@ scene::Handle Materials::material(const Attributes & state, const std::string & 
         networkMade = network.terminals(state.surface.name);
     }
     if (networkMade) {
-        const scene::Handle made = made_->make("material", made_->unique("material", "material"));
+        const scene::Handle made = made_->make("material", made_->unique("material", name.empty() ? "material" : name));
         if (networkMade->surface) {
             scene_->set(made, "surface", scene::Value::handle(*networkMade->surface));
         }
@@ -83,7 +117,6 @@ scene::Handle Materials::material(const Attributes & state, const std::string & 
         if (networkMade->volume) {
             scene_->set(made, "volume", scene::Value::handle(*networkMade->volume));
         }
-        *state.material = made;
         return made;
     }
     // a material and its nodes are named after the surface shader, whatever geometry made them
@@ -93,10 +126,9 @@ scene::Handle Materials::material(const Attributes & state, const std::string & 
             graph_.input(surface, input, scene::Value::colour(value));
         }
     }
-    const scene::Handle made = made_->make("material", made_->unique("material", state.surface.name));
+    const scene::Handle made = made_->make("material", made_->unique("material", name.empty() ? state.surface.name : name));
     scene_->set(made, "surface", scene::Value::handle(surface));
     displace(made, state);
-    *state.material = made;
     return made;
 }
 

@@ -80,8 +80,9 @@ class Declaration final {
 
     /**
      * How many elements a primitive of this many vertices carries: one for constant and
-     * uniform, and one per vertex for varying, vertex and facevarying. The facevarying count
-     * holds for a primitive whose corners are its vertices, such as a polygon or a quadric.
+     * uniform, and one per vertex for varying, vertex and facevarying. The uniform count holds
+     * for a primitive of one face. The facevarying count holds for a primitive whose corners are
+     * its vertices, such as a polygon or a quadric.
      **/
     unsigned int elements(unsigned int vertices) const;
 

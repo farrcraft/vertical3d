@@ -53,6 +53,7 @@
 #include "RenderBuffer.h"
 #include "RenderPass.h"
 #include "Renderer.h"
+#include "SubsetSprim.h"
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -174,7 +175,7 @@ const PXR_NS::TfTokenVector & RenderDelegate::GetSupportedRprimTypes() const {
 }
 
 const PXR_NS::TfTokenVector & RenderDelegate::GetSupportedSprimTypes() const {
-    static const PXR_NS::TfTokenVector types { PXR_NS::HdPrimTypeTokens->camera };
+    static const PXR_NS::TfTokenVector types { PXR_NS::HdPrimTypeTokens->camera, PXR_NS::HdPrimTypeTokens->geomSubset };
     return types;
 }
 
@@ -373,6 +374,9 @@ PXR_NS::HdSprim * RenderDelegate::CreateSprim(const PXR_NS::TfToken & typeId, co
     // camera's prim from the scene index
     if (typeId == PXR_NS::HdPrimTypeTokens->camera) {
         return new PXR_NS::HdCamera(sprimId);
+    }
+    if (typeId == PXR_NS::HdPrimTypeTokens->geomSubset) {
+        return new SubsetSprim(sprimId);
     }
     return nullptr;
 }

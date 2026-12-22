@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "Mesh.h"
 #include "Motion.h"
 #include "Placing.h"
 #include "Primvar.h"
@@ -46,7 +47,7 @@ namespace v3d::moya::hydra::prim {
  * `primvars:moya:profile` a curve's `profile`. It sets the parameter of the instance that places
  * the prim when an instance has one, and otherwise the parameter of each part whose kind has one,
  * in place of what the prim's schema gave. One is noted and left out when it names no such
- * parameter, one the walk sets on the instance, or one that moves over the shutter, which the
+ * parameter, one the walk sets itself, or one that moves over the shutter, which the
  * prim's schema gives. One that is not constant, or a value the parameter does not take, is
  * noted and left out too.
  **/
@@ -68,6 +69,8 @@ struct Shape {
          * the field prim that holds it. The walk names each field's object once it holds the prim.
          **/
         std::vector<std::pair<std::string, PXR_NS::SdfPath>> fields;
+        /** A mesh prim's faces, whose slots the walk gives once it holds the prim's subsets. **/
+        Mesh::Faces faces;
     };
 
     std::vector<Part> parts;
