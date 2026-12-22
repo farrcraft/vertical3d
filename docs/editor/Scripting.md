@@ -35,10 +35,11 @@ not of its parameter's type. A command that runs and then cannot do what it was 
 as a notice, as it does from a menu, and returns the refusal, which `run()` returns in turn. A
 script is told what the command returned, whatever the journal lists.
 
-The commands a script can run are those of `EditCommands`, `PlaybackCommands` and
-`RenderCommands`, the select masks, the transform modes, `project::save`,
-`project::import_scene` and `project::export_scene`. A command that takes the whole event, such
-as a held camera move or an area's command, is not one, nor is a dialog's button.
+The commands a script can run are those of `EditCommands`, `MaterialCommands`, `PlaybackCommands`
+and `RenderCommands`, the select masks, the transform modes, `project::save`,
+`project::import_scene`, `project::export_scene` and `workspace::open`. A command that
+takes the whole event, such as a held camera move or an area's command, is not one, nor is a
+dialog's button.
 
 | Command | Takes | Described in |
 |---|---|---|
@@ -55,6 +56,10 @@ as a held camera move or an area's command, is not one, nor is a dialog's button
 | `edit::rotation_order` | `items`, `order`, `keep_pose` | [Scene.md](Scene.md#the-scene) |
 | `edit::rename` | `item`, `name` | [Setting values by name](#setting-values-by-name) |
 | `edit::set` | `items`, `path`, `value` | [Setting values by name](#setting-values-by-name) |
+| `material::create` | `name` | [Scene.md](Scene.md#materials) |
+| `material::set` | `material`, `input`, `value`, `color` | below |
+| `material::assign` | `items`, `material` | [Scene.md](Scene.md#materials) |
+| `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
@@ -70,6 +75,15 @@ as a held camera move or an area's command, is not one, nor is a dialog's button
 | `transform::poly::color` | `parts`, `color` | [Scene.md](Scene.md#setting-attributes) |
 
 Every other command a script can run takes nothing.
+
+**A material** is named by its name. `material::create` gives a new one the lowest free number after
+a name that is taken, and calls one with no `name` `Material`. `material::set` sets one input of its
+surface, by its OpenPBR name: a number from `value`, or a colour from `color`, which is linear with
+the primaries of an sRGB display. It refuses an input of another type, and a value outside the
+input's range. `material::assign` gives the material to every face of the mesh items.
+
+**A workspace** is named by its name. `workspace::open` shows it as its tab does, and refuses a name
+no workspace has.
 
 **What a command sees of a view.** A light is made where a view is, facing the way it looks. A
 camera takes the view's lens as well, and a batch the view's projection too. Each takes the view
@@ -95,6 +109,7 @@ prompt. A command that needs one of them refuses:
 - **A batch of a scene with no camera** needs an active view for any parameter a script leaves
   out, since it has nothing else to render from.
 - **A camera or a light** needs an active view for any parameter a script leaves out.
+- **`workspace::open`** needs a window to show a workspace in.
 
 A batch of a scene with a camera needs no view. The editor holds the batch beside the document,
 so it runs with no window, and Render Stop stops it then. Every other command a script can run

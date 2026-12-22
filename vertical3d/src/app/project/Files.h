@@ -72,6 +72,11 @@ class Files final {
      **/
     bool offerRecovery(const std::function<void()>& answered = {}) const;
 
+    /**
+     * @return the images a texture can be chosen from
+     **/
+    static v3d::ui::shell::FileDialog::Filter images();
+
  private:
     /**
      * Write the document to its project. A save that fails is refused, so the user sees it and

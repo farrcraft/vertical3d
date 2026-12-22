@@ -50,7 +50,6 @@ that section to its version, and the section becomes the release's notes.
 - A mesh in `api/brep` holds named material slots, and an integer face attribute named `material`
   says which slot each face is in. Every modelling operation keeps them. In the editor's document
   each mesh item gives each slot a material, so items that share a geometry can wear different ones.
-  No menu or script assigns a material yet.
 - File > Import > Texture Set reads the images a painter wrote for a surface into a material, and
   gives it to the selected meshes, as one change. The new library `api/material/textures` finds a
   set by presets, with UDIM tiles, packed images and DirectX normals, and writes a set from a
@@ -61,6 +60,13 @@ that section to its version, and the section becomes the release's notes.
   mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
   export writes the materials to a `.mtlx` document that the RIB file names. An item with no
   material renders as before.
+- The Shading workspace edits materials. A Materials panel makes, renames, duplicates, deletes and
+  assigns them, and a Material Editor sets each of OpenPBR's inputs to a value or a texture. A
+  rendered view sits beside the shaded one, and shaded views draw a face in its material's base
+  colour.
+- An editor script can make a material, set its inputs to constants, assign it to items and open a
+  workspace, with `material::create`, `material::set`, `material::assign` and `workspace::open`.
+- A slider of `ui::Immediate` reports `itemFinished()` when it is let go.
 - The editor chooses every file with the platform's own dialogs: opening, saving under a new name,
   importing and exporting, and the workspaces' export and import. The chooser it drew itself is
   gone, with the commands `project::chooser::pick`, `accept` and `cancel`.

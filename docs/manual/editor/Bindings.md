@@ -34,10 +34,12 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | Delete | Animate > Delete Keys | Deletes the keys chosen in the timeline |
 | F3 | Help > Search Commands | Opens the command search |
 | F12 | Window > Statistics | Shows or hides the frame statistics |
+| Shift+F3 | | Shows the materials in the area |
 | Shift+F4 | | Shows a console in the area |
 | Shift+F5 | | Shows a viewport in the area |
 | Shift+F6 | | Shows a graph editor in the area |
 | Shift+F7 | | Shows a properties editor in the area |
+| Shift+F8 | | Shows a material editor in the area |
 | Shift+F9 | | Shows an outliner in the area |
 | Shift+F10 | | Shows the render settings in the area |
 | Shift+F11 | | Shows a render view in the area |

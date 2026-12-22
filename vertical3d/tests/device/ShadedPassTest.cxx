@@ -18,6 +18,10 @@
 #include <api/brep/Vertex.h>
 #include <api/image/Image.h>
 #include <api/image/reader/Png.h>
+#include <api/material/Constant.h>
+#include <api/material/Id.h>
+#include <api/material/Material.h>
+#include <api/material/Type.h>
 #include <api/render/realtime/frame/Frame.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
@@ -27,6 +31,8 @@
 #include <api/render/tests/device/support/Headless.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/Look.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -318,6 +324,56 @@ BOOST_AUTO_TEST_CASE(a_painted_mesh_is_drawn_in_its_colours) {
         BOOST_CHECK_CLOSE(painted.b, 0.1F, 5.0F);
         BOOST_CHECK_CLOSE(painted.a, 1.0F, 1.0F);
     }
+}
+
+/**
+ * A face that wears a material is drawn in its base colour, over the mesh's own colours, and a face
+ * whose slot has none keeps those colours. Changing the material uploads nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_face_is_drawn_in_its_materials_base_colour) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
+    const v3d::brep::Index front = facingAlong(*cube, glm::vec3(0.0F, 0.0F, -1.0F));
+    BOOST_REQUIRE(front != v3d::brep::INVALID_ID);
+    BOOST_REQUIRE(v3d::brep::setColor(*cube, v3d::brep::Domain::Face, { front }, glm::vec4(0.1F, 0.2F, 0.8F, 1.0F)).has_value());
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> item = boost::make_shared<v3d::editor::scene::item::Mesh>(cube);
+    scene.add(item);
+    v3d::material::Material paint = v3d::material::Material::make("Paint");
+    // a linear half, which the display shows at 0.735
+    paint.surface->inputs.emplace("base_color", v3d::material::Constant{ .type = v3d::material::Type::Color3,
+        .value = glm::vec3(0.5F, 0.0F, 1.0F), .colourSpace = "lin_rec709_scene" });
+    paint.surface->inputs.emplace("base_weight", v3d::material::Constant{ .type = v3d::material::Type::Float, .value = 1.0F });
+    BOOST_REQUIRE(scene.add(paint));
+
+    const boost::shared_ptr<v3d::editor::scene::Scene> held(&scene, [](v3d::editor::scene::Scene*) {});
+    const v3d::editor::command::Look::Made all = v3d::editor::command::Look::assign(held, { item }, paint.id);
+    BOOST_REQUIRE(all.has_value());
+    (*all)->redo();
+    const v3d::editor::view::ViewPort::Display display;
+    const glm::vec4 worn = middle(&headless, &shaded, scene, display, "shaded_material");
+    BOOST_CHECK_CLOSE(worn.r, 0.735F, 2.0F);
+    BOOST_CHECK_SMALL(worn.g, 0.01F);
+    BOOST_CHECK_CLOSE(worn.b, 1.0F, 2.0F);
+
+    // a weight of zero makes the material black
+    const std::size_t built = shaded.built();
+    paint.surface->inputs["base_weight"] = v3d::material::Constant{ .type = v3d::material::Type::Float, .value = 0.0F };
+    BOOST_REQUIRE(scene.replace(paint));
+    BOOST_CHECK(!lit(middle(&headless, &shaded, scene, display, "shaded_material_black")));
+    BOOST_CHECK_EQUAL(shaded.built(), built);
+
+    // the front alone takes no material, and shows the colour painted on it
+    item->selected(true);
+    scene.components().select(item->id(), v3d::editor::scene::item::Component::Face, front, true);
+    const v3d::editor::command::Look::Made bare = v3d::editor::command::Look::assignFaces(held, v3d::material::Id());
+    BOOST_REQUIRE(bare.has_value());
+    (*bare)->redo();
+    BOOST_REQUIRE(item->worn(front).nil());
+    const glm::vec4 own = middle(&headless, &shaded, scene, display, "shaded_material_bare");
+    BOOST_CHECK_CLOSE(own.r, 0.1F, 5.0F);
+    BOOST_CHECK_CLOSE(own.b, 0.8F, 2.0F);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

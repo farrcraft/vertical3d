@@ -188,11 +188,11 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [9](#step-9--materials-in-the-document) | Materials in the document | `src/scene`, `src/store` | 0321, 0322 | done |
 | [10](#step-10--assignment) | Assignment | `src/scene`, `src/command`, `src/app` | 0323 | done |
 | [11](#step-11--moya-binds-materials-to-faces) | moya binds materials to faces | `moya/libmoya`, `moya/hydra`, `api/rib` | 0327 | done |
-| [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | open |
+| [12](#step-12--moya-renders-the-editors-materials) | moya renders the editor's materials | `src/render` | 0321, 0323 | done |
 | [13](#step-13--texture-sets-read-in) | Texture sets read in | `api/`, `src/command`, `src/app` | 0325 | done |
 | [14](#step-14--widgets-for-a-look) | Widgets for a look | `api/ui` | — | done |
 | [14b](#step-14b--the-editor-uses-the-platforms-dialogs) | The editor uses the platform's dialogs | `src/app` | — | done |
-| [15](#step-15--the-shading-workspace) | The Shading workspace | `src/control`, `src/view`, `data` | 0321, 0323 | open |
+| [15](#step-15--the-shading-workspace) | The Shading workspace | `src/control`, `src/view`, `data` | 0321, 0323 | done |
 | [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | open |
 | [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | open |
 | [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | open |
@@ -968,6 +968,14 @@ The Shading workspace edits materials.
 
 Cases run each panel's commands, check the colour the shaded view gives a face, and take the
 workspace's picture for the manual.
+
+**State, 2026-12-22: done.** `src/control/shading` holds the materials panel and the material
+editor. `document::Document` has the operations on a material, `render::DisplayColours` the colours
+a display shows, and `view::ShadedPass` draws a face in its material's base colour. The panels are
+made in `src/PanelSet`, out of `Controller`. Shift+F3 and Shift+F8 show the two panels. A slider of
+`Immediate` now finishes its edit as it is let go. The manual's picture needed a script to build a
+look, so `material::create`, `material::set` with a constant, `material::assign` on items and
+`workspace::open` are script commands already. The rest of the material commands are step 20's.
 
 ### Step 16 — The pattern graph
 

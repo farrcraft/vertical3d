@@ -82,6 +82,8 @@ are the editors:
 | Console | A line for typing scripts, and a list of what has run |
 | Render View | The latest picture moya rendered |
 | Render Settings | The size and samples of a render, and the device it renders on |
+| Materials | The scene's materials, by name |
+| Material Editor | The selected mesh's material slots, and the values of the chosen material |
 
 An area can hold several editors as **tabs**, and shows one at a time.
 

@@ -12,6 +12,7 @@
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/MaterialCommands.h>
 #include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/PlaybackCommands.h>
@@ -106,8 +107,14 @@ class CommandSet final {
      **/
     const project::Files& files() const noexcept;
 
+    /**
+     * @return what asks the user for a file, for a panel that needs one
+     **/
+    const project::FileChoice& choice() const noexcept;
+
  private:
     EditCommands edits_;
+    MaterialCommands materials_;
     ToolCommands tools_;
     ViewCommands views_;
     AreaCommands areas_;

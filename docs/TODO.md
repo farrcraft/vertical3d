@@ -324,6 +324,11 @@ base colour of every material on a mesh, so the editor sends no `Cs` for such a 
 colours only the faces with no material, or the editor sends the bare faces a matte material that
 reads the colour layer. Found by reading the code, and no test renders it yet.
 
+[] **A shaded view draws one colour two ways.** It encodes a material's base colour for the display,
+and draws a mesh's colour layer as stored. The same linear value looks darker in the layer than in
+a material. `ShadedPass`'s case for the layer expects the stored values. Encode the layer as
+materials are encoded.
+
 [] **A script cannot open or make a project.** `project::save`, `project::import_scene` and
 `project::export_scene` are the only project commands a script can run. File > Open and File >
 Save As choose through the platform's file dialog, which a headless run does not have. A

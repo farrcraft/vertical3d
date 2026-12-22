@@ -488,8 +488,8 @@ Background: [ADR-0099](../adr/editor/0099-editor-scene-items-own-identity-and-pl
 
 A scene holds a list of materials apart from its items. A material is a `material::Material`, which
 [Materials.md](../api/Materials.md) describes. It has no placement and no parent. The scene keeps
-every material, whether an item wears it or not, and the document saves it. The views
-do not show materials yet, and draw every mesh as one with none. A render shows them, as
+every material, whether an item wears it or not, and the document saves it. A shaded view shows a
+material's base colour, as [Shaded views](#shaded-views) says. A render shows the whole of it, as
 [Rendering.md](Rendering.md#materials) describes.
 
 - **Id.** A material is named by its `material::Id`, a UUID, which a save, a rename and an undo each
@@ -505,7 +505,9 @@ do not show materials yet, and draw every mesh as one with none. A render shows 
   revision.
 - **Changes are commands.** `command::Material` creates, duplicates, renames and deletes a
   material, and sets its inputs, as [CommandsAndUndo.md](CommandsAndUndo.md#undo) describes. A
-  duplicate has an id of its own.
+  duplicate has an id of its own. `Document::createMaterial()`, `duplicateMaterial()`,
+  `renameMaterial()`, `deleteMaterial()` and `setMaterialInput()` run them, each as one change in
+  the history.
 
 **What an item wears.** A geometry holds named slots and the slot each face is in, as
 [Meshes](#meshes) describes. Each mesh item holds the material of each slot, by the slot's name, in
@@ -520,9 +522,9 @@ do not show materials yet, and draw every mesh as one with none. A render shows 
 
 `Document::assignMaterial()` gives items a material on every face, and
 `Document::assignMaterialToFaces()` gives one to the selected faces of each selected mesh. The nil
-id takes the material off. No menu or script runs either yet. A
-[texture set](Files.md#texture-sets) read in gives its material to items as the first does. An
-assignment follows these rules:
+id takes the material off. The [materials panel](#panels) runs both, and
+`material::assign` the first. A [texture set](Files.md#texture-sets) read in gives its material to
+items as the first does. An assignment follows these rules:
 
 - **It changes no other item.** An item that shares the geometry wears what it did on every face.
 - **On an item**, every slot of the geometry has the material and each face stays in its slot. The
@@ -881,7 +883,7 @@ workspace, and a save that cannot keep one, show the reason as a notice.
 | Modelling | Front, Top, Left and Perspective, with an outliner over a properties editor down the right |
 | Perspective | One perspective view |
 | Animation | A perspective view, the outliner over the properties down the right, and along the foot a quarter of the height holding the timeline, the graph editor and the console as tabs |
-| Shading | A perspective view shaded smooth, with the properties beside it |
+| Shading | A perspective view shaded smooth beside a rendered one, and down the right the materials over the material editor, with the outliner and the properties as a second tab of each |
 | Rendering | The render view, with the render settings beside it |
 
 A user whose settings hold a set of their own sees that set instead, so a workspace the editor
@@ -1247,6 +1249,43 @@ render and edit what it is rendered with. `RenderView` and `RenderSettingsEditor
 `src/control/` draw them, and [Rendering.md](Rendering.md#the-render-view) describes what they
 do.
 
+**The materials panel** (`materials`) lists the scene's materials in the order of their names.
+`shading::MaterialsPanel` in `src/control/shading/` draws it.
+
+- A click on a row chooses its material. The first row, No Material, chooses none. The choice is a
+  `selection::ChosenMaterial`, which every materials panel and material editor shares. It is not
+  saved, and undo does not change it.
+- New, Duplicate and Delete run the document's operations. New and Duplicate choose what they made.
+- The Name field renames the chosen material when its typing ends.
+- Assign to Items gives the chosen material to the selected items, and Assign to Faces to the
+  selected faces of each selected mesh. With No Material chosen, each takes the material off. A
+  button with nothing to act on is disabled.
+
+**The material editor** (`material`) shows the slots of the selected mesh item, and the inputs of
+the chosen material. `shading::MaterialEditor` draws it, and `shading::InputRows` the inputs.
+
+- With one mesh item selected, each slot is a row that names the slot and its material. A click
+  chooses that material and the slot, which can then be renamed or removed. When another item is
+  selected, the material of its first slot that has one is chosen. An item that wears none leaves
+  the choice as it was.
+- The inputs are those of `material::openPbr()`, under a heading for each lobe. A row leaves its
+  lobe's name out of its label. Metalness is in the Base lobe, as OpenPBR has it. Base and Specular
+  start open. Each material editor keeps its own folds while the editor runs.
+- A number with two ends to its range is a slider, and any other a field that is dragged or typed
+  into. A colour is a swatch that opens the picker, a flag is a check box, and a normal or a tangent
+  has only a texture. An input that is not set shows its default.
+- A colour set on an input that had none is in `lin_rec709_scene`. One that is set keeps its space,
+  which the picker names. `render::DisplayColours` turns either into the colour the display shows.
+- The texture button asks for an image with the platform's dialog. An input that reads one shows
+  the file's name, and a list under it: the channel for a number, the colour space for a colour, and
+  which way green points for a normal map. A uniform input has no texture button.
+- The clear button lets the input take its default.
+- An input fed by an attribute or a pattern shows its name, and can be cleared or given a texture. A
+  surface that is not OpenPBR Surface is named, and none of its inputs are shown.
+- A drag is written into the material as it happens, so the views and a render follow it.
+  `shading::InputEdit` records it as one `command::Material` when it ends, or when another material
+  is shown. Every other edit is one operation of the document.
+
 ## Shaded views
 
 A view that shows meshes draws their surfaces in its scene pass, before its wireframe.
@@ -1284,7 +1323,17 @@ through the frame ring, once the frames that read it are done.
 
 **Colour.** A mesh with a `Color` layer is drawn in the colours `Triangles::colors` gives each
 vertex, without their alpha. A mesh without one is drawn in `ShadedPass::surface`, a light grey.
-The colour is a vertex attribute, so the push constant holds only the item's placement.
+The colour is a vertex attribute.
+
+A face that wears a material is drawn in the material's base colour instead, times its base weight,
+as `render::DisplayColours::baseOf()` gives it. That converts the colour to linear sRGB, clamps it
+to what the display can show, and encodes it. A colour or a weight that a texture, an attribute or a
+pattern feeds is drawn as its default. A face with no material keeps the mesh's own colour.
+
+An upload holds its triangles in the order of the material slots they are in. A mesh that wears a
+material is drawn once for each slot, and one that wears none is drawn once. The push constant holds
+the item's placement and the slot's colour, so a change to a material, or to which one a slot has,
+uploads nothing.
 
 **The light** is at the eye. A surface facing the view is drawn in its colour, and one seen edge
 on keeps 30% of it. Either side of a surface is lit alike, so a back face is not black.

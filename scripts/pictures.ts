@@ -90,6 +90,13 @@ export const PICTURES: readonly Picture[] = [
         after: 60,
         script: `${EDITOR}/scenes/first-scene.ts`,
     },
+    {
+        kind: 'capture',
+        image: `${EDITOR}/images/shading.png`,
+        app: 'vertical3d/vertical3d',
+        after: 600,
+        script: `${EDITOR}/scenes/shading.ts`,
+    },
     { kind: 'capture', image: 'docs/images/pong.png', app: 'demos/pong/pong', after: 120 },
     { kind: 'capture', image: 'docs/images/tetris.png', app: 'demos/tetris/tetris', after: 120 },
     { kind: 'capture', image: 'docs/images/voxel.png', app: 'demos/voxel/voxel', after: 300 },

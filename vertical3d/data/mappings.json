@@ -317,6 +317,28 @@
     {
       "source": {
         "context": "keyboard",
+        "name": "shift+f3",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "area",
+        "name": "editor::materials"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "shift+f8",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "area",
+        "name": "editor::material"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
         "name": "shift+f7",
         "state": "pressed"
       },

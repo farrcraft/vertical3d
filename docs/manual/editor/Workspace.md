@@ -17,7 +17,7 @@ Press Ctrl+Page Down or Ctrl+Page Up, or choose **Window > Next Workspace** or
 | Modelling | Front, Top, Left and Perspective views, with the outliner over the properties editor down the right |
 | Perspective | One perspective view |
 | Animation | A perspective view, the outliner and the properties editor, and the timeline, graph editor and console as tabs along the foot |
-| Shading | A perspective view shaded smooth, with the properties editor beside it |
+| Shading | A perspective view shaded smooth beside one that moya renders, with the materials and the material editor down the right. The outliner and the properties editor are tabs behind them |
 | Rendering | The render view, with the render settings beside it |
 
 ## Use an area's header
@@ -28,7 +28,7 @@ tabs the menu is at the left of the strip of tabs instead. It holds:
 
 | Item | What it does |
 |---|---|
-| Editor > Viewport, Outliner, Properties, Timeline, Graph Editor, Console, Render View, Render Settings | Shows that editor in place of the one shown |
+| Editor > Viewport, Outliner, Properties, Timeline, Graph Editor, Console, Render View, Render Settings, Materials, Material Editor | Shows that editor in place of the one shown |
 | Split > Left, Right, Top, Bottom | Divides the area in two. The new half is on that side, and shows a copy of the editor |
 | Join > Left, Right, Above, Below | Gives the area's room to the area on that side. The area's editors close |
 | Swap > Left, Right, Above, Below | Exchanges what the area holds with the area on that side |
@@ -49,10 +49,12 @@ Move the cursor over an area and press a key to show that editor there:
 
 | Key | Editor |
 |---|---|
+| Shift+F3 | Materials |
 | Shift+F4 | Console |
 | Shift+F5 | Viewport |
 | Shift+F6 | Graph Editor |
 | Shift+F7 | Properties |
+| Shift+F8 | Material Editor |
 | Shift+F9 | Outliner |
 | Shift+F10 | Render Settings |
 | Shift+F11 | Render View |

@@ -12,6 +12,8 @@
 #include <vertical3d/src/control/PropertiesEditor.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
+#include <vertical3d/src/control/shading/MaterialEditor.h>
+#include <vertical3d/src/control/shading/MaterialsPanel.h>
 #include <vertical3d/src/control/TimelineEditor.h>
 #include <vertical3d/src/view/AreaViews.h>
 
@@ -39,6 +41,8 @@ const std::vector<Panels::Kind>& Panels::kinds() {
         { .kind = std::string(ConsoleEditor::KIND), .label = "Console" },
         { .kind = std::string(RenderView::KIND), .label = "Render View" },
         { .kind = std::string(RenderSettingsEditor::KIND), .label = "Render Settings" },
+        { .kind = std::string(shading::MaterialsPanel::KIND), .label = "Materials" },
+        { .kind = std::string(shading::MaterialEditor::KIND), .label = "Material Editor" },
     };
     return each;
 }

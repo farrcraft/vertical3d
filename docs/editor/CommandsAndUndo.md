@@ -71,6 +71,8 @@ change and from after it, and undo and redo put either in the scene. Its functio
 - **A change that changes nothing is a command whose `empty()` is true**, such as a rename to the
   name the material has.
 - **Undoing a deletion gives the material back to the slots that had it.**
+- **A drag in the material editor is one change.** Each step of it is written into the scene, and
+  one command holds the material from the drag's start and its end.
 
 A change to which materials meshes wear records one `command::Look`. Its functions `assign()`,
 `assignFaces()`, `renameSlot()` and `removeSlot()` each make one and leave the scene as it is.

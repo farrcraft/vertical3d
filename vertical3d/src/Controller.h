@@ -21,6 +21,7 @@
 #include <vertical3d/src/app/CommandSet.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/HeadlessRun.h>
+#include <vertical3d/src/PanelSet.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
@@ -28,12 +29,7 @@
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/chrome/CameraMenu.h>
 #include <vertical3d/src/control/CommandSearch.h>
-#include <vertical3d/src/control/ConsoleEditor.h>
-#include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Playback.h>
-#include <vertical3d/src/control/Panels.h>
-#include <vertical3d/src/control/PropertiesEditor.h>
-#include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/control/chrome/TopBar.h>
@@ -422,9 +418,7 @@ class Controller final : public v3d::engine::Engine {
     boost::shared_ptr<control::chrome::Area> chrome_;
     boost::shared_ptr<control::CommandSearch> search_;
     // the panel that draws each kind of editor but a viewport
-    control::Panels panels_;
-    // every console, whose line takes the up and down arrows while it holds the keyboard
-    boost::shared_ptr<control::ConsoleEditor> console_;
+    PanelSet panels_;
     // the render session of each view in rendered shading
     boost::shared_ptr<view::RenderedViews> rendered_;
 

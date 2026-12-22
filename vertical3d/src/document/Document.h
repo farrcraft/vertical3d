@@ -8,11 +8,13 @@
 #include <api/animation/Curve.h>
 #include <api/log/Logger.h>
 #include <api/material/Id.h>
+#include <api/material/Input.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Look.h>
+#include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
@@ -37,6 +39,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -283,6 +286,28 @@ class Document final {
     Outcome colour(scene::item::Component kind, const glm::vec3& colour);
 
     /**
+     * Make a material whose surface is OpenPBR Surface with no input set, under a name no other
+     * material has.
+     * @param name what it is called, or empty for "Material"
+     **/
+    Outcome createMaterial(const std::string& name);
+
+    /**
+     * Copy a material under the next free name after its own, rename one, or delete one. A deleted
+     * material is taken off every face that wears it, and undo gives it back.
+     **/
+    Outcome duplicateMaterial(const v3d::material::Id& material);
+    Outcome renameMaterial(const v3d::material::Id& material, const std::string& name);
+    Outcome deleteMaterial(const v3d::material::Id& material);
+
+    /**
+     * Set what feeds one input of a material, or with no input, clear it so it takes its default.
+     * An input that would give the material a fault it does not have is refused.
+     **/
+    Outcome setMaterialInput(const v3d::material::Id& material, const command::Material::Address& address,
+        const std::optional<v3d::material::Input>& input);
+
+    /**
      * Give each mesh item among some items a material on every face, as one change. Items that
      * share a mesh's geometry and are not given keep what they wear. Items that wear the material
      * already change nothing, and that is not a refusal.
@@ -437,6 +462,11 @@ class Document final {
      * @param unchanged what it says when the change changes nothing
      **/
     Outcome wear(const command::Look::Made& made, const Said& said, const std::string& unchanged);
+
+    /**
+     * Do a change to a material and record it, or say why there was none, as wear() does.
+     **/
+    Outcome alter(const command::Material::Made& made, const Said& said, const std::string& unchanged);
 
     /**
      * Record a modelling operation's change, or say why there was none. A modelling operation has

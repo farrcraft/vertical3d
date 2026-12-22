@@ -550,6 +550,7 @@ class Immediate {
 
     /**
      * A number between two ends, set by pressing on the track or dragging along it.
+     * itemFinished() is true on the frame the press comes up.
      *
      * @param label drawn on the track before the value, and the widget's id
      * @param value read and written; left alone when nothing is held on it
@@ -623,9 +624,9 @@ class Immediate {
     bool itemHovered() const noexcept;
 
     /**
-     * Whether an edit of the item just drawn ended this frame: a drag of a number was let go,
-     * or a field gave up the keyboard. A caller that applies each change as it comes records
-     * the whole edit as one change here.
+     * Whether an edit of the item just drawn ended this frame: a drag of a number or a slider was
+     * let go, or a field gave up the keyboard. A caller that applies each change as it comes
+     * records the whole edit as one change here.
      **/
     bool itemFinished() const noexcept;
 

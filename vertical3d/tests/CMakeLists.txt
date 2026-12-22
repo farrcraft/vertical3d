@@ -71,6 +71,8 @@ v3d_add_test(vertical3d
 	"app/PlacesTest.cxx"
 	"app/project/WorkspaceSwitcherTest.cxx"
 	"control/RenderSettingsEditorTest.cxx"
+	"control/shading/MaterialEditorTest.cxx"
+	"control/shading/MaterialsPanelTest.cxx"
 	"control/RenderViewTest.cxx"
 	"control/chrome/StatusBarTest.cxx"
 	"control/chrome/TopBarTest.cxx"
@@ -180,6 +182,7 @@ target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_brep
 	v3dlib_image
 	v3dlib_log
+	v3dlib_material
 	v3dlib_render
 	v3dlib_type)
 set_tests_properties(vertical3d_device PROPERTIES SKIP_RETURN_CODE 77)

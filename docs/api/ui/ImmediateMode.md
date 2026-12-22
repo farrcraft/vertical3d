@@ -134,9 +134,10 @@ timeline. The caller draws into it and acts on what its `Surface` reports.
 - `clip(min, max)` cuts what is drawn until `unclip()` to a box, inside whatever already clips it.
   A surface does not clip to itself, so a caller whose drawing can leave it clips to its corners.
 
-`itemFinished()` is true on the frame an edit of the item just drawn ends: a number's drag is
-let go, or a number or a text field gives up the keyboard. A caller that applies each change as
-it comes, as a drag reports them, records the whole edit as one change on that frame.
+`itemFinished()` is true on the frame an edit of the item just drawn ends: a number's or a
+slider's drag is let go, or a number or a text field gives up the keyboard. A
+caller that applies each change as it comes, as a drag reports them, records the whole edit as one
+change on that frame.
 
 Three more calls serve a field that takes lines, as a console does:
 

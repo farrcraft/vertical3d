@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
@@ -14,6 +15,8 @@
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/Uploader.h>
+#include <vertical3d/src/render/DisplayColours.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <compare>
@@ -22,6 +25,7 @@
 #include <map>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "Shading.h"
 #include "ViewPort.h"
@@ -40,11 +44,14 @@ namespace v3d::editor::view {
  *
  * Smooth shading lights a mesh by the normals its flat and sharp attributes give, and flat
  * shading lights every face by its own normal. A mesh with a colour attribute is drawn in its
- * colours, without their alpha, and one without in the surface colour.
+ * colours, without their alpha, and one without in the surface colour. A face that wears a material
+ * is drawn in the material's base colour instead, as render::DisplayColours::baseOf() gives it.
  *
  * Each mesh is triangulated and uploaded once for each shading a view asks for, and uploaded
  * again only when its geometry's change count has moved. A mesh's placement is not part of
- * what is uploaded: it reaches the shader in a push constant, so moving a mesh uploads nothing.
+ * what is uploaded, and neither are its materials: both reach the shader in push constants, so
+ * moving a mesh or changing what it wears uploads nothing. A mesh that wears a material is drawn
+ * once for each of its material slots, and one that wears none is drawn once.
  *
  * The front of a triangle and its back are drawn separately, each in the fill its view's
  * display gives that side, unless the display's cull leaves the side out. Every surface is
@@ -112,10 +119,22 @@ class ShadedPass final {
     };
 
     /**
-     * What the shaders read from the push constant: the item's placement.
+     * What the shaders read from the push constant: the item's placement, and the colour of the
+     * material drawn, whose alpha is 1, or 0 for the mesh's own colours.
      **/
     struct Object {
         glm::mat4 model;
+        glm::vec4 material;
+    };
+
+    /**
+     * A run of a mesh's indices, and the material slot every triangle in it is in, or nothing for
+     * triangles in no slot.
+     **/
+    struct Run {
+        std::optional<v3d::brep::Index> slot{};
+        std::uint32_t first = 0;
+        std::uint32_t count = 0;
     };
 
     /**
@@ -133,12 +152,14 @@ class ShadedPass final {
     static constexpr std::size_t BACK = 1;
 
     /**
-     * One mesh's triangles on the device, and the change count they were built at.
+     * One mesh's triangles on the device, the runs its slots divide them into, and the change
+     * count they were built at.
      **/
     struct Upload {
         boost::weak_ptr<v3d::brep::BRep> geometry;
         std::uint64_t changes = 0;
         boost::shared_ptr<v3d::render::realtime::resource::Mesh> mesh;
+        std::vector<Run> runs{};
         bool drawn = false;
     };
 
@@ -148,6 +169,19 @@ class ShadedPass final {
      * @return null for a mesh with no triangles
      **/
     const Upload* upload(const boost::shared_ptr<v3d::brep::BRep>& geometry, Shading shading);
+
+    /**
+     * Put a mesh's triangles in the order of the material slots they are in, those in none first.
+     * @param indices the triangles in the order of the mesh's faces, which are reordered
+     * @return the run of each slot that has a triangle
+     **/
+    static std::vector<Run> divide(const v3d::brep::BRep& mesh, std::vector<std::uint32_t>* indices);
+
+    /**
+     * The runs of an upload one item draws, each with the colour its material gives it: one for
+     * the whole mesh when the item wears nothing the scene holds.
+     **/
+    std::vector<std::pair<Run, glm::vec4>> worn(const scene::Scene& scene, const scene::item::Mesh& item, const Upload& upload);
 
     /**
      * Destroy an upload once the frames that may still read it are done.
@@ -173,6 +207,7 @@ class ShadedPass final {
     std::optional<v3d::render::realtime::resource::Variants<Variant>> pipelines_;
     bool nonSolid_;
     std::size_t built_ = 0;
+    v3d::editor::render::DisplayColours colours_;
     std::map<std::pair<const v3d::brep::BRep*, Shading>, Upload> uploads_;
 };
 

@@ -1,7 +1,7 @@
 # Working with the scene
 
-How to find and name items, hide them, group them, add cameras, lights and curves, and edit
-their values.
+How to find and name items, hide them, group them, add cameras, lights and curves, edit their
+values, and give meshes materials.
 [Concepts.md](Concepts.md) defines items and parents.
 
 ## Find an item in the outliner
@@ -93,6 +93,51 @@ A camera and a light ignore their scale.
 
 With more than one item selected, the properties editor says how many are selected. With
 nothing selected, it shows the scene's settings.
+
+## Give a mesh a material
+
+A **material** says how a surface looks: its colour, how rough it is, whether it is a metal, and
+more. A mesh with no material is plain white in a render. Choose the **Shading** tab at the top of
+the window to work on materials.
+
+![The Shading workspace: a cube and a cone shaded and rendered, and their materials](images/shading.png)
+
+*Captured by `node scripts/pictures.ts`, which starts the editor with
+[scenes/shading.ts](scenes/shading.ts) and `--capture`.*
+
+1. Select the mesh.
+2. Click **New** in the materials panel, at the top right. A material appears in the list, chosen.
+3. Type a name in the **Name** field and press Enter.
+4. Click **Assign to Items**. Every face of the mesh wears the material.
+
+To give only some faces a material, choose **Select > Face**, select the faces, choose the material
+in the list and click **Assign to Faces**. To take a material off, choose **No Material** in the
+list and click either button.
+
+**Duplicate** copies the chosen material and **Delete** deletes it. A mesh that wore a deleted
+material has none.
+
+### Change a material's values
+
+The material editor, under the list, shows the values of the chosen material. The heading of each
+group, such as Base, Specular or Coat, folds it.
+
+- **A number** is a slider, or a field you drag across or click to type into.
+- **A colour** is a swatch. Click it to open a picker.
+- **A texture** gives a value from an image. Click the chequered button at the end of the row and
+  choose the image. A list under the row says which channel a number reads, how a colour's image is
+  encoded, or which way a normal map's green points. Click the file's name to choose another image.
+- **The cross** at the end of a row puts back the value a new material has.
+
+The views follow as you drag. A smooth or flat view shows the material's base colour, and a rendered
+view shows all of it. One undo takes back a whole drag.
+
+### Work with material slots
+
+A mesh keeps the faces that share a material in a **slot**. With one mesh selected, the material
+editor lists its slots, each with its material. Click a slot to see its material's values. You can
+then type another name for the slot, or click the cross beside the name to remove it, which leaves
+its faces with no material.
 
 ## Set the unit of length
 

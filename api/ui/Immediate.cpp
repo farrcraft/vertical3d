@@ -495,6 +495,7 @@ bool Immediate::sliderFloat(const std::string& label, float* value, float low, f
         const float wanted = low + ((high - low) * along);
         changed = wanted != *value;
         *value = wanted;
+        context_->itemFinished = context_->input.released;
     }
 
     const float span = high - low;

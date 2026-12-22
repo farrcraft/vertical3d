@@ -50,6 +50,7 @@ A command's script name is its name with dots between the parts. Each one is a f
 | Animate > Auto Key | `timeline.auto_key({ on: true })` |
 | Modify > Extrude Face | `transform.poly.extrude_face({ parts: ["Cube.f[2]"] })` |
 | Modify > Shade Smooth | `transform.poly.shade_smooth({ parts: ["Cube.f[0:5]"] })` |
+| New, in the materials panel | `material.create({ name: "Paint" })` |
 | Edit > Undo | `edit.undo()` |
 | Edit > Hide | `edit.hide({ items: ["Cube"] })` |
 | File > Save | `project.save()` |
@@ -113,6 +114,21 @@ directory, such as `project.import_scene({ file: "pillars.glb" })`.
 with a file you choose. The extension chooses the format: `.glb` or `.gltf` for glTF, `.usda`,
 `.usdc`, `.usd` or `.usdz` for USD, and `.rib` for RIB. A relative path is written in the
 project's directory, such as `project.export_scene({ file: "robot.glb" })`.
+
+`material.create()` makes a material of a `name`. `material.set()` sets one `input` of the
+`material` you name, by its OpenPBR name: a number as its `value`, or a colour as its `color` of
+three linear numbers, red, green and blue. `material.assign()` gives a `material` to every face of
+the items you name, or of the selected ones:
+
+```
+material.create({ name: "Paint" });
+material.set({ material: "Paint", input: "base_color", color: [0.6, 0.05, 0.03] });
+material.set({ material: "Paint", input: "specular_roughness", value: 0.2 });
+material.assign({ items: ["Cube"], material: "Paint" });
+```
+
+`workspace.open()` shows the workspace its `name` gives, such as
+`workspace.open({ name: "Shading" })`.
 
 The console lists each command you run from a menu or a key as the script line that does the
 same thing. Copy a line from the list to learn a command's script name and arguments.

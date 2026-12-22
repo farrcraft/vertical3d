@@ -69,7 +69,15 @@
         "split": "horizontal",
         "children": [
           { "editors": [{ "kind": "viewport", "camera": "Perspective", "shading": "smooth" }], "share": 3 },
-          { "editors": [{ "kind": "properties" }] }
+          { "editors": [{ "kind": "viewport", "camera": "Perspective", "shading": "rendered" }], "share": 3 },
+          {
+            "split": "vertical",
+            "children": [
+              { "editors": [{ "kind": "materials" }, { "kind": "outliner" }] },
+              { "editors": [{ "kind": "material" }, { "kind": "properties" }], "share": 2 }
+            ],
+            "share": 2
+          }
         ]
       }
     },

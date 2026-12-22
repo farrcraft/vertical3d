@@ -16,6 +16,7 @@
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
 #include <api/material/Id.h>
+#include <api/material/Input.h>
 #include <api/material/textures/Find.h>
 #include <api/material/textures/Found.h>
 #include <api/material/textures/Preset.h>
@@ -33,6 +34,7 @@
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Look.h>
+#include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
 #include <vertical3d/src/command/Place.h>
@@ -76,6 +78,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -629,6 +632,43 @@ Outcome Document::crease(scene::item::Component kind, float sharpness) {
 Outcome Document::colour(scene::item::Component kind, const glm::vec3& colour) {
     const std::string parts = kind == scene::item::Component::Face ? "faces" : "vertices";
     return record(history_.get(), command::colour(scene_, kind, colour), {.name = "color", .done = "painted the selected " + parts});
+}
+
+Outcome Document::createMaterial(const std::string& name) {
+    const boost::shared_ptr<command::Material> made = command::Material::create(scene_, name);
+    return commit(made, [this, &made]() { return "created the material " + scene_->material(made->id())->name; });
+}
+
+Outcome Document::duplicateMaterial(const v3d::material::Id& material) {
+    return alter(command::Material::duplicate(scene_, material), {.name = "duplicate material", .done = "duplicated the material"}, "");
+}
+
+Outcome Document::renameMaterial(const v3d::material::Id& material, const std::string& name) {
+    if (name.empty()) {
+        return v3d::type::fail("rename material: a name is given");
+    }
+    return alter(command::Material::rename(scene_, material, name), {.name = "rename material", .done = "renamed the material " + name},
+        "it has that name already");
+}
+
+Outcome Document::deleteMaterial(const v3d::material::Id& material) {
+    return alter(command::Material::remove(scene_, material), {.name = "delete material", .done = "deleted the material"}, "");
+}
+
+Outcome Document::setMaterialInput(const v3d::material::Id& material, const command::Material::Address& address,
+    const std::optional<v3d::material::Input>& input) {
+    return alter(command::Material::set(scene_, material, address, input),
+        {.name = "set material input", .done = (input ? "set " : "cleared ") + address.input}, address.input + " is as it was asked to be already");
+}
+
+Outcome Document::alter(const command::Material::Made& made, const Said& said, const std::string& unchanged) {
+    if (!made) {
+        return v3d::type::fail(said.name + ": " + made.error().reason);
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = said.name + ": " + unchanged, .undoable = false };
+    }
+    return commit(*made, said.done);
 }
 
 Outcome Document::assignMaterial(const scene::Items& items, const v3d::material::Id& material) {

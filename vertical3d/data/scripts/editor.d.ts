@@ -49,6 +49,12 @@ declare namespace edit {
     function undo(): void;
 }
 
+declare namespace material {
+    function assign(args?: { items?: string[]; material?: string }): void;
+    function create(args?: { name?: string }): void;
+    function set(args?: { material?: string; input?: string; value?: number; color?: [number, number, number] }): void;
+}
+
 declare namespace project {
     function export_scene(args?: { file?: string }): void;
     function import_scene(args?: { file?: string }): void;
@@ -120,4 +126,8 @@ declare namespace transform.poly {
     function shade_smooth(args?: { parts?: string[] }): void;
     function split_edge(args?: { parts?: string[] }): void;
     function split_face(args?: { parts?: string[] }): void;
+}
+
+declare namespace workspace {
+    function open(args?: { name?: string }): void;
 }

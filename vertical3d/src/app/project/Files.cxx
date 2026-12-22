@@ -183,10 +183,16 @@ void Files::importScene(const v3d::ui::shell::FileDialog::Filter& kind) const {
 
 /**
  **/
+v3d::ui::shell::FileDialog::Filter Files::images() {
+    return { .name = "Images", .extensions = { ".png", ".exr", ".tif", ".tiff", ".tga", ".jpg", ".jpeg", ".bmp", ".hdr", ".psd", ".psb", ".dds" } };
+}
+
+/**
+ **/
 void Files::importTextures() const {
     const Parts parts = parts_;
     parts.choice.open(parts.document->project()->directory().parent_path(),
-        { .name = "Images", .extensions = { ".png", ".exr", ".tif", ".tiff", ".tga", ".jpg", ".jpeg", ".bmp", ".hdr", ".psd", ".psb", ".dds" } },
+        images(),
         [parts](const boost::filesystem::path& chosen) {
             document::Document::Textures textures;
             for (const boost::shared_ptr<scene::item::Mesh>& mesh : parts.document->scene()->selected<scene::item::Mesh>()) {

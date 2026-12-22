@@ -55,18 +55,19 @@ a higher one is in the wrong place.
 | Path | Holds | Includes |
 |---|---|---|
 | `src/scene/` | The model. `item/` holds the kinds of item and their parts: which parts of each mesh are selected, and the items made from a view. The root holds the scene, its evaluation, animation and render settings, and the items an imported scene becomes | nothing of the editor's |
-| `src/selection/` | What a select mask takes, and the keys chosen in the timeline | `scene/` |
+| `src/selection/` | What a select mask takes, the keys chosen in the timeline, and the chosen material | `scene/` |
 | `src/script/` | What a script names: a command's parameters and arguments, the text forms of items and parts, and the journal of what was run | `scene/` |
 | `src/store/` | The project directory and the scene document it saves, with a codec for each kind of item | `scene/` |
-| `src/render/` | Rendering the scene with moya: the RIB export, a shot, live render and batches | `scene/` |
+| `src/render/` | Rendering the scene with moya: the RIB export, a shot, live render and batches, and the colours a display shows for a material's | `scene/` |
 | `src/view/` | The viewports and their layout, the construction plane, the wireframe and its glyphs, and the shaded pass | `scene/`, `selection/`, `render/` |
 | `src/manipulator/` | The translate, rotate and scale handles, and what they move | `scene/`, `selection/` |
 | `src/command/` | The undo records, the stack that holds them, and the modelling operations that make them | `scene/`, `manipulator/` |
 | `src/tool/` | The camera, select and transform tools, the router that gives each press to one of them, and picking | `scene/`, `selection/`, `view/`, `manipulator/`, `command/` |
 | `src/document/` | The document: the scene, its history and its project, and every operation on them | `scene/`, `store/`, `render/`, `command/` |
-| `src/control/` | The editors and panels: the controllers for playback and the Render menu, the workspaces, the command search, the icon sheet, the table of panels, the outliner, and the properties, timeline, graph, console, render view and render settings editors. `chrome/` holds the window's furniture: the routing of the mouse, the areas' headers, the View menu's scene cameras, the top bar, the divider hint, and what the status bar and notices say | `scene/`, `selection/`, `script/`, `render/`, `view/`, `command/`, `tool/`, `document/` |
+| `src/control/` | The editors and panels: the controllers for playback and the Render menu, the workspaces, the command search, the icon sheet, the table of panels, the outliner, and the properties, timeline, graph, console, render view and render settings editors. `shading/` holds the materials panel and the material editor. `chrome/` holds the window's furniture: the routing of the mouse, the areas' headers, the View menu's scene cameras, the top bar, the divider hint, and what the status bar and notices say | `scene/`, `selection/`, `script/`, `render/`, `view/`, `command/`, `tool/`, `document/` |
 | `src/app/` | The commands: the parts of the editor they act on, the `CommandTable` they register in, and a class of commands for each part of the editor. `project/` holds the open project's files, the file dialog and the questions asked about them, and the workspace the project is shown in | every directory above it here |
 | `src/Controller.*` | The app: building the parts and wiring them together, the ui that shows them, the routing of input, and the command search | any |
+| `src/PanelSet.*` | The panel of each kind of editor an area can show, made from the parts it reads | `control/`, `selection/`, `script/`, `render/`, `document/` |
 | `src/Windows.*` | The windows the editor opens beside its own: opening, keeping, reopening and closing them, and which one the keyboard is in | any |
 | `src/Renderer.*` | Builds each frame's passes from the viewports and the ui | any |
 | `src/HeadlessRun.*` | The headless run: opens its project, runs its script, waits for the batch and prints the journal | any |

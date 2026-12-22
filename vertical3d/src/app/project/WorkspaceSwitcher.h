@@ -116,6 +116,12 @@ class WorkspaceSwitcher final {
     void step(int step);
 
     /**
+     * Show another workspace, and record the arrangement left behind and the one shown.
+     * @return why it was refused: there is no window, or no such workspace
+     **/
+    Ran open(const std::string& name);
+
+    /**
      * Write the workspace shown, as it is arranged, to a file the user chooses.
      **/
     void exportShown();

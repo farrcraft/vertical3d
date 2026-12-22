@@ -39,20 +39,16 @@
 #include <vertical3d/src/app/CommandSet.h>
 #include <vertical3d/src/app/EditCommands.h>
 #include <vertical3d/src/HeadlessRun.h>
+#include <vertical3d/src/PanelSet.h>
 #include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/CommandSearch.h>
-#include <vertical3d/src/control/ConsoleEditor.h>
 #include <vertical3d/src/control/IconSheet.h>
 #include <vertical3d/src/control/chrome/Notices.h>
-#include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
-#include <vertical3d/src/control/PropertiesEditor.h>
-#include <vertical3d/src/control/TimelineEditor.h>
-#include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/control/chrome/Status.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
@@ -91,6 +87,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -374,31 +371,19 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
 /**
  **/
 void Controller::buildPanels() {
-    const control::GraphEditor::Report report = [this](const document::Outcome& outcome) { std::ignore = reporter_.report(outcome); };
-    const auto icons = [this](const std::string& source) { return renderer_->image(source); };
-    const boost::shared_ptr<control::Outliner> outliner = boost::make_shared<control::Outliner>();
-    outliner->icons(icons);
-    outliner->eye([this](const boost::shared_ptr<scene::item::Item>& item) {
-        std::ignore = reporter_.report(item->shown().views ? document_->hide({ item }) : document_->show({ item }));
-    });
-    outliner->source(document_->scene(), [this]() { return toolset_.select->adding(); });
-    const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(document_, report);
-    const boost::shared_ptr<control::TimelineEditor> timeline = boost::make_shared<control::TimelineEditor>(document_, playback_, keys_, report);
-    timeline->icons(icons);
-    timeline->shortcuts([this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); });
-    const boost::shared_ptr<control::GraphEditor> graph = boost::make_shared<control::GraphEditor>(document_, curveKey_, report);
-    graph->navigation([this]() { return control::GraphEditor::navigated(toolset_.camera->mode()); });
-    console_ = boost::make_shared<control::ConsoleEditor>(table_.journal(), [this](const std::string& line) { scripting_.line(line); });
-    panels_.add(control::Outliner::KIND, outliner);
-    panels_.add(control::PropertiesEditor::KIND, properties);
-    panels_.add(control::TimelineEditor::KIND, timeline);
-    panels_.add(control::GraphEditor::KIND, graph);
-    panels_.add(control::ConsoleEditor::KIND, console_);
-    panels_.add(control::RenderView::KIND, renderView_);
-    panels_.add(control::RenderSettingsEditor::KIND, boost::make_shared<control::RenderSettingsEditor>(document_, report));
-    for (const std::string& kind : panels_.missing()) {
-        logger()->get()->error("No panel draws an editor of the kind {}, so an area showing one is empty", kind);
-    }
+    panels_.build({ .document = document_, .playback = playback_, .keys = keys_, .curveKey = curveKey_, .renderView = renderView_,
+        .journal = table_.journal(),
+        .report = [this](const document::Outcome& outcome) { std::ignore = reporter_.report(outcome); },
+        .icons = [this](const std::string& source) { return renderer_->image(source); },
+        .shortcut = [this](const std::string& command) { return shell_.screen()->shortcut(v3d::event::Event(command)); },
+        .adding = [this]() { return toolset_.select->adding(); },
+        .navigated = [this]() { return control::GraphEditor::navigated(toolset_.camera->mode()); },
+        .line = [this](const std::string& line) { scripting_.line(line); },
+        .browse = [this](const boost::filesystem::path& current, const std::function<void(const boost::filesystem::path&)>& chosen) {
+            // the images of a look are kept together, so the next is looked for beside the last
+            commandSet_.choice().open(current.empty() ? document_->project()->directory().parent_path() : current.parent_path(),
+                app::project::Files::images(), chosen);
+        } }, *logger());
 }
 
 /**
@@ -626,7 +611,7 @@ void Controller::drawPanels(v3d::ui::Immediate* layer, v3d::render::realtime::ca
     for (const Windows::Opened& opened : windows_.opened()) {
         held(*opened.layout);
     }
-    panels_.hold(editors);
+    panels_.panels().hold(editors);
 }
 
 /**
@@ -653,7 +638,7 @@ void Controller::drawAreas(v3d::ui::Immediate* layer, v3d::render::realtime::can
         if (region.z <= 0.0F || region.w <= 0.0F) {
             continue;
         }
-        panels_.draw({ .ui = layer, .layout = &layout, .editor = &editor, .region = region });
+        panels_.panels().draw({ .ui = layer, .layout = &layout, .editor = &editor, .region = region });
     }
     layer->end();
     if (pointer != nullptr) {
@@ -760,8 +745,8 @@ bool Controller::onEvent(const SDL_Event& event) {
     }
     // while a console's line holds the keyboard, the up and down arrows step through the lines
     // run before
-    if (console_ && console_->typing() && event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_UP || event.key.key == SDLK_DOWN)) {
-        console_->recall(event.key.key == SDLK_UP ? -1 : 1);
+    if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_UP || event.key.key == SDLK_DOWN) &&
+        panels_.recall(event.key.key == SDLK_UP ? -1 : 1)) {
         return true;
     }
     // a key or text goes to the ui of the window it was typed in

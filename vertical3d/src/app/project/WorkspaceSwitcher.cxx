@@ -20,6 +20,8 @@
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/control/Workspaces.h>
+#include <vertical3d/src/script/Arguments.h>
+#include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/view/AreaLayout.h>
 
@@ -76,21 +78,19 @@ void WorkspaceSwitcher::registerCommands(CommandTable* table) {
             step(-1);
         }
     });
-    change("workspace::show", [this](const v3d::event::Event& event) {
+    table->add("workspace::show", [this](const v3d::event::Event& event) {
         const boost::optional<v3d::event::EventData> data = event.data();
         if (event.state() == v3d::event::State::Released || !data || !std::holds_alternative<std::string>(*data)) {
             return;
         }
-        const std::string name = std::get<std::string>(*data);
-        if (name == shown_) {
-            return;
+        std::ignore = open(std::get<std::string>(*data));
+    });
+    // a script names the workspace, where a tab hands workspace::show its name with the press
+    table->script("workspace::open", { { "name", script::Type::Text } }, [this](script::Arguments* arguments) -> Ran {
+        if (!arguments->has("name")) {
+            return parts_.reporter.refuse("open: a workspace is named, such as Shading");
         }
-        // the arrangement left behind is kept, so coming back to the workspace finds it
-        record();
-        if (show(name)) {
-            record();
-            parts_.reporter.logger->get()->info("Showing the {} workspace", shown_);
-        }
+        return open(arguments->text("name", []() { return std::string(); }));
     });
     change("workspace::save", [this](const v3d::event::Event&) {
         boost::json::object layout = arranged();
@@ -109,6 +109,26 @@ void WorkspaceSwitcher::registerCommands(CommandTable* table) {
     });
     change("workspace::export", [this](const v3d::event::Event&) { exportShown(); });
     change("workspace::import", [this](const v3d::event::Event&) { importChosen(); });
+}
+
+/**
+ **/
+Ran WorkspaceSwitcher::open(const std::string& name) {
+    if (!parts_.places.layout || !workspaces_) {
+        return parts_.reporter.refuse("open: there is no window to show a workspace in");
+    }
+    if (name == shown_) {
+        return {};
+    }
+    // the arrangement left behind is kept, so coming back to the workspace finds it
+    record();
+    if (!show(name)) {
+        return parts_.reporter.refuse("open: the workspace " + name + " cannot be shown");
+    }
+    record();
+    parts_.places.areasChanged();
+    parts_.reporter.logger->get()->info("Showing the {} workspace", shown_);
+    return {};
 }
 
 /**
