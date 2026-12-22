@@ -144,7 +144,8 @@ variable. [UsingTheApi.md](UsingTheApi.md) covers that.
 | Read a glTF file or a USD stage as a scene of nodes, meshes, cameras and lights | [Interchange.md](Interchange.md) |
 | Describe a surface's look, or read and write it as MaterialX | [Materials.md](Materials.md) |
 | Use animation or particle effects | [Animation.md](Animation.md) |
-| Draw, evaluate or convert curves: poly, Bezier, Catmull-Rom and NURBS | [Curves.md](Curves.md) |
+| Pose a figure with IK, physics or another constraint while it plays | [Animation.md](Animation.md#constraints) |
+| Draw, evaluate, measure or convert curves: poly, Bezier, Catmull-Rom and NURBS | [Curves.md](Curves.md) |
 | Run TypeScript, and let it call your own functions | [Scripting.md](Scripting.md) |
 | Build a tile board with paths and sight lines | [Grid.md](Grid.md) |
 | Load files and JSON documents, or write them | [Assets.md](Assets.md) |
@@ -276,6 +277,11 @@ Terms are grouped by subject. Each entry links to the document that covers it.
 - **Skeleton, clip, pose, palette** — a model's joints; a named animation; every joint's local
   transform at one time; the matrices a skinned vertex is moved by. See
   [Animation.md](Animation.md#animation).
+- **Constraint** — a rule that poses joints after the clips have, such as a foot held on a target. A
+  **solver** is the class that works one out, and the **solved pose** is the result. See
+  [Animation.md](Animation.md#constraints).
+- **Cut-out rig** — painted parts on 2D joints, played by clips as a skeleton is. See
+  [Animation.md](Animation.md#cut-out-rigs).
 - **Emitter** — the description of what a particle effect spawns and how the particles move.
   See [Animation.md](Animation.md#particle-effects) and [ECS.md](ECS.md#emitter).
 - **Hand (handedness)** — which way a camera crosses its basis vectors, and so which world

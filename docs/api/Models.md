@@ -1,7 +1,8 @@
 # Models
 
 This page is for someone writing an app against the api. It covers `model::Model`, the geometry,
-materials, skeleton, clips and events a model file gives, and the glTF loader that builds one.
+materials, skeleton, constraints, clips and events a model file gives, and the glTF loader that
+builds one.
 Drawing a model is in [rendering/](rendering/README.md). Terms are defined in the
 [glossary](README.md#glossary).
 
@@ -14,6 +15,7 @@ Drawing a model is in [rendering/](rendering/README.md). Terms are defined in th
 - [Loading glTF](#loading-gltf)
 - [Cut-out rigs in glTF](#cut-out-rigs-in-gltf)
 - [Events in glTF](#events-in-gltf)
+- [Constraints in glTF](#constraints-in-gltf)
 
 ## Three things called a mesh
 
@@ -58,6 +60,8 @@ of joints a skinned model is bent by.
   into the joint's space as it stood when the model was bound.
 - `root` is the transform above the root joints, such as an armature's scale. No clip animates
   it.
+- `constraints` pose the joints after the clips have, in the order they are listed.
+  [Animation.md](Animation.md#constraints) describes them. It is empty for a file that gives none.
 - An `Influence` names up to four joints and their weights, which sum to one.
 
 ## Loading glTF
@@ -423,7 +427,7 @@ model and two for a rig.
 | | `targetSpace`, `jointSpace` | `world` or `local` | `world` |
 | | `translation`, `scale` | the weight of each axis, a vector | ones |
 | | `rotation`, `shear` | a weight. `shear` is a rig's alone | 1 |
-| | `offsetTranslation`, `offsetScale` | added to what the target gives, a vector | zeros, ones |
+| | `offsetTranslation`, `offsetScale` | what moves and what multiplies the place the joints follow, along the target's own axes, each a vector | zeros, ones |
 | | `offsetRotation` | a quaternion as x, y, z and w for a model, radians for a rig | no turn |
 | | `offsetShear` | two numbers in radians. A rig's alone | zeros |
 | | `add` | whether the joints add the target's movement from rest to their own | false |
@@ -449,7 +453,7 @@ model and two for a rig.
 | | `rotation`, `scale`, `shear` | weights. `shear` is a rig's alone | 1, 0, 0 |
 | `slider` | `animation`* | the animation it slides through, by its index in the file | |
 | | `source`, `sourceProperty`, `sourceSpace` | the joint that moves it, as a mapping's | none, and `time` moves it |
-| | `reference` | what the source's property is measured from | 0 |
+| | `reference` | the time of the frame that `add` measures the change from | 0 |
 | | `time` | the time shown without a source | 0 |
 | | `inputStart`, `inputEnd`, `timeStart` | the range read, and the time it starts from | 0, 1, 0 |
 | | `timeEnd` | the time it ends at | the animation's end |
@@ -457,8 +461,10 @@ model and two for a rig.
 
 - **A skin of a rig owns constraints** by listing their indices in its own `constraints`.
 - **What a constraint measures from rest is worked out by the reader**, and is in no field. That is
-  a transform's target, and the joints a mapping or a slider names, as they stand with no
-  constraint solved.
+  the place of a transform's target. On a model it is also the turn of each joint a mapping or a
+  slider's source names. Each is read with no constraint solved.
+- **Each loader reads its own.** A file loaded as a `kind::Model` gives the model's constraints, and
+  one loaded as a `kind::Rig` gives its rigs'.
 - **A model's path in a chain has a joint at its end.** A skeleton's joint has no length of its own,
   so each is as long as the distance to the next one listed.
 

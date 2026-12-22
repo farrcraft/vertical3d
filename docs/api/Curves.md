@@ -15,9 +15,9 @@ basis curves a renderer takes. Terms are defined in the [glossary](README.md#glo
 
 ## What the library is
 
-`v3dlib_curve`, namespace `v3d::curve`, depends on glm only. It names no device, window or
-renderer, so it runs and is tested anywhere. The editor's curve items hold its geometry, and an
-importer or a modelling tool can build curves with it without a scene.
+`v3dlib_curve`, namespace `v3d::curve`, depends on glm and `v3dlib_type` only. It names
+no device, window or renderer, so it runs and is tested anywhere. The editor's curve items hold its
+geometry, and an importer or a modelling tool can build curves with it without a scene.
 
 A `Curve` ([api/curve/Curve.h](../../api/curve/Curve.h)) is one curve of any type: a
 `std::variant` of `Poly`, `Bezier`, `CatmullRom` and `Nurbs`, and whether it is closed. A closed
@@ -81,6 +81,8 @@ A `Measured` ([api/curve/Measured.h](../../api/curve/Measured.h)) holds a curve 
 length. Points evenly spaced in it are evenly spaced on the curve, which points evenly spaced in a
 segment's parameter are not. Make it from a curve that `validate()` accepts, or from a
 [basis curve](#basis-curves).
+
+A [path constraint](Animation.md#laying-joints-along-a-path) lays joints along a curve with it.
 
 - `length()` is the whole curve's length, and `closed()` says whether its end meets its start.
 - `at(distance)` gives the point a distance from the start, and the direction the curve runs there

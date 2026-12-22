@@ -63,7 +63,8 @@ class Gltf final : public Loader {
     /**
      * @param name the path to a .gltf or .glb file
      * @return the model, or why not: the file cannot be read, parsed or validated, holds an
-     *         event or an event key that does not hold together, or holds no geometry
+     *         event, a constraint or a key of one that does not hold together, or holds no
+     *         geometry
      **/
     [[nodiscard]] Loaded load(std::string_view name) override;
 };

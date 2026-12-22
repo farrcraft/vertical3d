@@ -5,13 +5,13 @@ a 2D figure of painted parts on a skeleton, as [Animation.md](../api/Animation.m
 describes it. This roadmap is written for whoever decides what the editor works on next.
 
 The engine plays and draws a rig. Its mixer plays several clips at once and reports their events, as
-[AnimationMixing](../plans/completed/AnimationMixing.md) built it.
-[AnimationConstraints](../plans/AnimationConstraints.md) adds IK, physics and the other constraints.
-Their fixtures are made in Blender 5.3, with a script that writes the engine's glTF
-extension. A game's own rigs are made the
-same way until the editor can make them. When this roadmap is done, an artist takes a layered
-image to a rig that a game plays in the editor alone. Blender stays an interchange partner: a rig
-made in Blender reads into the editor, and a rig the editor exports reads into Blender as glTF.
+[AnimationMixing](../plans/completed/AnimationMixing.md) built it. IK, physics and the other
+constraints pose a rig after its clips, as [Animation.md](../api/Animation.md#constraints)
+describes. Their fixtures are made in Blender 5.3, with a script that writes the engine's glTF
+extension. A game's own rigs are made the same way until the editor can make them. When this roadmap
+is done, an artist takes a layered image to a rig that a game plays in the editor alone. Blender
+stays an interchange partner: a rig made in Blender reads into the editor, and a rig the editor
+exports reads into Blender as glTF.
 
 ## Glossary
 
@@ -56,7 +56,7 @@ first.
 
 ### 1. Rigs in the editor's scene
 
-The editor's scene holds a rig as AnimationMixing and AnimationConstraints play it: 2D joints with a
+The editor's scene holds a rig as `api/animation` plays it: 2D joints with a
 shear and a choice of what each inherits, slots, attachments, skins and the draw order. The outliner
 shows them, the views draw a posed rig through the world canvas, and a draw order view reorders
 slots. Every change
@@ -110,11 +110,11 @@ skin draws the figure at the frames around the current one, by frame or by key.
 ### 6. Constraints, live
 
 The artist adds IK, transform, path, physics and slider constraints to a rig and sees them solve as
-the rig plays, through AnimationConstraints' solvers. Physics plays in the views on the engine's
+the rig plays, through the solvers in `api/animation`. Physics plays in the views on the engine's
 fixed step, and a frame scrubbed to is warmed up first. A constraint exports as itself, so a game
 solves it, or bakes to keys, as M8 has it.
 
-- **Gated by**: nothing beyond AnimationConstraints' records.
+- **Gated by**: nothing.
 - **Needs**: section 1 and M8's constraint tools.
 
 ### 7. Playing as a game plays

@@ -1,12 +1,20 @@
 # Animation and particle effects
 
 This page is for someone writing an app against the api. It covers `api/animation`, which holds
-skeletons, poses, clips, curves and tracks, and the particle effects in `api/ecs/effect`. Both
-hold no device, so both can be used and tested headless. Which clip plays and when an effect fires
-is the game's decision. [ECS.md](ECS.md) covers the components that step these from entities.
-Terms are defined in the [glossary](README.md#glossary).
+skeletons, poses, clips, constraints, curves and tracks, and the particle effects in
+`api/ecs/effect`. Both hold no device, so both can be used and tested headless. Which clip plays and
+when an effect fires is the game's decision. [ECS.md](ECS.md) covers the components that step these
+from entities. Terms are defined in the [glossary](README.md#glossary).
 
 - [Animation](#animation)
+  - [Masks and additive poses](#masks-and-additive-poses)
+  - [Mixer](#mixer)
+  - [Events](#events)
+  - [Constraints](#constraints)
+  - [Clock](#clock)
+  - [Curve](#curve)
+  - [SpriteClip and Track](#spriteclip-and-track)
+  - [Cut-out rigs](#cut-out-rigs)
 - [Particle effects](#particle-effects)
 
 ## Animation
@@ -240,6 +248,19 @@ animation::sample(mixer, clips, &pose);             // where the clips put the j
 animation::solve(skeleton, pose, &solved);          // where the constraints put them
 animation::palette(skeleton, solved, &matrices);
 ```
+
+These are the kinds the library holds. Each has a class of the same name in
+`v3d::animation::constraint` for a skeleton and in `v3d::animation::rig::constraint` for a rig. A
+game can [add its own](#writing-a-solver).
+
+| Kind | What it does |
+|---|---|
+| [`Ik`](#inverse-kinematics) | Points one joint at a target, or bends two so that the end of the second reaches it. |
+| [`Transform`](#following-a-joint) | Makes joints follow a target joint's place, turn and scale. |
+| [`Mapping`](#driving-one-property-with-another) | Drives one property of a joint from a property of another. |
+| [`Path`](#laying-joints-along-a-path) | Lays joints along a curve. |
+| [`Physics`](#springing-a-joint) | Lets a joint swing, spring back and fall. |
+| [`Slider`](#sliding-through-a-clip) | Poses the figure with one frame of a clip. |
 
 - **The order.** Constraints solve in the order they are listed. Each reads what those before it
   left, and mixes over it by its own weight. Of two that pose one joint, the later mixes over the
@@ -494,7 +515,7 @@ figure.constraints.push_back(boost::make_shared<rig::constraint::Path>(figure, r
 - **What does not solve.** A curve that has no length, or that cannot be evaluated, changes nothing.
 
 List a joint after any joint above it. A clip can key these values, and `Path` names the index of
-each:
+each. Weights are held between 0 and 1 and default to 1.
 
 | Value | Kind | On a skeleton | On a rig |
 |---|---|---|---|
@@ -548,8 +569,9 @@ animation::solve(skeleton, drawnPose, drawn, &solved);
   rotation, and the two weights add. Each has a weight. Only the rotation's is above 0 by default.
 - **The end of the joint** is a skeleton constraint's `tip`, a point in the joint's space. On a rig
   it is the joint's `length` along its x axis. A longer joint turns less for the same movement or
-  push. A rig's joint of no length feels only its turns. A skeleton's with its tip on its origin
-  neither turns nor stretches.
+  push. The rotation of a rig's joint of no length feels only the joint's own turns, and its scale
+  feels nothing. A skeleton's with its tip on its origin neither turns nor stretches. The
+  translation springs whatever the length.
 - **A skeleton's joint** swings in any direction and never spins about its own length.
 - **Wind and gravity.** `Motion::wind` and `Motion::gravity` are directions in the world, whose
   lengths multiply each constraint's `WIND` and `GRAVITY`. By default the wind blows along x and

@@ -137,7 +137,7 @@ struct Clip final {
     };
 
     std::string name;
-    float duration{ 0.0F };  /**< the last key of any track or event **/
+    float duration{ 0.0F };  /**< the last key of any track, constraint or event **/
     std::vector<JointChannel> joints;
     std::vector<InheritTrack> inherits;
     std::vector<ColourChannel> colours;

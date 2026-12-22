@@ -211,6 +211,8 @@ it. What one entity needs of its own is how its physics constraints swing. The
 - **A `Mixer` with no `skeleton`** keeps its springs at rest, and `solve()` gives it a pose with no
   joints. The renderer uses its mesh's own skeleton, so it solves the other constraints and draws
   each physics joint at rest. A skeleton or a rig with no constraint costs nothing in a step.
+- **A skinned mesh with no `Mixer`** is drawn in its skeleton's rest pose, with the constraints
+  solved over it and each physics joint at rest.
 - **A game that changes the pose before it is solved**, such as one that moves a target joint to the
   ground, cannot do so through these functions. It samples, steps and solves with
   [`api/animation`](Animation.md#constraints), and `ecs::motion()` gives it the entity's step.

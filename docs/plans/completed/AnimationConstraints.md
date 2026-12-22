@@ -10,7 +10,7 @@ key a constraint's weight. The constraints read from glTF with the engine's exte
 editor's IK and constraints use the same solvers.
 
 Spine's runtime solves these each frame, and its licence rules it out for the games built on the
-engine. The production roadmap's [M8](../roadmap/production/m08-ConstraintsIkAndClips.md) gives the
+engine. The production roadmap's [M8](../../roadmap/production/m08-ConstraintsIkAndClips.md) gives the
 editor IK and constraints and bakes them to keys. This plan solves them while a game runs, in
 `api/animation`, where the editor can call the same code.
 
@@ -57,10 +57,10 @@ transform just before a constraint needs it.
 
 | ADR | Decides | Step |
 |---|---|---|
-| [0318](../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | How a skeleton holds constraints, the order it solves them in, and where solving sits between the clips and the palette | [1](#step-1--the-record-constraints-on-a-skeleton) |
-| [0319](../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | How a physics constraint keeps state and steps, and how a game resets it | [2](#step-2--the-record-physics) |
-| [0328](../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md) | What a kind of constraint is in code, and who can add one | [3](#step-3--solving-in-order) |
-| [0330](../adr/scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | A rig's solved pose holds its slots, so a slider can pose them | [8b](#step-8b--sliders-pose-a-rigs-slots) |
+| [0318](../../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | How a skeleton holds constraints, the order it solves them in, and where solving sits between the clips and the palette | [1](#step-1--the-record-constraints-on-a-skeleton) |
+| [0319](../../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | How a physics constraint keeps state and steps, and how a game resets it | [2](#step-2--the-record-physics) |
+| [0328](../../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md) | What a kind of constraint is in code, and who can add one | [3](#step-3--solving-in-order) |
+| [0330](../../adr/scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | A rig's solved pose holds its slots, so a slider can pose them | [8b](#step-8b--sliders-pose-a-rigs-slots) |
 
 Each record step researches how established tools make the choice, and the owner chooses among the
 options before the record is drafted. A record that a later step shows is not needed is listed as a
@@ -83,7 +83,7 @@ number with no record, as the ADR index requires.
 | [8b](#step-8b--sliders-pose-a-rigs-slots) | Sliders pose a rig's slots | `docs/adr`, `api/animation` | **0330** | done |
 | [9](#step-9--constraints-on-an-entity) | Constraints on an entity | `api/ecs`, `api/render/realtime` | 0318, 0319 | done |
 | [10](#step-10--constraints-from-gltf) | Constraints from glTF | `api/asset/media` | 0318 | done |
-| [11](#step-11--the-documents) | The documents | `docs` | — | open |
+| [11](#step-11--the-documents) | The documents | `docs` | — | done |
 
 ## What blocks what
 
@@ -106,7 +106,7 @@ kind from the extension. Step 11 reads the documents as a whole.
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
   clang-tidy and every review gate stay clean. Each commit builds the objects of the files it
   changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
-  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+  [Linting.md](../../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_animation`, `v3dtest_curve`, `v3dtest_ecs` and `v3dtest_asset_media`
   pass. Each step with code adds cases, and `failsfirst.ts` is run on the branch before it is
   pushed, to show that each new case fails without it.
@@ -150,8 +150,8 @@ stack order and solve constraints.
   bend direction. A skin that owns a constraint turns it on and off.
 
 **Decided, on 2026-12-21**, in
-[ADR-0318](../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md),
-which amends [ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md):
+[ADR-0318](../../adr/scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md),
+which amends [ADR-0313](../../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md):
 
 * **The listed order.** Constraints solve in the order the author lists them, and a later one mixes
   over what an earlier one left. A function suggests an order and names a constraint that reads what
@@ -188,7 +188,7 @@ Dynamic Bone and Magica Cloth, Unreal's AnimDynamics and Rigid Body node, and Go
   a game resets the springs, and whether a clip can key a reset.
 
 **Decided, on 2026-12-21**, in
-[ADR-0319](../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md):
+[ADR-0319](../../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md):
 
 * **A spring steps once for each engine step**, solved in closed form, so it is stable at any
   stiffness and its settings are in units per second.
@@ -218,11 +218,11 @@ Settled by the research:
 between the clips and the palette. Each constraint has a weight from 0 to 1, where 0 leaves the pose
 as the clips put it.
 
-**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#constraints) states the rules. The
+**Done, on 2026-12-21.** [Animation.md](../../api/Animation.md#constraints) states the rules. The
 objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the branch.
 What the later steps build on:
 
-* **A kind of constraint is a class**, as [ADR-0328](../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md)
+* **A kind of constraint is a class**, as [ADR-0328](../../adr/scene/0328-animation-a-kind-of-constraint-is-a-class.md)
   has it, so a game can add its own. It derives from `constraint::Solver` for a skeleton and from
   `rig::constraint::Solver` for a rig. Its `constraint::Constraint` names the joints it reads and
   writes and holds its numbers and switches. Number 0 is the weight and switch 0 is whether it is
@@ -253,7 +253,7 @@ bent one way or the other, and softened as the chain nears its full reach. A sin
 stretch to reach, or compress. A 3D chain bends towards a pole target. A weight mixes the solved
 pose with the pose the clips gave.
 
-**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#inverse-kinematics) states the rules.
+**Done, on 2026-12-21.** [Animation.md](../../api/Animation.md#inverse-kinematics) states the rules.
 `constraint::Ik` and `rig::constraint::Ik` hold the two forms, and `api/animation/internal/Chain`
 the arithmetic they share. The objects of its sources are clean in the `verify` tree.
 `failsfirst.ts` has yet to run on the branch. What the later steps build on:
@@ -277,7 +277,7 @@ Joints follow a target joint's translation, rotation, scale and shear, each with
 offset, in world or local space, matched or added to. A mapping drives any one property from
 another, within limits, as Spine 4.3's does. Only a rig's joints have shear.
 
-**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#following-a-joint) states the rules. The
+**Done, on 2026-12-21.** [Animation.md](../../api/Animation.md#following-a-joint) states the rules. The
 objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the
 branch. What the later steps build on:
 
@@ -306,8 +306,8 @@ Joints lie along a curve from `api/curve`, at a position and spacing given as a 
 fraction of the curve. They turn along the curve's tangent, or as a chain that keeps each joint's
 length. `api/curve` gains the point at a length along a curve, which the constraint needs.
 
-**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#laying-joints-along-a-path) and
-[Curves.md](../api/Curves.md#a-point-at-a-length) state the rules. The objects of its sources are
+**Done, on 2026-12-21.** [Animation.md](../../api/Animation.md#laying-joints-along-a-path) and
+[Curves.md](../../api/Curves.md#a-point-at-a-length) state the rules. The objects of its sources are
 clean in the `verify` tree. `failsfirst.ts` has yet to run on the branch. What the later steps build
 on:
 
@@ -336,7 +336,7 @@ where the clips and earlier constraints put it. Its settings are inertia, streng
 wind, gravity and a limit on speed, each channel with a weight of its own. It steps and resets as
 step 2 decides.
 
-**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#springing-a-joint) states the rules. The
+**Done, on 2026-12-21.** [Animation.md](../../api/Animation.md#springing-a-joint) states the rules. The
 objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the
 branch. What the later steps build on:
 
@@ -372,7 +372,7 @@ A slider poses the skeleton with one frame of a clip. The frame is keyed, or rea
 joint's property across a range, in world or local space. A slider can loop, and can add its pose
 on top as an additive track does.
 
-**Done, on 2026-12-21.** [Animation.md](../api/Animation.md#sliding-through-a-clip) states the
+**Done, on 2026-12-21.** [Animation.md](../../api/Animation.md#sliding-through-a-clip) states the
 rules. The objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on
 the branch. What the later steps build on:
 
@@ -399,7 +399,7 @@ The owner chose on 2026-12-22 that a slider on a rig applies every key of its cl
 alone. Turning a painted face by a slider needs the attachments, colours, deforms and draw order its
 clip keys.
 
-**Done, on 2026-12-22.** [Animation.md](../api/Animation.md#sliding-through-a-clip) states the
+**Done, on 2026-12-22.** [Animation.md](../../api/Animation.md#sliding-through-a-clip) states the
 rules. The objects of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run
 on the branch. Where step 8's notes differ for a rig, these hold. What the later steps build on:
 
@@ -420,8 +420,8 @@ draws as before.
 
 ### Step 9 — Constraints on an entity
 
-**Done, on 2026-12-22.** [ECS.md](../api/ECS.md#constraints-on-an-entity) and
-[Lighting.md](../api/rendering/Lighting.md#skinned-models) state the rules. The objects of its
+**Done, on 2026-12-22.** [ECS.md](../../api/ECS.md#constraints-on-an-entity) and
+[Lighting.md](../../api/rendering/Lighting.md#skinned-models) state the rules. The objects of its
 sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the branch. What the later
 steps build on:
 
@@ -442,7 +442,7 @@ between steps.
 
 ### Step 10 — Constraints from glTF
 
-**Done, on 2026-12-22.** [Models.md](../api/Models.md#constraints-in-gltf) states the format and the
+**Done, on 2026-12-22.** [Models.md](../../api/Models.md#constraints-in-gltf) states the format and the
 rules. `v3dtest_asset_media`, `v3dtest_animation` and `v3dtest_ecs` pass in x64-Debug. The objects
 of its sources are clean in the `verify` tree. `failsfirst.ts` has yet to run on the branch. What
 the later steps build on:
@@ -469,10 +469,56 @@ constraint is refused with its reason.
 
 ### Step 11 — The documents
 
-**Open.** [Animation.md](../api/Animation.md) gains a section on constraints: each kind, its
-settings, the order they solve in, and physics. [ECS.md](../api/ECS.md) describes the state an
-entity holds. [Models.md](../api/Models.md) states what the reader takes from a constraint.
-[Curves.md](../api/Curves.md) describes the point at a length. M8 names the solvers its editor
+**Done, on 2026-12-22.** Steps 3 to 10 each wrote the rules they added, so this step read the
+documents against the code and filled what was missing.
+
+* **[Animation.md](../../api/Animation.md#constraints)** gains a table of the kinds, a list of its
+  sections, and the default of a path's weights. It said a rig's joint of no length feels only its
+  turns, which holds for its rotation and not for its translation.
+* **[ECS.md](../../api/ECS.md#constraints-on-an-entity)** says how a mesh with no `Mixer` is drawn.
+* **[Models.md](../../api/Models.md#constraints-in-gltf)** said a slider's `reference` is what its
+  source is measured from. It is the time of the frame an added change is measured from. It also
+  said a transform's scale offset is added, where it multiplies. It now says what each loader reads.
+* **[Curves.md](../../api/Curves.md#a-point-at-a-length)** already described the point at a length. It
+  left out that the library links `v3dlib_type`.
+* **The api's index** gains a task and two terms.
+* **M8 and CutOutAuthoring** name the solvers and link to the reference, not to this plan.
+* **Three comments were wrong or short**, in `rig/constraint/Physics.h`, `rig/Clip.h` and
+  `loader/Gltf.h`.
+
+[Animation.md](../../api/Animation.md) describes each kind of constraint, its settings, the order they
+solve in, and physics. [ECS.md](../../api/ECS.md) describes the state an entity holds.
+[Models.md](../../api/Models.md) states what the reader takes from a constraint.
+[Curves.md](../../api/Curves.md) describes the point at a length. M8 names the solvers its editor
 constraints call. The changelog records the constraints.
 
 **Done when** each document states its rule in full and the plan moves to `completed/`.
+
+## Outcome
+
+Closed on 2026-12-22, with every step done. A skeleton or a cut-out rig lists constraints, which
+solve in that order after its clips into a solved pose that drawing reads. There are six kinds: IK
+of one or two joints, transform, mapping, path, physics and slider. Each has a form for a skeleton
+and one for a rig, and a game can add a kind of its own. A clip keys any of their numbers and
+switches, and a mixer mixes them. Physics steps once for each engine step, from springs each figure
+holds, and is drawn between steps. An entity's `Mixer` or `Figure` steps and solves them. The glTF
+loaders read every kind from `V3D_rig`. A figure set up in Blender with IK, a Copy Transforms and a
+Spline IK plays to within 0.004 of a unit of Blender's own poses.
+
+* **What turned out differently.** The mapping became a kind apart from the transform constraint,
+  where Spine 4.3 holds both in one. A physics constraint springs one joint, so a chain has one for
+  each. Step 8b was added when the owner chose that a rig's slider applies everything its clip keys,
+  so a rig's solved pose holds its slots and draw order too, as ADR-0330 has it. A carry or a reset
+  needs no change to the springs' previous value, as step 2 expected it would. Entities gained
+  `Figure`, the first component to play a cut-out rig.
+* **What was left open.** Two items, in [TODO.md](../../TODO.md):
+  * A game cannot change an entity's pose before its constraints solve, such as to put an IK target
+    on the ground, without stepping and solving through `api/animation` itself.
+  * A rig's slot holds the deform weights of one mesh, so a clip that bends two meshes in one slot
+    loses one of them.
+* **What the roadmaps hold.** The editor's constraints, their baking and IK along more than two
+  joints are in [M8](../../roadmap/production/m08-ConstraintsIkAndClips.md). Rigs the editor writes are
+  in [CutOutAuthoring](../../roadmap/CutOutAuthoring.md). Until then only the fixtures' scripts write
+  constraints to a file.
+* **Not yet run.** `failsfirst.ts` has not run on the branch for this plan's cases. It runs before
+  the branch is pushed.

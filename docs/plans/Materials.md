@@ -258,9 +258,8 @@ step 19 write them. Step 20 gives scripts every command, step 21 builds the robo
 
 ## Working beside the open plans
 
-[AnimationConstraints](AnimationConstraints.md),
-[CiPackagesAndTiers](CiPackagesAndTiers.md), [MacosHomebrew](MacosHomebrew.md) and
-[MoyaOptix](MoyaOptix.md) are open.
+[CiPackagesAndTiers](CiPackagesAndTiers.md), [MacosHomebrew](MacosHomebrew.md),
+[MoyaGpuReleases](MoyaGpuReleases.md) and [MoyaOptix](MoyaOptix.md) are open.
 
 * **Step 11 changes moya's scene interface**, which MoyaOptix's devices read. A face's material
   reaches the devices through the same stages as an instance's, and the HIP device's suite runs
@@ -269,7 +268,6 @@ step 19 write them. Step 20 gives scripts every command, step 21 builds the robo
   vcpkg's packages into one feed, and MacosHomebrew packages for macOS. OpenImageIO, built now
   only for OSL, is added to both wherever the editor and moya are built. Step 17 builds OpenUSD
   with its `materialx` feature, which both take in turn.
-* **The animation plans change `api/animation` and `api/asset`.** This plan changes neither.
 * **This plan takes ADR-0321 to ADR-0327**, and schema version 7 of the scene document.
 * **Each commit names its paths.** The roadmap's documents are often staged while in progress, so
   a commit of this plan's work is made with `git commit -- <paths>` and takes nothing else.

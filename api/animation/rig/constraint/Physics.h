@@ -24,7 +24,8 @@ namespace v3d::animation::rig::constraint {
  * it swings as the figure moves, falls under gravity and is blown by the wind.
  *
  * Its end, as far along its x axis as the joint is long, is left behind as the joint moves and
- * turns. A joint of no length feels its turns, and neither its movement nor any wind or gravity.
+ * turns. Movement, wind and gravity do not turn or stretch a joint of no length, which swings only
+ * from its own turns.
  *
  * Its translation, its turn and its scale spring apart, each shown by a weight of its own. A spring
  * moves the same whatever the weights are, but its turn follows the joint from where it is shown.
