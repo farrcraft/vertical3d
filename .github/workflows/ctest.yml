@@ -721,6 +721,22 @@ jobs:
           Pop-Location
           if ($exit -ne 0 -or -not (Test-Path $picture)) { throw "moya, given OSL shaders, exited $exit" }
 
+      # moya's HIP back end is in a cold run's install and in no other. The check finds each of its
+      # files, or none, and no file of AMD's runtime. It asks moya for the GPU and to denoise, and
+      # reads in moya's log why no GPU opened. A runner has no HIP runtime, and any other reason is
+      # a fault of the install.
+      - name: The install holds moya's GPU rendering whole
+        if: matrix.preset == 'ci-release'
+        shell: pwsh
+        env:
+          INSTALL_DIR: ${{ runner.temp }}\install
+          HIP: ${{ inputs.cold && 'on' || 'off' }}
+        run: |
+          $options = @('--tree', $env:INSTALL_DIR)
+          if ($env:HIP -eq 'on') { $options += '--hip' }
+          node scripts/install.ts @options
+          if ($LASTEXITCODE -ne 0) { throw "the check of the install exited $LASTEXITCODE" }
+
       - name: Restore NSIS
         id: nsis-cache
         if: matrix.preset == 'ci-release'
@@ -755,11 +771,14 @@ jobs:
 
       # The installer is built from the same install rules on every run, so a change that breaks
       # it fails here rather than at a release. It installs silently, gives the editor a Start
-      # menu entry, and its uninstaller removes every app it installed. The uninstaller is run in
-      # place, so it is waited for, and it is left behind as the one file it cannot remove.
+      # menu entry, and passes the check the install passed. Its uninstaller removes every file it
+      # installed. The uninstaller is run in place, so it is waited for, and it is left behind as
+      # the one file it cannot remove.
       - name: The installer installs and uninstalls
         if: matrix.preset == 'ci-release'
         shell: pwsh
+        env:
+          HIP: ${{ inputs.cold && 'on' || 'off' }}
         run: |
           Push-Location $env:BUILD_DIR
           cpack -C Release
@@ -774,6 +793,10 @@ jobs:
           foreach ($file in 'vertical3d.exe', 'moya.exe', 'NOTICES.txt', 'data\fonts', 'usd\plugInfo.json', 'hdMoya\hdMoya.dll', 'hdMoya\plugInfo.json') {
             if (-not (Test-Path "$target\$file")) { throw "the installer did not install $file" }
           }
+          $options = @('--tree', $target)
+          if ($env:HIP -eq 'on') { $options += '--hip' }
+          node scripts/install.ts @options
+          if ($LASTEXITCODE -ne 0) { throw "the check of what the installer installed exited $LASTEXITCODE" }
           $menus = @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('Programs'))
           if (-not ($menus | Where-Object { Test-Path "$_\Vertical3D\Vertical3D Editor.lnk" })) { throw "the installer made no Start menu entry for the editor" }
           $process = Start-Process -FilePath "$target\Uninstall.exe" -ArgumentList '/S', "_?=$target" -Wait -PassThru

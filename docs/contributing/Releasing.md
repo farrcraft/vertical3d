@@ -9,6 +9,7 @@ to reach one. It says what a release is, how its version and notes are kept, and
 - [Making a release](#making-a-release)
 - [A fix to a release](#a-fix-to-a-release)
 - [What the workflow does](#what-the-workflow-does)
+- [The check of the install](#the-check-of-the-install)
 - [Signing](#signing)
 - [The Flatpak](#the-flatpak)
 
@@ -115,9 +116,11 @@ A fix lands on `main` first, through a pull request, as any change does.
 2. It configures both builds with `V3D_RELEASE=ON`, and a candidate's `V3D_PRERELEASE`, so the
    apps show the release's version.
 3. The Release build has moya with OSL and with its HIP back end, whose kernels are compiled by the
-   ROCm that ctest.yml names. It installs, runs every app from the install, and zips the install
+   ROCm that ctest.yml names. It installs, runs every app from the install,
+   [checks moya's GPU rendering in it](#the-check-of-the-install), and zips the install
    tree as `vertical3d-<version>-windows-x64.zip`. It builds the installer,
-   `vertical3d-<version>-windows-x64-setup.exe`, and checks it installs and uninstalls.
+   `vertical3d-<version>-windows-x64-setup.exe`, and checks that it installs the same and
+   uninstalls every file.
 4. flatpak.yml builds the Flatpak with the same release options, as
    `vertical3d-<version>-linux-x86_64.flatpak`.
 5. Once every job has passed, the release job attests the three files, and publishes a GitHub
@@ -128,6 +131,28 @@ A fix lands on `main` first, through a pull request, as any change does.
 from source and every tool fetched from its release, so a release takes hours. The scheduled run
 builds the same way each Monday, so a package that stops building from source is found before a
 release is. [CI.md](CI.md#the-caches) says why, and how it is enforced.
+
+## The check of the install
+
+moya renders on the CPU when no GPU opens, and writes a noisy picture when the denoiser fails. It
+exits with status 0 in both cases, so a release that lacks a file still renders.
+[scripts/install.ts](../../scripts/install.ts) therefore checks the Windows install, and again what
+the installer installed:
+
+- **Every file of the HIP back end is there.** `moya_hip.dll` names its code objects and HIP RT's
+  library, so the check needs no list of the GPUs. It also asks for HIP RT's two files of kernels,
+  and for OIDN's core, its CPU device and its HIP device.
+- **No file of AMD's HIP runtime is there**, and neither is the list of runtimes that a build tree
+  tries.
+- **The HIP back end loads.** The check renders a scene with `--device gpu --denoise`, and reads
+  moya's log. No GPU may open only because a HIP runtime does not load, does not start or finds no
+  GPU. A HIP library that does not load, or a GPU that runs none of the kernels, fails the check.
+- **moya denoises.** An error of the denoiser's in the log fails the check.
+- **An install built without the back end holds none of it.** `--hip` tells the check that the back
+  end was built.
+
+A CI runner has no GPU, so the check does not show that the kernels render. On a machine with an AMD
+GPU, the same command renders on it.
 
 ## Signing
 

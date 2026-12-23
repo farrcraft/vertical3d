@@ -127,6 +127,11 @@ each has six hours, the longest a hosted job may run.
   are the ones that configure looks for. The configure builds no package. It stops when an archive
   is missing, as it does when the two jobs' runners have different compilers. Run the failed job
   again then, for another runner, within the day the artifact is kept.
+- **The Release build checks its install for moya's GPU rendering**, with
+  [scripts/install.ts](../../scripts/install.ts), and checks what the installer installed the same
+  way. On a release's or a scheduled run the HIP back end has to be there whole, and on any other
+  run none of it. A runner has no GPU, so no picture is rendered on one.
+  [Releasing.md](Releasing.md#the-check-of-the-install) says what the check reads.
 - **The Release build compiles the HIP kernels for all 17 GPUs a release names.** On a runner's four
   cores that is an estimated 80 to 115 minutes beside the hour the job takes without them.
   hip.yml's Windows job compiles them for one GPU of each RDNA generation, which the `ci-hip` preset

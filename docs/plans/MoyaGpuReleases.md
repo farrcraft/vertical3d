@@ -98,7 +98,7 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 | [4](#step-4--the-install-rules) | The install rules | `moya`, `cmake/v3dInstall.cmake` | 0329 | done |
 | [5](#step-5--notices-and-signing) | Notices and signing | `scripts/notices.ts`, `Releasing.md` | 0180 | done |
 | [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | done, but no CI run has built it |
-| [7](#step-7--checking-the-install-in-ci) | Checking the install in CI | `.github/workflows/ctest.yml` | — | open |
+| [7](#step-7--checking-the-install-in-ci) | Checking the install in CI | `.github/workflows/ctest.yml`, `scripts/install.ts` | — | done, but no CI run has run it |
 | [8](#step-8--a-release-candidate-on-the-rx-6600) | A release candidate on the RX 6600 | `Releasing.md` | — | open |
 | [9](#step-9--the-flatpak) | The Flatpak | `flatpak`, `flatpak.yml` | 0329 | open |
 | [10](#step-10--the-documents) | The documents | `docs` | — | open |
@@ -402,6 +402,25 @@ A hosted runner has no GPU, so the check stops where a GPU is needed.
 
 **Tests:** the check fails when a code object is left out of the install, and when an AMD runtime is
 in it.
+
+**State:** the work is done, and what could be run here was. No run of CI has run it.
+
+* **What changed:** `scripts/install.ts` checks an install tree, and ctest.yml's Release build runs
+  it on the install and on what the installer installed. A cold run passes `--hip`, which asks for
+  the whole back end. Any other run asks for none of it. The code objects and HIP RT's library are
+  read from `moya_hip.dll`, so the script lists no GPU. Its 17 cases are in
+  `scripts/tests/install.test.ts`. CI.md, Gates.md and Releasing.md describe it.
+* **What ran here:** the check passes on an install of `out/build/hip-release`, on the RX 6600 and
+  with the GPU hidden, and on one of `out/build/x64-Release`, which has HIP off. It fails on the
+  first with a code object, HIP RT's library or OIDN's CPU device taken out, and with
+  `amdhip64_6.dll` put in.
+* **The uninstaller's check was there before.** ctest.yml fails when any file but `Uninstall.exe`
+  is left, and that now covers the back end's files.
+* **Not run:** the installer and its uninstaller, since this machine has a Vertical3D installed that
+  they would remove. An install with HIP and OSL both on was not checked either.
+* **Only a run can show** the check on a machine with no HIP runtime at all, since this one has the
+  driver's HIP 6, and the check after the installer. A pull request's Release build shows both with
+  HIP off. Only a scheduled run or a release shows them with HIP on.
 
 ### Step 8 — A release candidate on the RX 6600
 
