@@ -5,7 +5,6 @@
 
 #include "Definitions.h"
 
-#include <api/material/Constant.h>
 #include <api/material/Material.h>
 #include <api/material/Output.h>
 #include <api/material/Type.h>
