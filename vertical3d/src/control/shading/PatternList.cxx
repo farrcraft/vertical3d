@@ -13,7 +13,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -78,53 +80,74 @@ std::optional<std::string> PatternList::found(v3d::ui::Immediate* ui, const std:
 
 /**
  **/
+const std::string& PatternList::groupOf(const Definition& definition) {
+    return definition.terminal.empty() ? definition.group : definition.terminal;
+}
+
+/**
+ **/
+void PatternList::fold(const std::string& name, bool open) {
+    if (open) {
+        open_.insert(name);
+    } else {
+        open_.erase(name);
+    }
+}
+
+/**
+ **/
 std::optional<std::string> PatternList::grouped(v3d::ui::Immediate* ui, const std::vector<const Definition*>& each) {
     std::optional<std::string> chosen;
-    const auto fold = [this](const std::string& name, bool open) {
-        if (open) {
-            open_.insert(name);
-        } else {
-            open_.erase(name);
-        }
-    };
     for (std::size_t at = 0; at < each.size();) {
-        const std::string group = each[at]->terminal.empty() ? each[at]->group : each[at]->terminal;
-        const auto within = [&each, &group](std::size_t index) {
-            return index < each.size() && (each[index]->terminal.empty() ? each[index]->group : each[index]->terminal) == group;
-        };
+        const std::string& group = groupOf(*each[at]);
         bool shown = open_.contains(group);
         ui->heading(titled(group), &shown);
         fold(group, shown);
         ui->pushId(group);
-        while (within(at)) {
+        while (at < each.size() && groupOf(*each[at]) == group) {
             // the definitions of one kind of node are beside each other
-            const std::string category = each[at]->category;
+            const std::string& category = each[at]->category;
             std::size_t end = at;
-            while (within(end) && each[end]->category == category) {
+            while (end < each.size() && groupOf(*each[end]) == group && each[end]->category == category) {
                 end++;
             }
-            if (shown && end - at == 1) {
-                if (ui->treeRow(category, { .depth = 0 })) {
-                    chosen = each[at]->name;
+            if (shown) {
+                if (const std::optional<std::string> clicked = kind(ui, group, std::span(each).subspan(at, end - at))) {
+                    chosen = clicked;
                 }
-            } else if (shown) {
-                const std::string name = group + "/" + category;
-                bool unfolded = open_.contains(name);
-                // a click on the row folds it as one on its mark does, since a kind of several
-                // definitions adds nothing by itself
-                if (ui->treeRow(category, { .depth = 0, .open = &unfolded })) {
-                    unfolded = !unfolded;
-                }
-                fold(name, unfolded);
-                ui->pushId(category);
-                for (std::size_t index = at; unfolded && index < end; index++) {
-                    if (ui->treeRow(each[index]->signature(), { .depth = 1 })) {
-                        chosen = each[index]->name;
-                    }
-                }
-                ui->popId();
             }
             at = end;
+        }
+        ui->popId();
+    }
+    return chosen;
+}
+
+/**
+ **/
+std::optional<std::string> PatternList::kind(v3d::ui::Immediate* ui, const std::string& group, std::span<const Definition* const> each) {
+    std::optional<std::string> chosen;
+    const std::string& category = each.front()->category;
+    if (each.size() == 1) {
+        if (ui->treeRow(category, { .depth = 0 })) {
+            chosen = each.front()->name;
+        }
+        return chosen;
+    }
+    const std::string name = std::format("{}/{}", group, category);
+    bool unfolded = open_.contains(name);
+    // a click on the row folds it as one on its mark does, since a kind of several definitions
+    // adds nothing by itself
+    if (ui->treeRow(category, { .depth = 0, .open = &unfolded })) {
+        unfolded = !unfolded;
+    }
+    fold(name, unfolded);
+    if (unfolded) {
+        ui->pushId(category);
+        for (const Definition* definition : each) {
+            if (ui->treeRow(definition->signature(), { .depth = 1 })) {
+                chosen = definition->name;
+            }
         }
         ui->popId();
     }

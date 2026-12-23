@@ -5,16 +5,14 @@
 
 #include "PatternGraph.h"
 
-#include <api/material/Input.h>
 #include <api/material/Material.h>
-#include <api/material/materialx/Definition.h>
 #include <api/material/materialx/Port.h>
-#include <api/material/Node.h>
 #include <api/material/OpenPbr.h>
 #include <api/material/Output.h>
 #include <api/material/Shader.h>
 #include <api/material/Type.h>
 #include <api/ui/graph/Graph.h>
+#include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/scene/look/Libraries.h>
 
@@ -56,6 +54,30 @@ constexpr float ROW = 0.09F;
 constexpr float ROOM = 0.15F;
 
 /**
+ * The colours of sockets. A type's own is in colourOf().
+ **/
+constexpr glm::vec4 PINK(0.85F, 0.45F, 0.65F, 1.0F);
+constexpr glm::vec4 GREEN(0.40F, 0.72F, 0.48F, 1.0F);
+constexpr glm::vec4 GREY(0.68F, 0.70F, 0.72F, 1.0F);
+constexpr glm::vec4 BLUE(0.36F, 0.68F, 0.86F, 1.0F);
+constexpr glm::vec4 YELLOW(0.88F, 0.74F, 0.30F, 1.0F);
+constexpr glm::vec4 VIOLET(0.48F, 0.50F, 0.90F, 1.0F);
+constexpr glm::vec4 ORANGE(0.80F, 0.55F, 0.36F, 1.0F);
+
+/**
+ * The shader of a terminal, or null for a terminal that has none and for a pattern node.
+ **/
+const v3d::material::Shader* shaderOf(const v3d::material::Material& material, Owner owner) {
+    switch (owner) {
+        case Owner::Surface: return material.surface ? &*material.surface : nullptr;
+        case Owner::Displacement: return material.displacement ? &*material.displacement : nullptr;
+        case Owner::Volume: return material.volume ? &*material.volume : nullptr;
+        case Owner::Node: return nullptr;
+    }
+    return nullptr;
+}
+
+/**
  * Whether an input of a surface is of a lobe that a pattern most often feeds.
  **/
 bool common(const std::string& input) {
@@ -72,13 +94,11 @@ bool common(const std::string& input) {
 /**
  **/
 std::string PatternGraph::definitionOf(const v3d::material::Material& material, const Address& address) {
-    switch (address.owner) {
-        case Owner::Surface: return material.surface->definition;
-        case Owner::Displacement: return material.displacement->definition;
-        case Owner::Volume: return material.volume->definition;
-        case Owner::Node: return material.nodes.at(address.node).definition;
+    if (address.owner == Owner::Node) {
+        return material.nodes.at(address.node).definition;
     }
-    return std::string();
+    const v3d::material::Shader* const shader = shaderOf(material, address.owner);
+    return shader == nullptr ? std::string() : shader->definition;
 }
 
 /**
@@ -150,7 +170,7 @@ std::vector<PatternGraph::Entry> PatternGraph::entries() const {
 
 /**
  **/
-void PatternGraph::entry(const std::optional<v3d::material::Shader>& shader, const Address& address, std::vector<Entry>* into) const {
+void PatternGraph::entry(const std::optional<v3d::material::Shader>& shader, const Address& address, std::vector<Entry>* into) {
     if (shader) {
         const std::string owner = command::Material::ownerOf(address);
         into->push_back({ .address = address, .inputs = &shader->inputs, .definition = scene::look::definitions().find(shader->definition),
@@ -247,16 +267,16 @@ std::string PatternGraph::socketOf(const v3d::material::Output& output) const {
  **/
 glm::vec4 PatternGraph::colourOf(v3d::material::Type type) {
     switch (type) {
-        case v3d::material::Type::Boolean: return { 0.85F, 0.45F, 0.65F, 1.0F };
-        case v3d::material::Type::Integer: return { 0.40F, 0.72F, 0.48F, 1.0F };
-        case v3d::material::Type::Float: return { 0.68F, 0.70F, 0.72F, 1.0F };
-        case v3d::material::Type::Vector2: return { 0.36F, 0.68F, 0.86F, 1.0F };
+        case v3d::material::Type::Boolean: return PINK;
+        case v3d::material::Type::Integer: return GREEN;
+        case v3d::material::Type::Float: return GREY;
+        case v3d::material::Type::Vector2: return BLUE;
         case v3d::material::Type::Color3:
-        case v3d::material::Type::Color4: return { 0.88F, 0.74F, 0.30F, 1.0F };
+        case v3d::material::Type::Color4: return YELLOW;
         case v3d::material::Type::Vector3:
-        case v3d::material::Type::Vector4: return { 0.48F, 0.50F, 0.90F, 1.0F };
+        case v3d::material::Type::Vector4: return VIOLET;
         case v3d::material::Type::String:
-        case v3d::material::Type::Filename: return { 0.80F, 0.55F, 0.36F, 1.0F };
+        case v3d::material::Type::Filename: return ORANGE;
     }
     return glm::vec4(1.0F);
 }
@@ -364,19 +384,17 @@ std::vector<command::Pattern::Place> PatternGraph::places(const std::vector<Grap
     std::vector<command::Pattern::Place> made;
     for (const Graph::Node& node : model_.nodes) {
         const std::optional<Address> address = addressOf(node.id);
+        if (!address) {
+            continue;
+        }
         const auto move = std::ranges::find(moved, node.id, &Graph::Move::node);
         if (move != moved.end()) {
             made.push_back({ .node = *address, .position = move->position / UNIT });
             continue;
         }
-        bool placed = false;
-        switch (address->owner) {
-            case Owner::Surface: placed = material_->surface->position.has_value(); break;
-            case Owner::Displacement: placed = material_->displacement->position.has_value(); break;
-            case Owner::Volume: placed = material_->volume->position.has_value(); break;
-            case Owner::Node: placed = material_->nodes.at(address->node).position.has_value(); break;
-        }
-        if (!placed) {
+        const v3d::material::Shader* const shader = shaderOf(*material_, address->owner);
+        const std::optional<glm::vec2>& held = shader == nullptr ? material_->nodes.at(address->node).position : shader->position;
+        if (!held) {
             made.push_back({ .node = *address, .position = node.position / UNIT });
         }
     }
@@ -385,10 +403,10 @@ std::vector<command::Pattern::Place> PatternGraph::places(const std::vector<Grap
 
 /**
  **/
-void PatternGraph::renamed(const std::string& from, const std::string& to) {
-    auto entry = ids_.extract(from);
+void PatternGraph::renamed(const Address& node, const std::string& name) {
+    auto entry = ids_.extract(node.node);
     if (!entry.empty()) {
-        entry.key() = to;
+        entry.key() = name;
         ids_.insert(std::move(entry));
     }
 }

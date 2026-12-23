@@ -729,34 +729,26 @@ bool Controller::quitRequested() {
 
 /**
  **/
-bool Controller::onEvent(const SDL_Event& event) {
-    // the search takes its keys before the ui and the bindings, so Escape closes it rather than
-    // quitting, while closing the window still quits
-    if (search_ && search_->visible() && event.type == SDL_EVENT_KEY_DOWN) {
-        if (event.key.key == SDLK_UP || event.key.key == SDLK_DOWN) {
-            search_->step(event.key.key == SDLK_UP ? -1 : 1);
-            return true;
-        }
-        if (event.key.key == SDLK_ESCAPE) {
-            search_->close();
-            return true;
-        }
+bool Controller::searchKey(const SDL_KeyboardEvent& key) {
+    if (!search_ || !search_->visible()) {
+        return false;
     }
-    // while a console's line holds the keyboard, the up and down arrows step through the lines
-    // run before
-    if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_UP || event.key.key == SDLK_DOWN) &&
-        panels_.recall(event.key.key == SDLK_UP ? -1 : 1)) {
+    if (key.key == SDLK_UP || key.key == SDLK_DOWN) {
+        search_->step(key.key == SDLK_UP ? -1 : 1);
         return true;
     }
-    // delete and escape act on the nodes of a pattern graph the cursor is over
-    if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_DELETE || event.key.key == SDLK_ESCAPE)) {
-        const std::optional<app::Places::Placed> placed = places_.placeOf(v3d::event::Event("panel"));
-        if (placed && placed->area < placed->layout->areas().size()) {
-            const std::size_t editor = placed->layout->areas()[placed->area].editor().id;
-            if (event.key.key == SDLK_DELETE ? panels_.remove(editor) : panels_.cancel(editor)) {
-                return true;
-            }
-        }
+    if (key.key == SDLK_ESCAPE) {
+        search_->close();
+        return true;
+    }
+    return false;
+}
+
+/**
+ **/
+bool Controller::onEvent(const SDL_Event& event) {
+    if (event.type == SDL_EVENT_KEY_DOWN && (searchKey(event.key) || panels_.key(event.key, places_))) {
+        return true;
     }
     // a key or text goes to the ui of the window it was typed in
     std::uint32_t typed = 0;

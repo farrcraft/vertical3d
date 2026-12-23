@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -46,8 +47,26 @@ class PatternList final {
 
     static std::string titled(const std::string& group);
 
+    /**
+     * The group a definition is listed under. A shader's is the terminal it is for.
+     **/
+    static const std::string& groupOf(const Definition& definition);
+
     std::optional<std::string> found(v3d::ui::Immediate* ui, const std::vector<const Definition*>& each) const;
     std::optional<std::string> grouped(v3d::ui::Immediate* ui, const std::vector<const Definition*>& each);
+
+    /**
+     * Draw one kind of node: a row that is clicked when it has one definition, or else one that
+     * folds out to a row for each.
+     * @param group the group the kind is of
+     * @param each its definitions, of which there is at least one
+     **/
+    std::optional<std::string> kind(v3d::ui::Immediate* ui, const std::string& group, std::span<const Definition* const> each);
+
+    /**
+     * Keep whether a group or a kind of node is folded out.
+     **/
+    void fold(const std::string& name, bool open);
 
     std::string query_;
     // the groups and the kinds of node that are folded out

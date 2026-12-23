@@ -44,7 +44,7 @@ const char* const MISSING = "the scene has no such material";
 
 /**
  **/
-std::string Pattern::available(const v3d::material::Material& material, const std::string& wanted, const std::string& own) {
+std::string Pattern::available(const std::string& wanted, const v3d::material::Material& material, const std::string& own) {
     std::string base = wanted;
     // whatever the locale, only what MaterialX's names hold
     std::ranges::replace_if(base, [](char letter) {
@@ -111,7 +111,7 @@ Pattern::Made Pattern::add(const boost::shared_ptr<scene::Scene>& scene, const v
     if (!definition->completeOutputs || definition->outputs.empty()) {
         return v3d::type::fail(node.definition + " gives nothing an input of a material takes");
     }
-    const std::string name = available(changed, node.name.empty() ? definition->category : node.name, "");
+    const std::string name = available(node.name.empty() ? definition->category : node.name, changed, "");
     changed.nodes[name] = v3d::material::Node{ .definition = definition->name, .position = node.position };
     return Material::change(scene, held, changed, "add node " + name);
 }
@@ -161,7 +161,7 @@ Pattern::Made Pattern::rename(const boost::shared_ptr<scene::Scene>& scene, cons
         return v3d::type::fail("a name is given");
     }
     v3d::material::Material changed = *held;
-    const std::string made = available(changed, name, node);
+    const std::string made = available(name, changed, node);
     auto entry = changed.nodes.extract(node);
     entry.key() = made;
     changed.nodes.insert(std::move(entry));

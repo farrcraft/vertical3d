@@ -10,11 +10,10 @@
 #include <api/material/Node.h>
 #include <api/material/Output.h>
 #include <api/material/Shader.h>
-#include <api/material/Type.h>
 #include <api/material/tests/Required.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
-#include <vertical3d/src/control/shading/InputWidgets.h>
+#include <api/ui/tests/support/Typeset.h>
 #include <vertical3d/src/control/shading/PatternEditor.h>
 #include <vertical3d/src/control/shading/PatternGraph.h>
 #include <vertical3d/src/document/Outcome.h>
@@ -41,6 +40,22 @@ using v3d::editor::control::shading::PatternEditor;
 using v3d::editor::control::shading::PatternGraph;
 using v3d::editor::test::ShadingBench;
 using v3d::material::test::required;
+
+/**
+ * A node's input or output, by the title the node is shown under and its own name.
+ **/
+struct Socket final {
+    std::string node;
+    std::string name;
+};
+
+/**
+ * A link to drag, from an output to an input.
+ **/
+struct Joined final {
+    Socket from;
+    Socket to;
+};
 
 /**
  * A pattern graph on a bench, drawn over 1200 by 900, with a scene of one material. A noise is in
@@ -77,9 +92,9 @@ struct Editor : ShadingBench {
      * Drag from the output of one node to an input of another. A node's sockets are at its sides:
      * an input's before its name and an output's after it.
      **/
-    void join(const std::string& from, const std::string& output, const std::string& to, const std::string& input) {
-        const glm::vec2 start = required(under(from, output)) + glm::vec2((static_cast<float>(output.size()) * 10.0F) + 8.0F, 0.0F);
-        const glm::vec2 end = required(under(to, input)) - glm::vec2(12.0F, 0.0F);
+    void join(const Joined& link) {
+        const glm::vec2 start = required(under(link.from)) + glm::vec2((static_cast<float>(link.from.name.size()) * 10.0F) + 8.0F, 0.0F);
+        const glm::vec2 end = required(under(link.to)) - glm::vec2(12.0F, 0.0F);
         drag(start, end);
         frame({});
     }
@@ -87,12 +102,12 @@ struct Editor : ShadingBench {
     /**
      * Where a socket's name is written: the nearest of that text under its node's title.
      **/
-    std::optional<glm::vec2> under(const std::string& title, const std::string& name) const {
-        const std::optional<glm::vec2> top = at(title);
+    std::optional<glm::vec2> under(const Socket& socket) const {
+        const std::optional<glm::vec2> top = at(socket.node);
         std::optional<glm::vec2> best;
         for (const v3d::ui::typeset::Written& each : written) {
             const glm::vec2 place = each.pen + glm::vec2(0.0F, -4.0F);
-            if (top && each.text == name && place.y > top->y && place.x > top->x - 40.0F && (!best || place.x < best->x)) {
+            if (top && each.text == socket.name && place.y > top->y && place.x > top->x - 40.0F && (!best || place.x < best->x)) {
                 best = place;
             }
         }
@@ -127,13 +142,13 @@ BOOST_FIXTURE_TEST_CASE(it_shows_the_chosen_materials_nodes, Editor) {
  * makes nothing.
  **/
 BOOST_FIXTURE_TEST_CASE(a_drag_links_two_nodes, Editor) {
-    join("where", "out", "grain", "position");
+    join({ .from = { .node = "where", .name = "out" }, .to = { .node = "grain", .name = "position" } });
     BOOST_REQUIRE_EQUAL(depth(), 1U);
     BOOST_CHECK(held().nodes.at("grain").inputs.at("position") == v3d::material::Input(v3d::material::Output{ .node = "where" }));
-    join("grain", "out", "Surface", "base_weight");
+    join({ .from = { .node = "grain", .name = "out" }, .to = { .node = "Surface", .name = "base_weight" } });
     BOOST_REQUIRE_EQUAL(depth(), 2U);
     BOOST_CHECK(required(held().surface).inputs.contains("base_weight"));
-    join("grain", "out", "Surface", "base_color");
+    join({ .from = { .node = "grain", .name = "out" }, .to = { .node = "Surface", .name = "base_color" } });
     BOOST_CHECK_EQUAL(depth(), 2U);
     document->history()->undo();
     document->history()->undo();

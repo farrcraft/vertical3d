@@ -7,6 +7,7 @@
 
 #include <api/log/Logger.h>
 #include <api/ui/Image.h>
+#include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Panels.h>
@@ -24,6 +25,8 @@
 #include <string>
 
 #include <boost/shared_ptr.hpp>
+
+struct SDL_KeyboardEvent;
 
 namespace v3d::editor {
 
@@ -63,22 +66,13 @@ class PanelSet final {
     control::Panels& panels() noexcept;
 
     /**
-     * Step a console's line through the lines run before, when one holds the keyboard.
-     * @return whether one does
+     * Give a pressed key to the panels. The up and down arrows step through the lines a console ran
+     * before, while its line holds the keyboard. Delete removes the nodes chosen in the pattern
+     * graph of the active area, and Escape drops the drag under way in it.
+     * @param places where the active area is found
+     * @return whether a panel took the key
      **/
-    bool recall(int step);
-
-    /**
-     * Take the delete key for an editor under the cursor: a pattern graph deletes its nodes.
-     * @return whether the editor took it
-     **/
-    bool remove(std::size_t editor);
-
-    /**
-     * Drop the drag under way in an editor under the cursor, as escape does.
-     * @return whether there was one
-     **/
-    bool cancel(std::size_t editor);
+    bool key(const SDL_KeyboardEvent& pressed, const app::Places& places);
 
  private:
     control::Panels panels_;

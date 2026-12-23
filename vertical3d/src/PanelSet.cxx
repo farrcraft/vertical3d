@@ -5,7 +5,9 @@
 
 #include "PanelSet.h"
 
+#include <api/event/Event.h>
 #include <api/log/Logger.h>
+#include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Outliner.h>
@@ -23,7 +25,11 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/selection/ChosenMaterial.h>
 
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keycode.h>
+
 #include <cstddef>
+#include <optional>
 #include <string>
 
 #include <boost/make_shared.hpp>
@@ -75,24 +81,23 @@ control::Panels& PanelSet::panels() noexcept {
 
 /**
  **/
-bool PanelSet::recall(int step) {
-    if (!console_ || !console_->typing()) {
+bool PanelSet::key(const SDL_KeyboardEvent& pressed, const app::Places& places) {
+    if (pressed.key == SDLK_UP || pressed.key == SDLK_DOWN) {
+        if (!console_ || !console_->typing()) {
+            return false;
+        }
+        console_->recall(pressed.key == SDLK_UP ? -1 : 1);
+        return true;
+    }
+    if (!patterns_ || (pressed.key != SDLK_DELETE && pressed.key != SDLK_ESCAPE)) {
         return false;
     }
-    console_->recall(step);
-    return true;
-}
-
-/**
- **/
-bool PanelSet::remove(std::size_t editor) {
-    return patterns_ && patterns_->remove(editor);
-}
-
-/**
- **/
-bool PanelSet::cancel(std::size_t editor) {
-    return patterns_ && patterns_->cancel(editor);
+    const std::optional<app::Places::Placed> placed = places.placeOf(v3d::event::Event("panel"));
+    if (!placed || placed->area >= placed->layout->areas().size()) {
+        return false;
+    }
+    const std::size_t editor = placed->layout->areas()[placed->area].editor().id;
+    return pressed.key == SDLK_DELETE ? patterns_->remove(editor) : patterns_->cancel(editor);
 }
 
 };  // namespace v3d::editor

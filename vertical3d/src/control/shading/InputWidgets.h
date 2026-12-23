@@ -115,6 +115,13 @@ class InputWidgets final {
     static bool takesTexture(const v3d::material::materialx::Port& port);
 
     /**
+     * Draw what an input has: the widget that sets its constant, or a field that says what feeds
+     * it. A click on a field that shows a file asks for another.
+     * @param width how wide it is, without the row's buttons
+     **/
+    void value(const Row& row, float width);
+
+    /**
      * Draw the widget that sets an input's constant.
      * @param width how wide it is, without the row's buttons
      **/

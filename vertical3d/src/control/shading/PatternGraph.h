@@ -92,7 +92,7 @@ class PatternGraph final {
     /**
      * Let a pattern node keep its id under a new name, so it stays selected when it is renamed.
      **/
-    void renamed(const std::string& from, const std::string& to);
+    void renamed(const Address& node, const std::string& name);
 
  private:
     using Definition = v3d::material::materialx::Definition;
@@ -112,7 +112,7 @@ class PatternGraph final {
     static glm::vec4 colourOf(v3d::material::Type type);
 
     std::vector<Entry> entries() const;
-    void entry(const std::optional<v3d::material::Shader>& shader, const Address& address, std::vector<Entry>* into) const;
+    static void entry(const std::optional<v3d::material::Shader>& shader, const Address& address, std::vector<Entry>* into);
 
     /**
      * Set how far each pattern node is from the terminals.

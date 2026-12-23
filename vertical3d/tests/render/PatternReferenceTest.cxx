@@ -56,6 +56,17 @@ namespace moya = v3d::moya;
 constexpr float ALLOWED = 5.0F;
 
 /**
+ * A node to add to a material, and the node that feeds one of its inputs, when one is named.
+ **/
+struct Added final {
+    std::string material;
+    std::string name;
+    std::string definition;
+    std::string input{};
+    std::string from{};
+};
+
+/**
  * The material commands over a document in the temporary directory, as a script runs them.
  **/
 struct Scripted {
@@ -85,10 +96,10 @@ struct Scripted {
     }
 
     /** Add a node and feed one of its inputs from another, when one is named. **/
-    void node(const std::string& material, const std::string& name, const std::string& definition, const std::string& input = {}, const std::string& from = {}) {
-        run("material::add_node", { { "material", material }, { "definition", definition }, { "name", name } });
-        if (!from.empty()) {
-            run("material::link", { { "material", material }, { "from", from }, { "node", name }, { "input", input } });
+    void node(const Added& added) {
+        run("material::add_node", { { "material", added.material }, { "definition", added.definition }, { "name", added.name } });
+        if (!added.from.empty()) {
+            run("material::link", { { "material", added.material }, { "from", added.from }, { "node", added.name }, { "input", added.input } });
         }
     }
 
@@ -119,9 +130,9 @@ struct Scripted {
 
 /**
  * One of moya's reference scenes rendered with its materials read from another document. The scene
- * is written into a directory with the paths it names made absolute.
+ * is written beside the document, with the paths it names made absolute.
  **/
-moya::film::Snapshot rendered(const std::string& name, const boost::filesystem::path& document, const boost::filesystem::path& into) {
+moya::film::Snapshot rendered(const std::string& name, const boost::filesystem::path& document) {
     const boost::filesystem::path data(V3D_MOYA_FIXTURES);
     const std::ifstream file((data / "materials" / (name + ".rib")).string(), std::ios::binary);
     BOOST_REQUIRE(file.is_open());
@@ -131,7 +142,7 @@ moya::film::Snapshot rendered(const std::string& name, const boost::filesystem::
     BOOST_REQUIRE(text.find("data/materials/materials-patterns.mtlx") != std::string::npos);
     boost::algorithm::replace_all(text, "data/materials/materials-patterns.mtlx", document.generic_string());
     boost::algorithm::replace_all(text, "data/images", (data / "images").generic_string());
-    const std::string path = (into / (name + ".rib")).string();
+    const std::string path = (document.parent_path() / (name + ".rib")).string();
     std::ofstream(path, std::ios::binary) << text;
 
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
@@ -182,22 +193,22 @@ BOOST_AUTO_TEST_SUITE(pattern_reference_test)
 BOOST_FIXTURE_TEST_CASE(patterns_built_by_commands_render_as_moyas_references, Scripted) {
     create("bumped", { 0.8, 0.3, 0.2 });
     run("material::set", { { "material", "bumped" }, { "input", "specular_roughness" }, { "value", 0.25 } });
-    node("bumped", "where", "ND_position_vector3");
-    node("bumped", "finer", "ND_multiply_vector3FA", "in1", "where");
+    node({ .material = "bumped", .name = "where", .definition = "ND_position_vector3" });
+    node({ .material = "bumped", .name = "finer", .definition = "ND_multiply_vector3FA", .input = "in1", .from = "where" });
     run("material::set", { { "material", "bumped" }, { "node", "finer" }, { "input", "in2" }, { "value", 6 } });
-    node("bumped", "wobble", "ND_noise3d_vector3", "position", "finer");
+    node({ .material = "bumped", .name = "wobble", .definition = "ND_noise3d_vector3", .input = "position", .from = "finer" });
     run("material::set", { { "material", "bumped" }, { "node", "wobble" }, { "input", "amplitude" }, { "vector", { 0.35, 0.35, 0 } } });
-    node("bumped", "tilt", "ND_add_vector3", "in1", "wobble");
+    node({ .material = "bumped", .name = "tilt", .definition = "ND_add_vector3", .input = "in1", .from = "wobble" });
     run("material::set", { { "material", "bumped" }, { "node", "tilt" }, { "input", "in2" }, { "vector", { 0.5, 0.5, 1 } } });
-    node("bumped", "map", "ND_normalmap_float", "in", "tilt");
+    node({ .material = "bumped", .name = "map", .definition = "ND_normalmap_float", .input = "in", .from = "tilt" });
     run("material::link", { { "material", "bumped" }, { "from", "map" }, { "input", "geometry_normal" } });
 
     create("cut", { 0.2, 0.6, 0.3 });
-    node("cut", "st", "ND_texcoord_vector2");
-    node("cut", "tiles", "ND_multiply_vector2FA", "in1", "st");
+    node({ .material = "cut", .name = "st", .definition = "ND_texcoord_vector2" });
+    node({ .material = "cut", .name = "tiles", .definition = "ND_multiply_vector2FA", .input = "in1", .from = "st" });
     run("material::set", { { "material", "cut" }, { "node", "tiles" }, { "input", "in2" }, { "value", 4 } });
-    node("cut", "cell", "ND_cellnoise2d_float", "texcoord", "tiles");
-    node("cut", "kept", "ND_ifgreater_float", "value1", "cell");
+    node({ .material = "cut", .name = "cell", .definition = "ND_cellnoise2d_float", .input = "texcoord", .from = "tiles" });
+    node({ .material = "cut", .name = "kept", .definition = "ND_ifgreater_float", .input = "value1", .from = "cell" });
     run("material::set", { { "material", "cut" }, { "node", "kept" }, { "input", "value2" }, { "value", 0.4 } });
     run("material::set", { { "material", "cut" }, { "node", "kept" }, { "input", "in1" }, { "value", 1 } });
     run("material::set", { { "material", "cut" }, { "node", "kept" }, { "input", "in2" }, { "value", 0 } });
@@ -205,10 +216,10 @@ BOOST_FIXTURE_TEST_CASE(patterns_built_by_commands_render_as_moyas_references, S
 
     create("rough", { 0.7, 0.65, 0.6 });
     run("material::set", { { "material", "rough" }, { "input", "specular_roughness" }, { "value", 0.5 } });
-    node("rough", "where", "ND_position_vector3");
-    node("rough", "finer", "ND_multiply_vector3FA", "in1", "where");
+    node({ .material = "rough", .name = "where", .definition = "ND_position_vector3" });
+    node({ .material = "rough", .name = "finer", .definition = "ND_multiply_vector3FA", .input = "in1", .from = "where" });
     run("material::set", { { "material", "rough" }, { "node", "finer" }, { "input", "in2" }, { "value", 3 } });
-    node("rough", "ridged", "ND_fractal3d_float", "position", "finer");
+    node({ .material = "rough", .name = "ridged", .definition = "ND_fractal3d_float", .input = "position", .from = "finer" });
     run("material::set", { { "material", "rough" }, { "node", "ridged" }, { "input", "octaves" }, { "value", 3 } });
     run("material::add_node", { { "material", "rough" }, { "definition", "ND_displacement_float" } });
     run("material::set", { { "material", "rough" }, { "terminal", "displacement" }, { "input", "scale" }, { "value", 0.25 } });
@@ -217,7 +228,7 @@ BOOST_FIXTURE_TEST_CASE(patterns_built_by_commands_render_as_moyas_references, S
     const boost::filesystem::path patterns = written();
     for (const std::string name : { "materials-surfaces", "materials-displaced" }) {
         BOOST_TEST_CONTEXT(name) {
-            const moya::film::Snapshot got = rendered(name, patterns, project);
+            const moya::film::Snapshot got = rendered(name, patterns);
             const moya::film::Furthest furthest = moya::film::furthest(got, committed(name, got));
             BOOST_TEST(furthest.sigmas < ALLOWED);
             BOOST_TEST(furthest.unmeasured == 0U);
@@ -225,7 +236,7 @@ BOOST_FIXTURE_TEST_CASE(patterns_built_by_commands_render_as_moyas_references, S
     }
 
     run("material::set", { { "material", "rough" }, { "node", "finer" }, { "input", "in2" }, { "value", 1 } });
-    const moya::film::Snapshot other = rendered("materials-displaced", written(), project);
+    const moya::film::Snapshot other = rendered("materials-displaced", written());
     BOOST_TEST(!(moya::film::furthest(other, committed("materials-displaced", other)).sigmas < ALLOWED));
 }
 

@@ -1004,6 +1004,9 @@ setting a string, a file, a flag, a vector of two or four, a texture or an attri
 left the manual: it does not describe the graph, and its picture of the Shading workspace is from
 before it.
 
+The step's sources and its tests are clean in the `verify` tree. The keys a panel takes are read in
+`PanelSet::key()`.
+
 ### Step 17 — The readers read materials
 
 `interchange` holds materials as record 0326 says, and both readers fill them.

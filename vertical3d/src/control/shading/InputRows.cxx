@@ -5,7 +5,6 @@
 
 #include "InputRows.h"
 
-#include <api/material/Input.h>
 #include <api/material/Material.h>
 #include <api/material/materialx/Port.h>
 #include <api/material/OpenPbr.h>

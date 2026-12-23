@@ -94,9 +94,9 @@ class Pattern final {
  private:
     /**
      * A name MaterialX can hold that no other node of a material has.
-     * @param own the name of the node that is named, which may keep it
+     * @param own the name of the node that is named, which may keep it, or empty for a new node
      **/
-    static std::string available(const v3d::material::Material& material, const std::string& wanted, const std::string& own);
+    static std::string available(const std::string& wanted, const v3d::material::Material& material, const std::string& own);
 
     /**
      * Where a node or a terminal's shader keeps its position, or null when the material has none.

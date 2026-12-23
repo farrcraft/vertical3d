@@ -56,6 +56,8 @@
 #include <boost/shared_ptr.hpp>
 #include <entt/entt.hpp>
 
+struct SDL_KeyboardEvent;
+
 namespace v3d::editor {
 
 class Renderer;
@@ -363,6 +365,13 @@ class Controller final : public v3d::engine::Engine {
      * Take the command search down and run the command chosen in it.
      **/
     void runSearch();
+
+    /**
+     * Give a key to the command search while it is up. It takes the arrows and Escape before the ui
+     * and the bindings do, so Escape closes it rather than quitting.
+     * @return whether it took the key
+     **/
+    bool searchKey(const SDL_KeyboardEvent& key);
 
     /**
      * @return what the status bar says this frame

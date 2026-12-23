@@ -12,7 +12,6 @@
 #include <api/ui/graph/Graph.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/Material.h>
-#include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/look/Libraries.h>
@@ -138,7 +137,7 @@ void PatternEditor::node(v3d::ui::Immediate* ui, const v3d::material::Material& 
             // the name is made one the material can hold, so what it became is the one it lacked
             for (const auto& [made, each] : after->nodes) {
                 if (outcome && !before->nodes.contains(made)) {
-                    state->shown.renamed(address->node, made);
+                    state->shown.renamed(*address, made);
                 }
             }
             return;
@@ -251,6 +250,9 @@ void PatternEditor::add(const std::string& definition, State* state) {
     state->shown.show(after, state->all);
     for (const v3d::ui::graph::Graph::Node& node : state->shown.model().nodes) {
         const std::optional<Address> address = state->shown.addressOf(node.id);
+        if (!address) {
+            continue;
+        }
         const bool made = address->owner == Owner::Node ? !before->nodes.contains(address->node)
             : address->owner == Owner::Displacement && !before->displacement;
         if (made) {

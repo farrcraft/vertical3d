@@ -7,10 +7,10 @@
 
 #include <api/material/Attribute.h>
 #include <api/material/Constant.h>
+#include <api/material/Id.h>
 #include <api/material/Input.h>
 #include <api/material/Material.h>
 #include <api/material/materialx/Port.h>
-#include <api/material/OpenPbr.h>
 #include <api/material/Output.h>
 #include <api/material/Texture.h>
 #include <api/material/Type.h>
@@ -106,7 +106,6 @@ void InputWidgets::draw(const Row& row) {
     v3d::ui::Immediate* const ui = row.ui;
     ui->pushId(std::string(row.port->name));
     const v3d::material::Texture* const texture = row.input == nullptr ? nullptr : std::get_if<v3d::material::Texture>(row.input);
-    const v3d::material::Constant* const held = row.input == nullptr ? nullptr : std::get_if<v3d::material::Constant>(row.input);
     // the buttons are at the right end of the row, one beside the other
     const float button = ui->dressing().barHeight + ui->dressing().spacing;
     const bool textured = takesTexture(*row.port);
@@ -115,21 +114,7 @@ void InputWidgets::draw(const Row& row) {
     if (row.port->type != v3d::material::Type::Boolean) {
         ui->nextItemWidth(width);
     }
-    if (row.input != nullptr && held == nullptr) {
-        if (field(ui, row.label, described(*row.input)) && texture != nullptr) {
-            browse(row);
-        }
-    } else if (row.port->type == v3d::material::Type::Filename) {
-        if (field(ui, row.label, held == nullptr ? std::string("No File") : described(*row.input))) {
-            browse(row);
-        }
-    } else if (held == nullptr && !row.port->geometry.empty()) {
-        // what reads the surface has no value for a widget to start from
-        std::ignore = field(ui, row.label, row.unset);
-    } else {
-        constant(row, held == nullptr ? v3d::material::Constant{ .type = row.port->type, .value = row.port->value.value_or(zeroOf(row.port->type)),
-            .colourSpace = v3d::material::isColour(row.port->type) ? std::string(COLOUR_SPACE) : std::string() } : *held, width);
-    }
+    value(row, width);
     if (textured) {
         ui->sameLine();
         if (ui->iconButton("texture", { .icon = parts_.icons("icon:texture"), .tooltip = "Choose a texture", .on = texture != nullptr })) {
@@ -149,6 +134,27 @@ void InputWidgets::draw(const Row& row) {
         mapping(row, *texture);
     }
     ui->popId();
+}
+
+/**
+ **/
+void InputWidgets::value(const Row& row, float width) {
+    const v3d::material::Constant* const held = row.input == nullptr ? nullptr : std::get_if<v3d::material::Constant>(row.input);
+    if (row.input != nullptr && held == nullptr) {
+        if (field(row.ui, row.label, described(*row.input)) && std::holds_alternative<v3d::material::Texture>(*row.input)) {
+            browse(row);
+        }
+    } else if (row.port->type == v3d::material::Type::Filename) {
+        if (field(row.ui, row.label, held == nullptr ? std::string("No File") : described(*row.input))) {
+            browse(row);
+        }
+    } else if (held == nullptr && !row.port->geometry.empty()) {
+        // what reads the surface has no value for a widget to start from
+        std::ignore = field(row.ui, row.label, row.unset);
+    } else {
+        constant(row, held == nullptr ? v3d::material::Constant{ .type = row.port->type, .value = row.port->value.value_or(zeroOf(row.port->type)),
+            .colourSpace = v3d::material::isColour(row.port->type) ? std::string(COLOUR_SPACE) : std::string() } : *held, width);
+    }
 }
 
 /**
