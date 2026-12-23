@@ -95,9 +95,9 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 | [1](#step-1--the-denoisers-weights-once) | The denoiser's weights once | `ports/oidn`, `cmake`, `flatpak` | 0176 | done, but the Flatpak is unbuilt |
 | [2](#step-2--the-record-the-hip-runtime) | The record: the HIP runtime | `docs/adr`, `moya/libmoya/device/hip` | **0329** | done |
 | [3](#step-3--loading-the-runtime) | Loading the runtime | `moya/libmoya/device/hip`, `ports/hiprt` | 0329 | done |
-| [4](#step-4--the-install-rules) | The install rules | `moya`, `cmake/v3dInstall.cmake` | 0329 | open |
-| [5](#step-5--notices-and-signing) | Notices and signing | `scripts/notices.ts`, `Releasing.md` | 0180 | open |
-| [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | open |
+| [4](#step-4--the-install-rules) | The install rules | `moya`, `cmake/v3dInstall.cmake` | 0329 | done |
+| [5](#step-5--notices-and-signing) | Notices and signing | `scripts/notices.ts`, `Releasing.md` | 0180 | done |
+| [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | done, but no CI run has built it |
 | [7](#step-7--checking-the-install-in-ci) | Checking the install in CI | `.github/workflows/ctest.yml` | — | open |
 | [8](#step-8--a-release-candidate-on-the-rx-6600) | A release candidate on the RX 6600 | `Releasing.md` | — | open |
 | [9](#step-9--the-flatpak) | The Flatpak | `flatpak`, `flatpak.yml` | 0329 | open |
@@ -285,6 +285,38 @@ manual says that neither generation is tested.
 **Tests:** moya, the editor and hdMoya render on the RX 6600 from `out/install`, denoising included.
 The install holds no `amdhip64` and no `amd_comgr`.
 
+**State:** done on Windows, on the RX 6600 and the driver's HIP 6.2. The installer was built and
+not run.
+
+* **What is installed:** `moya_hip`, 17 code objects, HIP RT's library and two files of kernels, and
+  OIDN's HIP device. `v3d_install_moya_hip()` is beside `v3d_moya_hip_libraries()`, which copies the
+  same files in a build. The list of runtimes is not installed. OIDN's HIP device imports
+  `amdhip64_7.dll`, which the DLL scan now leaves out.
+* **What ran from the install**, with `HIP_PATH` unset and no ROCm on the `PATH`: `moya.exe`
+  rendered a RIB file, and a USD file through hdMoya, on the GPU. Without
+  the denoiser, each picture is within 1 of 255 of the CPU's. With it, both were denoised on the
+  CPU, as HIP 6 has it. `vertical3d-headless.exe` rendered a batch on the GPU. The editor's 15
+  delegate cases passed from a copy of the install, on the GPU for the
+  case that asks for it. The denoising cases among them render on the CPU.
+* **The sizes**, of Release builds without OSL:
+
+  | | Install | Zip | Installer |
+  |---|---|---|---|
+  | HIP off | 229 MB | 143 MB | 96 MB |
+  | HIP on | 443 MB | 242 MB | 104 MB |
+
+* **The installer compresses its files as one stream**, with a dictionary of 64 MB. With the
+  settings before it, the installer with HIP on is 148 MB.
+* **An install with HIP off holds no GPU file.** The files CPack stages for the installer are those
+  of the install.
+* **Not checked:** the installer and its uninstaller were not run, since this machine has a
+  Vertical3D installed that they would remove. CI runs them with HIP off. HIP with OSL, and Linux,
+  were not built.
+* **An install over an earlier one fails**, with HIP on or off. The DLL scan finds each DLL that
+  hdMoya loads in vcpkg's directory and beside the apps. Install into an empty directory.
+* **`out/build/hip-release` now builds every app**, and names each GPU. It takes OIDN and HIP RT
+  from `out/build/hip`.
+
 ### Step 5 — Notices and signing
 
 * **`NOTICES.txt` covers what ROCm puts in the kernels**: its device libraries, which are linked
@@ -296,6 +328,23 @@ The install holds no `amdhip64` and no `amd_comgr`.
   checked, and says that the driver's runtime is a system library the release does not hold.
 
 **Tests:** the script's own cases, and the notices file of an install with HIP on.
+
+**State:** done on Windows.
+
+* **What decides:** the install rule gives `notices.ts` the install tree. When the tree holds any
+  file of the HIP back end, the notices in `scripts/notices/` are written. A missing one fails the
+  install, and so does a missing `hiprt` package. An install with HIP off has the notices it had
+  before.
+* **The texts** are of ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW.
+  ROCm's wheel carries none for the first two, so they come from AMD's sources at the tag
+  `therock-10.2`. HIP RT's port names Orochi without its licence, and does not name HIPEW. Both
+  are compiled into its library.
+* **Every component that ships has an OSI licence.** Releasing.md lists them. CUEW, whose licence
+  is a modified Apache 2.0, is in HIP RT's source and compiles to nothing with CUDA off.
+* **A build may take HIP RT and OIDN from vcpkg installs of their own**, as
+  `out/build/hip-release` does. The install rule names those to `notices.ts` too.
+* **For step 9:** the notices are written on Windows alone. The Flatpak's module installs those of
+  the back end from `scripts/notices/`, beside the runtime's.
 
 ### Step 6 — The Windows release build
 
@@ -309,6 +358,36 @@ The install holds no `amdhip64` and no `amd_comgr`.
   short of either.
 
 **Tests:** the scheduled run builds the installer with both on, within its limits.
+
+**State:** the work is done, and what could be run here was. No run of CI has built it.
+
+* **What changed:** ctest.yml's cold run installs ROCm in `release-packages` and in the Release
+  build, asks for the `hip` feature beside `osl`, and configures with `V3D_MOYA_HIP` and
+  `V3D_MOYA_OSL`. The four Windows jobs that need ROCm share an action, `install-rocm`.
+* **The Release build builds no package.** Its configure now takes archives alone. When the two
+  jobs' runners have different compilers it stops, and the failed job is run again. Before, it
+  built every package itself, and with the kernels that would pass six hours.
+* **hip.yml's Windows job compiles for three GPUs**, one of each RDNA generation, which the
+  `ci-hip` preset names. All 17 would take it to between 100 and 130 minutes, and its limit is 120.
+* **The time is estimated**, from the logs of the last cold runs and of hip.yml, and from what was
+  timed here. Each job has 360 minutes, so the packages stay in one job.
+
+  | Job | Last cold runs | With HIP | From |
+  |---|---|---|---|
+  | `release-packages` | 137 to 229 min | up to 255 min | OIDN's HIP device took 45 min in Debug and Release together, so about 22 in Release |
+  | Release build | 56 to 60 min | 140 to 180 min | hip.yml's times for three targets, scaled to 17 |
+
+* **The disk is not short.** The runner's build drive has 147 GB free as the packages start. ROCm
+  takes 4.4 GB of it, HIP RT and OIDN's archives 48 MB, and a Release tree with HIP and no OSL
+  3 GB. Linking one GPU's kernels takes 0.7 GB of memory, and a runner links up to six at once.
+* **What ran here:** `hiprt` and `oidn[hip]` installed on `x64-windows-release`, for the first
+  time, OIDN in 5.7 min on 16 threads. vcpkg planned the packages of the job's own command. moya
+  configured in Release with HIP and OSL both on, for all 17 GPUs, with ROCm from `HIP_PATH`. With
+  the GPU hidden, as on a runner, moya's suites pass in `out/build/hip` and the HIP suite skips.
+* **Only a scheduled run can show** each job's true time and the disk it leaves, which both jobs now
+  print. It also shows whether the configure finds every archive, and whether the whole tree
+  builds, installs and packs with HIP and OSL both on. The action has not run on a runner. hip.yml,
+  on a pull request with the label `long-checks`, runs it sooner.
 
 ### Step 7 — Checking the install in CI
 

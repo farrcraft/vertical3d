@@ -114,8 +114,9 @@ A fix lands on `main` first, through a pull request, as any change does.
    holds, and that the changelog has a section for it.
 2. It configures both builds with `V3D_RELEASE=ON`, and a candidate's `V3D_PRERELEASE`, so the
    apps show the release's version.
-3. The Release build installs, runs every app from the install, and zips the install tree as
-   `vertical3d-<version>-windows-x64.zip`. It builds the installer,
+3. The Release build has moya with OSL and with its HIP back end, whose kernels are compiled by the
+   ROCm that ctest.yml names. It installs, runs every app from the install, and zips the install
+   tree as `vertical3d-<version>-windows-x64.zip`. It builds the installer,
    `vertical3d-<version>-windows-x64-setup.exe`, and checks it installs and uninstalls.
 4. flatpak.yml builds the Flatpak with the same release options, as
    `vertical3d-<version>-linux-x86_64.flatpak`.
@@ -139,7 +140,8 @@ unsigned and the workflow has no signing step.
 SignPath's terms are at https://signpath.org/terms. The project already meets these:
 
 - **Every component has an OSI licence**, provided the release is built without FMOD. A build
-  with FMOD is never signed.
+  with FMOD is never signed. [The licences of the HIP back
+  end](#the-licences-of-the-hip-back-end) lists what moya's GPU rendering adds.
 - **The project is released** in the form to be signed: the installer and the zip.
 - **The installer has an uninstaller.**
 - **Each app's ProductName is "Vertical3D"** and its version is the release's, as SignPath's
@@ -160,6 +162,43 @@ authentication** while signed in to it. The "Two-factor authentication" section 
 **Enabled**, and lists at least one method, an authenticator app or a security key, with
 recovery codes saved. From a terminal, `gh auth refresh -s user` gives the CLI's token the
 `user` scope, and `gh api user --jq .two_factor_authentication` then prints `true`.
+
+### The licences of the HIP back end
+
+SignPath's terms ask for "an OSI-approved Open Source license without commercial dual-licensing for
+all components", and bar "any proprietary, non open-source component". A package may include system
+libraries, as section 1 of the GPL version 3 defines them. A release built with `V3D_MOYA_HIP` adds
+these components, and each has an OSI licence:
+
+| Component | What ships of it | Licence |
+|---|---|---|
+| HIP RT 3.2 | Its library, its kernels, and its traversal in each code object | MIT |
+| Orochi | Part of HIP RT's library, and its sort's kernels | MIT |
+| HIPEW | Part of HIP RT's library | Apache 2.0 |
+| OIDN 2.5's HIP device | `OpenImageDenoise_device_hip.dll` | Apache 2.0 |
+| Composable Kernel | Part of OIDN's HIP device | MIT |
+| ROCm's device libraries | Linked into each code object | University of Illinois/NCSA |
+| HIP's headers | Compiled into each code object and `moya_hip.dll` | MIT |
+| Clang's headers | Compiled into each code object | Apache 2.0 with LLVM exceptions, and MIT for the wrappers |
+
+The licences were read in each project's source: ROCm's and HIP's at the tag `therock-10.2`, and HIP
+RT's at the commit its port names.
+
+- **The driver's HIP runtime is a system library, and the release does not hold it.** moya loads
+  `amdhip64_7.dll` or `amdhip64_6.dll` from the system's directory, where the GPU's driver installs
+  it. The release holds no `amdhip64` or `amd_comgr` file, and so no notice for one.
+- **HIP RT's source holds code that the release leaves out.** Its port turns CUDA off, so CUEW,
+  whose licence file is a modified Apache 2.0, compiles to nothing. AMD's prebuilt libraries,
+  Embree and tinyobjloader serve its tests alone.
+- **ROCm's `lgamma` carries a notice of Sun's**, which is not an OSI licence. No kernel calls the
+  function, so none of it is linked. A kernel that calls it adds the notice, and this list is
+  checked again.
+- **`NOTICES.txt` shows each licence.** HIP RT's and OIDN's come from their ports, and OIDN's covers
+  Composable Kernel. ROCm's, HIP's, Clang's wrappers', Orochi's and HIPEW's are in
+  `scripts/notices/`, since no package gives their text. Clang's other headers need no notice in
+  compiled code, by the LLVM exception. The install fails when it holds a file of the back end and
+  one of these notices is missing.
+- **The list and those texts are checked again when ROCm, HIP RT or OIDN moves to another version.**
 
 ### Applying and setting up
 

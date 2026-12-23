@@ -3,22 +3,29 @@
  * shows them.
  *
  * A release ships the project's own code, the fonts under data/fonts/, the third-party data
- * tables in DATA, and the libraries vcpkg installs. The notices file holds the project's
- * LICENSE, each font family's licence, each data table's notice, and each library's copyright
- * file, in that order. The check reports:
+ * tables in DATA, the libraries vcpkg installs, and what HIP_BACK_END lists when moya's HIP back
+ * end ships. The notices file holds the project's LICENSE, each font family's licence, each data
+ * table's notice, each library's copyright file, and the back end's notices, in that order. The
+ * check reports:
  *
  *   no-copyright     a vcpkg package that installs code and has no copyright file.
  *   unlicensed-font  a font under data/fonts/ with no licence file named for its family.
  *   no-data-notice   a data table in DATA whose notice file is not in the tree.
+ *   no-code-notice   a part of the HIP back end whose notice file is not in the tree.
+ *   no-package       an install that holds the HIP back end, and no package that gives HIP RT's
+ *                    notice.
  *
  * A package that installs files only under share/ ships no code, and needs no notice: vcpkg's
  * build helpers and meta-packages are such packages. A font's family is named by the licence
  * file beside it: Inter-OFL.txt covers every font whose name starts with Inter. When two
  * licence files match a font, the longer family wins.
  *
- * Usage: node scripts/notices.ts [--installed <dir>] [--out <file>]
+ * Usage: node scripts/notices.ts [--installed <dir>]... [--tree <dir>] [--out <file>]
  *
- *   --installed  the vcpkg_installed directory of a build. The default is x64-Debug's.
+ *   --installed  the vcpkg_installed directory of a build. The default is x64-Debug's. A build
+ *                that takes packages from more than one names each.
+ *   --tree       the install tree the notices are for. The HIP back end's notices are written when
+ *                the tree holds any file of it.
  *   --out        write the notices file there. It is written only when the check finds nothing.
  */
 
@@ -26,10 +33,10 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { type Finding, options, report, runGate } from './lib/cli.ts';
-import { GateError, tracked } from './lib/git.ts';
+import { GateError, tracked, untracked } from './lib/git.ts';
 import { ROOT } from './lib/tree.ts';
 
-const USAGE = 'usage: node scripts/notices.ts [--installed <dir>] [--out <file>]';
+const USAGE = 'usage: node scripts/notices.ts [--installed <dir>]... [--tree <dir>] [--out <file>]';
 
 const FONTS = 'data/fonts/';
 const FONT_LICENCE = '-OFL.txt';
@@ -43,16 +50,62 @@ export const DATA: ReadonlyArray<{ heading: string; notice: string }> = [
     { heading: 'The CIE colorimetric tables', notice: 'moya/libmoya/kernel/spectrum/CIE-NOTICE.txt' },
 ];
 
+/**
+ * What moya's HIP back end ships that no vcpkg package gives a notice for. ROCm's device libraries
+ * are linked into every code object, and HIP's headers and Clang's wrappers are compiled into them.
+ * Orochi and HIPEW are compiled into HIP RT's library, and its port's copyright file names Orochi
+ * without its licence. Each notice is its project's own text.
+ *
+ * files matches the name of any file of the back end, and packages are those the back end's files
+ * come from that a build without it has no need of.
+ */
+export const HIP_BACK_END: { files: RegExp; packages: readonly string[]; notices: ReadonlyArray<{ heading: string; notice: string }> } = {
+    files: /^(lib)?(moya_hip|hiprt\d|oro_compiled_kernels|OpenImageDenoise_device_hip)/i,
+    packages: ['hiprt'],
+    notices: [
+        { heading: "ROCm's device libraries", notice: 'scripts/notices/ROCm-Device-Libs.txt' },
+        { heading: 'HIP', notice: 'scripts/notices/HIP.txt' },
+        { heading: "Clang's CUDA and HIP wrapper headers", notice: 'scripts/notices/Clang-Wrappers.txt' },
+        { heading: 'Orochi', notice: 'scripts/notices/Orochi.txt' },
+        { heading: 'HIPEW', notice: 'scripts/notices/HIPEW.txt' },
+    ],
+};
+
+/** A finding for each notice file that is not among the given files, under the rule and message. */
+function missingNotices(named: ReadonlyArray<{ notice: string }>, files: readonly string[], rule: string, message: string): Finding[] {
+    const present = new Set(files);
+    return named.filter(({ notice }) => !present.has(notice)).map(({ notice }) => ({ path: notice, line: null, rule, message }));
+}
+
 /** A finding for each data table whose notice file is not among the given files. */
 export function missingDataNotices(data: ReadonlyArray<{ notice: string }>, files: readonly string[]): Finding[] {
-    const present = new Set(files);
-    return data
-        .filter(({ notice }) => !present.has(notice))
-        .map(({ notice }) => ({
-            path: notice,
+    return missingNotices(data, files, 'no-data-notice', 'a data table names this notice, and it is not in the tree');
+}
+
+/** A finding for each part of the HIP back end whose notice file is not among the given files. */
+export function missingCodeNotices(files: readonly string[]): Finding[] {
+    return missingNotices(
+        HIP_BACK_END.notices,
+        files,
+        'no-code-notice',
+        "moya's HIP back end needs this notice, and it is not in the tree",
+    );
+}
+
+/** The first file of an install that belongs to the HIP back end, or null when it holds none. */
+export function hipFile(files: readonly string[]): string | null {
+    return files.find((file) => HIP_BACK_END.files.test(path.basename(file))) ?? null;
+}
+
+/** A finding for each package the HIP back end ships that is not among the packages given. */
+export function missingPackages(file: string, packages: readonly string[]): Finding[] {
+    return HIP_BACK_END.packages
+        .filter((name) => !packages.includes(name))
+        .map((name) => ({
+            path: file,
             line: null,
-            rule: 'no-data-notice',
-            message: 'a data table names this notice, and it is not in the tree',
+            rule: 'no-package',
+            message: `the install holds the HIP back end, and no --installed directory holds ${name}, whose notice it needs`,
         }));
 }
 
@@ -152,39 +205,40 @@ function fileList(info: string, item: Package): string[] | null {
     return list === undefined ? null : readFileSync(path.join(info, list), 'utf8').split(/\r?\n/);
 }
 
-function main(): number {
-    const { values } = options(USAGE, { installed: { type: 'string' }, out: { type: 'string' } });
-    const root = path.resolve(ROOT, values.installed ?? 'out/build/x64-Debug/vcpkg_installed');
+/** What was read for the notices file: the notices, and what is wrong. */
+interface Read {
+    notices: Notice[];
+    findings: Finding[];
+}
+
+/** The text of a file of the repository, by its path from the root. */
+function repositoryText(file: string): string {
+    return readFileSync(path.join(ROOT, file), 'utf8');
+}
+
+/** The notices of the given files, for those that are not in the findings. */
+function carriedNotices(named: ReadonlyArray<{ heading: string; notice: string }>, missing: readonly Finding[]): Notice[] {
+    return named
+        .filter(({ notice }) => !missing.some((finding) => finding.path === notice))
+        .map(({ heading, notice }) => ({ heading, text: repositoryText(notice) }));
+}
+
+/** The notice of each package under a vcpkg_installed directory that ships code, by its name. */
+function readPackages(root: string): Read & { names: string[] } {
     const status = path.join(root, 'vcpkg', 'status');
     if (!existsSync(status)) {
         throw new GateError(`${root} holds no vcpkg install: configure a build first, or name one with --installed`);
     }
-
-    const findings: Finding[] = [];
-    const notices: Notice[] = [{ heading: 'Vertical3D', text: readFileSync(path.join(ROOT, 'LICENSE'), 'utf8') }];
-
-    const fonts = tracked(FONTS);
-    findings.push(...unlicensedFonts(fonts));
-    for (const [family, file] of [...families(fonts)].toSorted(([a], [b]) => a.localeCompare(b))) {
-        notices.push({ heading: `The ${family} fonts`, text: readFileSync(path.join(ROOT, file), 'utf8') });
-    }
-
-    const missing = missingDataNotices(DATA, tracked(...DATA.map(({ notice }) => notice)));
-    findings.push(...missing);
-    for (const { heading, notice } of DATA) {
-        if (!missing.some((finding) => finding.path === notice)) {
-            notices.push({ heading, text: readFileSync(path.join(ROOT, notice), 'utf8') });
-        }
-    }
-
+    const read: Read & { names: string[] } = { names: [], notices: [], findings: [] };
     for (const item of installed(readFileSync(status, 'utf8'))) {
         const files = fileList(path.join(root, 'vcpkg', 'info'), item);
         if (files !== null && !shipsCode(files, item.triplet)) {
             continue;
         }
+        read.names.push(item.name);
         const copyright = path.join(root, item.triplet, 'share', item.name, 'copyright');
         if (!existsSync(copyright)) {
-            findings.push({
+            read.findings.push({
                 path: path.relative(ROOT, copyright).split(path.sep).join('/'),
                 line: null,
                 rule: 'no-copyright',
@@ -192,7 +246,58 @@ function main(): number {
             });
             continue;
         }
-        notices.push({ heading: `${item.name} ${item.version}`, text: readFileSync(copyright, 'utf8') });
+        read.notices.push({ heading: `${item.name} ${item.version}`, text: readFileSync(copyright, 'utf8') });
+    }
+    return read;
+}
+
+/** The notices of several installs as one list by name, with a package of the same version once. */
+export function merge(lists: ReadonlyArray<readonly Notice[]>): Notice[] {
+    const found = new Map<string, Notice>();
+    for (const notice of lists.flat()) {
+        if (!found.has(notice.heading)) {
+            found.set(notice.heading, notice);
+        }
+    }
+    return [...found.values()].toSorted((a, b) => a.heading.localeCompare(b.heading));
+}
+
+/** The name of every file in an install tree. */
+function treeFiles(tree: string): string[] {
+    if (!existsSync(tree)) {
+        throw new GateError(`${tree} is not an install tree`);
+    }
+    return readdirSync(tree, { recursive: true, encoding: 'utf8' });
+}
+
+function main(): number {
+    const { values } = options(USAGE, {
+        installed: { type: 'string', multiple: true },
+        tree: { type: 'string' },
+        out: { type: 'string' },
+    });
+    const roots = (values.installed ?? ['out/build/x64-Debug/vcpkg_installed']).map((root) => path.resolve(ROOT, root));
+    const packages = roots.map(readPackages);
+    const inTree = [...tracked(), ...untracked()];
+
+    const fonts = tracked(FONTS);
+    const missingData = missingDataNotices(DATA, inTree);
+    const missingCode = missingCodeNotices(inTree);
+    const findings = [...unlicensedFonts(fonts), ...missingData, ...missingCode, ...packages.flatMap((read) => read.findings)];
+    const notices: Notice[] = [
+        { heading: 'Vertical3D', text: repositoryText('LICENSE') },
+        ...[...families(fonts)]
+            .toSorted(([a], [b]) => a.localeCompare(b))
+            .map(([family, file]) => ({ heading: `The ${family} fonts`, text: repositoryText(file) })),
+        ...carriedNotices(DATA, missingData),
+        ...merge(packages.map((read) => read.notices)),
+    ];
+
+    const shipped = values.tree === undefined ? null : hipFile(treeFiles(path.resolve(values.tree)));
+    if (shipped !== null) {
+        const names = packages.flatMap((read) => read.names);
+        findings.push(...missingPackages(shipped, names));
+        notices.push(...carriedNotices(HIP_BACK_END.notices, missingCode));
     }
 
     const result = report(findings, 'ships something a release could not show a licence for.');

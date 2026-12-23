@@ -106,13 +106,14 @@
     {
       "name": "ci-hip",
       "displayName": "CI HIP",
-      "description": "The Windows CI job that compiles moya's HIP back end: moya alone, with ROCm at HIP_PATH",
+      "description": "The Windows CI job that compiles moya's HIP back end: moya alone, with ROCm at HIP_PATH, for one GPU of each RDNA generation",
       "inherits": "ci",
       "cacheVariables": {
         "V3D_BUILD_APPS": "OFF",
         "V3D_BUILD_MOYA": "ON",
         "V3D_LIBRARIES": "log",
         "V3D_MOYA_HIP": "ON",
+        "V3D_MOYA_HIP_TARGETS": "gfx1030;gfx1100;gfx1201",
         "VCPKG_MANIFEST_NO_DEFAULT_FEATURES": "ON",
         "VCPKG_MANIFEST_FEATURES": "moya"
       }

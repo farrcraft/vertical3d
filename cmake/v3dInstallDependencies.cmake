@@ -24,7 +24,8 @@ endif()
 file(GLOB modules "${root}/*/*.dll")
 
 # moya loads its own libraries beside the apps while running, and no app imports them. moya_osl
-# loads OSL's and OpenImageIO's DLLs. OIDN's core loads its devices the same way.
+# loads OSL's and OpenImageIO's DLLs, and moya_hip loads HIP RT's. OIDN's core loads its devices the
+# same way.
 file(GLOB moya "${root}/moya_*.dll" "${root}/OpenImageDenoise_device_*.dll")
 list(APPEND modules ${moya})
 
@@ -36,13 +37,14 @@ if(EXISTS "${root}/usd/plugInfo.json")
 	file(GLOB usd "${V3D_DLL_DIRECTORY}/usd_*.dll")
 endif()
 
-# The system's DLLs are left out, and so is the Vulkan loader, which comes with the GPU driver
+# The system's DLLs are left out, and so are the Vulkan loader and AMD's HIP runtime, which come
+# with the GPU driver. OIDN's HIP device imports the runtime.
 file(GET_RUNTIME_DEPENDENCIES
 	EXECUTABLES ${apps}
 	LIBRARIES ${usd}
 	MODULES ${modules}
 	DIRECTORIES "${V3D_DLL_DIRECTORY}"
-	PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^vulkan-1\\.dll$"
+	PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^vulkan-1\\.dll$" "^amdhip64_[0-9]+\\.dll$"
 	POST_EXCLUDE_REGEXES "[/\\\\][Ss]ystem32[/\\\\]"
 	RESOLVED_DEPENDENCIES_VAR resolved
 	UNRESOLVED_DEPENDENCIES_VAR unresolved)

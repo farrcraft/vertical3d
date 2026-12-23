@@ -484,8 +484,10 @@ configure refuses.
 
 On Linux the same wheels install with `pip`, and `rocm-sdk path --root` names and unpacks the
 ROCm in the same way.
-[hip.yml](../../.github/workflows/hip.yml) installs them on each run, at the version its
-`ROCM_VERSION` names, which is moved with the version above.
+
+Each CI job that compiles for HIP installs them on every run.
+[hip.yml](../../.github/workflows/hip.yml), packages.yml, ctest.yml and `scripts/portable/build.sh`
+each name the version, and it is moved in all of them and here at once.
 
 ## The CUDA toolkit
 
@@ -663,13 +665,17 @@ A release shows a licence for everything it ships, in one notices file.
 2. each font family's licence from `data/fonts/`;
 3. the notice of each third-party data table the tree carries in its source, from the file
    `DATA` in `notices.ts` names for it;
-4. the copyright file of each vcpkg package that ships code.
+4. the copyright file of each vcpkg package that ships code;
+5. when the install holds moya's HIP back end, the notices in `scripts/notices/` of what is
+   compiled into it: ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW.
 
 Without `--out` the script is a check, and CI runs it on the Debug build's install. It fails
 when:
 
 - **a package installs code and has no copyright file.** A package that installs files only
   under `share/` ships no code: vcpkg's build helpers and meta-packages are such packages.
+- **a notice of the HIP back end is missing.** `HIP_BACK_END` in `notices.ts` names each.
+- **an install holds the HIP back end and no `hiprt` package is found.**
 - **a data table's notice is missing.** Each entry in `DATA` names a notice file, which has to
   be in the tree. The CIE's tables in `moya/libmoya/kernel/spectrum/` are the only entry.
   [Spectra.md](../offline/Spectra.md#the-cies-tables) says why they are kept apart.

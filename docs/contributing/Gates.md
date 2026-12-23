@@ -29,7 +29,7 @@ document for its subject, which the table links to.
 | `namespaces.ts` | Each C++ file is in its directory's namespace, and each namespace of the API reference is described once | The tree | [Conventions.md](Conventions.md#language), [Conventions.md](Conventions.md#doc-comments-in-a-public-header) |
 | `kernel.ts` | moya's kernel code has no virtual function, allocation, exception, RTTI, include a device compiler lacks or standard function nvcc builds for the host alone, and every kernel header is compiled by the kernel target | The tree | [Kernel.md](../offline/Kernel.md#the-rules) |
 | `npm.ts` | npm brings only pinned development tools, and no script imports a package | The tree | [Dependencies.md](Dependencies.md#typescript-tooling-from-npm) |
-| `notices.ts` | Every package that ships code has a copyright file, and every font has a licence. `--out` writes the notices file | A vcpkg install | [Dependencies.md](Dependencies.md#third-party-notices) |
+| `notices.ts` | Every package that ships code has a copyright file, every font has a licence, and an install that holds moya's HIP back end has its notices. `--out` writes the notices file | A vcpkg install | [Dependencies.md](Dependencies.md#third-party-notices) |
 | `changelog.ts` | A change to what a release ships adds its entry to `CHANGELOG.md` | Changed files | [Releasing.md](Releasing.md#the-changelog) |
 | `prose.ts` | The writing rules | Added lines | [Conventions.md](Conventions.md#writing), [Linting.md](Linting.md#prose) |
 | `boundary.ts` | Boundary input converted without a check | Added lines | [Conventions.md](Conventions.md#boundary-input) |

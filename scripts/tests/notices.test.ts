@@ -8,7 +8,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { formatFinding } from '../lib/cli.ts';
-import { DATA, compose, families, installed, licenceOf, missingDataNotices, shipsCode, unlicensedFonts } from '../notices.ts';
+import {
+    DATA,
+    HIP_BACK_END,
+    compose,
+    families,
+    hipFile,
+    installed,
+    licenceOf,
+    merge,
+    missingCodeNotices,
+    missingDataNotices,
+    missingPackages,
+    shipsCode,
+    unlicensedFonts,
+} from '../notices.ts';
 
 const STATUS = [
     'Package: zlib\nVersion: 1.3.2\nArchitecture: x64-windows\nStatus: install ok installed',
@@ -84,4 +98,58 @@ test('notices writes each notice under its heading, after the opening', () => {
     assert.match(text, /^Third-party notices for Vertical3D\n/);
     assert.ok(text.indexOf('Vertical3D\n=') < text.indexOf('zlib 1.3.2\n='));
     assert.match(text, /\nzlib 1\.3\.2\n=+\n\nzlib licence\n$/);
+});
+
+test('notices finds the HIP back end in an install by any one of its files', () => {
+    for (const file of [
+        'moya_hip.dll',
+        'moya_hip_gfx1030.hsaco',
+        'hiprt0300264.dll',
+        'hiprt03002_HIP_SDK_NOT_FOUND_amd.hipfb',
+        'oro_compiled_kernels.hipfb',
+        'OpenImageDenoise_device_hip.dll',
+        'lib/vertical3d/libhiprt0300264.so',
+    ]) {
+        assert.equal(hipFile(['moya.exe', file]), file);
+    }
+});
+
+test('notices finds no HIP back end in an install without one', () => {
+    assert.equal(hipFile(['moya.exe', 'moya_osl.dll', 'OpenImageDenoise_device_cpu.dll', 'hdMoya/hdMoya.dll']), null);
+});
+
+test('notices reports each part of the HIP back end whose notice is not in the tree', () => {
+    const all = HIP_BACK_END.notices.map(({ notice }) => notice);
+    assert.deepEqual(missingCodeNotices(all), []);
+    assert.deepEqual(missingCodeNotices(all.slice(1)).map(formatFinding), [
+        "scripts/notices/ROCm-Device-Libs.txt: no-code-notice: moya's HIP back end needs this notice, and it is not in the tree",
+    ]);
+});
+
+test('notices reports an install of the HIP back end with no package for HIP RT', () => {
+    assert.deepEqual(missingPackages('moya_hip.dll', ['glm', 'hiprt']), []);
+    assert.deepEqual(missingPackages('moya_hip.dll', ['glm']).map(formatFinding), [
+        'moya_hip.dll: no-package: the install holds the HIP back end, and no --installed directory holds hiprt, whose notice it needs',
+    ]);
+});
+
+test('notices lists the packages of several installs once each, in name order', () => {
+    const merged = merge([
+        [
+            { heading: 'oidn 2.5.1', text: 'first' },
+            { heading: 'zlib 1.3.2', text: 'z' },
+        ],
+        [
+            { heading: 'hiprt 3.2.0', text: 'h' },
+            { heading: 'oidn 2.5.1', text: 'second' },
+        ],
+    ]);
+    assert.deepEqual(
+        merged.map(({ heading, text }) => [heading, text]),
+        [
+            ['hiprt 3.2.0', 'h'],
+            ['oidn 2.5.1', 'first'],
+            ['zlib 1.3.2', 'z'],
+        ],
+    );
 });

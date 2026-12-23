@@ -306,3 +306,12 @@ function(v3d_moya_hip_libraries target)
 	add_dependencies("${target}_hip_libraries" moya_hip moya_hip_kernels moya_hiprt_kernels)
 	add_dependencies(${target} "${target}_hip_libraries")
 endfunction()
+
+# Installs beside the apps what v3d_moya_hip_libraries copies beside a build's, for moya, the editor
+# and hdMoya to load. The list of runtimes is left out, since it names a ROCm of this machine.
+# Without it the HIP library tries the runtimes a release uses.
+function(v3d_install_moya_hip)
+	install(TARGETS moya_hip RUNTIME DESTINATION "${V3D_INSTALL_APP_DIR}" LIBRARY DESTINATION "${V3D_INSTALL_APP_DIR}")
+	install(FILES "$<TARGET_FILE:hiprt::hiprt>" "${V3D_MOYA_OIDN_HIP}" ${V3D_MOYA_HIP_CODE_OBJECTS} ${V3D_MOYA_HIPRT_KERNELS}
+		DESTINATION "${V3D_INSTALL_APP_DIR}")
+endfunction()

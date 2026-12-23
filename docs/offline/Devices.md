@@ -361,7 +361,9 @@ AMD's HIP runtime loads the code objects and runs the kernels. moya runs on HIP 
 - **A Windows release holds no HIP runtime.** It uses the driver's HIP 7, or else its HIP 6. AMD's
   Windows runtime links closed libraries, which a signed release may not hold.
 - **The Flatpak carries AMD's Linux runtime**, since its sandbox hides the machine's own.
-- **No release holds the back end yet.**
+- **A build with the back end on installs it** beside the apps, as
+  [Build.md](../contributing/Build.md#the-install-tree) lists, and never installs a HIP runtime. No
+  release is built with it on yet.
 - **A change to the back end is tested on both versions.** To run the suite on the driver's HIP 6,
   configure with `-DV3D_HIP_RUNTIME=C:/Windows/System32/amdhip64_6.dll`, and then with
   `-UV3D_HIP_RUNTIME` to return to ROCm's.

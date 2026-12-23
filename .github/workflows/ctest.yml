@@ -45,15 +45,21 @@ env:
   # would leave every package in the feed unread. This makes it always download the versions the
   # baseline's vcpkg pins, as a developer's vcpkg does.
   VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
+  # The ROCm that compiles a cold run's HIP kernels and OIDN's HIP device. hip.yml, packages.yml,
+  # scripts/portable/build.sh and Dependencies.md name the same version, and it is moved in all of
+  # them at once.
+  ROCM_VERSION: "10.2.0"
+  ROCM_INDEX: https://stable.repo.amd.com/rocm/whl-next/
 
 jobs:
-  # A cold run's Release build ships moya with OSL, which brings LLVM. LLVM built cold takes most
-  # of a hosted job's limit, so this job builds the Release build's packages alone. It hands their
-  # archives to that build as an artifact, since a cold run never reads the cache. The Release
-  # build's configure then builds nothing. The install here asks for what the full tree's
-  # configure asks for: the manifest's default features and osl, on the same triplets, so every
-  # archive's ABI is the one that configure computes. A runner of another toolset computes others,
-  # and the Release build then builds every package itself.
+  # A cold run's Release build ships moya with OSL, which brings LLVM, and with its HIP back end,
+  # which brings HIP RT and OIDN's HIP device. LLVM and OpenUSD built cold take most of a hosted
+  # job's limit, so this job builds the Release build's packages alone. It hands their archives to
+  # that build as an artifact, since a cold run never reads the cache. The Release build's configure
+  # then builds nothing. The install here asks for what the full tree's configure asks for: the
+  # manifest's default features, osl and hip, on the same triplets, so every archive's ABI is the
+  # one that configure computes. A runner of another toolset computes others, and the Release build
+  # then stops, since a job has no time for the packages and the tree.
   release-packages:
     if: inputs.cold
     runs-on: windows-2025-vs2026
@@ -116,14 +122,30 @@ jobs:
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free GB'; e={[math]::Round($_.Free / 1GB, 1)}}, @{n='Used GB'; e={[math]::Round($_.Used / 1GB, 1)}}
 
+      - name: Install ROCm
+        id: rocm
+        uses: ./.github/actions/install-rocm
+        with:
+          version: ${{ env.ROCM_VERSION }}
+          index: ${{ env.ROCM_INDEX }}
+
       # LLVM's build tree is the largest on the runner's disk, so each package's tree is deleted
-      # once it is built.
+      # once it is built. OIDN's port compiles its HIP device with the ROCm that V3D_HIP_PATH names,
+      # which vcpkg hands it without tracking, so the path is no part of an archive's ABI.
       - name: Install the Release build's packages
         # vcvars is a batch file, and each command checks its own exit
         shell: cmd  # zizmor: ignore[misfeature]
+        env:
+          V3D_HIP_PATH: ${{ steps.rocm.outputs.root }}
+          VCPKG_KEEP_ENV_VARS: V3D_HIP_PATH
         run: |
           call "%RUNNER_TEMP%\vcvars.bat" >nul
-          "%VCPKG_INSTALLATION_ROOT%\vcpkg.exe" install --triplet x64-windows-release --host-triplet x64-windows-release --x-feature=osl --x-install-root="%RUNNER_TEMP%\vcpkg_installed" --clean-buildtrees-after-build || exit /b 1
+          "%VCPKG_INSTALLATION_ROOT%\vcpkg.exe" install --triplet x64-windows-release --host-triplet x64-windows-release --x-feature=osl --x-feature=hip --x-install-root="%RUNNER_TEMP%\vcpkg_installed" --clean-buildtrees-after-build || exit /b 1
+
+      - name: The disk after the install
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free GB'; e={[math]::Round($_.Free / 1GB, 1)}}, @{n='Used GB'; e={[math]::Round($_.Used / 1GB, 1)}}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -396,7 +418,8 @@ jobs:
 
       # A cold run's Release build takes the packages the release-packages job built, into the
       # binary cache, before the configure reads it. They were built for the toolset that job's
-      # runner had, and the warning says when this runner's differs.
+      # runner had. A runner with another reads none of them and stops, and running the failed job
+      # again takes another runner, while the artifact is kept.
       - name: Take the Release build's packages
         if: inputs.cold && matrix.preset == 'ci-release'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -410,7 +433,17 @@ jobs:
         env:
           BUILT: ${{ needs.release-packages.outputs.toolset }}
           HERE: ${{ steps.msvc.outputs.toolset }}
-        run: Write-Warning "the packages were built by MSVC $env:BUILT and this runner has $env:HERE, so the configure builds every package"
+        run: throw "the packages were built by MSVC $env:BUILT and this runner has $env:HERE - run the failed job again for another runner"
+
+      # moya's kernels are compiled for every GPU a release names, by the ROCm that compiled OIDN's
+      # HIP device in the packages.
+      - name: Install ROCm
+        id: rocm
+        if: inputs.cold && matrix.preset == 'ci-release'
+        uses: ./.github/actions/install-rocm
+        with:
+          version: ${{ env.ROCM_VERSION }}
+          index: ${{ env.ROCM_INDEX }}
 
       # The baseline in vcpkg.json is resolved against the vcpkg checkout that runs the install,
       # and the image's checkout can be older than the baseline. The baseline commit alone is
@@ -468,19 +501,22 @@ jobs:
       # of the installed bin directory the other link edges are reading. Only linking is pooled,
       # so compilation still uses the whole machine.
       #
-      # A cold run's Release build is the one a release ships, so it builds moya with OSL. Every
-      # package is built in Release alone, as the release-packages job built them.
+      # A cold run's Release build is the one a release ships, so it builds moya with OSL and with
+      # its HIP back end, which finds ROCm through HIP_PATH. Every package is in Release alone, on
+      # the triplet the release-packages job built them for. The configure takes every package from
+      # that job's archives and builds none: one they lack stops it at once and names itself.
       - name: Configure
         # vcvars is a batch file, and each command checks its own exit
         shell: cmd  # zizmor: ignore[misfeature]
         env:
           RELEASE_OPTIONS: ${{ steps.tag.outputs.options }}
-          OSL_OPTIONS: ${{ inputs.cold && matrix.preset == 'ci-release' && '-DV3D_MOYA_OSL=ON -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_HOST_TRIPLET=x64-windows-release' || '' }}
+          MOYA_OPTIONS: ${{ inputs.cold && matrix.preset == 'ci-release' && '-DV3D_MOYA_OSL=ON -DV3D_MOYA_HIP=ON -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_HOST_TRIPLET=x64-windows-release -DVCPKG_INSTALL_OPTIONS=--only-binarycaching' || '' }}
+          HIP_PATH: ${{ steps.rocm.outputs.root }}
         run: |
           call "%RUNNER_TEMP%\vcvars.bat" >nul
           cmake --version || exit /b 1
           ninja --version || exit /b 1
-          cmake --preset %PRESET% %RELEASE_OPTIONS% %OSL_OPTIONS% %V3D_VCPKG_OPTIONS% || exit /b 1
+          cmake --preset %PRESET% %RELEASE_OPTIONS% %MOYA_OPTIONS% %V3D_VCPKG_OPTIONS% || exit /b 1
 
       # A release shows a licence for everything it ships: every package in the install that
       # ships code has a copyright file, and every font has a licence. The check reads this job's
@@ -745,7 +781,12 @@ jobs:
           $left = Get-ChildItem $target -Recurse -File | Where-Object { $_.Name -ne 'Uninstall.exe' }
           if ($left) { throw "the uninstaller left $($left.Count) files, such as $($left[0].FullName)" }
 
-      # A release's tag packages the install tree the step above ran every app from, for the
+      - name: The disk after the build
+        if: ${{ !cancelled() && inputs.cold && matrix.preset == 'ci-release' }}
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n='Free GB'; e={[math]::Round($_.Free / 1GB, 1)}}, @{n='Used GB'; e={[math]::Round($_.Used / 1GB, 1)}}
+
+      # A release's tag packages the install tree an earlier step ran every app from, for the
       # release job to publish beside the installer. The zip is written beside the installer, so
       # the artifact holds both at its top level: an artifact keeps each file's path below the
       # directory its paths share.

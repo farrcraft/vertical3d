@@ -91,7 +91,7 @@ each has six hours, the longest a hosted job may run.
 | portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | — | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
-| long `hip / windows` | Windows | moya with its HIP back end, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
+| long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
 | long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
 | long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
 | long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
@@ -115,14 +115,22 @@ each has six hours, the longest a hosted job may run.
   and moya's suite runs in parts at once.
 - **A release's or a scheduled run's Windows job has six hours**, the longest a hosted job may
   run, since it builds every package from source.
-- **A release's or a scheduled run's Release build ships moya with OSL.** Every package is built
-  in Release alone, through vcpkg's `x64-windows-release` triplet, and moya with `V3D_MOYA_OSL`.
-  LLVM takes most of a job's six hours, so ctest's `release-packages` job, which runs only then,
-  installs the Release build's packages and hands their archives to it as an artifact. ctest's
-  jobs wait for it. Its install asks for the manifest's default features and `osl`, as the full
-  tree's configure does, so the archives are the ones that configure looks for. The Release build
-  then renders a scene of OSL shaders from the install. A pull request's Release build has no OSL,
-  and osl.yml checks OSL there.
+- **A release's or a scheduled run's Release build ships moya with OSL and its HIP back end.** It
+  is configured with `V3D_MOYA_OSL` and `V3D_MOYA_HIP`, and every package is built in Release
+  alone, through the `x64-windows-release` triplet. The build then renders a scene of OSL shaders
+  from the install. A pull request's Release build has neither, and osl.yml and hip.yml check them
+  there.
+- **Its packages are built by a job of their own**, ctest's `release-packages`, which runs only
+  then. LLVM and OpenUSD take three of a job's six hours. The job hands the packages' archives to
+  the Release build as an artifact, and ctest's other jobs wait for it. Its install asks for the
+  manifest's default features, `osl` and `hip`, as the full tree's configure does, so the archives
+  are the ones that configure looks for. The configure builds no package. It stops when an archive
+  is missing, as it does when the two jobs' runners have different compilers. Run the failed job
+  again then, for another runner, within the day the artifact is kept.
+- **The Release build compiles the HIP kernels for all 17 GPUs a release names.** On a runner's four
+  cores that is an estimated 80 to 115 minutes beside the hour the job takes without them.
+  hip.yml's Windows job compiles them for one GPU of each RDNA generation, which the `ci-hip` preset
+  names, since all 17 would pass its limit.
 - **The Flatpak ships moya with OSL on every run.** It builds OpenImageIO and OSL as modules
   against the LLVM of the SDK's `llvm23` extension, which takes no LLVM build, and renders a scene
   of OSL shaders from its build.
@@ -214,8 +222,12 @@ An entry is read only by runs on its own branch and on `main`.
 - **The Flatpak takes about two hours when its module cache misses**, as it does when a module or
   the OSL port changes. Its first run with OSL took 1 hour 55 minutes, and a run with the cache
   takes 13.
-- **ROCm is not cached.** It is over 4 GB unpacked, and each hip job installs it from AMD's
-  wheels, at the version hip.yml names, on every run.
+- **ROCm is not cached.** It is over 4 GB unpacked, and takes a minute to install from AMD's
+  wheels. Each job that compiles for HIP installs it on every run. The Windows jobs share
+  [an action](../../.github/actions/install-rocm/action.yml) for it, and the Linux ones install it
+  in [build.sh](../../scripts/portable/build.sh). hip.yml, packages.yml, ctest.yml, build.sh and
+  [Dependencies.md](Dependencies.md#rocm) each name its version, which is moved in all of them at
+  once.
 - **Blender and its libraries are not cached.** The blender job fetches the libraries the build
   reads, about 614 MB through Git LFS, and Blender's archive on every run, at the release
   blender.yml names. An entry would hold over 1 GB of the cache's 10 GB.
@@ -254,12 +266,12 @@ a comment:
 - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 ```
 
-A tag can be moved to other code after it was reviewed, and a sha cannot. A workflow in this
-repository, named by its path, needs no sha. To find the sha for a release, read the commit its
-tag points at: `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, followed by `git/tags/<sha>`
-when the tag is annotated. Updating an action means changing both the sha and the comment. A
-container image is pinned by its digest, after its tag. Dependabot moves the pins each week, as
-[Dependencies.md](Dependencies.md) describes.
+A tag can be moved to other code after it was reviewed, and a sha cannot. A workflow or an action
+in this repository, named by its path, needs no sha. To find the sha for a release, read the
+commit its tag points at: `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, followed by
+`git/tags/<sha>` when the tag is annotated. Updating an action means changing both the sha and the
+comment. A container image is pinned by its digest, after its tag. Dependabot moves the pins each
+week, as [Dependencies.md](Dependencies.md) describes.
 
 **Every workflow states the permissions of its token.** A workflow that states none gets the
 repository's defaults, which can write. A workflow that only reads the checkout says so at the

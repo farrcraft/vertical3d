@@ -103,7 +103,23 @@ function(v3d_install_release)
 	set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
 	include(InstallRequiredSystemLibraries)
 
-	# The notices are written from the install's packages as the tree is installed
+	# The notices are written from the install's packages as the tree is installed. A build may take
+	# the packages of moya's HIP back end from a vcpkg install of their own, which holds their notices.
+	set(roots "${VCPKG_INSTALLED_DIR}")
+	if(V3D_MOYA_HIP)
+		foreach(directory IN ITEMS "${hiprt_DIR}" "${OpenImageDenoise_DIR}")
+			# a package's configuration is in <root>/<triplet>/share/<package>
+			get_filename_component(root "${directory}/../../.." ABSOLUTE)
+			if(EXISTS "${root}/vcpkg/status")
+				list(APPEND roots "${root}")
+			endif()
+		endforeach()
+		list(REMOVE_DUPLICATES roots)
+	endif()
+	set(packages "")
+	foreach(root IN LISTS roots)
+		string(APPEND packages " --installed \"${root}\"")
+	endforeach()
 	find_program(V3D_NODE node)
 	if(NOT V3D_NODE)
 		install(CODE "message(FATAL_ERROR \"installing writes NOTICES.txt with node, which is not on the PATH\")")
@@ -111,7 +127,8 @@ function(v3d_install_release)
 	endif()
 	install(CODE "
 		execute_process(COMMAND \"${V3D_NODE}\" \"${V3D_ROOT}/scripts/notices.ts\"
-			--installed \"${VCPKG_INSTALLED_DIR}\" --out \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/NOTICES.txt\"
+			${packages} --tree \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\"
+			--out \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/NOTICES.txt\"
 			RESULT_VARIABLE failed)
 		if(failed STREQUAL \"1\")
 			message(FATAL_ERROR \"scripts/notices.ts found something without a licence, and wrote no NOTICES.txt\")
@@ -177,6 +194,12 @@ macro(v3d_package_release)
 		set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/package")
 		set(CPACK_PACKAGE_EXECUTABLES ${v3d_package_entries})
 		set(CPACK_RESOURCE_FILE_LICENSE "${V3D_ROOT}/LICENSE")
+		# The kernels of moya's HIP back end are nearly the same file for each GPU, so the installer
+		# compresses every file as one stream, with a dictionary that reaches back over several of
+		# them. An installer unpacks the stream in as much memory as the dictionary takes. CPack puts
+		# its defines after SetCompressor, where the dictionary's size, in megabytes, has to be set.
+		set(CPACK_NSIS_COMPRESSOR "/SOLID lzma")
+		set(CPACK_NSIS_DEFINES "  SetCompressorDictSize 64")
 		set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
 		set(CPACK_NSIS_INSTALLED_ICON_NAME "vertical3d.exe")
 		set(CPACK_NSIS_DISPLAY_NAME "Vertical3D ${v3d_package_version}")
