@@ -33,6 +33,7 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <glm/ext/vector_uint2.hpp>
 #include <glm/vec3.hpp>
 
 namespace {
@@ -126,10 +127,10 @@ const std::vector<Source> & sources() {
     return every;
 }
 
-/** The value the fixtures' generator gives a channel, an integer's as 0 to 1. **/
-float valueOf(Depth depth, std::size_t channel, std::size_t x, std::size_t y) {
-    const auto across = static_cast<float>(x);
-    const auto down = static_cast<float>(y);
+/** The value the fixtures' generator gives a channel at a texel, an integer's as 0 to 1. **/
+float valueOf(Depth depth, std::size_t channel, const glm::uvec2 & texel) {
+    const auto across = static_cast<float>(texel.x);
+    const auto down = static_cast<float>(texel.y);
     if (depth == Depth::Byte || depth == Depth::Word) {
         const float bytes[] = { 10.0F + (40.0F * across), 20.0F + (90.0F * down), 7.0F, 255.0F - (64.0F * across) };
         const float more = depth == Depth::Word && channel != 3 ? 3.0F / 65535.0F : 0.0F;
@@ -147,7 +148,7 @@ float valueOf(Depth depth, std::size_t channel, std::size_t x, std::size_t y) {
 float heldBy(const Source & source, const std::string & name, std::size_t texel) {
     const std::size_t place = std::string("RGBA").find(name);
     const bool grey = source.file.starts_with("grey") && name != "A";
-    return valueOf(source.depth, grey ? 0U : place, texel % WIDTH, texel / WIDTH);
+    return valueOf(source.depth, grey ? 0U : place, glm::uvec2(texel % WIDTH, texel / WIDTH));
 }
 
 Level levelOf(const std::string & path, const std::vector<std::string> & names) {

@@ -8,6 +8,7 @@
 #include <api/material/Material.h>
 #include <api/material/Texture.h>
 #include <api/material/Type.h>
+#include <api/material/tests/Required.h>
 #include <api/ui/Image.h>
 #include <vertical3d/src/control/shading/InputEdit.h>
 #include <vertical3d/src/control/shading/InputRows.h>
@@ -61,8 +62,9 @@ struct Editor : v3d::editor::test::ShadingBench {
      **/
     const v3d::material::Input* input(const std::string& name) const {
         const boost::shared_ptr<const v3d::material::Material> held = document->scene()->material(paint.id);
-        const auto found = held->surface->inputs.find(name);
-        return found == held->surface->inputs.end() ? nullptr : &found->second;
+        const auto& inputs = v3d::material::test::required(held->surface).inputs;
+        const auto found = inputs.find(name);
+        return found == inputs.end() ? nullptr : &found->second;
     }
 
     /**
@@ -70,8 +72,8 @@ struct Editor : v3d::editor::test::ShadingBench {
      **/
     void button(const std::string& label, int fromLast) {
         const float side = layer.dressing().barHeight;
-        BOOST_REQUIRE(at(label));
-        click(glm::vec2(region().z - layer.dressing().padding - (side * 0.5F) - (static_cast<float>(fromLast) * (side + layer.dressing().spacing)), at(label)->y));
+        const glm::vec2 row = v3d::material::test::required(at(label));
+        click(glm::vec2(region().z - layer.dressing().padding - (side * 0.5F) - (static_cast<float>(fromLast) * (side + layer.dressing().spacing)), row.y));
     }
 
     v3d::material::Material paint;
@@ -125,8 +127,7 @@ BOOST_FIXTURE_TEST_CASE(a_slot_is_renamed, Editor) {
 BOOST_FIXTURE_TEST_CASE(a_drag_of_a_slider_is_one_change, Editor) {
     chosen->choose(paint.id);
     frame({});
-    BOOST_REQUIRE(at("Roughness"));
-    const glm::vec2 from = *at("Roughness");
+    const glm::vec2 from = v3d::material::test::required(at("Roughness"));
     const std::size_t depth = document->history()->undoDepth();
     frame(ShadingBench::input(from, false, false, false));
     frame(ShadingBench::input(from, true, true, false));
@@ -141,7 +142,7 @@ BOOST_FIXTURE_TEST_CASE(a_drag_of_a_slider_is_one_change, Editor) {
     frame(ShadingBench::input(from + glm::vec2(80.0F, 0.0F), false, false, true));
     BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 1);
     document->history()->undo();
-    BOOST_CHECK(document->scene()->material(paint.id)->surface->inputs.empty());
+    BOOST_CHECK(v3d::material::test::required(document->scene()->material(paint.id)->surface).inputs.empty());
 }
 
 /**

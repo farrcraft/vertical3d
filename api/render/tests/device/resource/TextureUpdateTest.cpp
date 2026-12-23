@@ -149,7 +149,7 @@ BOOST_AUTO_TEST_CASE(a_region_updated_while_the_texture_is_drawn) {
  **/
 BOOST_AUTO_TEST_CASE(an_image_of_wide_channels_is_refused) {
     using v3d::image::Image;
-    v3d::test::Headless headless(kColourFormat, kSize, kSize);
+    const v3d::test::Headless headless(kColourFormat, kSize, kSize);
     const TextureFactory factory(headless.context->device(), headless.context->uploader());
     BOOST_CHECK_THROW(std::ignore = factory.create(boost::make_shared<Image>(glm::uvec2(2, 2), Image::Format::Grey, Image::ChannelType::Float)),
         std::runtime_error);

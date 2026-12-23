@@ -9,6 +9,7 @@
 #include <api/log/Logger.h>
 #include <api/material/Constant.h>
 #include <api/material/Material.h>
+#include <api/material/tests/Required.h>
 #include <api/type/camera/Profile.h>
 #include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Prompt.h>
@@ -232,10 +233,11 @@ BOOST_FIXTURE_TEST_CASE(a_script_builds_a_look, Headless) {
     BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 4);
     const boost::shared_ptr<const v3d::material::Material> paint = document->scene()->materialNamed("Paint");
     BOOST_REQUIRE(paint);
-    const v3d::material::Constant colour = std::get<v3d::material::Constant>(paint->surface->inputs.at("base_color"));
+    const auto& inputs = v3d::material::test::required(paint->surface).inputs;
+    const v3d::material::Constant colour = std::get<v3d::material::Constant>(inputs.at("base_color"));
     BOOST_CHECK(std::get<glm::vec3>(colour.value) == glm::vec3(0.5F, 0.25F, 0.125F));
     BOOST_CHECK_EQUAL(colour.colourSpace, "lin_rec709_scene");
-    BOOST_CHECK_EQUAL(std::get<float>(std::get<v3d::material::Constant>(paint->surface->inputs.at("specular_roughness")).value), 0.25F);
+    BOOST_CHECK_EQUAL(std::get<float>(std::get<v3d::material::Constant>(inputs.at("specular_roughness")).value), 0.25F);
     BOOST_CHECK_EQUAL(document->scene()->wearing(paint->id).size(), 1U);
 
     BOOST_CHECK(noticed(table.run("material::set", { { "material", "Rust" }, { "input", "base_color" }, { "color", { 1, 0, 0 } } })));
