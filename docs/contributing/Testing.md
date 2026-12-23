@@ -233,6 +233,11 @@ what the example exports now. It compares everything but the numbers exactly. Ea
 within a hundred-thousandth of the larger or a millionth, whichever is more. Two compilers or maths
 libraries may round a sine, a cosine or an arc tangent apart in the last bit. A failing case
 leaves the export in `data_out/`. After copying a new export over either, run the generator again.
+`make_robot_textures.py` beside it bakes the texture set the robot wears onto the robot's UVs, and
+writes it to `vertical3d/data/scripts/examples/robot/`, where the example reads it.
+`fixtures/robot_textures/` holds the same images, since `fixtures/robot.usda` names them beside it.
+The suite fails when the two copies differ.
+[Scripting.md](../editor/Scripting.md#running-a-script) gives the order to make them all again in.
 Each generator's header gives the command line. The moya manual's data files in
 `docs/manual/moya/scenes/data/` have generators of the same kind. `make_blender_sky.py` renders
 Blender's sky to `sky.exr`, the image a dome light reads in the manual's pictures.

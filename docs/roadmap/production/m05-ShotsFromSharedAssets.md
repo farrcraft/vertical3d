@@ -6,7 +6,7 @@ published as numbered versions, and a resolver turns an asset and a version into
 production of more than one shot cannot be organised without this.
 
 - **Gated by**: how a scene is composed. Where an asset's versions live.
-- **Needs**: [M2](m02-Materials.md), so a published asset carries its look.
+- **Needs**: [M2](../completed/m02-Materials.md), so a published asset carries its look.
 - **Leads to**: [M9](m09-Layout.md), [M11](m11-ScenesAtScale.md), and the pipeline command
   line's half of [M16](m16-FarmJobs.md).
 
@@ -16,14 +16,16 @@ production of more than one shot cannot be organised without this.
   [vertical3d/src/store/Project.cxx](../../../vertical3d/src/store/Project.cxx) makes
   `project.json` and the directories `scenes/`, `assets/`, `cache/`, `renders/` and `autosave/`.
   The manifest lists the project's scenes by relative path.
-- **A scene is one SQLite document.** Its tables hold items, curves and geometry as rows with
-  JSON payloads, each with a type version. [editor/Files.md](../../editor/Files.md) describes the
-  layout.
+- **A scene is one SQLite document.** Its tables hold items, curves, geometry and materials as
+  rows with JSON payloads, each with a type version. [editor/Files.md](../../editor/Files.md)
+  describes the layout.
 - **Import is a copy.** `editor::importScene()` in
   [vertical3d/src/scene/Import.h](../../../vertical3d/src/scene/Import.h) turns a glTF or USD
-  file into items in the document, as one undoable change. Nothing writes to `assets/`, and no
-  item refers to another file.
-- **Geometry is shared within one document.** Mesh items refer to a `geometry` record by id.
+  file into items in the document, as one undoable change. No item refers to another file.
+  A material names its images by their whole paths, and an import writes the images a file holds
+  within itself to `assets/textures/`.
+- **Geometry and materials are shared within one document.** Mesh items refer to a `geometry`
+  record by id, and to a material by its UUID, which it keeps through a save.
 - **The only versions are format versions**: the manifest's, the schema's and each row's. There
   is no publish and no asset version.
 - **Asset lookup is by root directory.** `api/asset`'s

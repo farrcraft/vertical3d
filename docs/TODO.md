@@ -315,6 +315,11 @@ that is running.
 the platform's file dialog was still running 15 seconds after it logged "Shutting down engine...".
 The cause is not known. Take the threads' stacks if it happens again.
 
+[] **No texture set exported by Painter itself has been read.** The `painter-openpbr` preset in
+`api/material/textures/presets/` uses the names of OpenPBR's inputs. They are not confirmed against
+Substance 3D Painter, and the robot's set is baked by Blender in the same names. Export a set from
+Painter with its OpenPBR preset and read it. Correct the preset if its names or channels differ.
+
 [] **A project that is moved loses its textures.** A material names each texture by its whole path,
 because `render::Networks` takes a relative one from the working directory. A relative path should
 be taken from the project's directory, and a texture under it stored that way. Save As has the same

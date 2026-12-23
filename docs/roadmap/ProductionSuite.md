@@ -69,7 +69,8 @@ parts:
 | Curves | Poly, Bezier, Catmull-Rom and NURBS curve items, with points and handles edited in the views |
 | Scene | Meshes, curves, cameras, point, distant and spot lights, and groups, in a hierarchy. Hide, show and isolate |
 | Animation | Scalar curves on transforms, lens and emission. A timeline, a graph editor and auto key |
-| Files | A project directory with a SQLite scene document, autosave and migration. glTF and USD import. RIB export |
+| Materials | OpenPBR materials with textures and MaterialX patterns, on items and faces, edited in the Shading workspace. Texture sets read by presets |
+| Files | A project directory with a SQLite scene document, autosave and migration. glTF and USD import and export, with materials. RIB export |
 | Rendering | Interactive renders through moya's scene interface, and batches of frames through `moya.exe` |
 | Scripting | TypeScript on QuickJS against every named command, with a console and a journal |
 | Interface | Tiled areas, workspaces, command search, themes and display scaling |
@@ -80,25 +81,20 @@ between versions. moya's retained scene interface keeps interactive rendering ch
 
 ### What shapes the next work
 
-Six gaps in the editor's design shape everything below. Each is structural rather than a
+Four gaps in the editor's design shape everything below. Each is structural rather than a
 missing command.
 
 1. **A project holds one scene and refers to nothing.** A film shares each asset across many
    shots, and each shot changes some of it locally. The editor can only import a copy. This
    blocks every stage after asset building.
-2. **A scene has no look.** A mesh holds UVs, normals, colours and creases, but there are no
-   materials. A render shows matte geometry in its vertex colours, and a game asset cannot carry
-   a texture.
-3. **Items are five fixed kinds with fixed keyable paths.** Deformers, constraints and particles
+2. **Items are five fixed kinds with fixed keyable paths.** Deformers, constraints and particles
    each need inputs, outputs and an order of evaluation. Nothing in the editor evaluates one
    item from another.
-4. **Animation stops at transforms.** `api/animation` has skeletons, skins and clips for games,
+3. **Animation stops at transforms.** `api/animation` has skeletons, skins and clips for games,
    but the editor has no joint, skin or constraint, and no clip above its keys.
-5. **The viewports draw their own shaded pass.** The realtime renderer has lit, shadowed and
-   skinned passes. A view that used them would show the materials a game sees, and would serve
-   as previz.
-6. **The ways out carry no look.** The editor exports glTF, USD and RIB, but with no materials,
-   so the games half and other tools receive shapes, keys and vertex colours alone.
+4. **The viewports draw their own shaded pass.** It shows a material's base colour and nothing else
+   of it. The realtime renderer has lit, shadowed and skinned passes. A view that used them would
+   show the materials a game sees, and would serve as previz.
 
 ## The pipeline, stage by stage
 
@@ -114,8 +110,8 @@ each stage outside the suite stays outside.
 | Animatic | Panels timed against scratch audio, as an edit | Outside tools, read as OTIO | Nothing | [M19](production/m19-Boards.md) |
 | Asset modelling | Subdivision modelling, UVs, instancing | Editor | Polygon modelling, with UVs, normals, colours and creases | [M1](completed/m01-MeshAttributesAndExport.md), [M4](production/m04-UvsAndSubdivision.md), [M11](production/m11-ScenesAtScale.md) |
 | Sculpting | Detail beyond what subdivision gives | Outside tools, imported. In the editor is open | glTF and USD import | [M1](completed/m01-MeshAttributesAndExport.md) carries the detail in |
-| Lookdev | OpenPBR materials, textures, UDIMs, a lookdev light rig | Editor, moya | moya's OpenPBR BSDF and MaterialX graphs. Nothing in the editor | [M2](production/m02-Materials.md), [M3](production/m03-OneLookInBothRenderers.md), [M4](production/m04-UvsAndSubdivision.md) |
-| Texture painting | Painted texture sets | Outside tools, imported. In the editor is open | Nothing | [M2](production/m02-Materials.md) reads them in |
+| Lookdev | OpenPBR materials, textures, UDIMs, a lookdev light rig | Editor, moya | Materials with textures and patterns in the editor, and moya's OpenPBR BSDF and MaterialX graphs. No lookdev light rig | [M2](completed/m02-Materials.md), [M3](production/m03-OneLookInBothRenderers.md), [M4](production/m04-UvsAndSubdivision.md) |
+| Texture painting | Painted texture sets | Outside tools, imported. In the editor is open | Texture sets read in by presets | [M2](completed/m02-Materials.md) reads them in |
 | Rigging | Joints, skins, constraints, IK, deformers | Editor | Nothing | [M6](production/m06-EvaluationAndDeformers.md), [M7](production/m07-JointsAndSkins.md), [M8](production/m08-ConstraintsIkAndClips.md) |
 | Grooming | Hair curves on a surface | Outside tools first, then the editor | Curve items. moya's hair BSDF | [M12](production/m12-Caches.md), [M14](production/m14-Grooming.md) |
 | Layout, previz | Shots that reference published assets, physical cameras, a realtime view | Editor | Cameras, keys | [M5](production/m05-ShotsFromSharedAssets.md), [M9](production/m09-Layout.md), [M3](production/m03-OneLookInBothRenderers.md) |
@@ -190,7 +186,7 @@ production that says when it is done. When a milestone starts, it gets a plan in
 | # | Milestone | What it builds | Gated by | Needs |
 |---|---|---|---|---|
 | M1 | [Mesh attributes and export](completed/m01-MeshAttributesAndExport.md), done by [MeshAttributesAndExport](../plans/completed/MeshAttributesAndExport.md) | UVs, normals, colours and creases on a mesh; glTF and USD export | How a mesh stores its attributes; glTF and USD | Nothing |
-| M2 | [Materials](production/m02-Materials.md), built by [Materials](../plans/Materials.md) | OpenPBR records, the Shading workspace, texture sets, materials in moya | What a material is; composition, drafted | M1 |
+| M2 | [Materials](completed/m02-Materials.md), done by [Materials](../plans/completed/Materials.md), checked on a texture set Blender bakes in the names of Painter's OpenPBR preset | OpenPBR records, the Shading workspace, texture sets, materials in moya | What a material is; composition, drafted | M1 |
 | M3 | [One look in both renderers](production/m03-OneLookInBothRenderers.md) | The viewports on the lit passes, held to moya by a test | Realtime material evaluation | M2 |
 | M4 | [UVs and subdivision](production/m04-UvsAndSubdivision.md) | xatlas unwrap, a UV view, UDIMs, subdivision surfaces | Nothing | M1 |
 | M5 | [Shots from shared assets](production/m05-ShotsFromSharedAssets.md) | References, overrides, publishing, a resolver, the pipeline command line | Composition; where versions live | M2 |

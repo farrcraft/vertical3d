@@ -78,8 +78,8 @@ A batch render and a RIB export render on the device the settings name too.
 
 ## What a render shows
 
-- Every mesh, in the materials its faces wear. A mesh with no material is a plain matte surface, in
-  its own colours or white.
+- Every mesh, in the [materials](Materials.md) its faces wear. A mesh with no material is a plain
+  matte surface, in its own colours or white.
 - Each curve whose **Renders** box is checked, at its **Width**.
 - Every light. A scene with no light is lit by a distant light from the camera.
 - Cameras, groups and the grid are not drawn.
@@ -95,7 +95,8 @@ The pictures go into the `renders` directory of the open project, with a directo
 camera. Each camera's directory is named by a number the scene gives the camera, such as
 `camera3`. The active view's directory is named `view`. Each frame gives two files, such as
 `camera3.0001.rib` and `camera3.0001.png`. The `.rib` file describes the frame for moya, and the
-`.png` file is the picture.
+`.png` file is the picture. When a mesh wears a material, the `renders` directory also holds
+`materials.mtlx`, which every `.rib` file reads.
 
 While a batch runs, the caption says how many frames are rendering and how many are done, as in
 `rendering 4 frames, 2 of 120 done`. You can go on working. A batch renders the animation as

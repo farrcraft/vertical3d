@@ -10,6 +10,7 @@
     - [Concepts](manual/editor/Concepts.md)
     - [Modelling](manual/editor/Modelling.md)
     - [Working with the scene](manual/editor/Scene.md)
+    - [Working with materials](manual/editor/Materials.md)
     - [Working in the viewports](manual/editor/Views.md)
     - [Animating](manual/editor/Animation.md)
     - [Rendering](manual/editor/Rendering.md)

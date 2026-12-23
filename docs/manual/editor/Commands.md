@@ -115,18 +115,6 @@ with a file you choose. The extension chooses the format: `.glb` or `.gltf` for 
 `.usdc`, `.usd` or `.usdz` for USD, and `.rib` for RIB. A relative path is written in the
 project's directory, such as `project.export_scene({ file: "robot.glb" })`.
 
-`material.create()` makes a material of a `name`. `material.set()` sets one `input` of the
-`material` you name, by its OpenPBR name: a number as its `value`, or a colour as its `color` of
-three linear numbers, red, green and blue. `material.assign()` gives a `material` to every face of
-the items you name, or of the selected ones:
-
-```
-material.create({ name: "Paint" });
-material.set({ material: "Paint", input: "base_color", color: [0.6, 0.05, 0.03] });
-material.set({ material: "Paint", input: "specular_roughness", value: 0.2 });
-material.assign({ items: ["Cube"], material: "Paint" });
-```
-
 `workspace.open()` shows the workspace its `name` gives, such as
 `workspace.open({ name: "Shading" })`.
 
@@ -135,6 +123,69 @@ same thing. Copy a line from the list to learn a command's script name and argum
 
 The file `data/vertical3d/scripts/editor.d.ts`, beside the program, declares every command a
 script can run.
+
+## Lay out UVs
+
+`transform.poly.project_uvs()` lays the faces you name flat in the texture, seen from straight in
+front of them. `min` and `max` are the corners of the rectangle they fill, each two numbers from
+`[0, 0]` at the bottom left of the texture to `[1, 1]` at the top right. Left out, the faces fill
+the whole texture:
+
+```
+transform.poly.project_uvs({ parts: ["Cube.f[2]"], min: [0, 0], max: [0.5, 0.5] });
+```
+
+Faces that hide one another overlap in the texture, so name the sides of a box in a line of their
+own each. The command is not on a menu.
+
+## Build a material
+
+The `material` commands do what the Shading workspace does. [Materials.md](Materials.md) describes
+it. Each is one step of the history, and names its material by the name in the list:
+
+```
+material.create({ name: "Paint" });
+material.set({ material: "Paint", input: "base_color", color: [0.6, 0.05, 0.03] });
+material.set({ material: "Paint", input: "specular_roughness", value: 0.2 });
+material.assign({ items: ["Cube"], material: "Paint" });
+```
+
+| Command | What it does |
+|---|---|
+| `material.create()` | Makes a material of a `name` |
+| `material.duplicate()`, `material.remove()` | Copies the `material`, or deletes it |
+| `material.rename()` | Gives the `material` a new `name` |
+| `material.set()` | Sets one `input` to a value |
+| `material.set_texture()` | Gives one `input` the image that `file` names |
+| `material.clear()` | Puts one `input` back to the value a new material has |
+| `material.assign()` | Gives the `material` to every face of the `items` |
+| `material.assign_faces()` | Gives the `material` to the faces in `parts` |
+| `material.rename_slot()`, `material.remove_slot()` | Renames or removes the `slot` of an `item` |
+| `material.read_textures()` | Reads the texture set that `file` names, a folder or one image of the set, and gives it to the `items` |
+| `material.add_node()` | Adds a pattern node of a MaterialX `definition`, with a `name` |
+| `material.link()` | Links the node `from` to an `input` |
+| `material.rename_node()`, `material.move_node()`, `material.remove_node()` | Renames a `node`, moves it to a `position` in the graph, or deletes it |
+
+- **An input** is named by its OpenPBR name, such as `base_color`, `base_metalness` or
+  `specular_roughness`. Add `node` to set an input of a pattern node instead.
+- **What `material.set()` takes** depends on the input. A number is its `value` and a colour its
+  `color`, three linear numbers of red, green and blue. A vector is a `vector`, a check box is `on`,
+  a text is `text` and a file is a `file`. An `attribute` names the mesh's own values to read, such
+  as `color` for painted colours.
+- **`items` or `parts` left out** are the selected ones. An empty `material` takes the material off.
+- **A relative `file`** is read from the project's directory.
+
+This pattern gives a material squares of two colours:
+
+```
+material.create({ name: "Tiles" });
+material.add_node({ material: "Tiles", definition: "ND_checkerboard_color3", name: "Squares" });
+material.set({ material: "Tiles", node: "Squares", input: "uvtiling", vector: [16, 12] });
+material.link({ material: "Tiles", from: "Squares", input: "base_color" });
+```
+
+[editor/Scripting.md](../../editor/Scripting.md#materials) gives every argument, such as a texture's
+colour space, wrap and placement.
 
 ## Name items and parts
 
@@ -165,7 +216,7 @@ try {
 
 ## Example scripts
 
-The directory `data/vertical3d/scripts/examples/` beside the program holds five scripts to read
+The directory `data/vertical3d/scripts/examples/` beside the program holds these scripts to read
 and copy from:
 
 | File | What it does |
@@ -174,7 +225,7 @@ and copy from:
 | `primitives.ts` | Makes a plane, a cylinder and a cone, then undoes the cone |
 | `refusals.ts` | Keys a list of items, and catches the refusal for each item the scene lacks |
 | `pillars.ts` | Imports `pillars.glb`, one mesh that two pillars share, places them, turns one on linear keys in an order of its own, adds a camera and a light, saves, and renders the timeline |
-| `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, keys it rising and falling, its head turning and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
+| `robot.ts` | Models a hovering robot from cubes and a cylinder, with extrudes, insets and a split, gives its body hard, creased edges and its antenna a coloured tip, lays out its UVs, dresses it in a texture set and four materials of its own, keys it rising and falling, its head turning and its camera closing in, then saves and exports `robot.glb` and `robot.usda` |
 
 The console runs one line at a time. To run an example there, type its statements into the
 console's line. A statement such as a loop has to fit on one line.
@@ -182,6 +233,10 @@ console's line. A statement such as a loop has to fit on one line.
 `pillars.ts` reads `pillars.glb` from the project's directory, so copy the file from beside the
 script into the project first. It renders every frame of the timeline, so a short timeline and a
 small picture size render it quickly.
+
+`robot.ts` reads its texture set from a folder named `robot` in the project's directory. Copy the
+`robot` folder from beside the script into the project first. Without it the script stops where it
+reads the set.
 
 ## Run a script file when the editor starts
 

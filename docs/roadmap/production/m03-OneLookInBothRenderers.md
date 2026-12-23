@@ -1,19 +1,21 @@
 # M3. One Look in Both Renderers
 
 Milestone 3 of the [production suite roadmap](../ProductionSuite.md). The editor's viewports draw
-through the realtime renderer's lit passes, with the materials of [M2](m02-Materials.md). The view
-shows what a game sees, and serves as previz. A test holds the realtime look to moya's.
+through the realtime renderer's lit passes, with the materials of
+[M2](../completed/m02-Materials.md). The view shows what a game sees, and serves as previz. A test
+holds the realtime look to moya's.
 
 - **Gated by**: how the realtime renderer evaluates a material.
-- **Needs**: [M2](m02-Materials.md).
+- **Needs**: [M2](../completed/m02-Materials.md).
 - **Leads to**: nothing directly. [M9](m09-Layout.md)'s playblasts and every later view use it.
 
 ## What exists
 
 - **The viewports draw their own pass.** Shaded mode is `ShadedPass` in
   [vertical3d/src/view/ShadedPass.h](../../../vertical3d/src/view/ShadedPass.h), with its own
-  shaders. Its vertex holds a position and a normal, and every surface is one constant grey.
-  `Shading` offers flat, smooth and rendered. Rendered shows moya's picture.
+  shaders. A face is drawn in its material's base colour, or else in the mesh's colour layer or
+  grey. No texture and no other input of a material is drawn. `Shading` offers flat, smooth and
+  rendered. Rendered shows moya's picture.
 - **The realtime renderer has lit passes.** `Lit` in
   [api/render/realtime/renderer/Lit.h](../../../api/render/realtime/renderer/Lit.h) holds the
   cel, outline and shadow pipelines, each with a skinned variant, over cascaded shadows.
@@ -27,7 +29,7 @@ shows what a game sees, and serves as previz. A test holds the realtime look to 
 ## What it needs
 
 - **A material evaluation in the realtime renderer** that reads the material records of
-  [M2](m02-Materials.md), with OpenPBR's lobes or a subset of them.
+  [M2](../completed/m02-Materials.md), with OpenPBR's lobes or a subset of them.
 - **The lobes it drops written down**, in the realtime renderer's reference document.
 - **The editor's shaded mode drawn by the lit passes**, with the scene's lights and shadows, in
   place of `ShadedPass`.

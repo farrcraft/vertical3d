@@ -1,7 +1,7 @@
 # Projects and files
 
 How to create, open and save a project, get back work an autosave kept, bring in a glTF or USD
-file, and export the scene as glTF, USD or RIB.
+file or a texture set, and export the scene as glTF, USD or RIB.
 [Concepts.md](Concepts.md#projects-and-scenes) defines a project.
 
 ## The file dialog
@@ -45,6 +45,7 @@ A project directory holds:
 | `renders/` | The pictures a batch render writes |
 | `autosave/` | The autosave, while there are changes you have not saved |
 | `assets/` | Your own files, if you keep any there. The editor writes only into `assets/textures/`, where an import puts the images it finds packed inside a file |
+| `presets/` | Your own presets for reading texture sets, if you add any. The editor does not make it |
 | `cache/` | Nothing. A save makes it, and the editor writes nothing into it |
 
 A project does not save what is selected, or how the areas are arranged.
@@ -120,12 +121,18 @@ roughness and normal map.
 2. Choose **File > Import > Texture Set**.
 3. Choose any one image of the set and click **Open**.
 
-The editor finds the set's other images beside the one you chose, by their names. It reads them into
-a new material, named for the set, and gives it to every face of the selected meshes. One undo takes
-all of it back.
+The editor finds the set's other images beside the one you chose, by their names. It reads the
+names of Substance 3D Painter's exports, glTF's packing and the common names of texture libraries.
+A project can hold presets for other names, as [api/Materials.md](../../api/Materials.md#presets)
+describes, in its `presets/textures` directory. The editor reads the images into a new material,
+named for the set, and gives it to every face of the selected meshes. One undo takes all of it
+back.
 
 An image the material has no use for, such as an ambient occlusion or a height map, is left out. The
 notice says how many notes there are, and the log lists them.
+
+The material names the images where they are, so keep them there.
+[Materials.md](Materials.md) says how to change what was read.
 
 ## Export
 
@@ -144,6 +151,7 @@ changes nothing in the project.
   as a curve or a crease in glTF, is left out. The notice says
   how many things were left out, and the log lists them. A USD file keeps the scene's unit of
   length, and a glTF file is in metres.
-- **RIB** is the scene format moya reads. The file renders the current frame, as a render would,
-  with the same render settings, from the selected camera, else from the view. Rendering it with
-  moya writes a `.png` of the same name beside it. The editor cannot read a RIB file back.
+- **RIB** is the scene format moya reads. A file of the same name ending in `.mtlx`, beside it,
+  holds the materials when a mesh wears one. The file renders the current frame, as a render
+  would, with the same render settings, from the selected camera, else from the view. Rendering it
+  with moya writes a `.png` of the same name beside it. The editor cannot read a RIB file back.

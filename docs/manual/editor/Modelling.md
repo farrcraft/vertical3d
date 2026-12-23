@@ -201,6 +201,9 @@ The colour is linear: 0.5 is half the light of 1, not mid grey as a picture show
 has not been painted is white. A view draws a painted mesh in its colours, lit as any surface is,
 and a mesh with no colour in grey.
 
+A face that wears a material shows the material instead. [Materials.md](Materials.md) describes
+materials.
+
 A script names its value instead, as [Commands.md](Commands.md#name-a-command-in-a-script)
 shows.
 

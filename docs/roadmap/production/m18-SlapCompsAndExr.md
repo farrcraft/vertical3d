@@ -19,8 +19,8 @@ channel. Final compositing stays outside.
   [offline/Output.md](../../offline/Output.md) describe them, with the channel names.
 - **EXR is moya's own.** moya reads and writes EXR in
   [moya/libmoya/exr/](../../../moya/libmoya/exr/). `api/image` handles BMP, JPEG, PNG, TGA and SVG
-  only.
-- **OpenImageIO is built for OSL alone**, through the `osl` feature.
+  only. `api/image/production` reads and writes a flat EXR of one layer through OpenImageIO, with
+  its colour space, and refuses a deep one.
 - **The render view shows four channels**: the beauty, the denoised beauty, albedo and normal.
   It shows no AOV or light group. A batch from the editor writes PNG through `moya.exe`.
   [editor/Rendering.md](../../editor/Rendering.md) describes both.
@@ -28,7 +28,8 @@ channel. Final compositing stays outside.
 
 ## What it needs
 
-- **EXR and OpenColorIO in `api/image`**, so the editor and imagetool read what moya writes.
+- **EXR's layers and deep samples in `api/image/production`**, so the editor and imagetool read
+  everything moya writes. `api/colour` holds OpenColorIO already.
 - **Every channel in the render view**: any AOV, light group or Cryptomatte matte, shown through a
   colour transform.
 - **A comp graph**: nodes that read the render's channels, grade, merge, mask by Cryptomatte and

@@ -31,7 +31,7 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | M | View > Show > Mesh | Shows or hides meshes in the view |
 | H | View > Show > Handle | Shows or hides handles in the view |
 | P | View > Camera > Orthographic | Switches the view between orthographic and perspective |
-| Delete | Animate > Delete Keys | Deletes the keys chosen in the timeline |
+| Delete | Animate > Delete Keys | Deletes the keys chosen in the timeline. Over the pattern graph, deletes the selected nodes |
 | F3 | Help > Search Commands | Opens the command search |
 | F12 | Window > Statistics | Shows or hides the frame statistics |
 | Shift+F3 | | Shows the materials in the area |
@@ -59,8 +59,9 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | Ctrl+Page Up | Window > Previous Workspace | Shows the previous workspace |
 | Escape | File > Quit | Quits, asking first if the project has unsaved changes |
 
-Escape does something else in two cases. While the command search is open, it closes the
-search. While a divider is being dragged, it puts the divider back.
+Escape does something else in three cases. While the command search is open, it closes the
+search. While a divider is being dragged, it puts the divider back. While a node or a link of the
+pattern graph is being dragged, it drops the drag.
 
 ## Keys held with the mouse
 
@@ -95,6 +96,10 @@ cursor is over a view.
 | Left Ctrl and drag | The graph editor | Slides the graph |
 | Left Alt and drag | The graph editor | Shows more or fewer frames and values |
 | Wheel | The graph editor | Zooms about the cursor |
+| Left drag | A node in the pattern graph | Moves the selected nodes |
+| Left drag | From a node's output or input in the pattern graph | Links it to another node, or takes a link off an input |
+| Left drag | An empty place in the pattern graph | Slides the graph |
+| Wheel | The pattern graph | Slides the graph up and down |
 | Wheel | The console's list | Scrolls back through what has run |
 
 ## In the command search

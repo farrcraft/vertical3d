@@ -47,6 +47,7 @@ roadmap has none of these. It is not a schedule and it has no dates.
 
 | Roadmap | What it covered | Done by |
 |---|---|---|
+| [m02-Materials.md](completed/m02-Materials.md) | Milestone 2 of [ProductionSuite.md](ProductionSuite.md): OpenPBR materials on items and faces, edited in the Shading workspace, read from texture sets, rendered by moya, and carried through glTF and USD | [Materials](../plans/completed/Materials.md), 2026-12-23 |
 | [m01-MeshAttributesAndExport.md](completed/m01-MeshAttributesAndExport.md) | Milestone 1 of [ProductionSuite.md](ProductionSuite.md): UVs, normals, colours and creases on a mesh, kept by every operation, saved, imported and rendered, and the editor's scene exported as glTF and USD | [MeshAttributesAndExport](../plans/completed/MeshAttributesAndExport.md), 2026-12-20 |
 | [EditorScripting.md](completed/EditorScripting.md) | Scenes a script can finish: a rotation order for each item, shared meshes in a scene document, commands to place an item and set a key's interpolation, a headless mode, and batches in parallel | [EditorScripting](../plans/completed/EditorScripting.md), 2026-12-09 |
 | [Releases.md](completed/Releases.md) | Versioned releases of the apps: running from an install, a version in every app, install rules, a changelog and a release workflow, a Windows installer, the apps on Linux, and a Flatpak | [Releases](../plans/completed/Releases.md), 2026-11-06 |

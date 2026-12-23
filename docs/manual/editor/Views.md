@@ -95,8 +95,9 @@ view you cannot see stops rendering until you can. Several rendered views share 
 each renders more slowly than one would. The Shading workspace starts with a smooth view beside a
 rendered one.
 
-A shaded view draws a face that wears a material in the material's base colour. The rest of the
-material, such as its roughness and its textures, shows in a rendered view.
+A shaded view draws a face that wears a material in the material's base colour, or in light grey
+when an image or a pattern gives that colour. The rest of the material, such as its roughness and
+its textures, shows in a rendered view. [Materials.md](Materials.md) describes materials.
 
 Some graphics cards cannot draw points or lines. On such a card the side is drawn filled.
 
