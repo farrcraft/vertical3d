@@ -652,9 +652,9 @@ modules:
         set -e
         licences="${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/hip-runtime"
         install -Dm644 -t "$licences" notices/*.txt
-        tar xf numactl-2.0.19.tar.gz numactl-2.0.19/LICENSE.LGPL2.1
+        tar --no-same-owner -xf numactl-2.0.19.tar.gz numactl-2.0.19/LICENSE.LGPL2.1
         install -m644 numactl-2.0.19/LICENSE.LGPL2.1 "$licences/numactl.txt"
-        tar xf elfutils-0.195.tar.bz2 elfutils-0.195/COPYING elfutils-0.195/COPYING-LGPLV3
+        tar --no-same-owner -xf elfutils-0.195.tar.bz2 elfutils-0.195/COPYING elfutils-0.195/COPYING-LGPLV3
         cat elfutils-0.195/COPYING-LGPLV3 elfutils-0.195/COPYING > "$licences/elfutils.txt"
         chmod 644 "$licences/elfutils.txt"
     sources:

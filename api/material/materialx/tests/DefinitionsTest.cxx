@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -36,14 +37,14 @@ const Definitions& definitions() {
 }
 
 /** A definition the libraries must hold. **/
-const Definition& definition(const std::string& name) {
+const Definition& definition(std::string_view name) {
     const Definition* const found = definitions().find(name);
     BOOST_TEST_REQUIRE((found != nullptr), name);
     return *found;
 }
 
 /** An input a definition must have. **/
-const Port& input(const Definition& of, const std::string& name) {
+const Port& input(const Definition& of, std::string_view name) {
     const Port* const found = of.input(name);
     BOOST_TEST_REQUIRE((found != nullptr), name);
     return *found;
