@@ -817,9 +817,11 @@ modules:
       # the runtime's libraries are other versions than vcpkg's, and a warning in one of their
       # headers must not stop the build
       - -DV3D_WARNINGS_AS_ERRORS=OFF
-    # the project's own, and what the HIP kernels and moya's HIP library have compiled into them
+    # the project's own, the CIE's for the tables in moya's source, and those of what the HIP
+    # kernels and moya's HIP library have compiled into them
     license-files:
       - LICENSE
+      - moya/libmoya/kernel/spectrum/CIE-NOTICE.txt
       - scripts/notices/Clang-Wrappers.txt
       - scripts/notices/HIP.txt
       - scripts/notices/HIPEW.txt

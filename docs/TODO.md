@@ -24,14 +24,6 @@ this file, and the section the entry left names the plan or roadmap that now hol
 [] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
 `debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
 
-[] **An install into a directory that holds one already fails.** `cmake --install` stops with
-"Multiple conflicting paths found for Iex-3_5.dll". The DLL scan finds hdMoya's DLLs in vcpkg's
-directory and the apps' in the earlier install. Look in one place for both.
-
-[] **The Flatpak does not show the CIE's notice.** The Windows release puts
-`moya/libmoya/kernel/spectrum/CIE-NOTICE.txt` in its notices file. Install it in the Flatpak with
-the other notices.
-
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.

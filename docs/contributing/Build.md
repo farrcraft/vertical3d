@@ -454,8 +454,9 @@ The rules are in [cmake/v3dInstall.cmake](../../cmake/v3dInstall.cmake):
   forgets it is missing from a release.
 - **The DLLs are found from the installed apps**, by
   [cmake/v3dInstallDependencies.cmake](../../cmake/v3dInstallDependencies.cmake), once every app
-  is in place. In the build, vcpkg copies each DLL beside every app that loads it. Beside the
-  installed apps there is none, so each DLL resolves to vcpkg's own copy. A module in a
+  is in place. The scan reads the apps and modules this install put in place from a directory of
+  the build's, `install-scan`, that holds nothing else. Each DLL therefore resolves to vcpkg's own
+  copy, whatever the install directory held before. A module in a
   directory of its own, such as hdMoya, loads its DLLs from beside the apps, so they are found
   from it too. They are found too from each library beside the apps that is loaded while running,
   such as `moya_osl`, `moya_hip` and OIDN's devices.
@@ -464,6 +465,8 @@ The rules are in [cmake/v3dInstall.cmake](../../cmake/v3dInstall.cmake):
   index is made, so the libraries the apps link are not all it needs.
 - **The system's DLLs, the Vulkan loader and AMD's HIP runtime are left out.** The loader and the
   runtime come with the GPU driver. A DLL the apps load that vcpkg does not hold stops the install.
+- **An install over an earlier one replaces its files.** It removes none, so a file that only the
+  earlier install had stays. Install into an empty directory to get exactly what a release ships.
 - **`moya_hip_runtimes.txt` is never installed.** It names the ROCm a build tree was compiled with.
   An install without it uses [the driver's runtime](../offline/Devices.md#the-hip-runtime).
 - The engine finds `data/` beside its executable, and the editor finds moya beside itself, so an

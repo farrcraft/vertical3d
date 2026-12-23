@@ -347,6 +347,7 @@ flatpak.yml checks the build with [scripts/flatpak.ts](../../scripts/flatpak.ts)
 
 - **Every library of the runtime is there with its notices**, as is every file of the HIP back end
   and of the denoiser. ROCm's compiler is not.
+- **The notice of each data table in moya's source is there**, such as the CIE's.
 - **moya loads the runtime from the Flatpak.** Asked for the GPU, it renders on the CPU. The one
   reason accepted is that this runtime started and found no GPU. A library missing from the
   Flatpak gives another.

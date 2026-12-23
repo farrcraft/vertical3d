@@ -6,9 +6,10 @@
  * The check reads which files the build holds, and then renders a scene in the build's sandbox with
  * moya, asked for the GPU and to denoise. It reports:
  *
- *   no-file a file moya loads that the Flatpak does not hold: a part of the denoiser, of the HIP
- *               back end or of the runtime, or the source of a library under the LGPL.
- *   no-notice   a library of the runtime whose notice the Flatpak does not hold.
+ *   no-file     a file moya loads that the Flatpak does not hold: a part of the denoiser, of the
+ *               HIP back end or of the runtime, or the source of a library under the LGPL.
+ *   no-notice   a library of the runtime, or a data table in moya's source, whose notice the
+ *               Flatpak does not hold.
  *   build-file  ROCm's compiler, or the list of runtimes a build tree tries. The build alone uses
  *               them.
  *   no-render   moya did not start, failed, or wrote no picture.
@@ -30,7 +31,7 @@ import { checkLog, namedBy } from './install.ts';
 import { type Finding, UsageError, options, report, runGate } from './lib/cli.ts';
 import { GateError } from './lib/git.ts';
 import { ROOT } from './lib/tree.ts';
-import { HIP_RUNTIME } from './notices.ts';
+import { DATA, HIP_RUNTIME } from './notices.ts';
 
 const USAGE = 'usage: node scripts/flatpak.ts --build <dir>';
 
@@ -111,6 +112,15 @@ export function checkFiles(files: readonly string[], library: string | null): Fi
         missing(APPS + name, "it is part of AMD's HIP runtime, and the Flatpak does not hold it");
         for (const notice of needed.filter((each) => !notices.has(each))) {
             found.push(finding(APPS + name, 'no-notice', `the Flatpak ships it, and does not hold its notice ${notice}`));
+        }
+    }
+
+    for (const { heading, notice } of DATA) {
+        const name = path.posix.basename(notice);
+        if (!notices.has(name)) {
+            found.push(
+                finding(APPS + MOYA, 'no-notice', `${heading} are compiled into it, and the Flatpak does not hold their notice ${name}`),
+            );
         }
     }
 

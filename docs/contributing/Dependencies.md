@@ -678,7 +678,8 @@ A release shows a licence for everything it ships, in one notices file.
    compiled into it: ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW.
 
 The Flatpak has no notices file. flatpak-builder installs each module's licences under
-`share/licenses/`, and the manifest names those of the HIP back end and of AMD's HIP runtime.
+`share/licenses/`, and the manifest names those of the data tables, of the HIP back end and of AMD's
+HIP runtime.
 `HIP_RUNTIME` in `notices.ts` gives each library of that runtime with its notices, which are in
 `scripts/notices/hip-runtime/`.
 

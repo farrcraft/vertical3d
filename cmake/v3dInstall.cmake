@@ -94,9 +94,11 @@ function(v3d_install_release)
 	endif()
 
 	# The DLLs come from vcpkg's install, found from the installed apps. The root's rules run
-	# after every subdirectory's, so the apps are in place by then.
+	# after every subdirectory's, so the apps are in place by then. An install over an earlier one
+	# replaces its files, and leaves those the new one does not hold.
 	set(installed "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
 	install(CODE "set(V3D_DLL_DIRECTORY \"$<IF:$<CONFIG:Debug>,${installed}/debug/bin,${installed}/bin>\")")
+	install(CODE "set(V3D_SCAN_DIRECTORY \"${CMAKE_BINARY_DIR}/install-scan\")")
 	install(SCRIPT "${V3D_ROOT}/cmake/v3dInstallDependencies.cmake")
 
 	# The MSVC runtime, beside the apps, so a machine without the redistributable runs them

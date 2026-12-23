@@ -14,7 +14,7 @@ import { checkFiles, foundNoGpu } from '../flatpak.ts';
 import { checkLog } from '../install.ts';
 import { type Finding, formatFinding } from '../lib/cli.ts';
 import { ROOT } from '../lib/tree.ts';
-import { HIP_BACK_END, HIP_RUNTIME, HIP_RUNTIME_NOTICES } from '../notices.ts';
+import { DATA, HIP_BACK_END, HIP_RUNTIME, HIP_RUNTIME_NOTICES } from '../notices.ts';
 
 /** A moya_hip.so's bytes, with its list of code objects and the name of HIP RT's library. */
 const LIBRARY = '\x7fELF\0moya_hip_gfx11-generic.hsaco|moya_hip_gfx1201.hsaco\0\0libhiprt0300264.so\0libamdhip64.so.7\0';
@@ -36,6 +36,7 @@ const FILES = [
     'lib/vertical3d/rocm_sysdeps/source/numactl-2.0.19.tar.gz',
     ...HIP_RUNTIME.map(({ library }) => `lib/vertical3d/${library}`),
     ...NOTICES.map((notice) => `share/licenses/com.farrcraft.Vertical3D/hip-runtime/${notice}`),
+    'share/licenses/com.farrcraft.Vertical3D/vertical3d/CIE-NOTICE.txt',
 ];
 
 const RUNTIME = '/app/lib/vertical3d/libamdhip64.so.7';
@@ -81,6 +82,13 @@ test('flatpak reports a library of the runtime whose notice is left out', () => 
     const files = FILES.filter((name) => !name.endsWith('/numactl.txt'));
     assert.deepEqual(checkFiles(files, LIBRARY).map(formatFinding), [
         'lib/vertical3d/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1: no-notice: the Flatpak ships it, and does not hold its notice numactl.txt',
+    ]);
+});
+
+test("flatpak reports the CIE's notice left out", () => {
+    const files = FILES.filter((name) => !name.endsWith('/CIE-NOTICE.txt'));
+    assert.deepEqual(checkFiles(files, LIBRARY).map(formatFinding), [
+        'lib/vertical3d/moya: no-notice: The CIE colorimetric tables are compiled into it, and the Flatpak does not hold their notice CIE-NOTICE.txt',
     ]);
 });
 
@@ -130,9 +138,9 @@ test("each of the runtime's notices is in the tree or made by its module, and no
     assert.deepEqual(held.toSorted(), NOTICES.filter((notice) => !backEnd.has(notice)).toSorted());
 });
 
-test("the manifest shows each of the back end's notices", () => {
+test("the manifest shows each of the back end's notices and of the data tables'", () => {
     const shown = moduleOf('vertical3d');
-    for (const { notice } of HIP_BACK_END.notices) {
+    for (const { notice } of [...HIP_BACK_END.notices, ...DATA]) {
         assert.ok(shown.includes(`      - ${notice}\n`), notice);
     }
 });

@@ -162,6 +162,11 @@ that section to its version, and the section becomes the release's notes.
   steps it, and it is drawn between steps without a jump at the start or end of a fade. `play()` is
   the mixer's own, and event keys and notices replace `crossed()`.
 
+### Fixed
+
+- The Flatpak shows the CIE's notice for the colorimetric tables in moya.
+- `cmake --install` into a directory that holds an earlier install no longer fails.
+
 ## [0.2.1] - 2026-12-20
 
 ### Added

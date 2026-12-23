@@ -312,8 +312,9 @@ not run.
 * **Not checked:** the installer and its uninstaller were not run, since this machine has a
   Vertical3D installed that they would remove. CI runs them with HIP off. HIP with OSL, and Linux,
   were not built.
-* **An install over an earlier one fails**, with HIP on or off. The DLL scan finds each DLL that
-  hdMoya loads in vcpkg's directory and beside the apps. Install into an empty directory.
+* **An install over an earlier one works**, with HIP on or off, and gives the same files as one into
+  an empty directory. The DLL scan reads only what the install put in place, so it takes no DLL
+  from the earlier install.
 * **`out/build/hip-release` now builds every app**, and names each GPU. It takes OIDN and HIP RT
   from `out/build/hip`.
 
