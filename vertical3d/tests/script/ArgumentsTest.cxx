@@ -29,7 +29,7 @@ using v3d::editor::script::Type;
  **/
 std::vector<Parameter> each() {
     return { { "on", Type::Boolean }, { "amount", Type::Number }, { "frame", Type::Integer }, { "at", Type::Vector }, { "label", Type::Text },
-        { "item", Type::Item }, { "items", Type::Items }, { "parts", Type::Parts }, { "keys", Type::Keys } };
+        { "item", Type::Item }, { "items", Type::Items }, { "parts", Type::Parts }, { "keys", Type::Keys }, { "pair", Type::Pair }, { "numbers", Type::Numbers } };
 }
 
 /**
@@ -77,6 +77,25 @@ BOOST_AUTO_TEST_CASE(a_vector_and_keys_are_checked) {
     BOOST_CHECK_EQUAL(checked(R"({"at": [1, 2, 3, 4]})").value_or(""), "at is a list of three numbers");
     BOOST_CHECK_EQUAL(checked(R"({"at": [1, "2", 3]})").value_or(""), "at is a list of three numbers");
     BOOST_CHECK_EQUAL(checked(R"({"keys": "Cube@12"})").value_or(""), "keys is a list of keys");
+}
+
+/**
+ * A pair is two numbers, and numbers are two, three or four. They are read as floats, and as none
+ * when they were left out, which fills nothing.
+ **/
+BOOST_AUTO_TEST_CASE(a_pair_and_numbers_are_checked_and_read) {
+    BOOST_CHECK(!checked(R"({"pair": [1, -2.5], "numbers": [1, 2]})"));
+    BOOST_CHECK(!checked(R"({"numbers": [1, 2, 3, 4]})"));
+    BOOST_CHECK_EQUAL(checked(R"({"pair": [1, 2, 3]})").value_or(""), "pair is a list of two numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"pair": ["1", 2]})").value_or(""), "pair is a list of two numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"numbers": [1]})").value_or(""), "numbers is a list of two, three or four numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"numbers": [1, 2, 3, 4, 5]})").value_or(""), "numbers is a list of two, three or four numbers");
+    BOOST_CHECK_EQUAL(checked(R"({"numbers": 1})").value_or(""), "numbers is a list of two, three or four numbers");
+
+    const Arguments arguments(boost::json::parse(R"({"numbers": [1, 0.5, -3]})").as_object());
+    BOOST_CHECK(arguments.numbers("numbers") == (std::vector<float>{ 1.0F, 0.5F, -3.0F }));
+    BOOST_CHECK(arguments.numbers("pair").empty());
+    BOOST_CHECK(!arguments.has("pair"));
 }
 
 /**

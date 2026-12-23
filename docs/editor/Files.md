@@ -480,6 +480,9 @@ It takes a folder too, and can also:
 - read one set of a folder that holds several, by its name, without which such a folder is refused;
 - read into one of the scene's materials, whose other inputs it leaves alone.
 
+A script does each of these with `material::read_textures`, as
+[Scripting.md](Scripting.md#materials) describes.
+
 **The presets** are the library's defaults and the project's own, each a `.json` file in
 `presets/textures/` in the project's directory. A project's preset that has a default's name takes
 its place, and any other is used only by name. One that is not sound is logged as a warning, and

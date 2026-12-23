@@ -11,6 +11,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -37,6 +38,15 @@ bool strings(const boost::json::value& value) {
 }
 
 /**
+ * @return whether a value is an array of finite numbers only, whose length is within bounds
+ **/
+bool list(const boost::json::value& value, const std::pair<std::size_t, std::size_t>& length) {
+    return value.is_array() && value.as_array().size() >= length.first && value.as_array().size() <= length.second &&
+        std::all_of(value.as_array().begin(), value.as_array().end(),
+            [](const boost::json::value& each) { return each.is_number() && std::isfinite(each.to_number<double>()); });
+}
+
+/**
  * @return whether a value is an integer an int holds. A script's whole numbers arrive as
  *         integers, and a number written with a fraction or an exponent does not
  **/
@@ -60,6 +70,10 @@ std::string_view described(Type type) {
             return "a whole number";
         case Type::Vector:
             return "a list of three numbers";
+        case Type::Pair:
+            return "a list of two numbers";
+        case Type::Numbers:
+            return "a list of two, three or four numbers";
         case Type::Text:
             return "text";
         case Type::Item:
@@ -86,8 +100,11 @@ bool fits(const boost::json::value& value, Type type) {
         case Type::Integer:
             return whole(value);
         case Type::Vector:
-            return value.is_array() && value.as_array().size() == 3 && std::all_of(value.as_array().begin(), value.as_array().end(),
-                [](const boost::json::value& each) { return each.is_number() && std::isfinite(each.to_number<double>()); });
+            return list(value, { 3, 3 });
+        case Type::Pair:
+            return list(value, { 2, 2 });
+        case Type::Numbers:
+            return list(value, { 2, 4 });
         case Type::Text:
         case Type::Item:
             return value.is_string();
@@ -190,6 +207,18 @@ glm::vec3 Arguments::vector(std::string_view name, const std::function<glm::vec3
     const glm::vec3 filled = fill();
     values_[name] = boost::json::array{ decimal(filled.x), decimal(filled.y), decimal(filled.z) };
     return filled;
+}
+
+/**
+ **/
+std::vector<float> Arguments::numbers(std::string_view name) const {
+    std::vector<float> given;
+    if (const boost::json::value* value = values_.if_contains(name)) {
+        for (const boost::json::value& each : value->as_array()) {
+            given.push_back(each.to_number<float>());
+        }
+    }
+    return given;
 }
 
 /**

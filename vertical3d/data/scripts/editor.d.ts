@@ -52,9 +52,21 @@ declare namespace edit {
 declare namespace material {
     function add_node(args?: { material?: string; definition?: string; name?: string }): void;
     function assign(args?: { items?: string[]; material?: string }): void;
+    function assign_faces(args?: { parts?: string[]; material?: string }): void;
+    function clear(args?: { material?: string; input?: string; node?: string; terminal?: string }): void;
     function create(args?: { name?: string }): void;
+    function duplicate(args?: { material?: string }): void;
     function link(args?: { material?: string; from?: string; output?: string; input?: string; node?: string; terminal?: string }): void;
-    function set(args?: { material?: string; input?: string; value?: number; color?: [number, number, number]; vector?: [number, number, number]; space?: string; node?: string; terminal?: string }): void;
+    function move_node(args?: { material?: string; node?: string; terminal?: string; position?: [number, number] }): void;
+    function read_textures(args?: { file?: string; preset?: string; set?: string; material?: string; items?: string[] }): void;
+    function remove(args?: { material?: string }): void;
+    function remove_node(args?: { material?: string; node?: string; terminal?: string }): void;
+    function remove_slot(args?: { item?: string; slot?: string }): void;
+    function rename(args?: { material?: string; name?: string }): void;
+    function rename_node(args?: { material?: string; node?: string; name?: string }): void;
+    function rename_slot(args?: { item?: string; slot?: string; name?: string }): void;
+    function set(args?: { material?: string; input?: string; value?: number; color?: [number, number] | [number, number, number] | [number, number, number, number]; vector?: [number, number] | [number, number, number] | [number, number, number, number]; text?: string; file?: string; on?: boolean; attribute?: string; space?: string; node?: string; terminal?: string }): void;
+    function set_texture(args?: { material?: string; input?: string; file?: string; space?: string; uvs?: string; wrap_u?: string; wrap_v?: string; filter?: string; offset?: [number, number]; rotation?: number; uv_scale?: [number, number]; channel?: string; scale?: [number, number] | [number, number, number] | [number, number, number, number]; bias?: [number, number] | [number, number, number] | [number, number, number, number]; normal_scale?: number; green?: string; node?: string; terminal?: string }): void;
 }
 
 declare namespace project {

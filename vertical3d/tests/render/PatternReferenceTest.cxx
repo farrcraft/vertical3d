@@ -18,6 +18,7 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/MaterialCommands.h>
 #include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/Networks.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -73,7 +74,7 @@ struct Scripted {
     Scripted() :
         table(&commands, []() {}),
         project(boost::filesystem::temp_directory_path() / "v3d_pattern_reference"),
-        materials({ .reporter = reporter, .document = document }) {
+        materials({ .reporter = reporter, .tools = tools, .document = document }) {
         boost::filesystem::remove_all(project);
         boost::filesystem::create_directories(project);
         materials.registerCommands(&table);
@@ -124,6 +125,7 @@ struct Scripted {
     v3d::editor::app::CommandTable table;
     boost::filesystem::path project;
     v3d::editor::app::Reporter reporter;
+    v3d::editor::app::Tools tools;
     boost::shared_ptr<v3d::editor::document::Document> document;
     v3d::editor::app::MaterialCommands materials;
 };

@@ -68,6 +68,7 @@ v3d_add_test(vertical3d
 	"control/ConsoleEditorTest.cxx"
 	"app/CommandSetTest.cxx"
 	"app/CommandTableTest.cxx"
+	"app/MaterialCommandsTest.cxx"
 	"app/project/FileChoiceTest.cxx"
 	"app/project/FilesTest.cxx"
 	"app/ScriptingTest.cxx"

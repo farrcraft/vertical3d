@@ -194,6 +194,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | Class | Commands |
 |---|---|
 | `EditCommands` | `create::*`, `timeline::set`, `timeline::delete_keys`, `timeline::auto_key`, `transform::poly::*`, `edit::undo` and `edit::redo` |
+| `MaterialCommands` | `material::*` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*` and the fixed views |
 | `AreaCommands` | `area::*` |

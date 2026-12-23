@@ -524,10 +524,10 @@ material's base colour, as [Shaded views](#shaded-views) says. A render shows th
 
 `Document::assignMaterial()` gives items a material on every face, and
 `Document::assignMaterialToFaces()` gives one to the selected faces of each selected mesh. The nil
-id takes the material off. The [materials panel](#panels) runs both, and
-`material::assign` the first. A [texture set](Files.md#texture-sets) read in gives its material to
-items as the first does. An [import](Files.md#imported-materials) brings a file's materials, its
-meshes' slots and what each wears. An assignment follows these rules:
+id takes the material off. The [materials panel](#panels) runs both, and so do the script commands
+`material::assign` and `material::assign_faces`. A [texture set](Files.md#texture-sets) read in
+gives its material to items as the first does. An [import](Files.md#imported-materials) brings a
+file's materials, its meshes' slots and what each wears. An assignment follows these rules:
 
 - **It changes no other item.** An item that shares the geometry wears what it did on every face.
 - **On an item**, every slot of the geometry has the material and each face stays in its slot. The
@@ -543,6 +543,8 @@ meshes' slots and what each wears. An assignment follows these rules:
 `Document::renameSlot()` and `Document::removeSlot()` change a slot on the geometry, for every item
 that shares it. A renamed slot keeps its material on each item, and is given a number when its new
 name is taken. A removed slot leaves its faces with no material on each.
+
+[Scripting.md](Scripting.md#materials) lists the command a script runs for each of these.
 
 Background: [ADR-0321](../adr/scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md),
 [ADR-0323](../adr/editor/0323-editor-items-map-a-geometrys-slots-to-materials.md)

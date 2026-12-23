@@ -19,6 +19,8 @@
 #include <api/material/Id.h>
 #include <api/material/Input.h>
 #include <api/material/Material.h>
+#include <api/material/tests/Required.h>
+#include <api/material/Texture.h>
 #include <api/material/Type.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
@@ -55,6 +57,7 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/filesystem/directory.hpp>
@@ -262,6 +265,47 @@ BOOST_AUTO_TEST_CASE(a_headless_run_saves_what_its_script_made) {
     BOOST_CHECK_EQUAL(curves.at("translation.z").keys()[1].frame, 10.0F);
     BOOST_CHECK_EQUAL(curves.at("translation.z").keys()[1].value, 5.0F);
     BOOST_CHECK_EQUAL(scene->curves(plane->id()).at("translation.z").keys().size(), 2U);
+}
+
+/**
+ * A headless run builds a look: it makes materials, a texture and a pattern, assigns them to an
+ * item and to its faces, and saves them.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_builds_a_look) {
+    const Scratch scratch("look");
+    BOOST_REQUIRE_EQUAL(headless(scratch.script(R"(
+create.poly.cube();
+material.create({ name: 'Paint' });
+material.set({ material: 'Paint', input: 'base_color', color: [0.5, 0.25, 0.125] });
+material.set_texture({ material: 'Paint', input: 'specular_roughness', file: 'rough.png', channel: 'green', uv_scale: [2, 2] });
+material.duplicate({ material: 'Paint' });
+material.rename({ material: 'Paint.001', name: 'Stone' });
+material.add_node({ material: 'Stone', definition: 'ND_fractal3d_float', name: 'grain' });
+material.link({ material: 'Stone', from: 'grain', input: 'base_weight' });
+material.assign({ items: ['Cube'], material: 'Paint' });
+material.assign_faces({ parts: ['Cube.f[2]'], material: 'Stone' });
+project.save();
+)"), scratch.project()), 0);
+
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = saved(scratch.project())->scene();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Cube"));
+    const boost::shared_ptr<const v3d::material::Material> paint = scene->materialNamed("Paint");
+    const boost::shared_ptr<const v3d::material::Material> stone = scene->materialNamed("Stone");
+    BOOST_REQUIRE(cube);
+    BOOST_REQUIRE(paint);
+    BOOST_REQUIRE(stone);
+    BOOST_CHECK(cube->worn(0) == paint->id);
+    BOOST_CHECK(cube->worn(2) == stone->id);
+    BOOST_CHECK(stone->nodes.contains("grain"));
+    // what set one material's inputs is on its copy too
+    for (const boost::shared_ptr<const v3d::material::Material>& each : { paint, stone }) {
+        const auto& inputs = v3d::material::test::required(each->surface).inputs;
+        const v3d::material::Texture rough = std::get<v3d::material::Texture>(inputs.at("specular_roughness"));
+        BOOST_CHECK_EQUAL(boost::filesystem::path(rough.file).filename().string(), "rough.png");
+        BOOST_CHECK(rough.channel == v3d::material::Texture::Channel::Green);
+        BOOST_CHECK(rough.uvScale == glm::vec2(2.0F));
+        BOOST_CHECK(inputs.contains("base_color"));
+    }
 }
 
 /**

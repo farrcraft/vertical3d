@@ -15,6 +15,7 @@
 #include <api/material/Texture.h>
 #include <api/material/Type.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/look/Choices.h>
 
 #include <array>
 #include <cstddef>
@@ -44,44 +45,19 @@ namespace {
 template <typename T>
 using Read = std::expected<T, v3d::type::Failure>;
 
+using scene::look::CHANNELS;
+using scene::look::choose;
+using scene::look::FILTERS;
+using scene::look::GREENS;
+using scene::look::nameOf;
+using scene::look::WRAPS;
+
 using Inputs = std::map<std::string, v3d::material::Input>;
 
 /**
  * The first version with the positions of a material's shaders and nodes.
  **/
 constexpr std::int64_t POSITIONS = 2;
-
-/**
- * The names of a texture's choices, each in the order of its enum.
- **/
-constexpr std::array<std::string_view, 3> WRAPS{ "repeat", "clamp", "mirror" };
-constexpr std::array<std::string_view, 3> FILTERS{ "linear", "closest", "cubic" };
-constexpr std::array<std::string_view, 5> CHANNELS{ "all", "red", "green", "blue", "alpha" };
-constexpr std::array<std::string_view, 2> GREENS{ "up", "down" };
-
-/**
- * The name of a choice.
- **/
-template <typename E, std::size_t N>
-std::string nameOf(const std::array<std::string_view, N>& names, E choice) {
-    return std::string(names.at(static_cast<std::size_t>(choice)));
-}
-
-/**
- * Read a choice by its name.
- * @return false for a value that is not one of the names
- **/
-template <typename E, std::size_t N>
-bool choose(const std::array<std::string_view, N>& names, const boost::json::value& value, E* choice) {
-    const std::string_view named = word(value);
-    for (std::size_t index = 0; index < N; index++) {
-        if (names.at(index) == named) {
-            *choice = static_cast<E>(index);
-            return true;
-        }
-    }
-    return false;
-}
 
 /**
  * Read a string.
@@ -245,9 +221,9 @@ Read<v3d::material::Input> readTexture(const boost::json::object& fields) {
     if (!text(fields.at("file"), &texture.file) || !text(fields.at("colour_space"), &texture.colourSpace) || !text(fields.at("uvs"), &texture.uvs)) {
         return v3d::type::fail("its texture's file, colour space or UV layer is not a string");
     }
-    if (!choose(WRAPS, fields.at("wrap_u"), &texture.wrapU) || !choose(WRAPS, fields.at("wrap_v"), &texture.wrapV) ||
-        !choose(FILTERS, fields.at("filter"), &texture.filter) || !choose(CHANNELS, fields.at("channel"), &texture.channel) ||
-        !choose(GREENS, fields.at("green"), &texture.green)) {
+    if (!choose(WRAPS, word(fields.at("wrap_u")), &texture.wrapU) || !choose(WRAPS, word(fields.at("wrap_v")), &texture.wrapV) ||
+        !choose(FILTERS, word(fields.at("filter")), &texture.filter) || !choose(CHANNELS, word(fields.at("channel")), &texture.channel) ||
+        !choose(GREENS, word(fields.at("green")), &texture.green)) {
         return v3d::type::fail("its texture's wrap, filter, channel or green is not one there is");
     }
     if (!numbers(fields.at("offset"), 2, &texture.offset.x) || !numbers(fields.at("rotation"), 1, &texture.rotation) ||

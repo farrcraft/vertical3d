@@ -24,7 +24,7 @@ namespace v3d::editor::app {
 CommandSet::CommandSet(const Parts& parts) :
 edits_({ .reporter = parts.reporter, .places = parts.places, .tools = parts.tools, .document = parts.document, .keys = parts.keys,
     .curveKey = parts.curveKey, .settings = parts.settings }),
-materials_({ .reporter = parts.reporter, .document = parts.document }),
+materials_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 tools_({ .tools = parts.tools, .pointer = parts.places.pointer }),
 views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.profiles }),
 areas_(parts.places),

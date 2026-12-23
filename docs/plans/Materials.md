@@ -197,7 +197,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | done |
 | [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | done |
 | [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | done |
-| [20](#step-20--commands-and-scripts) | Commands and scripts | `src/app`, `data/scripts` | — | open |
+| [20](#step-20--commands-and-scripts) | Commands and scripts | `src/app`, `data/scripts` | — | done |
 | [21](#step-21--the-robot-in-colour) | The robot in colour | `data/scripts/examples`, `tests/fixtures` | — | open |
 | [22](#step-22--the-milestones-checks) | The milestone's checks | `tests`, `moya/tests` | — | open |
 | [23](#step-23--the-documents) | The documents | `docs` | — | open |
@@ -1128,6 +1128,28 @@ enough. `editor.d.ts` is regenerated and its test passes. The console's completi
 commands.
 
 Cases run each command from a script and from the command table, and compare scenes and history.
+
+**State, 2026-12-23: finished.** `app::MaterialCommands` registers 17 commands, and
+`app::MaterialInputs` reads what a script says of an input. New are `duplicate`, `rename`, `remove`,
+`set_texture`, `clear`, `remove_node`, `rename_node`, `move_node`, `assign_faces`, `rename_slot`,
+`remove_slot` and `read_textures`. `set` also takes a flag, a text, a file, an attribute, and
+vectors and colours of any width. [Scripting.md](../editor/Scripting.md#materials) holds the rules.
+
+* **A material is named by its name**, which is unique, so it needs no parameter type.
+  `script::Type` gains `Pair` and `Numbers`, for the lists of numbers a material takes.
+* **The names of a texture's choices** moved from `store::MaterialCodec` to `scene/look/Choices.h`,
+  so a document and a script use the same ones.
+* **The console has no completion.** The step's text expected one, but nothing in the editor offers
+  names as a line is typed. An author's editor completes the commands from `editor.d.ts`.
+* **The suites.** `tests/app/MaterialCommandsTest.cxx` is new, and `HeadlessTest.cxx` builds a look
+  in a headless run. `v3dtest_vertical3d`, `v3dtest_vertical3d_device` and `v3dtest_material` pass
+  in `x64-Debug`.
+* **The analysers.** The objects of the changed sources and tests build clean in the `verify` tree.
+  The whole tree is analysed before the push.
+* **For step 21:** `robot.ts` reads its set with `material.read_textures` from a path in the
+  project, and dresses the head with `material.assign_faces`.
+* **For step 23:** the manual describes `material.create`, `set` and `assign`, and
+  none of the others.
 
 ### Step 21 — The robot in colour
 

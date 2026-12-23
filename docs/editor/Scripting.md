@@ -23,6 +23,8 @@ had been given.
 | `Number` | any finite number | |
 | `Integer` | a whole number an `int` holds, without a point. A frame is one | the current frame |
 | `Vector` | an array of three numbers, x, y and z | the active view's camera |
+| `Pair` | an array of two numbers | |
+| `Numbers` | an array of two, three or four numbers | |
 | `Text` | a string | |
 | `Item` | an item's name | |
 | `Items` | an array of item names | the selected items |
@@ -56,11 +58,22 @@ dialog's button.
 | `edit::rotation_order` | `items`, `order`, `keep_pose` | [Scene.md](Scene.md#the-scene) |
 | `edit::rename` | `item`, `name` | [Setting values by name](#setting-values-by-name) |
 | `edit::set` | `items`, `path`, `value` | [Setting values by name](#setting-values-by-name) |
-| `material::create` | `name` | [Scene.md](Scene.md#materials) |
-| `material::set` | `material`, `input`, `value`, `color`, `vector`, `space`, `node`, `terminal` | below |
-| `material::add_node` | `material`, `definition`, `name` | below |
-| `material::link` | `material`, `from`, `output`, `input`, `node`, `terminal` | below |
-| `material::assign` | `items`, `material` | [Scene.md](Scene.md#materials) |
+| `material::create` | `name` | [Materials](#materials) |
+| `material::duplicate`, `material::remove` | `material` | [Materials](#materials) |
+| `material::rename` | `material`, `name` | [Materials](#materials) |
+| `material::set` | `material`, `input`, `value`, `color`, `vector`, `text`, `file`, `on`, `attribute`, `space`, `node`, `terminal` | [Materials](#materials) |
+| `material::set_texture` | `material`, `input`, `file`, `space`, `uvs`, `wrap_u`, `wrap_v`, `filter`, `offset`, `rotation`, `uv_scale`, `channel`, `scale`, `bias`, `normal_scale`, `green`, `node`, `terminal` | [Materials](#materials) |
+| `material::clear` | `material`, `input`, `node`, `terminal` | [Materials](#materials) |
+| `material::add_node` | `material`, `definition`, `name` | [Materials](#materials) |
+| `material::remove_node` | `material`, `node`, `terminal` | [Materials](#materials) |
+| `material::rename_node` | `material`, `node`, `name` | [Materials](#materials) |
+| `material::move_node` | `material`, `node`, `terminal`, `position` | [Materials](#materials) |
+| `material::link` | `material`, `from`, `output`, `input`, `node`, `terminal` | [Materials](#materials) |
+| `material::assign` | `items`, `material` | [Materials](#materials) |
+| `material::assign_faces` | `parts`, `material` | [Materials](#materials) |
+| `material::rename_slot` | `item`, `slot`, `name` | [Materials](#materials) |
+| `material::remove_slot` | `item`, `slot` | [Materials](#materials) |
+| `material::read_textures` | `file`, `preset`, `set`, `material`, `items` | [Materials](#materials) |
 | `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
@@ -77,21 +90,6 @@ dialog's button.
 | `transform::poly::color` | `parts`, `color` | [Scene.md](Scene.md#setting-attributes) |
 
 Every other command a script can run takes nothing.
-
-**A material** is named by its name. `material::create` gives a new one the lowest free number after
-a name that is taken, and calls one with no `name` `Material`. `material::set` sets one input of its
-surface, by its OpenPBR name: a number from `value`, or a colour from `color`, which is linear with
-the primaries of an sRGB display. `space` names another space for it, and an empty one is the
-working space. It refuses an input of another type, and a value outside the input's range.
-`material::assign` gives the material to every face of the mesh items.
-
-**A material's patterns** are built by name too. `material::add_node` adds a node of a MaterialX
-`definition`, such as `ND_noise3d_color3`, called `name` or else after its category, or a
-displacement when the definition is of one. `material::link` feeds an `input` from the node `from`,
-whose `output` is named only when it has several. The input is the surface's, or one of the pattern
-node `node` names, or of the `terminal` it names, which is `surface`, `displacement` or `volume`.
-`material::set` takes both the same way, and sets a whole number from `value` and a vector of three
-from `vector`.
 
 **A workspace** is named by its name. `workspace::open` shows it as its tab does, and refuses a name
 no workspace has.
@@ -188,10 +186,93 @@ placement and the keys together.
 
 Background: [ADR-0219](../adr/editor/0219-editor-a-placement-is-set-in-the-parents-space-or-the-scenes.md)
 
+## Materials
+
+A material is named by its name, which is unique in its scene. Each command below is one change, and
+runs the same operation on the document as the materials panel, the material editor or the pattern
+graph. [Scene.md](Scene.md#materials) says what each does to the scene. None is on a menu. A
+`material` left out is refused, but where a command says otherwise.
+
+- **`material::create`** makes one called `name`, or `Material` with none given. A name that is
+  taken is given the lowest free number after a dot.
+- **`material::duplicate`** copies one under the next free name after its own, so a copy of `Gold`
+  is `Gold.001`.
+- **`material::rename`** gives one a `name`, made unique the same way.
+- **`material::remove`** deletes one, and takes it off every face. It is not called `delete`, which
+  is a reserved word a function cannot be declared by.
+
+**Which input.** `material::set`, `set_texture`, `clear` and `link` act on one `input`, by its
+definition's name for it. It is the surface's, such as OpenPBR's `base_color`. `node` names a
+pattern node to take it from instead, and `terminal` a shader: `surface`, `displacement` or
+`volume`. An input the definition does not have is refused.
+
+**Setting an input.** `material::set` takes one value, by the argument that suits the input's type:
+
+| Argument | The input's type |
+|---|---|
+| `value` | A number, or a whole number |
+| `color` | A colour of three or four numbers. It is linear with the primaries of an sRGB display, unless `space` names another space. An empty `space` is the working space |
+| `vector` | A vector of two, three or four numbers |
+| `text` | A string |
+| `file` | A file, whose colour space `space` names |
+| `on` | A flag |
+| `attribute` | Any number, colour or vector that varies over the surface. It names the mesh's attribute the input reads |
+
+An argument of another type is refused, as are two of them, a list of another length than the
+type's, and a value outside the input's range. `material::clear` clears an input, so it takes its
+default.
+
+**A texture.** `material::set_texture` feeds an input from the image `file` names. Everything else
+is optional, and is what a `material::Texture` holds, as
+[Materials.md](../api/Materials.md#what-feeds-an-input) describes:
+
+- `space` is the image's colour space, and `uvs` the mesh's UV layer.
+- `wrap_u` and `wrap_v` are `repeat`, `clamp` or `mirror`. `filter` is `linear`, `closest` or
+  `cubic`.
+- `uv_scale` and `offset` are two numbers each, and `rotation` is in degrees, counter-clockwise.
+- `channel` is `all`, `red`, `green`, `blue` or `alpha`. `scale` and `bias` are a number for each
+  component. One left out of the list is 1 in `scale` and 0 in `bias`.
+- `normal_scale` and `green`, which is `up` or `down`, are a normal map's alone. A normal map takes
+  no `channel`, `scale` or `bias`.
+
+An argument left out keeps what the input's texture has, so `file` is needed only for an input with
+no texture. An input that is not a number, a colour or a vector, or that is one value over the
+surface, is refused.
+
+**Files.** A relative `file` in any of these commands is read from the project's directory. The
+material holds its whole path. The file is not opened when an input is set to it.
+
+**Patterns.** A pattern node is named by its name in its material.
+
+- **`material::add_node`** adds a node of a MaterialX `definition`, such as `ND_noise3d_color3`. It
+  is called `name`, or else after its category. A definition of a displacement gives the material
+  its displacement instead.
+- **`material::link`** feeds an input from the node `from`, whose `output` is named only when it has
+  several. `material::clear` takes the link away.
+- **`material::remove_node`** deletes the `node`, or the shader of the `terminal`, and clears each
+  input that read it. The surface is not deleted.
+- **`material::rename_node`** gives a `node` a `name`, and what reads it reads it by the new one.
+- **`material::move_node`** sets the `position` the pattern graph shows a `node` or a `terminal` at:
+  two numbers, in sizes of a node, with y down.
+
+**Assigning.** `material::assign` gives the `material` to every face of the mesh items, the
+selection by default. `material::assign_faces` gives it to the faces `parts` names, taken as a
+modelling operation takes its parts. An empty `material` takes what they wear off them.
+
+**Slots.** `material::rename_slot` gives a `slot` of a mesh a `name`, and `material::remove_slot`
+takes one out, for every item that shares the geometry. The `item` left out is the one selected
+mesh, which fills it.
+
+**Texture sets.** `material::read_textures` reads the set that `file` names, a folder or one image
+of the set, as [Files.md](Files.md#texture-sets) describes. `preset` names the preset to read by,
+and `set` one set of a folder that holds several. The set goes into the `material` named, or into a
+new one named for the set. The `items` then wear it, the selected meshes by default. An empty list
+gives it to none.
+
 ## Setting values by name
 
 A script sets by value what a person sets with the properties editor, the timeline editor or a
-manipulator. None of these four commands is on a menu, and none has a value to fill, so a value
+manipulator. None of the four commands below is on a menu, and none has a value to fill, so a value
 left out is refused before anything changes.
 
 - **`edit::rename`** gives one item its `name`, as one change named `rename`. The item is the
@@ -310,14 +391,14 @@ and binds it once every command is registered.
   [api/engine/Lifecycle.md](../api/engine/Lifecycle.md#the-command-line) describes, and the
   editor reads `--script` from what the engine leaves.
 
-**The declarations.** `data/scripts/editor.d.ts` declares every command a script can run, for
-`tsc` or an author's editor to check a script against. `script::declarations()` writes it
-from the command table: each command is a function in the namespace of its path, and takes an
-optional object of its arguments, each optional. A boolean is `boolean`, a number or an
-integer is `number`, a vector is `[number, number, number]`, text and an item are `string`, and
-items, parts and keys are `string[]`. The
-editor suite checks the shipped file against the commands, so a command added or changed means
-writing the file again.
+**The declarations.** `data/scripts/editor.d.ts` declares every command a script can run, for `tsc`
+or an author's editor to check a script against. `script::declarations()` writes it from the command
+table: each command is a function in the namespace of its path, and takes an optional object of its
+arguments, each optional. A boolean is `boolean`, a number or an integer is `number`, a vector is
+`[number, number, number]`, a pair is `[number, number]`, and numbers are a list of two, three or
+four. Text and an item are `string`, and items, parts and keys are `string[]`. The editor suite
+checks the shipped file against the commands, so a command added or changed means writing the file
+again.
 
 **The examples.** `data/scripts/examples/` holds scripts that show how one is written: keying
 items, making primitives and taking one back, and catching a refusal. `pillars.ts` finishes a
