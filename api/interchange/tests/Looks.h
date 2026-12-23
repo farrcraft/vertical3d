@@ -170,9 +170,9 @@ inline bool same(const v3d::material::Input& read, const v3d::material::Input& e
     return read == expected;
 }
 
-inline const v3d::material::Material& materialNamed(const Imported& imported, const std::string& name) {
+inline const v3d::material::Material& materialNamed(const Imported& imported, std::string_view name) {
     const auto found = std::ranges::find(imported.scene.materials, name, &v3d::material::Material::name);
-    BOOST_REQUIRE_MESSAGE(found != imported.scene.materials.end(), "no material is named " + name);
+    BOOST_REQUIRE_MESSAGE(found != imported.scene.materials.end(), "no material is named " + std::string(name));
     return *found;
 }
 

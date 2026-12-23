@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <boost/filesystem/path.hpp>
@@ -48,9 +49,9 @@ Imported readFile(const std::string& path, const boost::filesystem::path& materi
     return *read;
 }
 
-const Mesh& meshNamed(const Imported& imported, const std::string& name) {
+const Mesh& meshNamed(const Imported& imported, std::string_view name) {
     const auto found = std::ranges::find(imported.scene.meshes, name, &Mesh::name);
-    BOOST_REQUIRE_MESSAGE(found != imported.scene.meshes.end(), "no mesh is named " + name);
+    BOOST_REQUIRE_MESSAGE(found != imported.scene.meshes.end(), "no mesh is named " + std::string(name));
     return *found;
 }
 

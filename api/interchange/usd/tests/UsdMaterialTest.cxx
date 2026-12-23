@@ -21,6 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -59,9 +60,9 @@ Imported readFile(const std::string& path) {
 /**
  * The mesh of the node of a name.
  **/
-const Mesh& meshOf(const Imported& imported, const std::string& node) {
+const Mesh& meshOf(const Imported& imported, std::string_view node) {
     const auto found = std::ranges::find(imported.scene.nodes, node, &Node::name);
-    BOOST_REQUIRE_MESSAGE(found != imported.scene.nodes.end() && found->mesh, "no node named " + node + " has a mesh");
+    BOOST_REQUIRE_MESSAGE(found != imported.scene.nodes.end() && found->mesh, "no node named " + std::string(node) + " has a mesh");
     return imported.scene.meshes[*found->mesh];
 }
 
