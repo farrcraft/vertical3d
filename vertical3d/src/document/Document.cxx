@@ -53,6 +53,7 @@
 #include <vertical3d/src/command/Timeline.h>
 #include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
+#include <vertical3d/src/command/Uvs.h>
 #include <vertical3d/src/command/Vertex.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
@@ -649,6 +650,10 @@ Outcome Document::crease(scene::item::Component kind, float sharpness) {
 Outcome Document::colour(scene::item::Component kind, const glm::vec3& colour) {
     const std::string parts = kind == scene::item::Component::Face ? "faces" : "vertices";
     return record(history_.get(), command::colour(scene_, kind, colour), {.name = "color", .done = "painted the selected " + parts});
+}
+
+Outcome Document::projectUvs(const command::UvRect& rect) {
+    return record(history_.get(), command::projectUvs(scene_, rect), {.name = "project uvs", .done = "projected the UVs of the selected faces"});
 }
 
 Outcome Document::createMaterial(const std::string& name) {

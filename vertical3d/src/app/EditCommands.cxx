@@ -14,6 +14,7 @@
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
+#include <vertical3d/src/command/Uvs.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/CurveKey.h>
@@ -38,6 +39,7 @@
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::app {
@@ -426,6 +428,20 @@ void EditCommands::registerAttributes(CommandTable* table) const {
             const glm::vec3 colour = arguments->vector("color", []() { return glm::vec3(1.0F); });
             return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, painted, "color",
                 [&parts, colour](scene::item::Component kind) { return parts.document->colour(kind, colour); });
+        });
+
+    // the rectangle is the whole texture but for the corners a script gives
+    table->script("transform::poly::project_uvs", { { "parts", script::Type::Parts }, { "min", script::Type::Pair }, { "max", script::Type::Pair } },
+        [parts](script::Arguments* arguments) {
+            command::UvRect rect;
+            if (const std::vector<float> min = arguments->numbers("min"); min.size() == 2) {
+                rect.min = glm::vec2(min[0], min[1]);
+            }
+            if (const std::vector<float> max = arguments->numbers("max"); max.size() == 2) {
+                rect.max = glm::vec2(max[0], max[1]);
+            }
+            return masked(parts.reporter, parts.tools, parts.document->scene().get(), arguments, selection::SelectMask::Face, "project uvs",
+                [&parts, &rect]() { return parts.document->projectUvs(rect); });
         });
 }
 

@@ -198,7 +198,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | done |
 | [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | done |
 | [20](#step-20--commands-and-scripts) | Commands and scripts | `src/app`, `data/scripts` | — | done |
-| [21](#step-21--the-robot-in-colour) | The robot in colour | `data/scripts/examples`, `tests/fixtures` | — | open |
+| [21](#step-21--the-robot-in-colour) | The robot in colour | `data/scripts/examples`, `tests/fixtures` | — | done |
 | [22](#step-22--the-milestones-checks) | The milestone's checks | `tests`, `moya/tests` | — | open |
 | [23](#step-23--the-documents) | The documents | `docs` | — | open |
 
@@ -1164,6 +1164,33 @@ The robot gains a look.
   materials to faces of the head, so the robot holds both kinds of assignment.
 * **The committed exports** of the robot are made again: `robot.glb` in the diorama, with its
   textures, and `tests/fixtures/robot.usda`.
+
+**State, 2026-12-23: finished.** `robot.ts` lays the UVs of its six parts on one sheet, 315 texels
+to the metre at 1024, and reads its set from `data/scripts/examples/robot/`. The body and both
+arms wear the set, as the material `Robot`. The head wears `Enamel` with `Visor` on its visor's
+faces, the antenna `Steel`, and the tip `Beacon`, whose base colour reads the colour the tip is
+painted. [Scripting.md](../editor/Scripting.md) says how the set, the exports and Blender's round
+trips are made again.
+
+* **`transform::poly::project_uvs` is a new script command**, because nothing in the editor laid
+  out UVs. It lays faces flat in a rectangle of the texture. `command::projectUvs()` in
+  `src/command/Uvs.h` does the work, since only the editor uses it until M4.
+* **The set ships with the example**, not with its generator,
+  `tests/fixtures/make_robot_textures.py`, because the script reads it from the project. Its names
+  are those of the `painter-openpbr` preset, which are not confirmed against Painter.
+* **`fixtures/robot_textures/` holds the images again**, since `fixtures/robot.usda` names them
+  beside it. `blender_robot.usda` names the same files. The suite holds both copies to be the
+  same.
+* **No case that compares the robot's pictures changed.**
+  `the_robot_renders_alike_through_its_usd_and_rib_exports` still gives every part one clay. The
+  robot's cases now copy the set into their project first.
+* **The suites.** `the_robot_example_is_laid_out_and_dressed` checks that no UVs overlap and what
+  each part wears. The editor's, the diorama's and interchange's suites pass in `x64-Debug`, and
+  the objects of the changed sources are clean in the `verify` tree.
+* **For step 22:** the robot has no part without a material, so its USD and RIB renders should
+  agree under the oracle. The steel shows only the sun, as the scene has no dome light. The
+  diorama draws the base colour image, and no case checks that yet.
+* **For step 23:** the manual describes neither `project_uvs` nor the set `robot.ts` reads.
 
 ### Step 22 — The milestone's checks
 

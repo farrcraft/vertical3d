@@ -22,6 +22,7 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Topology.h>
+#include <vertical3d/src/command/Uvs.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -293,6 +294,12 @@ class Document final {
     Outcome sharpen(bool sharp);
     Outcome crease(scene::item::Component kind, float sharpness);
     Outcome colour(scene::item::Component kind, const glm::vec3& colour);
+
+    /**
+     * Lay the selected faces of each selected mesh flat in a rectangle of the texture, as
+     * command::projectUvs() does.
+     **/
+    Outcome projectUvs(const command::UvRect& rect);
 
     /**
      * Make a material whose surface is OpenPBR Surface with no input set, under a name no other

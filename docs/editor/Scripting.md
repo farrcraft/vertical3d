@@ -88,6 +88,7 @@ dialog's button.
 | `transform::poly::shade_smooth`, `shade_flat`, `mark_sharp`, `clear_sharp`, `clear_crease` | `parts` | [Scene.md](Scene.md#setting-attributes) |
 | `transform::poly::crease` | `parts`, `sharpness` | [Scene.md](Scene.md#setting-attributes) |
 | `transform::poly::color` | `parts`, `color` | [Scene.md](Scene.md#setting-attributes) |
+| `transform::poly::project_uvs` | `parts`, `min`, `max` | [Scene.md](Scene.md#setting-attributes) |
 
 Every other command a script can run takes nothing.
 
@@ -138,7 +139,8 @@ commands of [Scene.md](Scene.md#setting-attributes) take their parts the same wa
 works on edges or vertices, and a colour on vertices or faces: the first part a script names
 chooses the kind, and with none named the mask in force does. Neither has a value to fill, so
 a `sharpness` or a `color` left out is refused before anything is selected. A `color` is its
-linear red, green and blue, and is painted opaque.
+linear red, green and blue, and is painted opaque. UVs are projected into the whole texture, from
+(0, 0) to (1, 1), but for the `min` or the `max` given.
 
 **Importing by name.** `project::import_scene` imports the glTF file or USD stage its `file`
 names, as File > Import does a file chosen, and as one change. A relative path is read from the
@@ -406,15 +408,30 @@ scene. It imports `pillars.glb`, the file beside it, which places one mesh on tw
 places the two items, gives one a rotation order and linear keys, makes a camera and a light,
 saves, and starts a batch. `robot.ts` models a hovering robot from primitives, shaping each by
 moving its faces and with extrudes, insets and a split. It gives the body hard, creased edges and
-the antenna's tip a colour. It groups the head and the whole, and keys them and the camera's
-field of view over two seconds. It then saves, and exports `robot.glb` and `robot.usda`. The
-examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
+the antenna's tip a colour. It lays out the UVs of every part on one sheet with no overlap. It reads
+the texture set in the folder `robot` beside it into a material for the body and the arms, and
+gives the head, its visor, the antenna and the tip materials of their own. It groups the head and
+the whole, and keys them and the camera's field of view over two seconds. It then saves, and
+exports `robot.glb` and `robot.usda`.
+
+The examples ship with the editor. CI checks each against `editor.d.ts`. The editor suite runs each
 headless, in its own process. The project it runs on holds a cube, a timeline of three frames
-and renders of 32 by 24 pixels at one sample, and every file beside the examples is copied into
-it. An example fails there when the run fails or runs no command, so an example that no longer
-works does not ship. The suite also reads back the
-project `pillars.ts` saved, and checks that its batch wrote every frame, and the project
-`robot.ts` saved, with its parts, attributes, keys and both exports.
+and renders of 32 by 24 pixels at one sample, and every file and folder beside the examples is
+copied into it. An example fails there when the run fails or runs no command, so an example that no
+longer works does not ship. The suite also reads back the project `pillars.ts` saved, and checks
+that its batch wrote every frame, and the project
+`robot.ts` saved, with its parts, attributes, UVs, materials, keys and both exports.
+
+**The robot's texture set** is baked by Blender onto the robot's UVs, by
+`tests/fixtures/make_robot_textures.py`, which reads the UVs from the diorama's `robot.glb`. Its
+files are named as Substance 3D Painter names its OpenPBR export. To make it again after a change to
+the robot's shape or its UVs:
+
+1. Run the example, and copy its `robot.glb` over the diorama's.
+2. Run the generator with the command in its header.
+3. Run the example again. Copy its `robot.glb` over the diorama's, and its `robot.usda` and
+   `robot_textures` over those in `tests/fixtures/`.
+4. Run `tests/fixtures/make_blender_robot.py`.
 
 Background: [ADR-0153](../adr/editor/0153-editor-scripts-are-typescript-run-on-quickjs.md)
 

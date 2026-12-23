@@ -1,5 +1,8 @@
-// Models a hovering service robot, keys it over two seconds, saves the project and exports the
-// scene as glTF and as USD.
+// Models a hovering service robot, lays out its UVs, dresses it, keys it over two seconds, saves
+// the project and exports the scene as glTF and as USD.
+//
+// It reads the texture set in the folder robot beside this file, so copy that folder into the
+// project first.
 //
 // Each part starts as a primitive, one unit across and centred on its origin, and is shaped by
 // moving its faces in its own space. A new item is the selection, so edit.rename names it before
@@ -60,7 +63,7 @@ transform.poly.inset_face({ parts: ['Head.f[0]'] });
 pull('Head.f[0]', [0, 0, 0.03]);
 transform.place({ items: ['Head'], translation: [0, 0.775, 0] });
 
-// an antenna on the head, with a lit tip
+// an antenna on the head, with a tip painted the colour it glows
 create.poly.cylinder();
 edit.rename({ name: 'Antenna' });
 transform.place({ items: ['Antenna'], translation: [0, 1.05, 0], scale: [0.03, 0.2, 0.03] });
@@ -84,6 +87,98 @@ function arm(name: string, x: number, tilt: number): void {
 }
 arm('ArmLeft', -0.52, -10);
 arm('ArmRight', 0.52, 10);
+
+// The UVs of every part share one square sheet and never overlap, so one texture set can be
+// baked onto the whole robot. Faces that lie in one plane are laid out together, at the size they
+// have in metres, and each face an extrude pulled out is laid out alone.
+const islands: { faces: string[]; width: number; height: number }[] = [];
+function island(faces: string[], width: number, height: number): void {
+    islands.push({ faces, width, height });
+}
+/** The four faces an extrude made, from the first of them on. Opposite faces are one size. */
+function walls(item: string, first: number, one: [number, number], other: [number, number]): void {
+    for (const index of [0, 1, 2, 3]) {
+        island([`${item}.f[${first + index}]`], ...(index % 2 === 0 ? one : other));
+    }
+}
+island(['Body.f[0]', 'Body.f[30:33]'], 0.8, 1);
+island(['Body.f[1]'], 0.6, 1);
+island(['Body.f[2]', 'Body.f[6:9]'], 0.8, 0.6);
+island(['Body.f[3]'], 0.6, 1);
+island(['Body.f[4]'], 0.8, 1);
+island(['Body.f[5]', 'Body.f[14:17]', 'Body.f[22:25]'], 0.8, 0.6);
+walls('Body', 10, [0.45, 0.1], [0.6, 0.1]);
+walls('Body', 18, [0.45, 0.15], [0.6, 0.15]);
+walls('Body', 26, [0.3375, 0.1], [0.45, 0.1]);
+walls('Body', 34, [0.04, 0.75], [0.6, 0.04]);
+island(['Head.f[0]', 'Head.f[6:10]'], 0.5, 0.35);
+island(['Head.f[1]'], 0.4, 0.35);
+island(['Head.f[2]'], 0.5, 0.4);
+island(['Head.f[3]'], 0.4, 0.35);
+island(['Head.f[4]'], 0.5, 0.35);
+island(['Head.f[5]'], 0.5, 0.4);
+walls('Head', 11, [0.375, 0.03], [0.03, 0.13125]);
+for (const name of ['ArmLeft', 'ArmRight']) {
+    for (const side of [0, 1, 3, 4]) {
+        island([`${name}.f[${side}]`], 0.2, 0.6);
+    }
+    island([`${name}.f[2]`], 0.2, 0.2);
+    island([`${name}.f[5]`, `${name}.f[6:9]`], 0.2, 0.2);
+    walls(name, 10, [0.15, 0.12], [0.15, 0.12]);
+}
+// the antenna is too thin to paint at its own size, so its sides are laid out wider
+for (let side = 0; side < 8; side++) {
+    island([`Antenna.f[${side}]`], 0.03, 0.2);
+}
+for (let side = 0; side < 6; side++) {
+    island([`Tip.f[${side}]`], 0.06, 0.06);
+}
+// the tallest go first, in rows from the bottom of the sheet up
+const SHEET = 3.25;
+const GAP = 0.03;
+let across = GAP;
+let up = GAP;
+let row = 0;
+for (const { faces, width, height } of islands.toSorted((one, other) => other.height - one.height)) {
+    if (across + width + GAP > SHEET) {
+        across = GAP;
+        up += row + GAP;
+        row = 0;
+    }
+    row = Math.max(row, height);
+    transform.poly.project_uvs({
+        parts: faces,
+        min: [across / SHEET, up / SHEET],
+        max: [(across + width) / SHEET, (up + height) / SHEET],
+    });
+    across += width + GAP;
+}
+if (up + row + GAP > SHEET) {
+    throw new Error(`the UVs need a sheet of ${up + row + GAP} metres`);
+}
+
+// The body and the arms wear the texture set, whose images name the inputs they feed. The head is
+// enamel with a dark visor set into it, and the antenna steel. The tip glows the colour it is
+// painted.
+material.read_textures({ file: 'robot', items: ['Body', 'ArmLeft', 'ArmRight'] });
+material.create({ name: 'Enamel' });
+material.set({ material: 'Enamel', input: 'base_color', color: [0.8, 0.78, 0.72] });
+material.set({ material: 'Enamel', input: 'specular_roughness', value: 0.35 });
+material.create({ name: 'Visor' });
+material.set({ material: 'Visor', input: 'base_color', color: [0.01, 0.02, 0.03] });
+material.set({ material: 'Visor', input: 'specular_roughness', value: 0.08 });
+material.create({ name: 'Steel' });
+material.set({ material: 'Steel', input: 'base_color', color: [0.55, 0.56, 0.58] });
+material.set({ material: 'Steel', input: 'base_metalness', value: 1 });
+material.set({ material: 'Steel', input: 'specular_roughness', value: 0.3 });
+material.create({ name: 'Beacon' });
+material.set({ material: 'Beacon', input: 'base_color', attribute: 'color' });
+material.set({ material: 'Beacon', input: 'emission_color', color: [1, 0.2, 0.05] });
+material.set({ material: 'Beacon', input: 'emission_luminance', value: 1 });
+material.assign({ items: ['Head'], material: 'Enamel' });
+material.assign_faces({ parts: ['Head.f[0]', 'Head.f[11:14]'], material: 'Visor' });
+material.assign({ items: ['Antenna'], material: 'Steel' });
+material.assign({ items: ['Tip'], material: 'Beacon' });
 
 // The head turns with its antenna, and the whole robot rises and falls. A group goes at the mean
 // of its items' origins, which is on the robot's centre line for both.

@@ -144,6 +144,11 @@ that section to its version, and the section becomes the release's notes.
 - A script can do everything the editor does to a material. It duplicates, renames and deletes one,
   and sets an input of any type, a texture or a mesh attribute, or clears it. It edits pattern
   nodes, assigns a material to faces, renames and removes slots, and reads a texture set.
+- The editor's robot example is in colour. `robot.ts` lays out its UVs, reads a baked texture set
+  from the folder `robot` beside it, and gives the head, visor, antenna and tip materials of their
+  own. The diorama's robot wears the same look.
+- Scripts can lay out UVs with `transform.poly.project_uvs`, which projects faces flat into a
+  rectangle of the texture.
 - The Flatpak's moya can render on AMD RDNA 2, 3 and 4 GPUs, in the editor and hdMoya too. It
   carries AMD's HIP runtime, so none has to be installed. It needs Flatpak 1.18 or newer, and
   renders on the CPU under an older one. Rendering on a GPU on Linux is untested.

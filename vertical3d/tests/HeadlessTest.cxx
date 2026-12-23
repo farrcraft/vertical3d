@@ -7,6 +7,7 @@
 #include <api/brep/Assign.h>
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/brep/Triangulation.h>
 #include <api/engine/Application.h>
@@ -49,6 +50,7 @@
 #include <ios>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <ranges>
 #include <sstream>
@@ -68,6 +70,7 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/common.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -128,6 +131,14 @@ struct Ran final {
     bool succeeded = false;
     // what it printed on the standard output, which is the journal
     std::string printed;
+};
+
+/**
+ * How many texels of a sheet some triangles cover twice, and how many they cover.
+ **/
+struct Covered final {
+    std::size_t once = 0;
+    std::size_t twice = 0;
 };
 
 /**
@@ -206,8 +217,8 @@ std::vector<boost::filesystem::path> examples() {
 
 /**
  * Write the project an example runs on: a cube, a timeline of three frames, and renders of a
- * small size with one sample. Every file beside the examples that is not a script is copied into
- * the project, where a script reads a relative file from.
+ * small size with one sample. Every file and folder beside the examples that is not a script is
+ * copied into the project, where a script reads a relative file from.
  **/
 void prepared(const boost::filesystem::path& project) {
     v3d::editor::document::Document document(boost::make_shared<v3d::log::Logger>(), project);
@@ -220,7 +231,7 @@ void prepared(const boost::filesystem::path& project) {
     BOOST_REQUIRE(document.save().has_value());
     for (boost::filesystem::directory_iterator it("data/scripts/examples"), end; it != end; ++it) {
         if (it->path().extension() != ".ts") {
-            boost::filesystem::copy_file(it->path(), project / it->path().filename());
+            boost::filesystem::copy(it->path(), project / it->path().filename(), boost::filesystem::copy_options::recursive);
         }
     }
 }
@@ -576,6 +587,117 @@ void checkExport(const boost::filesystem::path& exported, const boost::filesyste
 }
 
 /**
+ * Run the robot example on a new project that holds the texture set it reads.
+ **/
+Ran robotIn(const boost::filesystem::path& project) {
+    boost::filesystem::create_directories(project);
+    boost::filesystem::copy("data/scripts/examples/robot", project / "robot", boost::filesystem::copy_options::recursive);
+    return headlessHere("data/scripts/examples/robot.ts", project);
+}
+
+/**
+ * Checks that two folders hold the same files, byte for byte.
+ **/
+void checkFolder(const boost::filesystem::path& ours, const boost::filesystem::path& theirs) {
+    const auto held = [](const boost::filesystem::path& folder) {
+        std::map<std::string, std::string> files;
+        for (boost::filesystem::directory_iterator it(folder), end; it != end; ++it) {
+            std::ifstream stream(it->path().string(), std::ios::binary);
+            files[it->path().filename().string()] = std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        }
+        return files;
+    };
+    BOOST_REQUIRE(boost::filesystem::is_directory(ours));
+    BOOST_CHECK_MESSAGE(held(ours) == held(theirs), ours << " does not hold the files of " << theirs);
+}
+
+/**
+ * Lay a mesh's triangles on a sheet of texels, by their texture coordinates.
+ *
+ * @param sheet each texel, and whether a triangle covers its centre
+ * @param side how many texels the sheet is across
+ **/
+void cover(const v3d::brep::BRep& mesh, std::vector<bool>* sheet, std::size_t side, Covered* covered) {
+    const v3d::brep::Triangles triangles = v3d::brep::triangulate(mesh, v3d::brep::Normals::Face);
+    BOOST_REQUIRE_EQUAL(triangles.uvs.size(), triangles.positions.size());
+    for (std::size_t first = 0; first < triangles.indices.size(); first += 3) {
+        std::array<glm::vec2, 3> corners{};
+        for (std::size_t corner = 0; corner < 3; corner++) {
+            corners.at(corner) = triangles.uvs[triangles.indices[first + corner]] * static_cast<float>(side);
+            BOOST_CHECK(corners.at(corner).x >= 0.0F && corners.at(corner).x <= static_cast<float>(side));
+            BOOST_CHECK(corners.at(corner).y >= 0.0F && corners.at(corner).y <= static_cast<float>(side));
+        }
+        const glm::vec2 least = glm::floor(glm::min(corners[0], glm::min(corners[1], corners[2])));
+        const glm::vec2 most = glm::ceil(glm::max(corners[0], glm::max(corners[1], corners[2])));
+        for (auto row = static_cast<std::size_t>(least.y); row < static_cast<std::size_t>(most.y); row++) {
+            for (auto column = static_cast<std::size_t>(least.x); column < static_cast<std::size_t>(most.x); column++) {
+                const glm::vec2 centre(static_cast<float>(column) + 0.5F, static_cast<float>(row) + 0.5F);
+                const auto inside = [&](std::size_t from, std::size_t to) {
+                    const glm::vec2 edge = corners.at(to) - corners.at(from);
+                    const glm::vec2 reach = centre - corners.at(from);
+                    // a texel centre on an edge two triangles share is in neither
+                    return (edge.x * reach.y) - (edge.y * reach.x) > 1.0e-2F;
+                };
+                if (inside(0, 1) && inside(1, 2) && inside(2, 0)) {
+                    const std::size_t texel = (row * side) + column;
+                    (sheet->at(texel) ? covered->twice : covered->once)++;
+                    sheet->at(texel) = true;
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The robot example lays the UVs of every part on one sheet with no overlap. The body and the arms
+ * wear the texture set, and a face of the head another material than the rest of it.
+ **/
+BOOST_AUTO_TEST_CASE(the_robot_example_is_laid_out_and_dressed) {
+    const Scratch scratch("robot_look");
+    const Ran ran = robotIn(scratch.project());
+    BOOST_TEST_INFO(ran.printed);
+    BOOST_REQUIRE(ran.succeeded);
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = saved(scratch.project())->scene();
+    const auto part = [&scene](const char* name) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> found = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named(name));
+        BOOST_REQUIRE_MESSAGE(found, name);
+        return found;
+    };
+
+    constexpr std::size_t SIDE = 512;
+    std::vector<bool> sheet(SIDE * SIDE, false);
+    Covered covered;
+    for (const char* const name : { "Body", "Head", "Antenna", "Tip", "ArmLeft", "ArmRight" }) {
+        cover(*part(name)->geometry(), &sheet, SIDE, &covered);
+    }
+    BOOST_CHECK_EQUAL(covered.twice, 0U);
+    BOOST_CHECK_GT(covered.once, SIDE * SIDE / 2);
+
+    // what each part wears, on the face its look is seen by
+    const std::vector<std::tuple<const char*, v3d::brep::Index, const char*>> worn{ { "Body", 0, "Robot" }, { "ArmLeft", 3, "Robot" },
+        { "ArmRight", 13, "Robot" }, { "Head", 0, "Visor" }, { "Head", 14, "Visor" }, { "Head", 6, "Enamel" }, { "Antenna", 7, "Steel" }, { "Tip", 5, "Beacon" } };
+    for (const auto& [name, face, material] : worn) {
+        BOOST_TEST_CONTEXT(name << ".f[" << face << "]") {
+            BOOST_REQUIRE(scene->materialNamed(material));
+            BOOST_CHECK(part(name)->worn(face) == scene->materialNamed(material)->id);
+        }
+    }
+
+    // the set feeds each input it has an image of
+    const boost::shared_ptr<const v3d::material::Material> robot = scene->materialNamed("Robot");
+    const std::map<std::string, v3d::material::Input>& inputs = v3d::material::test::required(robot->surface).inputs;
+    for (const char* const input : { "base_color", "base_metalness", "specular_roughness", "geometry_normal", "emission_color" }) {
+        BOOST_TEST_CONTEXT(input) {
+            const auto found = inputs.find(input);
+            BOOST_REQUIRE(found != inputs.end());
+            const v3d::material::Texture* const texture = std::get_if<v3d::material::Texture>(&found->second);
+            BOOST_REQUIRE(texture);
+            BOOST_CHECK_EQUAL(texture->file, (scratch.project() / "robot" / ("Robot_" + std::string(input) + ".png")).generic_string());
+        }
+    }
+}
+
+/**
  * The robot example models its parts from primitives, and gives the body hard, creased edges and
  * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, and
  * saves and exports the scene. Its glTF export is the one the diorama demo places, and its USD
@@ -583,8 +705,7 @@ void checkExport(const boost::filesystem::path& exported, const boost::filesyste
  **/
 BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     const Scratch scratch("robot");
-    boost::filesystem::create_directories(scratch.project());
-    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
+    const Ran ran = robotIn(scratch.project());
     BOOST_TEST_INFO(ran.printed);
     BOOST_REQUIRE(ran.succeeded);
 
@@ -639,6 +760,9 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     }
     checkExport(scratch.project() / "robot.glb", V3D_DIORAMA_ROBOT, "the diorama's robot.glb", "");
     checkExport(scratch.project() / "robot.usda", "fixtures/robot.usda", "fixtures/robot.usda", ", and make the Blender fixtures again");
+    // the stage's images are the set's, copied beside it
+    checkFolder(scratch.project() / "robot_textures", "data/scripts/examples/robot");
+    checkFolder("fixtures/robot_textures", "data/scripts/examples/robot");
 }
 
 std::vector<Corner> cornersOf(const v3d::brep::BRep& mesh) {
@@ -673,8 +797,7 @@ std::size_t unmatched(const std::vector<Corner>& from, const std::vector<Corner>
  **/
 BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
     const Scratch scratch("robot_blender");
-    boost::filesystem::create_directories(scratch.project());
-    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
+    const Ran ran = robotIn(scratch.project());
     BOOST_TEST_INFO(ran.printed);
     BOOST_REQUIRE(ran.succeeded);
     const boost::shared_ptr<v3d::editor::document::Document> robot = saved(scratch.project());
@@ -782,8 +905,7 @@ void exportClay(v3d::editor::document::Document* robot, const boost::filesystem:
  **/
 BOOST_AUTO_TEST_CASE(the_robot_renders_alike_through_its_usd_and_rib_exports) {
     const Scratch scratch("robot_renders");
-    boost::filesystem::create_directories(scratch.project());
-    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
+    const Ran ran = robotIn(scratch.project());
     BOOST_TEST_INFO(ran.printed);
     BOOST_REQUIRE(ran.succeeded);
     exportClay(saved(scratch.project()).get(), scratch.project());

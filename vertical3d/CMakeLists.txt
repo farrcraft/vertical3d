@@ -179,6 +179,7 @@ add_library("v3dlib_editor"
 	"src/command/Vertex.h" "src/command/Vertex.cxx"
 	"src/command/Topology.h" "src/command/Topology.cxx"
 	"src/command/Unique.h" "src/command/Unique.cxx"
+	"src/command/Uvs.h" "src/command/Uvs.cxx"
 	"src/command/Reorder.h" "src/command/Reorder.cxx"
 	"src/command/Place.h" "src/command/Place.cxx"
 

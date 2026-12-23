@@ -338,10 +338,21 @@ refuses, the meshes changed before it are put back.
   sharpness to 0, and is on the menu.
 - **Color** (`transform::poly::color`) works under the vertex or the face mask, and paints the
   selected vertices or faces an opaque, linear colour. It is a script's alone.
+- **Project UVs** (`transform::poly::project_uvs`) works under the face mask, and lays each mesh's
+  selected faces flat in a rectangle of the texture, from its `min` corner to its `max`. It is a
+  script's alone.
+  - The faces are seen along the average of their normals, from outside, so a texture is not
+    mirrored. The mesh's y axis runs up the texture. Seen from straight above its z axis does, and
+    from straight below its -z axis.
+  - What is seen is stretched to fill the rectangle. Faces that hide one another overlap, and a face
+    seen edge on has no area, so each side of an extrude is projected on its own.
+  - The coordinates go into `uv`, which is made, with every other corner at (0, 0), when the mesh
+    has none.
+  - A rectangle with no area is refused, and so are faces whose normals cancel out.
 
-The rules each follows are those of [Setting attributes](#meshes) in `api/brep`. The properties
+The rules the others follow are those of [Setting attributes](#meshes) in `api/brep`. The properties
 editor's Mesh tab sets a crease and a colour, as [Panels](#panels) describes. The functions that
-do the work are in `src/command/Attribute.h`.
+do the work are in `src/command/Attribute.h`, and the projection is in `src/command/Uvs.h`.
 
 ## The scene
 

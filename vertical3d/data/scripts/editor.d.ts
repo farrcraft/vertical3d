@@ -136,6 +136,7 @@ declare namespace transform.poly {
     function mark_sharp(args?: { parts?: string[] }): void;
     function merge_vertices(args?: { parts?: string[] }): void;
     function move(args?: { parts?: string[]; offset?: [number, number, number] }): void;
+    function project_uvs(args?: { parts?: string[]; min?: [number, number]; max?: [number, number] }): void;
     function shade_flat(args?: { parts?: string[] }): void;
     function shade_smooth(args?: { parts?: string[] }): void;
     function split_edge(args?: { parts?: string[] }): void;
