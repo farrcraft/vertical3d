@@ -242,6 +242,9 @@ BOOST_AUTO_TEST_CASE(writer_replaces_a_file_held_for_a_moment_test) {
 /**
  * A file that stays held is not replaced. The write fails with the platform's reason, the file
  * keeps what it held, and no temporary is left.
+ *
+ * Passes before the change: the writer tried the rename once, so it had no retry that could lose
+ * the old file, drop the reason or run without an end.
  **/
 BOOST_AUTO_TEST_CASE(writer_keeps_a_file_that_stays_held_test) {
     const Sandbox sandbox("kept");
