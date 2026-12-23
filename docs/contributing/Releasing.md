@@ -312,6 +312,11 @@ The `v3d-flatpak` volume keeps each module's build, so a second run rebuilds onl
 `flatpak-builder-lint manifest` and `appstreamcli validate` check the manifest and the metainfo.
 ROCm's wheels take 6 GB of the volume while their module is built, and most of it is freed after.
 
+The `rocm` module unpacks part of ROCm, from the core wheel and the devel wheel, as one tree in
+`/app/tools/rocm`. clang finds its device libraries and HIP's version from the directory its own
+program is in, so both have to be in that tree. The module's last command compiles and links a
+kernel, and fails when a new version of ROCm needs a file the module does not name.
+
 ### AMD's HIP runtime in the Flatpak
 
 The sandbox hides the machine's own HIP runtime, so the manifest's module `hip-runtime` takes AMD's

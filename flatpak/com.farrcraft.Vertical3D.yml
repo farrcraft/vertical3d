@@ -520,18 +520,27 @@ modules:
         path: ../ports/hiprt/hiprt-config.cmake.in
 
   # ROCm's clang, its device libraries and HIP's headers and CMake files, which compile moya's HIP
-  # kernels and OIDN's HIP device. The build alone uses them, and the final cleanup drops them. They
-  # are the two wheels pip installs beside each other as the ROCm root: the devel wheel is a packed
-  # tree of links into the core wheel. Each is unpacked in part, since the rest is gigabytes. The
+  # kernels and OIDN's HIP device. The build alone uses them, and the final cleanup drops them. The
   # version is the ROCM_VERSION of the workflows, and is moved with it.
+  #
+  # The core wheel holds the files. The devel wheel holds a packed tree: a link to each file of the
+  # core wheel, the CMake files, and the links that make a whole ROCm. clang follows links to its
+  # own program and looks for ROCm around the file it finds. Run through the packed tree's link, it
+  # would find the core wheel, which has no amdgcn directory at its root, and no device libraries.
+  # The two are therefore laid out as one ROCm: the core wheel's files, with what the devel wheel
+  # adds to them. Each is unpacked in part, since the rest is gigabytes.
+  #
+  # clang reads HIP's version from share/hip/version. Without it, clang takes HIP for 3.5 and leaves
+  # out the device's math functions. The last command compiles and links a kernel that calls one,
+  # with no option that names the ROCm, as OIDN's build does.
   - name: rocm
     buildsystem: simple
     build-options:
       no-debuginfo: true
     build-commands:
-      - mkdir -p "${FLATPAK_DEST}/tools/rocm"
+      - mkdir -p "${FLATPAK_DEST}/tools"
       - |
-        cmake -E chdir "${FLATPAK_DEST}/tools/rocm" cmake -E tar xf "$PWD/rocm_sdk_core.whl" \
+        cmake -E chdir "${FLATPAK_DEST}/tools" cmake -E tar xf "$PWD/rocm_sdk_core.whl" \
           _rocm_sdk_core/bin/hipcc \
           _rocm_sdk_core/bin/hipconfig \
           _rocm_sdk_core/include/amd_comgr \
@@ -560,45 +569,33 @@ modules:
           _rocm_sdk_core/lib/llvm/lib/clang/24/lib/amdgcn-amd-amdhsa \
           _rocm_sdk_core/lib/llvm/lib/clang/24/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a \
           _rocm_sdk_core/lib/llvm/lib/libLLVM.so.24.0git \
-          _rocm_sdk_core/lib/llvm/lib/libclang-cpp.so.24.0git
+          _rocm_sdk_core/lib/llvm/lib/libclang-cpp.so.24.0git \
+          _rocm_sdk_core/share/hip/version
+      - mv "${FLATPAK_DEST}/tools/_rocm_sdk_core" "${FLATPAK_DEST}/tools/rocm"
       - cmake -E tar xf rocm_sdk_devel.whl rocm_sdk_devel/_devel.tar
+      # no link to a file of the core wheel, which would take the file's place
       - |
-        cmake -E chdir "${FLATPAK_DEST}/tools/rocm" cmake -E tar xf "$PWD/rocm_sdk_devel/_devel.tar" \
+        cmake -E tar xf rocm_sdk_devel/_devel.tar \
           _rocm_sdk_devel/amdgcn \
-          _rocm_sdk_devel/bin/hipcc \
-          _rocm_sdk_devel/bin/hipconfig \
-          _rocm_sdk_devel/include/amd_comgr \
-          _rocm_sdk_devel/include/hip \
-          _rocm_sdk_devel/include/hsa \
-          _rocm_sdk_devel/lib/.hipInfo \
           _rocm_sdk_devel/lib/cmake/AMDDeviceLibs \
           _rocm_sdk_devel/lib/cmake/amd_comgr \
           _rocm_sdk_devel/lib/cmake/hip \
           _rocm_sdk_devel/lib/cmake/hsa-runtime64 \
-          '_rocm_sdk_devel/lib/libamd_comgr.so*' \
-          '_rocm_sdk_devel/lib/libamdhip64.so*' \
-          '_rocm_sdk_devel/lib/libhsa-runtime64.so*' \
-          _rocm_sdk_devel/lib/llvm/amdgcn \
-          '_rocm_sdk_devel/lib/llvm/bin/*.cfg' \
-          _rocm_sdk_devel/lib/llvm/bin/clang \
-          _rocm_sdk_devel/lib/llvm/bin/clang++ \
-          _rocm_sdk_devel/lib/llvm/bin/clang-24 \
-          _rocm_sdk_devel/lib/llvm/bin/clang-linker-wrapper \
-          _rocm_sdk_devel/lib/llvm/bin/clang-offload-bundler \
-          _rocm_sdk_devel/lib/llvm/bin/ld.lld \
-          _rocm_sdk_devel/lib/llvm/bin/lld \
-          _rocm_sdk_devel/lib/llvm/bin/llvm-link \
-          _rocm_sdk_devel/lib/llvm/bin/llvm-objcopy \
-          _rocm_sdk_devel/lib/llvm/bin/llvm-offload-binary \
-          _rocm_sdk_devel/lib/llvm/lib/clang/24/include \
-          _rocm_sdk_devel/lib/llvm/lib/clang/24/lib/amdgcn-amd-amdhsa \
-          _rocm_sdk_devel/lib/llvm/lib/clang/24/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a \
+          _rocm_sdk_devel/lib/libamd_comgr.so \
+          '_rocm_sdk_devel/lib/libamd_comgr.so.3.*' \
+          _rocm_sdk_devel/lib/libamdhip64.so \
+          '_rocm_sdk_devel/lib/libamdhip64.so.7.*' \
+          _rocm_sdk_devel/lib/libhsa-runtime64.so \
+          '_rocm_sdk_devel/lib/libhsa-runtime64.so.1.*' \
           _rocm_sdk_devel/lib/llvm/lib/cmake/AMDDeviceLibs \
-          _rocm_sdk_devel/lib/llvm/lib/libLLVM.so.24.0git \
-          _rocm_sdk_devel/lib/llvm/lib/libclang-cpp.so.24.0git \
           _rocm_sdk_devel/llvm
       - rm rocm_sdk_devel/_devel.tar
-      - ${FLATPAK_DEST}/tools/rocm/_rocm_sdk_devel/lib/llvm/bin/clang++ --version
+      - cp -dR _rocm_sdk_devel/. "${FLATPAK_DEST}/tools/rocm/"
+      - ${FLATPAK_DEST}/tools/rocm/lib/llvm/bin/clang++ --version
+      - |
+        set -e
+        printf '#include <cmath>\n#include <hip/hip_runtime.h>\n__global__ void probe(float* x) { *x = std::sqrt(*x); }\n' > probe.cpp
+        "${FLATPAK_DEST}/tools/rocm/lib/llvm/bin/clang++" -x hip --offload-arch=gfx1030 -O2 -fPIC -shared -o probe.so probe.cpp
     cleanup:
       - '*'
     sources:
@@ -698,8 +695,8 @@ modules:
       - -DOIDN_STATIC_LIB=OFF
       - -DOIDN_DEVICE_CPU=ON
       - -DOIDN_DEVICE_HIP=ON
-      - -DROCM_PATH=/app/tools/rocm/_rocm_sdk_devel
-      - -DOIDN_DEVICE_HIP_COMPILER=/app/tools/rocm/_rocm_sdk_devel/lib/llvm/bin/clang++
+      - -DROCM_PATH=/app/tools/rocm
+      - -DOIDN_DEVICE_HIP_COMPILER=/app/tools/rocm/lib/llvm/bin/clang++
       - -DOIDN_INSTALL_DEPENDENCIES=OFF
       - -DOIDN_FILTER_RT=ON
       - -DOIDN_FILTER_RTLIGHTMAP=OFF
@@ -710,7 +707,7 @@ modules:
     post-install:
       - |
         set -e
-        major=$(sed -n 's/^#define HIP_VERSION_MAJOR //p' /app/tools/rocm/_rocm_sdk_devel/include/hip/hip_version.h)
+        major=$(sed -n 's/^#define HIP_VERSION_MAJOR //p' /app/tools/rocm/include/hip/hip_version.h)
         sed -e "s/@hip_major@/$major/" -e 's|/\.\./\.\."|/../../.."|' "${FLATPAK_BUILDER_BUILDDIR}/OpenImageDenoiseHip.cmake.in" \
           > "${FLATPAK_DEST}/lib/cmake/OpenImageDenoise-2.5.1/OpenImageDenoiseHip.cmake"
     license-files:
@@ -813,7 +810,7 @@ modules:
       - -DV3D_BUILD_TESTS=OFF
       - -DV3D_MOYA_OSL=ON
       - -DV3D_MOYA_HIP=ON
-      - -DV3D_HIP_PATH=/app/tools/rocm/_rocm_sdk_devel
+      - -DV3D_HIP_PATH=/app/tools/rocm
       # the runtime's libraries are other versions than vcpkg's, and a warning in one of their
       # headers must not stop the build
       - -DV3D_WARNINGS_AS_ERRORS=OFF

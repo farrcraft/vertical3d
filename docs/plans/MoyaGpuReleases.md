@@ -100,7 +100,7 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 | [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | done, but no CI run has built it |
 | [7](#step-7--checking-the-install-in-ci) | Checking the install in CI | `.github/workflows/ctest.yml`, `scripts/install.ts` | — | done, but no CI run has run it |
 | [8](#step-8--a-release-candidate-on-the-rx-6600) | A release candidate on the RX 6600 | `Releasing.md` | — | open |
-| [9](#step-9--the-flatpak) | The Flatpak | `flatpak`, `flatpak.yml`, `scripts/flatpak.ts` | 0329 | done, but the Flatpak is unbuilt |
+| [9](#step-9--the-flatpak) | The Flatpak | `flatpak`, `flatpak.yml`, `scripts/flatpak.ts` | 0329 | done, but the Flatpak is not yet built whole |
 | [10](#step-10--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -454,7 +454,8 @@ owner's choice.
   on the CPU because no GPU was found.
 * **The changelog and moya's manual say** that GPU rendering on Linux is untested.
 
-**State:** the work is written, and nothing here can build a Flatpak. No CI run has built it.
+**State:** the work is written, and nothing here can build a Flatpak. CI has built it as far as the
+`oidn` module, which failed. The cause is fixed, and no CI run has built the fix.
 
 * **What changed:** the manifest has four new parts: the modules `hiprt`, `rocm` and
   `hip-runtime`, and OIDN's HIP device. `vertical3d` is built with `V3D_MOYA_HIP`. flatpak.yml
@@ -479,9 +480,22 @@ owner's choice.
   script followed each link and each library of what the `rocm` and `hip-runtime` modules unpack,
   against the wheels' own lists, and none was missing. ROCm's clang refuses the SDK's
   `-fcf-protection` for a GPU, so the `oidn` module sets its own flags.
-* **Only a run of flatpak.yml can show** that the modules build: HIP RT with the SDK's GCC, and
-  ROCm's clang with the SDK's C++ library. It also shows that the runtime starts in the sandbox and
-  finds no GPU, whether the runner's disk is enough, the size of the bundle, and the job's time.
+* **The `oidn` module failed because clang found the wrong ROCm.** The devel wheel's tree is links
+  into the core wheel, and AMD's own install turns each into a hard link. The manifest left them as
+  links, so clang took the core wheel's directory for its ROCm, which has no `amdgcn` at its root.
+  The next error would have been HIP's math functions, since `share/hip/version` was not unpacked.
+  The `rocm` module now lays both wheels out as one tree, `/app/tools/rocm`, and compiles and links
+  a kernel there. This changed the manifest, its cases in `scripts/tests/flatpak.test.ts` and
+  Releasing.md.
+* **The later commands were checked on Windows**, with ROCm 10.2's clang for Windows building for
+  Linux against the module's own files and Debian's headers of GCC 16 and glibc 2.43. OIDN's
+  HIP device, HIP RT's builders and moya's code objects all compile and link. They showed one more
+  fault: HIP's headers break GCC 16's `<format>`, so `moya_hip` now reads `<format>` first. That is
+  in `moya/libmoya/device/hip/CMakeLists.txt`.
+* **Only a run of flatpak.yml can show** that the `oidn` and `vertical3d` modules build, ROCm's
+  clang with the SDK's own C++ library and `moya_hip` with its GCC. It also shows that the runtime
+  starts in the sandbox and finds no GPU, whether the runner's disk is enough, the size of the
+  bundle, and the job's time.
   A pull request with the label `long-checks` runs it.
 * **The old cache entry stays a week.** The key is now `flatpak-modules-`, and the entry under
   `flatpak-builder-`, 4.3 GB, is evicted when nothing has read it for seven days.

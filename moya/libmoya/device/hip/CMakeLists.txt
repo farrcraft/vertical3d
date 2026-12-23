@@ -277,6 +277,11 @@ if(NOT WIN32)
 endif()
 target_compile_definitions(moya_hip PRIVATE __HIP_PLATFORM_AMD__ V3D_MOYA_HIP_CODE_OBJECTS="${names}")
 target_include_directories(moya_hip SYSTEM PRIVATE "${V3D_HIP_PATH}/include")
+# HIP's headers define __noinline__ as nothing, and GCC 16's <format> uses the word as an attribute,
+# which is then a syntax error. <format> is therefore read before any header of HIP's.
+if(NOT WIN32)
+	target_compile_options(moya_hip PRIVATE "SHELL:-include format")
+endif()
 target_link_libraries(moya_hip PRIVATE v3dlib_moya_gpu v3dlib_moya_hip v3dlib_type Boost::filesystem hiprt::hiprt ${CMAKE_DL_LIBS})
 add_dependencies(moya_hip moya_hip_kernels moya_hiprt_kernels)
 

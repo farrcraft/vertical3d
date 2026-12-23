@@ -153,6 +153,35 @@ test('the manifest and the workflows name one version of ROCm', () => {
     assert.deepEqual(wheels, [version, version, version]);
 });
 
+test('the manifest lays ROCm out as one tree, where no link of the devel wheel takes the place of a file', () => {
+    const module = moduleOf('rocm');
+    const unpacked = (wheel: string) =>
+        [...module.matchAll(new RegExp(`^ +'?_rocm_sdk_${wheel}/([^\\s']+)`, 'gm'))].map((match) => match[1] ?? '');
+    const core = unpacked('core');
+    assert.ok(core.includes('share/hip/version'), "clang takes a ROCm without HIP's version file for HIP 3.5");
+    const devel = unpacked('devel');
+    assert.ok(devel.includes('amdgcn'), 'clang looks for the device libraries in amdgcn, at the root');
+    for (const name of devel) {
+        const pattern = new RegExp(`^${name.replaceAll('.', '\\.').replaceAll('*', '.*')}(/|$)`);
+        assert.deepEqual(
+            core.filter((file) => pattern.test(file)),
+            [],
+            name,
+        );
+    }
+});
+
+test('each module that uses ROCm names the one tree', () => {
+    for (const [name, option] of [
+        ['oidn', '-DROCM_PATH='],
+        ['vertical3d', '-DV3D_HIP_PATH='],
+    ] as const) {
+        const module = moduleOf(name);
+        assert.ok(module.includes(`      - ${option}/app/tools/rocm\n`), name);
+        assert.ok(!module.includes('_rocm_sdk_'), name);
+    }
+});
+
 test('the manifest builds the HIP RT of the overlay port', () => {
     const commit = /REF ([0-9a-f]{40})/.exec(read('ports/hiprt/portfile.cmake'))?.[1];
     assert.ok(commit !== undefined && moduleOf('hiprt').includes(`/${commit}.tar.gz`));
