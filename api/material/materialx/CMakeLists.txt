@@ -1,6 +1,9 @@
 v3d_add_api_library(material_materialx
+	"Definition.h" "Definition.cxx"
+	"Definitions.h" "Definitions.cxx"
 	"Document.h" "Document.cxx"
 	"Libraries.h" "Libraries.cxx"
+	"Port.h"
 	"Translate.h" "Translate.cxx"
 	"internal/Folder.h" "internal/Folder.cxx"
 	"internal/Reader.h" "internal/Reader.cxx"

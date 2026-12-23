@@ -748,6 +748,16 @@ bool Controller::onEvent(const SDL_Event& event) {
         panels_.recall(event.key.key == SDLK_UP ? -1 : 1)) {
         return true;
     }
+    // delete and escape act on the nodes of a pattern graph the cursor is over
+    if (event.type == SDL_EVENT_KEY_DOWN && (event.key.key == SDLK_DELETE || event.key.key == SDLK_ESCAPE)) {
+        const std::optional<app::Places::Placed> placed = places_.placeOf(v3d::event::Event("panel"));
+        if (placed && placed->area < placed->layout->areas().size()) {
+            const std::size_t editor = placed->layout->areas()[placed->area].editor().id;
+            if (event.key.key == SDLK_DELETE ? panels_.remove(editor) : panels_.cancel(editor)) {
+                return true;
+            }
+        }
+    }
     // a key or text goes to the ui of the window it was typed in
     std::uint32_t typed = 0;
     switch (event.type) {

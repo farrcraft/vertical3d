@@ -13,15 +13,17 @@
 #include <vertical3d/src/control/PropertiesEditor.h>
 #include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
-#include <vertical3d/src/control/shading/InputRows.h>
+#include <vertical3d/src/control/shading/InputWidgets.h>
 #include <vertical3d/src/control/shading/MaterialEditor.h>
 #include <vertical3d/src/control/shading/MaterialsPanel.h>
+#include <vertical3d/src/control/shading/PatternEditor.h>
 #include <vertical3d/src/control/TimelineEditor.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/DisplayColours.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/selection/ChosenMaterial.h>
 
+#include <cstddef>
 #include <string>
 
 #include <boost/make_shared.hpp>
@@ -55,9 +57,11 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     panels_.add(control::RenderSettingsEditor::KIND, boost::make_shared<control::RenderSettingsEditor>(parts.document, parts.report));
     panels_.add(control::shading::MaterialsPanel::KIND,
         boost::make_shared<control::shading::MaterialsPanel>(parts.document, material, parts.report));
-    panels_.add(control::shading::MaterialEditor::KIND, boost::make_shared<control::shading::MaterialEditor>(
-        control::shading::InputRows::Parts{ .document = parts.document, .colours = boost::make_shared<render::DisplayColours>(),
-            .report = parts.report, .browse = parts.browse, .icons = parts.icons }, material));
+    const control::shading::InputWidgets::Parts inputs{ .document = parts.document, .colours = boost::make_shared<render::DisplayColours>(),
+        .report = parts.report, .browse = parts.browse, .icons = parts.icons };
+    panels_.add(control::shading::MaterialEditor::KIND, boost::make_shared<control::shading::MaterialEditor>(inputs, material));
+    patterns_ = boost::make_shared<control::shading::PatternEditor>(inputs, material, parts.adding);
+    panels_.add(control::shading::PatternEditor::KIND, patterns_);
     for (const std::string& kind : panels_.missing()) {
         logger.get()->error("No panel draws an editor of the kind {}, so an area showing one is empty", kind);
     }
@@ -77,6 +81,18 @@ bool PanelSet::recall(int step) {
     }
     console_->recall(step);
     return true;
+}
+
+/**
+ **/
+bool PanelSet::remove(std::size_t editor) {
+    return patterns_ && patterns_->remove(editor);
+}
+
+/**
+ **/
+bool PanelSet::cancel(std::size_t editor) {
+    return patterns_ && patterns_->cancel(editor);
 }
 
 };  // namespace v3d::editor

@@ -5,10 +5,15 @@
 
 #pragma once
 
+#include <api/material/Material.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/script/Arguments.h>
+
+#include <expected>
+#include <string>
 
 #include <boost/shared_ptr.hpp>
 
@@ -39,10 +44,26 @@ class MaterialCommands final {
 
  private:
     /**
-     * Set a number or a colour of a material's surface, as the input takes. A colour is linear,
-     * with the primaries of an sRGB display.
+     * Set an input of a material's surface, or of the pattern node or the displacement given, as
+     * the input takes. A colour with no space is linear, with the primaries of an sRGB display.
      **/
     Ran set(script::Arguments* arguments) const;
+
+    /**
+     * Add a pattern node, or a displacement, of a MaterialX definition.
+     **/
+    Ran add(script::Arguments* arguments) const;
+
+    /**
+     * Feed an input from a pattern node's output.
+     **/
+    Ran link(script::Arguments* arguments) const;
+
+    /**
+     * The material a script names, or why there is none.
+     **/
+    std::expected<boost::shared_ptr<const v3d::material::Material>, v3d::type::Failure> material(script::Arguments* arguments,
+        const std::string& command) const;
 
     /**
      * Assign a material to the mesh items named, or to the selected ones, on every face.

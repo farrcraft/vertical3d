@@ -66,13 +66,26 @@ change and from after it, and undo and redo put either in the scene. Its functio
   default.
 - **A change that cannot be made is a `type::Failure`** that says why. The scene may have no such
   material, or the material no such shader or node. An input is refused when it would give the
-  material a fault that `material::check()` finds.
+  material a fault that `material::check()` finds or, once it has pattern nodes, one that
+  `materialx::check()` finds against MaterialX's definitions.
   A fault the material has already does not stop another input being set.
 - **A change that changes nothing is a command whose `empty()` is true**, such as a rename to the
   name the material has.
 - **Undoing a deletion gives the material back to the slots that had it.**
 - **A drag in the material editor is one change.** Each step of it is written into the scene, and
   one command holds the material from the drag's start and its end.
+
+`command::Pattern` makes the changes to a material's pattern nodes, each a `command::Material` made
+and refused the same way:
+
+- **`add()`** adds a node of a MaterialX definition, or a displacement to a material with none. A
+  node with no name given is called after its definition's category. A name is made of letters,
+  digits and underscores, and takes a number when another node has it.
+- **`remove()`** deletes nodes, the displacement or the volume, and clears each input that read
+  them. The surface cannot be deleted.
+- **`rename()`** renames a node, and what reads it reads it by the new name.
+- **`link()`** clears inputs and feeds one from a node's output, as one change.
+- **`move()`** sets where a graph shows nodes. It changes nothing a render reads.
 
 A change to which materials meshes wear records one `command::Look`. Its functions `assign()`,
 `assignFaces()`, `renameSlot()` and `removeSlot()` each make one and leave the scene as it is.

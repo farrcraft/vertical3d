@@ -250,6 +250,35 @@ BOOST_FIXTURE_TEST_CASE(a_script_builds_a_look, Headless) {
 }
 
 /**
+ * A script builds a pattern: it adds nodes, sets their inputs by what each takes, and links them.
+ * What a material cannot take is refused with a notice.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_builds_a_pattern, Headless) {
+    BOOST_REQUIRE(table.run("material::create", { { "name", "Stone" } }));
+    const std::size_t depth = document->history()->undoDepth();
+    BOOST_REQUIRE(table.run("material::add_node", { { "material", "Stone" }, { "definition", "ND_fractal3d_float" }, { "name", "grain" } }));
+    BOOST_REQUIRE(table.run("material::set", { { "material", "Stone" }, { "node", "grain" }, { "input", "octaves" }, { "value", 5 } }));
+    BOOST_REQUIRE(table.run("material::add_node", { { "material", "Stone" }, { "definition", "ND_displacement_float" } }));
+    BOOST_REQUIRE(table.run("material::link",
+        { { "material", "Stone" }, { "from", "grain" }, { "output", "out" }, { "terminal", "displacement" }, { "input", "displacement" } }));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 4);
+    const boost::shared_ptr<const v3d::material::Material> stone = document->scene()->materialNamed("Stone");
+    BOOST_REQUIRE(stone);
+    BOOST_CHECK_EQUAL(std::get<int>(std::get<v3d::material::Constant>(stone->nodes.at("grain").inputs.at("octaves")).value), 5);
+    BOOST_CHECK(v3d::material::test::required(stone->displacement).inputs.contains("displacement"));
+
+    BOOST_CHECK(noticed(table.run("material::add_node", { { "material", "Stone" } })));
+    BOOST_CHECK(noticed(table.run("material::add_node", { { "material", "Stone" }, { "definition", "ND_nothing" } })));
+    BOOST_CHECK(noticed(table.run("material::set", { { "material", "Stone" }, { "node", "grain" }, { "input", "octaves" }, { "value", 1.5 } })));
+    BOOST_CHECK(noticed(table.run("material::set", { { "material", "Stone" }, { "node", "gone" }, { "input", "octaves" }, { "value", 1 } })));
+    BOOST_CHECK(noticed(table.run("material::link", { { "material", "Stone" }, { "from", "grain" } })));
+    BOOST_CHECK(noticed(table.run("material::link", { { "material", "Stone" }, { "from", "grain" }, { "input", "base_color" } })));
+    BOOST_CHECK(noticed(table.run("material::link",
+        { { "material", "Stone" }, { "from", "grain" }, { "terminal", "light" }, { "input", "base_weight" } })));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 4);
+}
+
+/**
  * A batch of a scene with a camera needs no view. With no window it writes each frame's RIB file
  * and the picture moya.exe renders from it, and the caption's status counts them.
  **/

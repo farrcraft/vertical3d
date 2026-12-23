@@ -57,7 +57,8 @@ void Graph::centre() noexcept {
 
 /**
  **/
-void Graph::cancel() noexcept {
+bool Graph::cancel() noexcept {
+    const bool dragging = drag_ != Drag::None;
     if (drag_ == Drag::Pan) {
         pan_ = grabbed_;
     }
@@ -65,6 +66,7 @@ void Graph::cancel() noexcept {
     travelled_ = false;
     offset_ = glm::vec2(0.0F);
     taken_.reset();
+    return dragging;
 }
 
 /**

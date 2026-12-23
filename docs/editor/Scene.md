@@ -504,10 +504,12 @@ material's base colour, as [Shaded views](#shaded-views) says. A render shows th
   with its id. `Scene::add()` and `Scene::remove()` add and remove one. Each moves the scene's
   revision.
 - **Changes are commands.** `command::Material` creates, duplicates, renames and deletes a
-  material, and sets its inputs, as [CommandsAndUndo.md](CommandsAndUndo.md#undo) describes. A
+  material, and sets its inputs, and `command::Pattern` changes its pattern nodes, as
+  [CommandsAndUndo.md](CommandsAndUndo.md#undo) describes. A
   duplicate has an id of its own. `Document::createMaterial()`, `duplicateMaterial()`,
-  `renameMaterial()`, `deleteMaterial()` and `setMaterialInput()` run them, each as one change in
-  the history.
+  `renameMaterial()`, `deleteMaterial()` and `setMaterialInput()` run them, and so do
+  `addPatternNode()`, `removePatternNodes()`, `renamePatternNode()`, `movePatternNodes()` and
+  `linkPatterns()`, each as one change in the history.
 
 **What an item wears.** A geometry holds named slots and the slot each face is in, as
 [Meshes](#meshes) describes. Each mesh item holds the material of each slot, by the slot's name, in
@@ -884,7 +886,7 @@ workspace, and a save that cannot keep one, show the reason as a notice.
 | Modelling | Front, Top, Left and Perspective, with an outliner over a properties editor down the right |
 | Perspective | One perspective view |
 | Animation | A perspective view, the outliner over the properties down the right, and along the foot a quarter of the height holding the timeline, the graph editor and the console as tabs |
-| Shading | A perspective view shaded smooth beside a rendered one, and down the right the materials over the material editor, with the outliner and the properties as a second tab of each |
+| Shading | A perspective view shaded smooth beside a rendered one, over the pattern graph, and down the right the materials over the material editor, with the outliner and the properties as a second tab of each |
 | Rendering | The render view, with the render settings beside it |
 
 A user whose settings hold a set of their own sees that set instead, so a workspace the editor
@@ -1263,7 +1265,8 @@ do.
   button with nothing to act on is disabled.
 
 **The material editor** (`material`) shows the slots of the selected mesh item, and the inputs of
-the chosen material. `shading::MaterialEditor` draws it, and `shading::InputRows` the inputs.
+the chosen material. `shading::MaterialEditor` draws it, `shading::InputRows` the headings, and
+`shading::InputWidgets` each input's row, which the pattern graph draws too.
 
 - With one mesh item selected, each slot is a row that names the slot and its material. A click
   chooses that material and the slot, which can then be renamed or removed. When another item is
@@ -1286,6 +1289,35 @@ the chosen material. `shading::MaterialEditor` draws it, and `shading::InputRows
 - A drag is written into the material as it happens, so the views and a render follow it.
   `shading::InputEdit` records it as one `command::Material` when it ends, or when another material
   is shown. Every other edit is one operation of the document.
+
+**The pattern graph** (`patterns`) shows the chosen material's terminals and pattern nodes as nodes
+joined by links, and edits them. `shading::PatternEditor` draws it with
+[`ui::graph::Graph`](../api/ui/ImmediateMode.md#a-graph-of-nodes), and `shading::PatternGraph`
+makes the graph of a material. Every edit is one operation of the document, so it is one change in
+the history, and a rendered view follows it.
+
+- **The nodes.** The surface has a node, and so do the displacement and the volume when the
+  material has one. A pattern node is titled by its name. Its sockets are its definition's inputs
+  and outputs, each in its type's colour. The surface's node has the inputs of the Base, Specular,
+  Emission and Geometry lobes, and every other input that is set. All Inputs shows the rest.
+- **A link** can be made only between an output and an input of one type. The input cannot be one
+  value over the surface, and the link cannot close a circle.
+- **Where a node is** is the material's own, so a save and an undo keep it, and MaterialX's
+  documents hold it. A node that was never moved is placed by what reads it: a column for each step
+  away from the terminals. The first drag settles every node where it is shown.
+- **The Node tab** beside the graph has the one selected node's name, its definition and its inputs.
+  They are set as the material editor's are. An input with a list of choices is a list, a vector has
+  a field for each component, and a file is chosen with the platform's dialog.
+- **The Add tab** lists the nodes a material can hold from MaterialX's own definitions, under each
+  of its groups. A kind of node with several definitions folds out to one for each choice of types.
+  Words typed over the list search it. A click adds the node in the middle of the graph and selects
+  it. A material with no displacement is offered one here.
+- **Delete** deletes the selected nodes, by the button or by the key while the cursor is over the
+  editor and no field is being typed in. The surface stays. Escape drops a drag under way.
+- **Frame All** puts the nodes in the middle.
+
+`scene::look::definitions()` gives the definitions, read from moya's own MaterialX libraries the
+first time they are needed.
 
 ## Shaded views
 

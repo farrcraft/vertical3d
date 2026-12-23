@@ -22,6 +22,7 @@
 #include <MaterialXCore/Node.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -88,6 +89,28 @@ const Material& named(const Read& read, const std::string& name) {
 }
 
 BOOST_AUTO_TEST_SUITE(materialx_document_test)
+
+// where a graph shows a node and a shader is kept, and an attribute that is no number is none
+BOOST_AUTO_TEST_CASE(positions_read_back) {
+    Material made = Material::make("placed");
+    required(made.surface).position = glm::vec2(4.0F, 0.25F);
+    required(made.surface).inputs["base_weight"] = Output { .node = "height", .output = {} };
+    made.nodes["height"] = Node { .definition = "ND_noise3d_float", .inputs = { { "position", Output { .node = "where", .output = {} } } },
+        .position = glm::vec2(-1.5F, 1.0F / 3.0F) };
+    made.nodes["where"] = Node { .definition = "ND_position_vector3" };
+    const Read read = roundTrip({ made });
+    BOOST_TEST_REQUIRE(read.materials.size() == 1U);
+    sameButId(read.materials.front(), made);
+
+    std::expected<std::string, v3d::type::Failure> text = v3d::material::materialx::writeText({ made }, libraries());
+    BOOST_TEST_REQUIRE(text.has_value());
+    const std::size_t at = text->find("xpos=\"-1.5\"");
+    BOOST_TEST_REQUIRE(at != std::string::npos);
+    text->replace(at, std::string("xpos=\"-1.5\"").size(), "xpos=\"left\"");
+    const std::expected<Read, v3d::type::Failure> odd = v3d::material::materialx::readText(*text, libraries());
+    BOOST_TEST_REQUIRE(odd.has_value());
+    BOOST_TEST(!odd->materials.front().nodes.at("height").position.has_value());
+}
 
 // a material of every kind of input, with patterns, writes as a valid document and reads back as
 // itself, with a new id

@@ -89,6 +89,8 @@ Material everyInput() {
     noise.inputs["vector4"] = Constant{ .type = Type::Vector4, .value = glm::vec4(4.0F, 3.0F, 2.0F, 1.0F) };
     noise.inputs["string"] = Constant{ .type = Type::String, .value = std::string("periodic") };
     noise.inputs["filename"] = Constant{ .type = Type::Filename, .value = std::string("C:\\looks\\a.png") };
+    noise.position = glm::vec2(-1.5F, 1.0F / 3.0F);
+    required(material.surface).position = glm::vec2(4.0F, 0.0F);
     material.nodes["noise"] = noise;
     material.nodes["empty"] = v3d::material::Node{ .definition = "ND_position_vector3" };
     return material;
@@ -227,13 +229,38 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_material_it_could_not_read_test) {
 }
 
 /**
+ * A material at version 1 has no positions, and reads as it was.
+ **/
+BOOST_AUTO_TEST_CASE(store_reads_a_material_of_version_1_test) {
+    const Scratch scratch("materials-first");
+    v3d::editor::scene::Scene written;
+    fill(&written);
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), written).has_value());
+    alter(scratch, "UPDATE materials SET type_version = 1, payload = json_remove(payload, '$.surface.position', "
+        "'$.displacement.position', '$.volume.position', '$.nodes.noise.position', '$.nodes.empty.position')");
+
+    v3d::editor::scene::Scene read;
+    v3d::editor::store::Scene reader(logger());
+    const std::expected<void, v3d::type::Failure> understood = reader.read(scratch.path(), &read);
+    BOOST_REQUIRE_MESSAGE(understood.has_value(), (understood.has_value() ? std::string() : understood.error().reason));
+    Material expected = everyInput();
+    required(expected.surface).position.reset();
+    expected.nodes.at("noise").position.reset();
+    const boost::shared_ptr<const Material> found = read.materialNamed(expected.name);
+    BOOST_REQUIRE(found != nullptr);
+    expected.id = found->id;
+    BOOST_CHECK(*found == expected);
+}
+
+/**
  * A material this build cannot read refuses the whole document, and says what is wrong with it.
  **/
 BOOST_AUTO_TEST_CASE(store_says_why_a_material_cannot_be_read_test) {
     const std::string set = "UPDATE materials SET payload = json_set(payload, ";
     const std::string every = ") WHERE name = 'Every input'";
     const std::map<std::string, std::string> damages = {
-        { "written by a later build", "UPDATE materials SET type_version = 2" },
+        { "written by a later build", "UPDATE materials SET type_version = 3" },
         { "no version this build can read", "UPDATE materials SET type_version = 0" },
         { "not a UUID in lower case", "UPDATE materials SET id = '00000000-0000-0000-0000-000000000000' WHERE name = 'Gold'" },
         { "Gold: its id is not a UUID", "UPDATE materials SET id = 'gold' WHERE name = 'Gold'" },
@@ -242,6 +269,8 @@ BOOST_AUTO_TEST_CASE(store_says_why_a_material_cannot_be_read_test) {
         { "a field its version does not define", set + "'$.light', 1" + every },
         { "its volume is not a shader", set + "'$.volume', 1" + every },
         { "surface: its definition is not a name", set + "'$.surface.definition', 1" + every },
+        { "surface: its position is not two finite numbers", set + "'$.surface.position', json('[1]')" + every },
+        { "node noise: its position is not two finite numbers", set + "'$.nodes.noise.position', 'left'" + every },
         { "surface: its inputs are not an object", set + "'$.surface.inputs', 1" + every },
         { "input base_color: its value is not of type color3", set + "'$.surface.inputs.base_color.constant.value', json('[1, 2]')" + every },
         { "input base_color: its type is not one", set + "'$.surface.inputs.base_color.constant.type', 'matrix33'" + every },

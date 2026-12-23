@@ -17,9 +17,11 @@
 
 #include <expected>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 
+#include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::material::materialx::internal {
@@ -47,6 +49,9 @@ class Writer {
 
     /** A node of a definition, named as near to a name as is free in a graph, or none. **/
     MaterialX::NodePtr addNode(const std::string& definition, const MaterialX::GraphElementPtr& graph, const std::string& name) const;
+
+    /** Sets where a graph shows a node, or nothing when the material has no position for it. **/
+    static void place(const MaterialX::NodePtr& node, const std::optional<glm::vec2>& position);
 
     /** The graph of the material's patterns, textures and attributes, made when first needed. **/
     const MaterialX::NodeGraphPtr& graph();

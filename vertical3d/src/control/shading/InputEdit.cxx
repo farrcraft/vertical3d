@@ -31,11 +31,11 @@ void InputEdit::write(const v3d::material::Id& material, const command::Material
     if (!made) {
         return;
     }
-    if (pending_ && (pending_->before->id != material || pending_->what != (*made)->name())) {
+    if (pending_ && (pending_->before->id != material || pending_->address != address)) {
         finish();
     }
     if (!pending_) {
-        pending_ = Pending{ .before = scene->material(material), .what = (*made)->name(), .clears = document_->history()->clears() };
+        pending_ = Pending{ .before = scene->material(material), .address = address, .what = (*made)->name(), .clears = document_->history()->clears() };
     }
     (*made)->redo();
 }

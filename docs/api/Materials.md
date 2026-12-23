@@ -33,6 +33,10 @@ Background: [ADR-0321](../adr/scene/0321-materials-openpbr-inputs-fed-by-texture
   definition, such as `ND_noise3d_color3`, and the inputs set on it. Its outputs are its
   definition's.
 
+A shader and a node may each have a `position`: where a graph of the material shows it, by its top
+left corner, with y down. One is about the size of a node. It changes nothing of how the material
+looks, and one with none is placed by whatever shows the graph.
+
 Only the inputs an artist sets are stored. An input left out takes its definition's default, so
 an input set to its default is still set, and a value changed back stays the artist's.
 
@@ -96,7 +100,7 @@ It needs no MaterialX.
   only a soft bound is sound.
 - On any shader or node: a constant whose value is not of its own type, an output of a node the
   material lacks, and a node that reads its own output through other nodes.
-- On any constant or texture: a number that is not finite.
+- On any constant, texture or position: a number that is not finite.
 
 `materialx::check()`, in [Libraries.h](../../api/material/materialx/Libraries.h), adds what
 MaterialX's definitions say. It reports:
@@ -117,6 +121,22 @@ in the environment. The translations below are added to them. The document is th
 moya imports its own definitions into it. The package installs the libraries where its CMake
 configuration's `MATERIALX_STDLIB_DIR` says, and moya copies them beside each program that reads
 materials.
+
+### The definitions as plain data
+
+`materialx::Definitions` ([Definitions.h](../../api/material/materialx/Definitions.h)) reads the
+libraries' node definitions once, for an editor that lists them and draws a node's inputs. What it
+gives names no MaterialX.
+
+- **`find()`** gives a `materialx::Definition` by its name: its category, its group, its inputs and
+  its outputs. `signature()` tells it from the others of its category, such as `color3`.
+- **An input** is a `materialx::Port`: its type, its default, its bounds, whether it is one value
+  over the surface, and the values it is chosen from. One with no default may read geometry
+  instead, which `geometry` names.
+- **`patterns()`** lists the definitions a pattern node can have: those whose every output is of a
+  type a material holds, by group and category.
+- **`shaders()`** lists those of a terminal, such as `displacement`.
+- **`outputOf()`** gives the output an input of a material reads.
 
 ## Writing and reading MaterialX
 
@@ -141,6 +161,7 @@ libraries do not hold or an input its definition does not declare.
   with its green channel turned over first by a `multiply` and an `add` when it points down. Each
   node is written only when it changes the image.
 - **An attribute** is a `geompropvalue` node.
+- **A position** is the node's `xpos` and `ypos`, which a read takes back.
 - **A name** that MaterialX cannot hold is written with each character it cannot hold made an
   underscore.
 

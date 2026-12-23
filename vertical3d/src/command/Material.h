@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -65,6 +66,8 @@ class Material final : public Command {
         Owner owner = Owner::Surface;
         std::string node{};    /**< the node's name, when the owner is a node **/
         std::string input{};
+
+        bool operator==(const Address&) const = default;
     };
 
     /**
@@ -91,11 +94,32 @@ class Material final : public Command {
     /**
      * Set what feeds one input, or with no input, clear it so it takes its definition's default.
      *
-     * It is refused when the material has no such shader or node, or when it would give the
-     * material a fault it does not have, as material::check() finds them.
+     * It is refused when the material has no such shader or node, and as change() refuses it.
      **/
     [[nodiscard]] static Made set(const boost::shared_ptr<scene::Scene>& scene, const v3d::material::Id& id, const Address& address,
         const std::optional<v3d::material::Input>& input);
+
+    /**
+     * A change of a material the scene holds into another with the same id.
+     *
+     * It is refused when it would give the material a fault it does not have, as
+     * material::check() finds them. A material with pattern nodes is held to MaterialX's
+     * definitions too, as materialx::check() does.
+     *
+     * @param what what to call the change
+     **/
+    [[nodiscard]] static Made change(const boost::shared_ptr<scene::Scene>& scene, const Held& held, const v3d::material::Material& changed,
+        const std::string& what);
+
+    /**
+     * The inputs an address is among, or null when the material has no such shader or node.
+     **/
+    static std::map<std::string, v3d::material::Input>* inputsOf(v3d::material::Material* material, const Address& address);
+
+    /**
+     * What an address is on, as a refusal names it.
+     **/
+    static std::string ownerOf(const Address& address);
 
     /**
      * @param change the material at both ends of the change

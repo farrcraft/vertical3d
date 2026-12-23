@@ -47,9 +47,9 @@ struct Material {
  * On OpenPBR Surface, an input it does not have, a constant of another type than the input's or
  * outside the input's range, and anything but a constant on a uniform input are each reported.
  * On any shader or node, three faults are reported: a constant whose value is not of its type, an
- * output of a node the material lacks, and a node that reads its own output. A constant or a
- * texture with a number that is not finite is reported too. Whether a node's definition exists and
- * takes its inputs is MaterialX's to say, which the MaterialX library checks.
+ * output of a node the material lacks, and a node that reads its own output. A constant, a
+ * texture or a position with a number that is not finite is reported too. Whether a node's
+ * definition exists and takes its inputs is MaterialX's to say, which the MaterialX library checks.
  **/
 std::vector<std::string> check(const Material& material);
 

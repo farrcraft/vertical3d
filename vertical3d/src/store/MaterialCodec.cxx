@@ -9,6 +9,7 @@
 #include <api/material/Constant.h>
 #include <api/material/Input.h>
 #include <api/material/Material.h>
+#include <api/material/Node.h>
 #include <api/material/Output.h>
 #include <api/material/Shader.h>
 #include <api/material/Texture.h>
@@ -27,6 +28,7 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "Payload.h"
 
@@ -43,6 +45,11 @@ template <typename T>
 using Read = std::expected<T, v3d::type::Failure>;
 
 using Inputs = std::map<std::string, v3d::material::Input>;
+
+/**
+ * The first version with the positions of a material's shaders and nodes.
+ **/
+constexpr std::int64_t POSITIONS = 2;
 
 /**
  * The names of a texture's choices, each in the order of its enum.
@@ -90,6 +97,13 @@ bool text(const boost::json::value& value, std::string* out) {
 
 boost::json::value json(const glm::vec2& value) {
     return boost::json::array{ value.x, value.y };
+}
+
+/**
+ * Where a graph shows a shader or a node, or null for none.
+ **/
+boost::json::value json(const std::optional<glm::vec2>& position) {
+    return position ? json(*position) : boost::json::value(nullptr);
 }
 
 boost::json::value json(const glm::vec4& value) {
@@ -163,7 +177,8 @@ boost::json::value writeShader(const std::optional<v3d::material::Shader>& shade
     if (!shader) {
         return nullptr;
     }
-    return boost::json::object{ { "definition", shader->definition }, { "version", shader->version }, { "inputs", writeInputs(shader->inputs) } };
+    return boost::json::object{ { "definition", shader->definition }, { "version", shader->version }, { "inputs", writeInputs(shader->inputs) },
+        { "position", json(shader->position) } };
 }
 
 /**
@@ -297,9 +312,34 @@ std::expected<void, v3d::type::Failure> readInputs(const std::string& where, con
 }
 
 /**
+ * The fields of a shader or a node at a version: those it had at the first, and its position after.
+ **/
+std::vector<std::string> fieldsAt(std::int64_t version, std::vector<std::string> first) {
+    if (version >= POSITIONS) {
+        first.emplace_back("position");
+    }
+    return first;
+}
+
+/**
+ * The position of a shader or a node, whose fields have been checked, into either.
+ * @param where what it is the position of, which a failure names
+ **/
+template <typename T>
+std::expected<void, v3d::type::Failure> readPosition(const std::string& where, const boost::json::object& fields, T* into) {
+    if (!fields.contains("position") || fields.at("position").is_null()) {
+        return {};
+    }
+    if (!numbers(fields.at("position"), 2, &into->position.emplace().x)) {
+        return v3d::type::fail(where + ": its position is not two finite numbers");
+    }
+    return {};
+}
+
+/**
  * Read a terminal's shader, or none for null.
  **/
-std::expected<void, v3d::type::Failure> readShader(const std::string& terminal, const boost::json::value& value,
+std::expected<void, v3d::type::Failure> readShader(std::int64_t version, const std::string& terminal, const boost::json::value& value,
     std::optional<v3d::material::Shader>* into) {
     if (value.is_null()) {
         return {};
@@ -308,14 +348,14 @@ std::expected<void, v3d::type::Failure> readShader(const std::string& terminal, 
         return v3d::type::fail("its " + terminal + " is not a shader");
     }
     const boost::json::object& fields = value.as_object();
-    if (auto known = exactly(fields, { "definition", "version", "inputs" }); !known) {
+    if (auto known = exactly(fields, fieldsAt(version, { "definition", "version", "inputs" })); !known) {
         return v3d::type::fail(terminal + ": " + known.error().reason);
     }
     v3d::material::Shader& shader = into->emplace();
     if (!text(fields.at("version"), &shader.version)) {
         return v3d::type::fail(terminal + ": its version is not a string");
     }
-    return readInputs(terminal, fields, &shader);
+    return readInputs(terminal, fields, &shader).and_then([&]() { return readPosition(terminal, fields, &shader); });
 }
 
 };  // namespace
@@ -325,7 +365,7 @@ std::expected<void, v3d::type::Failure> readShader(const std::string& terminal, 
 boost::json::object MaterialCodec::encode(const v3d::material::Material& material) {
     boost::json::object nodes;
     for (const auto& [name, node] : material.nodes) {
-        nodes[name] = boost::json::object{ { "definition", node.definition }, { "inputs", writeInputs(node.inputs) } };
+        nodes[name] = boost::json::object{ { "definition", node.definition }, { "inputs", writeInputs(node.inputs) }, { "position", json(node.position) } };
     }
     return { { "surface", writeShader(material.surface) }, { "displacement", writeShader(material.displacement) },
         { "volume", writeShader(material.volume) }, { "nodes", std::move(nodes) } };
@@ -342,9 +382,9 @@ std::expected<v3d::material::Material, v3d::type::Failure> MaterialCodec::decode
     }
     v3d::material::Material material;
     auto read = exactly(payload, { "surface", "displacement", "volume", "nodes" })
-        .and_then([&]() { return readShader("surface", payload.at("surface"), &material.surface); })
-        .and_then([&]() { return readShader("displacement", payload.at("displacement"), &material.displacement); })
-        .and_then([&]() { return readShader("volume", payload.at("volume"), &material.volume); });
+        .and_then([&]() { return readShader(version, "surface", payload.at("surface"), &material.surface); })
+        .and_then([&]() { return readShader(version, "displacement", payload.at("displacement"), &material.displacement); })
+        .and_then([&]() { return readShader(version, "volume", payload.at("volume"), &material.volume); });
     if (!read) {
         return std::unexpected(std::move(read.error()));
     }
@@ -357,11 +397,13 @@ std::expected<v3d::material::Material, v3d::type::Failure> MaterialCodec::decode
             return v3d::type::fail("node " + name + " is not an object");
         }
         const boost::json::object& fields = each.value().as_object();
-        if (auto known = exactly(fields, { "definition", "inputs" }); !known) {
+        if (auto known = exactly(fields, fieldsAt(version, { "definition", "inputs" })); !known) {
             return v3d::type::fail("node " + name + ": " + known.error().reason);
         }
-        if (auto inputs = readInputs("node " + name, fields, &material.nodes[name]); !inputs) {
-            return std::unexpected(std::move(inputs.error()));
+        v3d::material::Node& node = material.nodes[name];
+        auto filled = readInputs("node " + name, fields, &node).and_then([&]() { return readPosition("node " + name, fields, &node); });
+        if (!filled) {
+            return std::unexpected(std::move(filled.error()));
         }
     }
     return material;

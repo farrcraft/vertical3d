@@ -48,11 +48,12 @@ class InputEdit final {
 
  private:
     /**
-     * The material before the edit, what the change is called, and how many times the history had
-     * been cleared then.
+     * The material before the edit, the input edited, what the change is called, and how many times
+     * the history had been cleared then.
      **/
     struct Pending final {
         boost::shared_ptr<const v3d::material::Material> before;
+        command::Material::Address address;
         std::string what;
         std::size_t clears = 0;
     };

@@ -135,6 +135,12 @@ that section to its version, and the section becomes the release's notes.
   `Attribute "moya" "materialName"`, lists them with `"materials"`, and gives each face a
   `"uniform int slot"`. The Hydra delegate reads the materials bound to a mesh's `GeomSubset`s. The
   RIB reader takes a uniform parameter as one value for each face of a mesh or curve of a `Curves`.
+- The editor's Shading workspace has a pattern graph. It shows a material's MaterialX nodes and the
+  links between them, adds nodes from MaterialX's standard library, and edits them with undo.
+  Scripts build patterns with `material::add_node` and `material::link`, and `material::set`
+  reaches a node's inputs.
+- `materialx::Definitions` lists MaterialX's node definitions as plain data. A `material::Node` and
+  a `material::Shader` hold where a graph shows them, which MaterialX documents keep.
 
 ### Changed
 

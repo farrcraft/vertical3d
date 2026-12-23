@@ -22,6 +22,12 @@ namespace v3d::material::materialx::internal {
  **/
 std::string valueString(const Value& value, Type type);
 
+/**
+ * MaterialX's attributes for where a graph shows a node: across and down, in the size of a node.
+ **/
+inline constexpr const char* kAcross = "xpos";
+inline constexpr const char* kDown = "ypos";
+
 /** The value of a type whose components are the first of four, as a scale or a bias holds them. **/
 Value valueFrom(const glm::vec4& components, Type type);
 

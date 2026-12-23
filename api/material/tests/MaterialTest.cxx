@@ -25,6 +25,7 @@
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace {
@@ -158,7 +159,8 @@ BOOST_AUTO_TEST_CASE(a_value_out_of_range_is_reported) {
     BOOST_TEST(reports(found, "input base_color is 0.5, 1.25, 0.5, above its greatest, 1"));
 }
 
-// a constant and a texture with a number that is not finite are each reported, on any surface
+// a constant, a texture and a position with a number that is not finite are each reported, on any
+// surface
 BOOST_AUTO_TEST_CASE(a_number_that_is_not_finite_is_reported) {
     Material material = Material::make("Broken");
     Shader& surface = required(material.surface);
@@ -169,8 +171,12 @@ BOOST_AUTO_TEST_CASE(a_number_that_is_not_finite_is_reported) {
     texture.bias.w = std::numeric_limits<float>::quiet_NaN();
     surface.inputs["specular"] = texture;
     surface.inputs["metalness"] = number(1.0F);
+    surface.position = glm::vec2(std::numeric_limits<float>::quiet_NaN(), 0.0F);
+    material.nodes["lost"] = Node { .definition = "ND_position_vector3", .position = glm::vec2(0.0F, std::numeric_limits<float>::infinity()) };
     const std::vector<std::string> found = v3d::material::check(material);
-    BOOST_TEST(found.size() == 3U);
+    BOOST_TEST(found.size() == 5U);
+    BOOST_TEST(reports(found, "surface position holds a number that is not finite"));
+    BOOST_TEST(reports(found, "node lost's position holds a number that is not finite"));
     BOOST_TEST(reports(found, "input base holds a number that is not finite"));
     BOOST_TEST(reports(found, "input base_color holds a number that is not finite"));
     BOOST_TEST(reports(found, "input specular is a texture with a number that is not finite"));

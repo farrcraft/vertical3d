@@ -163,8 +163,9 @@ class Graph final {
 
     /**
      * Drop the drag under way, changing nothing, as an escape does.
+     * @return whether there was one
      **/
-    void cancel() noexcept;
+    bool cancel() noexcept;
 
  private:
     enum class Drag : std::uint8_t {

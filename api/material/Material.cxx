@@ -148,8 +148,16 @@ void checkOpenPbr(const std::string& where, const std::string& name, const Input
     }
 }
 
+/** Reports a position in a graph that is not finite. **/
+void checkPosition(const std::string& where, const std::optional<glm::vec2>& position, std::vector<std::string>& out) {
+    if (position && !finite(Value(*position))) {
+        out.push_back(where + " position holds a number that is not finite");
+    }
+}
+
 void checkShader(const Material& material, const Shader& shader, const std::string& terminal, std::vector<std::string>& out) {
     const std::string where = "material " + material.name + "'s " + terminal;
+    checkPosition(where, shader.position, out);
     for (const auto& [name, input] : shader.inputs) {
         checkInput(material, where, name, input, out);
         if (shader.definition == kOpenPbrSurface) {
@@ -233,6 +241,7 @@ std::vector<std::string> check(const Material& material) {
     }
     for (const auto& [name, node] : material.nodes) {
         const std::string where = "material " + material.name + "'s node " + name + "'s";
+        checkPosition(where, node.position, out);
         for (const auto& [input, feeding] : node.inputs) {
             checkInput(material, where, input, feeding, out);
         }

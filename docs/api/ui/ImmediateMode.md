@@ -232,7 +232,8 @@ A drag returns its edits on the frame it ends, so an app records them as one cha
 - A link let go over a socket it cannot join stays where it was.
 - Nodes are drawn in the model's order, and the cursor is on the last one drawn.
 - **The graph takes no keys.** An app binds its own, and acts on `selection()`: deleting the nodes,
-  for example. `cancel()` drops the drag under way, for an `escape` binding.
+  for example. `cancel()` drops the drag under way, for an `escape` binding, and returns whether
+  there was one.
 - **Positions are in pixels at a scale of 1.** `draw()` multiplies them by the layer's `scale()`, so
   a graph keeps its shape on any monitor. `Look::height` is in the canvas's pixels, as every
   widget's size is.

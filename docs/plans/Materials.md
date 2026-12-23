@@ -193,7 +193,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [14](#step-14--widgets-for-a-look) | Widgets for a look | `api/ui` | — | done |
 | [14b](#step-14b--the-editor-uses-the-platforms-dialogs) | The editor uses the platform's dialogs | `src/app` | — | done |
 | [15](#step-15--the-shading-workspace) | The Shading workspace | `src/control`, `src/view`, `data` | 0321, 0323 | done |
-| [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | open |
+| [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | done |
 | [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | done |
 | [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | done |
 | [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | done |
@@ -985,6 +985,24 @@ Each edit is one undo entry and reaches a rendering view as step 12 sends it.
 
 Cases build the pattern of moya's `materials-patterns.mtlx` through commands, and hold its
 render to moya's committed reference within five standard errors.
+
+**State, 2026-12-23: finished.** `shading::PatternEditor` is the pattern graph, under the two views
+of the Shading workspace. `shading::PatternGraph` makes the graph of a material and
+`shading::PatternList` lists MaterialX's definitions, which `materialx::Definitions` gives as plain
+data. `InputRows` gave its widgets to `shading::InputWidgets`, which both panels draw with.
+`command::Pattern` adds, deletes, renames, moves and links nodes. A material with nodes is now held
+to MaterialX's definitions as it is edited.
+
+Where a node is shown is a `position` on `material::Node` and `material::Shader`. MaterialX's
+documents hold it as `xpos` and `ypos`, and a material's payload is at version 2 for it.
+
+The reference case, `tests/render/PatternReferenceTest.cxx`, builds the three materials by script
+commands and renders `materials-surfaces` and `materials-displaced` with them. It needed
+`material::add_node`, `material::link`, and `node`, `terminal`, `vector` and `space` on
+`material::set`. For step 20 are left deleting, renaming and moving a node, clearing an input, and
+setting a string, a file, a flag, a vector of two or four, a texture or an attribute. For step 23 is
+left the manual: it does not describe the graph, and its picture of the Shading workspace is from
+before it.
 
 ### Step 17 — The readers read materials
 

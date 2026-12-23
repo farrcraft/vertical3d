@@ -26,12 +26,15 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <initializer_list>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -137,6 +140,19 @@ std::optional<Shader> Reader::shader(const mx::NodePtr& material, const std::str
     out.definition = def->getName();
     out.version = node->hasVersionString() ? node->getVersionString() : def->getVersionString();
     out.inputs = inputsOf(node, def);
+    out.position = positionOf(node);
+    return out;
+}
+
+std::optional<glm::vec2> Reader::positionOf(const mx::NodePtr& node) {
+    glm::vec2 out { 0.0F };
+    for (const auto& [attribute, into] : { std::pair(kAcross, &out.x), std::pair(kDown, &out.y) }) {
+        const std::string& text = node->getAttribute(attribute);
+        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), *into);
+        if (error != std::errc() || end != text.data() + text.size() || !std::isfinite(*into)) {
+            return std::nullopt;
+        }
+    }
     return out;
 }
 
@@ -322,7 +338,7 @@ std::optional<std::string> Reader::pattern(const mx::NodePtr& node) {
     }
     names_.insert(name);
     nodes_.emplace(node.get(), name);
-    building_.nodes[name] = Node { .definition = def->getName(), .inputs = {} };
+    building_.nodes[name] = Node { .definition = def->getName(), .inputs = {}, .position = positionOf(node) };
     std::map<std::string, Input> inputs = inputsOf(node, def);
     building_.nodes[name].inputs = std::move(inputs);
     return name;

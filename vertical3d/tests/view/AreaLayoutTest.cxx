@@ -673,7 +673,7 @@ BOOST_AUTO_TEST_CASE(the_shipped_workspaces_load) {
     BOOST_CHECK(kinds.at("Modelling").size() == 6U);
     BOOST_CHECK(kinds.at("Perspective") == (Areas{ { "viewport" } }));
     BOOST_CHECK(kinds.at("Animation") == (Areas{ { "viewport" }, { "viewport" }, { "outliner" }, { "properties" }, { "timeline", "graph", "console" } }));
-    BOOST_CHECK(kinds.at("Shading") == (Areas{ { "viewport" }, { "viewport" }, { "materials", "outliner" }, { "material", "properties" } }));
+    BOOST_CHECK(kinds.at("Shading") == (Areas{ { "viewport" }, { "viewport" }, { "patterns" }, { "materials", "outliner" }, { "material", "properties" } }));
     BOOST_CHECK(kinds.at("Rendering") == (Areas{ { "render-view" }, { "render-settings" } }));
 
     // the foot is a quarter of the window, tall enough for the timeline under its tabs

@@ -83,7 +83,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `role`, `count`, `data` | As in `buffers`: what the blob is, how many entries it holds, and the entries |
 | `materials` | `id` | The material's id, a UUID as text in lower case, the primary key |
 | | `name` | What the material is called |
-| | `type_version` | The version of its payload, `store::MaterialCodec::VERSION`, which is 1 |
+| | `type_version` | The version of its payload, `store::MaterialCodec::VERSION`, which is 2 |
 | | `payload` | A JSON object of what the material holds. The table checks that it is JSON |
 
 **The kinds**, a mesh at version 3 and the others at version 2. Every kind's payload
@@ -129,8 +129,11 @@ shared one saves its attributes once. A geometry is these blobs:
 the scene holds is written, though no item uses it. The payload has four fields:
 
 - `surface`, `displacement` and `volume`: the terminal's shader, or `null` for none. A shader is
-  `definition`, `version` and `inputs`.
-- `nodes`: the pattern nodes by their names, each with `definition` and `inputs`.
+  `definition`, `version`, `inputs` and `position`.
+- `nodes`: the pattern nodes by their names, each with `definition`, `inputs` and `position`.
+
+`position` is where the [pattern graph](Scene.md#panels) shows the shader or the node: two
+numbers, or `null` when it was never moved.
 
 `inputs` holds the inputs an artist set, by their names, and no other. Each is an object of one
 field, which says what feeds the input:
@@ -265,16 +268,17 @@ document has no materials. The first
 write to it adds what it lacks and sets the version to 7, in the same transaction as the rest of
 the write.
 
-A mesh and the geometry are at version 3, the other kinds at version 2, and the curves and the
-materials at version 1. A geometry at version 1 has its three blobs alone, and reads with no
-attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no material
-slots. A mesh at version 2 has no `materials`, and reads with none on any slot. The first write to
-the document writes every geometry at an older version again at version 3, under its id, whether it
-changed or not. A row at version 1 of its kind has no `order` in its payload, and its item turns in
-`XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in `buffers`,
-so each one reads back with geometry of its own. A read takes such a row as it is. The first write
-to the document writes every row at an older version again at its kind's version, whether its item
-changed or not.
+A mesh and the geometry are at version 3, the other kinds and the materials at version 2, and the
+curves at version 1. A material at version 1 has no `position` on its shaders and nodes, and reads
+with none. Its row is written at version 2 when the material changes. A geometry at version 1 has
+its three blobs alone, and reads with no attributes, so every face is flat. One at version 2 has no
+`slots` blob, and reads with no material slots. A mesh at version 2 has no `materials`, and reads
+with none on any slot. The first write to the document writes every geometry at an older version
+again at version 3, under its id, whether it changed or not. A row at version 1 of its kind has no
+`order` in its payload, and its item turns in `XYZ`. A mesh at version 1 has an empty payload and
+holds its geometry's three blobs in `buffers`, so each one reads back with geometry of its own. A
+read takes such a row as it is. The first write to the document writes every row at an older
+version again at its kind's version, whether its item changed or not.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,
 and no edit is pending. A read changes no item's values, which

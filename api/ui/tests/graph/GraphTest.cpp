@@ -256,15 +256,16 @@ BOOST_AUTO_TEST_CASE(a_cancelled_drag_changes_nothing) {
     frame(hover(imageTitle));
     frame(press(imageTitle));
     frame(hold(imageTitle + glm::vec2(80.0F)));
-    graph.cancel();
+    BOOST_CHECK(graph.cancel());
     frame(hold(imageTitle + glm::vec2(90.0F)));
     BOOST_CHECK(frame(release(imageTitle + glm::vec2(90.0F))).moved.empty());
 
     frame(hover(nothing));
     frame(press(nothing));
     frame(hold(nothing + glm::vec2(80.0F)));
-    graph.cancel();
+    BOOST_CHECK(graph.cancel());
     BOOST_CHECK(graph.pan() == glm::vec2(0.0F));
+    BOOST_CHECK(!graph.cancel());
 }
 
 /**

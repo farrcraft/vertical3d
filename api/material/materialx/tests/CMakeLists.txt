@@ -1,8 +1,9 @@
-# The MaterialX library, against MaterialX's standard libraries where the package installs them:
-# OpenPBR's table held to MaterialX's definition, materials written and read back, checked against
-# the definitions, and surfaces translated onto OpenPBR.
+# The MaterialX library, against MaterialX's standard libraries where the package installs them.
+# Its cases hold OpenPBR's table to MaterialX's definition and list the definitions as plain data.
+# They write materials and read them back, check them, and translate surfaces onto OpenPBR.
 v3d_add_test(material_materialx
 	"TestMain.cxx"
+	"DefinitionsTest.cxx"
 	"DocumentTest.cxx"
 	"LibrariesTest.cxx")
 

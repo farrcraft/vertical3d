@@ -19,10 +19,12 @@ namespace v3d::editor::store {
  * Writes and reads what a material's row holds beside its id and its name, as a JSON payload.
  *
  * The payload has the fields surface, displacement, volume and nodes. Each of the first three is a
- * shader, or null for a terminal with none. A shader has its definition, its version and its
- * inputs, and nodes has each pattern node by its name, with its definition and its inputs. The
- * inputs of either are those an artist set, by their names. Each is an object of one field, which
- * says what feeds the input: constant, texture, attribute or output.
+ * shader, or null for a terminal with none. A shader has its definition, its version, its inputs
+ * and its position, and nodes has each pattern node by its name, with its definition, its inputs
+ * and its position. The inputs of either are those an artist set, by their names. Each is an object
+ * of one field, which says what feeds the input: constant, texture, attribute or output. A position
+ * is where a graph shows the shader or the node, as two numbers, or null for none. Version 1 has no
+ * positions.
  *
  * A read is as strict as an item's: every field its version defines is there, and no other.
  **/
@@ -31,7 +33,7 @@ class MaterialCodec final {
     /**
      * The version of the payload this build writes.
      **/
-    static constexpr std::int64_t VERSION = 1;
+    static constexpr std::int64_t VERSION = 2;
 
     /**
      * @return the payload of a material

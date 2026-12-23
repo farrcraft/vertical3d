@@ -48,6 +48,10 @@ add_library("v3dlib_editor"
 	"src/control/RenderSettingsEditor.h" "src/control/RenderSettingsEditor.cxx"
 	"src/control/shading/InputEdit.h" "src/control/shading/InputEdit.cxx"
 	"src/control/shading/InputRows.h" "src/control/shading/InputRows.cxx"
+	"src/control/shading/InputWidgets.h" "src/control/shading/InputWidgets.cxx"
+	"src/control/shading/PatternEditor.h" "src/control/shading/PatternEditor.cxx"
+	"src/control/shading/PatternGraph.h" "src/control/shading/PatternGraph.cxx"
+	"src/control/shading/PatternList.h" "src/control/shading/PatternList.cxx"
 	"src/control/shading/MaterialEditor.h" "src/control/shading/MaterialEditor.cxx"
 	"src/control/shading/MaterialsPanel.h" "src/control/shading/MaterialsPanel.cxx"
 	"src/control/shading/NameField.h" "src/control/shading/NameField.cxx"
@@ -90,6 +94,7 @@ add_library("v3dlib_editor"
 	"src/scene/Importer.h" "src/scene/Importer.cxx"
 	"src/scene/look/EachInput.h" "src/scene/look/EachInput.cxx"
 	"src/scene/look/Imported.h" "src/scene/look/Imported.cxx"
+	"src/scene/look/Libraries.h" "src/scene/look/Libraries.cxx"
 	"src/scene/Export.h" "src/scene/Export.cxx"
 	"src/scene/Exporter.h" "src/scene/Exporter.cxx"
 	"src/scene/Evaluation.h" "src/scene/Evaluation.cxx"
@@ -164,6 +169,7 @@ add_library("v3dlib_editor"
 	"src/command/Settings.h" "src/command/Settings.cxx"
 	"src/command/Units.h" "src/command/Units.cxx"
 	"src/command/Material.h" "src/command/Material.cxx"
+	"src/command/Pattern.h" "src/command/Pattern.cxx"
 	"src/command/Look.h" "src/command/Look.cxx"
 	"src/command/TextureSet.h" "src/command/TextureSet.cxx"
 	"src/command/Placement.h" "src/command/Placement.cxx"
@@ -206,6 +212,7 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_interchange
 	v3dlib_log
 	v3dlib_material
+	v3dlib_material_materialx
 	v3dlib_material_textures
 	v3dlib_moya
 	v3dlib_render
@@ -217,11 +224,11 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_window)
 
 # PRIVATE: what only the editor's sources use. The renderer loads the ui's images, the project
-# store writes through the database, and the document imports glTF and USD. A render's materials
-# are written as MaterialX, and the controller reads the mouse's held buttons and shows the
-# version. moya is PUBLIC, since the moya delegate's header holds moya's scene
+# store writes through the database, and the document imports glTF and USD. The controller reads
+# the mouse's held buttons and shows the version. moya is PUBLIC, since the moya delegate's header
+# holds moya's scene, and so is the MaterialX library, whose definitions a header gives
 target_link_libraries("v3dlib_editor" PRIVATE v3dlib_asset_media v3dlib_database v3dlib_input v3dlib_interchange_gltf
-	v3dlib_interchange_usd v3dlib_material_materialx v3dlib_version)
+	v3dlib_interchange_usd v3dlib_version)
 
 # the shaded pass's own stages, which a view draws its meshes' surfaces with
 v3d_add_shader("v3dlib_editor" "shaders/shaded.vert")

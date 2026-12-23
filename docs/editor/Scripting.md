@@ -57,7 +57,9 @@ dialog's button.
 | `edit::rename` | `item`, `name` | [Setting values by name](#setting-values-by-name) |
 | `edit::set` | `items`, `path`, `value` | [Setting values by name](#setting-values-by-name) |
 | `material::create` | `name` | [Scene.md](Scene.md#materials) |
-| `material::set` | `material`, `input`, `value`, `color` | below |
+| `material::set` | `material`, `input`, `value`, `color`, `vector`, `space`, `node`, `terminal` | below |
+| `material::add_node` | `material`, `definition`, `name` | below |
+| `material::link` | `material`, `from`, `output`, `input`, `node`, `terminal` | below |
 | `material::assign` | `items`, `material` | [Scene.md](Scene.md#materials) |
 | `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
@@ -79,8 +81,17 @@ Every other command a script can run takes nothing.
 **A material** is named by its name. `material::create` gives a new one the lowest free number after
 a name that is taken, and calls one with no `name` `Material`. `material::set` sets one input of its
 surface, by its OpenPBR name: a number from `value`, or a colour from `color`, which is linear with
-the primaries of an sRGB display. It refuses an input of another type, and a value outside the
-input's range. `material::assign` gives the material to every face of the mesh items.
+the primaries of an sRGB display. `space` names another space for it, and an empty one is the
+working space. It refuses an input of another type, and a value outside the input's range.
+`material::assign` gives the material to every face of the mesh items.
+
+**A material's patterns** are built by name too. `material::add_node` adds a node of a MaterialX
+`definition`, such as `ND_noise3d_color3`, called `name` or else after its category, or a
+displacement when the definition is of one. `material::link` feeds an `input` from the node `from`,
+whose `output` is named only when it has several. The input is the surface's, or one of the pattern
+node `node` names, or of the `terminal` it names, which is `surface`, `displacement` or `volume`.
+`material::set` takes both the same way, and sets a whole number from `value` and a vector of three
+from `vector`.
 
 **A workspace** is named by its name. `workspace::open` shows it as its tab does, and refuses a name
 no workspace has.

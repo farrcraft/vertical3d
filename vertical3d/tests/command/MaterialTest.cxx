@@ -20,6 +20,7 @@
 #include <api/material/tests/Required.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
+#include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Group.h>
@@ -31,15 +32,19 @@
 #include <optional>
 #include <string>
 #include <tuple>
+#include <variant>
 #include <vector>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
 using v3d::editor::command::Material;
+using v3d::editor::command::Pattern;
 using Owner = Material::Address::Owner;
 using v3d::material::test::required;
 
@@ -522,6 +527,134 @@ BOOST_FIXTURE_TEST_CASE(make_unique_keeps_materials, Pair) {
     unique.undo();
     BOOST_CHECK(first->geometry() == second->geometry());
     BOOST_CHECK(worn(first) == before);
+}
+
+/**
+ * A pattern node takes its definition's category for a name, or the one given made into letters,
+ * digits and underscores, with a number when another has it. A displacement's definition gives the
+ * material that shader, once.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_node_is_added, Gilded) {
+    const v3d::material::Material before = held();
+    const Material::Made first = Pattern::add(scene, id, { .definition = "ND_noise3d_color3", .position = glm::vec2(-1.0F, 2.0F) });
+    BOOST_REQUIRE_MESSAGE(first.has_value(), (first ? std::string() : first.error().reason));
+    BOOST_CHECK_EQUAL((*first)->name(), "add node noise3d");
+    (*first)->redo();
+    BOOST_CHECK(held().nodes.at("noise3d") ==
+        (v3d::material::Node{ .definition = "ND_noise3d_color3", .position = glm::vec2(-1.0F, 2.0F) }));
+    const Material::Made second = Pattern::add(scene, id, { .definition = "ND_noise3d_float", .name = "noise" });
+    BOOST_REQUIRE(second.has_value());
+    (*second)->redo();
+    BOOST_CHECK(held().nodes.contains("noise2"));
+    const Material::Made odd = Pattern::add(scene, id, { .definition = "ND_noise3d_float", .name = "2 fine-grain" });
+    BOOST_REQUIRE(odd.has_value());
+    (*odd)->redo();
+    BOOST_CHECK(held().nodes.contains("_2_fine_grain"));
+    const Material::Made raised = Pattern::add(scene, id, { .definition = "ND_displacement_float" });
+    BOOST_REQUIRE(raised.has_value());
+    BOOST_CHECK_EQUAL((*raised)->name(), "add displacement");
+    (*raised)->redo();
+    BOOST_CHECK_EQUAL(required(held().displacement).definition, "ND_displacement_float");
+
+    const auto refused = [this](const std::string& definition, const std::string& reason) {
+        const Material::Made made = Pattern::add(scene, id, { .definition = definition });
+        BOOST_REQUIRE(!made.has_value());
+        BOOST_CHECK_MESSAGE(made.error().reason.find(reason) != std::string::npos, made.error().reason);
+    };
+    refused("ND_displacement_vector3", "has a displacement already");
+    refused("ND_no_such_node", "has no definition ND_no_such_node");
+    refused("ND_oren_nayar_diffuse_bsdf", "gives nothing an input of a material takes");
+    for (const Material::Made& each : { raised, odd, second, first }) {
+        (*each)->undo();
+    }
+    BOOST_CHECK(held() == before);
+}
+
+/**
+ * A link is refused when its ends are of two types, when a node would read itself, and when the
+ * input is one value over the surface. One change takes a link off one input and puts it on
+ * another.
+ **/
+BOOST_FIXTURE_TEST_CASE(nodes_are_linked, Gilded) {
+    const auto feed = [this](const Material::Address& to, const std::string& from) { return Pattern::link(scene, id, { .fed = to, .from = { .node = from } }); };
+    const auto refused = [](const Material::Made& made, const std::string& reason) {
+        BOOST_REQUIRE(!made.has_value());
+        BOOST_CHECK_MESSAGE(made.error().reason.find(reason) != std::string::npos, made.error().reason);
+    };
+    const auto run = [](const Material::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    run(Pattern::add(scene, id, { .definition = "ND_position_vector3", .name = "where" }));
+    run(Pattern::add(scene, id, { .definition = "ND_multiply_float", .name = "times" }));
+    run(feed({ .owner = Owner::Node, .node = "noise", .input = "position" }, "where"));
+    run(feed({ .owner = Owner::Node, .node = "times", .input = "in1" }, "noise"));
+    run(feed({ .input = "specular_roughness" }, "times"));
+    refused(feed({ .input = "base_color" }, "times"), "base_color");
+    refused(feed({ .owner = Owner::Node, .node = "times", .input = "in2" }, "times"), "times");
+    refused(feed({ .input = "geometry_thin_walled" }, "noise"), "geometry_thin_walled");
+    refused(feed({ .input = "coat_weight" }, "gone"), "gone");
+    refused(feed({ .owner = Owner::Node, .node = "gone", .input = "in1" }, "noise"), "no node gone");
+    // a constant of another type than the node takes is refused too
+    refused(Material::set(scene, id, { .owner = Owner::Node, .node = "times", .input = "in2" },
+        v3d::material::Constant{ .type = v3d::material::Type::Color3, .value = glm::vec3(1.0F) }), "in2");
+
+    const v3d::material::Material before = held();
+    const Material::Made moved = Pattern::link(scene, id,
+        { .cleared = { { .input = "specular_roughness" } }, .fed = Material::Address{ .input = "coat_roughness" }, .from = { .node = "times" } });
+    run(moved);
+    BOOST_CHECK(!required(held().surface).inputs.contains("specular_roughness"));
+    BOOST_CHECK(required(held().surface).inputs.at("coat_roughness") == v3d::material::Input(v3d::material::Output{ .node = "times" }));
+    (*moved)->undo();
+    BOOST_CHECK(held() == before);
+}
+
+/**
+ * A deleted node leaves what read it at its default, and undo joins it again. A renamed one is read
+ * by its new name. The surface is kept.
+ **/
+BOOST_FIXTURE_TEST_CASE(nodes_are_deleted_renamed_and_moved, Gilded) {
+    const auto run = [](const Material::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    run(Pattern::add(scene, id, { .definition = "ND_displacement_float" }));
+    run(Pattern::link(scene, id, { .fed = Material::Address{ .owner = Owner::Displacement, .input = "displacement" }, .from = { .node = "noise" } }));
+    run(Pattern::link(scene, id, { .fed = Material::Address{ .input = "specular_roughness" }, .from = { .node = "noise" } }));
+    const v3d::material::Material before = held();
+
+    const Material::Made renamed = Pattern::rename(scene, id, "noise", "bumps");
+    run(renamed);
+    BOOST_CHECK(!held().nodes.contains("noise"));
+    BOOST_CHECK_EQUAL(std::get<v3d::material::Output>(required(held().displacement).inputs.at("displacement")).node, "bumps");
+    BOOST_CHECK_EQUAL(std::get<v3d::material::Output>(required(held().surface).inputs.at("specular_roughness")).node, "bumps");
+    (*renamed)->undo();
+    BOOST_CHECK(held() == before);
+    const Material::Made same = Pattern::rename(scene, id, "noise", "noise");
+    BOOST_REQUIRE(same.has_value());
+    BOOST_CHECK((*same)->empty());
+    BOOST_CHECK(!Pattern::rename(scene, id, "gone", "bumps").has_value());
+    BOOST_CHECK(!Pattern::rename(scene, id, "noise", "").has_value());
+
+    const Material::Made moved = Pattern::move(scene, id, { { .node = { .owner = Owner::Node, .node = "noise" }, .position = glm::vec2(-1.0F) },
+        { .node = { .owner = Owner::Surface }, .position = glm::vec2(3.0F) } });
+    run(moved);
+    BOOST_CHECK(held().nodes.at("noise").position == glm::vec2(-1.0F));
+    BOOST_CHECK(required(held().surface).position == glm::vec2(3.0F));
+    (*moved)->undo();
+    BOOST_CHECK(!Pattern::move(scene, id, { { .node = { .owner = Owner::Volume } } }).has_value());
+
+    const Material::Made removed = Pattern::remove(scene, id, { { .owner = Owner::Node, .node = "noise" } });
+    BOOST_CHECK_EQUAL((*removed)->name(), "delete node noise");
+    run(removed);
+    BOOST_CHECK(held().nodes.empty());
+    BOOST_CHECK(required(held().displacement).inputs.empty());
+    BOOST_CHECK_EQUAL(required(held().surface).inputs.size(), 1U);
+    (*removed)->undo();
+    BOOST_CHECK(held() == before);
+    run(Pattern::remove(scene, id, { { .owner = Owner::Displacement } }));
+    BOOST_CHECK(!held().displacement.has_value());
+    BOOST_CHECK(!Pattern::remove(scene, id, { { .owner = Owner::Surface } }).has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

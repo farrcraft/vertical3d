@@ -43,6 +43,7 @@
 #include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
+#include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Settings.h>
@@ -675,6 +676,30 @@ Outcome Document::setMaterialInput(const v3d::material::Id& material, const comm
     const std::optional<v3d::material::Input>& input) {
     return alter(command::Material::set(scene_, material, address, input),
         {.name = "set material input", .done = (input ? "set " : "cleared ") + address.input}, address.input + " is as it was asked to be already");
+}
+
+Outcome Document::addPatternNode(const v3d::material::Id& material, const command::Pattern::Node& node) {
+    return alter(command::Pattern::add(scene_, material, node), {.name = "add node", .done = "added a node of " + node.definition}, "");
+}
+
+Outcome Document::removePatternNodes(const v3d::material::Id& material, const std::vector<command::Pattern::Address>& nodes) {
+    return alter(command::Pattern::remove(scene_, material, nodes),
+        {.name = "delete nodes", .done = "deleted " + counted(nodes.size(), "node", "nodes")}, "no node is given");
+}
+
+Outcome Document::renamePatternNode(const v3d::material::Id& material, const std::string& node, const std::string& name) {
+    return alter(command::Pattern::rename(scene_, material, node, name), {.name = "rename node", .done = "renamed the node " + node},
+        "it has that name already");
+}
+
+Outcome Document::movePatternNodes(const v3d::material::Id& material, const std::vector<command::Pattern::Place>& places) {
+    return alter(command::Pattern::move(scene_, material, places),
+        {.name = "move nodes", .done = "moved " + counted(places.size(), "node", "nodes")}, "they are there already");
+}
+
+Outcome Document::linkPatterns(const v3d::material::Id& material, const command::Pattern::Links& links) {
+    return alter(command::Pattern::link(scene_, material, links),
+        {.name = "link nodes", .done = links.fed ? "linked " + links.fed->input : std::string("unlinked the input")}, "the links are as they were asked to be");
 }
 
 Outcome Document::alter(const command::Material::Made& made, const Said& said, const std::string& unchanged) {

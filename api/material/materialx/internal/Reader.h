@@ -24,6 +24,8 @@
 #include <string>
 #include <string_view>
 
+#include <glm/vec2.hpp>
+
 namespace v3d::material::materialx::internal {
 
 /** One document's materials being read, as materialx::read() describes them. **/
@@ -79,6 +81,9 @@ class Reader {
 
     /** The inputs a node sets, each as an input of the material. **/
     std::map<std::string, Input> inputsOf(const MaterialX::NodePtr& node, const MaterialX::NodeDefPtr& def);
+
+    /** Where a node says a graph shows it, or none when it does not say or holds no number. **/
+    static std::optional<glm::vec2> positionOf(const MaterialX::NodePtr& node);
 
     /** What feeds an input of a type, or none when nothing does or what does is left out. **/
     std::optional<Input> inputOf(const MaterialX::InputPtr& input, Type type);

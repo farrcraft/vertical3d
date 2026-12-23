@@ -28,6 +28,8 @@
 #include <moya/libmoya/scene/Description.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <vertical3d/src/command/Material.h>
+#include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Delegate.h>
 #include <vertical3d/src/render/Layers.h>
@@ -53,6 +55,7 @@
 #include <stop_token>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include <boost/filesystem.hpp>
@@ -351,6 +354,37 @@ BOOST_AUTO_TEST_CASE(materials_an_edit_changes_its_network_alone_test) {
     BOOST_TEST(moya::describe(made) == translated(one.editor));
     BOOST_TEST(made.objects("shader").empty());
     BOOST_TEST(made.objects("material").empty());
+}
+
+/** An edit of a pattern changes the one node it is on, and moving a node changes nothing. **/
+BOOST_AUTO_TEST_CASE(materials_a_pattern_edit_reaches_the_scene_alone_test) {
+    Dressed one(everything());
+    moya::Scene made(moya::kinds());
+    render::SceneTranslator translator(&made);
+    translator.update(one.editor, one.editor.evaluate(), view(), output());
+    made.apply();
+    std::uint64_t built = made.version();
+    const auto run = [](const v3d::editor::command::Material::Made& edit) {
+        BOOST_REQUIRE_MESSAGE(edit.has_value(), (edit ? std::string() : edit.error().reason));
+        (*edit)->redo();
+    };
+    using Owner = v3d::editor::command::Material::Address::Owner;
+    const boost::shared_ptr<scene::Scene> held(&one.editor, [](scene::Scene*) {});
+    run(v3d::editor::command::Material::set(held, one.worn.id, { .owner = Owner::Node, .node = "noise", .input = "pivot" }, number(0.5F)));
+    BOOST_TEST(translator.update(one.editor, one.editor.evaluate(), view(), output()));
+    made.apply();
+    BOOST_TEST(changes(made, built) == (std::vector<std::string>{ "shader modified pivot" }), boost::test_tools::per_element());
+    built = made.version();
+
+    run(v3d::editor::command::Pattern::move(held, one.worn.id, { { .node = { .owner = Owner::Node, .node = "noise" }, .position = glm::vec2(2.0F) } }));
+    std::ignore = translator.update(one.editor, one.editor.evaluate(), view(), output());
+    made.apply();
+    BOOST_TEST(changes(made, built).empty());
+
+    run(v3d::editor::command::Pattern::remove(held, one.worn.id, { { .owner = Owner::Node, .node = "noise" } }));
+    BOOST_TEST(translator.update(one.editor, one.editor.evaluate(), view(), output()));
+    made.apply();
+    BOOST_TEST(moya::describe(made) == translated(one.editor));
 }
 
 BOOST_AUTO_TEST_CASE(materials_that_cannot_be_written_are_faults_test) {

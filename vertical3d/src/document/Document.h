@@ -15,6 +15,7 @@
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
+#include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
@@ -314,6 +315,16 @@ class Document final {
      **/
     Outcome setMaterialInput(const v3d::material::Id& material, const command::Material::Address& address,
         const std::optional<v3d::material::Input>& input);
+
+    /**
+     * Change a material's pattern nodes, each as one change: add one, delete some, rename one,
+     * move some and change the links between them, as command::Pattern does.
+     **/
+    Outcome addPatternNode(const v3d::material::Id& material, const command::Pattern::Node& node);
+    Outcome removePatternNodes(const v3d::material::Id& material, const std::vector<command::Pattern::Address>& nodes);
+    Outcome renamePatternNode(const v3d::material::Id& material, const std::string& node, const std::string& name);
+    Outcome movePatternNodes(const v3d::material::Id& material, const std::vector<command::Pattern::Place>& places);
+    Outcome linkPatterns(const v3d::material::Id& material, const command::Pattern::Links& links);
 
     /**
      * Give each mesh item among some items a material on every face, as one change. Items that

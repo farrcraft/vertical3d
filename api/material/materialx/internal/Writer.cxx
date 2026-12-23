@@ -85,6 +85,13 @@ mx::NodePtr Writer::addNode(const std::string& definition, const mx::GraphElemen
     return def ? graph->addNodeInstance(def, graph->createValidChildName(name)) : nullptr;
 }
 
+void Writer::place(const mx::NodePtr& node, const std::optional<glm::vec2>& position) {
+    if (position) {
+        node->setAttribute(kAcross, valueString(position->x, Type::Float));
+        node->setAttribute(kDown, valueString(position->y, Type::Float));
+    }
+}
+
 const mx::NodeGraphPtr& Writer::graph() {
     if (!graph_) {
         graph_ = document_->addNodeGraph(document_->createValidChildName("NG_" + name_));
@@ -98,6 +105,7 @@ Writer::Written Writer::writeNodes() {
         if (!made) {
             return v3d::type::fail("material " + material_.name + "'s node " + name + " is of " + node.definition + ", which the libraries do not hold");
         }
+        place(made, node.position);
         nodes_.emplace(name, made);
     }
     for (const auto& [name, node] : material_.nodes) {
@@ -126,6 +134,7 @@ std::expected<mx::NodePtr, v3d::type::Failure> Writer::writeShader(const Shader&
     if (!shader.version.empty() && shader.version != def->getVersionString()) {
         node->setVersionString(shader.version);
     }
+    place(node, shader.position);
     for (const auto& [input, feeding] : shader.inputs) {
         if (Written set = setInput(node, input, feeding, true); !set) {
             return std::unexpected(set.error());

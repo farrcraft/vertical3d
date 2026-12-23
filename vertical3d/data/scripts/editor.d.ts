@@ -50,9 +50,11 @@ declare namespace edit {
 }
 
 declare namespace material {
+    function add_node(args?: { material?: string; definition?: string; name?: string }): void;
     function assign(args?: { items?: string[]; material?: string }): void;
     function create(args?: { name?: string }): void;
-    function set(args?: { material?: string; input?: string; value?: number; color?: [number, number, number] }): void;
+    function link(args?: { material?: string; from?: string; output?: string; input?: string; node?: string; terminal?: string }): void;
+    function set(args?: { material?: string; input?: string; value?: number; color?: [number, number, number]; vector?: [number, number, number]; space?: string; node?: string; terminal?: string }): void;
 }
 
 declare namespace project {

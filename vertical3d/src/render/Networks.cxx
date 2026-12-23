@@ -8,7 +8,6 @@
 #include <api/material/Input.h>
 #include <api/material/Material.h>
 #include <api/material/materialx/Document.h>
-#include <api/material/materialx/Libraries.h>
 #include <api/material/Shader.h>
 #include <api/material/Texture.h>
 #include <api/type/Failure.h>
@@ -16,10 +15,9 @@
 #include <MaterialXCore/Document.h>
 #include <MaterialXCore/Interface.h>
 #include <MaterialXCore/Node.h>
-#include <moya/libmoya/Executable.h>
-#include <moya/libmoya/material/Library.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Value.h>
+#include <vertical3d/src/scene/look/Libraries.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
@@ -50,16 +48,6 @@ namespace moya = v3d::moya::scene;
 
 /** The input of a material node that names its volume's shader. **/
 constexpr const char* VOLUME = "volumeshader";
-
-/**
- * MaterialX's libraries, as moya's run-time directory holds them, read the first time a material
- * needs them.
- **/
-const std::expected<mx::DocumentPtr, v3d::type::Failure>& libraries() {
-    static const std::expected<mx::DocumentPtr, v3d::type::Failure> read =
-        v3d::material::materialx::readLibraries(v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory);
-    return read;
-}
 
 /** Take the file of each texture among some inputs from the working directory. **/
 void place(std::map<std::string, v3d::material::Input>* inputs) {
@@ -193,7 +181,7 @@ Networks Networks::of(const scene::Materials& materials) {
     if (materials.empty()) {
         return made;
     }
-    const std::expected<mx::DocumentPtr, v3d::type::Failure>& definitions = libraries();
+    const std::expected<mx::DocumentPtr, v3d::type::Failure>& definitions = scene::look::libraries();
     if (!definitions) {
         made.faults_.push_back("the materials are left out, because " + definitions.error().describe());
         return made;
@@ -247,7 +235,7 @@ const std::vector<std::string>& Networks::faults() const noexcept {
 }
 
 std::expected<std::string, v3d::type::Failure> Networks::text() const {
-    const std::expected<mx::DocumentPtr, v3d::type::Failure>& definitions = libraries();
+    const std::expected<mx::DocumentPtr, v3d::type::Failure>& definitions = scene::look::libraries();
     if (!definitions) {
         return std::unexpected(definitions.error());
     }

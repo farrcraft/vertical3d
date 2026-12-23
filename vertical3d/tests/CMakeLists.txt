@@ -37,6 +37,7 @@ v3d_add_test(vertical3d
 	"render/RIBExportVisitorTest.cxx"
 	"render/SceneTranslatorTest.cxx"
 	"render/MaterialsTest.cxx"
+	"render/PatternReferenceTest.cxx"
 	"store/ProjectTest.cxx"
 	"store/CodecTest.cxx"
 	"store/MaterialsTest.cxx"
@@ -75,6 +76,7 @@ v3d_add_test(vertical3d
 	"control/RenderSettingsEditorTest.cxx"
 	"control/shading/MaterialEditorTest.cxx"
 	"control/shading/MaterialsPanelTest.cxx"
+	"control/shading/PatternEditorTest.cxx"
 	"control/RenderViewTest.cxx"
 	"control/chrome/StatusBarTest.cxx"
 	"control/chrome/TopBarTest.cxx"
@@ -115,6 +117,7 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_animation
 	v3dlib_asset
 	v3dlib_brep
+	v3dlib_colour
 	v3dlib_curve
 	v3dlib_database
 	v3dlib_engine
@@ -131,7 +134,13 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_render
 	v3dlib_rib
 	v3dlib_type
-	v3dlib_ui)
+	v3dlib_ui
+	Imath::Imath
+	OpenEXR::OpenEXR)
+
+# the pattern case renders moya's reference scenes and compares them with moya's committed
+# renders, both read where they are kept
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA_FIXTURES="${V3D_ROOT}/moya/tests/data")
 
 # the batch cases run moya.exe where the build puts it, beside the libraries it loads
 add_dependencies(v3dtest_vertical3d moya)

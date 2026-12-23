@@ -13,6 +13,7 @@
 #include <vertical3d/src/control/Playback.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/control/shading/InputRows.h>
+#include <vertical3d/src/control/shading/PatternEditor.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/script/Journal.h>
@@ -67,9 +68,22 @@ class PanelSet final {
      **/
     bool recall(int step);
 
+    /**
+     * Take the delete key for an editor under the cursor: a pattern graph deletes its nodes.
+     * @return whether the editor took it
+     **/
+    bool remove(std::size_t editor);
+
+    /**
+     * Drop the drag under way in an editor under the cursor, as escape does.
+     * @return whether there was one
+     **/
+    bool cancel(std::size_t editor);
+
  private:
     control::Panels panels_;
     boost::shared_ptr<control::ConsoleEditor> console_;
+    boost::shared_ptr<control::shading::PatternEditor> patterns_;
 };
 
 };  // namespace v3d::editor

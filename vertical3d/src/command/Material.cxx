@@ -8,12 +8,15 @@
 #include <api/material/Id.h>
 #include <api/material/Input.h>
 #include <api/material/Material.h>
+#include <api/material/materialx/Libraries.h>
 #include <api/material/Shader.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/look/Libraries.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -32,39 +35,14 @@ namespace {
 const char* const MISSING = "the scene has no such material";
 
 /**
- * The inputs an address is among, or null when the material has no such shader or node.
+ * What is wrong with a material, by itself and, when it has patterns, by MaterialX's definitions.
  **/
-std::map<std::string, v3d::material::Input>* inputsOf(v3d::material::Material* material, const Material::Address& address) {
-    std::optional<v3d::material::Shader>* shader = nullptr;
-    switch (address.owner) {
-        case Material::Address::Owner::Surface:
-            shader = &material->surface;
-            break;
-        case Material::Address::Owner::Displacement:
-            shader = &material->displacement;
-            break;
-        case Material::Address::Owner::Volume:
-            shader = &material->volume;
-            break;
-        case Material::Address::Owner::Node: {
-            const auto found = material->nodes.find(address.node);
-            return found == material->nodes.end() ? nullptr : &found->second.inputs;
-        }
+std::vector<std::string> faultsOf(const v3d::material::Material& material) {
+    std::vector<std::string> faults = v3d::material::check(material);
+    if (!material.nodes.empty() && scene::look::libraries()) {
+        std::ranges::move(v3d::material::materialx::check(material, *scene::look::libraries()), std::back_inserter(faults));
     }
-    return shader->has_value() ? &(*shader)->inputs : nullptr;
-}
-
-/**
- * What an address is on, for a refusal.
- **/
-std::string ownerOf(const Material::Address& address) {
-    switch (address.owner) {
-        case Material::Address::Owner::Surface: return "surface";
-        case Material::Address::Owner::Displacement: return "displacement";
-        case Material::Address::Owner::Volume: return "volume";
-        case Material::Address::Owner::Node: return "node " + address.node;
-    }
-    return std::string();
+    return faults;
 }
 
 };  // namespace
@@ -128,8 +106,8 @@ Material::Made Material::set(const boost::shared_ptr<scene::Scene>& scene, const
     if (!held) {
         return v3d::type::fail(MISSING);
     }
-    const boost::shared_ptr<v3d::material::Material> changed = boost::make_shared<v3d::material::Material>(*held);
-    std::map<std::string, v3d::material::Input>* inputs = inputsOf(changed.get(), address);
+    v3d::material::Material changed = *held;
+    std::map<std::string, v3d::material::Input>* const inputs = inputsOf(&changed, address);
     if (inputs == nullptr) {
         return v3d::type::fail("material " + held->name + " has no " + ownerOf(address));
     }
@@ -141,13 +119,54 @@ Material::Made Material::set(const boost::shared_ptr<scene::Scene>& scene, const
     } else {
         inputs->erase(address.input);
     }
-    const std::vector<std::string> faults = v3d::material::check(*held);
-    for (const std::string& fault : v3d::material::check(*changed)) {
+    return change(scene, held, changed, (input ? "set " : "clear ") + address.input);
+}
+
+/**
+ **/
+Material::Made Material::change(const boost::shared_ptr<scene::Scene>& scene, const Held& held, const v3d::material::Material& changed,
+    const std::string& what) {
+    const std::vector<std::string> faults = faultsOf(*held);
+    for (const std::string& fault : faultsOf(changed)) {
         if (std::ranges::find(faults, fault) == faults.end()) {
             return v3d::type::fail(fault);
         }
     }
-    return boost::make_shared<Material>(scene, Change{ .before = held, .after = changed }, (input ? "set " : "clear ") + address.input);
+    return boost::make_shared<Material>(scene, Change{ .before = held, .after = boost::make_shared<const v3d::material::Material>(changed) }, what);
+}
+
+/**
+ **/
+std::map<std::string, v3d::material::Input>* Material::inputsOf(v3d::material::Material* material, const Address& address) {
+    std::optional<v3d::material::Shader>* shader = nullptr;
+    switch (address.owner) {
+        case Address::Owner::Surface:
+            shader = &material->surface;
+            break;
+        case Address::Owner::Displacement:
+            shader = &material->displacement;
+            break;
+        case Address::Owner::Volume:
+            shader = &material->volume;
+            break;
+        case Address::Owner::Node: {
+            const auto found = material->nodes.find(address.node);
+            return found == material->nodes.end() ? nullptr : &found->second.inputs;
+        }
+    }
+    return shader->has_value() ? &(*shader)->inputs : nullptr;
+}
+
+/**
+ **/
+std::string Material::ownerOf(const Address& address) {
+    switch (address.owner) {
+        case Address::Owner::Surface: return "surface";
+        case Address::Owner::Displacement: return "displacement";
+        case Address::Owner::Volume: return "volume";
+        case Address::Owner::Node: return "node " + address.node;
+    }
+    return std::string();
 }
 
 /**
