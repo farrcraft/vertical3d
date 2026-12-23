@@ -199,7 +199,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | done |
 | [20](#step-20--commands-and-scripts) | Commands and scripts | `src/app`, `data/scripts` | — | done |
 | [21](#step-21--the-robot-in-colour) | The robot in colour | `data/scripts/examples`, `tests/fixtures` | — | done |
-| [22](#step-22--the-milestones-checks) | The milestone's checks | `tests`, `moya/tests` | — | open |
+| [22](#step-22--the-milestones-checks) | The milestone's checks | `tests`, `moya/tests` | — | done |
 | [23](#step-23--the-documents) | The documents | `docs` | — | open |
 
 Paths without a root are under `vertical3d/`.
@@ -1206,6 +1206,25 @@ The robot is held to [the milestone's check](../roadmap/production/m02-Materials
 * **Its glTF export reads back.** The diorama loads `robot.glb` and its base colour texture
   through `api/asset`, and `api/interchange` reads every map. Blender's round trip keeps each
   material and its maps.
+
+**State, 2026-12-23: finished.** The suites of moya, the editor, interchange, the diorama and
+`api/asset` pass in `x64-Debug`, and the changed sources are clean in the `verify` tree.
+
+* **`tests/render/RobotTest.cxx` holds the render cases**, at 48 by 36 pixels and 256 samples
+  each. The view and its RIB render are the same picture. Leaving out a map moves its furthest
+  pixel by 16 errors for the base colour, 12 for the metalness, 425 for the emission, 14 for the
+  normal and 6 for the roughness. The USD and RIB renders lie 2.6 apart at most.
+* **Two defects are fixed.** `render::Triangles` wound every triangle clockwise from outside, so
+  the editor's view and its RIB export gave moya a surface facing inwards. The USD export wrote
+  meshes as single sided, so the delegate drew them unlike the editor. It now writes
+  `doubleSided`, and `fixtures/robot.usda` is made again. Blender's copies come out the same.
+* **`tests/document/RobotFilesTest.cxx` holds the file cases.** `robot.glb` gives every map as the
+  set's own texels. Blender's two round trips keep each material, each map and what each part
+  wears. An input at its default may be absent, since a reader leaves it out.
+* **The diorama's `LayoutTest.cxx`** decodes `robot.glb` and compares its base colour with the
+  set's.
+* **`tests/support/Headless.*`** holds what these cases share with `HeadlessTest.cxx`.
+* **The set is Blender's, not Painter's**, as the milestone's check now says.
 
 ### Step 23 — The documents
 

@@ -6,6 +6,7 @@ v3d_add_test(vertical3d
 	"HeadlessTest.cxx"
 	"support/Dialogs.h"
 	"support/Exports.h" "support/Exports.cxx"
+	"support/Headless.h" "support/Headless.cxx"
 
 	"view/AreaLayoutTest.cxx"
 	"view/AreaViewsTest.cxx"
@@ -38,6 +39,7 @@ v3d_add_test(vertical3d
 	"render/SceneTranslatorTest.cxx"
 	"render/MaterialsTest.cxx"
 	"render/PatternReferenceTest.cxx"
+	"render/RobotTest.cxx"
 	"store/ProjectTest.cxx"
 	"store/CodecTest.cxx"
 	"store/MaterialsTest.cxx"
@@ -50,6 +52,7 @@ v3d_add_test(vertical3d
 
 	"document/DocumentTest.cxx"
 	"document/ImportMaterialsTest.cxx"
+	"document/RobotFilesTest.cxx"
 	"document/TexturesTest.cxx"
 
 	"control/PlaybackTest.cxx"

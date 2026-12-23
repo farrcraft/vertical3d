@@ -171,6 +171,8 @@ that section to its version, and the section becomes the release's notes.
 
 - The Flatpak shows the CIE's notice for the colorimetric tables in moya.
 - `cmake --install` into a directory that holds an earlier install no longer fails.
+- The editor's renders and RIB exports give moya triangles that face outwards. They faced inwards.
+- A USD export's meshes are double sided, as the editor and moya draw them.
 
 ## [0.2.1] - 2026-12-20
 

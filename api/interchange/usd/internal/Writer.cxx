@@ -537,6 +537,9 @@ void Writer::fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     prim.CreateFaceVertexCountsAttr().Set(counts);
     prim.CreateFaceVertexIndicesAttr().Set(indices);
     prim.CreateSubdivisionSchemeAttr().Set(pxr::UsdGeomTokens->none);
+    // USD takes a mesh as single sided unless it says otherwise, and the scene's are seen and emit
+    // from both sides
+    prim.CreateDoubleSidedAttr().Set(true);
     pxr::VtVec3fArray extent;
     if (pxr::UsdGeomPointBased::ComputeExtent(points, &extent)) {
         prim.CreateExtentAttr().Set(extent);

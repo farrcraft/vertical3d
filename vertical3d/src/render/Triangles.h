@@ -23,6 +23,10 @@ namespace v3d::editor::render {
 /**
  * A mesh as a renderer draws it: every vertex's point, three corners for each triangle, and the
  * normals, texture coordinates and colours the mesh holds.
+ *
+ * A triangle winds counter-clockwise seen from outside, the reverse of a face's loop. The world is
+ * right-handed, so RI and moya take that side as the front. A renderer tells the inside of glass
+ * from the outside by it.
  **/
 struct Triangles {
     /** The slot of a triangle that is in none. **/

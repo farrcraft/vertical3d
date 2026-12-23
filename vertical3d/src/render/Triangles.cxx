@@ -162,7 +162,8 @@ Triangles::Named layerOf(const brep::Layer& layer, const std::vector<brep::Index
 }
 
 /**
- * Cut each face of a mesh into triangles, which gives their indices and their slots.
+ * Cut each face of a mesh into triangles, which gives their indices and their slots. Each winds
+ * counter-clockwise seen from outside, the side a renderer takes as a triangle's front.
  *
  * @param corners given the half edge each index stands for, which is the corner its values are
  *        held on
@@ -173,7 +174,7 @@ void cut(const brep::BRep& mesh, Triangles* made, std::vector<brep::Index>* corn
         const std::vector<brep::Index> loop = brep::faceLoop(mesh, face);
         const std::vector<std::array<brep::Index, 3>> triangles = brep::triangulateFace(mesh, face);
         for (const std::array<brep::Index, 3>& triangle : triangles) {
-            for (const brep::Index vertex : { triangle[0], triangle[2], triangle[1] }) {
+            for (const brep::Index vertex : triangle) {
                 made->indices.push_back(static_cast<std::int32_t>(vertex));
                 faces->push_back(face);
                 corners->push_back(*std::ranges::find_if(loop, [&mesh, vertex](brep::Index edge) { return mesh.edge(edge)->vertex() == vertex; }));

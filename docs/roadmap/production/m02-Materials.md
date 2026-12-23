@@ -63,3 +63,6 @@ decide moya's side.
 The robot, with a texture set from Painter, renders in moya from the editor with every map the
 set holds. Its USD export renders the same in moya's Hydra delegate, held by the statistical
 oracle.
+
+The suites check this on a set that Blender bakes, in the file names and channels of Painter's
+OpenPBR preset. No set exported by Painter itself has been read.

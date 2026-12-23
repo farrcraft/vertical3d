@@ -633,7 +633,8 @@ BOOST_AUTO_TEST_CASE(usd_a_scene_without_materials_has_no_surface_test) {
 
 /**
  * Normals every corner of a point agrees on are written on the points. The first UV set is st
- * and the first colour displayColor with displayOpacity, and a set on the corners is indexed.
+ * and the first colour displayColor with displayOpacity, and a set on the corners is indexed. The
+ * mesh is not subdivided, and is seen from both sides.
  **/
 BOOST_AUTO_TEST_CASE(usd_writes_primvars_as_usd_names_them_test) {
     const std::string path = writtenPath("primvars_written.usda");
@@ -654,6 +655,9 @@ BOOST_AUTO_TEST_CASE(usd_writes_primvars_as_usd_names_them_test) {
     pxr::TfToken scheme;
     mesh.GetSubdivisionSchemeAttr().Get(&scheme);
     BOOST_CHECK(scheme == pxr::UsdGeomTokens->none);
+    bool doubleSided = false;
+    mesh.GetDoubleSidedAttr().Get(&doubleSided);
+    BOOST_CHECK(doubleSided);
 }
 
 /**

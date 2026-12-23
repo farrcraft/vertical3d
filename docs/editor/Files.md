@@ -603,7 +603,9 @@ editor. The scene document stays the editor's own format, and the offline render
   it writes none
 - every face is cut into triangles as `brep::triangulateFace()` cuts it, because RI draws a
   polygon only when it is convex and flat, and a face of more than three corners need be
-  neither. Each triangle winds as its face's loop does
+  neither. Each triangle winds counter-clockwise seen from outside, the reverse of its face's loop.
+  RI turns the front of a polygon with the hand of the space it is in, and the world is
+  right-handed
 - geometry that two or more rendered items show is written once, as an object that each of
   their blocks places with `ObjectInstance`, as
   [Rendering.md](Rendering.md#what-is-rendered) describes

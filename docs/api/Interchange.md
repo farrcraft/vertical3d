@@ -504,7 +504,8 @@ What it writes:
   is an instanceable reference to it, so the stage shares it as instancing and `read()` gives it
   back as one mesh. Blender imports each as an instance of one collection.
 - **Meshes.** Polygons wound counter-clockwise, which is USD's `rightHanded`, with
-  `subdivisionScheme` `none` and an `extent`. Normals are the `normals` attribute, at
+  `subdivisionScheme` `none` and an `extent`. Each is `doubleSided`, as the editor and moya draw
+  it, so a material emits from both of its sides. Normals are the `normals` attribute, at
   `vertex` interpolation where every corner of a point agrees. The first UV set is `st`, and
   the first colour `displayColor`, with `displayOpacity` where any colour is not opaque. The
   other sets and every other attribute are primvars of their own names. An attribute on the

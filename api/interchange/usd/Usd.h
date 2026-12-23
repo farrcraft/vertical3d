@@ -107,11 +107,11 @@ namespace v3d::interchange::usd {
  * once beneath the abstract prim Prototypes, and each child prim is an instanceable reference
  * to it.
  *
- * A mesh is written as polygons with no subdivision scheme, keeping its creases. Its normals are
- * the normals attribute, at vertex interpolation where every corner of a point agrees. The
- * first UV set is st and the first colour displayColor, with displayOpacity where any colour is
- * not opaque. The other sets and every other attribute are primvars of their names. An
- * attribute on the corners is indexed, so each different value is stored once.
+ * A mesh is written as polygons with no subdivision scheme, seen from both sides, keeping its
+ * creases. Its normals are the normals attribute, at vertex interpolation where every corner of
+ * a point agrees. The first UV set is st and the first colour displayColor, with displayOpacity
+ * where any colour is not opaque. The other sets and every other attribute are primvars of their
+ * names. An attribute on the corners is indexed, so each different value is stored once.
  *
  * A perspective camera's angle of view is its focal length over a vertical aperture, and an
  * orthographic camera's extent its apertures. A camera with no far plane has one infinitely far
