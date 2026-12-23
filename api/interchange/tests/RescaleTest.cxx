@@ -18,6 +18,7 @@
 #include <api/material/Output.h>
 #include <api/material/Shader.h>
 #include <api/material/Texture.h>
+#include <api/material/tests/Required.h>
 
 #include <string>
 #include <variant>
@@ -99,12 +100,13 @@ BOOST_AUTO_TEST_CASE(a_materials_lengths_are_scaled) {
     using v3d::interchange::test::number;
     using v3d::interchange::test::same;
     using v3d::material::Texture;
+    using v3d::material::test::required;
     const std::string surface(v3d::material::kOpenPbrSurface);
 
     v3d::material::Material glass;
     glass.surface = v3d::material::Shader { .definition = surface,
         .inputs = { { "transmission_depth", number(0.5F) }, { "specular_ior", number(1.4F) },
-            { "subsurface_radius", channel("depth.png", Texture::Channel::Red, 2.0F, 1.0F) } } };
+            { "subsurface_radius", channel("depth.png", Texture::Channel::Red, { .scale = 2.0F, .bias = 1.0F }) } } };
     glass.displacement = v3d::material::Shader { .definition = "ND_displacement_float", .inputs = { { "displacement", number(3.0F) } } };
     v3d::material::Material wax;
     wax.surface = v3d::material::Shader { .definition = surface,
@@ -114,15 +116,16 @@ BOOST_AUTO_TEST_CASE(a_materials_lengths_are_scaled) {
 
     v3d::interchange::rescale(&scene, 100.0F);
 
-    const auto& clear = scene.materials[0].surface->inputs;
+    const auto& clear = required(scene.materials[0].surface).inputs;
     BOOST_CHECK(same(clear.at("transmission_depth"), number(50.0F)));
     BOOST_CHECK(same(clear.at("specular_ior"), number(1.4F)));
-    BOOST_CHECK(same(clear.at("subsurface_radius"), channel("depth.png", Texture::Channel::Red, 200.0F, 100.0F)));
-    BOOST_CHECK(same(scene.materials[0].displacement->inputs.at("displacement"), number(3.0F)));
-    BOOST_CHECK(same(scene.materials[0].displacement->inputs.at("scale"), number(100.0F)));
-    const auto& waxy = scene.materials[1].surface->inputs;
+    BOOST_CHECK(same(clear.at("subsurface_radius"), channel("depth.png", Texture::Channel::Red, { .scale = 200.0F, .bias = 100.0F })));
+    const auto& raised = required(scene.materials[0].displacement).inputs;
+    BOOST_CHECK(same(raised.at("displacement"), number(3.0F)));
+    BOOST_CHECK(same(raised.at("scale"), number(100.0F)));
+    const auto& waxy = required(scene.materials[1].surface).inputs;
     BOOST_CHECK(same(waxy.at("subsurface_radius"), number(100.0F)));
-    BOOST_CHECK(waxy.at("transmission_depth") == wax.surface->inputs.at("transmission_depth"));
+    BOOST_CHECK(waxy.at("transmission_depth") == required(wax.surface).inputs.at("transmission_depth"));
     BOOST_CHECK_EQUAL(waxy.size(), 3U);
 }
 

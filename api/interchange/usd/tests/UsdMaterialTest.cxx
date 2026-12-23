@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/interchange/Image.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
@@ -11,9 +12,13 @@
 #include <api/material/Attribute.h>
 #include <api/material/Constant.h>
 #include <api/material/Material.h>
+#include <api/material/Output.h>
+#include <api/material/Shader.h>
 #include <api/material/Texture.h>
+#include <api/material/tests/Required.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -43,6 +48,7 @@ using v3d::interchange::test::number;
 using v3d::interchange::test::same;
 using v3d::interchange::test::whole;
 using v3d::material::Texture;
+using v3d::material::test::required;
 
 Imported readFile(const std::string& path) {
     const Read read = v3d::interchange::usd::read(path, V3D_MATERIALX_LIBRARIES);
@@ -67,8 +73,6 @@ std::string materialOf(const Imported& imported, const Mesh& mesh, std::size_t s
     BOOST_REQUIRE(mesh.slots[slot].material);
     return imported.scene.materials[*mesh.slots[slot].material].name;
 }
-
-};  // namespace
 
 BOOST_AUTO_TEST_SUITE(usd_material_test)
 
@@ -107,8 +111,8 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_blender_writes_test) {
     checkSurface(imported, "Leaf",
         { { "base_color", image("textures/leaf.png", "srgb_rec709_scene") }, { "specular_roughness", number(0.5F) },
             { "geometry_opacity", from("SR_Leaf_translation", "geometry_opacity_out") } });
-    checkNode(imported, "Leaf", "SR_Leaf_translation", "ND_UsdPreviewSurface_to_open_pbr_surface",
-        { { "opacity", seen }, { "opacityThreshold", number(0.5F) } });
+    checkNode(imported, "Leaf", "SR_Leaf_translation",
+        { .definition = "ND_UsdPreviewSurface_to_open_pbr_surface", .inputs = { { "opacity", seen }, { "opacityThreshold", number(0.5F) } } });
     // Blender writes the specular level as an input UsdPreviewSurface does not have
     BOOST_CHECK(hasNote(imported, "material Tinted's input specular is not one"));
     BOOST_CHECK_EQUAL(imported.notes.size(), 1U);
@@ -172,17 +176,16 @@ BOOST_AUTO_TEST_CASE(usd_reads_a_preview_network_test) {
     bumps.normalScale = 0.5F;
     bumps.green = Texture::Green::Down;
     checkSurface(imported, "Preview",
-        { { "base_color", tiles }, { "base_metalness", channel("textures/packed.png", Texture::Channel::Red, 0.5F, 0.25F) },
+        { { "base_color", tiles }, { "base_metalness", channel("textures/packed.png", Texture::Channel::Red, { .scale = 0.5F, .bias = 0.25F }) },
             { "specular_roughness", number(0.25F) }, { "specular_ior", number(1.4F) }, { "coat_weight", v3d::material::Attribute { .name = "worn" } },
             { "coat_roughness", number(0.2F) }, { "coat_ior", number(1.5F) }, { "geometry_opacity", number(0.5F) }, { "geometry_normal", bumps } });
     BOOST_CHECK(hasNote(imported, "material Preview's occlusion has no counterpart"));
     BOOST_CHECK(hasNote(imported, "material Preview has a texture that is black outside its image"));
 
-    const v3d::material::Material& preview = materialNamed(imported, "Preview");
-    BOOST_REQUIRE(preview.displacement);
-    BOOST_CHECK_EQUAL(preview.displacement->definition, "ND_displacement_float");
-    BOOST_CHECK(same(preview.displacement->inputs.at("displacement"), number(2.0F)));
-    BOOST_CHECK(same(preview.displacement->inputs.at("scale"), number(0.01F)));
+    const v3d::material::Shader& displacement = required(materialNamed(imported, "Preview").displacement);
+    BOOST_CHECK_EQUAL(displacement.definition, "ND_displacement_float");
+    BOOST_CHECK(same(displacement.inputs.at("displacement"), number(2.0F)));
+    BOOST_CHECK(same(displacement.inputs.at("scale"), number(0.01F)));
 }
 
 /**
@@ -206,9 +209,9 @@ BOOST_AUTO_TEST_CASE(usd_reads_a_materialx_network_test) {
     BOOST_REQUIRE_EQUAL(open.nodes.size(), 1U);
     BOOST_CHECK_EQUAL(open.nodes.at("Speckle").definition, "ND_noise2d_float");
     BOOST_CHECK(same(open.nodes.at("Speckle").inputs.at("amplitude"), number(0.5F)));
-    BOOST_REQUIRE(open.displacement);
-    BOOST_CHECK(same(open.displacement->inputs.at("displacement"), number(3.0F)));
-    BOOST_CHECK(same(open.displacement->inputs.at("scale"), number(0.02F)));
+    const v3d::material::Shader& displacement = required(open.displacement);
+    BOOST_CHECK(same(displacement.inputs.at("displacement"), number(3.0F)));
+    BOOST_CHECK(same(displacement.inputs.at("scale"), number(0.02F)));
 }
 
 /**
@@ -236,7 +239,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_a_packages_images_test) {
         BOOST_CHECK(each.bytes.starts_with("\x89PNG"));
     }
     BOOST_CHECK(imported.notes.empty());
-    BOOST_CHECK(same(materialNamed(imported, "Paint").surface->inputs.at("base_color"), colour(0.8F, 0.1F, 0.05F)));
+    BOOST_CHECK(same(required(materialNamed(imported, "Paint").surface).inputs.at("base_color"), colour(0.8F, 0.1F, 0.05F)));
 
     // Blender sets every input, and places the base colour's image by a chain of nodes
     const auto white = colour(1.0F, 1.0F, 1.0F);
@@ -252,10 +255,13 @@ BOOST_AUTO_TEST_CASE(usd_reads_a_packages_images_test) {
             { "thin_film_weight", none }, { "thin_film_thickness", none }, { "thin_film_ior", number(1.33F) }, { "emission_luminance", number(1.0F) },
             { "emission_color", from("node_012") }, { "geometry_opacity", number(1.0F) }, { "geometry_thin_walled", flag(false) },
             { "geometry_normal", from("bnode__Normal_Map") }, { "geometry_tangent", from("node_014") } });
-    checkNode(imported, "Mapped", "bnode__Normal_Map", "ND_normalmap_float", { { "in", from("node_011") }, { "scale", number(0.5F) } });
-    checkNode(imported, "Mapped", "node_011", "ND_convert_vector4_vector3", { { "in", image("bumps.png", "") } });
-    checkNode(imported, "Mapped", "node_012", "ND_convert_color4_color3", { { "in", image("glow.png", "srgb_rec709_scene") } });
-    checkNode(imported, "Mapped", "bnode__Separate_Color_Blue", "ND_extract_color3", { { "in", from("node_008") }, { "index", whole(2) } });
+    checkNode(imported, "Mapped", "bnode__Normal_Map",
+        { .definition = "ND_normalmap_float", .inputs = { { "in", from("node_011") }, { "scale", number(0.5F) } } });
+    checkNode(imported, "Mapped", "node_011", { .definition = "ND_convert_vector4_vector3", .inputs = { { "in", image("bumps.png", "") } } });
+    checkNode(imported, "Mapped", "node_012",
+        { .definition = "ND_convert_color4_color3", .inputs = { { "in", image("glow.png", "srgb_rec709_scene") } } });
+    checkNode(imported, "Mapped", "bnode__Separate_Color_Blue",
+        { .definition = "ND_extract_color3", .inputs = { { "in", from("node_008") }, { "index", whole(2) } } });
     const auto& placed = materialNamed(imported, "Mapped").nodes.at("bnode__Image_Texture_Color");
     BOOST_CHECK_EQUAL(placed.definition, "ND_image_color4");
     BOOST_CHECK(same(placed.inputs.at("texcoord"), from("node_005")));
@@ -265,3 +271,5 @@ BOOST_AUTO_TEST_CASE(usd_reads_a_packages_images_test) {
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+};  // namespace

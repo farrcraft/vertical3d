@@ -65,6 +65,16 @@ class Folder {
     static bool zero(const Term& term);
     static bool same(const Term& one, const Term& other);
     static Term made(const glm::vec4& components, Type type, const std::string& space);
+    /**
+     * What a constant multiplies each component a type has by, or its inverse for a division.
+     * None when it is not a constant, or when a division is by zero.
+     **/
+    static std::optional<glm::vec4> factorOf(const Term& term, Type type, bool inverse);
+    /**
+     * A value or a texture multiplied by a factor. The product of a value that names no colour
+     * space is in the factor's.
+     **/
+    static std::optional<Term> scaled(const Term& term, const glm::vec4& factor, Type type, const std::string& space);
 
     /** What feeds an input of a node of the graph. **/
     Folded input(const MaterialX::NodePtr& node, const std::string& name) const;

@@ -62,6 +62,12 @@ class Reader {
     static std::optional<Texture> textureOf(const MaterialX::NodePtr& top, Type type);
 
  private:
+    /** The name of the translation node a material keeps as a pattern, and the inputs it needs. **/
+    struct Kept {
+        std::string node;
+        std::set<std::string> inputs;
+    };
+
     /** Starts a material of a name, with a new id and no terminal, whose shaders are read next. **/
     void begin(const std::string& name);
 
@@ -88,6 +94,16 @@ class Reader {
      * zero.
      **/
     std::map<std::string, Input> translatedInputs(const MaterialX::NodePtr& node, const MaterialX::NodeDefPtr& def);
+
+    /**
+     * What an input of OpenPBR's node is, of a type, or none when it needs no input. An input the
+     * translation does not come to a value or a texture for is fed by the translation node, and
+     * adds the inputs it needs to those kept.
+     **/
+    std::optional<Input> translatedInput(const MaterialX::InputPtr& input, Type type, Kept* kept);
+
+    /** Whether an input of OpenPBR's holds its default, which is left out. **/
+    static bool atDefault(const std::string& name, const Input& input);
 
     /** Takes out of a surface's inputs those of each lobe that a weight of zero leaves unseen. **/
     static void dropUnseen(std::map<std::string, Input>* inputs);

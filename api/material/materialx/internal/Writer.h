@@ -12,6 +12,7 @@
 #include <api/material/Type.h>
 #include <api/type/Failure.h>
 #include <MaterialXCore/Document.h>
+#include <MaterialXCore/Interface.h>
 #include <MaterialXCore/Node.h>
 
 #include <expected>
@@ -38,6 +39,12 @@ class Writer {
 
     using Written = std::expected<void, v3d::type::Failure>;
 
+    /** The node that feeds an input, and which of its outputs does when it has several. **/
+    struct Feeding {
+        MaterialX::NodePtr node;
+        std::string output;
+    };
+
     /** A node of a definition, named as near to a name as is free in a graph, or none. **/
     MaterialX::NodePtr addNode(const std::string& definition, const MaterialX::GraphElementPtr& graph, const std::string& name) const;
 
@@ -55,6 +62,17 @@ class Writer {
      * input, outside the graph, is connected through an output of the graph.
      **/
     Written setInput(const MaterialX::NodePtr& node, const std::string& name, const Input& input, bool outside);
+
+    /**
+     * What feeds an input that has no value, as its definition declares it: a pattern node of the
+     * material, or nodes added for the attribute or the texture. The failure when nothing can
+     * starts with the text that says where the input is.
+     **/
+    std::expected<Feeding, v3d::type::Failure> feedingOf(const MaterialX::NodePtr& node, const MaterialX::InputPtr& declared, const Input& input,
+        const std::string& where);
+
+    /** Connects an input of a node, or an output of the graph, to the node that feeds it. **/
+    static void connect(const MaterialX::PortElementPtr& port, const Feeding& feeding);
 
     /** Connects the input of a node to the output of another, and gives the second back. **/
     static MaterialX::NodePtr fed(const MaterialX::NodePtr& node, const std::string& input, const MaterialX::NodePtr& from);

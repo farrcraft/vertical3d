@@ -149,49 +149,59 @@ Writer::Written Writer::setInput(const mx::NodePtr& node, const std::string& nam
         }
         return {};
     }
-    mx::NodePtr feeding;
-    std::string output;
+    const std::expected<Feeding, v3d::type::Failure> feeding = feedingOf(node, declared, input, where);
+    if (!feeding) {
+        return std::unexpected(feeding.error());
+    }
+    const mx::InputPtr set = node->addInput(name, typeName);
+    if (!outside) {
+        connect(set, *feeding);
+        return {};
+    }
+    const mx::OutputPtr through = graph()->addOutput(graph()->createValidChildName(name), typeName);
+    connect(through, *feeding);
+    set->setConnectedOutput(through);
+    return {};
+}
+
+std::expected<Writer::Feeding, v3d::type::Failure> Writer::feedingOf(const mx::NodePtr& node, const mx::InputPtr& declared, const Input& input,
+    const std::string& where) {
     if (const Output* reads = std::get_if<Output>(&input)) {
         const auto found = nodes_.find(reads->node);
         if (found == nodes_.end()) {
             return v3d::type::fail(where + " reads node " + reads->node + ", which the material does not have");
         }
-        feeding = found->second;
-        output = reads->output;
+        return Feeding { .node = found->second, .output = reads->output };
+    }
+    const std::string& typeName = declared->getType();
+    const std::optional<Type> type = typeNamed(typeName);
+    if (!type || (widthOf(*type) == 1 && *type != Type::Float)) {
+        return v3d::type::fail(where + " is a " + typeName + ", which no texture or attribute gives");
+    }
+    const std::string& name = declared->getName();
+    const std::string base = mx::createValidName(node->getName() + "_" + name);
+    mx::NodePtr made;
+    if (const Attribute* attribute = std::get_if<Attribute>(&input)) {
+        made = addNode("ND_geompropvalue_" + typeName, graph(), base + "_attribute");
+        if (made) {
+            made->setInputValue("geomprop", attribute->name, "string");
+        }
     } else {
-        const std::optional<Type> type = typeNamed(typeName);
-        if (!type || (widthOf(*type) == 1 && *type != Type::Float)) {
-            return v3d::type::fail(where + " is a " + typeName + ", which no texture or attribute gives");
-        }
-        const std::string base = mx::createValidName(node->getName() + "_" + name);
-        if (const Attribute* attribute = std::get_if<Attribute>(&input)) {
-            feeding = addNode("ND_geompropvalue_" + typeName, graph(), base + "_attribute");
-            if (feeding) {
-                feeding->setInputValue("geomprop", attribute->name, "string");
-            }
-        } else {
-            const Texture& texture = std::get<Texture>(input);
-            feeding = def->getName() == kTangentNormals && name == "normal" ? tangentNodes(texture, base) : textureNodes(texture, *type, isNormal(name), base);
-        }
-        if (!feeding) {
-            return v3d::type::fail(where + " needs a definition the libraries do not hold");
-        }
+        const Texture& texture = std::get<Texture>(input);
+        const bool tangent = name == "normal" && node->getNodeDefString() == kTangentNormals;
+        made = tangent ? tangentNodes(texture, base) : textureNodes(texture, *type, isNormal(name), base);
     }
-    const mx::InputPtr set = node->addInput(name, typeName);
-    if (!outside) {
-        set->setConnectedNode(feeding);
-        if (!output.empty()) {
-            set->setOutputString(output);
-        }
-        return {};
+    if (!made) {
+        return v3d::type::fail(where + " needs a definition the libraries do not hold");
     }
-    const mx::OutputPtr through = graph()->addOutput(graph()->createValidChildName(name), typeName);
-    through->setConnectedNode(feeding);
-    if (!output.empty()) {
-        through->setOutputString(output);
+    return Feeding { .node = made, .output = {} };
+}
+
+void Writer::connect(const mx::PortElementPtr& port, const Feeding& feeding) {
+    port->setConnectedNode(feeding.node);
+    if (!feeding.output.empty()) {
+        port->setOutputString(feeding.output);
     }
-    set->setConnectedOutput(through);
-    return {};
 }
 
 mx::NodePtr Writer::fed(const mx::NodePtr& node, const std::string& input, const mx::NodePtr& from) {

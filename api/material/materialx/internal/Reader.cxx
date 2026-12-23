@@ -159,8 +159,7 @@ std::map<std::string, Input> Reader::inputsOf(const mx::NodePtr& node, const mx:
 
 std::map<std::string, Input> Reader::translatedInputs(const mx::NodePtr& node, const mx::NodeDefPtr& def) {
     std::map<std::string, Input> out;
-    std::set<std::string> needed;
-    std::string pattern;
+    Kept kept;
     for (const mx::InputPtr& input : node->getInputs()) {
         const std::string& name = input->getName();
         const mx::InputPtr declared = def->getActiveInput(name);
@@ -168,41 +167,49 @@ std::map<std::string, Input> Reader::translatedInputs(const mx::NodePtr& node, c
         if (!type) {
             continue;
         }
-        const mx::NodePtr from = input->getConnectedNode();
-        std::optional<Input> read;
-        if (from && from->getCategory().ends_with("_to_open_pbr_surface")) {
-            const Folder folder(from);
-            const std::optional<Folder::Term> term = folder.output(input->getOutputString());
-            if (term && term->absent) {
-                continue;
-            }
-            if (term && term->given) {
-                read = inputOf(term->given, *type);
-            } else if (term && term->texture) {
-                read = *term->texture;
-            } else if (term && term->constant) {
-                read = *term->constant;
-            } else {
-                read = inputOf(input, *type);
-                if (read && std::holds_alternative<Output>(*read)) {
-                    pattern = std::get<Output>(*read).node;
-                    needed.merge(folder.needs(input->getOutputString()));
-                }
-            }
-        } else {
-            read = inputOf(input, *type);
+        std::optional<Input> read = translatedInput(input, *type, &kept);
+        if (read && !atDefault(name, *read)) {
+            out.emplace(name, std::move(*read));
         }
-        const Parameter* parameter = openPbrInput(name);
-        const Constant* constant = read ? std::get_if<Constant>(&*read) : nullptr;
-        if (!read || (constant != nullptr && parameter != nullptr && parameter->geometry.empty() && constant->value == parameter->value)) {
-            continue;
-        }
-        out.emplace(name, std::move(*read));
     }
-    if (!pattern.empty()) {
-        std::erase_if(building_.nodes.at(pattern).inputs, [&needed](const auto& each) { return !needed.contains(each.first); });
+    if (!kept.node.empty()) {
+        std::erase_if(building_.nodes.at(kept.node).inputs, [&kept](const auto& each) { return !kept.inputs.contains(each.first); });
     }
     return out;
+}
+
+std::optional<Input> Reader::translatedInput(const mx::InputPtr& input, Type type, Kept* kept) {
+    const mx::NodePtr from = input->getConnectedNode();
+    if (!from || !from->getCategory().ends_with("_to_open_pbr_surface")) {
+        return inputOf(input, type);
+    }
+    const Folder folder(from);
+    if (const std::optional<Folder::Term> term = folder.output(input->getOutputString())) {
+        if (term->absent) {
+            return std::nullopt;
+        }
+        if (term->given) {
+            return inputOf(term->given, type);
+        }
+        if (term->texture) {
+            return *term->texture;
+        }
+        if (term->constant) {
+            return *term->constant;
+        }
+    }
+    std::optional<Input> read = inputOf(input, type);
+    if (const Output* output = read ? std::get_if<Output>(&*read) : nullptr) {
+        kept->node = output->node;
+        kept->inputs.merge(folder.needs(input->getOutputString()));
+    }
+    return read;
+}
+
+bool Reader::atDefault(const std::string& name, const Input& input) {
+    const Parameter* parameter = openPbrInput(name);
+    const Constant* constant = std::get_if<Constant>(&input);
+    return constant != nullptr && parameter != nullptr && parameter->geometry.empty() && constant->value == parameter->value;
 }
 
 void Reader::dropUnseen(std::map<std::string, Input>* inputs) {

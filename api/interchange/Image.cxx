@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <format>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,7 +32,9 @@ std::string_view extensionOf(std::string_view bytes) {
     if (bytes.starts_with("\x76\x2F\x31\x01"sv)) {
         return ".exr";
     }
-    if (bytes.starts_with("RIFF"sv) && bytes.substr(0, 12).ends_with("WEBP"sv)) {
+    // a RIFF file starts with RIFF, its size and what it holds, each of four bytes
+    constexpr std::size_t RIFF_HEADER = 12;
+    if (bytes.starts_with("RIFF"sv) && bytes.substr(0, RIFF_HEADER).ends_with("WEBP"sv)) {
         return ".webp";
     }
     if (bytes.starts_with("II*\0"sv) || bytes.starts_with("MM\0*"sv)) {
@@ -72,7 +75,7 @@ std::string addImage(std::vector<Image>* images, std::string_view name, std::str
     };
     std::string file = stem + extension;
     for (int count = 1; taken(file); count++) {
-        file = stem + "_" + std::to_string(count) + extension;
+        file = std::format("{}_{}{}", stem, count, extension);
     }
     images->push_back({ .name = file, .bytes = std::move(bytes) });
     return file;

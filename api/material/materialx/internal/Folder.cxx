@@ -100,6 +100,48 @@ Folder::Term Folder::made(const glm::vec4& components, Type type, const std::str
     return out;
 }
 
+std::optional<glm::vec4> Folder::factorOf(const Term& term, Type type, bool inverse) {
+    std::optional<glm::vec4> factor = spread(term, type);
+    if (!factor || !inverse) {
+        return factor;
+    }
+    glm::vec4& components = *factor;
+    for (int i = 0; i < widthOf(type); ++i) {
+        if (components[i] == 0.0F) {
+            return std::nullopt;
+        }
+        components[i] = 1.0F / components[i];
+    }
+    return factor;
+}
+
+Folder::Folded Folder::scaled(const Term& term, const glm::vec4& factor, Type type, const std::string& space) {
+    bool unchanged = term.type == type;
+    for (int i = 0; i < widthOf(type); ++i) {
+        unchanged = unchanged && factor[i] == 1.0F;
+    }
+    if (unchanged) {
+        return term;
+    }
+    if (term.constant) {
+        if (!linear(*term.constant)) {
+            return std::nullopt;
+        }
+        return made(*spread(term, type) * factor, type, term.constant->colourSpace.empty() ? space : term.constant->colourSpace);
+    }
+    if (!term.texture || term.type != type) {
+        return std::nullopt;
+    }
+    Term out;
+    out.type = type;
+    out.texture = term.texture;
+    for (int i = 0; i < widthOf(type); ++i) {
+        out.texture->scale[i] *= factor[i];
+        out.texture->bias[i] *= factor[i];
+    }
+    return out;
+}
+
 Folder::Folded Folder::given(const std::string& name, Type type) const {
     mx::InputPtr input = translation_->getInput(name);
     if (!input) {
@@ -187,11 +229,11 @@ Folder::Folded Folder::node(const mx::NodePtr& node) const {
 
 Folder::Folded Folder::converted(const mx::NodePtr& node, Type type) const {
     const Folded from = input(node, "in");
-    const std::optional<glm::vec4> components = from ? spread(*from, type) : std::nullopt;
-    if (!components) {
+    if (!from || !from->constant) {
         return std::nullopt;
     }
-    return made(*components, type, from->constant->colourSpace);
+    const std::optional<glm::vec4> components = spread(*from, type);
+    return components ? Folded(made(*components, type, from->constant->colourSpace)) : std::nullopt;
 }
 
 Folder::Folded Folder::extracted(const mx::NodePtr& node) const {
@@ -233,40 +275,8 @@ Folder::Folded Folder::product(const mx::NodePtr& node, Type type, bool inverse)
     if (!right->constant || !linear(*right->constant)) {
         return std::nullopt;
     }
-    glm::vec4 factor = *spread(*right, type);
-    if (inverse) {
-        for (int i = 0; i < widthOf(type); ++i) {
-            if (factor[i] == 0.0F) {
-                return std::nullopt;
-            }
-            factor[i] = 1.0F / factor[i];
-        }
-    }
-    bool unchanged = left->type == type;
-    for (int i = 0; i < widthOf(type); ++i) {
-        unchanged = unchanged && factor[i] == 1.0F;
-    }
-    if (unchanged) {
-        return left;
-    }
-    if (left->constant) {
-        if (!linear(*left->constant)) {
-            return std::nullopt;
-        }
-        const std::string& space = left->constant->colourSpace.empty() ? right->constant->colourSpace : left->constant->colourSpace;
-        return made(*spread(*left, type) * factor, type, space);
-    }
-    if (!left->texture || left->type != type) {
-        return std::nullopt;
-    }
-    Term out;
-    out.type = type;
-    out.texture = left->texture;
-    for (int i = 0; i < widthOf(type); ++i) {
-        out.texture->scale[i] *= factor[i];
-        out.texture->bias[i] *= factor[i];
-    }
-    return out;
+    const std::optional<glm::vec4> factor = factorOf(*right, type, inverse);
+    return factor ? scaled(*left, *factor, type, right->constant->colourSpace) : std::nullopt;
 }
 
 Folder::Folded Folder::sum(const mx::NodePtr& node, Type type, float sign) const {
@@ -292,8 +302,8 @@ Folder::Folded Folder::sum(const mx::NodePtr& node, Type type, float sign) const
 }
 
 Folder::Folded Folder::mixed(const mx::NodePtr& node, Type type) const {
-    const Folded front = input(node, "fg");
-    const Folded back = input(node, "bg");
+    Folded front = input(node, "fg");
+    Folded back = input(node, "bg");
     const Folded weight = input(node, "mix");
     if (!front || !back) {
         return std::nullopt;
@@ -343,30 +353,30 @@ Folder::Folded Folder::computed(const mx::NodePtr& node, std::string_view catego
         return std::nullopt;
     }
     const Folded left = input(node, two ? "in1" : "in");
-    const std::optional<glm::vec4> a = left ? spread(*left, left->type) : std::nullopt;
-    if (!a || !linear(*left->constant)) {
+    const std::optional<glm::vec4> first = left ? spread(*left, left->type) : std::nullopt;
+    if (!first || !linear(*left->constant)) {
         return std::nullopt;
     }
     if (category == "sqrt") {
-        return made(glm::sqrt(glm::max(*a, glm::vec4(0.0F))), type, {});
+        return made(glm::sqrt(glm::max(*first, glm::vec4(0.0F))), type, {});
     }
     const Folded right = input(node, two ? "in2" : "low");
-    const std::optional<glm::vec4> b = right ? spread(*right, left->type) : std::nullopt;
-    if (!b) {
+    const std::optional<glm::vec4> second = right ? spread(*right, left->type) : std::nullopt;
+    if (!second) {
         return std::nullopt;
     }
     if (category == "max") {
-        return made(glm::max(*a, *b), type, {});
+        return made(glm::max(*first, *second), type, {});
     }
     if (category == "dotproduct") {
-        return made(glm::vec4(glm::dot(*a, *b)), type, {});
+        return made(glm::vec4(glm::dot(*first, *second)), type, {});
     }
     if (category == "power") {
-        return type == Type::Float ? Folded(made(glm::vec4(std::pow(a->x, b->x)), type, {})) : std::nullopt;
+        return type == Type::Float ? Folded(made(glm::vec4(std::pow(first->x, second->x)), type, {})) : std::nullopt;
     }
     const Folded high = input(node, "high");
-    const std::optional<glm::vec4> c = high ? spread(*high, left->type) : std::nullopt;
-    return c ? Folded(made(glm::clamp(*a, *b, *c), type, {})) : std::nullopt;
+    const std::optional<glm::vec4> most = high ? spread(*high, left->type) : std::nullopt;
+    return most ? Folded(made(glm::clamp(*first, *second, *most), type, {})) : std::nullopt;
 }
 
 Folder::Folded Folder::normal(const mx::NodePtr& node) const {

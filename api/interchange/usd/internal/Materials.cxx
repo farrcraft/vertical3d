@@ -15,7 +15,6 @@
 #include <api/material/Material.h>
 #include <api/material/materialx/Document.h>
 #include <api/material/Node.h>
-#include <api/material/OpenPbr.h>
 #include <api/material/Output.h>
 #include <api/material/Shader.h>
 #include <api/material/Texture.h>

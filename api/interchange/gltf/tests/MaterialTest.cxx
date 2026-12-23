@@ -4,11 +4,13 @@
  */
 
 #include <api/interchange/gltf/Gltf.h>
+#include <api/interchange/Image.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/tests/Looks.h>
 #include <api/material/Material.h>
 #include <api/material/Texture.h>
+#include <api/material/tests/Required.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -38,6 +40,7 @@ using v3d::interchange::test::materialNamed;
 using v3d::interchange::test::number;
 using v3d::interchange::test::whole;
 using v3d::material::Texture;
+using v3d::material::test::required;
 
 Imported readFile(const std::string& path, const boost::filesystem::path& materialx = V3D_MATERIALX_LIBRARIES) {
     const Read read = v3d::interchange::gltf::read(path, materialx);
@@ -50,8 +53,6 @@ const Mesh& meshNamed(const Imported& imported, const std::string& name) {
     BOOST_REQUIRE_MESSAGE(found != imported.scene.meshes.end(), "no mesh is named " + name);
     return *found;
 }
-
-};  // namespace
 
 BOOST_AUTO_TEST_SUITE(gltf_material_test)
 
@@ -95,8 +96,9 @@ BOOST_AUTO_TEST_CASE(gltf_reads_what_blender_writes_test) {
     checkSurface(imported, "Leaf",
         { { "base_color", image("textures/leaf.png", "srgb_rec709_scene") }, { "specular_roughness", number(0.5F) },
             { "geometry_opacity", from("SR_Leaf_translation", "geometry_opacity_out") } });
-    checkNode(imported, "Leaf", "SR_Leaf_translation", "ND_gltf_pbr_to_open_pbr_surface",
-        { { "alpha", channel("textures/leaf.png", Texture::Channel::Alpha) }, { "alpha_cutoff", number(0.5F) }, { "alpha_mode", whole(1) } });
+    checkNode(imported, "Leaf", "SR_Leaf_translation",
+        { .definition = "ND_gltf_pbr_to_open_pbr_surface",
+            .inputs = { { "alpha", channel("textures/leaf.png", Texture::Channel::Alpha) }, { "alpha_cutoff", number(0.5F) }, { "alpha_mode", whole(1) } } });
 }
 
 /**
@@ -109,7 +111,7 @@ BOOST_AUTO_TEST_CASE(gltf_primitives_become_slots_test) {
     BOOST_REQUIRE_EQUAL(pair.slots.size(), 2U);
     BOOST_CHECK_EQUAL(pair.slots[0].name, "Paint");
     BOOST_CHECK_EQUAL(pair.slots[1].name, "Brass");
-    BOOST_CHECK_EQUAL(blender.scene.materials[*pair.slots[1].material].name, "Brass");
+    BOOST_CHECK_EQUAL(blender.scene.materials[required(pair.slots[1].material)].name, "Brass");
     // five faces of the cube are painted, and one is brass
     BOOST_CHECK(pair.faceSlots == std::vector<std::int32_t>({ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1 }));
 
@@ -131,7 +133,7 @@ BOOST_AUTO_TEST_CASE(gltf_reads_the_images_a_file_holds_test) {
         BOOST_CHECK_MESSAGE(each.name.ends_with(".png"), each.name);
         BOOST_CHECK(each.bytes.starts_with("\x89PNG"));
     }
-    const auto& glow = std::get<Texture>(materialNamed(blender, "Mapped").surface->inputs.at("emission_color"));
+    const auto& glow = std::get<Texture>(required(materialNamed(blender, "Mapped").surface).inputs.at("emission_color"));
     BOOST_CHECK_EQUAL(glow.file, "glow.png");
 
     const Imported written = readFile("data/extensions.gltf");
@@ -155,8 +157,8 @@ BOOST_AUTO_TEST_CASE(gltf_reads_every_ratified_extension_test) {
 
     // a thickness is in nanometres in glTF and in micrometres in OpenPBR
     checkSurface(imported, "Film",
-        { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough }, { "thin_film_weight", channel(packed, Texture::Channel::Red, 0.8F) },
-            { "thin_film_thickness", channel(packed, Texture::Channel::Green, 0.4F, 0.1F) } });
+        { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough }, { "thin_film_weight", channel(packed, Texture::Channel::Red, { .scale = 0.8F }) },
+            { "thin_film_thickness", channel(packed, Texture::Channel::Green, { .scale = 0.4F, .bias = 0.1F }) } });
     checkSurface(imported, "Even film",
         { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough }, { "thin_film_weight", number(0.6F) }, { "thin_film_thickness", number(0.3F) },
             { "thin_film_ior", number(1.3F) } });
@@ -164,14 +166,15 @@ BOOST_AUTO_TEST_CASE(gltf_reads_every_ratified_extension_test) {
     Texture lacquered = image(packed, "data");
     lacquered.normalScale = 0.5F;
     checkSurface(imported, "Lacquer",
-        { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough }, { "coat_weight", channel(packed, Texture::Channel::Red, 0.7F) },
-            { "coat_roughness", channel(packed, Texture::Channel::Green, 0.6F) }, { "coat_ior", number(1.5F) },
+        { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough }, { "coat_weight", channel(packed, Texture::Channel::Red, { .scale = 0.7F }) },
+            { "coat_roughness", channel(packed, Texture::Channel::Green, { .scale = 0.6F }) }, { "coat_ior", number(1.5F) },
             { "geometry_coat_normal", lacquered } });
 
     checkSurface(imported, "Window",
-        { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough }, { "transmission_weight", channel(packed, Texture::Channel::Red, 0.9F) },
+        { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough },
+            { "transmission_weight", channel(packed, Texture::Channel::Red, { .scale = 0.9F }) },
             { "geometry_thin_walled", flag(true) } });
-    Texture lit = channel(base, Texture::Channel::Alpha, 0.6F);
+    Texture lit = channel(base, Texture::Channel::Alpha, { .scale = 0.6F });
     checkSurface(imported, "Paper",
         { { "base_color", white }, { "specular_roughness", rough }, { "subsurface_weight", lit }, { "subsurface_color", colour(0.9F, 0.8F, 0.7F) },
             { "subsurface_scatter_anisotropy", number(1.0F) }, { "geometry_thin_walled", flag(true) } });
@@ -182,7 +185,7 @@ BOOST_AUTO_TEST_CASE(gltf_reads_every_ratified_extension_test) {
     Texture tint = image(base, "srgb_rec709_scene");
     tint.scale = glm::vec4(0.5F, 0.6F, 0.7F, 1.0F);
     checkSurface(imported, "Tint",
-        { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough }, { "specular_weight", channel(base, Texture::Channel::Alpha, 0.4F) },
+        { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough }, { "specular_weight", channel(base, Texture::Channel::Alpha, { .scale = 0.4F }) },
             { "specular_color", tint } });
     Texture neon = image(base, "srgb_rec709_scene");
     neon.scale = glm::vec4(0.5F, 1.0F, 0.25F, 1.0F);
@@ -192,7 +195,8 @@ BOOST_AUTO_TEST_CASE(gltf_reads_every_ratified_extension_test) {
     Texture worn = image(packed, "data");
     worn.normalScale = 0.75F;
     checkSurface(imported, "Worn",
-        { { "base_color", white }, { "base_metalness", channel(packed, Texture::Channel::Blue, 0.5F) }, { "specular_roughness", channel(packed, Texture::Channel::Green, 0.25F) },
+        { { "base_color", white }, { "base_metalness", channel(packed, Texture::Channel::Blue, { .scale = 0.5F }) },
+            { "specular_roughness", channel(packed, Texture::Channel::Green, { .scale = 0.25F }) },
             { "geometry_normal", worn } });
     checkSurface(imported, "Foil",
         { { "base_color", white }, { "base_metalness", metal }, { "specular_roughness", rough } });
@@ -253,3 +257,5 @@ BOOST_AUTO_TEST_CASE(gltf_reads_a_scene_without_the_libraries_test) {
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+};  // namespace

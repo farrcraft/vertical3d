@@ -142,7 +142,10 @@ std::vector<std::string> untranslated(const MaterialX::NodePtr& surface) {
     std::vector<std::string> names;
     const mx::NodeDefPtr def = surface->getNodeDef();
     const Translation* translation = def ? translationOf(def->getName()) : nullptr;
-    const mx::NodeDefPtr translator = translation != nullptr ? definitionIn(surface->getDocument(), translation->translator) : nullptr;
+    if (translation == nullptr) {
+        return names;
+    }
+    const mx::NodeDefPtr translator = definitionIn(surface->getDocument(), translation->translator);
     if (!translator) {
         return names;
     }

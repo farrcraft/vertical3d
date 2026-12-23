@@ -10,9 +10,12 @@
 #include <api/material/Constant.h>
 #include <api/material/Input.h>
 #include <api/material/Material.h>
+#include <api/material/Node.h>
 #include <api/material/OpenPbr.h>
 #include <api/material/Output.h>
+#include <api/material/Shader.h>
 #include <api/material/Texture.h>
+#include <api/material/tests/Required.h>
 #include <api/material/Type.h>
 
 #include <algorithm>
@@ -36,6 +39,14 @@
 namespace v3d::interchange::test {
 
 using Inputs = std::map<std::string, v3d::material::Input>;
+
+/**
+ * What a channel's samples are multiplied by, and what is then added to them.
+ **/
+struct Adjustment {
+    float scale = 1.0F;
+    float bias = 0.0F;
+};
 
 inline v3d::material::Input number(float value) {
     return v3d::material::Constant { .type = v3d::material::Type::Float, .value = value, .colourSpace = {} };
@@ -73,11 +84,11 @@ inline v3d::material::Output from(const std::string& node, const std::string& ou
 /**
  * One channel of an image of data, scaled and biased.
  **/
-inline v3d::material::Texture channel(const std::string& file, v3d::material::Texture::Channel read, float scale = 1.0F, float bias = 0.0F) {
+inline v3d::material::Texture channel(const std::string& file, v3d::material::Texture::Channel read, const Adjustment& adjustment = {}) {
     v3d::material::Texture texture = image(file, "data");
     texture.channel = read;
-    texture.scale.x = scale;
-    texture.bias.x = bias;
+    texture.scale.x = adjustment.scale;
+    texture.bias.x = adjustment.bias;
     return texture;
 }
 
@@ -171,32 +182,33 @@ inline const v3d::material::Material& materialNamed(const Imported& imported, co
 inline void checkSurface(const Imported& imported, const std::string& name, const Inputs& expected) {
     const v3d::material::Material& material = materialNamed(imported, name);
     BOOST_REQUIRE_MESSAGE(material.surface.has_value(), name + " has no surface");
-    BOOST_CHECK_EQUAL(material.surface->definition, std::string(v3d::material::kOpenPbrSurface));
+    const v3d::material::Shader& surface = v3d::material::test::required(material.surface);
+    BOOST_CHECK_EQUAL(surface.definition, std::string(v3d::material::kOpenPbrSurface));
     for (const auto& [input, value] : expected) {
-        const auto read = material.surface->inputs.find(input);
-        BOOST_CHECK_MESSAGE(read != material.surface->inputs.end(), name + " has no " + input);
-        if (read != material.surface->inputs.end()) {
-            BOOST_CHECK_MESSAGE(same(read->second, value), name + "'s " + input + " is " + described(read->second) + ", not " + described(value));
+        const auto read = surface.inputs.find(input);
+        BOOST_CHECK_MESSAGE(read != surface.inputs.end(), name << " has no " << input);
+        if (read != surface.inputs.end()) {
+            BOOST_CHECK_MESSAGE(same(read->second, value), name << "'s " << input << " is " << described(read->second) << ", not " << described(value));
         }
     }
-    for (const auto& [input, value] : material.surface->inputs) {
-        BOOST_CHECK_MESSAGE(expected.contains(input), name + " has " + input + " as " + described(value) + ", which was not expected");
+    for (const auto& [input, value] : surface.inputs) {
+        BOOST_CHECK_MESSAGE(expected.contains(input), name << " has " << input << " as " << described(value) << ", which was not expected");
     }
 }
 
 /**
- * Check that a node of a material's patterns is of a definition, with the inputs expected and no
- * other.
+ * Check that a node of a material's patterns is of the definition expected, with the inputs
+ * expected and no other.
  **/
-inline void checkNode(const Imported& imported, const std::string& name, const std::string& node, const std::string& definition, const Inputs& expected) {
+inline void checkNode(const Imported& imported, const std::string& name, const std::string& node, const v3d::material::Node& expected) {
     const v3d::material::Material& material = materialNamed(imported, name);
     const auto found = material.nodes.find(node);
     BOOST_REQUIRE_MESSAGE(found != material.nodes.end(), name + " has no node " + node);
-    BOOST_CHECK_EQUAL(found->second.definition, definition);
-    BOOST_CHECK_EQUAL(found->second.inputs.size(), expected.size());
-    for (const auto& [input, value] : expected) {
+    BOOST_CHECK_EQUAL(found->second.definition, expected.definition);
+    BOOST_CHECK_EQUAL(found->second.inputs.size(), expected.inputs.size());
+    for (const auto& [input, value] : expected.inputs) {
         const auto read = found->second.inputs.find(input);
-        BOOST_CHECK_MESSAGE(read != found->second.inputs.end() && same(read->second, value), name + "'s " + node + " does not have the " + input + " expected");
+        BOOST_CHECK_MESSAGE(read != found->second.inputs.end() && same(read->second, value), name << "'s " << node << " does not have the " << input << " expected");
     }
 }
 

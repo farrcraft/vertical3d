@@ -12,6 +12,8 @@
 
 #include <boost/test/unit_test.hpp>
 
+namespace {
+
 BOOST_AUTO_TEST_SUITE(scene_test)
 
 /**
@@ -50,3 +52,5 @@ BOOST_AUTO_TEST_CASE(a_slot_has_a_name_of_its_own_test) {
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+};  // namespace
