@@ -31,6 +31,7 @@ document for its subject, which the table links to.
 | `npm.ts` | npm brings only pinned development tools, and no script imports a package | The tree | [Dependencies.md](Dependencies.md#typescript-tooling-from-npm) |
 | `notices.ts` | Every package that ships code has a copyright file, every font has a licence, and an install that holds moya's HIP back end has its notices. `--out` writes the notices file | A vcpkg install | [Dependencies.md](Dependencies.md#third-party-notices) |
 | `install.ts` | A Windows install tree holds every file moya denoises with and, with `--hip`, every file of its HIP back end, or without it none. It holds no file of AMD's HIP runtime. moya, asked for the GPU, renders and denoises from it, and says that no GPU opened only for the machine's reasons | An install tree | [Releasing.md](Releasing.md#the-check-of-the-install) |
+| `flatpak.ts` | The Flatpak holds every file of moya's HIP back end and of AMD's HIP runtime, with the runtime's notices, and not ROCm's compiler. moya, asked for the GPU, loads that runtime, finds no GPU and renders | A Flatpak's build directory | [Releasing.md](Releasing.md#amds-hip-runtime-in-the-flatpak) |
 | `changelog.ts` | A change to what a release ships adds its entry to `CHANGELOG.md` | Changed files | [Releasing.md](Releasing.md#the-changelog) |
 | `prose.ts` | The writing rules | Added lines | [Conventions.md](Conventions.md#writing), [Linting.md](Linting.md#prose) |
 | `boundary.ts` | Boundary input converted without a check | Added lines | [Conventions.md](Conventions.md#boundary-input) |
@@ -71,6 +72,9 @@ hand, name the tree:
 node scripts/install.ts --tree <dir> --hip
 ```
 
+`flatpak.ts` runs in [flatpak.yml](../../.github/workflows/flatpak.yml), on the directory
+flatpak-builder built in. It runs moya through `flatpak build`, so it runs on Linux alone.
+
 `failsfirst.ts` runs in [ctest.yml](../../.github/workflows/ctest.yml) too, on each pull
 request that changes more than documents. It runs in the job's part `beside`, on a runner of
 its own. That part sets up the Debug build's compiler, packages and software Vulkan driver, and
@@ -81,8 +85,8 @@ every new case as failing to build, and the gate would pass them.
 ## Before a commit
 
 [.pre-commit-config.yaml](../../.pre-commit-config.yaml) runs cpplint, zizmor and actionlint, and
-every gate but `failsfirst.ts`, `notices.ts`, `install.ts` and `commentsonly.ts`, before each
-commit, through [pre-commit](https://pre-commit.com/). Install it once, and turn it on
+every gate but `failsfirst.ts`, `notices.ts`, `install.ts`, `flatpak.ts` and `commentsonly.ts`,
+before each commit, through [pre-commit](https://pre-commit.com/). Install it once, and turn it on
 in each clone:
 
 ```

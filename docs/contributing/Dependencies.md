@@ -268,7 +268,8 @@ commit of its release tag.
   `-Dhiprt_DIR=<root>/x64-windows/share/hiprt`.
 - To update it, change the port's `version`, the commit and the archive's hash. Compare HIP RT's
   `scripts/bitcodes/compile.py` with the commands in `moya/libmoya/device/hip/CMakeLists.txt`,
-  which repeat it.
+  which repeat it. Change the Flatpak's module to the same commit, and check its options against the
+  port's.
 
 Background: [ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md)
 
@@ -489,6 +490,13 @@ Each CI job that compiles for HIP installs them on every run.
 [hip.yml](../../.github/workflows/hip.yml), packages.yml, ctest.yml and `scripts/portable/build.sh`
 each name the version, and it is moved in all of them and here at once.
 
+**The Flatpak's manifest names it too**, as the address and SHA-256 of two wheels,
+`rocm_sdk_core` and `rocm_sdk_devel`. flatpak-builder has no network while it builds, so it
+unpacks the wheels itself, and takes from them only what compiles HIP. A test in
+`scripts/tests/flatpak.test.ts` fails when its version is not hip.yml's. A new ROCm may add a
+library to those HIP's runtime links, which the module `hip-runtime` then has to carry with its
+notice, as [Releasing.md](Releasing.md#amds-hip-runtime-in-the-flatpak) describes.
+
 ## The CUDA toolkit
 
 The CUDA toolkit's nvcc compiles moya's OptiX programs. It is needed only with `V3D_MOYA_CUDA`
@@ -669,6 +677,11 @@ A release shows a licence for everything it ships, in one notices file.
 5. when the install holds moya's HIP back end, the notices in `scripts/notices/` of what is
    compiled into it: ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW.
 
+The Flatpak has no notices file. flatpak-builder installs each module's licences under
+`share/licenses/`, and the manifest names those of the HIP back end and of AMD's HIP runtime.
+`HIP_RUNTIME` in `notices.ts` gives each library of that runtime with its notices, which are in
+`scripts/notices/hip-runtime/`.
+
 Without `--out` the script is a check, and CI runs it on the Debug build's install. It fails
 when:
 
@@ -702,8 +715,8 @@ A package the runtime supplies is installed as its own project installs it, not 
 quickjs-ng both ways, and gives each the target name vcpkg's config package uses, so the link
 lines are the same in both builds.
 
-The thorvg and OpenUSD modules apply the patches in `ports/` by path, so a remade patch applies to
-both builds.
+The thorvg, OpenUSD, OSL, HIP RT and OIDN modules apply the patches in `ports/` by path, so a remade
+patch applies to both builds.
 
 Background: [ADR-0182](../adr/project/0182-releases-the-flatpak-takes-the-runtimes-libraries-and-builds-the-rest.md)
 

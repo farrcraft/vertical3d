@@ -65,6 +65,9 @@ the directories on a search path. Give full paths to work with files elsewhere.
   `--resume` and `--denoise` are refused with either. `--output` is refused with `--scene`, which
   writes no file. With `--hits`, an `--output` that does not end in `.exr` is refused, and
   otherwise one that ends in neither `.exr` nor `.png`.
+- **On Linux, rendering on a GPU is untested.** The Flatpak can render on AMD's RDNA 2, 3 and 4
+  GPUs, and nobody has yet run it on one. It needs Flatpak 1.18 or newer. If a picture looks
+  wrong, render it with `--device cpu`.
 - `--device` is refused with `--scene`, which renders nothing, and with `--maketexture`, and so
   is a name other than `cpu` or `gpu`.
 - `--gpu` is refused with `--scene` and with `--maketexture`, and so is a name other than `cuda`

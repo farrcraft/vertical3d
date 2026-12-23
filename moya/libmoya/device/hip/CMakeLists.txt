@@ -20,12 +20,16 @@ set(V3D_HIP_PATH "$ENV{HIP_PATH}" CACHE PATH "The ROCm whose clang compiles moya
 # compiles no hardware ray tracing for one. Windows drivers may hold HIP 6 alone, so each GPU of
 # RDNA 2, 3 and 4 is named there. The list is of the GPUs HIP RT traces on in hardware, in the order
 # of their generations.
+#
+# Elsewhere HIP is 7, and RDNA 2 and 3 have a generic target each. HIP RT's host library lays out an
+# RDNA 4 GPU's hierarchies for its hardware, and only kernels that name the GPU read that layout, so
+# each RDNA 4 GPU is named there too.
 if(WIN32)
 	set(targets gfx1030 gfx1031 gfx1032 gfx1033 gfx1034 gfx1035 gfx1036
 		gfx1100 gfx1101 gfx1102 gfx1103 gfx1150 gfx1151 gfx1152 gfx1153
 		gfx1200 gfx1201)
 else()
-	set(targets gfx10-3-generic gfx11-generic gfx12-generic)
+	set(targets gfx10-3-generic gfx11-generic gfx1200 gfx1201)
 endif()
 set(V3D_MOYA_HIP_TARGETS "${targets}" CACHE STRING "The GPU targets moya's HIP kernels are compiled for")
 
@@ -267,6 +271,10 @@ add_library(moya_hip SHARED
 	"internal/RuntimeGpu.h" "internal/RuntimeGpu.cxx"
 	"internal/RuntimeHierarchies.h" "internal/RuntimeHierarchies.cxx")
 set_target_properties(moya_hip PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+# an install holds HIP RT's library beside this one, where Windows looks without being told
+if(NOT WIN32)
+	set_target_properties(moya_hip PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
 target_compile_definitions(moya_hip PRIVATE __HIP_PLATFORM_AMD__ V3D_MOYA_HIP_CODE_OBJECTS="${names}")
 target_include_directories(moya_hip SYSTEM PRIVATE "${V3D_HIP_PATH}/include")
 target_link_libraries(moya_hip PRIVATE v3dlib_moya_gpu v3dlib_moya_hip v3dlib_type Boost::filesystem hiprt::hiprt ${CMAKE_DL_LIBS})
@@ -309,9 +317,14 @@ endfunction()
 
 # Installs beside the apps what v3d_moya_hip_libraries copies beside a build's, for moya, the editor
 # and hdMoya to load. The list of runtimes is left out, since it names a ROCm of this machine.
-# Without it the HIP library tries the runtimes a release uses.
+# Without it the HIP library tries the runtimes a release uses. OIDN's HIP device goes beside OIDN's
+# core, which is beside the apps on Windows alone. Elsewhere the core is the system's or the
+# Flatpak's, and its own install holds the device.
 function(v3d_install_moya_hip)
 	install(TARGETS moya_hip RUNTIME DESTINATION "${V3D_INSTALL_APP_DIR}" LIBRARY DESTINATION "${V3D_INSTALL_APP_DIR}")
-	install(FILES "$<TARGET_FILE:hiprt::hiprt>" "${V3D_MOYA_OIDN_HIP}" ${V3D_MOYA_HIP_CODE_OBJECTS} ${V3D_MOYA_HIPRT_KERNELS}
+	install(FILES "$<TARGET_FILE:hiprt::hiprt>" ${V3D_MOYA_HIP_CODE_OBJECTS} ${V3D_MOYA_HIPRT_KERNELS}
 		DESTINATION "${V3D_INSTALL_APP_DIR}")
+	if(WIN32)
+		install(FILES "${V3D_MOYA_OIDN_HIP}" DESTINATION "${V3D_INSTALL_APP_DIR}")
+	endif()
 endfunction()

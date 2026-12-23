@@ -501,6 +501,9 @@ holds:
 
 - every app's executable in `lib/vertical3d/`, with `data/` and `hdMoya/` beside it, and with
   `V3D_MOYA_OSL` on, `moya_osl`, `oslc`, `oslinfo` and `osl/`, laid out as on Windows;
+- with `V3D_MOYA_HIP` on, `moya_hip`, its code objects, and HIP RT's library and kernels in
+  `lib/vertical3d/` too. `moya_hip` finds HIP RT's library beside itself. OIDN's HIP device is left
+  out, since OIDN's own install holds it beside OIDN's core;
 - a relative link to each executable in `bin/`, so the apps are on the `PATH`.
 
 An app run through its link resolves it to the executable, so it reads `data/` from

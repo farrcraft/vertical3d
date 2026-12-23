@@ -10,9 +10,9 @@
  * together they take as long as the slowest, so leaving one out would save nothing.
  *
  * The scripts left out need a build, the network or a pull request, or a workflow runs them on
- * its cache or its feed: failsfirst.ts, notices.ts, install.ts, commentsonly.ts, docs.ts,
- * pictures.ts, prunecache.ts and prunefeed.ts. lock.ts runs a command under the build lock, and
- * checks nothing.
+ * its cache or its feed: failsfirst.ts, notices.ts, install.ts, flatpak.ts, commentsonly.ts,
+ * docs.ts, pictures.ts, prunecache.ts and prunefeed.ts. lock.ts runs a command under the build
+ * lock, and checks nothing.
  *
  * Usage: node scripts/precommit.ts
  *
@@ -61,6 +61,7 @@ export const NOT_COMMIT_GATES = [
     'commentsonly.ts',
     'docs.ts',
     'failsfirst.ts',
+    'flatpak.ts',
     'install.ts',
     'lock.ts',
     'notices.ts',

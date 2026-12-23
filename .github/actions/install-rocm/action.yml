@@ -1,7 +1,7 @@
 # Installs the ROCm whose clang compiles moya's HIP kernels and OIDN's HIP device, on a Windows
 # runner. hip.yml, packages.yml and ctest.yml install it through this action. Each names the version
 # in its own ROCM_VERSION, since the Linux jobs hand the same version to the portable image. The
-# versions are moved together.
+# versions are moved together, and with them the one the Flatpak's manifest names.
 #
 # ROCm comes from AMD's Python wheels, and nothing of it is cached: it is 4 GB unpacked, and
 # installs in a minute.

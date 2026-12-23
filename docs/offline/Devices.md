@@ -274,9 +274,9 @@ without the option, and a machine without HIP, render on the CPU as before.
 - **The kernels are compiled ahead of time**, by ROCm's clang, for the GPU targets
   `V3D_MOYA_HIP_TARGETS` lists. By default the list holds each GPU by name on Windows: RDNA 2's
   `gfx1030` to `gfx1036`, RDNA 3's `gfx1100` to `gfx1103` and `gfx1150` to `gfx1153`, and RDNA 4's
-  `gfx1200` and `gfx1201`. On Linux it holds one generic target for each generation,
-  `gfx10-3-generic`, `gfx11-generic` and `gfx12-generic`. Each target's kernels are linked with
-  HIP RT's bitcode into one code object. Nothing compiles kernel code at run time. A build tree
+  `gfx1200` and `gfx1201`. On Linux it holds `gfx10-3-generic` for RDNA 2, `gfx11-generic` for RDNA
+  3, and RDNA 4's two GPUs by name. Each target's kernels are linked with HIP RT's bitcode into one
+  code object. Nothing compiles kernel code at run time. A build tree
   keeps the list it was first configured with, so a tree older than a change of the default is
   configured with `-UV3D_MOYA_HIP_TARGETS`.
 - **HIP RT traces in hardware only on a target that names its GPU.** Its device code tests boxes and
@@ -286,6 +286,9 @@ without the option, and a machine without HIP, render on the CPU as before.
 - **HIP RT traces on RDNA 4 from HIP 6.4 on Windows.** RDNA 4 reads hierarchies of another layout.
   HIP RT's host library lays them out for RDNA 3 on an older HIP, and the kernels compiled for an
   RDNA 4 GPU do not read those. The HIP library refuses such a GPU there.
+- **An RDNA 4 GPU is always named, never covered by `gfx12-generic`.** On Linux HIP RT's host
+  library lays out its hierarchies for its hardware. HIP RT compiles the generic target for a GPU
+  with no ray tracing hardware, whose kernels read RDNA 3's layout.
 - **A ray given to HIP RT ends at the largest number, never at infinity.** The GPU's triangle test
   gives a miss a distance of infinity, which HIP RT takes for a hit on a ray that ends there.
 - **The configure stops when ROCm's clang cannot compile HIP against the host's standard
@@ -360,10 +363,14 @@ AMD's HIP runtime loads the code objects and runs the kernels. moya runs on HIP 
   such file.
 - **A Windows release holds no HIP runtime.** It uses the driver's HIP 7, or else its HIP 6. AMD's
   Windows runtime links closed libraries, which a signed release may not hold.
-- **The Flatpak carries AMD's Linux runtime**, since its sandbox hides the machine's own.
+- **The Flatpak carries AMD's Linux runtime**, HIP 7, since its sandbox hides the machine's own. The
+  runtime is beside the HIP library, which takes it from there.
+  [Releasing.md](../contributing/Releasing.md#amds-hip-runtime-in-the-flatpak) lists its libraries.
+- **No GPU has rendered on Linux.** CI compiles the kernels there, and checks that the Flatpak's
+  runtime starts on a machine with no GPU.
 - **A build with the back end on installs it** beside the apps, as
-  [Build.md](../contributing/Build.md#the-install-tree) lists, and never installs a HIP runtime. No
-  release is built with it on yet.
+  [Build.md](../contributing/Build.md#the-install-tree) lists, and never installs a HIP runtime. The
+  Flatpak's manifest adds AMD's as a module of its own.
 - **A change to the back end is tested on both versions.** To run the suite on the driver's HIP 6,
   configure with `-DV3D_HIP_RUNTIME=C:/Windows/System32/amdhip64_6.dll`, and then with
   `-UV3D_HIP_RUNTIME` to return to ROCm's.

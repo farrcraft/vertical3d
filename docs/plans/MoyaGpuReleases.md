@@ -100,7 +100,7 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 | [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | done, but no CI run has built it |
 | [7](#step-7--checking-the-install-in-ci) | Checking the install in CI | `.github/workflows/ctest.yml`, `scripts/install.ts` | — | done, but no CI run has run it |
 | [8](#step-8--a-release-candidate-on-the-rx-6600) | A release candidate on the RX 6600 | `Releasing.md` | — | open |
-| [9](#step-9--the-flatpak) | The Flatpak | `flatpak`, `flatpak.yml` | 0329 | open |
+| [9](#step-9--the-flatpak) | The Flatpak | `flatpak`, `flatpak.yml`, `scripts/flatpak.ts` | 0329 | done, but the Flatpak is unbuilt |
 | [10](#step-10--the-documents) | The documents | `docs` | — | open |
 
 ## What blocks what
@@ -440,7 +440,8 @@ There is no Linux machine with an AMD GPU here. The Flatpak ships its GPU render
 owner's choice.
 
 * **The back end is built by modules of the manifest**, with ROCm's compiler as a source the build
-  uses and the Flatpak does not carry. Its kernels are compiled for the generic targets.
+  uses and the Flatpak does not carry. Its kernels are compiled for the generic targets, but for
+  RDNA 4's.
 * **RDNA 4's kernels must read the hierarchies HIP RT's host lays out.** Those of `gfx12-generic` do
   not, as [step 3](#step-3--loading-the-runtime) found.
 * **The Flatpak carries AMD's Linux HIP runtime** beside moya, with each library the runtime loads.
@@ -451,6 +452,38 @@ owner's choice.
 * **CI checks that the runtime loads from the Flatpak**, and that a render asked of the GPU finishes
   on the CPU because no GPU was found.
 * **The changelog and moya's manual say** that GPU rendering on Linux is untested.
+
+**State:** the work is written, and nothing here can build a Flatpak. No CI run has built it.
+
+* **What changed:** the manifest has four new parts: the modules `hiprt`, `rocm` and
+  `hip-runtime`, and OIDN's HIP device. `vertical3d` is built with `V3D_MOYA_HIP`. flatpak.yml
+  keeps the module cache itself, makes room on the disk and runs `scripts/flatpak.ts`. Its cases
+  are in `scripts/tests/flatpak.test.ts`, and hold the manifest to `HIP_RUNTIME` in `notices.ts`,
+  to the workflows' version of ROCm and to the HIP RT port's commit.
+* **RDNA 4 is named on Linux**, as `gfx1200` and `gfx1201`, in place of `gfx12-generic`. This is
+  the first of step 3's two fixes. It is what HIP RT's own source expects, and it traces in
+  hardware, as on Windows.
+* **The install on Linux** finds HIP RT's library beside `moya_hip` by a run path, and leaves OIDN's
+  HIP device beside OIDN's core.
+* **The runtime is 13 libraries**, found by following what each one links from `libamdhip64.so.7`.
+  [Releasing.md](../contributing/Releasing.md#amds-hip-runtime-in-the-flatpak) lists them with
+  their licences. Every licence allows distribution, so the owner has nothing to choose. libelf and
+  libnuma are under the LGPL, so the Flatpak carries their source.
+* **The runtime adds 186 MB installed and 45 MB compressed with xz.** ADR-0329 expected 34 MB. The
+  two sources add 12.5 MB.
+* **`--device=dri` covers `/dev/kfd` from Flatpak 1.18.** Older ones, 1.16 among them, do not bind
+  it. The narrowest permission that would is `--device=all`, which gives the sandbox every device,
+  so the manifest does not ask for it. moya renders on the CPU there.
+* **What ran here:** the script cases, the gates, and moya's two suites in `out/build/hip`. A
+  script followed each link and each library of what the `rocm` and `hip-runtime` modules unpack,
+  against the wheels' own lists, and none was missing. ROCm's clang refuses the SDK's
+  `-fcf-protection` for a GPU, so the `oidn` module sets its own flags.
+* **Only a run of flatpak.yml can show** that the modules build: HIP RT with the SDK's GCC, and
+  ROCm's clang with the SDK's C++ library. It also shows that the runtime starts in the sandbox and
+  finds no GPU, whether the runner's disk is enough, the size of the bundle, and the job's time.
+  A pull request with the label `long-checks` runs it.
+* **The old cache entry stays a week.** The key is now `flatpak-modules-`, and the entry under
+  `flatpak-builder-`, 4.3 GB, is evicted when nothing has read it for seven days.
 
 ### Step 10 — The documents
 

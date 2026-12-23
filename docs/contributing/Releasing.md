@@ -269,7 +269,8 @@ Its app ID is `com.farrcraft.Vertical3D`.
 - **The runtime supplies the libraries it has**, where its version is one the tree accepts. The
   manifest's first comment lists them.
 - **Each other dependency is a module**, pinned by URL and SHA-256 to the version vcpkg's
-  baseline builds. thorvg, OpenUSD and OSL apply the patches of their overlay ports in `ports/`.
+  baseline builds. thorvg, OpenUSD, OSL, HIP RT and OIDN apply the patches of their overlay ports in
+  `ports/`.
   When the baseline moves a package, its module moves with it, in the same change.
 - **LLVM comes from the SDK's `llvm23` extension**, of the major version vcpkg's baseline builds,
   and is not built. OSL links its shared `libLLVM` and `libclang-cpp`, which the runtime does not
@@ -284,8 +285,13 @@ Its app ID is `com.farrcraft.Vertical3D`.
 - **moya renders OSL shaders.** `moya_osl`, `oslc`, `oslinfo` and the standard headers in `osl/`
   are beside moya in `/app/lib/vertical3d`, as on Windows, and `oslc` runs with
   `flatpak run --command=/app/lib/vertical3d/oslc`.
+- **moya renders on AMD GPUs**, through its HIP back end and [AMD's HIP
+  runtime](#amds-hip-runtime-in-the-flatpak). ROCm's compiler builds the kernels, and the Flatpak
+  does not carry it. No GPU has rendered on Linux, and the changelog and the manual say so.
 - **The sandbox gets** a Wayland or X11 window, the GPU, PulseAudio, and the user's documents
-  folder, where the editor keeps its projects.
+  folder, where the editor keeps its projects. The GPU is `--device=dri`. From Flatpak 1.18 it also
+  gives the sandbox `/dev/kfd`, which HIP's runtime opens. Under an older Flatpak moya finds no GPU
+  and renders on the CPU. A user can add `--device=all` to `flatpak run` there.
 
 [flatpak/com.farrcraft.Vertical3D.metainfo.xml](../../flatpak/com.farrcraft.Vertical3D.metainfo.xml)
 is what software centres show. It holds a `<release>` for each version, so a release adds one in
@@ -304,6 +310,49 @@ docker run --rm --privileged -v C:\code\vertical3d:/src:ro -v v3d-flatpak:/work 
 The `v3d-flatpak` volume keeps each module's build, so a second run rebuilds only what changed.
 `flatpak build /work/build vertical3d --version` in the same image runs an app from the build.
 `flatpak-builder-lint manifest` and `appstreamcli validate` check the manifest and the metainfo.
+ROCm's wheels take 6 GB of the volume while their module is built, and most of it is freed after.
+
+### AMD's HIP runtime in the Flatpak
+
+The sandbox hides the machine's own HIP runtime, so the manifest's module `hip-runtime` takes AMD's
+from the ROCm wheel that compiles the kernels. It is every library `libamdhip64` links, directly or
+through another, as AMD built it. Each licence allows it to be distributed:
+
+| Library | What it is | Licence |
+|---|---|---|
+| `libamdhip64.so.7` | HIP's runtime, with ELFIO | MIT |
+| `libhsa-runtime64.so.1` | ROCr, which reaches the GPU's driver | University of Illinois/NCSA, with MIT and BSD parts |
+| `libamd_comgr.so.3` | AMD's code object manager, with LLVM, Clang and lld | Apache 2.0 with LLVM exceptions |
+| `librocm_kpack.so.0` | AMD's reader of packed kernels, with MessagePack | MIT, and Boost |
+| `librocprofiler-register.so.0` | What a profiler attaches through, with fmt and glog | MIT, and BSD |
+| `librocm_sysdeps_drm`, `_drm_amdgpu` | libdrm 2.4.134 | MIT |
+| `librocm_sysdeps_elf` | libelf, of elfutils 0.195 | LGPL 3 |
+| `librocm_sysdeps_numa` | libnuma, of numactl 2.0.19 | LGPL 2.1 |
+| `librocm_sysdeps_z`, `_zstd`, `_liblzma`, `_bz2` | zlib 1.3.2, zstd 1.5.7, xz 5.8.1's library, bzip2 1.0.8 | zlib, BSD, 0BSD, bzip2 |
+
+- **They add 186 MB installed**, 169 MB of it `libamd_comgr`, and about 45 MB to the bundle.
+- **They are beside moya in `/app/lib/vertical3d`**, where [the HIP
+  library](../offline/Devices.md#the-hip-runtime) looks first. The `librocm_sysdeps` libraries
+  are in `rocm_sysdeps/lib` there, where AMD's look for them.
+- **The Flatpak carries the source of elfutils and numactl**, 12.5 MB, in `rocm_sysdeps/source`,
+  with the scripts AMD builds both by. The LGPL asks for the source of each library as it is
+  shipped, and AMD renames the two. A user may put a library of their own in place of either.
+- **Libraries the runtime opens only when they are present are left out.** They serve AMD's
+  profiler, WSL and GPUs that are not sold.
+- **The list and the licences are checked again when ROCm moves to another version.** `HIP_RUNTIME`
+  in [scripts/notices.ts](../../scripts/notices.ts) gives each library with its notices. A test
+  holds the manifest to it.
+
+flatpak.yml checks the build with [scripts/flatpak.ts](../../scripts/flatpak.ts):
+
+- **Every library of the runtime is there with its notices**, as is every file of the HIP back end
+  and of the denoiser. ROCm's compiler is not.
+- **moya loads the runtime from the Flatpak.** Asked for the GPU, it renders on the CPU. The one
+  reason accepted is that this runtime started and found no GPU. A library missing from the
+  Flatpak gives another.
+
+A runner has no GPU, so the check does not show that moya renders on one. To run it by hand after a
+local build, use `node scripts/flatpak.ts --build <dir>` in the image, with the build's directory.
 
 ### How it ships
 

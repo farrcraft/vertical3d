@@ -71,6 +71,37 @@ export const HIP_BACK_END: { files: RegExp; packages: readonly string[]; notices
     ],
 };
 
+/** One library of AMD's HIP runtime, by its path beside moya, and the notices of what is in it. */
+export interface RuntimeLibrary {
+    library: string;
+    notices: readonly string[];
+}
+
+/** The directory of the HIP runtime's notices in the tree. */
+export const HIP_RUNTIME_NOTICES = 'scripts/notices/hip-runtime/';
+
+/**
+ * AMD's Linux HIP runtime, which the Flatpak alone carries: every library of it moya loads, each
+ * with the notices of its own code and of what AMD links into it. A notice is a file of
+ * HIP_RUNTIME_NOTICES, but for the back end's own HIP.txt and for those of elfutils and numactl,
+ * which come from the source the Flatpak carries of each.
+ */
+export const HIP_RUNTIME: readonly RuntimeLibrary[] = [
+    { library: 'libamdhip64.so.7', notices: ['HIP.txt', 'ELFIO.txt'] },
+    { library: 'libamd_comgr.so.3', notices: ['Comgr.txt'] },
+    { library: 'libhsa-runtime64.so.1', notices: ['ROCR-Runtime.txt'] },
+    { library: 'librocm_kpack.so.0', notices: ['Kpack.txt', 'MessagePack.txt'] },
+    { library: 'librocprofiler-register.so.0', notices: ['ROCprofiler-Register.txt', 'fmt.txt', 'glog.txt'] },
+    { library: 'rocm_sysdeps/lib/librocm_sysdeps_bz2.so', notices: ['bzip2.txt'] },
+    { library: 'rocm_sysdeps/lib/librocm_sysdeps_drm.so.2', notices: ['libdrm.txt'] },
+    { library: 'rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1', notices: ['libdrm.txt'] },
+    { library: 'rocm_sysdeps/lib/librocm_sysdeps_elf.so.1', notices: ['elfutils.txt'] },
+    { library: 'rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5', notices: ['liblzma.txt'] },
+    { library: 'rocm_sysdeps/lib/librocm_sysdeps_numa.so.1', notices: ['numactl.txt'] },
+    { library: 'rocm_sysdeps/lib/librocm_sysdeps_z.so.1', notices: ['zlib.txt'] },
+    { library: 'rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1', notices: ['Zstandard.txt'] },
+];
+
 /** A finding for each notice file that is not among the given files, under the rule and message. */
 function missingNotices(named: ReadonlyArray<{ notice: string }>, files: readonly string[], rule: string, message: string): Finding[] {
     const present = new Set(files);

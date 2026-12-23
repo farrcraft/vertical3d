@@ -139,6 +139,10 @@ each has six hours, the longest a hosted job may run.
 - **The Flatpak ships moya with OSL on every run.** It builds OpenImageIO and OSL as modules
   against the LLVM of the SDK's `llvm23` extension, which takes no LLVM build, and renders a scene
   of OSL shaders from its build.
+- **The Flatpak ships moya's HIP back end on every run**, with AMD's HIP runtime. Its build compiles
+  the kernels for four targets, RDNA 2 and 3 as generic ones and RDNA 4's two GPUs. A runner has no
+  GPU, so [scripts/flatpak.ts](../../scripts/flatpak.ts) checks that the runtime loads from the
+  Flatpak and finds none. [Releasing.md](Releasing.md#amds-hip-runtime-in-the-flatpak) says how.
 
 ## macOS
 
@@ -210,7 +214,7 @@ holds the rest of what a job would otherwise build or download on every run.
 | What the Actions cache holds | Saved by | Key |
 |---|---|---|
 | The Vulkan SDK, lavapipe and NSIS | ctest's job, after the first run that installs each | the version of each |
-| The Flatpak's modules | flatpak-builder | the manifest and the ports it builds |
+| The Flatpak's modules, without ROCm's wheels | flatpak.yml, after a run that built any | the manifest, and the ports and notices its modules read |
 | The fuzz corpus | the scheduled run's `fuzz` job | run |
 
 An entry is read only by runs on its own branch and on `main`.
@@ -226,11 +230,14 @@ An entry is read only by runs on its own branch and on `main`.
   entries would stay until the cache evicted them a week later, while `main` saved its own.
 - **The Flatpak takes about two hours when its module cache misses**, as it does when a module or
   the OSL port changes. Its first run with OSL took 1 hour 55 minutes, and a run with the cache
-  takes 13.
+  takes 13. Both were before it built the HIP kernels, which a run with the cache compiles too.
+- **The Flatpak downloads its sources on every run.** flatpak-builder fetches each one before it
+  looks at its cache. flatpak.yml deletes ROCm's two wheels, 1.3 GB, before it saves the cache.
 - **ROCm is not cached.** It is over 4 GB unpacked, and takes a minute to install from AMD's
   wheels. Each job that compiles for HIP installs it on every run. The Windows jobs share
   [an action](../../.github/actions/install-rocm/action.yml) for it, and the Linux ones install it
-  in [build.sh](../../scripts/portable/build.sh). hip.yml, packages.yml, ctest.yml, build.sh and
+  in [build.sh](../../scripts/portable/build.sh). The Flatpak's manifest unpacks two of its
+  wheels in a module. hip.yml, packages.yml, ctest.yml, build.sh, the manifest and
   [Dependencies.md](Dependencies.md#rocm) each name its version, which is moved in all of them at
   once.
 - **Blender and its libraries are not cached.** The blender job fetches the libraries the build

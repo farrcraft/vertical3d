@@ -28,6 +28,10 @@ this file, and the section the entry left names the plan or roadmap that now hol
 "Multiple conflicting paths found for Iex-3_5.dll". The DLL scan finds hdMoya's DLLs in vcpkg's
 directory and the apps' in the earlier install. Look in one place for both.
 
+[] **The Flatpak does not show the CIE's notice.** The Windows release puts
+`moya/libmoya/kernel/spectrum/CIE-NOTICE.txt` in its notices file. Install it in the Flatpak with
+the other notices.
+
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.

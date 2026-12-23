@@ -68,10 +68,10 @@ function finding(file: string, rule: string, message: string): Finding {
     return { path: file, line: null, rule, message };
 }
 
-/** The code objects and the HIP RT library moya_hip.dll loads, from the names its bytes hold. */
+/** The code objects and HIP RT's library that moya's HIP library loads, named in its bytes. */
 export function namedBy(library: string): { codeObjects: string[]; hipRt: string[] } {
     const every = (pattern: RegExp) => [...new Set(library.match(pattern) ?? [])].toSorted();
-    return { codeObjects: every(/moya_hip_gfx[0-9a-z-]+\.hsaco/g), hipRt: every(/hiprt\d+\.dll/g) };
+    return { codeObjects: every(/moya_hip_gfx[0-9a-z-]+\.hsaco/g), hipRt: every(/(lib)?hiprt\d+\.(dll|so)/g) };
 }
 
 /**
@@ -143,27 +143,34 @@ export function machinesReason(reason: string): boolean {
     );
 }
 
-/** What is wrong with a render that asked for the GPU and to denoise, from the log moya wrote. */
-export function checkLog(log: string, hip: boolean): Finding[] {
+/**
+ * What is wrong with a render that asked for the GPU and to denoise, from the log moya wrote.
+ *
+ * @param log the log
+ * @param hip whether the build has the HIP back end
+ * @param allowed whether a reason that no GPU opened is the machine's and not the build's
+ * @param moya the program the findings name
+ */
+export function checkLog(log: string, hip: boolean, allowed: (reason: string) => boolean = machinesReason, moya: string = MOYA): Finding[] {
     const found: Finding[] = [];
     const lines = log.split(/\r?\n/);
     if (!lines.some((line) => / rendered \d+ by \d+ pixels /.test(line))) {
-        found.push(finding(MOYA, 'no-render', 'its log names no picture it rendered'));
+        found.push(finding(moya, 'no-render', 'its log names no picture it rendered'));
     }
     const unopened = lines
         .map((line) => /no GPU could be opened, so the CPU renders - (.+)$/.exec(line)?.[1])
         .find((reason) => reason !== undefined);
     if (unopened === undefined) {
         if (!hip || !lines.some((line) => line.includes('rendering on HIP on '))) {
-            found.push(finding(MOYA, 'gpu', 'asked for the GPU, it logged neither a HIP GPU it renders on nor why none opened'));
+            found.push(finding(moya, 'gpu', 'asked for the GPU, it logged neither a HIP GPU it renders on nor why none opened'));
         }
-    } else if (hip ? !machinesReason(unopened) : !unopened.includes('this build has no GPU back end')) {
-        found.push(finding(MOYA, 'gpu', `no GPU opened, and not for want of one or of a HIP runtime: ${unopened}`));
+    } else if (hip ? !allowed(unopened) : !unopened.includes('this build has no GPU back end')) {
+        found.push(finding(moya, 'gpu', `no GPU opened, and not for want of one or of a HIP runtime: ${unopened}`));
     }
     for (const line of lines) {
         const failed = /OIDN could not denoise .+$/.exec(line);
         if (failed) {
-            found.push(finding(MOYA, 'no-denoise', failed[0]));
+            found.push(finding(moya, 'no-denoise', failed[0]));
         }
     }
     return found;
