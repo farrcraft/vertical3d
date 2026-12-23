@@ -224,14 +224,15 @@ note says that the material does not use it.
 
 ## Writing glTF
 
-`interchange::gltf::write(scene, path)`
+`interchange::gltf::write(scene, path, tools)`
 ([api/interchange/gltf/Gltf.h](../../api/interchange/gltf/Gltf.h))
 writes a scene as glTF 2.0, the reverse of `read()`, so the file reads back as the scene it
 was written from within what glTF holds. The path's extension chooses the form: a `.glb` holds
 its buffer, and a `.gltf` names a `.bin` of the same name beside it. It returns a
 `std::expected` of the notes, one line for each thing the scene held that glTF cannot, or a
 `type::Failure` when the extension is neither, or a file cannot be written. The scene is in
-metres, as glTF is, so a caller scales it first, as the editor's export does.
+metres, as glTF is, so a caller scales it first, as the editor's export does. The
+writer makes materials with `tools`, as [below](#what-a-writer-writes-materials-with).
 
 What it writes:
 
@@ -242,10 +243,19 @@ What it writes:
 - **Meshes.** Each face is cut into triangles by `brep::triangulatePolygon()`, which clips ears
   in the face's plane, and keeps its winding. Each different set of a point and its corner's
   values is one glTF point. A mesh shared by several nodes is written once.
+- **Slots.** A mesh is one primitive to each slot that has a material, and one of the faces that
+  wear none. glTF draws a primitive with no material as a metal. Those faces therefore wear a plain
+  white matte the writer adds, marked `vertical3d:plain` in its `extras`, and `read()` gives them no
+  slot.
+- **Materials.** Every material, worn or not, as [below](#materials-written-as-gltf).
 - **Mesh attributes.** Normals are always written, and a mesh without them is given each face's
-  own. Each UV set is a `TEXCOORD_n` with v turned to run down from the top. Each colour is a
-  `COLOR_n` of four floats. Each of the others is written as floats, under its name with an
-  underscore before it, and a flag is 0 or 1.
+  own. Each UV set is a `TEXCOORD_n` with v turned to run down from the top. A mesh with no UV set
+  that a texture reads is given one of zeros, with a note. `TANGENT` is written along the UVs for a
+  material with a normal map or an anisotropy, by `internal/Tangents.h`, and `read()` does not note
+  it in a file of our own. Each colour is a `COLOR_n` of four floats when every material the mesh
+  wears reads the first as its base colour, since glTF multiplies the two. On any other mesh with a
+  material a colour is one of the others, with a note. Each of the others is written as floats,
+  under its name with an underscore before it, and a flag is 0 or 1.
 - **Cameras.** A perspective camera's `yfov`, its `aspectRatio` when it has one, and `znear`,
   with `zfar` when it has a far plane. An orthographic camera's `xmag`, `ymag`, `znear` and
   `zfar`.
@@ -260,7 +270,6 @@ Left out, each with a note:
 
 - creases, which glTF cannot hold
 - curves
-- materials and slots, with no note. The writer does not hold them yet
 - that a node is seen and not rendered, which is written as rendered
 - a flag or a whole number, which is written as floats
 - a mesh whose faces do not match its points, or that has no face of three corners
@@ -284,6 +293,51 @@ for (const std::string& note : *written) {
 
 Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md)
 
+### Materials written as glTF
+
+Each surface is OpenPBR's, and any other is translated onto it first. It is written in glTF's core
+material and the ratified extensions, as the reverse of [what is read](#materials-in-gltf).
+
+- **Sides.** A material is double sided, as the editor and moya draw it, but one with a volume is
+  not, since glTF asks that a volume be closed.
+- **Images.** A PNG or a JPEG whose channels are where glTF reads them is written byte for byte.
+  The tools make a PNG of any other. Such an image is of another format, is a colour in another
+  space, has a scale above one or a bias, or packs its channels another way. A normal map whose
+  green points down, and an opacity beside a base colour, are made too. The images are within a
+  `.glb`. A `.gltf` names them in a directory beside it, named after it with `_textures`.
+- **The base** has its weight worked in. A subsurface that is not thin walled has no place in glTF,
+  so its colour is mixed into the base's, with a note.
+- **A transmission** writes a volume whose thickness is the least side of the meshes that wear it,
+  unless the surface is thin walled.
+- **An opacity** is `BLEND`, and a mask `MASK` with its cutoff.
+
+Left out, each with a note:
+
+- a pattern, and an attribute on any input but the base colour. The input has its default
+- an input glTF has no place for, such as a coat's colour, on a lobe that shows
+- a displacement, and a volume's shader
+- an image of tiles, and an image when the tools that would make it are missing
+
+Background: [ADR-0326](../adr/scene/0326-interchange-files-carry-the-editors-openpbr-materials.md)
+
+## What a writer writes materials with
+
+`interchange::MaterialTools`
+([api/interchange/MaterialTools.h](../../api/interchange/MaterialTools.h)) holds what a writer
+needs and does not link, because a game that reads interchange files links neither the colour nor
+the image library. Whoever writes a scene fills it, as the editor does:
+
+- `materialx` is the directory of MaterialX's standard libraries.
+- `convert` gives a colour in linear Rec. 709, from one in a space. `textures::toRec709()` is one.
+- `compose` makes a PNG of a `material::Composition`, and `textures::compose()` is one.
+  [Materials.md](Materials.md#an-image-composed-for-a-file) describes both.
+
+Each can be left out. A colour is then written as its numbers are, and a texture that a file cannot
+hold as it is has a note.
+
+`interchange::opacityOf()` ([api/interchange/Opacity.h](../../api/interchange/Opacity.h)) gives both
+writers the alpha and the cutoff of a material that is a mask, which it holds in a pattern node.
+
 ## Reading USD
 
 `interchange::usd::read(path, materialx)`
@@ -301,14 +355,12 @@ What it reads:
 - **The root an exporter adds.** A root that places nothing and whose `customData` marks it
   `Blender:generated` is the exporter's own, and is left out, so its children are the roots.
   Blender marks its root so, and so does `write()`.
-- **The surface the writer adds.** A `Scope` whose `customData` marks it
-  `vertical3d:surface` holds the one surface `write()` binds to every mesh. It is left out
-  with everything beneath it, and is not noted.
 - **Data in a prim of its own.** A `Mesh`, camera, light or curves prim is part of its parent's
   node when it places nothing and is shown, and its parent is an `Xform` that carries nothing
   else. It must also be its parent's only child, as Blender writes an object's data, or be
   marked `vertical3d:holdsParent` in its `customData`, as `write()` marks one.
-- **Instances.** An instance whose prototype holds one such prim carries it, and every instance
+- **Instances.** An instance whose prototype holds one such prim, with or without a `Scope` of
+  materials beside it, carries it, and every instance
   of a prototype shares its one mesh. Instances that bind different materials each have a mesh of
   their own. Other instanced prims are read as copies.
 - **Up and units.** The scene is y up and in metres. A stage in another unit has every length
@@ -416,13 +468,14 @@ Left out, each with a note:
 - the keys of an input, which is read at rest
 - an occlusion, and a texture's `black` wrap, which is read as clamped
 
-A material with no surface that is read is still in the scene, so what is bound to it stays bound.
+A material with no surface that is read is still in the scene, so what is bound to it stays bound. A
+material that is a reference to another of the stage's, and adds nothing to it, is that material.
 
 Background: [ADR-0326](../adr/scene/0326-interchange-files-carry-the-editors-openpbr-materials.md)
 
 ## Writing USD
 
-`interchange::usd::write(scene, path, metresPerUnit)`
+`interchange::usd::write(scene, path, metresPerUnit, tools)`
 ([api/interchange/usd/Usd.h](../../api/interchange/usd/Usd.h)) writes a scene as a USD stage,
 the reverse of `read()`, so the stage reads back as the scene it was written from within what
 USD holds. The extension chooses the form: `.usda` is text, `.usdc` and `.usd` are binary, and
@@ -457,13 +510,15 @@ What it writes:
   other sets and every other attribute are primvars of their own names. An attribute on the
   corners is indexed, so each different value is stored once. Creases on edges are
   `creaseIndices`, `creaseLengths` and `creaseSharpnesses`, and creases on points are corners.
-- **The surface.** The writer does not write the scene's materials yet, so every mesh is drawn
-  with one matte, as the editor draws it and the RIB export shades it. The `Material` `Surface` is
-  in the `Scope` `root/_materials`, where Blender writes its materials, and is bound to `root`, so
-  every mesh and instance takes it. Its `UsdPreviewSurface` is diffuse only: the specular workflow
-  with no specular colour, and a roughness of 1. Its diffuse colour is read from `displayColor` by
-  a `UsdPrimvarReader_float3` that falls back to white. The scope is marked `vertical3d:surface`
-  in its `customData`, which `read()` leaves out.
+- **Materials.** Every material, worn or not, in the `Scope` `root/mtl`, as
+  [below](#materials-written-as-usd). A scene with none has no such scope, and a mesh with none is
+  bound to nothing.
+- **Slots.** A mesh whose faces all wear one material is bound to it. In any other each material is
+  bound to a `GeomSubset` of the `materialBind` family that holds the faces that wear it. A slot's
+  name is not written, so a slot reads back named after its material. A shared mesh of one material
+  is bound where each instance is. A shared mesh of several is bound in its prototype. A binding
+  cannot leave a prototype, so the prototype has an `mtl` scope of materials that are each a
+  reference to the one in `root/mtl`.
 - **Cameras.** A perspective camera's angle of view is its focal length over a vertical aperture
   of 24 tenths of a unit, with a horizontal aperture from its aspect ratio. An orthographic
   camera's extent is its apertures. A camera with no far plane has one infinitely far away.
@@ -491,8 +546,8 @@ Left out, each with a note:
 - a second of a mesh, a camera, a light and curves on one node, which is written as a marked
   child, and so reads back as a node of its own beneath it
 
-The stages the tests write are checked by OpenUSD's geometry, light and utility validators, as
-[Testing.md](../contributing/Testing.md) describes.
+The stages the tests write are checked by OpenUSD's geometry, light, shading and utility validators,
+as [Testing.md](../contributing/Testing.md) describes.
 
 ```cpp
 const auto written = v3d::interchange::usd::write(scene, "robot.usdc", 0.01);
@@ -505,3 +560,43 @@ for (const std::string& note : *written) {
 ```
 
 Background: [ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md)
+
+### Materials written as USD
+
+A material has two networks, which are made with
+[`tools`](#what-a-writer-writes-materials-with).
+
+**For the `mtlx` render context**, the whole material as MaterialX's definitions, from the document
+`materialx::write()` makes. Each node is a `Shader` whose id is its definition's name, and the nodes
+that feed the shaders are in a `NodeGraph`. It reads back as the material it was written from. A
+translation onto OpenPBR that MaterialX does not ship is written as the nodes it is made of, and a
+mask as an `ND_ifgreatereq_float`. Without MaterialX's libraries this network is left out, with a
+note.
+
+**For the universal context**, a `UsdPreviewSurface` named `Preview`, which tools without MaterialX
+read. It approximates the surface, and `read()` does not read it when the other is there:
+
+- The base with its weight, the metalness, the roughness, the coat and its roughness, the emission
+  with its luminance, the normal map and the displacement are UsdPreviewSurface's own inputs.
+- A subsurface's colour is mixed into the base's by its weight.
+- The index is the one whose reflectance is the specular's with its weight.
+- What passes through makes the surface that much less opaque. Any other opacity is a `presence`,
+  and a mask's cutoff is the `opacityThreshold`.
+- An input fed by a pattern has its default, and every other input is left out, with no note.
+- Blender 5.3 does not read a preview's `opacityMode`, so it imports a `presence` as a transmission.
+
+**Names.** A texture's UV set and an attribute are named by the primvars they are written as. When
+the meshes that wear a material hold it under different ones, the material reads the first mesh's,
+with a note.
+
+**Images** are copied into a directory beside the stage, named after it with `_textures`, or into
+the package, with every tile of a set of them. One that cannot be read is named where it is, with a
+note. The preview reads a PNG that the tools make in place of these: a format other than PNG, JPEG
+or OpenEXR, a colour in a space other than sRGB or linear Rec. 709, and a normal map with a
+strength or a green that points down. A `.usdz` holds no other format, so both networks read the
+PNG there. A PNG holds values from zero to one.
+
+**A colour that names no space** is written in linear Rec. 709, and the texture of one in sRGB,
+since MaterialX takes a colour of no space as linear.
+
+Background: [ADR-0326](../adr/scene/0326-interchange-files-carry-the-editors-openpbr-materials.md)

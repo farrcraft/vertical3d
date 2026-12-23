@@ -3,6 +3,7 @@
 v3d_add_test(material_textures
 	"TestMain.cxx"
 	"Folder.h"
+	"ComposeTest.cxx"
 	"FindTest.cxx"
 	"PresetTest.cxx"
 	"WriteTest.cxx")

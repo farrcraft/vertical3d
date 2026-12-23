@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/interchange/Imported.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Failure.h>
 
@@ -118,6 +119,18 @@ namespace v3d::interchange::usd {
  * intensity is its watts per square metre. Curves are a BasisCurves prim of each form they
  * take, and a NurbsCurves prim for open NURBS curves.
  *
+ * Every material is written beneath the root's scope mtl, worn or not. Its network of MaterialX's
+ * definitions is for the mtlx render context and holds the whole of it. A UsdPreviewSurface for
+ * the universal context stands for its surface in tools without MaterialX: its base, metalness,
+ * roughness, index, coat, emission, opacity, normal and displacement. A mesh whose faces wear one
+ * material is bound to it, and in any other each material is bound to a materialBind subset of the
+ * faces that wear it. A slot is read back named after its material. An attribute and a UV set that
+ * a material reads are named by their primvars.
+ *
+ * The images are copied into a directory beside the stage, named after it with _textures, or into
+ * the .usdz, and every tile of a set of them. The tools make a PNG of one the preview cannot read
+ * as it is, or that is of a kind a .usdz does not hold. A PNG holds values from zero to one.
+ *
  * Every keyed part is sampled on every frame of the timeline: a placement on its operations,
  * a lens on the camera's attributes and an emission on the light's. A rotation's angles keep
  * close to the frame before, so they turn the short way.
@@ -129,10 +142,13 @@ namespace v3d::interchange::usd {
  * curves holds the first itself, and the others read back as nodes of their own beneath it,
  * with a note.
  *
+ * @param tools what the materials are written with. Without MaterialX's directory only their
+ *        previews are written, with a note
  * @return what the scene held that the stage cannot, one line each, or why the stage could not
  *         be written. Its extension may not be one USD writes, or the unit not above zero, or
  *         OpenUSD may not have written the file
  **/
-[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, double metresPerUnit = 1.0);
+[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, double metresPerUnit = 1.0,
+    const MaterialTools& tools = {});
 
 };  // namespace v3d::interchange::usd

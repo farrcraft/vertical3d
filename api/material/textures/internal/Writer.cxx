@@ -7,7 +7,6 @@
 
 #include <api/asset/Writer.h>
 #include <api/colour/Config.h>
-#include <api/colour/Transform.h>
 #include <api/image/Channels.h>
 #include <api/image/Image.h>
 #include <api/image/production/Encode.h>
@@ -19,6 +18,7 @@
 #include <api/material/Material.h>
 #include <api/material/OpenPbr.h>
 #include <api/material/textures/Destination.h>
+#include <api/material/textures/internal/Colours.h>
 #include <api/material/textures/internal/Names.h>
 #include <api/material/textures/internal/Pixels.h>
 #include <api/material/textures/Preset.h>
@@ -74,22 +74,6 @@ constexpr std::string_view DATA = "data";
 bool wide(const std::string& input) {
     const Parameter* const found = openPbrInput(input);
     return found != nullptr && found->type != Type::Float;
-}
-
-/** The channel of a pixel that a part of an image is. The whole of it starts at the first. **/
-std::size_t placeOf(Texture::Channel part) {
-    switch (part) {
-        case Texture::Channel::All:
-        case Texture::Channel::Red:
-            return 0;
-        case Texture::Channel::Green:
-            return 1;
-        case Texture::Channel::Blue:
-            return 2;
-        case Texture::Channel::Alpha:
-            return THREE;
-    }
-    return 0;
 }
 
 /** Whether a texture lies on the surface as one with nothing set does. **/
@@ -331,13 +315,13 @@ std::expected<std::vector<float>, Failed> Writer::valuesOf(const Preset::Channel
         values = std::move(*constant);
     } else {
         const Texture& texture = *textureOf(channel.input);
-        values = readBy(texture, *picture, wide(channel.input) ? THREE : 1);
+        values = readTexture(texture, *picture->image, wide(channel.input) ? THREE : 1);
         if (isNormal(channel.input)) {
-            turn(texture, &values);
+            turnNormals(texture, preset_->green, &values);
         } else if (!channel.colourSpace.empty()) {
             std::string from = texture.colourSpace.empty() ? picture->header.colourSpace : texture.colourSpace;
             from = from.empty() ? std::string(UNSTATED) : from;
-            if (const std::expected<void, Failed> converted = convert(from, channel.colourSpace, &values); !converted) {
+            if (const std::expected<void, Failed> converted = convertColours(*colours_, { .from = from, .to = channel.colourSpace }, &values); !converted) {
                 return std::unexpected(converted.error());
             }
         }
@@ -346,14 +330,6 @@ std::expected<std::vector<float>, Failed> Writer::valuesOf(const Preset::Channel
         std::ranges::transform(values, values.begin(), [](float value) { return 1.0F - value; });
     }
     return values;
-}
-
-void Writer::turn(const Texture& texture, std::vector<float>* normals) const {
-    const float green = texture.green == preset_->green ? texture.normalScale : -texture.normalScale;
-    for (std::size_t at = 0; at + 1 < normals->size(); at += THREE) {
-        (*normals)[at] = 0.5F + (((*normals)[at] - 0.5F) * texture.normalScale);
-        (*normals)[at + 1] = 0.5F + (((*normals)[at + 1] - 0.5F) * green);
-    }
 }
 
 std::expected<std::vector<float>, Failed> Writer::constantOf(const Preset::Channel& channel, std::size_t pixels) const {
@@ -376,54 +352,11 @@ std::expected<std::vector<float>, Failed> Writer::constantOf(const Preset::Chann
     }
     if (!channel.colourSpace.empty()) {
         const std::string from = set == nullptr || set->colourSpace.empty() ? colours_->workingSpace() : set->colourSpace;
-        if (const std::expected<void, Failed> converted = convert(from, channel.colourSpace, &values); !converted) {
+        if (const std::expected<void, Failed> converted = convertColours(*colours_, { .from = from, .to = channel.colourSpace }, &values); !converted) {
             return std::unexpected(converted.error());
         }
     }
     return values;
-}
-
-std::vector<float> Writer::readBy(const Texture& texture, const v3d::image::production::Picture& picture, std::size_t width) {
-    const std::size_t pixels = static_cast<std::size_t>(picture.image->width()) * picture.image->height();
-    std::vector<float> values(pixels * width);
-    for (std::size_t component = 0; component < width; component++) {
-        const std::size_t from = width == 1 ? placeOf(texture.channel) : component;
-        readChannel(*picture.image, from, std::span(values).subspan(component), width);
-        const auto place = static_cast<int>(component);
-        // a value neither scaled nor moved is kept to the bit
-        if (texture.scale[place] != 1.0F || texture.bias[place] != 0.0F) {
-            for (std::size_t at = component; at < values.size(); at += width) {
-                values[at] = (values[at] * texture.scale[place]) + texture.bias[place];
-            }
-        }
-    }
-    return values;
-}
-
-std::expected<void, Failed> Writer::convert(const std::string& from, const std::string& to, std::vector<float>* values) const {
-    if (from == to) {
-        return {};
-    }
-    for (const std::string& space : { from, to }) {
-        const std::expected<bool, Failed> data = colours_->data(space);
-        if (!data) {
-            return std::unexpected(data.error());
-        }
-        if (*data) {
-            return {};
-        }
-    }
-    const std::expected<v3d::colour::Transform, Failed> into = colours_->input(from);
-    if (!into) {
-        return std::unexpected(into.error());
-    }
-    const std::expected<v3d::colour::Transform, Failed> out = colours_->outputIn(to);
-    if (!out) {
-        return std::unexpected(out.error());
-    }
-    into->apply(values->data(), values->size() / THREE, THREE);
-    out->apply(values->data(), values->size() / THREE, THREE);
-    return {};
 }
 
 void Writer::noteLeft() {

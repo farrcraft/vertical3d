@@ -354,3 +354,21 @@ material's surface as a set, by a preset. A set written by a preset reads back b
 - **What a set cannot hold is noted**: a constant with no image, an input fed by a pattern or an
   attribute, an input the preset has no image for, and a texture's placement.
 - **Every image is made before the first is written**, so a set that cannot be made writes nothing.
+
+### An image composed for a file
+
+A file format that holds a surface's images reads each channel from one place, in one colour space.
+`material::Composition` ([Composition.h](../../api/material/Composition.h)) says how to make such
+an image from a material's textures: a colour or a normal map, and a texture's channel or a number
+for any of its channels. `textures::compose()` ([Compose.h](../../api/material/textures/Compose.h))
+makes it, as a PNG's bytes.
+
+- **It is as large as the largest texture**, and a smaller one is stretched over it. It has 16 bits
+  a channel when any texture is deeper than 8.
+- **A colour is converted** into the composition's space. Its scale and bias are worked in as linear
+  light.
+- **A normal map** has its green turned to point up, and its normal scale worked in.
+- **Placement and wrapping** are not the image's, and stay on what reads it.
+
+`textures::toRec709()` converts one colour into linear Rec. 709. The interchange writers take both
+through [`MaterialTools`](Interchange.md#what-a-writer-writes-materials-with).

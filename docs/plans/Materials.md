@@ -196,7 +196,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | open |
 | [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | done |
 | [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | done |
-| [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | open |
+| [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | done |
 | [20](#step-20--commands-and-scripts) | Commands and scripts | `src/app`, `data/scripts` | — | open |
 | [21](#step-21--the-robot-in-colour) | The robot in colour | `data/scripts/examples`, `tests/fixtures` | — | open |
 | [22](#step-22--the-milestones-checks) | The milestone's checks | `tests`, `moya/tests` | — | open |
@@ -1080,6 +1080,24 @@ The editor's scene becomes a neutral scene with its materials, and both writers 
 Cases write a scene of every input kind and read it back. OpenUSD's validators check the stage,
 with the shader compliance check restored. Blender imports both exports in a fixture generator,
 and a case compares what it reads.
+
+**State, 2026-12-22: finished.** The writers take an
+`interchange::MaterialTools`, which `Document::exportScene()` fills with MaterialX's directory, the
+colour conversion and the image composition of `api/material/textures`, because neither writer links
+the colour or the image library. A glTF material is made in `internal/Look`, its images in
+`internal/Images`, and its tangents in `internal/Tangents`, since a normal map needs them. A USD
+material is made in `internal/Looks`, its network in `Network`, its preview in `Preview` and its
+images in `Textures`, and `Bindings` binds it. `read_exports.py` records what Blender 5.3 reads of
+`blender.glb` and `blender.usda` in `blender_reads.json`. Notes for the steps that follow:
+
+* The robot's committed exports, `robot.glb` and `robot.usda`, and their round trips through
+  Blender are made again from the same `robot.ts`. The glTF gains the plain material, and the stage
+  loses the white surface. Step 21 makes them again with the robot's look.
+* A mesh with no material is bound to nothing in USD, so a viewer shades it by its own default.
+  `the_robot_renders_alike_through_its_usd_and_rib_exports` gives every part a material.
+* Blender 5.3 ignores a preview's `opacityMode`, and reads a constant opacity as a transmission.
+* OpenUSD logs in the USD suite that `usdHydra` cannot be loaded, because the shader check asks for
+  every plugin that finds shaders and the suite does not hold that library. No case depends on it.
 
 ### Step 20 — Commands and scripts
 

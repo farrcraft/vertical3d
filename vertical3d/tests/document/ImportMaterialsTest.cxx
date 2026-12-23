@@ -44,6 +44,8 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -62,7 +64,7 @@ using Worn = std::map<std::string, std::size_t>;
  * case.
  **/
 struct Edited {
-    Edited() : project(boost::filesystem::temp_directory_path() / "v3d_document_import_materials") {
+    explicit Edited(const std::string& folder = "v3d_document_import_materials") : project(boost::filesystem::temp_directory_path() / folder) {
         boost::filesystem::remove_all(project);
         document = boost::make_shared<Document>(boost::make_shared<v3d::log::Logger>(), project);
     }
@@ -131,6 +133,43 @@ struct Edited {
     boost::filesystem::path project;
     boost::shared_ptr<Document> document;
 };
+
+/** Check an input, whose image may be elsewhere and whose numbers as near as a file holds. **/
+void checkInput(const v3d::material::Input& was, const v3d::material::Input& is) {
+    BOOST_REQUIRE_EQUAL(was.index(), is.index());
+    if (const Texture* const texture = std::get_if<Texture>(&was)) {
+        BOOST_CHECK(boost::filesystem::exists(std::get<Texture>(is).file));
+        BOOST_CHECK(std::get<Texture>(is).channel == texture->channel);
+    } else if (const auto* const constant = std::get_if<v3d::material::Constant>(&was)) {
+        const auto& value = std::get<v3d::material::Constant>(is).value;
+        if (const float* const number = std::get_if<float>(&constant->value)) {
+            BOOST_CHECK_SMALL(*number - std::get<float>(value), 0.0001F);
+        } else if (const glm::vec3* const colour = std::get_if<glm::vec3>(&constant->value)) {
+            BOOST_CHECK_SMALL(glm::distance(*colour, std::get<glm::vec3>(value)), 0.0001F);
+        }
+    }
+}
+
+/** Check that a document has another's materials, and its meshes wear them on as many faces. **/
+void checkAlike(const Edited& was, const Edited& is) {
+    BOOST_CHECK_EQUAL(is.document->scene()->materials().size(), was.document->scene()->materials().size());
+    for (const auto& material : was.document->scene()->materials()) {
+        BOOST_TEST_CONTEXT(material->name) {
+            const auto& inputs = required(is.material(material->name).surface).inputs;
+            for (const auto& [name, input] : required(material->surface).inputs) {
+                BOOST_TEST_CONTEXT(name) {
+                    BOOST_REQUIRE(inputs.contains(name));
+                    checkInput(input, inputs.at(name));
+                }
+            }
+        }
+    }
+    for (const auto& item : was.document->scene()->items()) {
+        if (item->kind() == v3d::editor::scene::item::Item::Kind::Mesh) {
+            BOOST_CHECK(is.worn(item->name()) == was.worn(item->name()));
+        }
+    }
+}
 
 BOOST_AUTO_TEST_SUITE(document_import_materials_test)
 
@@ -323,6 +362,31 @@ BOOST_FIXTURE_TEST_CASE(a_surface_that_is_not_read_leaves_a_plain_material, Edit
     BOOST_CHECK_EQUAL(worn(document->scene()->items().front()->name()).count("Glaze"), 1U);
     const Outcome exported = document->exportRib(project / "glaze.rib", v3d::type::camera::Profile("view"), "glaze.png");
     BOOST_CHECK_MESSAGE(exported.has_value(), said(exported));
+}
+
+/**
+ * A scene's materials are exported with it, and an export imports back as the same materials on the
+ * same faces, each colour with the numbers it had and each texture with its image. A .gltf and a
+ * stage keep their images in a folder beside them.
+ **/
+BOOST_AUTO_TEST_CASE(an_export_keeps_the_materials) {
+    const Edited edited;
+    edited.import("materials.gltf");
+    for (const std::string name : { "looks.glb", "looks.gltf", "looks.usda", "looks.usdz" }) {
+        BOOST_TEST_CONTEXT(name) {
+            const boost::filesystem::path file = edited.project / "exports" / name;
+            const Outcome exported = edited.document->exportScene(file);
+            BOOST_REQUIRE_MESSAGE(exported.has_value(), Edited::said(exported));
+            const bool packed = file.extension() == ".glb" || file.extension() == ".usdz";
+            BOOST_CHECK_EQUAL(boost::filesystem::exists(file.parent_path() / "looks_textures"), !packed);
+
+            const Edited read("v3d_document_export_materials");
+            const Outcome imported = read.document->importScene(file);
+            BOOST_REQUIRE_MESSAGE(imported.has_value(), Edited::said(imported));
+            checkAlike(edited, read);
+            boost::filesystem::remove_all(file.parent_path());
+        }
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

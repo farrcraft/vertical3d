@@ -1,4 +1,5 @@
 v3d_add_api_library(material_textures
+	"Compose.h" "Compose.cxx"
 	"Destination.h"
 	"Found.h"
 	"Find.h" "Find.cxx"
@@ -7,6 +8,7 @@ v3d_add_api_library(material_textures
 	"Set.h" "Set.cxx"
 	"Write.h" "Write.cxx"
 	"Written.h"
+	"internal/Colours.h" "internal/Colours.cxx"
 	"internal/Grouping.h" "internal/Grouping.cxx"
 	"internal/Names.h" "internal/Names.cxx"
 	"internal/Pixels.h" "internal/Pixels.cxx"

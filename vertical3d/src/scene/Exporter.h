@@ -11,13 +11,16 @@
 #include <api/interchange/Channel.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Slot.h>
 #include <api/interchange/Node.h>
+#include <api/material/Id.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -28,7 +31,6 @@
 #include "Properties.h"
 #include "Scene.h"
 
-#include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/vec4.hpp>
 
@@ -80,15 +82,30 @@ class Exporter final {
      **/
     std::size_t addNode(const item::Item& item, std::optional<std::size_t> parent, const glm::quat& above);
 
-    /**
-     * The index of a geometry's mesh, made the first time an item names it.
-     **/
-    std::size_t mesh(const boost::shared_ptr<v3d::brep::BRep>& geometry, const std::string& name);
+    /** A mesh made of a geometry, and the materials its slots had. **/
+    struct Made final {
+        std::vector<v3d::interchange::mesh::Slot> slots;
+        std::size_t mesh;
+    };
 
     /**
-     * A geometry as an interchange mesh, its faces wound counter-clockwise.
+     * Add the scene's materials, each texture naming its file by its whole path.
      **/
-    v3d::interchange::Mesh meshOf(const v3d::brep::BRep& geometry, const std::string& name);
+    void addMaterials();
+
+    /**
+     * The index of an item's mesh, made the first time an item shows its geometry with its
+     * materials.
+     **/
+    std::size_t mesh(const item::Mesh& item);
+
+    /**
+     * A geometry as an interchange mesh with no slots, its faces wound counter-clockwise.
+     *
+     * @param first whether the geometry was not met before, so that what it leaves out is noted
+     * once
+     **/
+    v3d::interchange::Mesh meshOf(const v3d::brep::BRep& geometry, const std::string& name, bool first);
 
     /**
      * The parts an item's curves can drive.
@@ -131,7 +148,8 @@ class Exporter final {
     const Scene& scene_;
     float rate_;
     float aspect_;
-    std::unordered_map<const v3d::brep::BRep*, std::size_t> meshes_;
+    std::unordered_map<const v3d::brep::BRep*, std::vector<Made>> meshes_;
+    std::map<v3d::material::Id, std::size_t> materials_;
     Export export_;
 };
 

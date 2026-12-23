@@ -94,17 +94,8 @@ class Writer final {
     [[nodiscard]] std::expected<std::vector<float>, v3d::type::Failure> valuesOf(const Preset::Channel& channel,
         const v3d::image::production::Picture* picture, std::size_t pixels) const;
 
-    /** Scale a normal map by the texture's normal scale, and turn its green to the preset's. **/
-    void turn(const Texture& texture, std::vector<float>* normals) const;
-
     /** The values of an input with no picture: its constant, or its default. **/
     [[nodiscard]] std::expected<std::vector<float>, v3d::type::Failure> constantOf(const Preset::Channel& channel, std::size_t pixels) const;
-
-    /** The values a texture reads, before a normal is turned or a colour converted. **/
-    static std::vector<float> readBy(const Texture& texture, const v3d::image::production::Picture& picture, std::size_t width);
-
-    /** Convert colours from one space to another, unless either is data. **/
-    [[nodiscard]] std::expected<void, v3d::type::Failure> convert(const std::string& from, const std::string& to, std::vector<float>* values) const;
 
     /** Note each input the set does not hold. **/
     void noteLeft();

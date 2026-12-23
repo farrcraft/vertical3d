@@ -25,6 +25,8 @@
 #include <utility>
 #include <vector>
 
+#include "Materials.h"
+
 #include <boost/filesystem/path.hpp>
 #include <glm/vec4.hpp>
 
@@ -96,7 +98,8 @@ class Reader final {
      * of its points have and others do not, which happens when one primitive has it and another
      * does not. unread names what the scene holds nothing for, such as TANGENT. slots is the slot
      * of each material the primitives name, by the material's index, and faces how many the mesh
-     * has so far. tinted says that a primitive with a material has COLOR_0.
+     * has so far. tinted says that a primitive with a material has COLOR_0, and derived that its
+     * tangents are the writer's own.
      **/
     struct Tally {
         std::set<std::string> uneven;
@@ -104,6 +107,7 @@ class Reader final {
         std::map<std::size_t, std::int32_t> slots;
         std::size_t faces = 0;
         bool tinted = false;
+        bool derived = false;
     };
 
     std::size_t mesh(const cgltf_mesh& source);
@@ -257,7 +261,7 @@ class Reader final {
     static void readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel);
 
     const cgltf_data& data_;
-    boost::filesystem::path directory_;
+    Materials materials_;
     Scene scene_;
     std::vector<std::string> notes_;
     std::unordered_map<const cgltf_node*, std::size_t> nodes_;

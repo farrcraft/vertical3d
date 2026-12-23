@@ -6,9 +6,11 @@
 #pragma once
 
 #include <api/image/Image.h>
+#include <api/material/Texture.h>
 
 #include <cstddef>
 #include <span>
+#include <vector>
 
 namespace v3d::material::textures::internal {
 
@@ -37,5 +39,23 @@ void readChannel(const v3d::image::Image& image, std::size_t channel, std::span<
  * @param plane the channel, and where its values are
  **/
 void writeChannel(std::span<const float> from, const Plane& plane, v3d::image::Image* image);
+
+/** The channel of a pixel that a part of an image is. The whole of it starts at the first. **/
+std::size_t placeOf(Texture::Channel part);
+
+/**
+ * The values a texture reads at every pixel, scaled and biased, before a normal is turned or a
+ * colour converted.
+ *
+ * @param width how many floats a pixel gives: one, of the texture's channel, or three
+ **/
+std::vector<float> readTexture(const Texture& texture, const v3d::image::Image& image, std::size_t width);
+
+/**
+ * Scale a normal map's x and y by the texture's normal scale, and turn its green to a convention.
+ *
+ * @param normals three floats a pixel
+ **/
+void turnNormals(const Texture& texture, Texture::Green green, std::vector<float>* normals);
 
 };  // namespace v3d::material::textures::internal

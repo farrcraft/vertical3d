@@ -11,6 +11,7 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
+#include <api/brep/Slots.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Triangulation.h>
 #include <api/curve/Curves.h>
@@ -20,9 +21,13 @@
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Slot.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Scene.h>
+#include <api/material/Input.h>
+#include <api/material/Material.h>
+#include <api/material/Texture.h>
 #include <api/type/Checked.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -30,6 +35,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/look/EachInput.h>
 
 #include <algorithm>
 #include <cmath>
@@ -41,8 +47,8 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -51,6 +57,7 @@
 #include "Scene.h"
 #include "Units.h"
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/ext/quaternion_geometric.hpp>
@@ -306,6 +313,7 @@ Export Exporter::run() {
             pending.push_back({ .item = *each, .parent = parent, .above = above });
         }
     };
+    addMaterials();
     push(scene_.children(0), std::nullopt, glm::identity<glm::quat>());
     while (!pending.empty()) {
         const Pending next = pending.back();
@@ -398,7 +406,7 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
 
     switch (item.kind()) {
         case item::Item::Kind::Mesh:
-            node.mesh = mesh(static_cast<const item::Mesh&>(item).geometry(), item.name());
+            node.mesh = mesh(static_cast<const item::Mesh&>(item));
             break;
         case item::Item::Kind::Camera:
             node.camera = made.cameras.size();
@@ -440,20 +448,52 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
 
 /**
  **/
-std::size_t Exporter::mesh(const boost::shared_ptr<v3d::brep::BRep>& geometry, const std::string& name) {
-    const auto found = meshes_.find(geometry.get());
-    if (found != meshes_.end()) {
-        return found->second;
+std::size_t Exporter::mesh(const item::Mesh& item) {
+    const v3d::brep::BRep& geometry = *item.geometry();
+    std::vector<interchange::mesh::Slot> slots;
+    for (const std::string& slot : geometry.slots()) {
+        const auto found = materials_.find(item.material(slot));
+        slots.push_back({ .name = slot, .material = found == materials_.end() ? std::nullopt : std::optional<std::size_t>(found->second) });
+    }
+    std::vector<Made>& made = meshes_[&geometry];
+    const auto found = std::ranges::find(made, slots, &Made::slots);
+    if (found != made.end()) {
+        return found->mesh;
     }
     const std::size_t index = export_.scene.meshes.size();
-    export_.scene.meshes.push_back(meshOf(*geometry, name));
-    meshes_[geometry.get()] = index;
+    interchange::Mesh mesh = meshOf(geometry, item.name(), made.empty());
+    if (!slots.empty()) {
+        mesh.slots = slots;
+        for (v3d::brep::Index face = 0; face < geometry.faceCount(); face++) {
+            const std::optional<v3d::brep::Index> slot = v3d::brep::slotOf(geometry, face);
+            mesh.faceSlots.push_back(slot ? static_cast<std::int32_t>(*slot) : interchange::Mesh::NO_SLOT);
+        }
+    }
+    export_.scene.meshes.push_back(std::move(mesh));
+    made.push_back({ .slots = std::move(slots), .mesh = index });
     return index;
 }
 
 /**
  **/
-interchange::Mesh Exporter::meshOf(const v3d::brep::BRep& geometry, const std::string& name) {
+void Exporter::addMaterials() {
+    for (const boost::shared_ptr<const v3d::material::Material>& each : scene_.materials()) {
+        materials_.emplace(each->id, export_.scene.materials.size());
+        v3d::material::Material material = *each;
+        look::eachInput(&material, [](const std::string& /*definition*/, const std::string& /*name*/, v3d::material::Input* input) {
+            // a file written elsewhere cannot name an image from the editor's working directory
+            if (auto* const texture = std::get_if<v3d::material::Texture>(input); texture != nullptr && !texture->file.empty()) {
+                texture->file = boost::filesystem::absolute(texture->file).generic_string();
+            }
+            return true;
+        });
+        export_.scene.materials.push_back(std::move(material));
+    }
+}
+
+/**
+ **/
+interchange::Mesh Exporter::meshOf(const v3d::brep::BRep& geometry, const std::string& name, bool first) {
     interchange::Mesh made;
     made.name = name;
     made.points.reserve(geometry.vertexCount());
@@ -464,15 +504,12 @@ interchange::Mesh Exporter::meshOf(const v3d::brep::BRep& geometry, const std::s
     const std::vector<v3d::brep::Index> corners = addFaces(geometry, &made, &ends);
     made.normals = interchange::mesh::Attribute<glm::vec3>{ .name = "normals", .domain = interchange::mesh::Domain::Corner,
         .values = ordered(v3d::brep::cornerNormals(geometry), v3d::brep::Domain::Corner, corners) };
-    if (!geometry.slots().empty()) {
-        export_.notes.push_back("the materials of mesh " + name + " are left out");
-    }
     for (const v3d::brep::Layer& layer : geometry.attributes().layers()) {
-        // the faces' slot numbers mean nothing without the slots
+        // the faces' slot numbers are the mesh's own
         if (layer.name == v3d::brep::Attributes::MATERIAL && !geometry.slots().empty()) {
             continue;
         }
-        if (!carry(layer, corners, ends, &made)) {
+        if (!carry(layer, corners, ends, &made) && first) {
             export_.notes.push_back("attribute " + layer.name + " of mesh " + name + " is on its edges and is not a crease, so it is left out");
         }
     }

@@ -1,5 +1,6 @@
 v3d_add_api_library(material
 	"Attribute.h"
+	"Composition.h"
 	"Constant.h" "Constant.cxx"
 	"Id.h" "Id.cxx"
 	"Input.h" "Input.cxx"

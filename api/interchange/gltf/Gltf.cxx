@@ -7,25 +7,27 @@
 
 #include <api/asset/Writer.h>
 #include <api/interchange/GltfFile.h>
+#include <api/interchange/Image.h>
 #include <api/interchange/Imported.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/gltf/internal/Reader.h>
+#include <api/interchange/gltf/internal/Uri.h>
 #include <api/interchange/gltf/internal/Writer.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <expected>
 #include <string>
-#include <string_view>
 #include <vector>
 
+#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
+#include <boost/system/error_code.hpp>
 
 namespace v3d::interchange::gltf {
 
@@ -73,30 +75,27 @@ std::string binary(std::string json, const std::string& buffer) {
     return bytes;
 }
 
-/**
- * A file name as a relative URI, with every byte but the letters, the digits and "-._~"
- * written as a percent and two hex digits.
- **/
-std::string uriOf(std::string_view name) {
-    std::string uri;
-    for (const char character : name) {
-        const auto byte = static_cast<unsigned char>(character);
-        const bool unreserved = (std::isalnum(byte) != 0 && byte < 0x80U) || character == '-' || character == '.' || character == '_' ||
-            character == '~';
-        if (unreserved) {
-            uri.push_back(character);
-        } else {
-            std::array<char, 4> escaped{};
-            std::snprintf(escaped.data(), escaped.size(), "%%%02X", static_cast<unsigned int>(byte));
-            uri.append(escaped.data(), 3);
-        }
-    }
-    return uri;
-}
-
 std::string lowered(std::string text) {
     std::ranges::transform(text, text.begin(), [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
     return text;
+}
+
+/** Write images into a directory, which is made when there is one to write. **/
+std::expected<void, v3d::type::Failure> writeImages(const std::vector<Image>& images, const boost::filesystem::path& directory) {
+    if (images.empty()) {
+        return {};
+    }
+    boost::system::error_code error;
+    boost::filesystem::create_directories(directory, error);
+    if (error) {
+        return v3d::type::fail(directory.string() + " cannot be made: " + error.message());
+    }
+    for (const Image& image : images) {
+        if (std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(directory / image.name, image.bytes); !written) {
+            return written;
+        }
+    }
+    return {};
 }
 
 };  // namespace
@@ -109,14 +108,16 @@ Read read(const std::string& path, const boost::filesystem::path& materialx) {
     return internal::Reader(file->data(), boost::filesystem::path(path).parent_path()).read(materialx);
 }
 
-std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path) {
+std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, const MaterialTools& tools) {
     const boost::filesystem::path file(path);
     const std::string extension = lowered(file.extension().string());
     if (extension != ".glb" && extension != ".gltf") {
         return v3d::type::fail(path + " is neither a .glb nor a .gltf");
     }
-    internal::Writer writer(scene);
-    writer.run();
+    // a folder named after the file, so that two files in one directory keep their images apart
+    const std::string folder = file.stem().string() + "_textures";
+    internal::Writer writer(scene, tools);
+    writer.run(extension == ".glb" ? std::string() : internal::uriOf(folder));
     boost::json::object& document = writer.document();
     if (extension == ".glb") {
         const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(file,
@@ -126,10 +127,13 @@ std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& s
         }
         return writer.notes();
     }
+    if (const std::expected<void, v3d::type::Failure> written = writeImages(writer.images(), file.parent_path() / folder); !written) {
+        return std::unexpected(written.error());
+    }
     if (!writer.bytes().empty()) {
         boost::filesystem::path buffer = file;
         buffer.replace_extension(".bin");
-        document["buffers"].as_array().front().as_object()["uri"] = uriOf(buffer.filename().string());
+        document["buffers"].as_array().front().as_object()["uri"] = internal::uriOf(buffer.filename().string());
         const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(buffer, writer.bytes());
         if (!written) {
             return std::unexpected(written.error());

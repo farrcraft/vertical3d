@@ -121,9 +121,7 @@ Imported Reader::read(const boost::filesystem::path& materialx) {
         if (generatedRoot(*prim)) {
             continue;
         }
-        const pxr::VtValue surface = prim->GetCustomDataByKey(pxr::TfToken(std::string(SURFACE)));
-        const bool marked = prim->IsA<pxr::UsdGeomScope>() && surface.IsHolding<bool>() && surface.UncheckedGet<bool>();
-        if (marked || holdsMaterials(*prim)) {
+        if (holdsMaterials(*prim)) {
             prim.PruneChildren();
             continue;
         }
@@ -308,14 +306,21 @@ std::optional<pxr::UsdPrim> Reader::contentOf(const pxr::UsdPrim& prim) const {
     if (holdsContent(prim)) {
         return prim;
     }
-    if (!prim.IsInstance() || childrenOf(prim) != 1) {
+    if (!prim.IsInstance()) {
         return std::nullopt;
     }
-    pxr::UsdPrim held = *prim.GetFilteredChildren(pxr::UsdTraverseInstanceProxies()).begin();
-    if (holdsContent(held) && placesNothing(held) && !hidden(held)) {
-        return held;
+    std::optional<pxr::UsdPrim> held;
+    for (const pxr::UsdPrim& child : prim.GetFilteredChildren(pxr::UsdTraverseInstanceProxies())) {
+        // a prototype can hold the materials its content wears beside it
+        if (holdsMaterials(child)) {
+            continue;
+        }
+        if (held) {
+            return std::nullopt;
+        }
+        held = child;
     }
-    return std::nullopt;
+    return held && holdsContent(*held) && placesNothing(*held) && !hidden(*held) ? held : std::nullopt;
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)

@@ -14,10 +14,13 @@
 #include <api/colour/Config.h>
 #include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
+#include <api/material/Composition.h>
 #include <api/material/Id.h>
 #include <api/material/Input.h>
+#include <api/material/textures/Compose.h>
 #include <api/material/textures/Find.h>
 #include <api/material/textures/Found.h>
 #include <api/material/textures/Preset.h>
@@ -834,9 +837,13 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     boost::system::error_code made;
     boost::filesystem::create_directories(file.parent_path(), made);
     const scene::Export exported = scene::exportScene(*scene_);
+    const auto colours = boost::make_shared<const v3d::colour::Config>();
+    const v3d::interchange::MaterialTools tools{ .materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory,
+        .convert = [colours](const glm::vec3& colour, const std::string& space) { return v3d::material::textures::toRec709(colour, space, *colours); },
+        .compose = [colours](const v3d::material::Composition& composition) { return v3d::material::textures::compose(composition, *colours); } };
     const std::expected<std::vector<std::string>, v3d::type::Failure> written = gltf
-        ? v3d::interchange::gltf::write(exported.scene, file.string())
-        : v3d::interchange::usd::write(exported.scene, file.string(), scene::metres(scene_->length()));
+        ? v3d::interchange::gltf::write(exported.scene, file.string(), tools)
+        : v3d::interchange::usd::write(exported.scene, file.string(), scene::metres(scene_->length()), tools);
     if (!written) {
         return v3d::type::fail("export: " + written.error().describe());
     }

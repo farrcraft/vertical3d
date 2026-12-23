@@ -48,7 +48,7 @@ class Materials final {
     Materials(pxr::UsdStageRefPtr stage, pxr::UsdTimeCode rest);
 
     /**
-     * Read every material of the stage, bound or not, but those of a scope marked as SURFACE says.
+     * Read every material of the stage, bound or not.
      *
      * @param libraries the directory of MaterialX's standard libraries
      **/
@@ -73,9 +73,10 @@ class Materials final {
     std::optional<std::size_t> boundTo(const pxr::UsdPrim& prim);
 
     /**
-     * The path a material is known by: the one in its prototype for a material of an instance.
+     * The path a material is known by: the one in its prototype for a material of an instance, and
+     * the other material's for one that is a reference to it and nothing more.
      **/
-    static pxr::SdfPath pathOf(const pxr::UsdPrim& prim);
+    pxr::SdfPath pathOf(const pxr::UsdPrim& prim) const;
 
     void add(const pxr::UsdShadeMaterial& source);
     void addSurface(const pxr::UsdShadeMaterial& source);

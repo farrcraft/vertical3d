@@ -4,10 +4,12 @@ v3d_add_test(interchange_gltf
 	"AttributeTest.cxx"
 	"MaterialTest.cxx"
 	"ReadTest.cxx"
+	"TangentTest.cxx"
+	"WriteMaterialTest.cxx"
 	"WriteTest.cxx")
 
 # Boost.Filesystem makes the directory the write cases write into.
-target_link_libraries(v3dtest_interchange_gltf PRIVATE v3dlib_interchange_gltf v3dlib_interchange v3dlib_material Boost::filesystem)
+target_link_libraries(v3dtest_interchange_gltf PRIVATE v3dlib_asset v3dlib_interchange_gltf v3dlib_interchange v3dlib_material v3dlib_type Boost::filesystem)
 target_compile_definitions(v3dtest_interchange_gltf PRIVATE V3D_MATERIALX_LIBRARIES="${MATERIALX_STDLIB_DIR}")
 
 # WriteTest writes its files into written, which the glTF validator then checks.

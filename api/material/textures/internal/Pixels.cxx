@@ -6,6 +6,7 @@
 #include <api/material/textures/internal/Pixels.h>
 
 #include <api/image/Image.h>
+#include <api/material/Texture.h>
 
 #include <algorithm>
 #include <cmath>
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <vector>
 
 #include <glm/gtc/packing.hpp>
 
@@ -24,6 +26,9 @@ using v3d::image::Image;
 
 /** The place of an alpha among the channels of a pixel. **/
 constexpr std::size_t ALPHA = 3;
+
+/** The floats of a normal. **/
+constexpr std::size_t THREE = 3;
 
 template <typename Value>
 float unit(Value value) {
@@ -95,6 +100,46 @@ void writeChannel(std::span<const float> from, const Plane& plane, Image* image)
         case Image::ChannelType::Float:
             write<float>(from, plane, image, [](float value) { return value; });
             break;
+    }
+}
+
+std::size_t placeOf(Texture::Channel part) {
+    switch (part) {
+        case Texture::Channel::All:
+        case Texture::Channel::Red:
+            return 0;
+        case Texture::Channel::Green:
+            return 1;
+        case Texture::Channel::Blue:
+            return 2;
+        case Texture::Channel::Alpha:
+            return ALPHA;
+    }
+    return 0;
+}
+
+std::vector<float> readTexture(const Texture& texture, const Image& image, std::size_t width) {
+    const std::size_t pixels = static_cast<std::size_t>(image.width()) * image.height();
+    std::vector<float> values(pixels * width);
+    for (std::size_t component = 0; component < width; component++) {
+        const std::size_t from = width == 1 ? placeOf(texture.channel) : component;
+        readChannel(image, from, std::span(values).subspan(component), width);
+        const auto place = static_cast<int>(component);
+        // a value neither scaled nor moved is kept to the bit
+        if (texture.scale[place] != 1.0F || texture.bias[place] != 0.0F) {
+            for (std::size_t at = component; at < values.size(); at += width) {
+                values[at] = (values[at] * texture.scale[place]) + texture.bias[place];
+            }
+        }
+    }
+    return values;
+}
+
+void turnNormals(const Texture& texture, Texture::Green green, std::vector<float>* normals) {
+    const float turned = texture.green == green ? texture.normalScale : -texture.normalScale;
+    for (std::size_t at = 0; at + 1 < normals->size(); at += THREE) {
+        (*normals)[at] = 0.5F + (((*normals)[at] - 0.5F) * texture.normalScale);
+        (*normals)[at + 1] = 0.5F + (((*normals)[at + 1] - 0.5F) * turned);
     }
 }
 

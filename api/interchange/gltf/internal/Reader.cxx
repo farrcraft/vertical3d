@@ -47,20 +47,20 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+#include "Looks.h"
 #include "Materials.h"
 
 namespace v3d::interchange::gltf::internal {
 
-Reader::Reader(const cgltf_data& data, boost::filesystem::path directory) : data_(data), directory_(std::move(directory)) {
+Reader::Reader(const cgltf_data& data, boost::filesystem::path directory) : data_(data), materials_(data, std::move(directory)) {
 }
 
 Imported Reader::read(const boost::filesystem::path& materialx) {
     // a slot is named after its material, so the materials are read before the meshes
-    Materials materials(data_, directory_);
-    materials.read(materialx);
-    scene_.materials = std::move(materials.materials());
-    scene_.images = std::move(materials.images());
-    notes_ = materials.notes();
+    materials_.read(materialx);
+    scene_.materials = std::move(materials_.materials());
+    scene_.images = std::move(materials_.images());
+    notes_ = materials_.notes();
     for (const cgltf_node* root : roots()) {
         addTree(*root);
     }
@@ -162,6 +162,7 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     mesh.name = nameOf(source.name);
     mesh.triangulated = true;
     Tally tally;
+    tally.derived = data_.asset.generator != nullptr && std::string_view(data_.asset.generator) == GENERATOR;
     for (cgltf_size index = 0; index < source.primitives_count; index++) {
         addPrimitive(source.primitives[index], &mesh, &tally);
     }
@@ -194,11 +195,11 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
 
 void Reader::addSlots(const cgltf_primitive& primitive, Tally* tally, Mesh* mesh) const {
     std::int32_t slot = Mesh::NO_SLOT;
-    if (primitive.material != nullptr) {
-        const std::size_t material = cgltf_material_index(&data_, primitive.material);
-        const auto [found, made] = tally->slots.try_emplace(material, Mesh::NO_SLOT);
+    const std::optional<std::size_t> material = primitive.material != nullptr ? materials_.placeOf(*primitive.material) : std::nullopt;
+    if (material) {
+        const auto [found, made] = tally->slots.try_emplace(*material, Mesh::NO_SLOT);
         if (made) {
-            found->second = static_cast<std::int32_t>(mesh::addSlot(&mesh->slots, scene_.materials[material].name, material));
+            found->second = static_cast<std::int32_t>(mesh::addSlot(&mesh->slots, scene_.materials[*material].name, material));
         }
         slot = found->second;
     }
@@ -227,7 +228,8 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Tally* t
     if (primitive.mappings_count > 0) {
         tally->unread.insert("material variants");
     }
-    if (primitive.material != nullptr && cgltf_find_accessor(&primitive, cgltf_attribute_type_color, 0) != nullptr) {
+    if (primitive.material != nullptr && materials_.placeOf(*primitive.material) && !materials_.tinted(*primitive.material) &&
+        cgltf_find_accessor(&primitive, cgltf_attribute_type_color, 0) != nullptr) {
         tally->tinted = true;
     }
     const auto base = static_cast<std::uint32_t>(mesh->points.size());
@@ -308,7 +310,10 @@ void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::
         }
         return;
     case cgltf_attribute_type_tangent:
-        tally->unread.insert(name);
+        // the writer's own tangents follow from the UVs, so nothing is lost with them
+        if (!tally->derived) {
+            tally->unread.insert(name);
+        }
         return;
     default:
         // a position is the primitive's points, and joints and weights are its skin, which is

@@ -19,6 +19,15 @@ up. None waits for a game, a scene or a second caller to need it first.
 An open plan or roadmap may order entries from here. An entry it orders moves into it and leaves
 this file, and the section the entry left names the plan or roadmap that now holds it.
 
+## Build
+
+[] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
+`debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
+
+[] **An install into a directory that holds one already fails.** `cmake --install` stops with
+"Multiple conflicting paths found for Iex-3_5.dll". The DLL scan finds hdMoya's DLLs in vcpkg's
+directory and the apps' in the earlier install. Look in one place for both.
+
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.
@@ -325,6 +334,10 @@ reads the colour layer. Found by reading the code, and no test renders it yet.
 and draws a mesh's colour layer as stored. The same linear value looks darker in the layer than in
 a material. `ShadedPass`'s case for the layer expects the stored values. Encode the layer as
 materials are encoded.
+
+[] **An item with no material renders darker from its USD export.** The editor and the RIB export
+give it the default matte. The USD export binds it to nothing, and hdMoya shades it as a surface of
+no material, in mid grey. No test compares the two. Give both the same look.
 
 [] **A script cannot open or make a project.** `project::save`, `project::import_scene` and
 `project::export_scene` are the only project commands a script can run. File > Open and File >

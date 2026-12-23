@@ -7,18 +7,23 @@
 
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
+#include <api/interchange/Image.h>
 #include <api/interchange/Light.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "Looks.h"
 
 #include <boost/json.hpp>
 
@@ -30,12 +35,20 @@ namespace v3d::interchange::gltf::internal {
  **/
 class Writer final {
  public:
-    explicit Writer(const Scene& scene);
+    Writer(const Scene& scene, const MaterialTools& tools);
 
     /**
      * Make the document. Its one buffer names no file, and holds bytes() bytes.
+     *
+     * @param folder the relative URI of the directory images() are to be written in, or empty to
+     *        hold them in the buffer
      **/
-    void run();
+    void run(const std::string& folder);
+
+    /**
+     * @return the images the document's materials read, each by a name of its own
+     **/
+    const std::vector<Image>& images() const;
 
     /**
      * @return the document, whose buffer has no uri, so a .glb holds it as it is
@@ -81,6 +94,9 @@ class Writer final {
         std::vector<float> numbers;
     };
 
+    /** Triangles, each of three of a mesh's corners. **/
+    using Triangles = std::vector<std::array<std::size_t, 3>>;
+
     /**
      * Append bytes to the buffer, at a multiple of four, as a view of their own.
      *
@@ -121,6 +137,33 @@ class Writer final {
     std::vector<Column> columnsOf(const Mesh& mesh, const std::vector<std::size_t>& faceOf);
 
     /**
+     * The corners of a mesh's faces that one primitive holds, by the faces: those of one slot, or
+     * of every slot with no material.
+     **/
+    struct Part {
+        std::optional<std::size_t> material {};
+        std::vector<std::size_t> faces {};
+    };
+
+    /**
+     * @return the parts of a mesh, by their slots, with the faces that wear no material last
+     **/
+    std::vector<Part> split(const Mesh& mesh) const;
+
+    /**
+     * Whether a mesh's colours are COLOR_n, which glTF multiplies a base colour by: when no part of
+     * it wears a material that reads another. A mesh whose colours are not has a note.
+     **/
+    bool coloured(const Mesh& mesh);
+
+    /**
+     * @return the primitive of a part of a mesh
+     **/
+    boost::json::object primitiveOf(const Mesh& mesh, const Part& part, std::vector<Column> columns, const std::vector<std::size_t>& startOf);
+
+    void addImages(const std::string& folder);
+
+    /**
      * Add a column of an attribute's values at the corners, each converted, or note that it is
      * left out when it does not hold one value for each part.
      **/
@@ -137,15 +180,27 @@ class Writer final {
      * Number each different set of a corner's values once, in the order the corners first hold
      * it, and give each column's numbers for each set.
      *
-     * @return the number of each corner's set
+     * @param corners the corners numbered
+     * @return the number of each corner's set, by the corner, and zero for one that is not numbered
      **/
-    static std::vector<std::uint32_t> rowsOf(const std::vector<Column>& columns, std::size_t corners, std::vector<std::vector<float>>* streams);
+    static std::vector<std::uint32_t> rowsOf(const std::vector<Column>& columns, const std::vector<std::size_t>& corners, std::vector<std::vector<float>>* streams);
 
     /**
-     * Cut each face into triangles of its corners' rows, and note faces of fewer than three
-     * corners.
+     * Cut each face of a part into triangles of the mesh's corners, and note faces of fewer than
+     * three corners.
      **/
-    std::vector<std::uint32_t> trianglesOf(const Mesh& mesh, const std::vector<std::size_t>& startOf, const std::vector<std::uint32_t>& rowOf);
+    Triangles trianglesOf(const Mesh& mesh, const Part& part, const std::vector<std::size_t>& startOf);
+
+    /**
+     * Add a column of zero for each UV set a mesh's materials read and it does not have, with a
+     * note. A texture reads zero there.
+     **/
+    void addMissingUvs(const Mesh& mesh, std::vector<Column>* columns);
+
+    /**
+     * @return the tangents of some triangles, along the UVs of a set
+     **/
+    static Column tangents(const std::vector<Column>& columns, const Triangles& triangles, std::size_t set);
 
     void addCameras();
 
@@ -183,6 +238,7 @@ class Writer final {
     void use(std::string_view extension);
 
     const Scene& scene_;
+    Looks looks_;
     boost::json::object document_;
     std::string bytes_;
     std::vector<std::string> notes_;

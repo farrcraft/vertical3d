@@ -60,6 +60,9 @@ that section to its version, and the section becomes the release's notes.
   mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
   export writes the materials to a `.mtlx` document that the RIB file names. An item with no
   material renders as before.
+- Exporting glTF and USD keeps the scene's materials and textures. glTF writes its core material and
+  the ratified extensions. USD writes OpenPBR as MaterialX, with a UsdPreviewSurface for other
+  tools, and no longer adds a white surface to an item with no material.
 - Importing a glTF or USD file into the editor keeps its materials. Each becomes one of the scene's,
   and every face wears what it wore in the file. An image packed inside a `.glb`, a `.usdz` or a
   data URI is written into the project's `assets/textures` folder.
@@ -141,6 +144,7 @@ that section to its version, and the section becomes the release's notes.
 - The Windows release and the Flatpak carry the denoiser's trained weights once, in OIDN's own
   library, rather than in each of moya, the editor and hdMoya. The Windows zip is about 130 MB
   smaller.
+- The Windows installer compresses its files together, which makes it smaller.
 - An entity plays its clips through `ecs::component::Mixer`, which replaces
   `ecs::component::Playback`. It holds an `animation::Mixer` and the model's clips, `advance()`
   steps it, and it is drawn between steps without a jump at the start or end of a fade. `play()` is

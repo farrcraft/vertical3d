@@ -42,13 +42,24 @@ class Materials final {
     Materials(const cgltf_data& data, boost::filesystem::path directory);
 
     /**
-     * Read every material of the file, in the file's order, so a material's index is the file's.
+     * Read every material of the file, in the file's order, but the plain one the writer adds.
      *
      * @param libraries the directory of MaterialX's standard libraries
      **/
     void read(const boost::filesystem::path& libraries);
 
     std::vector<v3d::material::Material>& materials();
+
+    /**
+     * @return where a material of the file is among materials(), or nothing for the plain one
+     **/
+    std::optional<std::size_t> placeOf(const cgltf_material& source) const;
+
+    /**
+     * Whether a material's base colour is the mesh's first colour alone: it is white, and every
+     * primitive with the material has COLOR_0, which glTF multiplies it by.
+     **/
+    bool tinted(const cgltf_material& source) const;
     std::vector<Image>& images();
     const std::vector<std::string>& notes() const;
 
@@ -94,9 +105,15 @@ class Materials final {
     std::optional<std::string> file(const cgltf_image& image);
     std::optional<std::string> resolve(const cgltf_image& image);
 
+    /**
+     * Whether a material is the one the writer gives the faces that wear none.
+     **/
+    static bool plain(const cgltf_material& source);
+
     const cgltf_data& data_;
     boost::filesystem::path directory_;
     std::vector<v3d::material::Material> materials_;
+    std::unordered_map<const cgltf_material*, std::size_t> places_;
     std::vector<Image> images_;
     std::vector<std::string> notes_;
     std::unordered_map<const cgltf_image*, std::optional<std::string>> files_;

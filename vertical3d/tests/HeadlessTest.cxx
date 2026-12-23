@@ -15,6 +15,11 @@
 #include <api/image/Image.h>
 #include <api/event/Commands.h>
 #include <api/log/Logger.h>
+#include <api/material/Constant.h>
+#include <api/material/Id.h>
+#include <api/material/Input.h>
+#include <api/material/Material.h>
+#include <api/material/Type.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/Controller.h>
@@ -24,6 +29,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Process.h>
+#include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -702,20 +708,41 @@ std::array<float, 16> blocksOf(const v3d::image::Image& picture) {
 }
 
 /**
+ * Give every mesh of the robot one clay, and export its last frame as robot.usda and robot.rib,
+ * seen by its camera.
+ **/
+void exportClay(v3d::editor::document::Document* robot, const boost::filesystem::path& folder) {
+    robot->goTo(49);
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = robot->scene();
+    BOOST_REQUIRE(robot->createMaterial("Clay").has_value());
+    const v3d::material::Id clay = scene->materialNamed("Clay")->id;
+    const auto set = [&](const char* input, const v3d::material::Constant& value) {
+        BOOST_REQUIRE(robot->setMaterialInput(clay, { .input = input }, v3d::material::Input(value)).has_value());
+    };
+    set("base_color", { .type = v3d::material::Type::Color3, .value = glm::vec3(0.8F, 0.7F, 0.6F), .colourSpace = "lin_rec709_scene" });
+    set("specular_roughness", { .type = v3d::material::Type::Float, .value = 0.6F, .colourSpace = {} });
+    BOOST_REQUIRE(robot->assignMaterial(scene->items(), clay).has_value());
+
+    const auto camera = v3d::editor::scene::item::as<v3d::editor::scene::item::Camera>(scene->named("Shot"));
+    BOOST_REQUIRE(camera);
+    const v3d::type::camera::Profile from = v3d::editor::render::shotFrom(scene->evaluate(), camera, v3d::type::camera::Profile("view"));
+    BOOST_REQUIRE(robot->exportScene(folder / "robot.usda").has_value());
+    BOOST_REQUIRE(robot->exportRib(folder / "robot.rib", from, (folder / "robot.png").generic_string()).has_value());
+}
+
+/**
  * moya.exe renders the robot's USD export as it renders the RIB export of the same frame: the
- * same framing, the same hand, the same light and the same matte surface. Each block of the two
- * pictures is as bright, to the noise of their few samples, and the light falls from the left in
- * both, so a mirrored export would differ.
+ * same framing, the same hand, the same light and the same material on every part. Each block of
+ * the two pictures is as bright, to the noise of their few samples, and the light falls from the
+ * left in both, so a mirrored export would differ.
  **/
 BOOST_AUTO_TEST_CASE(the_robot_renders_alike_through_its_usd_and_rib_exports) {
     const Scratch scratch("robot_renders");
     boost::filesystem::create_directories(scratch.project());
-    std::ifstream example("data/scripts/examples/robot.ts", std::ios::binary);
-    BOOST_REQUIRE(example.is_open());
-    const std::string source((std::istreambuf_iterator<char>(example)), std::istreambuf_iterator<char>());
-    const Ran ran = headlessHere(scratch.script(source + "\ntimeline.playback.last();\nproject.export_scene({ file: 'robot.rib' });\n"), scratch.project());
+    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
     BOOST_TEST_INFO(ran.printed);
     BOOST_REQUIRE(ran.succeeded);
+    exportClay(saved(scratch.project()).get(), scratch.project());
 
     const std::stop_source never;
     const auto render = [&](const std::string& file, const std::vector<std::string>& more) -> boost::shared_ptr<v3d::image::Image> {

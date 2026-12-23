@@ -1,10 +1,18 @@
 v3d_add_api_library(interchange_usd
 	"Usd.h" "Usd.cxx"
+	"internal/Bindings.h" "internal/Bindings.cxx"
 	"internal/CurveForm.h" "internal/CurveForm.cxx"
+	"internal/Looks.h" "internal/Looks.cxx"
+	"internal/Names.h" "internal/Names.cxx"
+	"internal/Network.h" "internal/Network.cxx"
+	"internal/Preview.h" "internal/Preview.cxx"
+	"internal/Primvars.h" "internal/Primvars.cxx"
 	"internal/Reader.h" "internal/Reader.cxx"
 	"internal/Rotation.h" "internal/Rotation.cxx"
 	"internal/Marks.h"
 	"internal/Materials.h" "internal/Materials.cxx"
+	"internal/Textures.h" "internal/Textures.cxx"
+	"internal/Unpacked.h" "internal/Unpacked.cxx"
 	"internal/Writer.h" "internal/Writer.cxx")
 
 # PUBLIC: the reader returns an interchange::Scene, the writer takes one, and the writer says why

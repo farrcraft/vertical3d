@@ -5,12 +5,14 @@ v3d_add_api_library(interchange
 	"Image.h" "Image.cxx"
 	"Imported.h"
 	"Light.h"
+	"MaterialTools.h"
 	"Mesh.h"
 	"mesh/Attribute.h"
 	"mesh/Crease.h"
 	"mesh/PointCrease.h"
 	"mesh/Slot.h" "mesh/Slot.cxx"
 	"Node.h"
+	"Opacity.h" "Opacity.cxx"
 	"Scene.h"
 	"Placement.h" "Placement.cxx"
 	"Rescale.h" "Rescale.cxx"
@@ -18,8 +20,9 @@ v3d_add_api_library(interchange
 	"CgltfImpl.cxx")
 
 # PUBLIC: a scene places each node by a type::Transform and holds curve::Curve and
-# material::Material values. glm, for the points and values.
-target_link_libraries(v3dlib_interchange PUBLIC v3dlib_curve v3dlib_material v3dlib_type glm::glm)
+# material::Material values. glm, for the points and values. MaterialTools.h names a
+# directory as a Boost.Filesystem path.
+target_link_libraries(v3dlib_interchange PUBLIC v3dlib_curve v3dlib_material v3dlib_type Boost::filesystem glm::glm)
 
 # PRIVATE: GltfFile reads a document and its buffers through asset::readFile.
 target_link_libraries(v3dlib_interchange PRIVATE v3dlib_asset)

@@ -8,7 +8,6 @@
 #include <api/interchange/Image.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Slot.h>
-#include <api/interchange/usd/internal/Marks.h>
 #include <api/material/Attribute.h>
 #include <api/material/Constant.h>
 #include <api/material/Input.h>
@@ -34,6 +33,7 @@
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/layerUtils.h>
 #include <pxr/usd/sdf/path.h>
+#include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/sdf/propertySpec.h>
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/sdf/valueTypeName.h>
@@ -45,7 +45,6 @@
 #include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usd/timeCode.h>
-#include <pxr/usd/usdGeom/scope.h>
 #include <pxr/usd/usdGeom/subset.h>
 #include <pxr/usd/usdShade/input.h>
 #include <pxr/usd/usdShade/material.h>
@@ -143,17 +142,24 @@ void Materials::note(const std::string& what) {
     }
 }
 
-pxr::SdfPath Materials::pathOf(const pxr::UsdPrim& prim) {
-    return prim.IsInstanceProxy() ? prim.GetPrimInPrototype().GetPath() : prim.GetPath();
+pxr::SdfPath Materials::pathOf(const pxr::UsdPrim& prim) const {
+    const pxr::UsdPrim own = prim.IsInstanceProxy() ? prim.GetPrimInPrototype() : prim;
+    for (const pxr::SdfPrimSpecHandle& spec : own.GetPrimStack()) {
+        if (!spec->GetProperties().empty() || !spec->GetNameChildren().empty()) {
+            // every opinion before this one adds nothing, so the material is the one it was
+            // written as, when that is one of the stage's own
+            const pxr::UsdPrim source = spec->GetLayer() == stage_->GetRootLayer() ? stage_->GetPrimAtPath(spec->GetPath()) : pxr::UsdPrim();
+            const bool read = source && source.IsA<pxr::UsdShadeMaterial>() && source.IsActive() && source.IsDefined() && !source.IsAbstract();
+            return read && !source.IsInPrototype() ? source.GetPath() : own.GetPath();
+        }
+    }
+    return own.GetPath();
 }
 
 void Materials::read(const boost::filesystem::path& libraries) {
     const pxr::UsdPrimRange range = pxr::UsdPrimRange::Stage(stage_, pxr::UsdTraverseInstanceProxies());
     for (auto prim = range.begin(); prim != range.end(); ++prim) {
-        const pxr::VtValue surface = prim->GetCustomDataByKey(pxr::TfToken(std::string(SURFACE)));
-        if (prim->IsA<pxr::UsdGeomScope>() && surface.IsHolding<bool>() && surface.UncheckedGet<bool>()) {
-            prim.PruneChildren();
-        } else if (prim->IsA<pxr::UsdShadeMaterial>()) {
+        if (prim->IsA<pxr::UsdShadeMaterial>()) {
             prim.PruneChildren();
             if (indices_.emplace(pathOf(*prim), materials_.size()).second) {
                 add(pxr::UsdShadeMaterial(*prim));

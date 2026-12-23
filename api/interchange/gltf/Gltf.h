@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/interchange/Imported.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Failure.h>
 
@@ -75,13 +76,36 @@ namespace v3d::interchange::gltf {
  * keys and its interpolation. One that keys a camera's lens or a light's emission is written
  * through KHR_animation_pointer, a channel for each property it keys.
  *
+ * A mesh is one primitive to each of its slots that has a material, and one of the faces that wear
+ * none. Those wear a plain white matte material the writer adds, marked in its extras so that
+ * read() gives the faces no slot. The colours are a mesh's COLOR_n only when each material it wears
+ * reads its first colour as its base colour, since glTF multiplies the two. On any other mesh they
+ * are attributes under their own names, with a note.
+ *
+ * A mesh whose material has a normal map or a stretched highlight is given tangents, which follow
+ * its UVs. One with no UVs that a texture reads is given ones of zero, with a note.
+ *
+ * Every material is written in glTF's core and the ratified KHR_materials_ extensions, as the
+ * reverse of how read() translates them. Each is double sided but one with a volume, which glTF
+ * asks to be closed. A surface that is not OpenPBR
+ * Surface is translated onto it first. An image that is a PNG or a JPEG, with its values in the
+ * channels glTF reads, is kept as it is, and any other is made into one through the tools. The
+ * images are within a .glb, and for a .gltf in a directory beside it, named after it with
+ * _textures.
+ *
+ * What a material sets and glTF has no place for has a note, such as a pattern on any input, a
+ * coat's colour or a displacement. The colour of a subsurface that is not thin walled is written as
+ * the base's, with a note.
+ *
  * Left out, each with a note: creases, curves, a mesh with no face to write, and keys on a camera
  * or light the node does not have. A node that is seen and not rendered is written as rendered,
  * with a note.
  *
+ * @param tools what the materials are written with. MaterialX's directory is read only for a
+ *        surface that is not OpenPBR Surface
  * @return what the scene held that glTF cannot, one line each, or why the file could not be
  *         written: its extension is neither .glb nor .gltf, or a file cannot be written
  **/
-[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path);
+[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, const MaterialTools& tools = {});
 
 };  // namespace v3d::interchange::gltf

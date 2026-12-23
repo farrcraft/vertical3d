@@ -10,7 +10,6 @@
 )
 
 def Xform "root" (
-    prepend apiSchemas = ["MaterialBindingAPI"]
     customData = {
         dictionary Blender = {
             bool generated = 1
@@ -18,40 +17,6 @@ def Xform "root" (
     }
 )
 {
-    rel material:binding = </root/_materials/Surface>
-
-    def Scope "_materials" (
-        customData = {
-            dictionary vertical3d = {
-                bool surface = 1
-            }
-        }
-    )
-    {
-        def Material "Surface"
-        {
-            token outputs:surface.connect = </root/_materials/Surface/Matte.outputs:surface>
-
-            def Shader "Colour"
-            {
-                uniform token info:id = "UsdPrimvarReader_float3"
-                float3 inputs:fallback = (1, 1, 1)
-                string inputs:varname = "displayColor"
-                float3 outputs:result
-            }
-
-            def Shader "Matte"
-            {
-                uniform token info:id = "UsdPreviewSurface"
-                color3f inputs:diffuseColor.connect = </root/_materials/Surface/Colour.outputs:result>
-                float inputs:roughness = 1
-                color3f inputs:specularColor = (0, 0, 0)
-                int inputs:useSpecularWorkflow = 1
-                token outputs:surface
-            }
-        }
-    }
-
     def Xform "Robot"
     {
         float3 xformOp:rotateXYZ.timeSamples = {

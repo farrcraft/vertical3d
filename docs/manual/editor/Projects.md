@@ -135,8 +135,12 @@ format's extension is given one: `.glb` for glTF, `.usda` for USD and `.rib` for
 changes nothing in the project.
 
 - **glTF and USD** hold the whole scene: its items and their parents, meshes with their normals,
-  UVs and colours, cameras, lights and animation keys. USD also holds creases, which glTF
-  cannot. A game engine or another 3D program reads them. Anything the format cannot hold, such
+  UVs and colours, materials and their textures, cameras, lights and animation keys. USD also holds
+  creases and every setting of a material, and glTF holds the ones it has a place for. A game
+  engine or another 3D program reads them.
+- **A `.glb` and a `.usdz`** hold their textures. A `.gltf`, `.usda`, `.usdc` or `.usd` keeps them
+  in a folder beside it, such as `robot_textures` for `robot.usda`, so move the two together.
+- **What is left out.** Anything the format cannot hold, such
   as a curve or a crease in glTF, is left out. The notice says
   how many things were left out, and the log lists them. A USD file keeps the scene's unit of
   length, and a glTF file is in metres.

@@ -8,7 +8,9 @@
 #include <api/brep/Triangulation.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
+#include <api/interchange/Image.h>
 #include <api/interchange/Light.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
@@ -20,6 +22,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -28,6 +31,10 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include "Looks.h"
+#include "Tangents.h"
+#include "Uri.h"
 
 #include <boost/json.hpp>
 #include <glm/geometric.hpp>
@@ -194,14 +201,20 @@ boost::json::array arrayOf(std::span<const float> numbers) {
 
 };  // namespace
 
-Writer::Writer(const Scene& scene) : scene_(scene) {
+Writer::Writer(const Scene& scene, const MaterialTools& tools) : scene_(scene), looks_(scene, tools) {
 }
 
-void Writer::run() {
-    document_["asset"] = boost::json::object{ { "version", "2.0" }, { "generator", "Vertical3D" } };
+void Writer::run(const std::string& folder) {
+    document_["asset"] = boost::json::object{ { "version", "2.0" }, { "generator", GENERATOR } };
+    looks_.run();
+    notes_ = looks_.notes();
     for (const Mesh& mesh : scene_.meshes) {
         meshes_.push_back(addMesh(mesh));
     }
+    for (const std::string& extension : looks_.finish(&document_)) {
+        use(extension);
+    }
+    addImages(folder);
     addCameras();
     addLights();
     addNodes();
@@ -222,6 +235,29 @@ const std::string& Writer::bytes() const {
 
 const std::vector<std::string>& Writer::notes() const {
     return notes_;
+}
+
+const std::vector<Image>& Writer::images() const {
+    return looks_.images();
+}
+
+void Writer::addImages(const std::string& folder) {
+    if (looks_.images().empty()) {
+        return;
+    }
+    boost::json::array images;
+    for (const Image& image : looks_.images()) {
+        boost::json::object written{ { "name", image.name } };
+        if (folder.empty()) {
+            // a .jpg starts with FF D8, and every other image held is a png
+            written["mimeType"] = image.bytes.starts_with("\xFF\xD8") ? "image/jpeg" : "image/png";
+            written["bufferView"] = addView(image.bytes, std::nullopt);
+        } else {
+            written["uri"] = folder + "/" + uriOf(image.name);
+        }
+        images.push_back(std::move(written));
+    }
+    document_["images"] = std::move(images);
 }
 
 void Writer::use(std::string_view extension) {
@@ -307,6 +343,32 @@ Writer::Column Writer::flatNormals(const Mesh& mesh) {
     return flat;
 }
 
+std::vector<Writer::Part> Writer::split(const Mesh& mesh) const {
+    std::vector<Part> parts(mesh.slots.size() + 1);
+    for (std::size_t slot = 0; slot < mesh.slots.size(); slot++) {
+        const std::optional<std::size_t>& material = mesh.slots[slot].material;
+        parts[slot].material = material && *material < scene_.materials.size() ? material : std::nullopt;
+    }
+    for (std::size_t face = 0; face < mesh.counts.size(); face++) {
+        const std::int32_t slot = face < mesh.faceSlots.size() ? mesh.faceSlots[face] : Mesh::NO_SLOT;
+        const bool worn = slot >= 0 && static_cast<std::size_t>(slot) < mesh.slots.size() && parts[static_cast<std::size_t>(slot)].material.has_value();
+        parts[worn ? static_cast<std::size_t>(slot) : mesh.slots.size()].faces.push_back(face);
+    }
+    std::erase_if(parts, [](const Part& part) { return part.faces.empty(); });
+    return parts;
+}
+
+bool Writer::coloured(const Mesh& mesh) {
+    const std::vector<Part> parts = split(mesh);
+    const auto reads = [this](const Part& part) { return !part.material || looks_.reads(*part.material).tinted; };
+    if (mesh.colors.empty() || std::ranges::all_of(parts, reads)) {
+        return true;
+    }
+    notes_.push_back("mesh " + mesh.name + "'s colours are written as attributes of its own, because a material it wears does not read them, and glTF multiplies " +
+        "every base colour by COLOR_0");
+    return false;
+}
+
 std::vector<Writer::Column> Writer::columnsOf(const Mesh& mesh, const std::vector<std::size_t>& faceOf) {
     std::vector<Column> columns;
     const auto same = [](const auto& value) { return value; };
@@ -330,8 +392,11 @@ std::vector<Writer::Column> Writer::columnsOf(const Mesh& mesh, const std::vecto
         addColumn(mesh, faceOf, "TEXCOORD_" + std::to_string(index), mesh.uvs[index],
             [](const glm::vec2& uv) { return glm::vec2(uv.x, 1.0F - uv.y); }, &columns);
     }
+    addMissingUvs(mesh, &columns);
+    const bool primary = coloured(mesh);
     for (std::size_t index = 0; index < mesh.colors.size(); index++) {
-        addColumn(mesh, faceOf, "COLOR_" + std::to_string(index), mesh.colors[index], same, &columns);
+        const mesh::Attribute<glm::vec4>& colour = mesh.colors[index];
+        addColumn(mesh, faceOf, primary ? "COLOR_" + std::to_string(index) : "_" + colour.name, colour, same, &columns);
     }
     for (const mesh::AnyAttribute& other : mesh.others) {
         std::visit(
@@ -352,11 +417,11 @@ std::vector<Writer::Column> Writer::columnsOf(const Mesh& mesh, const std::vecto
     return columns;
 }
 
-std::vector<std::uint32_t> Writer::rowsOf(const std::vector<Column>& columns, std::size_t corners, std::vector<std::vector<float>>* streams) {
+std::vector<std::uint32_t> Writer::rowsOf(const std::vector<Column>& columns, const std::vector<std::size_t>& corners, std::vector<std::vector<float>>* streams) {
     std::unordered_map<std::string, std::uint32_t> made;
-    std::vector<std::uint32_t> rowOf(corners);
+    std::vector<std::uint32_t> rowOf(columns.front().numbers.size() / columns.front().width);
     streams->assign(columns.size(), {});
-    for (std::size_t corner = 0; corner < corners; corner++) {
+    for (const std::size_t corner : corners) {
         std::string key;
         for (const Column& column : columns) {
             key.append(reinterpret_cast<const char*>(column.numbers.data() + (corner * column.width)), column.width * sizeof(float));
@@ -375,10 +440,10 @@ std::vector<std::uint32_t> Writer::rowsOf(const std::vector<Column>& columns, st
     return rowOf;
 }
 
-std::vector<std::uint32_t> Writer::trianglesOf(const Mesh& mesh, const std::vector<std::size_t>& startOf, const std::vector<std::uint32_t>& rowOf) {
-    std::vector<std::uint32_t> triangles;
+Writer::Triangles Writer::trianglesOf(const Mesh& mesh, const Part& part, const std::vector<std::size_t>& startOf) {
+    Triangles triangles;
     std::size_t skipped = 0;
-    for (std::size_t face = 0; face < mesh.counts.size(); face++) {
+    for (const std::size_t face : part.faces) {
         if (mesh.counts[face] < 3) {
             skipped++;
             continue;
@@ -389,15 +454,97 @@ std::vector<std::uint32_t> Writer::trianglesOf(const Mesh& mesh, const std::vect
             points.push_back(mesh.points[mesh.indices[startOf[face] + corner]]);
         }
         for (const std::array<std::size_t, 3>& triangle : v3d::brep::triangulatePolygon(points)) {
-            for (const std::size_t corner : triangle) {
-                triangles.push_back(rowOf[startOf[face] + corner]);
-            }
+            const std::size_t start = startOf[face];
+            triangles.push_back({ start + triangle[0], start + triangle[1], start + triangle[2] });
         }
     }
     if (skipped > 0) {
         notes_.push_back("mesh " + mesh.name + " has " + std::to_string(skipped) + " faces of fewer than three corners, which are left out");
     }
     return triangles;
+}
+
+void Writer::addMissingUvs(const Mesh& mesh, std::vector<Column>* columns) {
+    std::size_t read = 0;
+    for (const Part& part : split(mesh)) {
+        read = std::max(read, part.material ? looks_.reads(*part.material).uvSets : 0);
+    }
+    for (std::size_t set = 0; set < read; set++) {
+        const std::string name = "TEXCOORD_" + std::to_string(set);
+        if (std::ranges::find(*columns, name, &Column::name) != columns->end()) {
+            continue;
+        }
+        notes_.push_back("mesh " + mesh.name + " lacks UVs that a texture it wears reads, and is given ones of zero");
+        Column column{ .name = name, .width = 2, .numbers = {} };
+        for (std::size_t corner = 0; corner < mesh.indices.size(); corner++) {
+            appendNumbers(glm::vec2(0.0F, 1.0F), &column.numbers);
+        }
+        columns->push_back(std::move(column));
+    }
+}
+
+Writer::Column Writer::tangents(const std::vector<Column>& columns, const Triangles& triangles, std::size_t set) {
+    const Column& points = columns[0];
+    const Column& normals = columns[1];
+    const auto uvs = std::ranges::find(columns, "TEXCOORD_" + std::to_string(set), &Column::name);
+    const auto three = [](const Column& column, std::size_t corner) {
+        const std::size_t at = corner * 3;
+        return glm::vec3(column.numbers[at], column.numbers[at + 1], column.numbers[at + 2]);
+    };
+    std::vector<Corner> corners;
+    corners.reserve(triangles.size() * 3);
+    for (const std::array<std::size_t, 3>& triangle : triangles) {
+        for (const std::size_t corner : triangle) {
+            Corner made{ .point = three(points, corner), .normal = three(normals, corner) };
+            if (uvs != columns.end()) {
+                made.uv = glm::vec2(uvs->numbers[corner * 2], 1.0F - uvs->numbers[(corner * 2) + 1]);
+            }
+            corners.push_back(made);
+        }
+    }
+    const std::vector<glm::vec4> found = tangentsOf(corners);
+    Column column{ .name = "TANGENT", .width = 4, .numbers = std::vector<float>(points.numbers.size() / 3 * 4, 0.0F) };
+    std::size_t at = 0;
+    for (const std::array<std::size_t, 3>& triangle : triangles) {
+        for (const std::size_t corner : triangle) {
+            for (glm::length_t index = 0; index < 4; index++) {
+                column.numbers[(corner * 4) + static_cast<std::size_t>(index)] = found[at][index];
+            }
+            at++;
+        }
+    }
+    return column;
+}
+
+boost::json::object Writer::primitiveOf(const Mesh& mesh, const Part& part, std::vector<Column> columns, const std::vector<std::size_t>& startOf) {
+    const Triangles triangles = trianglesOf(mesh, part, startOf);
+    if (triangles.empty()) {
+        return {};
+    }
+    if (const std::optional<std::size_t> set = part.material ? looks_.reads(*part.material).tangents : std::nullopt) {
+        columns.push_back(tangents(columns, triangles, *set));
+    }
+    std::vector<std::size_t> corners;
+    for (const std::size_t face : part.faces) {
+        for (std::size_t corner = 0; corner < mesh.counts[face] && mesh.counts[face] > 2; corner++) {
+            corners.push_back(startOf[face] + corner);
+        }
+    }
+    // a glTF point is each different set of a corner's values
+    std::vector<std::vector<float>> streams;
+    const std::vector<std::uint32_t> rowOf = rowsOf(columns, corners, &streams);
+    std::vector<std::uint32_t> indices;
+    indices.reserve(triangles.size() * 3);
+    for (const std::array<std::size_t, 3>& triangle : triangles) {
+        for (const std::size_t corner : triangle) {
+            indices.push_back(rowOf[corner]);
+        }
+    }
+    boost::json::object attributes;
+    for (std::size_t index = 0; index < columns.size(); index++) {
+        attributes[columns[index].name] = addFloats(streams[index], columns[index].width, ARRAY_BUFFER, index == 0);
+    }
+    return { { "attributes", std::move(attributes) }, { "indices", addIndices(indices) }, { "material", part.material ? *part.material : looks_.plain() } };
 }
 
 std::optional<std::size_t> Writer::addMesh(const Mesh& mesh) {
@@ -416,24 +563,21 @@ std::optional<std::size_t> Writer::addMesh(const Mesh& mesh) {
     }
     // one column for each attribute, each holding the value of every corner
     const std::vector<Column> columns = columnsOf(mesh, faceOf);
-    // a glTF point is each different set of a corner's values
-    std::vector<std::vector<float>> streams;
-    const std::vector<std::uint32_t> rowOf = rowsOf(columns, mesh.indices.size(), &streams);
-    const std::vector<std::uint32_t> triangles = trianglesOf(mesh, startOf, rowOf);
+    boost::json::array primitives;
+    for (const Part& part : split(mesh)) {
+        if (boost::json::object primitive = primitiveOf(mesh, part, columns, startOf); !primitive.empty()) {
+            primitives.push_back(std::move(primitive));
+        }
+    }
     if (!mesh.creases.empty() || !mesh.pointCreases.empty()) {
         notes_.push_back(what + " has creases, which glTF cannot hold, so they are left out");
     }
-    if (triangles.empty()) {
+    if (primitives.empty()) {
         notes_.push_back(what + " has no face, so it is left out");
         return std::nullopt;
     }
 
-    boost::json::object attributes;
-    for (std::size_t index = 0; index < columns.size(); index++) {
-        attributes[columns[index].name] = addFloats(streams[index], columns[index].width, ARRAY_BUFFER, index == 0);
-    }
-    boost::json::object primitive{ { "attributes", std::move(attributes) }, { "indices", addIndices(triangles) } };
-    boost::json::object written{ { "primitives", boost::json::array{ std::move(primitive) } } };
+    boost::json::object written{ { "primitives", std::move(primitives) } };
     if (!mesh.name.empty()) {
         written["name"] = mesh.name;
     }

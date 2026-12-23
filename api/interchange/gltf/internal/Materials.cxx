@@ -6,6 +6,7 @@
 #include "Materials.h"
 
 #include <api/interchange/Image.h>
+#include <api/material/Attribute.h>
 #include <api/material/Constant.h>
 #include <api/material/Input.h>
 #include <api/material/Material.h>
@@ -27,8 +28,12 @@
 #include <utility>
 #include <vector>
 
+#include "Looks.h"
+
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/json.hpp>
+#include <boost/system/error_code.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -123,6 +128,10 @@ const std::vector<std::string>& Materials::notes() const {
 void Materials::read(const boost::filesystem::path& libraries) {
     std::vector<Material> previews;
     for (cgltf_size index = 0; index < data_.materials_count; index++) {
+        if (plain(data_.materials[index])) {
+            continue;
+        }
+        places_.emplace(&data_.materials[index], previews.size());
         previews.push_back(preview(data_.materials[index]));
         if (previews.back().name.empty()) {
             previews.back().name = "material " + std::to_string(index + 1);
@@ -131,9 +140,48 @@ void Materials::read(const boost::filesystem::path& libraries) {
     v3d::material::materialx::Read translated = v3d::material::materialx::onOpenPbr(previews, libraries);
     notes_.insert(notes_.end(), translated.notes.begin(), translated.notes.end());
     materials_ = std::move(translated.materials);
-    for (cgltf_size index = 0; index < data_.materials_count; index++) {
-        addThin(data_.materials[index], &materials_[index]);
+    for (const auto& [source, place] : places_) {
+        addThin(*source, &materials_[place]);
     }
+}
+
+std::optional<std::size_t> Materials::placeOf(const cgltf_material& source) const {
+    const auto found = places_.find(&source);
+    return found == places_.end() ? std::nullopt : std::optional<std::size_t>(found->second);
+}
+
+bool Materials::plain(const cgltf_material& source) {
+    if (source.extras.data == nullptr) {
+        return false;
+    }
+    boost::system::error_code error;
+    const boost::json::value extras = boost::json::parse(source.extras.data, error);
+    if (error || !extras.is_object()) {
+        return false;
+    }
+    const boost::json::value* const marked = extras.as_object().if_contains(PLAIN);
+    return marked != nullptr && marked->is_bool() && marked->as_bool();
+}
+
+bool Materials::tinted(const cgltf_material& source) const {
+    const cgltf_pbr_metallic_roughness& base = source.pbr_metallic_roughness;
+    if (base.base_color_texture.texture != nullptr || glm::make_vec3(base.base_color_factor) != glm::vec3(1.0F)) {
+        return false;
+    }
+    bool worn = false;
+    for (cgltf_size mesh = 0; mesh < data_.meshes_count; mesh++) {
+        for (cgltf_size index = 0; index < data_.meshes[mesh].primitives_count; index++) {
+            const cgltf_primitive& primitive = data_.meshes[mesh].primitives[index];
+            if (primitive.material != &source) {
+                continue;
+            }
+            if (cgltf_find_accessor(&primitive, cgltf_attribute_type_color, 0) == nullptr) {
+                return false;
+            }
+            worn = true;
+        }
+    }
+    return worn;
 }
 
 Material Materials::preview(const cgltf_material& source) {
@@ -150,7 +198,8 @@ Material Materials::preview(const cgltf_material& source) {
 
 void Materials::addBase(const cgltf_material& source, Shader* surface) {
     const cgltf_pbr_metallic_roughness& base = source.pbr_metallic_roughness;
-    surface->inputs["base_color"] = colour(base.base_color_texture, glm::make_vec3(base.base_color_factor));
+    surface->inputs["base_color"] = tinted(source) ? Input(v3d::material::Attribute { .name = "COLOR_0" }) :
+        colour(base.base_color_texture, glm::make_vec3(base.base_color_factor));
     surface->inputs["metallic"] = number(base.metallic_roughness_texture, Texture::Channel::Blue, base.metallic_factor);
     surface->inputs["roughness"] = number(base.metallic_roughness_texture, Texture::Channel::Green, base.roughness_factor);
     if (source.alpha_mode != cgltf_alpha_mode_opaque) {

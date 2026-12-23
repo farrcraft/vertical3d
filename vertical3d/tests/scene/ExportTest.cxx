@@ -20,9 +20,14 @@
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/mesh/Crease.h>
 #include <api/interchange/mesh/PointCrease.h>
+#include <api/interchange/mesh/Slot.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
+#include <api/material/Id.h>
+#include <api/material/Material.h>
+#include <api/material/tests/Required.h>
+#include <api/material/Texture.h>
 #include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/Export.h>
 #include <vertical3d/src/scene/Import.h>
@@ -227,22 +232,49 @@ BOOST_AUTO_TEST_CASE(items_become_nodes) {
 }
 
 /**
- * A mesh's materials are left out with one note, and its faces' slot numbers with them.
+ * A mesh has its geometry's slots, each with the scene's material that the item wears in it, and
+ * each face its slot's number. Items that show one geometry share a mesh where they wear the same
+ * materials, and each other choice of materials is a mesh of its own.
  **/
-BOOST_AUTO_TEST_CASE(a_meshs_materials_are_noted) {
+BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_slots_and_their_materials) {
     const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
     BOOST_REQUIRE(v3d::brep::addSlot(*cube, "body").has_value());
-    BOOST_REQUIRE(v3d::brep::setSlot(*cube, { 0 }, 0).has_value());
+    BOOST_REQUIRE(v3d::brep::addSlot(*cube, "trim").has_value());
+    BOOST_REQUIRE(v3d::brep::setSlot(*cube, { 0 }, 1).has_value());
+    BOOST_REQUIRE(v3d::brep::setSlot(*cube, { 1 }, 0).has_value());
     scene::Scene made;
-    made.add(boost::make_shared<item::Mesh>(cube));
-    made.add(boost::make_shared<item::Mesh>(cube));
+    v3d::material::Material paint = v3d::material::Material::make("Paint");
+    v3d::material::test::required(paint.surface).inputs.emplace("base_color", v3d::material::Texture{ .file = "textures/paint.png" });
+    const v3d::material::Material brass = v3d::material::Material::make("Brass");
+    made.add(paint);
+    made.add(brass);
+    const auto place = [&made, &cube](const char* name, const v3d::material::Id& body, const v3d::material::Id& trim) {
+        const boost::shared_ptr<item::Mesh> mesh = boost::make_shared<item::Mesh>(cube);
+        mesh->name(name);
+        mesh->materials({ { "body", body }, { "trim", trim } });
+        made.add(mesh);
+    };
+    place("One", paint.id, brass.id);
+    place("Two", brass.id, brass.id);
+    place("Three", paint.id, brass.id);
 
     const scene::Export exported = scene::exportScene(made);
 
-    BOOST_REQUIRE_EQUAL(exported.notes.size(), 1U);
-    BOOST_CHECK(exported.notes[0].starts_with("the materials of mesh "));
-    BOOST_REQUIRE_EQUAL(exported.scene.meshes.size(), 1U);
-    BOOST_CHECK(exported.scene.meshes[0].others.empty());
+    BOOST_CHECK(exported.notes.empty());
+    const v3d::interchange::Scene& written = exported.scene;
+    BOOST_REQUIRE_EQUAL(written.materials.size(), 2U);
+    // the scene keeps its materials in the order of their names
+    BOOST_CHECK_EQUAL(written.materials[1].name, "Paint");
+    const auto& texture = std::get<v3d::material::Texture>(v3d::material::test::required(written.materials[1].surface).inputs.at("base_color"));
+    BOOST_CHECK_EQUAL(texture.file, boost::filesystem::absolute("textures/paint.png").generic_string());
+    BOOST_REQUIRE_EQUAL(written.meshes.size(), 2U);
+    using Slot = v3d::interchange::mesh::Slot;
+    BOOST_CHECK((written.meshes[0].slots == std::vector<Slot>{ { "body", 1U }, { "trim", 0U } }));
+    BOOST_CHECK((written.meshes[1].slots == std::vector<Slot>{ { "body", 0U }, { "trim", 0U } }));
+    const std::int32_t none = v3d::interchange::Mesh::NO_SLOT;
+    BOOST_CHECK((written.meshes[0].faceSlots == std::vector<std::int32_t>{ 1, 0, none, none, none, none }));
+    BOOST_CHECK(written.meshes[0].others.empty());
+    BOOST_CHECK(written.nodes[0].mesh == 0U && written.nodes[1].mesh == 1U && written.nodes[2].mesh == 0U);
 }
 
 /**

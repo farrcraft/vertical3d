@@ -501,16 +501,18 @@ document's items back, where they were at every frame.
 
 - **Nodes.** Each item becomes one node, parents before their children, with its name, its
   flags, its placement and its rotation order. A mesh's node names a mesh, a camera's a camera, a
-  light's a light, a curve item's curves, and a group's nothing. Items that share a geometry name
-  one mesh. A camera or a light is turned half a turn about its own y, and its children are
+  light's a light, a curve item's curves, and a group's nothing. Items that share a geometry
+  and wear the same materials name one mesh, and each other choice of materials is a mesh of its
+  own. A camera or a light is turned half a turn about its own y, and its children are
   turned back.
 - **Meshes.** Faces run counter-clockwise. `normals` gives each corner the normal it is lit by.
   Each UV and colour layer is carried on the part that holds it, in the mesh's order, so the
   first UV set and the first colour are first. Creases are carried on their edges and points.
   Every other layer on points, faces or corners is carried on its part among the mesh's others,
   and one on edges is left out with a note.
-- **Materials.** None is written. A mesh with material slots has one note that says its materials
-  are left out, and its `material` layer is left out with them.
+- **Materials.** Every material of the scene, worn or not. A texture names its file by its whole
+  path. A mesh has its geometry's slots, each with the material the item wears in it, and its
+  `material` layer is the faces' slots.
 - **Cameras and lights.** A lens is given for a picture of the render's size. Its angle runs
   from the bottom of the picture to the top, its aspect is the render's, and an orthographic
   extent is half the width and half the height. A spot light's cones are its cone, and its cone
@@ -543,9 +545,12 @@ entries are not commands a script can run.
 
 `Document::exportScene()` writes glTF and USD. `editor::exportScene()` in `src/scene/Export.h`
 makes an interchange scene, and `interchange::gltf::write()` or `interchange::usd::write()`,
-described in [api/Interchange.md](../api/Interchange.md), writes it. A glTF file is written in
-metres, and a stage in the scene's unit of length. What the scene holds that the file cannot,
-such as a curve in glTF, is logged as a warning, one line each, and the notice counts it.
+described in [api/Interchange.md](../api/Interchange.md), writes it. It gives the writer
+MaterialX's libraries, and the colour conversion and the images of `api/material/textures`. The
+images of a `.gltf` or a stage go in a folder beside it, named after it with `_textures`. A glTF
+file is written in metres, and a stage in the scene's unit of length. What the scene holds that the
+file cannot, such as a curve in glTF, is logged as a warning, one line each, and the notice counts
+it.
 
 ## RIB export
 
