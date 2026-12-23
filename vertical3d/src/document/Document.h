@@ -133,10 +133,18 @@ class Document final {
     /**
      * Read a glTF file (.gltf, .glb) or a USD stage (.usd, .usda, .usdc, .usdz), and put its
      * scene into the document as one change. Its nodes become items, with their hierarchy and
-     * their keys, and the items at the top become the selection. What the file holds that the
+     * their keys, and the items at the top become the selection. Its materials become the
+     * scene's, and the meshes wear them. An image within the file is written into the project's
+     * folder TEXTURES, where it stays when the import is undone. What the file holds that the
      * scene cannot is logged as a warning.
      **/
     Outcome importScene(const boost::filesystem::path& file);
+
+    /**
+     * Where a project keeps the images an import finds within a file, from its directory. An
+     * import that has one to write makes the folder when it is missing.
+     **/
+    static const char* const TEXTURES;
 
     /** Which texture set readTextures() reads, and what it is read into. **/
     struct Textures final {

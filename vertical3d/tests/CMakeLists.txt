@@ -28,6 +28,7 @@ v3d_add_test(vertical3d
 	"scene/ImportTest.cxx"
 	"scene/ImportAttributesTest.cxx"
 	"scene/ExportTest.cxx"
+	"scene/look/ImportedTest.cxx"
 	"script/ArgumentsTest.cxx"
 	"script/TextTest.cxx"
 	"script/DeclarationsTest.cxx"
@@ -47,6 +48,7 @@ v3d_add_test(vertical3d
 	"command/ModellingTest.cxx"
 
 	"document/DocumentTest.cxx"
+	"document/ImportMaterialsTest.cxx"
 	"document/TexturesTest.cxx"
 
 	"control/PlaybackTest.cxx"

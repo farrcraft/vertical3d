@@ -60,6 +60,9 @@ that section to its version, and the section becomes the release's notes.
   mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
   export writes the materials to a `.mtlx` document that the RIB file names. An item with no
   material renders as before.
+- Importing a glTF or USD file into the editor keeps its materials. Each becomes one of the scene's,
+  and every face wears what it wore in the file. An image packed inside a `.glb`, a `.usdz` or a
+  data URI is written into the project's `assets/textures` folder.
 - `api/interchange` reads materials from glTF and USD, translated onto OpenPBR, with the slot each
   face of a mesh is in and the images a file embeds. The glTF reader and writer are a library of
   their own, `v3dlib_interchange_gltf`, and OpenUSD is built with MaterialX.

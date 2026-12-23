@@ -585,7 +585,7 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_says_it_left_its_materials_out) {
 
     const v3d::editor::document::Outcome imported = edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "osl_material.usda");
     BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
-    BOOST_CHECK_EQUAL(said(imported), "imported 1 item from osl_material.usda - 1 thing left out, which the log lists");
+    BOOST_CHECK_EQUAL(said(imported), "imported 1 item and 1 material from osl_material.usda - 1 thing left out, which the log lists");
 }
 
 /**

@@ -12,6 +12,7 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
+#include <api/brep/Slots.h>
 #include <api/brep/build/Options.h>
 #include <api/brep/build/Builder.h>
 #include <api/brep/build/Built.h>
@@ -26,6 +27,7 @@
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/mesh/Crease.h>
 #include <api/interchange/mesh/PointCrease.h>
+#include <api/interchange/mesh/Slot.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Failure.h>
@@ -37,6 +39,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/look/Imported.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include <algorithm>
@@ -51,6 +54,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -243,6 +247,7 @@ Importer::Importer(const interchange::Scene& scene, float rate) :
 /**
  **/
 Import Importer::run() {
+    import_.materials = look::importMaterials(scene_, &import_.notes);
     // the item each node became, and the turn its item has against the node's own frame
     std::vector<std::size_t> itemOf(scene_.nodes.size(), 0);
     corrections_.assign(scene_.nodes.size(), glm::identity<glm::quat>());
@@ -338,7 +343,9 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
     if (node.mesh) {
         const boost::shared_ptr<v3d::brep::BRep> geometry = mesh(*node.mesh);
         if (geometry) {
-            made.push_back(boost::make_shared<item::Mesh>(geometry));
+            const boost::shared_ptr<item::Mesh> placed = boost::make_shared<item::Mesh>(geometry);
+            placed->materials(wornOn(*node.mesh));
+            made.push_back(placed);
         }
     }
     if (node.camera && *node.camera < scene_.cameras.size()) {
@@ -472,10 +479,49 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
                 import_.notes.push_back("mesh " + source.name + " has " + std::to_string(lost) +
                     " creases at points no edge of it joins, which are left out");
             }
+            addSlots(source, built->mesh.get());
             meshes_[index] = built->mesh;
         }
     }
     return meshes_[index];
+}
+
+/**
+ **/
+item::Mesh::Mapping Importer::wornOn(std::size_t index) const {
+    item::Mesh::Mapping worn;
+    for (const interchange::mesh::Slot& slot : scene_.meshes[index].slots) {
+        if (slot.material && *slot.material < import_.materials.size() && std::ranges::contains(meshes_[index]->slots(), slot.name)) {
+            worn.try_emplace(slot.name, import_.materials[*slot.material].id);
+        }
+    }
+    return worn;
+}
+
+/**
+ **/
+void Importer::addSlots(const interchange::Mesh& source, v3d::brep::BRep* mesh) {
+    const std::vector<std::int32_t>* corners = mesh->attributes().values<std::int32_t>(v3d::brep::Attributes::MATERIAL);
+    if (corners == nullptr) {
+        return;
+    }
+    std::vector<std::vector<v3d::brep::Index>> faces(source.slots.size());
+    for (v3d::brep::Index face = 0; face < mesh->faceCount(); face++) {
+        const std::int32_t slot = (*corners)[mesh->face(face)->edge()];
+        if (slot >= 0 && static_cast<std::size_t>(slot) < faces.size()) {
+            faces[static_cast<std::size_t>(slot)].push_back(face);
+        }
+    }
+    mesh->attributes().remove(v3d::brep::Attributes::MATERIAL);
+    for (std::size_t slot = 0; slot < faces.size(); slot++) {
+        const std::expected<v3d::brep::Index, v3d::type::Failure> added = v3d::brep::addSlot(*mesh, source.slots[slot].name);
+        if (!added) {
+            import_.notes.push_back("a slot of mesh " + source.name + " is left out, because " + added.error().reason);
+            continue;
+        }
+        // the slot and the faces are the mesh's, so this does not refuse
+        std::ignore = v3d::brep::setSlot(*mesh, faces[slot], *added);
+    }
 }
 
 /**
@@ -505,7 +551,7 @@ v3d::brep::build::Polygons Importer::polygonsOf(const interchange::Mesh& source,
     // the first set of each kind takes the name the mesh gives it, and the others keep the file's
     std::set<std::string, std::less<>> taken{ std::string(v3d::brep::Attributes::SHARP), std::string(v3d::brep::Attributes::FLAT),
         std::string(v3d::brep::Attributes::EDGE_CREASE), std::string(v3d::brep::Attributes::POINT_CREASE),
-        std::string(v3d::brep::Attributes::CUSTOM_NORMAL) };
+        std::string(v3d::brep::Attributes::CUSTOM_NORMAL), std::string(v3d::brep::Attributes::MATERIAL) };
     const Corners corners{ .source = source, .faceOf = faceOf, .taken = &taken, .polygons = &polygons, .onPoints = onPoints };
     for (std::size_t set = 0; set < source.uvs.size(); set++) {
         addCorners(corners, source.uvs[set], set == 0 ? v3d::brep::Attributes::UV : source.uvs[set].name, v3d::brep::Type::Uv);
@@ -520,6 +566,19 @@ v3d::brep::build::Polygons Importer::polygonsOf(const interchange::Mesh& source,
                 addCorners(corners, attribute, attribute.name, typeOf<Value>());
             },
             other);
+    }
+    if (!source.slots.empty()) {
+        if (source.faceSlots.size() != source.counts.size()) {
+            import_.notes.push_back("mesh " + source.name + " does not say which slot each of its faces is in, so it wears no material");
+            return polygons;
+        }
+        std::vector<std::int32_t> slots;
+        slots.reserve(faceOf.size());
+        for (const std::size_t face : faceOf) {
+            slots.push_back(source.faceSlots[face]);
+        }
+        polygons.corners.push_back({ .name = std::string(v3d::brep::Attributes::MATERIAL), .domain = v3d::brep::Domain::Corner,
+            .type = v3d::brep::Type::Int, .values = std::move(slots) });
     }
     return polygons;
 }

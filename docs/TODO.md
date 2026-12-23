@@ -312,7 +312,8 @@ The cause is not known. Take the threads' stacks if it happens again.
 
 [] **A project that is moved loses its textures.** A material names each texture by its whole path,
 because `render::Networks` takes a relative one from the working directory. A relative path should
-be taken from the project's directory, and a texture under it stored that way.
+be taken from the project's directory, and a texture under it stored that way. Save As has the same
+gap: the new project's materials name the images in the old project's `assets/textures/`.
 
 [] **A mesh with materials on only some faces loses its colours on the others.** A render shows
 the bare faces in moya's mid grey, not in the mesh's colour layer or white. moya's `Cs` replaces the

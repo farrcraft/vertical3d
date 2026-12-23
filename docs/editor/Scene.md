@@ -524,7 +524,8 @@ material's base colour, as [Shaded views](#shaded-views) says. A render shows th
 `Document::assignMaterialToFaces()` gives one to the selected faces of each selected mesh. The nil
 id takes the material off. The [materials panel](#panels) runs both, and
 `material::assign` the first. A [texture set](Files.md#texture-sets) read in gives its material to
-items as the first does. An assignment follows these rules:
+items as the first does. An [import](Files.md#imported-materials) brings a file's materials, its
+meshes' slots and what each wears. An assignment follows these rules:
 
 - **It changes no other item.** An item that shares the geometry wears what it did on every face.
 - **On an item**, every slot of the geometry has the material and each face stays in its slot. The

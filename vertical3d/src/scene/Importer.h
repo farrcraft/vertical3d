@@ -22,6 +22,7 @@
 #include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 
 #include <array>
 #include <cstddef>
@@ -89,10 +90,23 @@ class Importer final {
     boost::shared_ptr<v3d::brep::BRep> mesh(std::size_t index);
 
     /**
+     * The material of each slot of a mesh of the file that its geometry has.
+     **/
+    item::Mesh::Mapping wornOn(std::size_t index) const;
+
+    /**
+     * Give a built mesh a file's slots. The number of each face's slot is on its corners, in the
+     * MATERIAL layer, and goes onto the faces.
+     **/
+    void addSlots(const v3d::interchange::Mesh& source, v3d::brep::BRep* mesh);
+
+    /**
      * A file's mesh as polygons to build, its normals, UV sets, colours and other attributes
-     * spread onto its corners. The first UV set is named UV and the first colour COLOR, and the
-     * others keep the file's names. An attribute that does not hold one value for each part of
-     * its domain, or whose name another has, is left out with a note.
+     * spread onto its corners. The number of each face's slot is spread onto them too, in the
+     * MATERIAL layer, so that no two triangles in different slots are joined. The first UV set is
+     * named UV and the first colour COLOR, and the others keep the file's names. An attribute that
+     * does not hold one value for each part of its domain, or whose name another has, is left out
+     * with a note.
      *
      * @param onPoints receives the name of each colour or other attribute the file holds on its
      *        points or for the whole mesh, which goes back onto the points once the mesh is built

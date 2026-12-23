@@ -5,6 +5,7 @@
 
 #include "Document.h"
 #include "Counted.h"
+#include "HeldImages.h"
 
 #include "Outcome.h"
 
@@ -93,6 +94,7 @@
 
 namespace v3d::editor::document {
 
+const char* const Document::TEXTURES = "assets/textures";
 const char* const Document::TEXTURE_PRESETS = "presets/textures";
 
 Document::Document(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& project) :
@@ -252,17 +254,24 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
     if (!read) {
         return v3d::type::fail("import: " + read.error().describe());
     }
-    const scene::Import imported = scene::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
+    scene::Import imported = scene::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
     for (const std::string& note : read->notes) {
         logger_->get()->warn("import {}: {}", name, note);
     }
     for (const std::string& note : imported.notes) {
         logger_->get()->warn("import {}: {}", name, note);
     }
-    if (imported.items.empty()) {
+    if (imported.items.empty() && imported.materials.empty()) {
         return v3d::type::fail("import: " + name + " holds nothing to import");
     }
-    std::string message = "imported " + items(imported.items.size()) + " from " + name;
+    if (const std::expected<void, v3d::type::Failure> kept = keepImages(read->scene.images, project_->directory() / TEXTURES, &imported.materials); !kept) {
+        return v3d::type::fail("import: " + kept.error().describe());
+    }
+    std::string message = "imported " + items(imported.items.size());
+    if (!imported.materials.empty()) {
+        message += " and " + counted(imported.materials.size(), "material", "materials");
+    }
+    message += " from " + name;
     const std::size_t left = read->notes.size() + imported.notes.size();
     if (left > 0) {
         message += " - " + counted(left, "thing", "things") + " left out, which the log lists";

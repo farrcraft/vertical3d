@@ -195,7 +195,7 @@ as a number with no record, as the ADR index requires. Record 0322 is drafted an
 | [15](#step-15--the-shading-workspace) | The Shading workspace | `src/control`, `src/view`, `data` | 0321, 0323 | done |
 | [16](#step-16--the-pattern-graph) | The pattern graph | `src/control` | 0321 | open |
 | [17](#step-17--the-readers-read-materials) | The readers read materials | `api/interchange` | 0326 | done |
-| [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | open |
+| [18](#step-18--import-keeps-them) | Import keeps them | `src/scene` | 0326 | done |
 | [19](#step-19--the-writers-write-them) | The writers write them | `api/interchange`, `src/scene` | 0326 | open |
 | [20](#step-20--commands-and-scripts) | Commands and scripts | `src/app`, `data/scripts` | — | open |
 | [21](#step-21--the-robot-in-colour) | The robot in colour | `data/scripts/examples`, `tests/fixtures` | — | open |
@@ -545,8 +545,8 @@ amends 0123, 0295 and 0296, since the neutral scene's material decides what both
   material and Standard Surface, which move to the MaterialX library of step 7, so a file reads
   as moya renders it. A network in another renderer's context is noted and left out.
 * **Textures are named where they are.** One with no file of its own, inside a `.glb`, a `.usdz`
-  or a data URI, is copied into the project's `textures` folder. A written texture's path is
-  relative to the written file.
+  or a data URI, is copied into the project's `assets/textures/` folder. A written texture's
+  path is relative to the written file.
 * **Rejected**: a material both files can hold, the source's network kept beside the material,
   glTF's drafts written as well, OpenPBR in USD alone, and a mapping of the interchange library's
   own.
@@ -1039,6 +1039,29 @@ assigns it to items and faces. A texture's file is kept as record 0326 says. A m
 twice is two materials, as a mesh is.
 
 Cases import each fixture of step 17 and check the scene's materials and assignment.
+
+**State, 2026-12-22: finished.** `look::importMaterials()` in `src/scene/look` makes a file's
+materials the scene's, `scene::Importer` gives a geometry its slots and each item what it wears, and
+`command::Import` adds and removes the materials with the items. `keepImages()` in
+`src/document/HeldImages.h` writes an image within a file into the project's
+`assets/textures/` folder.
+[Files.md](../editor/Files.md#imported-materials) has the rules.
+
+* **The folder is the owner's choice**, on 2026-12-22: `assets/` is where a project keeps its
+  textures, as ADR-0100 has it. An import makes the folder when the project does not have it. The
+  presets of texture sets stay in `presets/textures/`.
+* **A material whose surface is not read** is given OpenPBR's defaults. With no surface it could not
+  be edited, and a RIB export of a mesh that wears it is refused.
+* **UV sets.** An import names a mesh's first set `uv`, and what names it, or a set the mesh lacks,
+  reads the first. Meshes that share a material and disagree leave the name as it was, with a note.
+* **The fixtures' `Tile` and `Sheet`** each lay several faces on the same points, which the editor's
+  mesh cannot hold, so each imports as a group. Their materials are still checked.
+* **The suites.** `document/ImportMaterialsTest.cxx` imports each fixture, and
+  `scene/look/ImportedTest.cxx` holds the rules for layers. `v3dtest_vertical3d` passes in
+  `x64-Debug`, and the changed sources are clean in the `verify` tree. The whole tree is analysed
+  before the push.
+* **For step 19:** an imported texture names its first UV set by an empty name, and its file by a
+  whole path. The export still leaves out the slots and the materials.
 
 ### Step 19 — The writers write them
 

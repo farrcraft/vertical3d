@@ -12,6 +12,7 @@ A project is a directory, held by `v3d::editor::store::Project`:
   project.json     the manifest
   scenes/          scene documents; the first one listed is the one the editor edits
   assets/          textures and imported source files, as ordinary files
+    textures/      images an import found within a file, which a save does not make
   cache/           data that can be rebuilt; safe to delete
   renders/         pictures the renderer writes
   autosave/        recovery data
@@ -396,8 +397,11 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
     back onto the points as a colour does.
   - **Creases** go on the edges and vertices the file's points became.
   - **Left out, with a note:** an attribute that does not hold one value for each part of its
-    domain, and one whose name another attribute of the mesh has. A crease at points no edge
+    domain, and one whose name another attribute of the mesh has. The names of the layers the
+    editor gives a meaning, such as `material`, are taken too. A crease at points no edge
     joins is left out too.
+- **Materials.** Each material of the file becomes one of the scene's, as
+  [below](#imported-materials).
 - **Cameras and lights.** A file's camera or light points along -z and the editor's along +z, so
   each is turned half a turn about its own y. Its children and its keys are turned back, so they
   stay where the file put them. A perspective angle is taken across the picture's shorter side.
@@ -420,11 +424,46 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
 
 Background: [ADR-0140](../adr/editor/0140-editor-a-project-names-its-unit-of-length.md)
 
-What the file holds that the editor cannot, such as a skin, a mesh of lines or a material, is
-logged as a warning, one line each, and the outcome counts them. A file that cannot be read is
-refused, and the document is left as it was.
+What the file holds that the editor cannot, such as a skin or a mesh of lines, is logged as a
+warning, one line each, and the outcome counts them. A file that cannot be read, or that holds
+neither an item nor a material, is refused, and the document is left as it was.
 
 Background: [ADR-0122](../adr/editor/0122-editor-import-gltf-and-usd-as-scenes-of-items.md)
+
+### Imported materials
+
+A file's materials are read as OpenPBR's, as [api/Interchange.md](../api/Interchange.md) describes.
+`look::importMaterials()` in `src/scene/look/Imported.h` makes them the scene's:
+
+- **Every material is kept**, whether a mesh wears it or not, under the name the file gives it. A
+  name that is taken gains a number, as [Scene.md](Scene.md#materials) says. Each has a new id, so
+  a file imported twice gives two of each.
+- **Slots.** A mesh's slots become its geometry's, and each face is in the slot it was in. Each item
+  of the mesh wears the material the file gives each slot. Triangles in different slots are not
+  joined into a quad.
+- **UVs and attributes.** An import names a mesh's first UV set `uv` and its first colour `color`,
+  so what reads them by the file's names reads those layers. A texture that names a UV set its mesh
+  does not have reads the first, because Blender renames that set in a stage and not in its
+  materials. When meshes that share a material would each need another name, the file's name is
+  kept, and a note says so.
+- **A surface that is not read**, such as one in OSL, leaves a material of OpenPBR's defaults. The
+  mesh still wears it, and it can be edited.
+- **A value that is not finite** is left out with a note, since a document cannot save it.
+
+**A texture names its file where it is**, by its whole path, and nothing is copied. An image with
+no file of its own, inside a `.glb`, a `.usdz` or a data URI, is written into the project's
+`assets/textures/` folder, and the texture names it there. The import makes the folder when the
+project does not have it.
+
+- `keepImages()` in `src/document/HeldImages.h` writes them. Only an image a material names is
+  written.
+- A file already there with the same bytes is used as it is. One with other bytes is left alone,
+  and the new image's name gains `_1`, `_2` and so on.
+- Undoing the import leaves the images, so that a redo finds them. A project saved under a new name
+  still names them in the folder they were written to.
+- An image that cannot be written refuses the import.
+
+Background: [ADR-0326](../adr/scene/0326-interchange-files-carry-the-editors-openpbr-materials.md)
 
 ### Texture sets
 

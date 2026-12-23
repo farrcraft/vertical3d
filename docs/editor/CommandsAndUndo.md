@@ -100,7 +100,8 @@ The rules:
 - **A command puts back what a removal takes.** Removing an item takes its links and its curves
   with it. A `command::Import` therefore holds the imported items' parents and curves, and sets
   them again each time it is redone. Undoing it removes the items at the top of the import,
-  and everything beneath them goes too.
+  and everything beneath them goes too. It holds the imported materials as well. A redo adds them
+  before the items that wear them, and an undo removes them after the items.
 - **Every path out of a drag records it.** `tool::Transform::commit()` runs on release and on a
   mode change. It pushes only if the placement actually changed, so a handle grabbed and
   released without moving records nothing.

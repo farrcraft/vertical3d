@@ -54,7 +54,7 @@ a higher one is in the wrong place.
 
 | Path | Holds | Includes |
 |---|---|---|
-| `src/scene/` | The model. `item/` holds the kinds of item and their parts: which parts of each mesh are selected, and the items made from a view. The root holds the scene, its evaluation, animation and render settings, and the items an imported scene becomes | nothing of the editor's |
+| `src/scene/` | The model. `item/` holds the kinds of item and their parts: which parts of each mesh are selected, and the items made from a view. The root holds the scene, its evaluation, animation and render settings, and the items an imported scene becomes. `look/` holds what makes a file's materials the scene's | nothing of the editor's |
 | `src/selection/` | What a select mask takes, the keys chosen in the timeline, and the chosen material | `scene/` |
 | `src/script/` | What a script names: a command's parameters and arguments, the text forms of items and parts, and the journal of what was run | `scene/` |
 | `src/store/` | The project directory and the scene document it saves, with a codec for each kind of item | `scene/` |

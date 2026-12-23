@@ -44,7 +44,8 @@ A project directory holds:
 | `scenes/` | The scene |
 | `renders/` | The pictures a batch render writes |
 | `autosave/` | The autosave, while there are changes you have not saved |
-| `assets/`, `cache/` | Nothing. A save makes them, and the editor writes nothing into them |
+| `assets/` | Your own files, if you keep any there. The editor writes only into `assets/textures/`, where an import puts the images it finds packed inside a file |
+| `cache/` | Nothing. A save makes it, and the editor writes nothing into it |
 
 A project does not save what is selected, or how the areas are arranged.
 [Workspace.md](Workspace.md#keep-an-arrangement) says where the arrangement is kept.
@@ -99,6 +100,11 @@ the import are selected afterwards.
   faces where they make one.
 - Animation keys come in on the frames their times give, at the scene's frame rate. The frame
   range does not change.
+- The file's materials are added to the scene's, and each face wears the one it wore in the file. A
+  material takes its name from the file, with a number after it if the name is taken.
+- A texture stays in the file it is in, so keep that file where it is. An image packed inside a
+  `.glb` or a `.usdz` file is written into the project's
+  `assets/textures` folder.
 - Lengths are scaled from the file's units into the scene's unit of length.
 
 Anything the editor cannot hold, such as a skin, is left out. The notice says how many things
