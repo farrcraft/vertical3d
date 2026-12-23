@@ -84,7 +84,7 @@ export function namedBy(library: string): { codeObjects: string[]; hipRt: string
 export function checkFiles(files: readonly string[], library: string | null, hip: boolean): Finding[] {
     const found: Finding[] = [];
     for (const file of files) {
-        const name = path.basename(file);
+        const name = path.win32.basename(file);
         if (AMD_RUNTIME.test(name)) {
             found.push(finding(file, 'amd-runtime', "a release holds no file of AMD's HIP runtime, which the GPU's driver installs"));
         } else if (name.toLowerCase() === RUNTIME_LIST) {
@@ -95,7 +95,7 @@ export function checkFiles(files: readonly string[], library: string | null, hip
     }
 
     // moya loads each from beside itself, so a file in a directory of the tree does not serve
-    const beside = files.filter((file) => path.basename(file) === file);
+    const beside = files.filter((file) => path.win32.basename(file) === file);
     const present = new Set(beside.map((file) => file.toLowerCase()));
     const missing = (name: string, message: string) => {
         if (!present.has(name.toLowerCase())) {
