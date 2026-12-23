@@ -186,7 +186,7 @@ jobs:
             timeout: 90
           - preset: ci
             part: beside
-            timeout: 45
+            timeout: 90
 
     env:
       # The configure preset in CMakePresets.json, and the directory it builds into

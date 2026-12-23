@@ -82,7 +82,7 @@ each has six hours, the longest a hosted job may run.
 | packages `macos (osl)` | macOS | moya's packages with OSL's, LLVM among them, in Release alone | — | 360 |
 | ctest `test (ci, build)` | Windows | The Debug build and every suite | 66 min | 120 |
 | ctest `test (ci-release, build)` | Windows | The Release build, every suite, the install and the installer | 41 min | 90 |
-| ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 45 |
+| ctest `test (ci, beside)` | Windows | The starter example, and on a pull request the fails-first harness | 21 min | 90 |
 | portable `clang (libraries)` | Ubuntu | The libraries without a window or a device, their suites under both sanitizers | 9 min | 45 |
 | portable `clang (moya)` | Ubuntu | moya and its suite under both sanitizers | 14 min | 75 |
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
