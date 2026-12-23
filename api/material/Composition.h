@@ -25,7 +25,7 @@ namespace v3d::material {
  * colour's own. A channel that nothing gives is one.
  *
  * A texture's placement and its wrapping are not the image's. Each file is one tile, so none
- * holds <UDIM>.
+ * holds `<UDIM>`.
  **/
 struct Composition {
     std::optional<Texture> colour {};

@@ -25,7 +25,10 @@ struct Forces final {
  * What an entity's springs go through in one step, standing at its component::Transform. An entity
  * with no Transform stands at the origin.
  *
+ * @param registry the registry that holds the entity
+ * @param entity the entity whose springs move
  * @param step how long the step is, in seconds
+ * @param forces the wind and the gravity in the step
  **/
 animation::Springs::Motion motion(const entt::registry& registry, entt::entity entity, float step, const Forces& forces);
 

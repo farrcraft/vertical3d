@@ -26,6 +26,7 @@ namespace v3d::material::textures {
  *   the working space.
  * - A PNG holds 0 to 1, so a value outside is held to the nearer end.
  *
+ * @param composition the textures and numbers the image is made from
  * @param colours the configuration the colour is converted through
  * @return the PNG's bytes, or why it was not made: the composition reads no texture, a file cannot
  *         be read, or a colour space cannot be converted
@@ -35,8 +36,10 @@ namespace v3d::material::textures {
 /**
  * A colour in linear Rec. 709, from one in a space.
  *
+ * @param colour the colour, in the space
  * @param space a colour space's name, role, alias or Color Interop Forum ID, or empty for the
  *        working space, which a colour in data is in too
+ * @param colours the configuration the colour is converted through
  * @return the colour, or why the space cannot be converted
  **/
 [[nodiscard]] std::expected<glm::vec3, v3d::type::Failure> toRec709(const glm::vec3& colour, const std::string& space, const v3d::colour::Config& colours);

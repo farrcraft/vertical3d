@@ -78,6 +78,7 @@ namespace v3d::interchange::usd {
  * such as OSL, and a node that is not one of these. It leaves out what OpenPBR has no counterpart
  * of too, such as an occlusion.
  *
+ * @param path the stage to read
  * @param materialx the directory of MaterialX's standard libraries, which a stage with materials
  *        is read against. Without them each material is read with no surface, with a note
  * @return the scene, or why the stage cannot be opened, with what OpenUSD said of it
@@ -142,6 +143,9 @@ namespace v3d::interchange::usd {
  * curves holds the first itself, and the others read back as nodes of their own beneath it,
  * with a note.
  *
+ * @param scene the scene to write
+ * @param path the file to write, whose extension is .usda, .usdc, .usd or .usdz
+ * @param metresPerUnit how many metres the stage's unit is, above zero
  * @param tools what the materials are written with. Without MaterialX's directory only their
  *        previews are written, with a note
  * @return what the scene held that the stage cannot, one line each, or why the stage could not

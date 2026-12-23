@@ -106,7 +106,10 @@ void solve(const Skeleton& skeleton, const Pose& pose, Solved* out);
  * Solve with a figure's springs as they stand, without moving them on. Drawing calls it with
  * springs interpolated between two steps.
  *
+ * @param skeleton the joints and the constraints
+ * @param pose the joints and the constraints' values, from the clips
  * @param springs the figure's own. A figure without any solves as if every spring were at rest
+ * @param out written to, so a caller can reuse one across frames
  **/
 void solve(const Skeleton& skeleton, const Pose& pose, const Springs& springs, Solved* out);
 

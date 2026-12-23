@@ -97,6 +97,7 @@ class Solved final {
      * Change what a constraint solves with, for one listed after the constraint that calls this. A
      * constraint past the end throws std::out_of_range.
      *
+     * @param constraint an index into the rig's constraints
      * @param values as many numbers and switches as the constraint has
      **/
     void steer(std::size_t constraint, const animation::constraint::Values& values);
@@ -139,7 +140,11 @@ void solve(const Rig& rig, const Pose& pose, std::size_t skin, Solved* out);
  * Solve with a figure's springs as they stand, without moving them on. Drawing calls it with
  * springs interpolated between two steps.
  *
+ * @param rig the joints, the constraints and the skins that own them
+ * @param pose the joints and the constraints' values, from the clips
+ * @param skin the skin shown, an index into the rig's
  * @param springs the figure's own. A figure without any solves as if every spring were at rest
+ * @param out written to, so a caller can reuse one across frames
  **/
 void solve(const Rig& rig, const Pose& pose, std::size_t skin, const Springs& springs, Solved* out);
 

@@ -51,6 +51,7 @@ namespace v3d::interchange::gltf {
  * keys is left out too. A material leaves out what OpenPBR has no counterpart of,
  * such as an occlusion, and every extension Khronos has not ratified or cgltf does not read.
  *
+ * @param path the file to read
  * @param materialx the directory of MaterialX's standard libraries, which a file with materials is
  *        read against. Without them each material is read with no surface, with a note
  * @return the scene, or why the file cannot be read, parsed or validated
@@ -101,6 +102,8 @@ namespace v3d::interchange::gltf {
  * or light the node does not have. A node that is seen and not rendered is written as rendered,
  * with a note.
  *
+ * @param scene the scene to write
+ * @param path the file to write, whose extension is .glb or .gltf
  * @param tools what the materials are written with. MaterialX's directory is read only for a
  *        surface that is not OpenPBR Surface
  * @return what the scene held that glTF cannot, one line each, or why the file could not be

@@ -31,6 +31,8 @@ namespace v3d::material::textures {
  *
  * Every image is made before the first is written, so a failure to make one writes none.
  *
+ * @param material the material whose surface is written
+ * @param preset how the set's images are named and packed
  * @param destination the directory, which is made when it is missing, and the set's name
  * @param colours the configuration the colours are converted through
  * @return what was written, or why the set was not. The surface has to be OpenPBR Surface, with a
