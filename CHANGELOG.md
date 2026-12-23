@@ -10,6 +10,8 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
 ### Added
 
 - `api/material` holds a material as plain data: OpenPBR Surface's inputs, each a constant, a
@@ -68,13 +70,13 @@ that section to its version, and the section becomes the release's notes.
   data URI is written into the project's `assets/textures` folder.
 - `api/interchange` reads materials from glTF and USD, translated onto OpenPBR, with the slot each
   face of a mesh is in and the images a file embeds. The glTF reader and writer are a library of
-  their own, `v3dlib_interchange_gltf`, and OpenUSD is built with MaterialX.
+  their own, `v3dlib_interchange_gltf`, which a project that uses them links. OpenUSD is built with
+  MaterialX.
 - The Shading workspace edits materials. A Materials panel makes, renames, duplicates, deletes and
   assigns them, and a Material Editor sets each of OpenPBR's inputs to a value or a texture. A
   rendered view sits beside the shaded one, and shaded views draw a face in its material's base
   colour.
-- An editor script can make a material, set its inputs to constants, assign it to items and open a
-  workspace, with `material::create`, `material::set`, `material::assign` and `workspace::open`.
+- An editor script can open a workspace with `workspace::open`.
 - A slider of `ui::Immediate` reports `itemFinished()` when it is let go.
 - The editor chooses every file with the platform's own dialogs: opening, saving under a new name,
   importing and exporting, and the workspaces' export and import. The chooser it drew itself is
@@ -141,14 +143,21 @@ that section to its version, and the section becomes the release's notes.
   reaches a node's inputs.
 - `materialx::Definitions` lists MaterialX's node definitions as plain data. A `material::Node` and
   a `material::Shader` hold where a graph shows them, which MaterialX documents keep.
-- A script can do everything the editor does to a material. It duplicates, renames and deletes one,
-  and sets an input of any type, a texture or a mesh attribute, or clears it. It edits pattern
-  nodes, assigns a material to faces, renames and removes slots, and reads a texture set.
+- A script can do everything the editor does to a material. It makes, duplicates, renames and
+  deletes one, and sets an input of any type, a texture or a mesh attribute, or clears it. It
+  edits pattern nodes, assigns a material to faces, renames and removes slots, and reads a texture
+  set.
 - The editor's robot example is in colour. `robot.ts` lays out its UVs, reads a baked texture set
   from the folder `robot` beside it, and gives the head, visor, antenna and tip materials of their
   own. The diorama's robot wears the same look.
 - Scripts can lay out UVs with `transform.poly.project_uvs`, which projects faces flat into a
   rectangle of the texture.
+- The editor's manual has a page on materials. It describes the Shading workspace, images, slots and
+  the pattern graph, and the manual lists every material command.
+- moya from a Windows release can render on AMD RDNA 2, 3 and 4 GPUs, in the editor and hdMoya too.
+  It uses the HIP runtime the GPU's driver installs, and renders on the CPU where no GPU opens. With
+  a driver that has HIP 6 alone, as RDNA 2's have, the denoiser runs on the CPU. An RX 6600 was
+  tested, and no RDNA 3 or 4 GPU.
 - The Flatpak's moya can render on AMD RDNA 2, 3 and 4 GPUs, in the editor and hdMoya too. It
   carries AMD's HIP runtime, so none has to be installed. It needs Flatpak 1.18 or newer, and
   renders on the CPU under an older one. Rendering on a GPU on Linux is untested.
