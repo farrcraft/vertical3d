@@ -16,14 +16,18 @@ endif()
 # builds the rest of the tree.
 
 set(V3D_HIP_PATH "$ENV{HIP_PATH}" CACHE PATH "The ROCm whose clang compiles moya's HIP kernels")
-# A generic target covers every GPU of its generation, and only HIP 7 loads one. No Windows driver
-# gives an RDNA 2 GPU HIP 7. Each of those GPUs is therefore named there, and HIP 6 loads its code.
+# A generic target covers every GPU of its generation, but only HIP 7 loads one, and HIP RT
+# compiles no hardware ray tracing for one. Windows drivers may hold HIP 6 alone, so each GPU of
+# RDNA 2, 3 and 4 is named there. The list is of the GPUs HIP RT traces on in hardware, in the order
+# of their generations.
 if(WIN32)
-	set(rdna2 gfx1030 gfx1031 gfx1032 gfx1033 gfx1034 gfx1035 gfx1036)
+	set(targets gfx1030 gfx1031 gfx1032 gfx1033 gfx1034 gfx1035 gfx1036
+		gfx1100 gfx1101 gfx1102 gfx1103 gfx1150 gfx1151 gfx1152 gfx1153
+		gfx1200 gfx1201)
 else()
-	set(rdna2 gfx10-3-generic)
+	set(targets gfx10-3-generic gfx11-generic gfx12-generic)
 endif()
-set(V3D_MOYA_HIP_TARGETS "${rdna2};gfx11-generic;gfx12-generic" CACHE STRING "The GPU targets moya's HIP kernels are compiled for")
+set(V3D_MOYA_HIP_TARGETS "${targets}" CACHE STRING "The GPU targets moya's HIP kernels are compiled for")
 
 # A wheel of ROCm keeps its clang and device libraries under lib/llvm, and the HIP SDK's installer
 # keeps them at its root.
@@ -33,7 +37,7 @@ if(NOT V3D_HIP_CLANG OR NOT V3D_HIP_DEVICE_LIBRARIES)
 	message(FATAL_ERROR "V3D_MOYA_HIP needs ROCm's clang and device libraries, which are not under V3D_HIP_PATH (${V3D_HIP_PATH})")
 endif()
 
-# ROCm's HIP runtime, which the HIP library loads to run kernels with.
+# ROCm's HIP runtime, which the HIP library of a build tree tries first.
 find_file(V3D_HIP_RUNTIME NAMES amdhip64_7.dll libamdhip64.so PATHS "${V3D_HIP_PATH}/bin" "${V3D_HIP_PATH}/lib" NO_DEFAULT_PATH)
 
 # A kernel's rules on the device are the kernel target's on the CPU: its standard, no exceptions,
@@ -99,26 +103,53 @@ endforeach()
 if(hiprt_version STREQUAL "" OR hip_version STREQUAL "")
 	message(FATAL_ERROR "HIP RT's header at ${hiprt_DEVICE_SOURCES}/hiprt/hiprt.h does not name its kernels' files")
 endif()
-set(offloads "")
-foreach(target IN LISTS V3D_MOYA_HIP_TARGETS)
-	list(APPEND offloads "--offload-arch=${target}")
-endforeach()
+find_program(V3D_HIP_BUNDLER NAMES clang-offload-bundler PATHS "${V3D_HIP_PATH}/lib/llvm/bin" "${V3D_HIP_PATH}/bin" NO_DEFAULT_PATH)
+if(NOT V3D_HIP_BUNDLER)
+	message(FATAL_ERROR "V3D_MOYA_HIP needs ROCm's clang-offload-bundler, which is not under V3D_HIP_PATH (${V3D_HIP_PATH})")
+endif()
+
+# Compiles a source of HIP RT's for each target, and bundles the results into one file as clang
+# does. clang compiles one command's targets in turn, which takes many minutes for the builders, so
+# each target is a command of its own.
+#
+# @param output the bundle
+# @param source the source
+# @param ARGN the flags beside V3D_MOYA_HIPRT_FLAGS
+function(v3d_moya_hiprt_bundle output source)
+	get_filename_component(name "${output}" NAME_WE)
+	if(WIN32)
+		set(empty NUL)
+	else()
+		set(empty /dev/null)
+	endif()
+	# the bundle's first entry is the host's, which holds nothing
+	set(entries "host-x86_64-unknown-linux-gnu")
+	set(inputs "-input=${empty}")
+	set(objects "")
+	foreach(target IN LISTS V3D_MOYA_HIP_TARGETS)
+		set(object "${CMAKE_CURRENT_BINARY_DIR}/${name}_${target}.o")
+		add_custom_command(OUTPUT "${object}"
+			COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} "--offload-arch=${target}" --no-gpu-bundle-output ${ARGN} -o "${object}" "${source}"
+			DEPENDS "${V3D_MOYA_HIPRT_INSTALLED}"
+			COMMENT "Compiling ${name} for ${target}"
+			COMMAND_EXPAND_LISTS
+			VERBATIM)
+		string(APPEND entries ",hipv4-amdgcn-amd-amdhsa--${target}")
+		list(APPEND inputs "-input=${object}")
+		list(APPEND objects "${object}")
+	endforeach()
+	add_custom_command(OUTPUT "${output}"
+		COMMAND "${V3D_HIP_BUNDLER}" -type=o -bundle-align=4096 "-targets=${entries}" ${inputs} "-output=${output}"
+		DEPENDS ${objects}
+		COMMENT "Bundling ${name} for the HIP targets"
+		VERBATIM)
+endfunction()
+
 set(builders "${CMAKE_CURRENT_BINARY_DIR}/hiprt${hiprt_version}_${hip_version}_amd.hipfb")
-add_custom_command(OUTPUT "${builders}"
-	COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} ${offloads} -mllvm -amdgpu-early-inline-all=false -mllvm -amdgpu-function-calls=true
-		-o "${builders}" "${hiprt_DEVICE_SOURCES}/hiprt/impl/hiprt_kernels.h"
-	DEPENDS "${V3D_MOYA_HIPRT_INSTALLED}"
-	COMMENT "Compiling HIP RT's builders for the HIP targets"
-	COMMAND_EXPAND_LISTS
-	VERBATIM)
+v3d_moya_hiprt_bundle("${builders}" "${hiprt_DEVICE_SOURCES}/hiprt/impl/hiprt_kernels.h"
+	-mllvm -amdgpu-early-inline-all=false -mllvm -amdgpu-function-calls=true)
 set(sorts "${CMAKE_CURRENT_BINARY_DIR}/oro_compiled_kernels.hipfb")
-add_custom_command(OUTPUT "${sorts}"
-	COMMAND "${V3D_HIP_CLANG}" ${V3D_MOYA_HIPRT_FLAGS} ${offloads} -include hip/hip_runtime.h
-		-o "${sorts}" "${hiprt_DEVICE_SOURCES}/contrib/Orochi/ParallelPrimitives/RadixSortKernels.h"
-	DEPENDS "${V3D_MOYA_HIPRT_INSTALLED}"
-	COMMENT "Compiling Orochi's sort for the HIP targets"
-	COMMAND_EXPAND_LISTS
-	VERBATIM)
+v3d_moya_hiprt_bundle("${sorts}" "${hiprt_DEVICE_SOURCES}/contrib/Orochi/ParallelPrimitives/RadixSortKernels.h" -include hip/hip_runtime.h)
 add_custom_target(moya_hiprt_kernels ALL DEPENDS "${builders}" "${sorts}")
 set(V3D_MOYA_HIPRT_KERNELS "${builders};${sorts}" CACHE INTERNAL "HIP RT's builders and Orochi's sort, which HIP RT loads from beside itself")
 
@@ -217,9 +248,9 @@ add_custom_target(moya_hip_kernels ALL DEPENDS ${kernels})
 set(V3D_MOYA_HIP_CODE_OBJECTS "${kernels}" CACHE INTERNAL "The HIP device's code objects, one for each GPU target")
 
 # The HIP library, which libmoya loads at run time from the running executable's directory. It is
-# built by the host's compiler, reads HIP's headers alone, and loads ROCm's runtime by name, so it
-# links nothing from HIP. It links HIP RT's library, which loads HIP's runtime itself. It loads the
-# first of the device's code objects beside it that the GPU runs. Its symbols are hidden but for
+# built by the host's compiler, reads HIP's headers alone, and loads HIP's runtime by name, so it
+# links nothing from HIP. It links HIP RT's library, which loads the runtime it is given. It loads
+# the first of the device's code objects beside it that the GPU runs. Its symbols are hidden but for
 # the table it exports.
 if(NOT V3D_HIP_RUNTIME)
 	message(FATAL_ERROR "V3D_MOYA_HIP needs ROCm's HIP runtime, which is not under V3D_HIP_PATH (${V3D_HIP_PATH})")
@@ -232,29 +263,42 @@ endforeach()
 string(REPLACE ";" "|" names "${names}")
 add_library(moya_hip SHARED
 	"Library.cxx"
-	"internal/Pointed.h" "internal/Pointed.cxx"
 	"internal/Runtime.h" "internal/Runtime.cxx"
 	"internal/RuntimeGpu.h" "internal/RuntimeGpu.cxx"
 	"internal/RuntimeHierarchies.h" "internal/RuntimeHierarchies.cxx")
 set_target_properties(moya_hip PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
-target_compile_definitions(moya_hip PRIVATE __HIP_PLATFORM_AMD__ V3D_MOYA_HIP_RUNTIME="${V3D_HIP_RUNTIME}" V3D_MOYA_HIP_CODE_OBJECTS="${names}")
+target_compile_definitions(moya_hip PRIVATE __HIP_PLATFORM_AMD__ V3D_MOYA_HIP_CODE_OBJECTS="${names}")
 target_include_directories(moya_hip SYSTEM PRIVATE "${V3D_HIP_PATH}/include")
 target_link_libraries(moya_hip PRIVATE v3dlib_moya_gpu v3dlib_moya_hip v3dlib_type Boost::filesystem hiprt::hiprt ${CMAKE_DL_LIBS})
 add_dependencies(moya_hip moya_hip_kernels moya_hiprt_kernels)
+
+# The runtimes the library tries, which it reads from beside itself: this build's ROCm, and then
+# those a release tries. A build tree alone holds the file. The library holds no path of the
+# build's, so the one a release ships loads the driver's runtime.
+if(WIN32)
+	set(usual "amdhip64_7.dll\namdhip64_6.dll\n")
+else()
+	set(usual "libamdhip64.so.7\n")
+endif()
+set(runtimes "${CMAKE_CURRENT_BINARY_DIR}/moya_hip_runtimes.txt")
+file(CONFIGURE OUTPUT "${runtimes}" CONTENT "${V3D_HIP_RUNTIME}\n${usual}" @ONLY NEWLINE_STYLE UNIX)
+set(V3D_MOYA_HIP_RUNTIMES "${runtimes}" CACHE INTERNAL "The list of HIP runtimes a build tree's HIP library tries")
+
 # A shared library links the tree's static libraries in, which on Linux have to be compiled
 # position independent. vcpkg's packages already are.
 set_target_properties(v3dlib_type v3dlib_moya_kernel PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Builds the HIP library and the device's code objects before an executable that loads them, and
 # copies them beside it. HIP RT's library and the code objects it loads are copied with them, and so
-# is OIDN's HIP device, which OIDN's core loads from beside itself.
+# is OIDN's HIP device, which OIDN's core loads from beside itself. The list of runtimes that
+# names this build's ROCm is copied too.
 # The copy is a target of its own that runs on every build, so a library or code object that
 # changed is copied even when the executable is not linked again.
 #
 # @param target the executable
 function(v3d_moya_hip_libraries target)
 	set(copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:moya_hip>" "$<TARGET_FILE:hiprt::hiprt>" "${V3D_MOYA_OIDN_HIP}"
-		"$<TARGET_FILE_DIR:${target}>")
+		"${V3D_MOYA_HIP_RUNTIMES}" "$<TARGET_FILE_DIR:${target}>")
 	foreach(kernel IN LISTS V3D_MOYA_HIP_CODE_OBJECTS V3D_MOYA_HIPRT_KERNELS)
 		list(APPEND copies COMMAND ${CMAKE_COMMAND} -E copy_if_different "${kernel}" "$<TARGET_FILE_DIR:${target}>")
 	endforeach()

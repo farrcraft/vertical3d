@@ -94,7 +94,7 @@ The tree was read at `b41fe2a1`, and the sizes were measured on 2026-12-21.
 |---|---|---|---|---|
 | [1](#step-1--the-denoisers-weights-once) | The denoiser's weights once | `ports/oidn`, `cmake`, `flatpak` | 0176 | done, but the Flatpak is unbuilt |
 | [2](#step-2--the-record-the-hip-runtime) | The record: the HIP runtime | `docs/adr`, `moya/libmoya/device/hip` | **0329** | done |
-| [3](#step-3--loading-the-runtime) | Loading the runtime | `moya/libmoya/device/hip`, `ports/hiprt` | 0329 | open |
+| [3](#step-3--loading-the-runtime) | Loading the runtime | `moya/libmoya/device/hip`, `ports/hiprt` | 0329 | done |
 | [4](#step-4--the-install-rules) | The install rules | `moya`, `cmake/v3dInstall.cmake` | 0329 | open |
 | [5](#step-5--notices-and-signing) | Notices and signing | `scripts/notices.ts`, `Releasing.md` | 0180 | open |
 | [6](#step-6--the-windows-release-build) | The Windows release build | `.github/workflows/ctest.yml` | 0259 | open |
@@ -249,6 +249,27 @@ name RDNA 2's, so that HIP RT traces in hardware and HIP 6 loads them. This step
 targets, and the lines of ADR-0329 and Devices.md that say a newer GPU has a generic target. The
 manual says that neither generation is tested.
 
+**State:** done on Windows, on the RX 6600 alone. No RDNA 3 or RDNA 4 GPU has run the kernels.
+
+* **What ran:** the HIP suite's 80 cases, on ROCm 10.2's HIP 7 and on the driver's HIP 6.2, each
+  with `HIP_PATH` unset and with it naming ROCm 7.2. `moya.exe` rendered and denoised on both. With
+  no list of runtimes beside it, as in a release, it took the driver's HIP 6. No driver with HIP 7
+  is installed here, so that library was not loaded from the system's directory.
+* **The order is tested with stand-in runtimes** that `moya/tests/hip/support/programs` builds: one
+  finds no GPU, and two find an RDNA 3 or an RDNA 4 GPU on HIP 6.2.
+* **The kernels take 215 MB**, in 17 code objects of 10 to 12 MB, 35 MB of HIP RT's builders and
+  1 MB of its sort. They zip to 97 MB. They are near copies of each other, and LZMA with a window
+  over all of them gives 7 MB, which step 4's installer may use.
+* **Building every target took 16 minutes** on 16 threads, because one command compiled HIP RT's
+  builders for each target in turn. Each target is now a command of its own, and HIP RT's builders
+  and sort take 2 minutes. The whole was not timed again.
+* **On Windows nothing in HIP RT's build ties RDNA 4 to another layout from HIP 6.4.** Its host lays
+  out hierarchies for RDNA 4 there, and the kernels for `gfx1200` and `gfx1201` read them. On an
+  older HIP the two differ, so moya refuses the GPU. This is read from HIP RT's source.
+* **On Linux the two differ, and step 9 has to fix it.** HIP RT compiles `gfx12-generic` as a GPU
+  with no hardware ray tracing, while its host lays out for RDNA 4. Either the GPUs are named there
+  too, or `HIPRT_RTIP` is defined as 31 for that target. That compiles, and has not been run.
+
 ### Step 4 — The install rules
 
 * **`v3d_install_moya_hip()`** installs the libraries, the code objects, HIP RT's kernels and OIDN's
@@ -322,6 +343,8 @@ owner's choice.
 
 * **The back end is built by modules of the manifest**, with ROCm's compiler as a source the build
   uses and the Flatpak does not carry. Its kernels are compiled for the generic targets.
+* **RDNA 4's kernels must read the hierarchies HIP RT's host lays out.** Those of `gfx12-generic` do
+  not, as [step 3](#step-3--loading-the-runtime) found.
 * **The Flatpak carries AMD's Linux HIP runtime** beside moya, with each library the runtime loads.
   The step lists those libraries, checks that each licence allows distribution, and adds each
   notice. It stops and asks the owner if one does not. The size they add is recorded here.

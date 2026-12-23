@@ -11,6 +11,7 @@
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 
 #include <expected>
+#include <string>
 
 namespace v3d::moya::device::hip {
 
@@ -20,6 +21,13 @@ namespace v3d::moya::device::hip {
  **/
 class Gpu : public gpu::Gpu {
  public:
+    /**
+     * Why OIDN's HIP device cannot denoise in this GPU's memory, or empty when it can. OIDN's
+     * device loads HIP 7 alone, and a GPU may render on the driver's HIP 6. OIDN's device is then
+     * not asked for, since it would load a second runtime beside the GPU's.
+     **/
+    virtual std::string undenoised() const = 0;
+
     /**
      * Builds HIP RT's hierarchies of a scene, keeping what the input says of the hierarchies built
      * before it. The caller owns them, and deletes them before the GPU. The points of the input's

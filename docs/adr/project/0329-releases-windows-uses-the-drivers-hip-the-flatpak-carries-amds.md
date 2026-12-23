@@ -17,8 +17,8 @@ runtime's source, and a Flatpak's sandbox hides whatever ROCm the machine has.
 ## Decision
 
 On Windows a release holds no HIP runtime. It loads the driver's HIP 7, or else the driver's
-HIP 6, and its kernels are compiled for each RDNA 2 GPU by name so that HIP 6 loads them. The
-Flatpak carries AMD's Linux runtime.
+HIP 6. Its kernels are compiled for each RDNA 2, 3 and 4 GPU by name, so that HIP 6 loads them and
+HIP RT traces in hardware. The Flatpak carries AMD's Linux runtime.
 
 ## Alternatives
 
@@ -45,14 +45,15 @@ Flatpak carries AMD's Linux runtime.
 
 - **Gains**:
   - The Windows release holds no file of AMD's runtime, so its licences and its signature stand.
-  - An RDNA 2 GPU renders with the driver it has.
+  - A GPU renders with the driver it has, whether that holds HIP 7 or HIP 6.
   - The Flatpak renders with the runtime it was built with.
 - **Costs**:
   - A change to the HIP back end is tested on two versions of the runtime.
   - Under HIP 6, OIDN denoises on the CPU, since its HIP device loads HIP 7 alone.
-  - HIP 6 does not load a generic target, so a newer GPU whose driver has HIP 6 alone renders on
+  - HIP RT traces on RDNA 4 from HIP 6.4, so an RDNA 4 GPU whose driver has an older one renders on
     the CPU until the driver is updated.
-  - Seven code objects serve RDNA 2 where one generic target would.
+  - Seventeen code objects serve the three generations where three generic targets would.
+  - A GPU newer than the release renders on the CPU, since no kernel names it.
   - A driver may change or drop the runtime a release relies on.
   - The Flatpak follows AMD's runtime releases, and grows by their size.
 - **Revisit when**: AMD allows applications to distribute its Windows runtime under an open-source

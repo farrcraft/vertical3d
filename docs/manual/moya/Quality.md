@@ -132,6 +132,12 @@ moya.exe --file scene.rib --device gpu
 - On a machine of several GPUs, `--gpu` or the environment variable `MOYA_GPU` chooses one, such
   as `hip` or `cuda:1`. The scene names only the GPU, so it renders on any machine's.
 - Where no GPU opens, the CPU renders, and the log says why.
+- An AMD GPU renders when it is of the Radeon RX 6000, 7000 or 9000 series, or is the graphics of a
+  Ryzen processor of the same generations, RDNA 2 to RDNA 4. Only RDNA 2 has been tested, on a
+  Radeon RX 6600. RDNA 3 and RDNA 4, the RX 7000 and 9000 series, have not.
+- On Windows an AMD GPU needs AMD's graphics driver and nothing else. When the log says that a newer
+  driver is needed, install AMD's latest.
+- On an RDNA 2 GPU on Windows the denoiser runs on the CPU, and the log says so.
 - An AMD GPU runs no shader written in OSL, and renders its material without it
   ([Osl.md](Osl.md#where-osl-runs)).
 - A GPU gains most on scenes of triangles and textures. Geometry that moves traces far more

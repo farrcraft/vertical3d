@@ -258,6 +258,10 @@ commit of its release tag.
 - **The port patches HIP RT's inverse of a moving frame.** HIP RT 3.2 moves a ray into a moving
   instance's space with the world's z where the instance's own is meant, wherever a frame's
   shear has a last column. The patch uses the instance's own z.
+- **The port adds `hiprtSetHipRuntime(path)`**, which names the HIP runtime HIP RT loads. HIP RT
+  otherwise looks under `HIP_PATH` and `ROCM_PATH` and then by name, and may find another runtime
+  than the one moya runs on. HIP RT loads a runtime once in a process, as it makes its first
+  context, so the call comes before that.
 - **The package is in the manifest's `hip` feature**, which the top-level CMakeLists.txt asks
   for when `V3D_MOYA_HIP` is on. A build that borrows another's install with
   `VCPKG_MANIFEST_INSTALL` off installs the port into a root of its own and names it with
@@ -304,7 +308,8 @@ for.
 - **The port patches OIDN's HIP device to be optimised in every configuration.** Its debug build
   compiles the device's kernels without optimisation, and they then fail on the GPU.
 - **The device reaches the HIP runtime moya's HIP library loaded**, by the runtime's file name,
-  which holds HIP's major version. The port installs `OpenImageDenoiseHip.cmake` beside OIDN's
+  which holds HIP's major version. moya does not ask for the device on a runtime of another major
+  version, such as a driver's HIP 6. The port installs `OpenImageDenoiseHip.cmake` beside OIDN's
   config, which gives the major version it was built against. moya's configure stops when the
   ROCm at `V3D_HIP_PATH` holds another. Remove `oidn` and install it again after such a change
   of ROCm.
@@ -456,8 +461,8 @@ installed. [Testing.md](Testing.md#verifying-a-rendering-change) explains how to
 
 ## ROCm
 
-ROCm compiles moya's HIP kernels, and its HIP runtime runs them. It is needed only with
-`V3D_MOYA_HIP` on, and is installed separately, not through vcpkg.
+ROCm compiles moya's HIP kernels, and its HIP runtime runs them in a build tree. It is needed
+only with `V3D_MOYA_HIP` on, and is installed separately, not through vcpkg.
 
 **The ROCm is 10.2, from AMD's Python wheels.** The HIP SDK's installer ships an older clang,
 which MSVC's standard library refuses. Install it into a virtual environment, with no admin

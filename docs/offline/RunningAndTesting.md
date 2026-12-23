@@ -147,6 +147,10 @@ threads do not meet.
     refuses hits. A cut-out stack of triangles, tested in hardware or by moya's own test, is
     passed through where refused, and each of its triangles is asked about once. A solid stack
     is never asked about.
+  - **The runtime cases** give a copy of the HIP library a list of runtimes to choose from, in a
+    directory beside the suite. Some are stand-ins the suite builds, such as one that finds no GPU
+    and one that is an old HIP on a newer GPU. The cases check which is passed over, and the reason
+    given when none serves. They also check that a runtime under `HIP_PATH` is never loaded.
   - **The values case** runs BSDF evaluation and sampling, light sampling and the ZSobol sequence
     on the GPU for fixed inputs, and holds them to the CPU's. A BSDF's value and density and the
     sequence agree exactly. A draw agrees within the rounding of the device's sines and

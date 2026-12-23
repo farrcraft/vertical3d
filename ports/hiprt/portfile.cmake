@@ -14,6 +14,9 @@ vcpkg_from_github(
         # HIP RT moves a ray into a moving instance's space by the world's z where the instance's
         # own is meant, wherever a frame holds shear in its last column
         srt-inverse-shear.patch
+        # hiprtSetHipRuntime() names the HIP runtime HIP RT loads, in place of its own search through
+        # the environment and by name, which may find another than the one its caller runs on
+        named-runtime.patch
 )
 
 # BITCODE has the library load its builders' kernels from code objects beside it, rather than

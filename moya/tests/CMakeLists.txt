@@ -188,7 +188,7 @@ v3d_moya_cpu_libraries(v3dtest_moya)
 v3d_moya_materialx_libraries(v3dtest_moya)
 
 # Cases that run kernel code on an AMD GPU through the HIP device, built when the HIP back end is
-# on. Where no HIP device opens, because ROCm's runtime does not load or finds no GPU, the binary
+# on. Where no HIP device opens, because no HIP runtime loads or finds a GPU, the binary
 # exits with 77, which ctest reports as skipped. The kernels its cases launch are compiled by ROCm's
 # clang for every GPU target, and the device loads the first code object the GPU runs.
 if(V3D_MOYA_HIP)
@@ -218,6 +218,7 @@ if(V3D_MOYA_HIP)
 		"hip/DeviceTest.cxx"
 		"hip/renders/PathsTest.cxx"
 		"hip/renders/RecordsTest.cxx"
+		"hip/RuntimeTest.cxx"
 		"hip/scene/SessionTest.cxx"
 		"support/References.h" "support/References.cxx"
 		"hip/texture/TexturesTest.cxx"
@@ -240,6 +241,19 @@ if(V3D_MOYA_HIP)
 	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_colour v3dlib_log v3dlib_rib v3dlib_type
 		Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_hip_libraries(v3dtest_moya_hip)
+	# the runtimes the cases that choose one give the HIP library in place of HIP's: one that finds no
+	# GPU, and a HIP 6.2 with an RDNA 3 and an RDNA 4 GPU
+	foreach(stand_in IN ITEMS no_gpu gfx1100 gfx1201)
+		add_library("v3dtest_moya_hip_${stand_in}" SHARED "hip/support/programs/StandInRuntime.cxx")
+		target_compile_definitions("v3dtest_moya_hip_${stand_in}" PRIVATE __HIP_PLATFORM_AMD__)
+		target_include_directories("v3dtest_moya_hip_${stand_in}" SYSTEM PRIVATE "${V3D_HIP_PATH}/include")
+		set_target_properties("v3dtest_moya_hip_${stand_in}" PROPERTIES PREFIX "" WINDOWS_EXPORT_ALL_SYMBOLS ON)
+		add_dependencies(v3dtest_moya_hip "v3dtest_moya_hip_${stand_in}")
+	endforeach()
+	target_compile_definitions(v3dtest_moya_hip_gfx1100 PRIVATE V3D_STAND_IN_GPU="gfx1100")
+	target_compile_definitions(v3dtest_moya_hip_gfx1201 PRIVATE V3D_STAND_IN_GPU="gfx1201")
+	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_HIP_NO_GPU="$<TARGET_FILE:v3dtest_moya_hip_no_gpu>"
+		V3D_MOYA_HIP_OLD_RDNA3="$<TARGET_FILE:v3dtest_moya_hip_gfx1100>" V3D_MOYA_HIP_OLD_RDNA4="$<TARGET_FILE:v3dtest_moya_hip_gfx1201>")
 	# the cases that choose the device run moya.exe, which loads the HIP library beside itself. The
 	# benchmark's cases run moya_bench, which times the GPU after the CPU. The reference cases
 	# render the fixtures that moya's suite copies into the directory both suites are built in

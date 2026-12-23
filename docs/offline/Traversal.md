@@ -549,7 +549,8 @@ apart, and their distances agree within a tolerance rather than exactly.
 ## HIP RT's traversal
 
 On an AMD GPU, HIP RT traverses the scene, and its hardware tests boxes and triangles where the
-kernels' target names the GPU. Under a generic target HIP RT tests them in software. Every other
+kernels' target names the GPU, as every target does on Windows. Under a generic target, which Linux
+has, HIP RT tests them in software. Every other
 primitive is tested by moya's own code, in a custom function. `device::hip::Traversal` is the
 traversal kernel code takes, and `HipDevice::traversal()` builds it from the prototypes alone. HIP
 RT has no use for the CPU's assembly.

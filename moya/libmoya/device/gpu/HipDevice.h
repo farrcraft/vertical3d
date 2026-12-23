@@ -51,7 +51,10 @@ class HipDevice final : public GpuDevice {
 
     std::string name() const override;
 
-    /** OIDN's HIP device, on the GPU the HIP library opened. **/
+    /**
+     * OIDN's HIP device, on the GPU the HIP library opened. It is refused when the GPU renders on a
+     * runtime OIDN does not load.
+     **/
     Denoising denoising() const override;
 
     /**
