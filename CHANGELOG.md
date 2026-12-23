@@ -78,6 +78,7 @@ that section to its version, and the section becomes the release's notes.
   colour.
 - An editor script can open a workspace with `workspace::open`.
 - A slider of `ui::Immediate` reports `itemFinished()` when it is let go.
+- `asset::replaceFile()` renames a finished file over another.
 - The editor chooses every file with the platform's own dialogs: opening, saving under a new name,
   importing and exporting, and the workspaces' export and import. The chooser it drew itself is
   gone, with the commands `project::chooser::pick`, `accept` and `cancel`.
@@ -182,6 +183,10 @@ that section to its version, and the section becomes the release's notes.
 - `cmake --install` into a directory that holds an earlier install no longer fails.
 - The editor's renders and RIB exports give moya triangles that face outwards. They faced inwards.
 - A USD export's meshes are double sided, as the editor and moya draw them.
+- On Windows, saving a file no longer fails when another program, such as a virus scanner, holds the
+  old one open for a moment. Documents, captures, moya's checkpoints and textures, and the images of
+  a USD export wait up to two seconds for it. A file that stays held is kept, and the failure says
+  why.
 
 ## [0.2.1] - 2026-12-20
 

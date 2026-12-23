@@ -592,10 +592,11 @@ with a note.
 
 **Images** are copied into a directory beside the stage, named after it with `_textures`, or into
 the package, with every tile of a set of them. One that cannot be read is named where it is, with a
-note. The preview reads a PNG that the tools make in place of these: a format other than PNG, JPEG
-or OpenEXR, a colour in a space other than sRGB or linear Rec. 709, and a normal map with a
-strength or a green that points down. A `.usdz` holds no other format, so both networks read the
-PNG there. A PNG holds values from zero to one.
+note. An image already in the directory is replaced. On Windows the write waits up to two seconds
+for a program that holds one open. The preview reads a PNG that the tools make in place of these: a
+format other than PNG, JPEG or OpenEXR, a colour in a space other than sRGB or linear Rec. 709, and
+a normal map with a strength or a green that points down. A `.usdz` holds no other format, so both
+networks read the PNG there. A PNG holds values from zero to one.
 
 **A colour that names no space** is written in linear Rec. 709, and the texture of one in sRGB,
 since MaterialX takes a colour of no space as linear.

@@ -4,8 +4,10 @@
  */
 
 #include <api/asset/Writer.h>
+#include <api/asset/tests/HeldFile.h>
 #include <api/type/Failure.h>
 
+#include <chrono>
 #include <expected>
 #include <fstream>
 #include <ios>
@@ -220,6 +222,42 @@ BOOST_AUTO_TEST_CASE(writer_failed_write_keeps_the_previous_document_test) {
     BOOST_REQUIRE(v3d::asset::writeFile(path, "third"));
     BOOST_CHECK_EQUAL(contents(path), "third");
 }
+
+/**
+ * A file another program holds open for a moment is replaced once that program closes it.
+ **/
+BOOST_AUTO_TEST_CASE(writer_replaces_a_file_held_for_a_moment_test) {
+    const Sandbox sandbox("held");
+    const boost::filesystem::path path = sandbox.file("settings.json");
+    BOOST_REQUIRE(v3d::asset::writeFile(path, "first"));
+
+    const v3d::asset::test::HeldFile held(path, std::chrono::milliseconds(200));
+    const std::expected<void, v3d::type::Failure> written = v3d::asset::writeFile(path, "second");
+    BOOST_REQUIRE_MESSAGE(written.has_value(), (written ? std::string() : written.error().reason));
+    BOOST_CHECK_EQUAL(contents(path), "second");
+    BOOST_CHECK(!boost::filesystem::exists(sandbox.file("settings.json.tmp")));
+}
+
+#ifdef _WIN32
+/**
+ * A file that stays held is not replaced. The write fails with the platform's reason, the file
+ * keeps what it held, and no temporary is left.
+ **/
+BOOST_AUTO_TEST_CASE(writer_keeps_a_file_that_stays_held_test) {
+    const Sandbox sandbox("kept");
+    const boost::filesystem::path path = sandbox.file("settings.json");
+    BOOST_REQUIRE(v3d::asset::writeFile(path, "first"));
+
+    const v3d::asset::test::HeldFile held(path);
+    const std::expected<void, v3d::type::Failure> refused = v3d::asset::writeFile(path, "second");
+    BOOST_REQUIRE(!refused);
+    const std::string replace = path.string() + ".tmp cannot replace " + path.string() + ": ";
+    BOOST_CHECK_EQUAL(refused.error().reason.rfind(replace, 0), 0U);
+    BOOST_CHECK_GT(refused.error().reason.size(), replace.size());
+    BOOST_CHECK_EQUAL(contents(path), "first");
+    BOOST_CHECK(!boost::filesystem::exists(sandbox.file("settings.json.tmp")));
+}
+#endif
 
 /**
  * A directory that does not exist is a failure rather than one this creates: a path the caller

@@ -3,6 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/asset/Writer.h>
+#include <api/asset/tests/HeldFile.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
@@ -36,6 +38,7 @@
 #include <pxr/usd/usdShade/shader.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -519,6 +522,21 @@ BOOST_AUTO_TEST_CASE(usd_images_go_beside_the_stage_test) {
     // nothing is left of the folder the images were first put in
     const auto left = [](const fs::directory_entry& each) { return each.path().filename().string().starts_with("images_textures."); };
     BOOST_CHECK(std::none_of(fs::directory_iterator("written"), fs::directory_iterator(), left));
+}
+
+/** An image another program holds open for a moment is replaced once that program closes it. **/
+BOOST_AUTO_TEST_CASE(usd_an_image_held_for_a_moment_is_replaced_test) {
+    const Scene scene = sceneOf({ material("Base", { { "base_color", image(path("base.png"), SRGB) } }) }, { square("square", { 0 }) });
+    std::vector<Composition> composed;
+    // the first write loads OpenUSD's plugins, which can take longer than the file is held
+    BOOST_REQUIRE(v3d::interchange::usd::write(scene, "written/held.usda", 1.0, toolsFor(&composed)).has_value());
+    BOOST_REQUIRE(v3d::asset::writeFile("written/held_textures/base.png", bytesOf(path("glow.png"))).has_value());
+    {
+        const v3d::asset::test::HeldFile held("written/held_textures/base.png", std::chrono::milliseconds(500));
+        const auto notes = v3d::interchange::usd::write(scene, "written/held.usda", 1.0, toolsFor(&composed));
+        BOOST_REQUIRE_MESSAGE(notes.has_value(), (notes ? std::string() : notes.error().reason));
+    }
+    BOOST_CHECK(bytesOf("written/held_textures/base.png") == bytesOf(path("base.png")));
 }
 
 /** A package holds a PNG in place of an image of a kind it cannot hold, and a stage the image. **/

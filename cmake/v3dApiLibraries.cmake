@@ -116,7 +116,7 @@ set(V3D_API_interchange_gltf_PACKAGES cgltf glm)
 # Under api/interchange but a separate library: the USD reader and writer, the one library that
 # links OpenUSD. The package comes from the manifest's usd feature.
 set(V3D_API_interchange_usd_PATH "interchange/usd")
-set(V3D_API_interchange_usd_REQUIRES interchange curve material material_materialx type)
+set(V3D_API_interchange_usd_REQUIRES asset interchange curve material material_materialx type)
 set(V3D_API_interchange_usd_PACKAGES glm pxr)
 
 set(V3D_API_log_PATH "log")

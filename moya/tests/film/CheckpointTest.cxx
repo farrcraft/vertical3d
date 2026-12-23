@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/asset/tests/HeldFile.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/channel/Channels.h>
 #include <moya/libmoya/film/Channel.h>
@@ -13,6 +14,7 @@
 #include <moya/libmoya/output/Exr.h>
 #include <moya/libmoya/exr/Image.h>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -149,6 +151,25 @@ BOOST_AUTO_TEST_CASE(moya_checkpoint_replaces_the_one_before_test) {
     later.passes = 6;
     BOOST_TEST_REQUIRE(output::writeCheckpoint(path, later, kOther).has_value());
     const std::expected<film::State, v3d::type::Failure> read = output::readCheckpoint(path, channels(), kOther);
+    BOOST_TEST_REQUIRE(read.has_value());
+    BOOST_TEST(read->passes == 6U);
+}
+
+// a checkpoint another program holds open for a moment is replaced once that program closes it, and
+// the partial file is gone
+BOOST_AUTO_TEST_CASE(moya_checkpoint_replaces_one_held_for_a_moment_test) {
+    const Sandbox sandbox("held");
+    const std::string path = sandbox.file("render.checkpoint.exr");
+    BOOST_TEST_REQUIRE(output::writeCheckpoint(path, stateOf(), kFingerprint).has_value());
+    film::State later = stateOf();
+    later.passes = 6;
+    {
+        const v3d::asset::test::HeldFile held(path, std::chrono::milliseconds(200));
+        const std::expected<void, v3d::type::Failure> written = output::writeCheckpoint(path, later, kFingerprint);
+        BOOST_TEST_REQUIRE(written.has_value(), (written ? std::string() : written.error().reason));
+    }
+    BOOST_TEST(!boost::filesystem::exists(path + ".partial"));
+    const std::expected<film::State, v3d::type::Failure> read = output::readCheckpoint(path, channels(), kFingerprint);
     BOOST_TEST_REQUIRE(read.has_value());
     BOOST_TEST(read->passes == 6U);
 }

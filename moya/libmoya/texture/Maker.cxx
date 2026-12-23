@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/texture/Maker.h>
 
+#include <api/asset/Writer.h>
 #include <api/colour/Chromaticities.h>
 #include <api/colour/Config.h>
 #include <api/colour/Transform.h>
@@ -435,7 +436,11 @@ std::expected<void, v3d::type::Failure> make(const std::string & picture, const 
     const std::string partial = texture + ".partial";
     try {
         write(partial, levels, read.channels, read.floats, colour, making);
-        boost::filesystem::rename(partial, texture);
+        if (const std::expected<void, v3d::type::Failure> replaced = asset::replaceFile(partial, texture); !replaced) {
+            boost::system::error_code ignored;
+            boost::filesystem::remove(partial, ignored);
+            return v3d::type::fail("cannot write the texture " + texture + ": " + replaced.error().reason);
+        }
     } catch (const std::logic_error &) {
         boost::system::error_code ignored;
         boost::filesystem::remove(partial, ignored);

@@ -89,7 +89,8 @@ target_link_libraries(v3dtest_ui_device PRIVATE
 	v3dlib_render
 	v3dlib_image
 	v3dlib_asset
-	v3dlib_log)
+	v3dlib_log
+	v3dlib_type)
 set_tests_properties(ui_device PROPERTIES SKIP_RETURN_CODE 77)
 
 # The text is drawn from the faces in the shared data directory.

@@ -4,6 +4,7 @@
  */
 
 #include <api/asset/Writer.h>
+#include <api/asset/tests/HeldFile.h>
 #include <api/colour/Chromaticities.h>
 #include <api/colour/Config.h>
 #include <api/colour/Transform.h>
@@ -39,6 +40,7 @@
 #include <OpenEXR/ImfTiledInputFile.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -447,6 +449,29 @@ BOOST_AUTO_TEST_CASE(moya_texture_make_says_why_a_texture_cannot_be_written_test
     const std::string unwritten = sandbox.file("absent/refused.tx");
     BOOST_TEST(refusedFor(texture::make(picture, unwritten, texture::Making(), config, logOf()), "cannot write the texture " + unwritten));
     BOOST_TEST(!boost::filesystem::exists(unwritten + ".partial"));
+}
+
+// a texture another program holds open for a moment is replaced once that program closes it, and
+// the partial file is gone
+BOOST_AUTO_TEST_CASE(moya_texture_make_replaces_a_texture_held_for_a_moment_test) {
+    const Sandbox sandbox("held");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("height.exr");
+    const std::string made = sandbox.file("height.tx");
+    texture::Making making;
+    making.colourSpace = "Raw";
+    writeSource(picture, 1, 1, { "Y" }, { 0.25F }, Imf::FLOAT, std::nullopt);
+    BOOST_TEST_REQUIRE(texture::make(picture, made, making, config, logOf()).has_value());
+    writeSource(picture, 1, 1, { "Y" }, { 0.75F }, Imf::FLOAT, std::nullopt);
+    {
+        const v3d::asset::test::HeldFile held(made, std::chrono::milliseconds(200));
+        const std::expected<void, v3d::type::Failure> written = texture::make(picture, made, making, config, logOf());
+        BOOST_TEST_REQUIRE(written.has_value(), (written ? std::string() : written.error().reason));
+    }
+    BOOST_TEST(!boost::filesystem::exists(made + ".partial"));
+    const Made read = readMade(made, { "Y" });
+    BOOST_TEST_REQUIRE(read.levels.size() == 1U);
+    BOOST_TEST(read.levels[0].values == std::vector<float>({ 0.75F }), boost::test_tools::per_element());
 }
 
 // RIB's MakeTexture makes the texture through the scene client, with its colour space parameter

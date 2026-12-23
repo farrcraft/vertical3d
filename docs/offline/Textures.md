@@ -21,7 +21,9 @@ point's footprint. The code is `moya/libmoya/texture/` on the host, and
   attribute.
 - **A colour texture's chromaticities are ACEScg's.** A data texture has none.
 - **A texture is written beside its path first**, to the path with `.partial` after it, and moved
-  into place, so a reader never sees half of one. A texture that fails to be made leaves no file.
+  into place, so a reader never sees half of one. On Windows the move waits up to two seconds for a
+  program that holds an older texture at the path open. A texture that fails to be made leaves no
+  file of its own, and an older one at its path stays as it was.
 
 ## Reading the image
 

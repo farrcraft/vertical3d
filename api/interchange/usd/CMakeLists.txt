@@ -24,8 +24,8 @@ target_link_libraries(v3dlib_interchange_usd PUBLIC v3dlib_interchange v3dlib_ty
 # material onto OpenPBR through material_materialx. ar and sdf open an asset a .usdz holds and read
 # a shader's types. Usd.h names no OpenUSD type. internal/Reader.h
 # and internal/Writer.h do, and only this library's own sources include them. usdUtils packages
-# a .usdz.
-target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_curve v3dlib_material v3dlib_material_materialx ar sdf usd usdGeom usdLux usdShade usdUtils)
+# a .usdz. asset puts each image in place of the one before it.
+target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_asset v3dlib_curve v3dlib_material v3dlib_material_materialx ar sdf usd usdGeom usdLux usdShade usdUtils)
 
 # OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
 # a build that treats warnings as errors. The warning is OpenUSD's, so it is off for this library.

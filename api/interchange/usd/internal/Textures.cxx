@@ -5,6 +5,7 @@
 
 #include "Textures.h"
 
+#include <api/asset/Writer.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Scene.h>
@@ -239,9 +240,8 @@ std::expected<void, v3d::type::Failure> Textures::finish() {
     }
     for (fs::directory_iterator each(staged_, error); !error && each != fs::directory_iterator(); each.increment(error)) {
         const fs::path to = folder_ / each->path().filename();
-        fs::rename(each->path(), to, error);
-        if (error) {
-            return v3d::type::fail("could not write " + to.string() + ": " + error.message());
+        if (const std::expected<void, v3d::type::Failure> replaced = asset::replaceFile(each->path(), to); !replaced) {
+            return v3d::type::fail("could not write " + to.string() + ": " + replaced.error().reason);
         }
     }
     return {};

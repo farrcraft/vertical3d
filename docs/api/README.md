@@ -83,7 +83,7 @@ rows of the libraries it links. Every library also links Boost.
 | `material_materialx` | material, type | **MaterialX**, glm |
 | `interchange` | asset, curve, material, type | cgltf, glm |
 | `interchange_gltf` | asset, brep, interchange, material, material_materialx, type | cgltf, glm |
-| `interchange_usd` | interchange, curve, material, material_materialx, type | **OpenUSD**, glm |
+| `interchange_usd` | asset, interchange, curve, material, material_materialx, type | **OpenUSD**, glm |
 | `material_textures` | asset, colour, image, image_production, material, type | glm |
 | `asset_media` | log, animation, asset, image, interchange, model, type | cgltf, glm |
 | `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |

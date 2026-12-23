@@ -204,23 +204,31 @@ The write functions are in [api/asset/Writer.h](../../api/asset/Writer.h).
 |---|---|
 | `writeDocument(path, value)` | Writes a JSON value as readable text, ending in a newline. |
 | `writeFile(path, bytes)` | Replaces a file with bytes. Use it for any non-JSON format. |
+| `replaceFile(from, to)` | Renames a finished file over another. Use it for a file that a library writes itself. |
 | `serializeDocument(value)` | Returns the readable text without writing it, with no trailing newline. |
 
 **Every write is atomic.** The bytes go to a temporary file beside the target, which is then
 renamed over it. If anything fails before the rename, the old file is untouched and the
-temporary is removed. Both functions return `std::expected<void, Failure>`, and the failure says
-which step failed: the temporary could not be opened or could not take every byte, or it could
-not replace the target, with the platform's reason.
+temporary is removed. `writeDocument()` and `writeFile()` return `std::expected<void, Failure>`, and
+the failure says which step failed: the temporary could not be opened or could not take every byte,
+or it could not replace the target, with the platform's reason.
 
 - The process needs permission to create files in the target's directory, not only to write the
   target.
-- On Windows, renaming over a file that another process holds open fails. Report the failure so
-  the player can close whatever holds the file.
+- On Windows, a file that another process holds open cannot be replaced. A virus scanner or an
+  indexer holds a file for a moment after it is written. The rename is therefore tried again for up
+  to two seconds, and the calling thread waits. If the file is still held, the write fails and the
+  old file stays as it was. Report the failure so the player can close whatever holds the file.
 - The write is not flushed to disk. It is safe against a crash, not against power loss: after a
   power cut the player finds either the old document or the new one, never half of one.
 - A temporary left by a process killed during a write is not cleaned up, but the next successful
   write to the same path overwrites it.
 - Other programs watching the directory see a file created and renamed, not modified.
+
+**`replaceFile()` is the one way a finished file takes the place of another.** A caller that cannot
+hand its bytes to `writeFile()`, such as one that writes through OpenEXR, writes a file beside the
+target, closes it, and calls `replaceFile()`. It waits for a held file as above. On a failure both
+files are as they were, and the caller removes or keeps the new one.
 
 **The output is always readable, and there is no compact mode.** Scalars, short vectors, and
 objects of those stay on one line. Everything else is indented two spaces per level. A double

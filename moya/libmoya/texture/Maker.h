@@ -128,7 +128,8 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
  * @param logger the log the image's readers and the maker's warnings write to, never null
  * @throws std::invalid_argument for a width widthAllowed() refuses, which a caller checks first
  * @return why no texture was made: the image cannot be read, its colour space is not in the
- *         configuration, or the texture cannot be written. Nothing is left at the texture's path
+ *         configuration, or the texture cannot be written. No partial file is left, and a file
+ *         already at the texture's path stays as it was
  **/
 [[nodiscard]] std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making, const v3d::colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger);
