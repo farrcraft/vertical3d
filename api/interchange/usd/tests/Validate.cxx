@@ -5,6 +5,7 @@
 
 #include "Validate.h"
 
+#include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/usd/usd/common.h>
@@ -27,8 +28,14 @@ namespace v3d::interchange::usd::test {
 
 void validate(const std::string& path) {
     // the plugin that defines UsdPreviewSurface's nodes is not shipped with the library, and is
-    // registered before the first check asks for the definitions
-    static const bool registered = !pxr::PlugRegistry::GetInstance().RegisterPlugins(V3D_USD_SHADERS).empty();
+    // registered before the first check asks for the definitions. OpenUSD registers it itself when
+    // its own library is beside the plugins, and RegisterPlugins() then returns none, so the
+    // plugin is looked up by its name
+    static const bool registered = [] {
+        pxr::PlugRegistry& plugins = pxr::PlugRegistry::GetInstance();
+        plugins.RegisterPlugins(V3D_USD_SHADERS);
+        return static_cast<bool>(plugins.GetPluginWithName("usdShaders"));
+    }();
     BOOST_REQUIRE_MESSAGE(registered, std::string("OpenUSD has no plugin at ") + V3D_USD_SHADERS);
     const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
     BOOST_REQUIRE(stage);
