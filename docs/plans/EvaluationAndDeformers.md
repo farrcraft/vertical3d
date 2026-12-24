@@ -83,7 +83,9 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | done |
 | [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | done |
 | [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | done |
-| [6](#step-6--every-reader-takes-evaluated-geometry) | Every reader takes evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render`, `src/scene`, `api/interchange` | **0333** | open |
+| [6a](#step-6--every-reader-takes-evaluated-geometry) | The views, the picker and the renders take evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render` | 0331 | open |
+| [6b](#step-6--every-reader-takes-evaluated-geometry) | Targets, weights and keyed points in the neutral scene | `api/interchange` | **0333** | open |
+| [6c](#step-6--every-reader-takes-evaluated-geometry) | The exports take evaluated geometry | `src/scene/exchange` | 0333 | open |
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | open |
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | open |
 | [9](#step-9--blend-shapes) | Blend shapes | `src/scene`, `src/command`, `api/interchange` | 0331, 0333 | open |
@@ -107,13 +109,13 @@ Paths without a root are under `vertical3d/`.
 2 ADR and 6 ──> M7, joints and skins ──> Cut-Out Authoring, section 1
 ```
 
-Steps 1 and 2 depend on nothing. The core needs record 0331. Curves and parenting move onto it
-before the stack does, so the stack is built on an evaluator that already gives every existing
-result. The readers need geometry in the evaluation, which step 5 puts there. Step 5 brings a
-stack whose only deformers are the tests' own, and steps 9 to 11 bring the real ones. A deformer
-cannot be judged until the readers show it. The cache and the threads change how a result is
-reached and not what it is, so they can land beside the deformers. Threads follow the cache, since
-both decide who may write a kept result.
+Step 6 is three parts: 6a and 6b, and then 6c, which needs both. Steps 1 and 2 depend on nothing.
+The core needs record 0331. Curves and parenting move onto it before the stack does, so the stack
+is built on an evaluator that already gives every existing result. The readers need geometry in
+the evaluation, which step 5 puts there. Step 5 brings a stack whose only deformers are the tests'
+own, and steps 9 to 11 bring the real ones. A deformer cannot be judged until the readers show it.
+The cache and the threads change how a result is reached and not what it is, so they can land
+beside the deformers. Threads follow the cache, since both decide who may write a kept result.
 
 ## How every step is verified
 
@@ -491,6 +493,17 @@ fitted from the points' weights alone.
   [source](https://github.com/Autodesk/maya-usd/blob/dev/lib/usd/translators/meshWriter.cpp), fails
   on another deformer beside a blend shape and asks for a bake.
 * **Not checked**: Houdini's USD export, and how Unity, Unreal and Godot import many targets.
+
+**Split into three on 2026-12-23**, since it is too large for one agent:
+
+* **6a. The views, the picker, the manipulators, the renders and the batch.** It changes the editor
+  alone. M7 and the deformers of steps 9 to 11 need it.
+* **6b. The neutral scene.** `api/interchange` holds a mesh's named targets with keyed weights and
+  its points at each frame. The glTF and USD writers and readers carry both. It changes no file of
+  the editor, so it can run beside 6a. An import that meets targets or keyed points still notes
+  what the editor leaves out, until step 9.
+* **6c. The exports.** The editor's exporter follows ADR-0333, the fitted targets and the set
+  distance among it. It needs 6a and 6b.
 
 ### Step 7 — Results cached by time
 
