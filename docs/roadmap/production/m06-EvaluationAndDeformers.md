@@ -65,6 +65,9 @@ describe the evaluation and the hierarchy.
 - **How the editor evaluates** is decided by
   [ADR-0331](../../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md):
   a graph between items, and an ordered stack of deformers on each mesh.
+- **What a deformed mesh is written as** in glTF and USD is decided by
+  [ADR-0333](../../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md):
+  blend shapes keep their targets and weights, and a lattice's or a wrap's motion is baked.
 
 ## Done when
 

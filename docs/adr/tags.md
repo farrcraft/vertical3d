@@ -92,6 +92,7 @@ reported, so the table lists only tags in use.
 | [0330](scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | Animation: a rig's solved pose holds everything a clip poses |
 | [0331](editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md) | Editor: a graph between items, a deformer stack on each |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
+| [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
 
 ### apps
 
@@ -315,6 +316,7 @@ reported, so the table lists only tags in use.
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 | [0331](editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md) | Editor: a graph between items, a deformer stack on each |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
+| [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
 
 ### files
 
@@ -405,6 +407,7 @@ reported, so the table lists only tags in use.
 | [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
+| [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
 
 ### lighting
 
