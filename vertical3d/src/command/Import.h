@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <vertical3d/src/scene/Import.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <string>
@@ -28,7 +28,7 @@ class Import final : public Command {
     /**
      * @param file what the command is called, which is the name of the file read
      **/
-    Import(const boost::shared_ptr<scene::Scene>& scene, const scene::Import& imported, const std::string& file);
+    Import(const boost::shared_ptr<scene::Scene>& scene, const scene::exchange::Import& imported, const std::string& file);
 
     void undo() override;
     void redo() override;
@@ -36,7 +36,7 @@ class Import final : public Command {
 
  private:
     boost::shared_ptr<scene::Scene> scene_;
-    scene::Import imported_;
+    scene::exchange::Import imported_;
     std::string file_;
 };
 

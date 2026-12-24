@@ -8,7 +8,7 @@
 #include <api/type/Transform.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Place.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -57,7 +57,7 @@ struct Placed {
      * @return where an item stands in the scene, as its world matrix taken apart
      **/
     v3d::type::Transform world(const v3d::editor::scene::item::Item& item) const {
-        return v3d::editor::scene::placement(scene->evaluate().placed(item.id()).world);
+        return v3d::editor::scene::evaluation::placement(scene->evaluate().placed(item.id()).world);
     }
 
     /**

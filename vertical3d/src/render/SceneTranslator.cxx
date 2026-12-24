@@ -23,8 +23,8 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
-#include <vertical3d/src/scene/Evaluation.h>
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -153,7 +153,7 @@ unsigned int SceneTranslator::Walk::lights() const {
     return lights_;
 }
 
-void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) {
+void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) {
     bases_.push_back(bases_.back());
     if (!item) {
         return;
@@ -194,20 +194,20 @@ v3d::moya::scene::Handle SceneTranslator::Walk::group(const Looks::Shape& shape,
     return made;
 }
 
-void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) {
+void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) {
     (void)camera;
     (void)placed;
     (void)lens;
     bases_.push_back(bases_.back());
 }
 
-void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) {
+void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) {
     (void)group;
     (void)placed;
     bases_.push_back(bases_.back());
 }
 
-void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) {
+void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) {
     bases_.push_back(bases_.back());
     if (!curve || !curve->style().renders || curve->geometry()->empty()) {
         return;
@@ -235,7 +235,7 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Curve>& c
     }
 }
 
-void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) {
+void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) {
     bases_.push_back(bases_.back());
     if (!light) {
         return;
@@ -258,7 +258,7 @@ void SceneTranslator::Walk::leave(const boost::shared_ptr<scene::item::Item>& it
     }
 }
 
-void SceneTranslator::Walk::place(const moya::Handle& prototype, const std::string& name, const scene::Placed& placed, const std::vector<std::string>& worn) {
+void SceneTranslator::Walk::place(const moya::Handle& prototype, const std::string& name, const scene::evaluation::Placed& placed, const std::vector<std::string>& worn) {
     std::vector<moya::Handle> materials;
     materials.reserve(worn.size());
     for (const std::string& material : worn) {
@@ -415,7 +415,7 @@ std::vector<std::string> SceneTranslator::faults() const {
     return networks_.faults();
 }
 
-bool SceneTranslator::update(const scene::Scene& scene, const scene::Evaluation& evaluation, const v3d::type::camera::Profile& from,
+bool SceneTranslator::update(const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation, const v3d::type::camera::Profile& from,
     const RIBExportVisitor::Output& output) {
     seen_.clear();
     changed_ = false;

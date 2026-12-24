@@ -7,7 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -71,7 +71,7 @@ std::optional<float> even(const glm::mat4& matrix) {
  * The world matrix of an item's parent, once each item placed before it stands where it was put.
  * @param placed the world matrix of each item placed so far, by id
  **/
-glm::mat4 parentWorld(const scene::Scene& scene, const scene::Evaluation& shown, const scene::item::Item& item,
+glm::mat4 parentWorld(const scene::Scene& scene, const scene::evaluation::Evaluation& shown, const scene::item::Item& item,
     const std::unordered_map<unsigned int, glm::mat4>& placed) {
     glm::mat4 below(1.0F);
     for (const boost::shared_ptr<scene::item::Item>& above : scene.ancestors(item.id())) {
@@ -144,7 +144,7 @@ std::expected<boost::shared_ptr<Command>, v3d::type::Failure> place(const boost:
     // an item placed in the scene's space is placed under where the items above it were put
     std::ranges::stable_sort(ordered, {}, [&scene](const boost::shared_ptr<scene::item::Item>& item) { return scene->ancestors(item->id()).size(); });
 
-    const scene::Evaluation shown = scene->evaluate();
+    const scene::evaluation::Evaluation shown = scene->evaluate();
     std::unordered_map<unsigned int, glm::mat4> placed;
     std::vector<Transform::Change> changes;
     std::vector<v3d::type::Transform> was;

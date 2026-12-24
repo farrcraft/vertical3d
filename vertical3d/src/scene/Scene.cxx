@@ -9,6 +9,8 @@
 #include <api/brep/BRep.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -17,8 +19,6 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
-#include "Evaluation.h"
-#include "Placed.h"
 #include "Properties.h"
 #include "RenderSettings.h"
 #include "Timeline.h"
@@ -40,7 +40,6 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
-#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::scene {
@@ -53,8 +52,8 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
         return;
     }
     Visitor* visitor = walk.visitor;
-    const Evaluation& evaluation = walk.evaluation;
-    const Placed placed = evaluation.placed(item->id());
+    const evaluation::Evaluation& evaluation = walk.evaluation;
+    const evaluation::Placed placed = evaluation.placed(item->id());
     switch (item->kind()) {
         case item::Item::Kind::Mesh:
             visitor->visit(boost::static_pointer_cast<item::Mesh>(item), placed);
@@ -121,6 +120,7 @@ unsigned int Scene::add(const boost::shared_ptr<item::Item>& item) {
     ids_[item->id()] = item;
     documents_[item->documentId()] = item;
     settle(*item);
+    evaluator_.add(*item);
     revise();
     return item->id();
 }
@@ -149,6 +149,7 @@ bool Scene::remove(unsigned int id) {
         const auto found = documents_.find(each);
         if (found != documents_.end()) {
             components_.clear(found->second->id());
+            evaluator_.remove(found->second->id());
             ids_.erase(found->second->id());
             documents_.erase(found);
         }
@@ -168,20 +169,15 @@ bool Scene::parent(unsigned int child, unsigned int parent) {
     if (!below) {
         return false;
     }
-    if (parent == 0) {
-        parents_.erase(below->documentId());
-        revise();
-        return true;
-    }
     const boost::shared_ptr<item::Item> above = item(parent);
-    if (!above || above == below) {
+    if ((parent != 0 && !above) || !evaluator_.parent(child, parent)) {
         return false;
     }
-    const Items over = ancestors(parent);
-    if (std::find(over.begin(), over.end(), below) != over.end()) {
-        return false;
+    if (above) {
+        parents_[below->documentId()] = above->documentId();
+    } else {
+        parents_.erase(below->documentId());
     }
-    parents_[below->documentId()] = above->documentId();
     revise();
     return true;
 }
@@ -267,18 +263,16 @@ bool Scene::curve(unsigned int id, const std::string& path, const v3d::animation
     if (!found || !declares(found->kind(), path)) {
         return false;
     }
+    Curves& owned = curves_[found->documentId()];
     if (curve.empty()) {
-        const auto owned = curves_.find(found->documentId());
-        if (owned != curves_.end()) {
-            owned->second.erase(path);
-            if (owned->second.empty()) {
-                curves_.erase(owned);
-            }
-        }
-        revise();
-        return true;
+        owned.erase(path);
+    } else {
+        owned[path] = curve;
     }
-    curves_[found->documentId()][path] = curve;
+    evaluator_.curves(id, owned);
+    if (owned.empty()) {
+        curves_.erase(found->documentId());
+    }
     revise();
     return true;
 }
@@ -391,73 +385,29 @@ void Scene::length(Length unit) noexcept {
 
 /**
  **/
-Evaluation Scene::evaluate() const {
+evaluation::Evaluation Scene::evaluate() const {
     return evaluated(static_cast<float>(timeline_.frame), true);
 }
 
 /**
  **/
-Evaluation Scene::evaluate(float frame) const {
+evaluation::Evaluation Scene::evaluate(float frame) const {
     return evaluated(frame, false);
 }
 
 /**
  **/
-Evaluation Scene::evaluated(float frame, bool pending) const {
+evaluation::Evaluation Scene::evaluated(float frame, bool pending) const {
     const Revision now = revision();
     if (!evaluated_ || evaluated_->revision != now || evaluated_->frame != frame || evaluated_->pending != pending) {
-        evaluated_ = Evaluated{ .revision = now, .frame = frame, .pending = pending, .evaluation = composed(frame, pending) };
+        // an item changes without the scene being told, so its values are read again here
+        for (const boost::shared_ptr<item::Item>& each : items_) {
+            const bool shows = pending && curves_.contains(each->documentId());
+            evaluator_.update(*each, shows ? edited(*each) : std::set<std::string>());
+        }
+        evaluated_ = Evaluated{ .revision = now, .frame = frame, .pending = pending, .evaluation = evaluator_.evaluate(frame) };
     }
     return evaluated_->evaluation;
-}
-
-/**
- **/
-Evaluation Scene::composed(float frame, bool pending) const {
-    Evaluation evaluation;
-    for (const boost::shared_ptr<item::Item>& each : items_) {
-        Pose pose = scene::pose(*each);
-        const auto owned = curves_.find(each->documentId());
-        if (owned != curves_.end()) {
-            const std::set<std::string> kept = pending ? edited(*each) : std::set<std::string>();
-            std::map<std::string, float> values;
-            for (const auto& [path, curve] : owned->second) {
-                if (!kept.contains(path)) {
-                    values[path] = curve.sample(frame);
-                }
-            }
-            // each key is valid, but curves keyed at different frames can cross between them
-            pose = posed(each->kind(), pose, values);
-            pose.lens = pose.lens.clamped();
-            pose.emission = pose.emission.clamped();
-        }
-        evaluation.pose(each->id(), pose);
-    }
-    const auto above = [this](const item::Item& below) -> const item::Item* {
-        const auto link = parents_.find(below.documentId());
-        return link == parents_.end() ? nullptr : documents_.at(link->second).get();
-    };
-
-    std::unordered_set<unsigned int> placed;
-    std::vector<const item::Item*> chain;
-    for (const boost::shared_ptr<item::Item>& each : items_) {
-        // the item and those of its ancestors not yet placed, placed from the top down so
-        // that each parent's world matrix is ready before its child's
-        chain.clear();
-        for (const item::Item* at = each.get(); at != nullptr && !placed.contains(at->id()); at = above(*at)) {
-            chain.push_back(at);
-        }
-        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
-            const item::Item* parent = above(**it);
-            Placed where;
-            where.parent = parent == nullptr ? glm::mat4(1.0F) : evaluation.placed(parent->id()).world;
-            where.local = evaluation.pose(**it).placement.matrix();
-            where.world = where.parent * where.local;
-            evaluation.place((*it)->id(), where);
-            placed.insert((*it)->id());
-        }
-    }
-    return evaluation;
 }
 
 /**
@@ -668,6 +618,7 @@ void Scene::clear() noexcept {
     curves_.clear();
     settled_.clear();
     components_.clear();
+    evaluator_.clear();
     materials_.clear();
     timeline_ = Timeline();
     renderSettings_ = RenderSettings();
@@ -718,7 +669,7 @@ void Scene::accept(Visitor* visitor, Showing showing) const {
 
 /**
  **/
-void Scene::accept(Visitor* visitor, const Evaluation& evaluation, Showing showing) const {
+void Scene::accept(Visitor* visitor, const evaluation::Evaluation& evaluation, Showing showing) const {
     if (visitor == nullptr) {
         return;
     }

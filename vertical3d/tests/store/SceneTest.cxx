@@ -10,10 +10,10 @@
 #include <api/brep/Operations.h>
 #include <api/brep/Primitives.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -163,8 +163,8 @@ BOOST_AUTO_TEST_CASE(store_hierarchy_round_trip_test) {
 
     // every item comes back with its parent, and so where it was in the world
     BOOST_REQUIRE_EQUAL(read.count(), 5U);
-    const v3d::editor::scene::Evaluation before = written->evaluate();
-    const v3d::editor::scene::Evaluation after = read.evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = written->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation after = read.evaluate();
     for (std::size_t index = 0; index < read.count(); index++) {
         same(written->items()[index], read.items()[index]);
         const boost::shared_ptr<v3d::editor::scene::item::Item> parent = written->parent(written->items()[index]->id());
@@ -442,7 +442,7 @@ BOOST_AUTO_TEST_CASE(store_animation_round_trip_test) {
     BOOST_CHECK(read.curves(read.items()[0]->id()).at("translation.y") == shaped);
     BOOST_CHECK(read.curves(read.items()[2]->id()).at("emission.intensity") == fade);
     BOOST_CHECK(read.items()[0]->translation() == kinds[0]->translation());
-    const v3d::editor::scene::Evaluation evaluation = read.evaluate();
+    const v3d::editor::scene::evaluation::Evaluation evaluation = read.evaluate();
     BOOST_CHECK_EQUAL(evaluation.pose(*read.items()[0]).placement.position.y, 0.0F);
     BOOST_CHECK_CLOSE(evaluation.pose(*read.items()[2]).emission.intensity, fade.sample(7.0F), 0.001F);
 

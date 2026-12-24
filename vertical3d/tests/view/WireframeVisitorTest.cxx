@@ -16,7 +16,7 @@
 #include <api/curve/Bezier.h>
 #include <api/curve/Curves.h>
 #include <api/render/realtime/canvas/Line.h>
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -60,8 +60,8 @@ boost::shared_ptr<v3d::editor::scene::item::Mesh> quad() {
  * Where an item with no parent is, as the scene's evaluation would place it.
  **/
 template <typename T>
-v3d::editor::scene::Placed at(const boost::shared_ptr<T>& item) {
-    v3d::editor::scene::Placed placed;
+v3d::editor::scene::evaluation::Placed at(const boost::shared_ptr<T>& item) {
+    v3d::editor::scene::evaluation::Placed placed;
     if (item) {
         placed.local = item->matrix();
         placed.world = placed.local;

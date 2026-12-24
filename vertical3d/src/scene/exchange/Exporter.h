@@ -17,6 +17,8 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/Properties.h>
+#include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
 #include <functional>
@@ -28,13 +30,11 @@
 #include <vector>
 
 #include "Export.h"
-#include "Properties.h"
-#include "Scene.h"
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::exchange {
 
 /**
  * The curves of more than one key that drive one part of an item, each by its path.
@@ -153,4 +153,4 @@ class Exporter final {
     Export export_;
 };
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::exchange

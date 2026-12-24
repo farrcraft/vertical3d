@@ -6,13 +6,12 @@
 #pragma once
 
 #include <api/interchange/Scene.h>
+#include <vertical3d/src/scene/Scene.h>
 
 #include <string>
 #include <vector>
 
-#include "Scene.h"
-
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::exchange {
 
 /**
  * A scene as an interchange scene, ready for a writer, with what it could not hold.
@@ -62,4 +61,4 @@ struct Export final {
  **/
 Export exportScene(const Scene& scene);
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::exchange

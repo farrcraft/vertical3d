@@ -14,7 +14,7 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/geometry/AABBox.h>
 #include <api/render/realtime/canvas/Line.h>
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
@@ -156,7 +156,7 @@ bool Picker::begin(const view::ViewPort& view, selection::SelectMask mask) {
 
 /**
  **/
-void Picker::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) {
+void Picker::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) {
     if (!item || camera_ == nullptr || !visible_.item(*item)) {
         return;
     }
@@ -198,7 +198,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene
 
 /**
  **/
-void Picker::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) {
+void Picker::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) {
     if (!camera || camera_ == nullptr || !visible_.item(*camera) || !takes(mask_, scene::item::Item::Kind::Camera)) {
         return;
     }
@@ -209,7 +209,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Camera>& camera, const s
 
 /**
  **/
-void Picker::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) {
+void Picker::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) {
     if (!light || camera_ == nullptr || !visible_.item(*light) || !takes(mask_, scene::item::Item::Kind::Light)) {
         return;
     }
@@ -220,7 +220,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Light>& light, const sce
 
 /**
  **/
-void Picker::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) {
+void Picker::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) {
     if (!group || camera_ == nullptr || !visible_.item(*group) || !takes(mask_, scene::item::Item::Kind::Group)) {
         return;
     }
@@ -231,7 +231,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Group>& group, const sce
 
 /**
  **/
-void Picker::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) {
+void Picker::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) {
     if (!curve || camera_ == nullptr || !visible_.item(*curve)) {
         return;
     }

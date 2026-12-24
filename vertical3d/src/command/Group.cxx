@@ -6,7 +6,7 @@
 #include "Group.h"
 
 #include <api/type/Transform.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -54,7 +54,7 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
     // gives its translation, and any other item, which then has no parent, its world origin.
     // Both are where the item is shown, which a curve may decide, and an undo gives the item
     // back its own placement
-    const scene::Evaluation evaluation = scene_->evaluate();
+    const scene::evaluation::Evaluation evaluation = scene_->evaluate();
     glm::vec3 centre(0.0F);
     std::vector<v3d::type::Transform> shown;
     for (const boost::shared_ptr<scene::item::Item>& item : gathered) {
@@ -75,7 +75,7 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
             continue;
         }
         // the world matrix less the group's offset, taken apart. Any shear it holds is lost
-        member.after = scene::placement(glm::translate(glm::mat4(1.0F), -centre) * evaluation.placed(member.item->id()).world);
+        member.after = scene::evaluation::placement(glm::translate(glm::mat4(1.0F), -centre) * evaluation.placed(member.item->id()).world);
     }
 }
 

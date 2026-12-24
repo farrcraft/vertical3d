@@ -17,7 +17,7 @@
 #include <moya/libmoya/integrate/Render.h>
 #include <moya/libmoya/integrate/Session.h>
 #include <moya/libmoya/scene/Scene.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -125,7 +125,7 @@ boost::shared_ptr<v3d::image::Image> MoyaDelegate::picture(Channel channel) cons
 /**
  **/
 bool MoyaDelegate::translate(const scene::Scene& scene, const v3d::type::camera::Profile& from, const scene::RenderSettings& settings) {
-    const scene::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
     const RIBExportVisitor::Output output{ .settings = settings };
     const bool changed = translator_.update(scene, evaluation, from, output);
     // a fault is logged once for as long as it lasts, since an update comes with every edit

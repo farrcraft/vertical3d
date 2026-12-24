@@ -70,7 +70,7 @@ v3d::editor::manipulator::Screen frontView() {
  * Whole objects as a manipulator's target.
  **/
 v3d::editor::manipulator::Target objects(const v3d::editor::scene::Items& items) {
-    return v3d::editor::manipulator::Target::objects(items, v3d::editor::scene::Evaluation());
+    return v3d::editor::manipulator::Target::objects(items, v3d::editor::scene::evaluation::Evaluation());
 }
 
 /**

@@ -36,6 +36,9 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/look/EachInput.h>
+#include <vertical3d/src/scene/Properties.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Units.h>
 
 #include <algorithm>
 #include <cmath>
@@ -53,9 +56,6 @@
 #include <vector>
 
 #include "Export.h"
-#include "Properties.h"
-#include "Scene.h"
-#include "Units.h"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/shared_ptr.hpp>
@@ -69,7 +69,7 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::exchange {
 
 namespace {
 
@@ -671,4 +671,4 @@ Pose Exporter::poseAt(const item::Item& item, const Curves& curves, float frame)
     return made;
 }
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::exchange

@@ -94,6 +94,17 @@ class Graph final {
      **/
     std::vector<Value> evaluate(const std::vector<Name>& wanted, float frame);
 
+    /**
+     * @return what the last evaluation to end computed, in the order it did. A value computed at
+     *         several frames is named once for each
+     **/
+    const std::vector<Name>& computed() const noexcept;
+
+    /**
+     * Take every value out of the graph.
+     **/
+    void clear() noexcept;
+
  private:
     using Names = std::unordered_set<Name, Name::Hash>;
 
@@ -127,8 +138,8 @@ class Graph final {
     using Found = std::unordered_map<Moment, Value, Moment::Hash>;
 
     /**
-     * What an evaluation has to do: the values it starts from, and what to compute, each after
-     * everything it reads.
+     * What an evaluation has to do: the values it starts from, but for those kept for every
+     * frame, and what to compute, each after everything it reads.
      **/
     struct Plan final {
         Found found{};
@@ -190,18 +201,26 @@ class Graph final {
     static void enter(const Moment& moment, Plan* plan);
 
     /**
+     * The value of a moment that is planned for: the one kept when it does not depend on the frame,
+     * and otherwise the one found.
+     **/
+    static const Value& read(const Moment& moment, const Found& found);
+
+    /**
      * Compute one value from those found.
      **/
     Value compute(const Moment& moment, const Found& found);
 
     /**
-     * Keep the latest result of each value an evaluation used.
+     * Keep the results an evaluation computed, and of each value that depends on the frame, the
+     * latest it used.
      **/
     static void keep(const Found& found);
 
     std::unordered_map<Name, Entry, Name::Hash> entries_;
     // the values made from each name, which the graph may not hold a value for
     std::unordered_map<Name, Names, Name::Hash> readers_;
+    std::vector<Name> computed_;
 };
 
 };  // namespace v3d::editor::scene::graph

@@ -8,9 +8,9 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -96,7 +96,7 @@ class Target final {
      *
      * @param evaluation where the objects and their parents are
      **/
-    static Target objects(const scene::Items& items, const scene::Evaluation& evaluation);
+    static Target objects(const scene::Items& items, const scene::evaluation::Evaluation& evaluation);
 
     /**
      * The parts the selected components of one kind move, in every mesh and curve of the set.
@@ -110,7 +110,7 @@ class Target final {
      * @param evaluation where the items are
      **/
     static Target components(const scene::Items& items, selection::SelectMask kind, const scene::item::Components& components,
-        const scene::Evaluation& evaluation);
+        const scene::evaluation::Evaluation& evaluation);
 
     /**
      * The target the selection makes under a select mask: the selected items of the kinds the

@@ -360,6 +360,27 @@ BOOST_AUTO_TEST_CASE(graph_remove_test) {
     BOOST_TEST(chain.value("end") == 6.0F);
 }
 
+BOOST_AUTO_TEST_CASE(graph_computed_test) {
+    Chain chain;
+    chain.value("end");
+    BOOST_TEST((chain.graph.computed() == std::vector<Name>({ Bench::named("top"), Bench::named("middle"), Bench::named("end") })));
+    chain.value("end");
+    BOOST_TEST(chain.graph.computed().empty());
+}
+
+BOOST_AUTO_TEST_CASE(graph_clear_test) {
+    Chain chain;
+    chain.value("end");
+    chain.graph.clear();
+    BOOST_TEST(chain.graph.computed().empty());
+    BOOST_CHECK_THROW(chain.value("start"), std::logic_error);
+
+    // a name a node made can be set, and no old reader of it is left
+    chain.set("middle", 5.0F);
+    BOOST_TEST(chain.value("middle") == 5.0F);
+    BOOST_CHECK_THROW(chain.value("end"), std::logic_error);
+}
+
 BOOST_AUTO_TEST_CASE(graph_undeclared_test) {
     Bench bench;
     bench.set("start", 1.0F);

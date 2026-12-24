@@ -6,8 +6,8 @@
 #include <api/brep/BRep.h>
 #include <api/animation/Curve.h>
 #include <vertical3d/src/command/Key.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>

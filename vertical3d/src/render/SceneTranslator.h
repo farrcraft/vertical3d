@@ -12,7 +12,7 @@
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
@@ -90,7 +90,7 @@ class SceneTranslator final {
      *
      * @return whether anything changed, and so whether a batch was committed
      **/
-    bool update(const scene::Scene& scene, const scene::Evaluation& evaluation, const v3d::type::camera::Profile& from,
+    bool update(const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation, const v3d::type::camera::Profile& from,
         const RIBExportVisitor::Output& output);
 
     /**
@@ -112,16 +112,16 @@ class SceneTranslator final {
 
         unsigned int lights() const;
 
-        void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) override;
-        void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) override;
-        void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) override;
-        void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) override;
-        void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) override;
+        void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) override;
+        void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) override;
+        void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
+        void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
+        void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) override;
         void leave(const boost::shared_ptr<scene::item::Item>& item) override;
 
      private:
         /** An instance of a prototype at an item's placement, with the material of each slot. **/
-        void place(const v3d::moya::scene::Handle& prototype, const std::string& name, const scene::Placed& placed, const std::vector<std::string>& worn);
+        void place(const v3d::moya::scene::Handle& prototype, const std::string& name, const scene::evaluation::Placed& placed, const std::vector<std::string>& worn);
 
         /**
          * The group of a shape several items show, made with its mesh and the mesh's instance

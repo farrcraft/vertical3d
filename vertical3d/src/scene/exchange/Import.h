@@ -8,6 +8,7 @@
 #include <api/interchange/Scene.h>
 #include <api/material/Material.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
 #include <optional>
@@ -15,9 +16,11 @@
 #include <vector>
 
 #include "Into.h"
-#include "Scene.h"
 
-namespace v3d::editor::scene {
+/**
+ * A scene made from an interchange scene, and an interchange scene made from one.
+ **/
+namespace v3d::editor::scene::exchange {
 
 /**
  * The items and the materials a file's scene becomes, with the items' hierarchy and their curves,
@@ -66,4 +69,4 @@ struct Import final {
  **/
 Import importScene(const v3d::interchange::Scene& scene, const Into& into);
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::exchange

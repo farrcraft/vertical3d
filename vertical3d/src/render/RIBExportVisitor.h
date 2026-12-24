@@ -13,8 +13,8 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -158,17 +158,17 @@ class RIBExportVisitor final : public scene::Visitor {
      * One mesh: its block with its local matrix, then one PointsPolygons. It is held until
      * end(), so that it comes after every light.
      **/
-    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) override;
 
     /**
      * A camera is not written. A light is written at once, as a LightSource with "from"
      * where it is and, for a distant or spot light, "to" one unit along its +z axis. A group
      * has only its block.
      **/
-    void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) override;
-    void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) override;
-    void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) override;
-    void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) override;
+    void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) override;
+    void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
 
     /**
      * Close the item's block, if a mesh inside it opened it.

@@ -18,11 +18,11 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveHandle.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/CurvePoint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -144,7 +144,7 @@ Target::Target() :
 
 /**
  **/
-Target Target::objects(const scene::Items& items, const scene::Evaluation& evaluation) {
+Target Target::objects(const scene::Items& items, const scene::evaluation::Evaluation& evaluation) {
     Target target;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
         if (item) {
@@ -159,7 +159,7 @@ Target Target::objects(const scene::Items& items, const scene::Evaluation& evalu
 /**
  **/
 Target Target::components(const scene::Items& items, selection::SelectMask kind, const scene::item::Components& components,
-    const scene::Evaluation& evaluation) {
+    const scene::evaluation::Evaluation& evaluation) {
     Target target;
     target.components_ = true;
     scene::Items curves;
@@ -211,7 +211,7 @@ Target Target::components(const scene::Items& items, selection::SelectMask kind,
 /**
  **/
 Target Target::selected(const scene::Scene& scene, selection::SelectMask mask) {
-    const scene::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
     if (selectsItems(mask)) {
         // a mask that takes one kind moves only that kind, though others may be selected
         scene::Items taken;
@@ -299,9 +299,9 @@ glm::quat Target::axes() const {
         return glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
     }
     if (components_) {
-        return scene::orientation(parts_.empty() ? curves_.front().world : parts_.front().world);
+        return scene::evaluation::orientation(parts_.empty() ? curves_.front().world : parts_.front().world);
     }
-    return glm::normalize(scene::orientation(parents_.front()) * placements_.front().rotation);
+    return glm::normalize(scene::evaluation::orientation(parents_.front()) * placements_.front().rotation);
 }
 
 /**
@@ -323,7 +323,7 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         for (std::size_t index = 0; index < items_.size(); index++) {
             v3d::type::Transform& placement = placements_[index];
             const glm::mat4& parent = parents_[index];
-            const glm::quat axes = scene::orientation(parent);
+            const glm::quat axes = scene::evaluation::orientation(parent);
             const glm::quat turn = glm::inverse(axes) * motion.turn * axes;
             placement.rotation = glm::normalize(turn * placement.rotation);
             placement.scale = glm::max(placement.scale * motion.stretch, glm::vec3(minimum));

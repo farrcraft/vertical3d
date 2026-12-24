@@ -81,7 +81,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [1](#step-1--the-record-how-the-editor-evaluates) | The record: how the editor evaluates | `docs/adr` | **0331** | done |
 | [2](#step-2--the-record-where-rigs-and-skins-live) | The record: where rigs and skins live | `docs/adr` | **0332** | done |
 | [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | done |
-| [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | open |
+| [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | done |
 | [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | open |
 | [6](#step-6--every-reader-takes-evaluated-geometry) | Every reader takes evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render`, `src/scene`, `api/interchange` | **0333** | open |
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | open |
@@ -316,6 +316,37 @@ world matrix reads its pose and its parent's matrix.
 Cases compare the evaluator with the replaced code on generated scenes, over frames, reparenting,
 pending edits and rotation orders, before the old code is deleted. Its results are kept as the
 expected values of the cases that stay.
+
+**State, 2026-12-23: done.** `Evaluator` keeps the graph, and `Scene::composed()` is gone. It is in
+`vertical3d/src/scene/evaluation/`, with `Evaluation` and `Placed`. The two kinds of node,
+`PoseNode` and `PlacedNode`, are in `vertical3d/src/scene/node/`. The cases
+are in `vertical3d/tests/scene/evaluation/EvaluatorTest.cxx`, and
+[Scene.md](../editor/Scene.md#hierarchy) states the rule. No caller of an evaluation changed.
+
+The evaluator was compared with the replaced code before that was deleted: 60 generated scenes, 80
+edits each, at the current frame and at another after every edit. Every number was the same to the
+bit. A small scene's results from the old code stay as expected values. Another case holds a scene
+evaluated after each edit to one evaluated only once.
+
+`src/scene` had passed the 15 headers a directory may hold, and was split. `evaluation/` holds what
+a frame shows and how it is found, and `exchange/` the import and the export of a scene.
+`src/scene` keeps 8 headers.
+
+What the later steps build on:
+
+* **The scene tells the evaluator of links and curves, and the evaluator reads the items.** An item
+  changes without the scene being told, so each evaluation at a new revision compares every item's
+  `Pose` with the one taken before. Step 5 does the same for a mesh's stack and geometry.
+* **`Scene::parent()` refuses a link the graph refuses**, so a cycle through a lattice will be
+  refused there as well. `Evaluator::parent()` returns the reason, which the scene drops today.
+* **Pending edits are an input of a keyed pose.** Evaluating with and without them by turns computes
+  each pending item again. Step 7 has to keep them out of the results it holds for other frames.
+* **The evaluation is still built whole, and is slower than before.** It was timed optimised, in a
+  scene of 2,000 groups in chains of ten, with one chain in five keyed at its top. A new frame
+  takes about 3.5 ms, where the old code took 1.4. Moving one item takes 2.1 ms, where it took
+  1.4. It was not profiled. Few nodes run, so the likely cost is finding every kept value by name,
+  and filling and copying the `Evaluation`'s tables. Step 7 replaces `Graph::keep()`, and is the
+  place to hand on what did not change without reading it again.
 
 ### Step 5 — The deformer stack
 

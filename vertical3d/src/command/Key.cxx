@@ -6,7 +6,7 @@
 #include "Key.h"
 
 #include <api/animation/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -32,7 +32,7 @@ Key::Key(const boost::shared_ptr<scene::Scene>& scene, const std::vector<Target>
     if (!scene_) {
         return;
     }
-    const scene::Evaluation evaluation = scene_->evaluate();
+    const scene::evaluation::Evaluation evaluation = scene_->evaluate();
     for (const auto& [item, paths] : targets) {
         if (!item || scene_->item(item->id()) != item) {
             continue;

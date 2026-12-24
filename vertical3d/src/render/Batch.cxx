@@ -8,8 +8,8 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -128,7 +128,7 @@ std::expected<std::vector<Batch::Job>, v3d::type::Failure> Batch::start(const sc
     const scene::Timeline timeline = scene->timeline();
     std::vector<Job> jobs;
     for (int frame = timeline.start; frame <= timeline.end; frame++) {
-        const scene::Evaluation evaluation = scene->evaluate(static_cast<float>(frame));
+        const scene::evaluation::Evaluation evaluation = scene->evaluate(static_cast<float>(frame));
         for (const auto& [name, camera] : sources) {
             const boost::filesystem::path folder = directory / name;
             boost::system::error_code error;

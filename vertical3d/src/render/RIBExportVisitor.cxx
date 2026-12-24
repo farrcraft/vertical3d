@@ -19,7 +19,7 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
@@ -297,7 +297,7 @@ void RIBExportVisitor::leave(const boost::shared_ptr<scene::item::Item>& /*item*
     blocks_.pop_back();
 }
 
-void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) {
+void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) {
     // the scene calls leave() for every item it visits, so every visit enters a block
     enter(item ? item->name() : "", placed.local);
     if (!item) {
@@ -333,19 +333,19 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
 
 /**
  **/
-void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& /*lens*/) {
+void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& /*lens*/) {
     enter(camera ? camera->name() : "", placed.local);
 }
 
 /**
  **/
-void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) {
+void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) {
     enter(group ? group->name() : "", placed.local);
 }
 
 /**
  **/
-void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) {
+void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) {
     enter(curve ? curve->name() : "", placed.local);
     if (!curve || !curve->style().renders || curve->geometry()->empty()) {
         return;
@@ -379,7 +379,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve,
 
 /**
  **/
-void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) {
+void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) {
     lights_++;
     enter(light ? light->name() : "", placed.local);
     if (!light) {

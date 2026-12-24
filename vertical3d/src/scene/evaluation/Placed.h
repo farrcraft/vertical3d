@@ -7,7 +7,7 @@
 
 #include <glm/mat4x4.hpp>
 
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::evaluation {
 
 /**
  * Where one item is, as an evaluation of its scene found it.
@@ -22,4 +22,4 @@ struct Placed {
     glm::mat4 world{ 1.0F };
 };
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::evaluation

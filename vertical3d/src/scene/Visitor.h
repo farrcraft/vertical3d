@@ -5,14 +5,13 @@
 
 #pragma once
 
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
-
-#include "Evaluation.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -34,11 +33,11 @@ class Visitor {
  public:
     virtual ~Visitor() { }
 
-    virtual void visit(const boost::shared_ptr<item::Mesh>& mesh, const Placed& placed) = 0;
-    virtual void visit(const boost::shared_ptr<item::Camera>& camera, const Placed& placed, const item::Camera::Lens& lens) = 0;
-    virtual void visit(const boost::shared_ptr<item::Light>& light, const Placed& placed, const item::Light::Emission& emission) = 0;
-    virtual void visit(const boost::shared_ptr<item::Group>& group, const Placed& placed) = 0;
-    virtual void visit(const boost::shared_ptr<item::Curve>& curve, const Placed& placed) = 0;
+    virtual void visit(const boost::shared_ptr<item::Mesh>& mesh, const evaluation::Placed& placed) = 0;
+    virtual void visit(const boost::shared_ptr<item::Camera>& camera, const evaluation::Placed& placed, const item::Camera::Lens& lens) = 0;
+    virtual void visit(const boost::shared_ptr<item::Light>& light, const evaluation::Placed& placed, const item::Light::Emission& emission) = 0;
+    virtual void visit(const boost::shared_ptr<item::Group>& group, const evaluation::Placed& placed) = 0;
+    virtual void visit(const boost::shared_ptr<item::Curve>& curve, const evaluation::Placed& placed) = 0;
 
     /**
      * Called once everything beneath an item has been visited. A visitor that does not care

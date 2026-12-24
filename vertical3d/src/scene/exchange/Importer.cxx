@@ -32,10 +32,10 @@
 #include <api/interchange/Scene.h>
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
-#include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -73,7 +73,7 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::exchange {
 
 namespace {
 
@@ -786,4 +786,4 @@ v3d::animation::Curve::Key Importer::key(const interchange::Channel& channel, v3
     return made;
 }
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::exchange

@@ -10,9 +10,9 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -28,7 +28,7 @@ namespace v3d::editor::render {
 
 /**
  **/
-v3d::type::camera::Profile shotFrom(const scene::Evaluation& evaluation, const boost::shared_ptr<scene::item::Camera>& camera,
+v3d::type::camera::Profile shotFrom(const scene::evaluation::Evaluation& evaluation, const boost::shared_ptr<scene::item::Camera>& camera,
     const v3d::type::camera::Profile& view) {
     if (!camera) {
         return view;
@@ -50,7 +50,7 @@ v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, con
 
 /**
  **/
-std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::Evaluation& evaluation,
+std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
     const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output) {
     if (handler == nullptr) {
         return {};
@@ -64,7 +64,7 @@ std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const 
 
 /**
  **/
-std::expected<void, v3d::type::Failure> writeShot(std::ostream* stream, const scene::Scene& scene, const scene::Evaluation& evaluation,
+std::expected<void, v3d::type::Failure> writeShot(std::ostream* stream, const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
     const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output) {
     if (stream == nullptr) {
         return {};

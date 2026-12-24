@@ -60,6 +60,8 @@ class Light final : public Item {
          *         than the cone is narrowed to it
          **/
         Emission clamped() const;
+
+        bool operator==(const Emission& other) const = default;
     };
 
     Light();

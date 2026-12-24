@@ -569,9 +569,10 @@ share one `BRep`.
 - **The links.** The scene holds each link, naming both ends by document id. Every link has both
   ends in the scene. `Scene::parent(child, parent)` sets one, and a parent of 0 clears it. It
   refuses an item that is not in the scene, an item as its own parent, and a parent that is
-  beneath the child. `Scene::parent(id)`, `children(id)` and `ancestors(id)` read the links.
-  `children(0)` gives the items with no parent. Siblings come in the scene's order.
-- **The evaluation.** `Scene::evaluate()` composes where every item is. An item's local matrix
+  beneath the child. The graph finds the last two, as links that would make a cycle.
+  `Scene::parent(id)`, `children(id)` and `ancestors(id)` read the links. `children(0)` gives the
+  items with no parent. Siblings come in the scene's order.
+- **The evaluation.** `Scene::evaluate()` finds where every item is. An item's local matrix
   is its placement, after any curve on it, which [Animation.md](Animation.md#evaluating-a-frame)
   describes. Its world matrix is its parent's world matrix times its local matrix, and an item
   with no parent has the identity as its parent's. The result is an `Evaluation`, which gives
@@ -582,8 +583,17 @@ share one `BRep`.
   pending edits, and the revision it was made at. An evaluation of the same frame, the same way,
   at the same revision is that one again, so the views, the passes and the tools of one frame
   evaluate the scene once. The scene is read and changed on one thread.
-- **The scene finds an item by its id or its document id in a table.** `item(id)`, `parent(id)`
-  and the evaluation's walk up to each parent each look up a table rather than search the items.
+- **Only what a change reaches is computed again.** The scene's `Evaluator` keeps two results for
+  each item in [a graph](#the-graph): its pose, made from the values it holds and its curves, and
+  its `Placed`, made from its pose and its parent's `Placed`. Moving an item computes that item
+  and everything beneath it. A new frame computes the keyed items and everything beneath them. A
+  rename or an edit of a mesh's geometry computes nothing.
+- **The scene tells the evaluator of each item added or removed, each link and each curve.** An
+  item changes without the scene being told, so every evaluation at a new revision compares each
+  item's values with those the evaluator last took. `Evaluator::computed()` names what the last
+  evaluation computed.
+- **The scene finds an item by its id or its document id in a table.** `item(id)` and
+  `parent(id)` each look up a table rather than search the items.
 - **Every reader takes placement from an evaluation.** The wireframe, the shaded pass, the
   picker, the manipulators, the RIB export and `profile_of()` all do. None of them reads an
   item's own matrix as where it is, or a camera's or a light's own lens or emission. A visitor
@@ -633,8 +643,8 @@ loop does, so a texture is not mirrored seen from outside:
 ### The graph
 
 `src/scene/graph/` holds `graph::Graph`, which computes values from other values and computes one
-again only when something it was made from changes. It holds no kind of item, and
-`Scene::evaluate()` does not use it.
+again only when something it was made from changes. It holds no kind of item. The scene's
+`Evaluator` puts the items' poses and placements in one, and `Scene::evaluate()` reads them from it.
 
 - **Values.** A `graph::Name` names a value by an item's id and a word, such as its pose. A value
   is of any type and never changes. `Graph::set()` gives the graph a value from outside, such as
@@ -651,6 +661,7 @@ again only when something it was made from changes. It holds no kind of item, an
 - **Frames.** A result depends on the frame when its node reads the frame or an earlier time, or
   reads a value that depends on it. Any other result is the same at every frame. The graph keeps
   one frame's result of each value.
+- **What was computed.** `Graph::computed()` names what the last evaluation computed, in order.
 - **An earlier time.** An input can be read a number of frames before the one computed, from a first
   frame the input names. Before that frame the input is absent, which `Reads::has()` tells. A
   simulation reads its own earlier result this way.

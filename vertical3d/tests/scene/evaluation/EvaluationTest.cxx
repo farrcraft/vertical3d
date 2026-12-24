@@ -4,8 +4,8 @@
  */
 
 #include <api/brep/BRep.h>
-#include <vertical3d/src/scene/Evaluation.h>
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -47,8 +47,8 @@ bool sameTurn(const glm::quat& first, const glm::quat& second) {
 
 BOOST_AUTO_TEST_CASE(evaluation_origin_test) {
     // an item no evaluation saw is at the origin
-    const v3d::editor::scene::Evaluation evaluation;
-    const v3d::editor::scene::Placed placed = evaluation.placed(1);
+    const v3d::editor::scene::evaluation::Evaluation evaluation;
+    const v3d::editor::scene::evaluation::Placed placed = evaluation.placed(1);
     BOOST_CHECK(placed.parent == glm::mat4(1.0F));
     BOOST_CHECK(placed.local == glm::mat4(1.0F));
     BOOST_CHECK(placed.world == glm::mat4(1.0F));
@@ -62,7 +62,7 @@ BOOST_AUTO_TEST_CASE(evaluation_root_test) {
     scene.add(mesh);
 
     // an item with no parent is where its own placement puts it
-    const v3d::editor::scene::Placed placed = scene.evaluate().placed(mesh->id());
+    const v3d::editor::scene::evaluation::Placed placed = scene.evaluate().placed(mesh->id());
     BOOST_CHECK(placed.parent == glm::mat4(1.0F));
     BOOST_CHECK(placed.local == mesh->matrix());
     BOOST_CHECK(placed.world == mesh->matrix());
@@ -87,7 +87,7 @@ BOOST_AUTO_TEST_CASE(evaluation_compose_test) {
     inner->scale(glm::vec3(2.0F));
     leaf->translation(glm::vec3(1.0F, 0.0F, 0.0F));
 
-    const v3d::editor::scene::Evaluation evaluation = scene.evaluate();
+    const v3d::editor::scene::evaluation::Evaluation evaluation = scene.evaluate();
 
     // the outer group turns +x onto +y, so the inner group is one unit up from it, and the
     // leaf two more, since the inner group doubles everything beneath it
@@ -97,7 +97,7 @@ BOOST_AUTO_TEST_CASE(evaluation_compose_test) {
         glm::vec3(10.0F, 3.0F, 0.0F)), 0.0001F);
 
     // the world matrix is the parent's times the local one
-    const v3d::editor::scene::Placed placed = evaluation.placed(leaf->id());
+    const v3d::editor::scene::evaluation::Placed placed = evaluation.placed(leaf->id());
     BOOST_CHECK(placed.local == leaf->matrix());
     BOOST_CHECK(placed.parent == evaluation.placed(inner->id()).world);
     BOOST_CHECK(placed.world == placed.parent * placed.local);
@@ -112,7 +112,7 @@ BOOST_AUTO_TEST_CASE(evaluation_is_a_copy_test) {
     scene.parent(mesh->id(), group->id());
 
     // an evaluation keeps what it found. A later edit shows only in a later evaluation
-    const v3d::editor::scene::Evaluation before = scene.evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = scene.evaluate();
     group->translation(glm::vec3(0.0F, 5.0F, 0.0F));
     BOOST_CHECK(before.placed(mesh->id()).world == glm::mat4(1.0F));
     BOOST_CHECK_SMALL(glm::distance(apply(scene.evaluate().placed(mesh->id()).world, glm::vec3(0.0F)),
@@ -131,10 +131,10 @@ BOOST_AUTO_TEST_CASE(evaluation_orientation_test) {
     group.scale(glm::vec3(3.0F, 0.5F, 2.0F));
 
     // the rotation is recovered from a matrix that also scales unevenly
-    BOOST_CHECK(sameTurn(v3d::editor::scene::orientation(group.matrix()), turn));
+    BOOST_CHECK(sameTurn(v3d::editor::scene::evaluation::orientation(group.matrix()), turn));
 
     // and without the scale, the matrix keeps the translation and the rotation alone
-    const glm::mat4 rigid = v3d::editor::scene::withoutScale(group.matrix());
+    const glm::mat4 rigid = v3d::editor::scene::evaluation::withoutScale(group.matrix());
     BOOST_CHECK_SMALL(glm::distance(apply(rigid, glm::vec3(0.0F)), glm::vec3(4.0F, 5.0F, 6.0F)), 0.0001F);
     BOOST_CHECK_SMALL(glm::distance(glm::vec3(rigid * glm::vec4(1.0F, 0.0F, 0.0F, 0.0F)),
         turn * glm::vec3(1.0F, 0.0F, 0.0F)), 0.0001F);
@@ -143,7 +143,7 @@ BOOST_AUTO_TEST_CASE(evaluation_orientation_test) {
     // a sheared matrix still gives a rotation, with its x axis kept
     glm::mat4 sheared(1.0F);
     sheared[1] = glm::vec4(1.0F, 1.0F, 0.0F, 0.0F);
-    const glm::quat square = v3d::editor::scene::orientation(sheared);
+    const glm::quat square = v3d::editor::scene::evaluation::orientation(sheared);
     BOOST_CHECK(sameTurn(square, glm::quat(1.0F, 0.0F, 0.0F, 0.0F)));
 }
 

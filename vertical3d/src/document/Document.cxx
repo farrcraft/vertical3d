@@ -59,13 +59,13 @@
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/CurveKey.h>
-#include <vertical3d/src/scene/Evaluation.h>
-#include <vertical3d/src/scene/Export.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/exchange/Export.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
-#include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -259,7 +259,7 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
     if (!read) {
         return v3d::type::fail("import: " + read.error().describe());
     }
-    scene::Import imported = scene::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
+    scene::exchange::Import imported = scene::exchange::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
     for (const std::string& note : read->notes) {
         logger_->get()->warn("import {}: {}", name, note);
     }
@@ -526,7 +526,7 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
         scene::Pose from;
         scene::Pose to;
     };
-    const scene::Evaluation shown = scene_->evaluate();
+    const scene::evaluation::Evaluation shown = scene_->evaluate();
     std::vector<Planned> planned;
     bool changes = false;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
@@ -866,7 +866,7 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     // makes it
     boost::system::error_code made;
     boost::filesystem::create_directories(file.parent_path(), made);
-    const scene::Export exported = scene::exportScene(*scene_);
+    const scene::exchange::Export exported = scene::exchange::exportScene(*scene_);
     const auto colours = boost::make_shared<const v3d::colour::Config>();
     const v3d::interchange::MaterialTools tools{ .materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory,
         .convert = [colours](const glm::vec3& colour, const std::string& space) { return v3d::material::textures::toRec709(colour, space, *colours); },

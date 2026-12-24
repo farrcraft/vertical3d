@@ -7,9 +7,9 @@
 
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 
 #include "Placed.h"
-#include "Properties.h"
 
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_float.hpp>
@@ -20,7 +20,7 @@
 #include <glm/matrix.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::evaluation {
 
 /**
  **/
@@ -75,4 +75,4 @@ v3d::type::Transform placement(const glm::mat4& matrix) {
     return taken;
 }
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::evaluation

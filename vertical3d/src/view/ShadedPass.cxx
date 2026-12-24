@@ -20,7 +20,7 @@
 #include <api/render/realtime/resource/Mesh.h>
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/resource/Variants.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -137,7 +137,7 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
     }
     pass->depthBias(BIAS_CONSTANT, BIAS_SLOPE);
 
-    const scene::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation evaluation = scene.evaluate();
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
         const boost::shared_ptr<scene::item::Mesh> mesh = as<scene::item::Mesh>(item);
         if (!mesh || !scene.shown(mesh->id()).views) {

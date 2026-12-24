@@ -376,7 +376,7 @@ describes.
 
 The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, described in
 [api/Interchange.md](../api/Interchange.md), and `editor::importScene()` in
-`src/scene/Import.h` makes the items from either:
+`src/scene/exchange/Import.h` makes the items from either:
 
 - **Kinds.** Each node becomes one item: a mesh, a camera, a light or a curve when it carries
   one, in that order, and a group when it carries none. A node that carries more than one
@@ -502,9 +502,9 @@ Background: [ADR-0325](../adr/scene/0325-materials-texture-sets-are-read-and-wri
 
 ## The scene an export writes
 
-`editor::exportScene()` in `src/scene/Export.h` makes an `interchange::Scene` from the document,
-for a writer to write. It is the import reversed, so importing the scene it makes gives the
-document's items back, where they were at every frame.
+`editor::exportScene()` in `src/scene/exchange/Export.h` makes an `interchange::Scene` from the
+document, for a writer to write. It is the import reversed, so importing the scene it makes gives
+the document's items back, where they were at every frame.
 
 - **Nodes.** Each item becomes one node, parents before their children, with its name, its
   flags, its placement and its rotation order. A mesh's node names a mesh, a camera's a camera, a
@@ -550,8 +550,9 @@ A script exports through `project::export_scene`, whose `file` chooses the forma
 extension, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes. The menu's three
 entries are not commands a script can run.
 
-`Document::exportScene()` writes glTF and USD. `editor::exportScene()` in `src/scene/Export.h`
-makes an interchange scene, and `interchange::gltf::write()` or `interchange::usd::write()`,
+`Document::exportScene()` writes glTF and USD. `editor::exportScene()` in
+`src/scene/exchange/Export.h` makes an interchange scene, and
+`interchange::gltf::write()` or `interchange::usd::write()`,
 described in [api/Interchange.md](../api/Interchange.md), writes it. It gives the writer
 MaterialX's libraries, and the colour conversion and the images of `api/material/textures`. The
 images of a `.gltf` or a stage go in a folder beside it, named after it with `_textures`. A glTF

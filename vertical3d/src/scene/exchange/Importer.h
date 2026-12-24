@@ -17,9 +17,9 @@
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -37,7 +37,7 @@
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::exchange {
 
 /**
  * Builds a scene's items, its meshes once each, as importScene() describes. An importer runs
@@ -196,4 +196,4 @@ class Importer final {
     Import import_;
 };
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::exchange

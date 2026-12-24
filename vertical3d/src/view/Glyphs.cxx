@@ -7,8 +7,8 @@
 
 #include <api/curve/Curves.h>
 #include <api/render/realtime/canvas/Line.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/view/Picture.h>
 
@@ -76,7 +76,7 @@ void ring(float depth, float radius, const glm::vec4& colour, v3d::render::realt
 /**
  **/
 glm::mat4 glyphPlacement(const glm::mat4& world) {
-    return scene::withoutScale(world);
+    return scene::evaluation::withoutScale(world);
 }
 
 /**

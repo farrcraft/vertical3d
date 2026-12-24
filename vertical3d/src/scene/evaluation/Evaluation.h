@@ -7,16 +7,16 @@
 
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 
 #include <unordered_map>
 
 #include "Placed.h"
-#include "Properties.h"
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/mat4x4.hpp>
 
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::evaluation {
 
 /**
  * Where every item of a scene is, and the value of every property a curve can drive, at the
@@ -75,4 +75,4 @@ glm::mat4 withoutScale(const glm::mat4& matrix);
  **/
 v3d::type::Transform placement(const glm::mat4& matrix);
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::evaluation

@@ -14,9 +14,9 @@
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -93,7 +93,7 @@ BOOST_AUTO_TEST_CASE(nodes_become_items_of_their_kind) {
     scene.nodes.push_back(node("lamp", std::nullopt));
     scene.nodes.back().light = 0;
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     BOOST_REQUIRE_EQUAL(imported.items.size(), 4U);
     BOOST_CHECK(imported.items[0]->kind() == v3d::editor::scene::item::Item::Kind::Group);
@@ -132,7 +132,7 @@ BOOST_AUTO_TEST_CASE(a_node_keeps_where_it_is_shown) {
     scene.nodes.push_back(node("guide", std::nullopt));
     scene.nodes.back().renders = false;
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     using Shown = v3d::editor::scene::item::Item::Shown;
     BOOST_REQUIRE_EQUAL(imported.items.size(), 3U);
@@ -157,7 +157,7 @@ BOOST_AUTO_TEST_CASE(a_camera_is_turned_to_look_where_the_file_says) {
     turn.values = { glm::vec4(0, 0, 0, 1), glm::vec4(0, 0, 0, 1) };
     scene.channels.push_back(turn);
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     BOOST_REQUIRE_EQUAL(imported.items.size(), 2U);
     const boost::shared_ptr<v3d::editor::scene::item::Item>& camera = imported.items[0];
@@ -185,7 +185,7 @@ BOOST_AUTO_TEST_CASE(nodes_that_share_a_mesh_share_its_geometry) {
     scene.nodes.push_back(node("two", std::nullopt));
     scene.nodes.back().mesh = 0;
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     BOOST_REQUIRE_EQUAL(imported.items.size(), 2U);
     BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(imported.items[0])->geometry() ==
@@ -212,7 +212,7 @@ BOOST_AUTO_TEST_CASE(a_node_keeps_what_it_can) {
     scene.nodes.back().mesh = 1;
     scene.nodes.back().light = 0;
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     BOOST_REQUIRE_EQUAL(imported.items.size(), 3U);
     BOOST_CHECK(imported.items[0]->kind() == v3d::editor::scene::item::Item::Kind::Group);
@@ -248,7 +248,7 @@ BOOST_AUTO_TEST_CASE(keys_go_on_frames_at_the_timeline_rate) {
     grow.outTangents = { glm::vec4(24, 0, 0, 0), glm::vec4(0) };
     scene.channels.push_back(grow);
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     const v3d::editor::scene::Curves& curves = imported.curves[0];
     const v3d::animation::Curve& x = curves.at("translation.x");
@@ -293,7 +293,7 @@ BOOST_AUTO_TEST_CASE(a_lens_and_an_emission_are_the_editors) {
     scene.nodes.push_back(node("spot", std::nullopt));
     scene.nodes.back().light = 0;
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     BOOST_REQUIRE_EQUAL(imported.items.size(), 3U);
     const v3d::editor::scene::item::Camera::Lens& tall = v3d::editor::scene::item::as<v3d::editor::scene::item::Camera>(imported.items[0])->lens();
@@ -328,7 +328,7 @@ BOOST_AUTO_TEST_CASE(curves_become_a_curve_item_that_renders) {
     scene.nodes.push_back(node("wire", std::nullopt));
     scene.nodes.back().curves = 1;
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     BOOST_REQUIRE_EQUAL(imported.items.size(), 2U);
     const boost::shared_ptr<v3d::editor::scene::item::Curve> hair = v3d::editor::scene::item::as<v3d::editor::scene::item::Curve>(imported.items[0]);
@@ -355,7 +355,7 @@ BOOST_AUTO_TEST_CASE(a_curve_that_cannot_be_drawn_is_left_out_with_a_note) {
     scene.nodes.push_back(node("hair", std::nullopt));
     scene.nodes.back().curves = 0;
 
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
 
     BOOST_REQUIRE_EQUAL(imported.items.size(), 1U);
     const boost::shared_ptr<v3d::editor::scene::item::Curve> hair = v3d::editor::scene::item::as<v3d::editor::scene::item::Curve>(imported.items[0]);
@@ -375,8 +375,8 @@ BOOST_AUTO_TEST_CASE(an_import_is_scaled_into_the_scenes_unit) {
     scene.nodes.push_back(node("marker", std::nullopt));
     scene.nodes.back().placement.position = glm::vec3(1.5F, 0.0F, 0.0F);
 
-    const v3d::editor::scene::Import metres = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
-    const v3d::editor::scene::Import centimetres = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 0.01 });
+    const v3d::editor::scene::exchange::Import metres = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import centimetres = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 0.01 });
 
     BOOST_REQUIRE_EQUAL(metres.items.size(), 1U);
     BOOST_REQUIRE_EQUAL(centimetres.items.size(), 1U);

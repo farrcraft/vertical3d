@@ -5,7 +5,7 @@
 
 #include "Parent.h"
 
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -42,9 +42,9 @@ Parent::Parent(const boost::shared_ptr<scene::Scene>& scene, const Move& move) :
     }
     empty_ = false;
     placedBefore_ = item_->placement();
-    const scene::Evaluation evaluation = scene_->evaluate();
+    const scene::evaluation::Evaluation evaluation = scene_->evaluate();
     const glm::mat4 under = after_ ? evaluation.placed(after_->id()).world : glm::mat4(1.0F);
-    placedAfter_ = scene::placement(glm::inverse(under) * evaluation.placed(item_->id()).world);
+    placedAfter_ = scene::evaluation::placement(glm::inverse(under) * evaluation.placed(item_->id()).world);
 }
 
 /**

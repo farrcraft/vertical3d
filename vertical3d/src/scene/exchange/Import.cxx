@@ -9,9 +9,9 @@
 
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Scene.h>
-#include <vertical3d/src/scene/Importer.h>
+#include <vertical3d/src/scene/exchange/Importer.h>
 
-namespace v3d::editor::scene {
+namespace v3d::editor::scene::exchange {
 
 Import importScene(const v3d::interchange::Scene& scene, const Into& into) {
     if (into.metres == 1.0 || !(into.metres > 0.0)) {
@@ -22,4 +22,4 @@ Import importScene(const v3d::interchange::Scene& scene, const Into& into) {
     return Importer(measured, into.rate).run();
 }
 
-};  // namespace v3d::editor::scene
+};  // namespace v3d::editor::scene::exchange

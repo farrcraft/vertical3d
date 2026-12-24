@@ -15,9 +15,9 @@ shapes and a wrap. Every later character and effects milestone runs on this eval
 
 - **A frame is evaluated, not posed into items.** `Scene::evaluate()` evaluates the current frame
   and `Scene::evaluate(frame)` any frame. The result is an `Evaluation` in
-  [vertical3d/src/scene/Evaluation.h](../../../vertical3d/src/scene/Evaluation.h): two maps keyed
-  by item, `Placed` and `Pose`, held as a copy. A keyed property takes its curve's value. An edit
-  to a keyed property at the current frame stays pending until the frame is set.
+  [vertical3d/src/scene/evaluation/Evaluation.h](../../../vertical3d/src/scene/evaluation/Evaluation.h):
+  two maps keyed by item, `Placed` and `Pose`, held as a copy. A keyed property takes its curve's
+  value. An edit to a keyed property at the current frame stays pending until the frame is set.
 - **The hierarchy is the only relation between items.** A world matrix is the parent's world
   matrix times the local one, and a child inherits the whole matrix. `Scene::parent()`,
   `children()`, `ancestors()` and `uppermost()` hold it, and `command::Group` and

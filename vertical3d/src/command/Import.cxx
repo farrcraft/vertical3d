@@ -6,7 +6,7 @@
 #include "Import.h"
 
 #include <api/material/Material.h>
-#include <vertical3d/src/scene/Import.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -19,7 +19,7 @@ namespace v3d::editor::command {
 
 /**
  **/
-Import::Import(const boost::shared_ptr<scene::Scene>& scene, const scene::Import& imported, const std::string& file) :
+Import::Import(const boost::shared_ptr<scene::Scene>& scene, const scene::exchange::Import& imported, const std::string& file) :
     scene_(scene),
     imported_(imported),
     file_(file) {

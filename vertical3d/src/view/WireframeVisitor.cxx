@@ -17,7 +17,7 @@
 #include <api/curve/Nurbs.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/geometry/AABBox.h>
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -99,7 +99,7 @@ WireframeVisitor::WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, 
 
 /**
  **/
-void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::Placed& placed) {
+void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) {
     if (canvas_ == nullptr || !item || !visible_.item(*item)) {
         return;
     }
@@ -156,7 +156,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, c
 
 /**
  **/
-void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::Placed& placed, const scene::item::Camera::Lens& lens) {
+void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) {
     if (canvas_ == nullptr || !camera || !visible_.item(*camera)) {
         return;
     }
@@ -168,7 +168,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Camera>& camer
 
 /**
  **/
-void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::Placed& placed, const scene::item::Light::Emission& emission) {
+void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) {
     if (canvas_ == nullptr || !light || !visible_.item(*light)) {
         return;
     }
@@ -180,7 +180,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Light>& light,
 
 /**
  **/
-void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::Placed& placed) {
+void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) {
     if (canvas_ == nullptr || !group || !visible_.item(*group)) {
         return;
     }
@@ -192,7 +192,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Group>& group,
 
 /**
  **/
-void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::Placed& placed) {
+void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) {
     if (canvas_ == nullptr || !curve || !visible_.item(*curve)) {
         return;
     }

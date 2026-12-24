@@ -19,7 +19,7 @@
 #include <api/interchange/mesh/PointCrease.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
-#include <vertical3d/src/scene/Import.h>
+#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
@@ -70,7 +70,7 @@ v3d::interchange::Mesh fileMesh(const v3d::interchange::Imported& read, const st
 /**
  * The geometry of the first mesh item an import made.
  **/
-boost::shared_ptr<BRep> firstMesh(const v3d::editor::scene::Import& imported) {
+boost::shared_ptr<BRep> firstMesh(const v3d::editor::scene::exchange::Import& imported) {
     for (const boost::shared_ptr<v3d::editor::scene::item::Item>& item : imported.items) {
         if (item->kind() == v3d::editor::scene::item::Item::Kind::Mesh) {
             return v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(item)->geometry();
@@ -200,7 +200,7 @@ BOOST_AUTO_TEST_SUITE(import_attributes_test)
  **/
 BOOST_AUTO_TEST_CASE(a_gltf_mesh_keeps_its_attributes) {
     const v3d::interchange::Imported read = readFixture("attributes.glb");
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(read.scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(read.scene, { .rate = 24.0F, .metres = 1.0 });
     BOOST_CHECK(imported.notes.empty());
     const boost::shared_ptr<BRep> mesh = firstMesh(imported);
     BOOST_CHECK_EQUAL(mesh->faceCount(), 6U);
@@ -219,7 +219,7 @@ BOOST_AUTO_TEST_CASE(a_gltf_mesh_keeps_its_attributes) {
  **/
 BOOST_AUTO_TEST_CASE(a_usd_mesh_keeps_its_attributes_and_creases) {
     const v3d::interchange::Imported read = readFixture("attributes.usda");
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(read.scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(read.scene, { .rate = 24.0F, .metres = 1.0 });
     BOOST_CHECK(imported.notes.empty());
     const boost::shared_ptr<BRep> mesh = firstMesh(imported);
     keepsEveryValue(fileMesh(read, "BlockMesh"), *mesh);
@@ -256,7 +256,7 @@ BOOST_AUTO_TEST_CASE(a_left_handed_mesh_keeps_its_values_and_a_custom_normal) {
     scene.meshes.push_back(file);
     scene.nodes.emplace_back();
     scene.nodes.back().mesh = 0;
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
     const boost::shared_ptr<BRep> mesh = firstMesh(imported);
     BOOST_REQUIRE_EQUAL(mesh->faceCount(), 2U);
     keepsEveryValue(file, *mesh);
@@ -300,7 +300,7 @@ BOOST_AUTO_TEST_CASE(a_colour_on_points_stays_on_points) {
     scene.meshes.push_back(fileMesh(read, "Lone"));
     scene.nodes.emplace_back();
     scene.nodes.back().mesh = 0;
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
     const boost::shared_ptr<BRep> mesh = firstMesh(imported);
     const v3d::brep::Layer* colour = mesh->attributes().find(Attributes::COLOR);
     BOOST_REQUIRE(colour != nullptr);
@@ -326,7 +326,7 @@ BOOST_AUTO_TEST_CASE(an_attribute_that_does_not_fit_is_noted) {
     scene.meshes.push_back(square);
     scene.nodes.emplace_back();
     scene.nodes.back().mesh = 0;
-    const v3d::editor::scene::Import imported = v3d::editor::scene::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
+    const v3d::editor::scene::exchange::Import imported = v3d::editor::scene::exchange::importScene(scene, { .rate = 24.0F, .metres = 1.0 });
     const boost::shared_ptr<BRep> mesh = firstMesh(imported);
     BOOST_CHECK(mesh->attributes().find(Attributes::UV) == nullptr);
     BOOST_CHECK(mesh->attributes().find(Attributes::COLOR) != nullptr);

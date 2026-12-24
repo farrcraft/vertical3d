@@ -9,6 +9,8 @@
 #include <api/brep/BRep.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluator.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -23,7 +25,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "Evaluation.h"
 #include "RenderSettings.h"
 #include "Timeline.h"
 #include "Units.h"
@@ -99,7 +100,9 @@ using Materials = std::vector<boost::shared_ptr<const v3d::material::Material>>;
  * **Revisions.** revision() changes whenever anything the scene shows does, so a reader that
  * keeps what it made from the scene compares revisions to know whether to make it again. The
  * scene keeps its latest evaluation of a frame with the revision it was made at, and an
- * evaluation of the same frame at the same revision is that one again.
+ * evaluation of the same frame at the same revision is that one again. Any other evaluation
+ * computes only the items a change reaches, and at a new frame the keyed items, each with what
+ * is beneath it.
  *
  * The scene is read and changed on one thread. An evaluation is kept by a const method.
  **/
@@ -252,13 +255,15 @@ class Scene final {
      * item's world matrix is its parent's world matrix times its own local one, each parent
      * before its children.
      **/
-    Evaluation evaluate() const;
+    evaluation::Evaluation evaluate() const;
 
     /**
      * Evaluate any frame of the animation, which a pending edit is not part of: each keyed
      * property takes its curve's value there.
+     *
+     * @throws std::invalid_argument when the frame is not finite
      **/
-    Evaluation evaluate(float frame) const;
+    evaluation::Evaluation evaluate(float frame) const;
 
     /**
      * @return the item of that id, or an empty pointer
@@ -415,7 +420,7 @@ class Scene final {
     /**
      * Walk the items as accept(visitor) does, with what a given evaluation of the scene found.
      **/
-    void accept(Visitor* visitor, const Evaluation& evaluation, Showing showing = Showing::Every) const;
+    void accept(Visitor* visitor, const evaluation::Evaluation& evaluation, Showing showing = Showing::Every) const;
 
     /**
      * Which parts of each mesh item are selected. Removing an item, or clearing the scene,
@@ -455,7 +460,7 @@ class Scene final {
      **/
     struct Walk final {
         Visitor* visitor;
-        const Evaluation& evaluation;
+        const scene::evaluation::Evaluation& evaluation;
         const Tree& tree;
         Showing showing;
     };
@@ -488,12 +493,7 @@ class Scene final {
      * Evaluate a frame, with the pending edits or without them: the evaluation kept, when it is
      * of that frame made that way at the revision the scene is at, and a new one kept otherwise.
      **/
-    Evaluation evaluated(float frame, bool pending) const;
-
-    /**
-     * Compose an evaluation of a frame, with the pending edits or without them.
-     **/
-    Evaluation composed(float frame, bool pending) const;
+    evaluation::Evaluation evaluated(float frame, bool pending) const;
 
     /**
      * @return the paths of an item's properties whose values have changed since it was last
@@ -520,7 +520,7 @@ class Scene final {
         Revision revision;
         float frame = 0.0F;
         bool pending = false;
-        Evaluation evaluation;
+        scene::evaluation::Evaluation evaluation;
     };
 
     Items items_;
@@ -542,6 +542,8 @@ class Scene final {
     std::int64_t nextDocumentId_ = 1;
     item::Components components_;
     std::uint64_t changes_ = 0;
+    // told of every link and curve as it is set, and of the items' values at each evaluation
+    mutable evaluation::Evaluator evaluator_;
     mutable std::optional<Evaluated> evaluated_;
 };
 

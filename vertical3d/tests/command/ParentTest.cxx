@@ -7,7 +7,7 @@
 #include <api/type/Transform.h>
 #include <vertical3d/src/command/Parent.h>
 #include <vertical3d/src/command/Placement.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -64,7 +64,7 @@ bool samePlace(const glm::mat4& first, const glm::mat4& second) {
 
 BOOST_AUTO_TEST_CASE(parent_keeps_the_world_place_test) {
     const Placed placed;
-    const v3d::editor::scene::Evaluation before = placed.scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = placed.scene->evaluate();
     const v3d::type::Transform own = placed.mesh->placement();
 
     // the mesh goes beneath the group and stays where it was in the world
@@ -90,7 +90,7 @@ BOOST_AUTO_TEST_CASE(parent_keeps_the_world_place_test) {
 BOOST_AUTO_TEST_CASE(parent_to_none_test) {
     const Placed placed;
     placed.scene->parent(placed.mesh->id(), placed.holder->id());
-    const v3d::editor::scene::Evaluation before = placed.scene->evaluate();
+    const v3d::editor::scene::evaluation::Evaluation before = placed.scene->evaluate();
 
     // an item taken out from under its parent stays where it was in the world
     v3d::editor::command::Parent command(placed.scene, { .item = placed.mesh, .parent = nullptr });

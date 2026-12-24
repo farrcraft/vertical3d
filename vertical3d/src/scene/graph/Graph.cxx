@@ -161,13 +161,32 @@ std::vector<Value> Graph::evaluate(const std::vector<Name>& wanted, float frame)
         todo.found.emplace(each, compute(each, todo.found));
     }
     keep(todo.found);
+    computed_.clear();
+    computed_.reserve(todo.order.size());
+    for (const Moment& each : todo.order) {
+        computed_.push_back(each.entry->node->declaration().output);
+    }
 
     std::vector<Value> values;
     values.reserve(moments.size());
     for (const Moment& each : moments) {
-        values.push_back(todo.found.at(each));
+        values.push_back(read(each, todo.found));
     }
     return values;
+}
+
+/**
+ **/
+const std::vector<Name>& Graph::computed() const noexcept {
+    return computed_;
+}
+
+/**
+ **/
+void Graph::clear() noexcept {
+    entries_.clear();
+    readers_.clear();
+    computed_.clear();
 }
 
 /**
@@ -333,11 +352,22 @@ void Graph::enter(const Moment& moment, Plan* plan) {
     if (plan->ordered.contains(moment) || plan->found.contains(moment)) {
         return;
     }
+    // a value that is the same at every frame is read from its entry, which nothing replaces
+    // while the graph is evaluated
+    if (moment.entry->value && !moment.entry->timed) {
+        return;
+    }
     if (moment.entry->value && moment.entry->frame == moment.frame) {
         plan->found.emplace(moment, *moment.entry->value);
         return;
     }
     plan->path.emplace_back(moment, 0);
+}
+
+/**
+ **/
+const Value& Graph::read(const Moment& moment, const Found& found) {
+    return moment.entry->value && !moment.entry->timed ? *moment.entry->value : found.at(moment);
 }
 
 /**
@@ -348,7 +378,7 @@ Value Graph::compute(const Moment& moment, const Found& found) {
     values.reserve(node.declaration().inputs.size());
     for (const Input& input : node.declaration().inputs) {
         const std::optional<Moment> from = source(node, input, moment.frame);
-        values.push_back(from ? std::optional<Value>(found.at(*from)) : std::nullopt);
+        values.push_back(from ? std::optional<Value>(read(*from, found)) : std::nullopt);
     }
     return node.compute(Reads(node.declaration(), values, moment.frame));
 }

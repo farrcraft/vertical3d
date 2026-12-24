@@ -10,11 +10,11 @@
 #include <api/brep/build/Polygons.h>
 #include <api/brep/Vertex.h>
 #include <api/animation/Curve.h>
-#include <vertical3d/src/scene/Placed.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -47,29 +47,29 @@ namespace {
  **/
 class CountingVisitor final : public v3d::editor::scene::Visitor {
  public:
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Mesh>& mesh, const v3d::editor::scene::Placed& /*placed*/) override {
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Mesh>& mesh, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
         visited.push_back(mesh->id());
         kinds += "m";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Camera>& camera, const v3d::editor::scene::Placed& /*placed*/,
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Camera>& camera, const v3d::editor::scene::evaluation::Placed& /*placed*/,
         const v3d::editor::scene::item::Camera::Lens& /*lens*/) override {
         visited.push_back(camera->id());
         kinds += "c";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Light>& light, const v3d::editor::scene::Placed& /*placed*/,
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Light>& light, const v3d::editor::scene::evaluation::Placed& /*placed*/,
         const v3d::editor::scene::item::Light::Emission& /*emission*/) override {
         visited.push_back(light->id());
         kinds += "l";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Group>& group, const v3d::editor::scene::Placed& /*placed*/) override {
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Group>& group, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
         visited.push_back(group->id());
         kinds += "g";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Curve>& curve, const v3d::editor::scene::Placed& /*placed*/) override {
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Curve>& curve, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
         visited.push_back(curve->id());
         kinds += "u";
     }
@@ -100,7 +100,7 @@ v3d::animation::Curve between(float first, float second) {
 /**
  * Where an evaluation puts an item, in its parent's space.
  **/
-glm::vec3 position(const v3d::editor::scene::Evaluation& evaluation, const v3d::editor::scene::item::Item& item) {
+glm::vec3 position(const v3d::editor::scene::evaluation::Evaluation& evaluation, const v3d::editor::scene::item::Item& item) {
     return evaluation.pose(item).placement.position;
 }
 
@@ -508,7 +508,7 @@ BOOST_AUTO_TEST_CASE(scene_evaluate_frame_test) {
     // and every other item what they hold
     const std::uint64_t moving = mesh->revision();
     const std::uint64_t untouched = still->revision();
-    const v3d::editor::scene::Evaluation late = scene.evaluate(11.0F);
+    const v3d::editor::scene::evaluation::Evaluation late = scene.evaluate(11.0F);
     BOOST_CHECK(position(late, *mesh) == glm::vec3(10.0F, 7.0F, 0.0F));
     BOOST_CHECK(position(late, *still) == glm::vec3(4.0F, 0.0F, 0.0F));
     BOOST_CHECK(glm::vec3(late.placed(mesh->id()).world[3]) == glm::vec3(10.0F, 7.0F, 0.0F));
@@ -546,7 +546,7 @@ BOOST_AUTO_TEST_CASE(scene_a_pose_between_keys_is_in_range_test) {
     BOOST_REQUIRE(scene.curve(light->id(), "emission.delta", between(0.05F, 0.4F)));
 
     for (const float frame : { 1.0F, 6.0F, 11.0F }) {
-        const v3d::editor::scene::Evaluation evaluation = scene.evaluate(frame);
+        const v3d::editor::scene::evaluation::Evaluation evaluation = scene.evaluate(frame);
         BOOST_CHECK(evaluation.pose(*camera).lens.valid());
         BOOST_CHECK(evaluation.pose(*light).emission.valid());
     }
@@ -725,7 +725,7 @@ BOOST_AUTO_TEST_CASE(scene_evaluation_is_kept_test) {
     const boost::shared_ptr<v3d::editor::scene::item::Mesh> next = emptyMesh();
     next->translation(glm::vec3(2.0F, 0.0F, 0.0F));
     scene.add(next);
-    const v3d::editor::scene::Evaluation after = scene.evaluate();
+    const v3d::editor::scene::evaluation::Evaluation after = scene.evaluate();
     BOOST_CHECK_EQUAL(position(after, *next).x, 2.0F);
     BOOST_CHECK(glm::vec3(after.placed(id).world[3]) == glm::vec3(0.0F));
 }

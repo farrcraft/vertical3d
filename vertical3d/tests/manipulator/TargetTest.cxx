@@ -18,9 +18,9 @@
 #include <vertical3d/src/command/Vertex.h>
 #include <vertical3d/src/manipulator/Motion.h>
 #include <vertical3d/src/manipulator/Target.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
-#include <vertical3d/src/scene/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -53,8 +53,8 @@ using v3d::editor::selection::SelectMask;
  * Where items with no parent are, as the scene's evaluation would place them.
  **/
 template <typename T>
-v3d::editor::scene::Evaluation unparented(const std::vector<boost::shared_ptr<T>>& items) {
-    v3d::editor::scene::Evaluation evaluation;
+v3d::editor::scene::evaluation::Evaluation unparented(const std::vector<boost::shared_ptr<T>>& items) {
+    v3d::editor::scene::evaluation::Evaluation evaluation;
     for (const boost::shared_ptr<T>& item : items) {
         evaluation.place(item->id(), { .local = item->matrix(), .world = item->matrix() });
     }
@@ -454,7 +454,7 @@ BOOST_AUTO_TEST_CASE(target_meshes_and_curves_test) {
     v3d::editor::scene::item::Components picked;
     picked.select(cube->id(), v3d::editor::scene::item::Component::Vertex, 0, true);
     picked.select(item->id(), v3d::editor::scene::item::Component::Vertex, 0, true);
-    v3d::editor::scene::Evaluation evaluation;
+    v3d::editor::scene::evaluation::Evaluation evaluation;
     evaluation.place(cube->id(), { .local = cube->matrix(), .world = cube->matrix() });
     evaluation.place(item->id(), { .local = item->matrix(), .world = item->matrix() });
 

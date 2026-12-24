@@ -6,7 +6,7 @@
 #include <api/animation/Curve.h>
 #include <api/brep/Primitives.h>
 #include <vertical3d/src/command/Reorder.h>
-#include <vertical3d/src/scene/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
