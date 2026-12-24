@@ -384,6 +384,12 @@ tree is instrumented, not the vcpkg packages, so a fault inside a package goes u
   end with a leak report. [scripts/portable/lsan.supp](../../scripts/portable/lsan.supp)
   suppresses each leak whose stack passes through one of OpenUSD's libraries, and build.sh sets
   `LSAN_OPTIONS` to read it. A sanitized build run outside build.sh sets it the same way.
+- **AddressSanitizer's container-overflow check is off in build.sh and mac.sh**, through
+  `detect_container_overflow=0` in `ASAN_OPTIONS`. libc++ marks a vector's unused capacity, and
+  the vcpkg packages are not instrumented, so a vector that one of them changes is reported
+  falsely. Boost.Filesystem's `recursive_directory_iterator` is one. The scripts also set
+  `abort_on_error=0`, so that a report ends the suite on macOS. A sanitized build run on a Mac
+  outside the scripts sets both the same way.
 - **CI** builds the Linux job's libraries with both sanitizers, and every suite there runs
   under them. See [Build.md](Build.md#building-off-msvc) for which libraries those are.
 - **On Windows**, the `asan` preset builds the whole tree with MSVC's AddressSanitizer. MSVC has

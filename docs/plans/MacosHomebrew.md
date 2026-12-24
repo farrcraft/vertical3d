@@ -306,9 +306,12 @@ matches.
   60-minute limit, with `atos` running beside it. `atos` is what a sanitizer's report is
   symbolized with, so a report is likely, but none reached the log. build.sh now gives ctest a
   timeout, so a suite that hangs fails in minutes.
-* **Left.** The report from `material_materialx`, read on the owner's Mac with
-  `bash scripts/portable/mac.sh material_materialx materialx`, the fault it names fixed, and a
-  run of the job that passes, with its time recorded here.
+* **The hang, read on the owner's Mac, 2026-12-23.** AddressSanitizer reported a
+  container-overflow where `readLibraries()` walks a directory: a false report on a vector that
+  Boost.Filesystem's uninstrumented code changes. The suite passes with that check off, and
+  hung after the report with it on, with no `atos` running. build.sh and mac.sh now turn the
+  check off and have a report exit rather than abort.
+* **Left.** A run of the job that passes, with its time recorded here.
 
 ### Step 7 — moya's CPU device on arm64
 

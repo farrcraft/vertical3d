@@ -16,9 +16,8 @@
 #
 # The sanitizers start atos to name the functions in a report, and atos can hang there. The suite
 # therefore reports bare addresses, and the script passes them to atos once the suite has ended.
-# A suite still running after V3D_SUITE_SECONDS, 120 unless set, is stopped. One that fails runs
-# again with AddressSanitizer's container-overflow check off. That check reports a false overflow
-# when a string or a vector passes between this tree and a package built without the sanitizer.
+# A suite still running after V3D_SUITE_SECONDS, 120 unless set, is stopped. AddressSanitizer's
+# container-overflow check is off, as in build.sh, which says why.
 set -euo pipefail
 
 if [ "$#" -lt 1 ]; then
@@ -96,21 +95,6 @@ limited() {
         exit($? & 127 ? 128 + ($? & 127) : $? >> 8);' "$@"
 }
 
-# Runs the suite once, with its output added to the log.
-#
-# @param 1 what sets the run apart, for the log
-# @param 2 AddressSanitizer's options
-# @return the suite's exit code, as limited returns it
-run_suite() {
-    local code=0
-    echo "=== $1" >> "$log"
-    ASAN_OPTIONS="$2" UBSAN_OPTIONS="symbolize=0:print_stacktrace=1" \
-        limited "${V3D_SUITE_SECONDS:-120}" \
-        "$suite" --detect_memory_leaks=0 --log_level=test_suite >> "$log" 2>&1 || code=$?
-    echo "=== exit code $code" >> "$log"
-    return "$code"
-}
-
 # Names the functions of the suite's own frames in the log, in the order a report lists them. A
 # frame gives an offset into the program, and atos takes an address. An arm64 program starts at
 # 0x100000000, which some reports have already added.
@@ -128,24 +112,21 @@ name_frames() {
     fi
 }
 
-: > "$log"
-first=0
-run_suite "every check on" "symbolize=0" || first=$?
-second=
-if [ "$first" -ne 0 ]; then
-    second=0
-    run_suite "container-overflow off" "symbolize=0:detect_container_overflow=0" || second=$?
-    { echo "=== the frames, named"; name_frames; } >> "$log" 2>&1
-fi
+code=0
+ASAN_OPTIONS="symbolize=0:detect_container_overflow=0:abort_on_error=0" \
+    UBSAN_OPTIONS="symbolize=0:print_stacktrace=1" \
+    limited "${V3D_SUITE_SECONDS:-120}" \
+    "$suite" --detect_memory_leaks=0 --log_level=test_suite > "$log" 2>&1 || code=$?
 
 echo
 echo "==================== $library"
-if [ "$first" -eq 0 ]; then
+if [ "$code" -eq 0 ]; then
     echo "The suite passed."
 else
-    echo "Every check on: exit code $first. Container-overflow off: exit code $second."
+    { echo "=== the frames, named"; name_frames; } >> "$log" 2>&1
+    echo "The suite failed with exit code $code."
     grep -E "ERROR: |runtime error: |SUMMARY: |error: in |Entering test case|=== stopped" "$log" | tail -n 12 || true
     sed -n '/^=== the frames, named/,$p' "$log" | head -n 26
 fi
 echo "The full output is in $log"
-exit "$first"
+exit "$code"

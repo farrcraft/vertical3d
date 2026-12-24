@@ -40,6 +40,12 @@ cores=$(getconf _NPROCESSORS_ONLN)
 # runs reads the suppressions, the moya.exe a suite starts included.
 export LSAN_OPTIONS="suppressions=$src/scripts/portable/lsan.supp"
 
+# libc++ marks a vector's unused capacity so that AddressSanitizer reports a read of it. The vcpkg
+# packages are not instrumented, so a vector one of them changes keeps old marks, and the tree's
+# next read of it is a false report. A report exits rather than aborts, as it does by default on
+# Linux: on macOS a suite that aborted with a report hung.
+export ASAN_OPTIONS="detect_container_overflow=0:abort_on_error=0"
+
 # The image installs vcpkg.sh as v3d-vcpkg. Outside it, the script sits beside this one.
 here=$(dirname "${BASH_SOURCE[0]}")
 if [ -f "$here/vcpkg.sh" ]; then
