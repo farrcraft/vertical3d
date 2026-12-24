@@ -108,7 +108,7 @@ each stage outside the suite stays outside.
 | Concept, script | Text, pictures, a beat sheet | Outside tools | Nothing needed | None |
 | Storyboards | Panels with notes, numbered by shot | Outside tools, read as OTIO. Rough boards drawn over the scene in the editor | Nothing | [M19](production/m19-Boards.md) |
 | Animatic | Panels timed against scratch audio, as an edit | Outside tools, read as OTIO | Nothing | [M19](production/m19-Boards.md) |
-| Asset modelling | Subdivision modelling, UVs, instancing | Editor | Polygon modelling, with UVs, normals, colours and creases | [M1](completed/m01-MeshAttributesAndExport.md), [M4](production/m04-UvsAndSubdivision.md), [M11](production/m11-ScenesAtScale.md) |
+| Asset modelling | Subdivision modelling, UVs, instancing | Editor | Polygon modelling, with UVs, normals, colours and creases | [M1](completed/m01-MeshAttributesAndExport.md), [M4](production/m04-UvsAndSubdivision.md), [M11](production/m11-ScenesAtScale.md), [M21](production/m21-Generators.md) |
 | Sculpting | Detail beyond what subdivision gives | Outside tools, imported. In the editor is open | glTF and USD import | [M1](completed/m01-MeshAttributesAndExport.md) carries the detail in |
 | Lookdev | OpenPBR materials, textures, UDIMs, a lookdev light rig | Editor, moya | Materials with textures and patterns in the editor, and moya's OpenPBR BSDF and MaterialX graphs. No lookdev light rig | [M2](completed/m02-Materials.md), [M3](production/m03-OneLookInBothRenderers.md), [M4](production/m04-UvsAndSubdivision.md) |
 | Texture painting | Painted texture sets | Outside tools, imported. In the editor is open | Texture sets read in by presets | [M2](completed/m02-Materials.md) reads them in |
@@ -170,6 +170,7 @@ the [survey](ProductionSuiteSurvey.md) points, where it has evidence.
 | **How the editor evaluates**: a full dependency graph, a stack of modifiers on each item, or a graph between items and a stack on each | M6 | The hybrid. Each evaluator declares its inputs, results are cached by time, and evaluation never writes to the document |
 | **Where the editor's skins live**: `api/animation`'s skeletons and skins, extended, or records of the editor's own translated on export | M7 | Not surveyed |
 | **What the suite writes for outside tools**: one ADR for each interchange, fixing its formats and naming | glTF and USD: M1. OTIO: M9 and M19. OpenJD: M16. EXR channel names and Cryptomatte: M18. Alembic and OpenVDB: M12 | Each format as the open tools in the survey read it |
+| **Where generators run**, before the deformers, after them or both, **and how a made part names its source** | M21 | Not surveyed |
 | **How the editor simulates smoke**: PhysX Flow 2, or a solver of moya's own | M15 | Not surveyed beyond PhysX Flow 2's licence and Vulkan back end |
 | **How a sequence is denoised without flicker**: a temporal denoiser of moya's own, or OIDN's once it is released | M17 | OIDN denoises one frame at a time, and RenderMan ships a temporal denoiser |
 | **Whether the suite grows a final compositor** | No milestone. Deciding for it adds one | A compositor for final frames would fill the one gap no open, maintained tool covers: deep images. Slap comps in M18 are not in question |
@@ -205,6 +206,7 @@ production that says when it is done. When a milestone starts, it gets a plan in
 | M18 | [Slap comps and EXR for compositors](production/m18-SlapCompsAndExr.md) | A comp graph over the live render, every channel shown, EXR named for compositors | EXR names and Cryptomatte | Nothing |
 | M19 | [Boards](production/m19-Boards.md) | An animatic's OTIO, panels as plates, drawing over the scene | OTIO | M9 |
 | M20 | [Baking, levels of detail and collision](production/m20-BakingLodsAndCollision.md) | Maps baked by moya, levels of detail, collision shapes for games | Nothing | M4, M7 |
+| M21 | [Generators](production/m21-Generators.md) | A mirror, an array, a boolean, a bevel and a shell held live on a mesh, with picking and materials through each part's source | Where generators run; how a made part names its source | M6 |
 
 ## The order
 
@@ -215,7 +217,7 @@ shared assets. M3 and M4 run beside M5.
 M6 needs only M1, so the characters can run beside the look. M9 and M11 need M5. M10 needs only
 M2. The effects build on M12's caches, and grooming and simulation need M6 or M7 as well. M12,
 M16 and M18 need nothing, because moya already renders volumes, curves, AOVs and light groups.
-M20 follows M4 and M7.
+M20 follows M4 and M7. M21 needs M6.
 
 ```
 M1 Attributes, export ──┬──> M2 Materials ──┬──> M3 One look in both renderers
@@ -224,7 +226,8 @@ M1 Attributes, export ──┬──> M2 Materials ──┬──> M3 One look
                         │                                           └──> M9 Layout ──┬──> M17 Review
                         │                                                            └──> M19 Boards
                         ├──> M4 UVs, subdivision ─────────────────────> M20 Game assets (after M7)
-                        └──> M6 Evaluation ──> M7 Skins ──> M8 IK, clips
+                        └──> M6 Evaluation ──┬──> M7 Skins ──> M8 IK, clips
+                                             └──> M21 Generators
 
 M12 Caches ──┬──> M13 Rain (after M6)
              ├──> M15 Smoke (after M6)
