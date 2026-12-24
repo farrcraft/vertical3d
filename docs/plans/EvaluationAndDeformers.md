@@ -78,8 +78,8 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 
 | | What | Where | ADR | State |
 |---|---|---|---|---|
-| [1](#step-1--the-record-how-the-editor-evaluates) | The record: how the editor evaluates | `docs/adr` | **0331** | open |
-| [2](#step-2--the-record-where-rigs-and-skins-live) | The record: where rigs and skins live | `docs/adr` | **0332** | open |
+| [1](#step-1--the-record-how-the-editor-evaluates) | The record: how the editor evaluates | `docs/adr` | **0331** | done |
+| [2](#step-2--the-record-where-rigs-and-skins-live) | The record: where rigs and skins live | `docs/adr` | **0332** | researched, waits on the owner |
 | [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | open |
 | [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | open |
 | [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | open |
@@ -114,6 +114,11 @@ stack whose only deformers are the tests' own, and steps 9 to 11 bring the real 
 cannot be judged until the readers show it. The cache and the threads change how a result is
 reached and not what it is, so they can land beside the deformers. Threads follow the cache, since
 both decide who may write a kept result.
+
+## Waiting on the owner
+
+* **ADR-0332**: choose where rigs and skins live, from the options in
+  [step 2](#step-2--the-record-where-rigs-and-skins-live). M7 waits.
 
 ## How every step is verified
 
@@ -172,6 +177,33 @@ The record also settles:
 * **What a deformer may change.** Whether it moves points alone, or may change the faces too.
 * **What happens to ADR-0104**: amended or superseded.
 
+**State, 2026-12-23: done.** The owner accepted
+[ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md). It amends
+ADR-0104: an item is still placed by its parent, and that is one kind of input to the graph.
+[Scene.md](../editor/Scene.md) states its rule as step 4 builds it.
+
+Two rules follow from the record, and are too small for a record:
+
+* **A blend shape's targets live on the geometry and its weights on the item.** A target is a
+  point attribute, which ADR-0294 expects, so every modelling operation keeps it. The deformer on
+  the item names a target and holds its weight, as an item maps a geometry's slots to materials.
+* **An edit works on the authored points.** While a mesh's parts are being picked, they are drawn
+  at their authored places over the deformed mesh. No move is carried back through the stack.
+
+**What the research found:**
+
+* **Blender 5.3**, checked by a script. A modifier belongs to the object, and a second object of
+  the same mesh has none. Shape keys belong to the mesh, and so do their weights, so two objects
+  of one mesh cannot hold different ones. The evaluated mesh is a copy, and the authored points
+  stay. Two meshes that wrap each other are accepted, with a warning of a cycle in the log.
+  Editing on the deformed cage is a switch on each modifier, off by default.
+* **Maya.** [Using Parallel
+  Maya](https://download.autodesk.com/us/company/files/UsingParallelMaya/2022/UsingParallelMaya.html)
+  says all data dependencies between nodes must be known. Nodes in a cycle are evaluated one after
+  another, and a cycle between attributes is unsupported.
+* **OpenExec.** [Its introduction](https://openusd.org/dev/intro_to_openexec.html) has each
+  computation declare its inputs, and a computation cannot author values in the scene.
+
 ### Step 2 — The record: where rigs and skins live
 
 M7 and Cut-Out Authoring ask the same question, and one answer serves both. The options:
@@ -189,17 +221,73 @@ The record weighs:
   slots, attachments, skins and a draw order.
 * What a round trip through the engine's glTF extension and through Blender keeps.
 
+**State, 2026-12-23: researched.** The record is drafted once the owner chooses.
+
+**What the engine's records are.** `Skeleton`, `rig::Rig` and `Model::Influence` are what a game
+loads: whole, and unchanged while it plays.
+
+* **They name things by position.** A joint's parent, a slot's joint, a skin's attachments and
+  every track of a clip are indices, and a parent comes before its children. Adding or moving one
+  joint renumbers the rest.
+* **They have no lasting identity.** The document's undo, its curves, scripts and the overrides of
+  ADR-0322 need an id that survives a rename and a reorder.
+* **Their keys are not the editor's.** A clip holds times in seconds with glTF's tangents. The
+  editor holds a curve of frames for each number.
+* **A model's vertex follows four joints**, though a rig's follows any number.
+* **They have two kinds of joint**, 3D and 2D, as ADR-0313 decided.
+
+**What other tools do:**
+
+* **Spine** keeps a project file apart from what its runtimes read. [Its
+  export](https://esotericsoftware.com/spine-export) transforms the project's data, and is done
+  again when the runtime changes. Data the runtime does not need is left out unless it is asked
+  for.
+* **Godot** makes [2D
+  bones](https://docs.godotengine.org/en/stable/tutorials/animation/2d_skeletons.html) nodes of
+  the scene, with the weights kept in the polygon. Its [3D
+  skeleton](https://docs.godotengine.org/en/stable/classes/class_skeleton3d.html) is one node
+  whose bones are records found by index, and a skin can name them.
+* **Blender** keeps a vertex's weights on the mesh in named groups, any number to a vertex. Its
+  glTF exporter has an option for how many influences to write.
+* **UsdSkel** names [joints](https://openusd.org/dev/api/_usd_skel__schemas.html) by path, and
+  allows any number of influences to a point.
+* **Not checked**: Unity's 2D package and Live2D, whose pages could not be read.
+
+**The options, weighed:**
+
+* **The editor's own records, translated. This is the recommendation.** Joints are items, so the
+  hierarchy, curves, names, ids, undo and scripts they need exist already. Weights are held on the
+  geometry by group name, with any number to a point, and each item maps a group to a joint, as it
+  maps a slot to a material. Slots, attachments, skins and the draw order name each other by id.
+  One translation makes the `Skeleton` or `Rig`, and the preview, the constraints' solvers and the
+  exports all use what it makes. The editor then shows a rig as a game plays it. The cost is that
+  translation, both ways, held by round trips.
+* **The engine's records, extended.** There is no translation and one shape to learn. Each record
+  gains ids and authoring data that a game loads and never uses. Every edit renumbers indices
+  across slots, skins and clips, and keys exist in two forms or lose the graph editor.
+* **Joints as items, with the engine's slots and attachments inside a rig item.** There is less to
+  write than in the first option. The slots and skins still name joints and each other by index,
+  so each change to a joint has to repair them.
+
+`api/material` is held by the editor directly, and is not a precedent for the second option. A
+material is a value with an id and inputs found by name, and nothing in it is an index.
+
 ### Step 3 — The evaluator's core
 
 `src/scene` gains the graph record 0331 chooses, apart from any one kind of item.
 
 * **A node declares its inputs and outputs**, and reaches no value it did not declare.
+* **An input may name another time.** A simulation's node reads its own result of a step earlier,
+  which is not a cycle. The particles and the smoke of the roadmap's M13 and M15 need this.
+* **A kind of node is added without changing the core**, such as a driven property, a joint or an
+  emitter.
 * **An order is found from the declarations**, and a cycle is refused as the record says.
 * **A change marks what depends on it**, and only that is computed again.
 * **It never sees a document it can write.** It is given authored values to read.
 
-Cases build graphs of nodes that count their runs. They check the order, a cycle, a change at the
-top, middle and end of a chain, and a value two nodes read.
+Cases build graphs of nodes that count their runs. They check the order, a cycle, a node that
+reads its own earlier result, a change at the top, middle and end of a chain, and a value two
+nodes read.
 
 ### Step 4 — Curves and parenting on the evaluator
 
@@ -247,6 +335,10 @@ Then each reader moves:
   moya a mesh only when its evaluated revision changes.
 * **The batch**: each frame renders its own deformation.
 * **The exports**: glTF and USD, as ADR-0333 says.
+
+Each reader takes the faces from the evaluated geometry as well as the points, and
+treats their numbering as the authored one only where the evaluation says it is. An operation that
+makes new faces can then join the evaluation later without another change to every reader.
 
 Commands go on reading the authored geometry. A search shows that no other caller of
 `Mesh::geometry()` is left.

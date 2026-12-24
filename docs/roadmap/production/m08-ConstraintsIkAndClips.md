@@ -1,9 +1,9 @@
 # M8. Constraints, IK and Clips
 
 Milestone 8 of the [production suite roadmap](../ProductionSuite.md). The editor gains the tools
-an animator poses a rig with: IK, constraints and a switch between FK and IK. It also gains clips,
-so a walk can be blended into a turn. Everything bakes to keys, so a game plays what the editor
-animated.
+an animator poses a rig with: IK, constraints, drivers and a switch between FK and IK. It also
+gains clips, so a walk can be blended into a turn. Everything bakes to keys, so a game plays what
+the editor animated.
 
 - **Gated by**: nothing.
 - **Needs**: [M7](m07-JointsAndSkins.md).
@@ -40,9 +40,13 @@ animation scalar curves on item properties.
   same with its weights on the translation alone.
 - **A switch between FK and IK** on a chain, keyed, with the pose matched at the switch. The keys
   are of the weight of its `constraint::Ik`.
-- **Baking**: every solver and constraint bakes to keys on joints, over a range. `animation::Solved`
-  gives each joint relative to its parent at a frame. A rig exported for a game can keep its
-  constraints instead.
+- **Drivers**: a property driven by another property, of the same item or another, through a curve
+  that maps one value to the other. An elbow's turn drives a corrective blend shape, or one value
+  curls every finger. Several drivers on one property add, each with a weight that can be keyed. A
+  mathematical expression over several properties is a second form.
+- **Baking**: every driver, solver and constraint bakes to keys on joints, over a range.
+  `animation::Solved` gives each joint relative to its parent at a frame. A rig exported for a
+  game can keep its constraints instead.
 - **Clips**: a range of keys on a set of items, placed on the timeline, offset, and blended with
   another clip. There are no animation layers.
 - **glTF animations exported** from baked rigs and clips, so a game's `Mixer` plays them.

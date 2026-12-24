@@ -90,6 +90,7 @@ reported, so the table lists only tags in use.
 | [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 | [0330](scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | Animation: a rig's solved pose holds everything a clip poses |
+| [0331](editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md) | Editor: a graph between items, a deformer stack on each |
 
 ### apps
 
@@ -311,6 +312,7 @@ reported, so the table lists only tags in use.
 | [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
+| [0331](editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md) | Editor: a graph between items, a deformer stack on each |
 
 ### files
 
