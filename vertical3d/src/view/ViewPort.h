@@ -43,7 +43,9 @@ class ViewPort final {
         SHOW_CAMERA = (1 << 1),
         SHOW_HANDLE = (1 << 2),
         SHOW_LIGHT = (1 << 3),
-        SHOW_MESH = (1 << 4)
+        SHOW_MESH = (1 << 4),
+        SHOW_JOINT = (1 << 5),
+        JOINT_IN_FRONT = (1 << 6)  /**< not a kind of thing drawn, but that joints are drawn over the meshes **/
     } VisibleFilter;
 
     /**
@@ -85,6 +87,12 @@ class ViewPort final {
         bool meshes = true;
         bool cameras = true;
         bool lights = true;
+        bool joints = true;
+        /**
+         * Whether joints are drawn over everything else in the scene, so that one inside a mesh is
+         * seen and picked through it. Otherwise what stands before a joint hides it.
+         **/
+        bool jointsInFront = true;
         /**
          * Whether a selected curve shows its control points, which it does under the Vertex and
          * Handle masks.
@@ -264,8 +272,9 @@ class ViewPort final {
      * @param canvas where the view's geometry goes
      * @param mask the select mask in force. Under Vertex and Handle a selected curve shows its
      *        control points, and its Bezier handles while the view shows handles
-     * @param over where the parts of a deformed mesh go while they are picked, which is drawn
-     *        over everything on the canvas. It is cleared first too. Null puts them on the canvas
+     * @param over where the joints drawn in front go, and the parts of a deformed mesh while they
+     *        are picked. It is drawn over everything on the canvas, and is cleared first too. Null
+     *        puts them on the canvas
      **/
     void draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask = selection::SelectMask::Object,
         v3d::render::realtime::canvas::Line* over = nullptr);

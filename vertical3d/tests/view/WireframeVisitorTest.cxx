@@ -326,7 +326,10 @@ BOOST_AUTO_TEST_CASE(wireframe_no_canvas_test) {
 }
 
 /**
- * A joint is drawn as a group is, where its rest and its pose put it, and whatever else is hidden.
+ * A joint is drawn as a ball where its rest and its pose put it, and a bone to its tip when no
+ * joint is beneath it. A joint with joints beneath it has a bone to each, in its own colour. The
+ * bones are drawn whatever else is hidden, on the canvas drawn over the first when the view puts
+ * joints in front, and not at all when the view hides them.
  **/
 BOOST_AUTO_TEST_CASE(wireframe_joint_test) {
     v3d::editor::scene::Scene scene;
@@ -334,13 +337,62 @@ BOOST_AUTO_TEST_CASE(wireframe_joint_test) {
     joint->rest({ .position = glm::vec3(4.0F, 0.0F, 0.0F) });
     joint->translation(glm::vec3(1.0F, 0.0F, 0.0F));
     scene.add(joint);
-    v3d::render::realtime::canvas::Line canvas;
-    v3d::editor::view::WireframeVisitor wireframe(&canvas, { .meshes = false, .cameras = false, .lights = false });
-    scene.accept(&wireframe);
-    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 24U);
-    for (const v3d::render::realtime::canvas::Line::Vertex& vertex : canvas.vertices()) {
-        BOOST_CHECK_SMALL(std::abs(vertex.position.x - 5.0F) - v3d::editor::view::GROUP_REACH, 0.0001F);
-    }
+    using v3d::render::realtime::canvas::Line;
+    Line canvas;
+    Line over;
+    const auto draw = [&](const v3d::editor::view::ViewPort::Visible& shown) {
+        canvas.clear();
+        over.clear();
+        v3d::editor::view::WireframeVisitor wireframe(&canvas, shown, nullptr, &over);
+        scene.accept(&wireframe);
+    };
+    // how many points of a bone end at a place
+    const auto ending = [&over](const glm::vec3& place) {
+        return std::ranges::count_if(over.vertices(), [&place](const Line::Vertex& vertex) { return glm::distance(vertex.position, place) < 0.0001F; });
+    };
+
+    // three rings of sixteen segments and a bone of twelve, whose end is a point of four of them
+    constexpr std::size_t BALL = 96;
+    constexpr std::size_t BONE = 24;
+    draw({ .meshes = false, .cameras = false, .lights = false });
+    BOOST_CHECK_EQUAL(over.vertices().size(), BALL + BONE);
+    BOOST_CHECK(canvas.vertices().empty());
+    BOOST_CHECK_EQUAL(ending(glm::vec3(5.0F, 0.0F, 0.0F)), 4);
+    BOOST_CHECK_EQUAL(ending(glm::vec3(6.0F, 0.0F, 0.0F)), 4);
+
+    // two joints beneath it, one of them beneath a group: a bone to each, and none to its own tip
+    const boost::shared_ptr<v3d::editor::scene::item::Group> group = boost::make_shared<v3d::editor::scene::item::Group>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> up = boost::make_shared<v3d::editor::scene::item::Joint>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> down = boost::make_shared<v3d::editor::scene::item::Joint>();
+    group->translation(glm::vec3(0.0F, 1.0F, 0.0F));
+    up->rest({ .position = glm::vec3(0.0F, 1.0F, 0.0F) });
+    down->rest({ .position = glm::vec3(0.0F, -2.0F, 0.0F) });
+    scene.add(group);
+    scene.add(up);
+    scene.add(down);
+    BOOST_REQUIRE(scene.parent(group->id(), joint->id()));
+    BOOST_REQUIRE(scene.parent(up->id(), group->id()));
+    BOOST_REQUIRE(scene.parent(down->id(), joint->id()));
+    joint->selected(true);
+    draw({ .meshes = false, .cameras = false, .lights = false });
+    BOOST_CHECK_EQUAL(over.vertices().size(), (3 * BALL) + (4 * BONE));
+    BOOST_CHECK_EQUAL(ending(glm::vec3(6.0F, 0.0F, 0.0F)), 0);
+    BOOST_CHECK_EQUAL(ending(glm::vec3(5.0F, 2.0F, 0.0F)), 8);
+    BOOST_CHECK_EQUAL(ending(glm::vec3(5.0F, -2.0F, 0.0F)), 8);
+    // the selected joint's ball and its two bones are in the selection's colour, and the rest is
+    // not
+    const auto counted = byColour(over);
+    BOOST_REQUIRE_EQUAL(counted.size(), 2U);
+    BOOST_CHECK(std::ranges::any_of(counted, [](const auto& each) { return each.second == BALL + (2 * BONE); }));
+
+    draw({ .meshes = false, .cameras = false, .lights = false, .jointsInFront = false });
+    BOOST_CHECK(over.vertices().empty());
+    BOOST_CHECK_EQUAL(canvas.vertices().size(), (3 * BALL) + (4 * BONE) + 24);
+
+    // only the group's box is left
+    draw({ .joints = false });
+    BOOST_CHECK(over.vertices().empty());
+    BOOST_CHECK_EQUAL(canvas.vertices().size(), 24U);
 }
 
 BOOST_AUTO_TEST_CASE(wireframe_beneath_test) {

@@ -14,12 +14,14 @@
 #include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Visitor.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/view/bone/Figures.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <utility>
@@ -36,18 +38,19 @@ namespace v3d::editor::tool {
  * What a click at a screen point hit, found by a ray cast on the CPU, and what a rectangle
  * on the screen holds.
  *
- * A mesh or a face is hit when the ray meets a triangle of the mesh. A vertex, an edge, a curve,
- * a curve's control point or handle, or a camera's, light's, group's or joint's glyph is hit when
- * it is drawn within a few pixels of the cursor. Everything is tested where the scene's evaluation
- * puts it. An item the views do not show is never hit, and nor is one the view clicked in does
- * not draw, as its view::ViewPort::Visible says.
+ * A mesh or a face is hit when the ray meets a triangle of the mesh. Everything else is hit when it
+ * is drawn within a few pixels of the cursor. That is a vertex, an edge, a curve, a curve's control
+ * point or handle, the glyph of a camera, a light or a group, and a joint's ball and its bones.
+ * Everything is tested where the scene's evaluation puts it. An item the views do not show is never
+ * hit, and nor is one the view clicked in does not draw, as its view::ViewPort::Visible says.
  *
  * A mesh is hit as a whole where its deformers put it. Its vertices, edges and faces are hit
  * where the geometry it holds has them. The views draw them there under a component mask, and an
  * edit moves them there.
  *
- * Of everything a click hits, the nearest wins. Every candidate is measured by its depth in the
- * view, so a mesh and a glyph are compared fairly in a perspective view and an orthographic one.
+ * A joint the view draws in front wins over everything that is not one, as it is drawn. Of the rest
+ * a click hits, the nearest wins. Every candidate is measured by its depth in the view, so a mesh
+ * and a glyph are compared fairly in a perspective view and an orthographic one.
  *
  * A mask that selects whole items considers only the kinds it takes. A component mask
  * considers only meshes and curves that are already selected: an object has to be selected
@@ -133,6 +136,7 @@ class Picker final : public scene::Visitor {
     void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) override;
+    void leave(const boost::shared_ptr<scene::item::Item>& item) override;
 
  private:
     /**
@@ -145,8 +149,10 @@ class Picker final : public scene::Visitor {
      * An item drawn in lines in its own space and placed by a model matrix: a curve, or a
      * camera's, a light's, a group's or a joint's glyph. It is hit when a segment is
      * within tolerance of the cursor, and inside a rectangle when every point of it is.
+     *
+     * @param front whether the view draws the item over the rest of the scene
      **/
-    void lines(const scene::item::Item& item, const glm::mat4& model, const v3d::render::realtime::canvas::Line& drawn);
+    void lines(const scene::item::Item& item, const glm::mat4& model, const v3d::render::realtime::canvas::Line& drawn, bool front = false);
 
     /**
      * Points of the item being traversed, each named by its part number: hit within tolerance
@@ -209,16 +215,19 @@ class Picker final : public scene::Visitor {
     bool encloses(const glm::vec3& point) const;
 
     /**
-     * An item, a component of it, and its depth in the view where the pick found it.
+     * An item, a component of it, its depth in the view where the pick found it, and whether it is
+     * drawn over the rest of the scene.
      **/
     struct Candidate {
         unsigned int item = 0;
         unsigned int component = 0;
         float depth = 0.0F;
+        bool front = false;
     };
 
     /**
-     * Take the candidate if it is nearer than the best so far.
+     * Take the candidate if it is nearer than the best so far, or is drawn in front and the best is
+     * not.
      **/
     void offer(const Candidate& candidate);
 
@@ -235,6 +244,9 @@ class Picker final : public scene::Visitor {
     // the id of the mesh item being traversed, which every hit on its geometry names
     unsigned int current_;
     float nearest_;
+    // whether the best so far is drawn in front
+    bool front_;
+    view::bone::Figures joints_;
     Hit hit_;
 
     // the state of one rectangle, valid only while the scene is being traversed

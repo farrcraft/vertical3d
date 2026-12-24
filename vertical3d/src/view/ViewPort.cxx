@@ -31,7 +31,7 @@ namespace v3d::editor::view {
 ViewPort::ViewPort(const std::string& name, const v3d::type::camera::Profile& profile) :
     name_(name),
     region_(0.0F, 0.0F, 0.0F, 0.0F),
-    showFlags_(SHOW_GRID | SHOW_MESH | SHOW_CAMERA | SHOW_LIGHT | SHOW_HANDLE) {
+    showFlags_(SHOW_GRID | SHOW_MESH | SHOW_CAMERA | SHOW_LIGHT | SHOW_HANDLE | SHOW_JOINT | JOINT_IN_FRONT) {
     camera_ = boost::make_shared<v3d::type::camera::Camera>(scene::item::rightHanded(profile));
 }
 
@@ -163,7 +163,8 @@ ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
     // a curve's control points are shown while they can be picked
     const bool controls = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle;
     const bool parts = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Edge || mask == selection::SelectMask::Face;
-    return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .controls = controls,
+    return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .joints = shows(SHOW_JOINT),
+        .jointsInFront = shows(JOINT_IN_FRONT), .controls = controls,
         .handles = controls && shows(SHOW_HANDLE), .marked = mask == selection::SelectMask::Edge, .parts = parts, .manipulator = shows(SHOW_HANDLE),
         .through = looking_ };
 }
@@ -221,9 +222,10 @@ bool ViewPort::Visible::item(const scene::item::Item& item) const noexcept {
         return cameras && (through == 0 || item.documentId() != through);
     case scene::item::Item::Kind::Light:
         return lights;
+    case scene::item::Item::Kind::Joint:
+        return joints;
     case scene::item::Item::Kind::Group:
     case scene::item::Item::Kind::Curve:
-    case scene::item::Item::Kind::Joint:
         return true;
     }
     return false;

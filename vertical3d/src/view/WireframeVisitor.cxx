@@ -25,9 +25,11 @@
 #include <vertical3d/src/scene/item/CurveHandle.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/view/bone/Figure.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -216,10 +218,15 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Joint>& joint,
     if (canvas_ == nullptr || !joint || !visible_.item(*joint)) {
         return;
     }
-    canvas_->push();
-    canvas_->transform(glyphPlacement(placed.world));
-    drawGroup(joint->selected() ? object_ : glyph_, canvas_);
-    canvas_->pop();
+    joints_.enter(joint->id(), placed.world, joint->tip());
+}
+
+/**
+ **/
+void WireframeVisitor::leave(const boost::shared_ptr<scene::item::Item>& item) {
+    if (const std::optional<bone::Figure> figure = joints_.leave(item->id())) {
+        bone::draw(*figure, item->selected() ? object_ : glyph_, visible_.jointsInFront ? over_ : canvas_);
+    }
 }
 
 /**

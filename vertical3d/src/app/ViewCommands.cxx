@@ -87,7 +87,8 @@ void ViewCommands::registerCommands(CommandTable* table) const {
     }
     for (const auto& [name, filter] : std::vector<std::pair<const char*, view::ViewPort::VisibleFilter>>{
         { "grid", view::ViewPort::SHOW_GRID }, { "mesh", view::ViewPort::SHOW_MESH }, { "camera", view::ViewPort::SHOW_CAMERA },
-        { "light", view::ViewPort::SHOW_LIGHT }, { "handle", view::ViewPort::SHOW_HANDLE } }) {
+        { "light", view::ViewPort::SHOW_LIGHT }, { "handle", view::ViewPort::SHOW_HANDLE }, { "joint", view::ViewPort::SHOW_JOINT },
+        { "joint_in_front", view::ViewPort::JOINT_IN_FRONT } }) {
         display(table, std::string("view::show::") + name, [filter](const Places::Placed&, view::ViewPort* view) { view->show(filter, !view->shows(filter)); });
     }
     for (const control::chrome::Area::FixedView& fixed : control::chrome::Area::fixedViews()) {

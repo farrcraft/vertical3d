@@ -26,6 +26,8 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/view/bone/Figure.h>
+#include <vertical3d/src/view/bone/Figures.h>
 #include <vertical3d/src/view/Glyphs.h>
 #include <vertical3d/src/view/ViewPort.h>
 
@@ -81,6 +83,7 @@ Picker::Picker(float tolerance) :
     model_(1.0F),
     current_(0),
     nearest_(0.0F),
+    front_(false),
     band_(false),
     min_(0.0F, 0.0F),
     max_(0.0F, 0.0F) {
@@ -97,6 +100,7 @@ Picker::Hit Picker::pick(const scene::Scene& scene, const view::ViewPort& view, 
     hit_.kind = mask;
     cursor_ = cursor;
     nearest_ = 0.0F;
+    front_ = false;
     band_ = false;
 
     if (!begin(view, mask)) {
@@ -134,6 +138,7 @@ std::vector<Picker::Hit> Picker::inside(const scene::Scene& scene, const view::V
  **/
 bool Picker::begin(const view::ViewPort& view, selection::SelectMask mask) {
     mask_ = mask;
+    joints_ = view::bone::Figures();
     camera_ = nullptr;
 
     const boost::shared_ptr<v3d::type::camera::Camera> camera = view.camera();
@@ -237,9 +242,17 @@ void Picker::visit(const boost::shared_ptr<scene::item::Joint>& joint, const sce
     if (!joint || camera_ == nullptr || !visible_.item(*joint) || !takes(mask_, scene::item::Item::Kind::Joint)) {
         return;
     }
-    v3d::render::realtime::canvas::Line drawn;
-    view::drawGroup(glm::vec4(1.0F), &drawn);
-    lines(*joint, view::glyphPlacement(placed.world), drawn);
+    joints_.enter(joint->id(), placed.world, joint->tip());
+}
+
+/**
+ **/
+void Picker::leave(const boost::shared_ptr<scene::item::Item>& item) {
+    if (const std::optional<view::bone::Figure> figure = joints_.leave(item->id())) {
+        v3d::render::realtime::canvas::Line drawn;
+        view::bone::draw(*figure, glm::vec4(1.0F), &drawn);
+        lines(*item, glm::mat4(1.0F), drawn, visible_.jointsInFront);
+    }
 }
 
 /**
@@ -269,7 +282,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Curve>& curve, const sce
 
 /**
  **/
-void Picker::lines(const scene::item::Item& item, const glm::mat4& model, const v3d::render::realtime::canvas::Line& drawn) {
+void Picker::lines(const scene::item::Item& item, const glm::mat4& model, const v3d::render::realtime::canvas::Line& drawn, bool front) {
     model_ = model;
     current_ = item.id();
     const std::vector<v3d::render::realtime::canvas::Line::Vertex>& points = drawn.vertices();
@@ -298,7 +311,7 @@ void Picker::lines(const scene::item::Item& item, const glm::mat4& model, const 
         const float along = closest(start, end, cursor_);
         if (glm::distance(start + (end - start) * along, cursor_) <= tolerance_) {
             // a depth is affine in screen space, so it is interpolated there
-            offer({.item = current_, .component = 0, .depth = startDepth + ((endDepth - startDepth) * along)});
+            offer({.item = current_, .component = 0, .depth = startDepth + ((endDepth - startDepth) * along), .front = front});
         }
     }
 }
@@ -545,9 +558,11 @@ bool Picker::screen(const glm::vec3& point, glm::vec2* position, float* depth) c
 /**
  **/
 void Picker::offer(const Candidate& candidate) {
-    if (hit_.valid && candidate.depth >= nearest_) {
+    const bool behind = candidate.front == front_ ? candidate.depth >= nearest_ : front_;
+    if (hit_.valid && behind) {
         return;
     }
+    front_ = candidate.front;
     nearest_ = candidate.depth;
     hit_.valid = true;
     hit_.item = candidate.item;

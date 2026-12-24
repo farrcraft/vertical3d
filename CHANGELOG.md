@@ -21,6 +21,13 @@ that section to its version, and the section becomes the release's notes.
 - The editor has joints. Create > Joint adds one at the end of the selected joint's bone, and
   `create::joint` and `joint::rest` make one and set its rest from a script. A joint is posed and
   keyed from its rest. An older build does not open a scene that holds a joint.
+- The editor's views draw a joint as a ball, with a bone to each joint beneath it, over the meshes.
+  A click on either selects the joint. View > Show and the Overlays menu can hide joints, or let
+  meshes hide them.
+- A cut-out rig's mesh can be bound to its joints in another pose than its setup pose. The engine
+  keeps the inverse bind matrices of a glTF skin, and those a `V3D_rig` attachment's vertices carry.
+- The interchange library reads skins from glTF and writes them. It reads any number of influences
+  for each point and writes the four largest. The editor does not use them yet.
 
 ### Changed
 

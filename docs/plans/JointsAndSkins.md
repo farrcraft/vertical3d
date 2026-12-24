@@ -126,7 +126,7 @@ drafted.
 | [1](#step-1--the-record-rest-and-bind-poses) | The record: rest and bind poses | `docs/adr` | **0334** | done |
 | [2](#step-2--the-record-weights-on-a-geometry) | The record: weights on a geometry | `docs/adr` | **0335** | done |
 | [3a](#step-3--joints-as-items) | Joints in the scene and the document | `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
-| [3b](#step-3--joints-as-items) | Joints drawn and picked as bones | `src/view`, `src/tool`, `src/manipulator` | — | open |
+| [3b](#step-3--joints-as-items) | Joints drawn and picked as bones | `src/view`, `src/tool`, `src/manipulator` | — | done |
 | [4](#step-4--weight-groups-on-a-mesh) | Weight groups on a mesh | `api/brep` | 0335 | done |
 | [5](#step-5--weight-groups-in-the-document) | Weight groups in the document | `src/store`, `src/command`, `src/app` | 0335 | open |
 | [6a](#step-6--the-skin) | The skin evaluated | `src/scene` | **0336**, 0331, 0332, 0334 | open |
@@ -135,7 +135,7 @@ drafted.
 | [8a](#step-8--the-weight-brush) | Strokes by command, and weights as colours | `src/command`, `src/app`, `src/view` | — | open |
 | [8b](#step-8--the-weight-brush) | The brush in the views | `src/tool`, `src/view`, `src/app` | — | open |
 | [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | open |
-| [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | open |
+| [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | done |
 | [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | open |
 | [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334 | open |
 | [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange` | 0333 | open |
@@ -485,6 +485,23 @@ can start once 3a is committed.
 Cases pick a bone through a mesh, by its glyph and by its shape, and turn one with the
 manipulator.
 
+**State, 2026-12-24: 3b is done.** The rules are under Joints and Display flags in
+`docs/editor/Scene.md`, and in `docs/editor/PickingAndManipulators.md`.
+
+* **Files.** `Figure` and `Figures` are in `src/view/bone`, and the wireframe and the picker both
+  use them. `manipulator::Target` keeps each item's rest beside its placement. The switches
+  changed `ViewPort`, `src/app/ViewCommands.cxx`, `src/control/chrome/Area.cxx` and
+  `data/vgui.json`.
+* **There are two switches**, both on at the start: `view::show::joint` shows joints, and
+  `view::show::joint_in_front` draws and picks them over the meshes. Each view has its own.
+* **A bone belongs to the joint it starts at**, and runs to the nearest joint beneath, past a group
+  between them. A joint with no shown joint beneath it draws its own length and axis.
+* **For Cut-Out Authoring**: `Figures::enter()` takes an id, a world matrix and a tip, so a 2D joint
+  calls it as `Joint` does.
+* **For step 9**: a joint that has joints beneath it does not draw its own `tip()`, so a tool that
+  sets a length has to show it.
+* **Not checked**: the editor was not opened to look at the bones.
+
 ### Step 4 — Weight groups on a mesh
 
 `api/brep` gains weights in the form record 0335 chooses.
@@ -678,6 +695,36 @@ moved, and check the mirrored chain's names and matrices.
 
 Cases round-trip a skin, read one Blender exported, and pass the Khronos validator. They load a
 written file through `api/asset/media` and hold its `Skeleton` and influences to the scene's.
+
+**State, 2026-12-24: done.** The rules are under The scene, Reading glTF and Writing glTF in
+`docs/api/Interchange.md`.
+
+* **Files.** The records are `skin/Skin` and `mesh/Influence` in `api/interchange`. In
+  `gltf/internal`, `SkinReader` and `SkinWriter` do the work, `Marks` names what the writer adds,
+  and `Buffer` was split from `Writer` to make room. The cases are in `gltf/tests/SkinTest.cxx`,
+  with a scene for them in `tests/Skins.h` that step 11 can use.
+* **A point with no weight.** The glTF 2.0 specification says such a point has no matrix, since a
+  skinned mesh ignores its node. The writer therefore adds the node that holds the mesh as a joint,
+  bound by the identity. Blender's exporter adds a joint of its own for the same reason. In the
+  neutral scene the point stays with the node that holds the mesh.
+* **A skinned node with a place of its own** keeps it, and a second node at the top holds the mesh.
+  Joints with no ancestor in common gain one. `read()` takes both out again.
+* **For step 11**:
+  * The USD writer notes that a skin is left out. The reader makes none and has no note, so the
+    step adds the note glTF's reader has, for the editor to report until step 12.
+    `geomBindTransform` goes into each joint's `inverseBind`.
+  * `mesh::addInfluence()` keeps a point's list in order, and `skin::fits()` checks a skin.
+* **For step 12**:
+  * The reader notes each node with a skin, so an import says its mesh is at rest. The step takes
+    that note out, with the one a USD skin has.
+  * A point's weights are as the file gives them, and need not sum to one.
+  * Blender's added joint reads as a node named `neutral_bone`, and becomes a joint like any other.
+* **For step 13**: a skin's `inverseBind` takes a point from the space of the mesh to the joint's.
+  Every joint is a node, wherever it stands.
+* **For step 14**: `animation::Skeleton` has one matrix above every root joint. A skin whose root
+  joints have different parents loads with the first one's. That holds for the joint the writer adds
+  as well, so points with no weight can stand wrong in a game when the mesh is not beside the
+  skeleton's root.
 
 ### Step 11 — UsdSkel
 

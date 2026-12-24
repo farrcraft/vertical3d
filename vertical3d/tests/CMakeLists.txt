@@ -43,6 +43,7 @@ v3d_add_test(vertical3d
 	"script/TextTest.cxx"
 	"script/DeclarationsTest.cxx"
 	"view/GlyphsTest.cxx"
+	"view/BonesTest.cxx"
 	"view/WireframeVisitorTest.cxx"
 	"render/RIBExportVisitorTest.cxx"
 	"render/SceneTranslatorTest.cxx"

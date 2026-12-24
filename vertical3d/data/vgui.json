@@ -212,6 +212,8 @@
                     { "label": "Mesh", "type": "check", "context": "view", "command": "show::mesh" },
                     { "label": "Camera", "type": "check", "context": "view", "command": "show::camera" },
                     { "label": "Light", "type": "check", "context": "view", "command": "show::light" },
+                    { "label": "Joint", "type": "check", "context": "view", "command": "show::joint" },
+                    { "label": "Joint in Front", "type": "check", "context": "view", "command": "show::joint_in_front" },
                     { "label": "Handle", "type": "check", "context": "view", "command": "show::handle" },
                     { "label": "Grid", "type": "check", "context": "view", "command": "show::grid" }
                   ]

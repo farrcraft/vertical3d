@@ -28,6 +28,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Picker.h>
+#include <vertical3d/src/view/bone/Figure.h>
 #include <vertical3d/src/view/Glyphs.h>
 #include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/tests/support/Deformers.h>
@@ -241,15 +242,60 @@ BOOST_AUTO_TEST_CASE(picker_beneath_test) {
     BOOST_CHECK_EQUAL(box.item, group->id());
     BOOST_CHECK(!picker.pick(scene, *view, edge, v3d::editor::selection::SelectMask::Mesh).valid);
 
-    // a joint is picked by the same box, where its rest and its pose put it
+    // a joint is picked by its ball, where its rest and its pose put it
     const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
     joint->rest({ .position = glm::vec3(0.0F, -0.5F, 0.0F) });
     joint->translation(glm::vec3(-0.5F, 0.0F, 0.0F));
     scene.add(joint);
     const v3d::editor::tool::Picker::Hit bone = picker.pick(scene, *view,
-        screen(view, glm::vec3(-0.5F - v3d::editor::view::GROUP_REACH, -0.5F, 0.0F)), v3d::editor::selection::SelectMask::Object);
+        screen(view, glm::vec3(-0.5F - v3d::editor::view::bone::Figure::BALL, -0.5F, 0.0F)), v3d::editor::selection::SelectMask::Object);
     BOOST_CHECK(bone.valid);
     BOOST_CHECK_EQUAL(bone.item, joint->id());
+}
+
+/**
+ * Two joints inside a cube are picked through it, the first by the bone from it to the second. A
+ * view that does not draw joints in front picks the cube that hides them, and one that hides
+ * joints picks none.
+ **/
+BOOST_AUTO_TEST_CASE(picker_bone_test) {
+    using v3d::editor::selection::SelectMask;
+    using v3d::editor::view::ViewPort;
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> upper = boost::make_shared<v3d::editor::scene::item::Joint>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> lower = boost::make_shared<v3d::editor::scene::item::Joint>();
+    upper->rest({ .position = glm::vec3(-0.25F, 0.0F, 0.0F) });
+    lower->rest({ .position = glm::vec3(0.5F, 0.0F, 0.0F) });
+    lower->length(0.2F);
+    scene.add(cube);
+    scene.add(upper);
+    scene.add(lower);
+    BOOST_REQUIRE(scene.parent(lower->id(), upper->id()));
+
+    const boost::shared_ptr<ViewPort> view = frontView();
+    v3d::editor::tool::Picker picker;
+    const auto picked = [&](const glm::vec3& point) { return picker.pick(scene, *view, screen(view, point), SelectMask::Object).item; };
+    const glm::vec3 ball(-0.25F - (0.5F * v3d::editor::view::bone::Figure::BALL), 0.0F, 0.0F);
+    const glm::vec3 bone(0.05F, 0.0F, 0.0F);
+    const glm::vec3 tip(0.4F, 0.0F, 0.0F);
+    BOOST_CHECK_EQUAL(picked(ball), upper->id());
+    BOOST_CHECK_EQUAL(picked(bone), upper->id());
+    BOOST_CHECK_EQUAL(picked(tip), lower->id());
+    BOOST_CHECK_EQUAL(picked(glm::vec3(0.0F, 0.3F, 0.0F)), cube->id());
+
+    // a rectangle holds a joint once it holds its ball and every bone from it
+    BOOST_CHECK_EQUAL(inside(scene, glm::vec3(-0.3F, -0.1F, 0.0F), glm::vec3(0.2F, 0.1F, 0.0F), SelectMask::Object), 0U);
+    BOOST_CHECK_EQUAL(inside(scene, glm::vec3(-0.3F, -0.1F, 0.0F), glm::vec3(0.3F, 0.1F, 0.0F), SelectMask::Object), 1U);
+
+    view->show(ViewPort::JOINT_IN_FRONT, false);
+    BOOST_CHECK_EQUAL(picked(bone), cube->id());
+    // in front of the cube, the joints are nearer than it
+    upper->translation(glm::vec3(0.0F, 0.0F, 0.7F));
+    BOOST_CHECK_EQUAL(picked(bone), upper->id());
+    view->show(ViewPort::JOINT_IN_FRONT, true);
+    view->show(ViewPort::SHOW_JOINT, false);
+    BOOST_CHECK_EQUAL(picked(bone), cube->id());
 }
 
 BOOST_AUTO_TEST_CASE(picker_face_test) {

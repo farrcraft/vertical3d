@@ -127,6 +127,8 @@ Every item acts on one view, and each view keeps its own settings.
 | Show > Mesh | M | Shows or hides meshes |
 | Show > Camera | | Shows or hides cameras |
 | Show > Light | | Shows or hides lights |
+| Show > Joint | | Shows or hides joints |
+| Show > Joint in Front | | Draws joints over the meshes, or lets the meshes hide them |
 | Show > Handle | H | Shows or hides the manipulator and a curve's Bezier handles |
 | Show > Grid | G | Shows or hides the construction grid |
 | Navigate > Truck, Dolly, Zoom, Orbit, Pitch | | Makes a left drag with no key held move the camera that way, until the item is chosen again or a manipulator is chosen |
@@ -204,6 +206,6 @@ A viewport's header has four more menus. Each acts on that view, whatever view i
 | Camera | The camera the view shows, such as Front | The View menu's Camera items |
 | Shading | How the view draws: Flat, Smooth, Rendered, Wireframe or Points | The View menu's Shading items |
 | Mask | The select mask in use, such as Object | The Select menu's items |
-| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights and Handles, as on the View menu's Show submenu |
+| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights, Joints, Joints in Front and Handles, as on the View menu's Show submenu |
 
 The name of the camera menu is set on a pill while its area is active.

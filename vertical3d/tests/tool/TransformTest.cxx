@@ -23,6 +23,7 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -40,6 +41,8 @@
 #include <boost/make_shared.hpp>
 
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -506,6 +509,42 @@ BOOST_AUTO_TEST_CASE(transform_tool_set_rotate_test) {
     cubes.gesture(v3d::editor::tool::Transform::Mode::Rotate, glm::vec2(centre.x + 90.0F, centre.y), glm::vec2(centre.x, centre.y + 90.0F));
     BOOST_CHECK_CLOSE(cubes.left->translation().y, 0.5F, 0.5F);
     BOOST_CHECK_CLOSE(cubes.right->translation().y, -0.5F, 0.5F);
+}
+
+/**
+ * Turning a joint at a turned rest with the z ring swings the joint beneath it round, as one change
+ * that undo takes back.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_turns_a_joint_test) {
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> beneath = boost::make_shared<v3d::editor::scene::item::Joint>();
+    joint->rest({ .position = glm::vec3(0.25F, 0.0F, 0.0F), .rotation = glm::angleAxis(glm::half_pi<float>(), glm::vec3(0.0F, 1.0F, 0.0F)) });
+    beneath->rest({ .position = glm::vec3(0.0F, 0.5F, 0.0F) });
+    scene->add(joint);
+    scene->add(beneath);
+    BOOST_REQUIRE(scene->parent(beneath->id(), joint->id()));
+    joint->selected(true);
+    const auto place = [&scene](const boost::shared_ptr<v3d::editor::scene::item::Joint>& of) {
+        return glm::vec3(scene->evaluate().placed(of->id()).world[3]);
+    };
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), glm::vec3(0.25F, 0.5F, 0.0F)), 0.0001F);
+
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
+    transform->commands(history);
+    transform->mode(v3d::editor::tool::Transform::Mode::Rotate);
+    // the ring is ninety pixels round the joint, and the drag is a quarter turn clockwise
+    const glm::vec2 pivot = screen(*transform->view(), place(joint));
+    transform->button(1, true, pivot + glm::vec2(90.0F, 0.0F));
+    transform->motion(pivot + glm::vec2(0.0F, 90.0F));
+    transform->button(1, false, pivot + glm::vec2(0.0F, 90.0F));
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_CHECK_SMALL(glm::distance(place(joint), glm::vec3(0.25F, 0.0F, 0.0F)), 0.001F);
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), glm::vec3(0.75F, 0.0F, 0.0F)), 0.001F);
+
+    history->undo();
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), glm::vec3(0.25F, 0.5F, 0.0F)), 0.0001F);
 }
 
 BOOST_AUTO_TEST_CASE(transform_tool_set_scale_test) {

@@ -14,10 +14,12 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Visitor.h>
+#include <vertical3d/src/view/bone/Figures.h>
 
 #include <vector>
 
@@ -31,13 +33,17 @@ namespace v3d::editor::view {
 
 /**
  * Draws a scene in lines, onto one line canvas: every mesh as a wireframe, every curve through
- * its evaluated points, and every camera, light and group as its glyph, with a joint as a
- * group's. It draws what the ViewPort::Visible it is made with says a view draws.
+ * its evaluated points, and every camera, light and group as its glyph. A joint is a ball with a
+ * bone to each joint beneath it. It draws what the ViewPort::Visible it is made with says a view
+ * draws.
  *
  * A mesh is drawn through its world matrix, so the canvas carries the placement, not the
  * geometry. Each edge is drawn once, by the half edge ownsEdge() picks. A glyph is drawn
  * through its world matrix without the scale, so it keeps its size. A selected item is drawn
  * in the selection's colour.
+ *
+ * A joint is drawn once the walk leaves it, when the joints beneath it are known. Joints drawn in
+ * front go to the canvas drawn over the first.
  *
  * A selected curve item can also show what shapes it. It draws a small box at each control
  * point and the lines between a NURBS curve's control points. From each Bezier point it draws a
@@ -69,8 +75,8 @@ class WireframeVisitor final : public scene::Visitor {
      * Draw what a view draws.
      *
      * @param components which parts of each mesh and curve to draw as selected, or null for none
-     * @param over where the parts of a deformed mesh go while they are picked, or null for the
-     *        same canvas
+     * @param over where the joints drawn in front go, and the parts of a deformed mesh while they
+     *        are picked, or null for the same canvas
      **/
     WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, const ViewPort::Visible& visible,
         const scene::item::Components* components = nullptr, v3d::render::realtime::canvas::Line* over = nullptr);
@@ -91,7 +97,12 @@ class WireframeVisitor final : public scene::Visitor {
      * Append one item's curves, through its world matrix.
      **/
     void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
+
+    /**
+     * Take a joint, and append its bones when the walk leaves it.
+     **/
     void visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) override;
+    void leave(const boost::shared_ptr<scene::item::Item>& item) override;
 
  private:
     /**
@@ -99,7 +110,7 @@ class WireframeVisitor final : public scene::Visitor {
      **/
     static constexpr glm::vec4 wire{ 0.78F, 0.80F, 0.84F, 1.0F };
     /**
-     * An unselected camera or light, apart from the meshes around it.
+     * An unselected camera, light, group or joint, apart from the meshes around it.
      **/
     static constexpr glm::vec4 glyph{ 0.95F, 0.82F, 0.42F, 1.0F };
     /**
@@ -169,6 +180,7 @@ class WireframeVisitor final : public scene::Visitor {
     v3d::render::realtime::canvas::Line* over_;
     ViewPort::Visible visible_;
     const scene::item::Components* components_;
+    bone::Figures joints_;
     glm::vec4 wire_;
     glm::vec4 glyph_;
     glm::vec4 object_;

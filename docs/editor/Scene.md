@@ -448,7 +448,7 @@ six kinds:
 | Light | `Light` | An `Emission`: a point, distant or spot light, its colour and intensity, and a spot light's cone and soft edge in radians, with RI's standard shaders' defaults. A distant or spot light shines along its own +z axis |
 | Group | `Group` | Nothing of its own. It is a parent where no other item is to be one, and is drawn and picked as a box `GROUP_REACH` from its origin along each axis |
 | Curve | `Curve` | A shared `curve::Curves`, any number of curves each of its own type, which its transform places, and a `Style`: whether a render draws it, off by default, and the width it is rendered at. It is drawn and picked through its evaluated points. [Curves.md](../api/Curves.md) describes the types |
-| Joint | `Joint` | A rest pose, and a bone's length and axis, as [Joints](#joints) describes. It is drawn and picked as a group is |
+| Joint | `Joint` | A rest pose, and a bone's length and axis, as [Joints](#joints) describes. It is drawn and picked as [a bone](#joints) |
 
 - **Identity.** Each item has two ids.
   - `Node` gives each item an id from a process-wide counter. It is unique within one run, is
@@ -551,12 +551,12 @@ six kinds:
 - **Shared geometry.** Several mesh items can show one `BRep`, which
   [Shared geometry](#shared-geometry) describes.
 - **Visitors.** Code that reads the whole scene implements `scene::Visitor` and is passed to
-  `Scene::accept()`, which calls the `visit` for each item's kind with where one evaluation of
-  the scene puts it. Every `visit` is pure, so a new kind does not compile until each visitor
-  handles it. The walk is depth first: an item, then everything beneath it, then `leave()` for
-  it. `WireframeVisitor`, `RIBExportVisitor` and `Picker` work this way. The wireframe draws a
-  camera, a light, a group or a joint as its glyph, the picker picks it by that glyph, and the
-  export writes each light. A curve is drawn and picked as lines between its evaluated points,
+  `Scene::accept()`, which calls the `visit` for each item's kind with where one evaluation of the
+  scene puts it. Every `visit` is pure, so a new kind does not compile until each visitor handles
+  it. The walk is depth first: an item, then everything beneath it, then `leave()` for it.
+  `WireframeVisitor`, `RIBExportVisitor` and `Picker` work this way. The wireframe draws a camera,
+  a light or a group as its glyph and a joint as a bone, the picker picks it by those lines, and
+  the export writes each light. A curve is drawn and picked as lines between its evaluated points,
   through its world matrix, and always drawn, whichever kinds a view hides.
 - **Not the views' cameras.** Each viewport owns its camera. `engine::CameraProfiles` holds the
   camera profiles read from `data/cameras.json`, and the layout names one profile per view. A
@@ -741,6 +741,20 @@ and every joint beneath it. Any item may be a joint's parent, and a joint may be
 - **The bone.** `length()` is how far the bone runs from the joint, zero or more, and `axis()` which
   of the joint's own axes it runs along: x, y or z, either way. A new joint's runs 1 along +x.
   `tip()` is where it ends. A change of either turns nothing.
+- **How it is drawn.** A joint is a ball, and a bone from it to each joint beneath it. The bone runs
+  past an item of another kind that stands between the two joints. A joint with no shown joint
+  beneath it has one bone, to its own `tip()`. The ball is three rings about the joint's own axes,
+  and a bone is a thin octahedron. Their sizes follow the bones' lengths in the world. A bone
+  belongs to the joint it starts at, which is the one that turns it: it takes that joint's colour,
+  and a click on it selects that joint.
+- **In front.** A view draws joints over its meshes, on the canvas its handles are on, so a joint
+  inside a mesh is seen and picked through it. `view::show::joint_in_front` turns that off, and the
+  joints are then drawn and picked by depth, as other items are.
+- **The code that draws it.** `view::bone::Figures` makes each joint's `Figure` as a walk passes the
+  joints, and `view::bone::draw()` draws one. Both are given a joint's world matrix and tip rather
+  than a `Joint`, so any kind of bone can use them. The wireframe and the picker both do.
+- **Posing one.** A manipulator moves, turns and scales a joint from where its rest and its pose
+  put it. It writes the joint's own numbers, and never the rest.
 - **The base class.** `Bone` holds the rest and the length, and is what each kind of joint has in
   common. `Joint` adds the axis. `posed()`, `fromRest()` and `restFor()` in `scene/item/Bone.h` go
   between a rest, a placement and where a bone stands. `asBone()` gives an item as a bone, or null.
@@ -1187,9 +1201,10 @@ Background: [ADR-0134](../adr/editor/0134-editor-workspaces-and-layouts-live-in-
 
 - the scene canvas, which `ViewPort::draw()` fills with the construction grid and every mesh
   as a wireframe
-- the handle canvas, which the active manipulator fills when something is selected and the view
-  shows handles. The renderer hands the manipulator a `Screen`, the view's camera and region,
-  so neither the view nor the manipulator includes the other
+- the handle canvas, which `ViewPort::draw()` gives the joints drawn in front. The active
+  manipulator adds to it when something is selected and the view shows handles. The renderer hands
+  the manipulator a `Screen`, the view's camera and region, so neither the view nor the
+  manipulator includes the other
 
 The renderer turns each view into two passes, then adds one more pass for the ui:
 
@@ -1206,10 +1221,11 @@ A pass stays in the frame and clears its region every frame until it is removed.
 no longer shown, its two passes are removed. When a view is shown that was not, the `ui` pass is
 removed too, and is made again after the new view's, so the ui is always drawn last.
 
-**Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT` and
-`SHOW_HANDLE` all start on. The show commands (`view::show::grid`, `mesh`, `camera`, `light` and
-`handle`) toggle them on the *active view*, which is the view under the cursor. `SHOW_HANDLE`
-covers both the manipulator's handles and a selected curve's Bezier handles. Groups, joints and
+**Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT`, `SHOW_JOINT`,
+`JOINT_IN_FRONT` and `SHOW_HANDLE` all start on. The show commands (`view::show::grid`, `mesh`,
+`camera`, `light`, `joint`, `joint_in_front` and `handle`) toggle them on the *active view*, which
+is the view under the cursor. `SHOW_HANDLE` covers both the manipulator's handles and a selected
+curve's Bezier handles. `JOINT_IN_FRONT` says whether joints are drawn over the meshes. Groups and
 curves are always drawn. `ViewPort::visible()` turns the flags into a `ViewPort::Visible`, which
 says what the view draws and so what a click in it can pick.
 

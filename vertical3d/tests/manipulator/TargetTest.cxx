@@ -15,6 +15,7 @@
 #include <api/curve/BezierPoint.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
+#include <api/type/Transform.h>
 #include <vertical3d/src/command/Vertex.h>
 #include <vertical3d/src/manipulator/Motion.h>
 #include <vertical3d/src/manipulator/Target.h>
@@ -22,6 +23,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -332,6 +334,76 @@ BOOST_AUTO_TEST_CASE(target_beneath_a_parent_test) {
     const glm::mat4 world = scene.evaluate().placed(light->id()).world;
     BOOST_CHECK_SMALL(glm::distance(glm::vec3(world[3]), glm::vec3(1.0F, 4.0F, 0.0F)), 0.0001F);
     BOOST_CHECK_SMALL(glm::distance(glm::normalize(glm::vec3(world[0])), glm::vec3(-1.0F, 0.0F, 0.0F)), 0.0001F);
+}
+
+/**
+ * A joint is moved, turned and scaled from where its rest and its pose put it. The motion changes
+ * the joint's own numbers, which are measured from the rest, and leaves the rest alone. What is
+ * beneath the joint goes with it.
+ **/
+BOOST_AUTO_TEST_CASE(target_poses_a_joint_test) {
+    const glm::vec3 ALONG_X(1.0F, 0.0F, 0.0F);
+    const glm::vec3 ALONG_Y(0.0F, 1.0F, 0.0F);
+    const glm::vec3 ALONG_Z(0.0F, 0.0F, 1.0F);
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Group> group = boost::make_shared<v3d::editor::scene::item::Group>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> beneath = boost::make_shared<v3d::editor::scene::item::Joint>();
+    group->translation(glm::vec3(0.0F, 2.0F, 0.0F));
+    group->rotation(glm::angleAxis(glm::half_pi<float>(), ALONG_Z));
+    group->scale(glm::vec3(2.0F));
+    // mirrored on an axis, as a rest may be
+    const v3d::type::Transform rest{ .position = glm::vec3(1.0F, 0.5F, 0.0F), .rotation = glm::angleAxis(glm::half_pi<float>(), ALONG_Y),
+        .scale = glm::vec3(2.0F, 1.0F, -1.0F) };
+    joint->rest(rest);
+    joint->translation(glm::vec3(0.0F, 0.0F, 1.0F));
+    joint->rotation(glm::angleAxis(0.5F, ALONG_Z));
+    beneath->rest({ .position = ALONG_X });
+    scene.add(group);
+    scene.add(joint);
+    scene.add(beneath);
+    BOOST_REQUIRE(scene.parent(joint->id(), group->id()));
+    BOOST_REQUIRE(scene.parent(beneath->id(), joint->id()));
+    joint->selected(true);
+    const auto world = [&scene](const boost::shared_ptr<v3d::editor::scene::item::Joint>& of) { return scene.evaluate().placed(of->id()).world; };
+    const auto place = [&world](const boost::shared_ptr<v3d::editor::scene::item::Joint>& of) { return glm::vec3(world(of)[3]); };
+
+    // the pivot is at the joint in the world, and the handles' x axis runs along the joint's own
+    Target target = Target::selected(scene, SelectMask::Object);
+    BOOST_CHECK_SMALL(glm::distance(target.pivot(), place(joint)), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(target.axes() * ALONG_X, glm::normalize(glm::vec3(world(joint)[0]))), 0.0001F);
+
+    // a move in the world goes into the joint's own numbers, along the group's turned and scaled
+    // axes
+    const glm::vec3 from = place(joint);
+    const glm::vec3 under = place(beneath);
+    v3d::editor::manipulator::Motion motion;
+    motion.offset = ALONG_X;
+    target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    BOOST_CHECK_SMALL(glm::distance(place(joint), from + ALONG_X), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), under + ALONG_X), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(target.pivot(), from + ALONG_X), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(joint->translation(), glm::vec3(0.0F, -0.5F, 1.0F)), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(joint->scale(), glm::vec3(1.0F)), 0.0001F);
+
+    // a turn about the pivot turns the joint in the world, and swings the one beneath it round
+    const glm::vec3 pivot = target.pivot();
+    const glm::vec3 arm = place(beneath) - pivot;
+    const glm::vec3 along(world(joint)[0]);
+    motion = v3d::editor::manipulator::Motion();
+    motion.turn = glm::angleAxis(0.75F, glm::normalize(glm::vec3(1.0F, 2.0F, 3.0F)));
+    target.move(motion, pivot, glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    BOOST_CHECK_SMALL(glm::distance(place(joint), pivot), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(glm::vec3(world(joint)[0]), motion.turn * along), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(place(beneath), pivot + (motion.turn * arm)), 0.0001F);
+
+    // a stretch multiplies the joint's own scale, and the rest is as it was throughout
+    motion = v3d::editor::manipulator::Motion();
+    motion.stretch = glm::vec3(1.0F, 3.0F, 1.5F);
+    target.move(motion, pivot, target.axes());
+    BOOST_CHECK_SMALL(glm::distance(joint->scale(), motion.stretch), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(place(joint), pivot), 0.0001F);
+    BOOST_CHECK(joint->rest().matrix() == rest.matrix());
 }
 
 BOOST_AUTO_TEST_CASE(target_starts_where_shown_test) {

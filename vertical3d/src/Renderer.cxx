@@ -590,10 +590,11 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         // a view through a scene camera shows it as the scene stands this frame
         view::follow(scene, view.get());
         const selection::SelectMask mask = select_ ? select_->mask() : selection::SelectMask::Object;
-        // the handles, and the parts picked on a deformed mesh, go to a canvas of their own
-        // because they are an overlay, drawn in a second pass that does not depth test. On the
-        // scene's canvas they would be in the depth tested pass, where the grid's axis lines hide
-        // a handle in their plane and the deformed surface hides a part inside it
+        // the handles, the joints drawn in front, and the parts picked on a deformed mesh go to a
+        // canvas of their own. They are an overlay, drawn in a second pass that does not depth
+        // test. On the scene's canvas they would be in the depth tested pass, where the grid's
+        // axis lines hide a handle in their plane, and a mesh's surface hides a joint or a part
+        // inside it
         view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index]);
         if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);

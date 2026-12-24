@@ -152,6 +152,8 @@ boost::json::object Area::overlaysMenu(std::size_t area) {
         mark("Meshes", "check", "show::mesh", area),
         mark("Cameras", "check", "show::camera", area),
         mark("Lights", "check", "show::light", area),
+        mark("Joints", "check", "show::joint", area),
+        mark("Joints in Front", "check", "show::joint_in_front", area),
         mark("Handles", "check", "show::handle", area),
     };
     return boost::json::object{ { "label", "Overlays" }, { "icon", "icon:overlays" }, { "drop", true }, { "items", std::move(items) } };
@@ -277,6 +279,8 @@ std::vector<std::pair<std::string, bool>> Area::marks(const view::ViewPort& view
         { "view::show::mesh", view.shows(view::ViewPort::SHOW_MESH) },
         { "view::show::camera", view.shows(view::ViewPort::SHOW_CAMERA) },
         { "view::show::light", view.shows(view::ViewPort::SHOW_LIGHT) },
+        { "view::show::joint", view.shows(view::ViewPort::SHOW_JOINT) },
+        { "view::show::joint_in_front", view.shows(view::ViewPort::JOINT_IN_FRONT) },
         { "view::show::handle", view.shows(view::ViewPort::SHOW_HANDLE) },
         { "view::show::grid", view.shows(view::ViewPort::SHOW_GRID) },
     };

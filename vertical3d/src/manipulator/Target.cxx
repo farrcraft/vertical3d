@@ -19,6 +19,7 @@
 #include <api/curve/Curves.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveHandle.h>
@@ -26,6 +27,7 @@
 #include <vertical3d/src/scene/item/CurvePoint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 
@@ -150,7 +152,9 @@ Target Target::objects(const scene::Items& items, const scene::evaluation::Evalu
         if (item) {
             target.items_.push_back(item);
             target.parents_.push_back(evaluation.placed(item->id()).parent);
-            target.placements_.push_back(evaluation.pose(*item).placement);
+            const scene::Pose pose = evaluation.pose(*item);
+            target.placements_.push_back(pose.placement);
+            target.rests_.push_back(pose.rest.value_or(v3d::type::Transform()));
         }
     }
     return target;
@@ -263,7 +267,7 @@ glm::vec3 Target::pivot() const {
     std::size_t count = 0;
     if (!components_) {
         for (std::size_t index = 0; index < items_.size(); index++) {
-            sum += glm::vec3(parents_[index] * glm::vec4(placements_[index].position, 1.0F));
+            sum += glm::vec3(parents_[index] * glm::vec4(stands(index).position, 1.0F));
             count++;
         }
     } else {
@@ -294,6 +298,12 @@ glm::vec3 Target::pivot() const {
 
 /**
  **/
+v3d::type::Transform Target::stands(std::size_t index) const {
+    return scene::item::posed(rests_[index], placements_[index]);
+}
+
+/**
+ **/
 glm::quat Target::axes() const {
     if (items_.empty()) {
         return glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
@@ -301,7 +311,7 @@ glm::quat Target::axes() const {
     if (components_) {
         return scene::evaluation::orientation(parts_.empty() ? curves_.front().world : parts_.front().world);
     }
-    return glm::normalize(scene::evaluation::orientation(parents_.front()) * placements_.front().rotation);
+    return glm::normalize(scene::evaluation::orientation(parents_.front()) * stands(0).rotation);
 }
 
 /**
@@ -319,17 +329,20 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
     if (!components_) {
         // the turn is measured in world space and applies on top of the object's rotation in
         // the world, so it is carried into the parent's axes and multiplied on the left. A
-        // scale is in the object's own axes
+        // scale is in the object's own axes, and goes on the scale the object holds, since a
+        // bone's rest may be mirrored
         for (std::size_t index = 0; index < items_.size(); index++) {
-            v3d::type::Transform& placement = placements_[index];
+            v3d::type::Transform stood = stands(index);
             const glm::mat4& parent = parents_[index];
             const glm::quat axes = scene::evaluation::orientation(parent);
             const glm::quat turn = glm::inverse(axes) * motion.turn * axes;
-            placement.rotation = glm::normalize(turn * placement.rotation);
-            placement.scale = glm::max(placement.scale * motion.stretch, glm::vec3(minimum));
-            const glm::vec3 world(parent * glm::vec4(placement.position, 1.0F));
-            placement.position = glm::vec3(glm::inverse(parent) * glm::vec4(place(world), 1.0F));
-            items_[index]->placement(placement);
+            stood.rotation = glm::normalize(turn * stood.rotation);
+            const glm::vec3 world(parent * glm::vec4(stood.position, 1.0F));
+            stood.position = glm::vec3(glm::inverse(parent) * glm::vec4(place(world), 1.0F));
+            v3d::type::Transform own = scene::item::fromRest(rests_[index], stood);
+            own.scale = glm::max(placements_[index].scale * motion.stretch, glm::vec3(minimum));
+            placements_[index] = own;
+            items_[index]->placement(own);
         }
         return;
     }

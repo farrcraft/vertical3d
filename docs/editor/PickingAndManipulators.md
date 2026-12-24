@@ -7,7 +7,7 @@ selection.
 
 A pick answers "what is under the cursor?" with a CPU ray cast against the meshes. No GPU work
 or readback is involved, so a pick is answered inside the click's event handler. A camera or a
-light is picked by its glyph, the lines it is drawn with.
+light is picked by its glyph, the lines it is drawn with, and a joint by its ball and its bones.
 
 `v3d::editor::tool::Picker` builds a `v3d::type::geometry::Ray` with `Camera::ray()`, which
 unprojects the cursor at the near and far depths. It returns a `Picker::Hit`: whether anything
@@ -21,12 +21,15 @@ What a click tests depends on the select mask:
 | Vertex, Edge | Each vertex or edge projected to the screen; within 5 pixels of the cursor counts | Nearest to the camera |
 | Vertex, Handle, on a curve | Each control point, or each Bezier handle, projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Object, Light, Camera, on a light or a camera | Each segment of its glyph projected to the screen; within 5 pixels counts | Nearest to the camera |
+| Object, on a joint | Each segment of its ball and bones projected to the screen; within 5 pixels counts | Nearest to the camera, and over everything else while the view draws joints in front |
 
 Vertices, edges and glyphs are drawn one pixel wide and have no area, so they are found by
 screen distance instead of by the ray. Every candidate is measured by its depth in the view, from
 0 at the near plane to 1 at the far one. A mesh is measured where the ray meets it, and a segment
 at its point nearest the cursor. A mesh and a glyph under one click are therefore compared
-fairly, in a perspective view and an orthographic one.
+fairly, in a perspective view and an orthographic one. A joint drawn in front is the exception. It
+wins over any mesh or glyph under the click, as it is drawn over them, and the nearest joint wins
+among joints.
 
 Rules the picker follows:
 
@@ -42,9 +45,9 @@ Rules the picker follows:
   reaches it.
 - A click picks only what the view draws. `ViewPort::visible()` returns a `ViewPort::Visible` from
   the view's display flags and the camera it looks through, and drawing, the picker and the
-  transform tool all ask it. A view that hides lights picks no light, and one that hides handles
-  picks no curve handle and grabs no manipulator handle. A view through a scene camera never
-  picks that camera.
+  transform tool all ask it. A view that hides lights picks no light, one that hides joints no
+  joint, and one that hides handles picks no curve handle and grabs no manipulator handle. A view
+  through a scene camera never picks that camera.
 - The view's camera matrices are rebuilt before the cast, so a pick does not depend on a frame
   having been drawn since the camera moved.
 
@@ -199,7 +202,8 @@ One mode is active at a time, and the Select mode shows no handles.
 **What the handles move follows the select mask.** `Target` holds it. Under a mask that selects
 whole items it is the selected items of the kinds the mask takes, and a manipulator writes their
 transforms. A light mask therefore moves the selected lights and leaves a selected mesh where it
-is. A camera or a light ignores its scale. In a component mode it is the
+is. A camera or a light ignores its scale. A joint is moved from where its rest and its pose put
+it, and what is written is its own placement, measured from the rest. In a component mode it is the
 distinct vertices of the selected components: one for a vertex, two for an edge, and the loop of
 a face. A vertex shared by two selected components moves once. Two meshes can share one geometry,
 as an import makes of two nodes on one mesh. A vertex both of them select moves once, as the
@@ -266,10 +270,10 @@ More rules:
 - A rotate ring that is nearly edge-on to the view cannot be grabbed. In an axis view, only the
   ring facing the viewer can be turned.
 - The scale manipulator always uses the object's own axes, whatever the coordinate space. For a
-  set, the handles follow the first selected object's axes, and each object scales along its
-  own. Each scale factor is kept at 0.01 or above, and so is the factor a distance from the
-  pivot scales by, so a drag cannot turn an object or a set inside out. Mirroring is not
-  possible.
+  set, the handles follow the first selected object's axes, and each object scales along its own.
+  A joint's own scale is measured from its rest. Each scale factor is kept at 0.01 or above, and
+  so is the factor a distance from the pivot scales by, so a drag cannot turn an object or a set
+  inside out. Mirroring is not possible.
 - In local space, the handles line up with the first selected object's axes.
 - `Manipulator::Space` is Global or Local and starts as Global. No command changes it yet.
 - Changing the mode ends any drag under way, and the change made so far is recorded for undo.

@@ -468,6 +468,13 @@ BOOST_FIXTURE_TEST_CASE(a_viewports_header_is_dressed_as_menus, Chrome) {
     BOOST_CHECK(number(grid->event()) == static_cast<int>(layout.areas()[1].id));
     BOOST_CHECK(!grid->checked());
     BOOST_CHECK(bar->find("view::show::mesh")->checked());
+    BOOST_REQUIRE(bar->find("view::show::joint") && bar->find("view::show::joint_in_front"));
+    BOOST_CHECK(bar->find("view::show::joint")->checked());
+    BOOST_CHECK(bar->find("view::show::joint_in_front")->checked());
+    views->of(1)->show(ViewPort::JOINT_IN_FRONT, false);
+    sync();
+    BOOST_CHECK(bar->find("view::show::joint")->checked());
+    BOOST_CHECK(!bar->find("view::show::joint_in_front")->checked());
 
     BOOST_CHECK(header(0)->menu(1)->emphasis());
     BOOST_CHECK(!bar->menu(1)->emphasis());

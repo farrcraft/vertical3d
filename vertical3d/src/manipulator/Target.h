@@ -16,6 +16,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 
+#include <cstddef>
 #include <functional>
 #include <utility>
 #include <vector>
@@ -50,6 +51,10 @@ namespace v3d::editor::manipulator {
  * object of an object target is beneath another. An object target also takes each object's
  * placement from the evaluation, which a curve may give it, and a drag moves the object on
  * from there. A move writes the whole placement into the object.
+ *
+ * A bone's placement is measured from its rest. A target moves the bone from where its rest and
+ * its placement put it, and writes the placement that puts it where it goes. The rest is left as
+ * it is.
  *
  * The pivot is the mean of the objects' origins, or of the distinct vertices, control points
  * and handles, in world space. For one object it is the object's origin.
@@ -173,6 +178,11 @@ class Target final {
 
  private:
     /**
+     * @return where an object of an object target stands in its parent's space
+     **/
+    v3d::type::Transform stands(std::size_t index) const;
+
+    /**
      * Move every vertex, control point and handle of a component target to where a function
      * puts it, and bring the normals of the faces around the moved vertices up to date.
      * @param moved given an object's world matrix and a point in its own space, where the point
@@ -211,6 +221,9 @@ class Target final {
     // for an object target, each object's placement, as the evaluation found it and as each
     // move has left it since
     std::vector<v3d::type::Transform> placements_;
+    // for an object target, the rest each placement is measured from, which is the parent's
+    // origin for an object that is not a bone
+    std::vector<v3d::type::Transform> rests_;
     std::vector<Part> parts_;
     std::vector<CurvePart> curves_;
     bool components_;
