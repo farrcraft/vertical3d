@@ -10,10 +10,18 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+### Added
+
+- A mesh in the editor can hold an ordered stack of deformers, each with a name, a switch and
+  keyable numbers. The `deform::*` commands change it from a script, with undo. No kind of deformer
+  ships yet.
+
 ### Changed
 
-- The editor gains the graph that will compute one item from others. Nothing uses it yet, and scenes
-  evaluate as before.
+- The editor computes an item again only when something it depends on changes. Scenes evaluate as
+  before.
+- Scene documents are at schema version 8. A version 7 document is read, and migrated on its first
+  write.
 
 ## [0.3.0] - 2026-12-23
 

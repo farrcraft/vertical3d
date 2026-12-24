@@ -7,9 +7,11 @@
 
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include "Placed.h"
+#include "Shape.h"
 
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/ext/quaternion_float.hpp>
@@ -46,6 +48,22 @@ Pose Evaluation::pose(const item::Item& item) const {
  **/
 void Evaluation::pose(unsigned int id, const Pose& pose) {
     poses_[id] = pose;
+}
+
+/**
+ **/
+Shape Evaluation::shape(const item::Mesh& mesh) const {
+    const auto found = shapes_.find(mesh.id());
+    if (found != shapes_.end()) {
+        return found->second;
+    }
+    return { .geometry = mesh.geometry(), .source = { .geometry = mesh.geometry() }, .revision = mesh.geometry()->changes() };
+}
+
+/**
+ **/
+void Evaluation::shape(unsigned int id, const Shape& shape) {
+    shapes_[id] = shape;
 }
 
 /**

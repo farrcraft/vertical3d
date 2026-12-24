@@ -33,6 +33,7 @@
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Create.h>
+#include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Group.h>
 #include <vertical3d/src/command/Import.h>
@@ -534,7 +535,7 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
         if (!item || given) {
             continue;
         }
-        if (!scene::declares(item->kind(), path)) {
+        if (!scene::declares(*item, path)) {
             return v3d::type::fail("set: " + item->name() + " has no " + path);
         }
         const scene::Pose from = shown.pose(*item);
@@ -542,7 +543,7 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
         std::map<std::string, float> wanted = was;
         wanted[path] = value;
         const scene::Pose to = scene::posed(item->kind(), from, wanted);
-        if (!to.lens.valid() || !to.emission.valid()) {
+        if (!scene::valid(*item, to)) {
             return v3d::type::fail("set: " + std::format("{}", value) + " is not a " + path + " " + item->name() + " can take");
         }
         changes = changes || !scene::changed(was, scene::values(item->kind(), to, glm::vec3(0.0F))).empty();
@@ -565,6 +566,18 @@ Outcome Document::set(const scene::Items& items, const std::string& path, float 
     return Done{ .message = "set " + path + " on " + Document::items(planned.size()), .undoable = true };
 }
 
+Outcome Document::deform(const command::Deform::Made& made) {
+    if (!made) {
+        return std::unexpected(made.error());
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = (*made)->said(), .undoable = false };
+    }
+    return commit(*made, (*made)->said());
+}
+
+/**
+ **/
 Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset) {
     selection::SelectMask mask = selection::SelectMask::Vertex;
     switch (kind) {

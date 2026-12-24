@@ -37,6 +37,15 @@ declare namespace create.poly {
     function plane(): void;
 }
 
+declare namespace deform {
+    function add(args?: { item?: string; kind?: string; name?: string }): void;
+    function enable(args?: { item?: string; deformer?: string; on?: boolean }): void;
+    function remove(args?: { item?: string; deformer?: string }): void;
+    function rename(args?: { item?: string; deformer?: string; name?: string }): void;
+    function reorder(args?: { item?: string; deformer?: string; place?: number }): void;
+    function set(args?: { item?: string; deformer?: string; setting?: string; value?: number }): void;
+}
+
 declare namespace edit {
     function hide(args?: { items?: string[] }): void;
     function isolate(args?: { items?: string[] }): void;

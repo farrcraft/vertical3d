@@ -9,6 +9,7 @@
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include <string>
@@ -45,7 +46,13 @@ void Edit::apply(scene::item::Item* item, const Values& values) {
         case scene::item::Item::Kind::Curve:
             static_cast<scene::item::Curve*>(item)->style(values.style);
             break;
-        case scene::item::Item::Kind::Mesh:
+        case scene::item::Item::Kind::Mesh: {
+            scene::item::Mesh* const mesh = static_cast<scene::item::Mesh*>(item);
+            if (!values.pose.deformers.empty()) {
+                mesh->deformers(scene::deformers(*mesh, values.pose));
+            }
+            break;
+        }
         case scene::item::Item::Kind::Group:
             break;
     }
@@ -62,7 +69,7 @@ bool Edit::same(const Values& first, const Values& second) {
         left.projection == right.projection && left.fov == right.fov && left.extent == right.extent &&
         left.clipping == right.clipping && lit.type == other.type && lit.colour == other.colour &&
         lit.intensity == other.intensity && lit.cone == other.cone && lit.delta == other.delta &&
-        first.style == second.style;
+        first.pose.deformers == second.pose.deformers && first.style == second.style;
 }
 
 /**

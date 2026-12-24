@@ -37,8 +37,8 @@ not of its parameter's type. A command that runs and then cannot do what it was 
 as a notice, as it does from a menu, and returns the refusal, which `run()` returns in turn. A
 script is told what the command returned, whatever the journal lists.
 
-The commands a script can run are those of `EditCommands`, `MaterialCommands`, `PlaybackCommands`
-and `RenderCommands`, the select masks, the transform modes, `project::save`,
+The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
+`PlaybackCommands` and `RenderCommands`, the select masks, the transform modes, `project::save`,
 `project::import_scene`, `project::export_scene` and `workspace::open`. A command that
 takes the whole event, such as a held camera move or an area's command, is not one, nor is a
 dialog's button.
@@ -74,6 +74,12 @@ dialog's button.
 | `material::rename_slot` | `item`, `slot`, `name` | [Materials](#materials) |
 | `material::remove_slot` | `item`, `slot` | [Materials](#materials) |
 | `material::read_textures` | `file`, `preset`, `set`, `material`, `items` | [Materials](#materials) |
+| `deform::add` | `item`, `kind`, `name` | [Deformers](#deformers) |
+| `deform::remove` | `item`, `deformer` | [Deformers](#deformers) |
+| `deform::rename` | `item`, `deformer`, `name` | [Deformers](#deformers) |
+| `deform::enable` | `item`, `deformer`, `on` | [Deformers](#deformers) |
+| `deform::reorder` | `item`, `deformer`, `place` | [Deformers](#deformers) |
+| `deform::set` | `item`, `deformer`, `setting`, `value` | [Deformers](#deformers) |
 | `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
@@ -271,6 +277,26 @@ and `set` one set of a folder that holds several. The set goes into the `materia
 new one named for the set. The `items` then wear it, the selected meshes by default. An empty list
 gives it to none.
 
+## Deformers
+
+Each `deform::*` command changes the deformers of one mesh item, which
+[Scene.md](Scene.md#deformers) describes. The `item` left out is the one selected mesh, and the
+`deformer` left out is the item's only one. Each then fills its parameter. A command with neither
+one to take nor one named is refused. None is on a menu. The editor has no kind of deformer of its
+own, so `deform::add` finds a kind only when a caller has added one to `Scene::kinds()`.
+
+- **`deform::add`** adds a deformer of a `kind`, to run after the others. It is called `name`, or
+  its kind's name with a capital when none is given. A name another of the item's deformers has is
+  made unique, as an item's is.
+- **`deform::remove`** takes one out, with the curves of its numbers.
+- **`deform::rename`** gives one a `name`, made unique the same way.
+- **`deform::enable`** switches one on or off, as `on` says, and flips it when `on` is left out.
+- **`deform::reorder`** moves one to a `place` in the order, 0 for the first to run. A place the
+  stack does not have is refused.
+- **`deform::set`** gives a `setting` of one a `value`. A setting the deformer does not have, and a
+  value outside the setting's range, are refused. It does what `edit::set` does with the number's
+  path, so auto key keys it.
+
 ## Setting values by name
 
 A script sets by value what a person sets with the properties editor, the timeline editor or a
@@ -287,8 +313,8 @@ left out is refused before anything changes.
   default, named by its `path` as [Animation.md](Animation.md#what-is-keyed) lists them. Each
   item starts from what the current frame shows, as `transform::place` does, and takes the value.
   An angle is one of the three the item turns through in its own order, and the other two keep
-  theirs. A path an item does not declare, and a value that leaves a lens or an emission invalid,
-  are refused, and no item changes. It is one `command::Edit` over every item, named
+  theirs. A path an item does not declare, and a value that its lens, emission or deformer cannot
+  hold, are refused, and no item changes. It is one `command::Edit` over every item, named
   `set <path>`, and auto key keys it with the edit, as an edit in the properties editor is keyed.
   Items that hold the value already change nothing.
 - **`timeline::range`** gives the timeline its `start`, `end` and `rate` through

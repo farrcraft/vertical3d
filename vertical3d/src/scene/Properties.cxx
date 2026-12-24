@@ -7,8 +7,10 @@
 
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 
 #include <algorithm>
 #include <array>
@@ -173,8 +175,20 @@ const std::vector<std::string>& properties(item::Item::Kind kind) {
 
 /**
  **/
-bool declares(item::Item::Kind kind, const std::string& path) {
-    const std::vector<std::string>& paths = properties(kind);
+std::vector<std::string> properties(const item::Item& item) {
+    std::vector<std::string> paths = properties(item.kind());
+    if (item.kind() == item::Item::Kind::Mesh) {
+        for (const auto& [path, number] : static_cast<const item::Mesh&>(item).deformers().numbers()) {
+            paths.push_back(path);
+        }
+    }
+    return paths;
+}
+
+/**
+ **/
+bool declares(const item::Item& item, const std::string& path) {
+    const std::vector<std::string> paths = properties(item);
     return std::find(paths.begin(), paths.end(), path) != paths.end();
 }
 
@@ -186,8 +200,29 @@ Pose pose(const item::Item& item) {
         found.lens = static_cast<const item::Camera&>(item).lens();
     } else if (item.kind() == item::Item::Kind::Light) {
         found.emission = static_cast<const item::Light&>(item).emission();
+    } else if (item.kind() == item::Item::Kind::Mesh) {
+        for (const auto& [path, number] : static_cast<const item::Mesh&>(item).deformers().numbers()) {
+            found.deformers.push_back({ .path = path, .value = number });
+        }
     }
     return found;
+}
+
+/**
+ **/
+deform::Stack deformers(const item::Mesh& mesh, const Pose& pose) {
+    deform::Stack stack = mesh.deformers();
+    for (const Pose::Setting& setting : pose.deformers) {
+        stack.set(setting.path, setting.value);
+    }
+    return stack;
+}
+
+/**
+ **/
+bool valid(const item::Item& item, const Pose& pose) {
+    return pose.lens.valid() && pose.emission.valid() &&
+        (item.kind() != item::Item::Kind::Mesh || deformers(static_cast<const item::Mesh&>(item), pose).valid());
 }
 
 /**
@@ -202,6 +237,9 @@ std::map<std::string, float> values(item::Item::Kind kind, const Pose& pose, con
     }
     for (const Pose::Property& property : added(kind)) {
         found[property.path] = property.read(pose);
+    }
+    for (const Pose::Setting& setting : pose.deformers) {
+        found[setting.path] = setting.value;
     }
     return found;
 }
@@ -251,6 +289,9 @@ Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>&
         if (found != values.end()) {
             property.write(&pose, found->second);
         }
+    }
+    for (Pose::Setting& setting : pose.deformers) {
+        setting.value = either(values, setting.path, setting.value);
     }
     return pose;
 }

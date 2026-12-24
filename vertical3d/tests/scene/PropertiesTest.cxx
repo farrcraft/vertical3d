@@ -3,10 +3,13 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Primitives.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <cmath>
 #include <cstddef>
@@ -63,10 +66,17 @@ BOOST_AUTO_TEST_CASE(properties_declared_test) {
     BOOST_CHECK_EQUAL(v3d::editor::scene::properties(v3d::editor::scene::item::Item::Kind::Group).size(), 9U);
     BOOST_CHECK_EQUAL(v3d::editor::scene::properties(v3d::editor::scene::item::Item::Kind::Camera).size(), 13U);
     BOOST_CHECK_EQUAL(v3d::editor::scene::properties(v3d::editor::scene::item::Item::Kind::Light).size(), 15U);
-    BOOST_CHECK(v3d::editor::scene::declares(v3d::editor::scene::item::Item::Kind::Mesh, "rotation.y"));
-    BOOST_CHECK(v3d::editor::scene::declares(v3d::editor::scene::item::Item::Kind::Camera, "lens.fov"));
-    BOOST_CHECK(!v3d::editor::scene::declares(v3d::editor::scene::item::Item::Kind::Mesh, "lens.fov"));
-    BOOST_CHECK(!v3d::editor::scene::declares(v3d::editor::scene::item::Item::Kind::Light, "rotation"));
+    v3d::editor::scene::item::Mesh mesh(v3d::brep::cube());
+    BOOST_CHECK(v3d::editor::scene::declares(mesh, "rotation.y"));
+    BOOST_CHECK(v3d::editor::scene::declares(v3d::editor::scene::item::Camera(), "lens.fov"));
+    BOOST_CHECK(!v3d::editor::scene::declares(mesh, "lens.fov"));
+    BOOST_CHECK(!v3d::editor::scene::declares(v3d::editor::scene::item::Light(), "rotation"));
+
+    // a mesh adds the numbers of its deformers
+    BOOST_CHECK(!v3d::editor::scene::declares(mesh, "deformer.3.x"));
+    mesh.deformers(v3d::editor::test::offset(3, 2.0F));
+    BOOST_CHECK(v3d::editor::scene::declares(mesh, "deformer.3.x"));
+    BOOST_CHECK_EQUAL(v3d::editor::scene::properties(mesh).size(), 13U);
 }
 
 BOOST_AUTO_TEST_CASE(properties_changed_test) {

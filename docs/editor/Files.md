@@ -49,9 +49,9 @@ A scene document is a SQLite database, read and written by `v3d::editor::store::
 
 **The header.** The database's `application_id` is `0x56334453` ("V3DS"), so a database another
 program wrote is refused. Its `user_version` is the version of the tables,
-`store::Scene::SCHEMA_VERSION`, which is 7.
+`store::Scene::SCHEMA_VERSION`, which is 8.
 
-**The tables.** All seven are `STRICT`, so a value of the wrong type is refused as it is written.
+**The tables.** All eight are `STRICT`, so a value of the wrong type is refused as it is written.
 
 | Table | Column | Holds |
 |---|---|---|
@@ -85,6 +85,14 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `name` | What the material is called |
 | | `type_version` | The version of its payload, `store::MaterialCodec::VERSION`, which is 2 |
 | | `payload` | A JSON object of what the material holds. The table checks that it is JSON |
+| `deformers` | `id` | The deformer's id, which no item and no other deformer of the document has, the primary key |
+| | `item` | The mesh item whose stack it is in. Deleting the item deletes its deformers |
+| | `position` | Its place in the stack, from 0 for the first to run |
+| | `name` | What the deformer is called |
+| | `kind` | The name of its kind |
+| | `enabled` | 1 when it is on, and 0 when it is off |
+| | `type_version` | The version of its payload, `store::Scene::DEFORMER_VERSION`, which is 1 |
+| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. The table checks that it is JSON |
 
 **The kinds**, a mesh at version 3 and the others at version 2. Every kind's payload
 holds `order`, the item's rotation order, as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what
@@ -168,14 +176,12 @@ on the edge it was on.
 **Reading.** `store::Scene::read` replaces the whole scene, in the saved order, with the saved
 document ids and parents, and nothing comes back selected. It returns a `type::Failure`, and
 leaves the scene untouched, if any of the following is true. The reason names the document, then
-the item, curve or material at fault, then what is wrong with it. A null scene is a caller's bug
-and throws
-`std::invalid_argument`.
+the item, curve, material or deformer at fault, then what is wrong with it. A null scene is a
+caller's bug and throws `std::invalid_argument`.
 
 - the file is not a database, or its `application_id` is not the editor's
-- its schema version, or any item's, geometry's or material's type version, is newer than this
-  build's, or
-  is one no build wrote
+- its schema version, or any item's, geometry's, material's or deformer's type version, is newer
+  than this build's, or is one no build wrote
 - an item's kind is not one this build reads
 - a payload is missing a field its version defines, has one it does not define, or has a value
   of the wrong type or out of range. An `order` that is not one of the six is out of range
@@ -196,11 +202,15 @@ and throws
 - a blob belongs to an item whose kind writes none
 - `next_id` is missing or is not above every id the document holds
 - an item's parent is not an item the document holds, or an item is its own ancestor
-- a curve drives a property its owner's kind does not declare, has no keys, or is newer than this
-  build's curves
+- a curve drives a property its owner does not declare, has no keys, or is newer than this build's
+  curves
 - a curve's keys do not fill their blob, are not finite, do not rise in frame, or have an
   interpolation that is not step, linear or Bezier
 - a material's id is not a UUID in lower case, or is the nil one
+- a deformer's kind is not one this build has, its item is not a mesh, its name is empty or
+  another's in the stack, or its id is not one the document has given
+- a deformer lacks a number for one of its kind's settings, has one for a setting there is not, or
+  has one outside the setting's range
 - the timeline's rate is not a positive number, its range runs backwards, or its frame is
   outside the range
 - the unit of length is a symbol this build does not have
@@ -260,25 +270,26 @@ that does not move it is not saved.
 Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions
 1 to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column.
 Versions 1 to 5 have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no
-`materials` table. A read takes an older document
+`materials` table. Versions 1 to 7 have no `deformers` table. A read takes an older document
 as it is. Every item of a version 1 document is at the top of the scene, and nothing in a
 version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty name,
 and every item of a version 1 to 4 document is shown in the views and in renders. A version 1 to 6
-document has no materials. The first
-write to it adds what it lacks and sets the version to 7, in the same transaction as the rest of
+document has no materials, and no mesh of a version 1 to 7 document is deformed. The first
+write to it adds what it lacks and sets the version to 8, in the same transaction as the rest of
 the write.
 
 A mesh and the geometry are at version 3, the other kinds and the materials at version 2, and the
-curves at version 1. A material at version 1 has no `position` on its shaders and nodes, and reads
-with none. Its row is written at version 2 when the material changes. A geometry at version 1 has
-its three blobs alone, and reads with no attributes, so every face is flat. One at version 2 has no
-`slots` blob, and reads with no material slots. A mesh at version 2 has no `materials`, and reads
-with none on any slot. The first write to the document writes every geometry at an older version
-again at version 3, under its id, whether it changed or not. A row at version 1 of its kind has no
-`order` in its payload, and its item turns in `XYZ`. A mesh at version 1 has an empty payload and
-holds its geometry's three blobs in `buffers`, so each one reads back with geometry of its own. A
-read takes such a row as it is. The first write to the document writes every row at an older
-version again at its kind's version, whether its item changed or not.
+curves and the deformers at version 1. A material at version 1 has no `position` on its shaders
+and nodes, and reads with none. Its row is written at version 2 when the material changes. A
+geometry at version 1 has its three blobs alone, and reads with no attributes, so every face is
+flat. One at version 2 has no `slots` blob, and reads with no material slots. A mesh at version 2
+has no `materials`, and reads with none on any slot. The first write to the document writes every
+geometry at an older version again at version 3, under its id, whether it changed or not. A row at
+version 1 of its kind has no `order` in its payload, and its item turns in `XYZ`. A mesh at
+version 1 has an empty payload and holds its geometry's three blobs in `buffers`, so each one
+reads back with geometry of its own. A read takes such a row as it is. The first write to the
+document writes every row at an older version again at its kind's version, whether its item
+changed or not.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,
 and no edit is pending. A read changes no item's values, which

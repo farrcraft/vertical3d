@@ -1,0 +1,105 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <vertical3d/src/scene/deform/Deformer.h>
+#include <vertical3d/src/scene/deform/Kind.h>
+#include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/Scene.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+#include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/trigonometric.hpp>
+#include <glm/vec3.hpp>
+
+namespace v3d::editor::test {
+
+/**
+ * A kind of deformer that adds to every point, or, with half on, only to those the item holds above
+ * its middle.
+ **/
+class Offset final : public scene::deform::Kind {
+ public:
+    const std::string& name() const noexcept override {
+        return name_;
+    }
+
+    const std::vector<Setting>& settings() const noexcept override {
+        return settings_;
+    }
+
+    void apply(const Given& given, std::span<glm::vec3> points) const override {
+        const glm::vec3 by(given.numbers.at("x"), given.numbers.at("y"), given.numbers.at("z"));
+        for (std::size_t each = 0; each < points.size(); each++) {
+            if (given.numbers.at("half") < 0.5F || given.geometry.vertex(static_cast<v3d::brep::Index>(each))->point().y > 0.0F) {
+                points[each] += by;
+            }
+        }
+    }
+
+ private:
+    const std::string name_ = "offset";
+    const std::vector<Setting> settings_ = {
+        { .name = "x", .initial = 1.0F, .minimum = -10.0F, .maximum = 10.0F },
+        { .name = "y", .minimum = -10.0F, .maximum = 10.0F },
+        { .name = "z", .minimum = -10.0F, .maximum = 10.0F },
+        { .name = "half" } };
+};
+
+/**
+ * A kind of deformer that turns every point about z, so it gives another result before an Offset
+ * than after it.
+ **/
+class Turn final : public scene::deform::Kind {
+ public:
+    const std::string& name() const noexcept override {
+        return name_;
+    }
+
+    const std::vector<Setting>& settings() const noexcept override {
+        return settings_;
+    }
+
+    void apply(const Given& given, std::span<glm::vec3> points) const override {
+        for (glm::vec3& point : points) {
+            point = by(given.numbers.at("angle")) * point;
+        }
+    }
+
+    static glm::quat by(float degrees) {
+        return glm::angleAxis(glm::radians(degrees), glm::vec3(0.0F, 0.0F, 1.0F));
+    }
+
+ private:
+    const std::string name_ = "turn";
+    const std::vector<Setting> settings_ = { { .name = "angle", .initial = 90.0F, .minimum = -180.0F, .maximum = 180.0F } };
+};
+
+/**
+ * Give a scene the kinds the cases deform with.
+ **/
+inline void deformable(scene::Scene* scene) {
+    scene->kinds().add(boost::make_shared<Offset>());
+    scene->kinds().add(boost::make_shared<Turn>());
+}
+
+/**
+ * A stack of one deformer that adds x to every point, called Offset.
+ **/
+inline scene::deform::Stack offset(std::int64_t id, float x) {
+    scene::deform::Stack stack;
+    stack.add({ .id = id, .name = "Offset", .kind = boost::make_shared<Offset>(), .numbers = { { "x", x } } });
+    return stack;
+}
+
+};  // namespace v3d::editor::test

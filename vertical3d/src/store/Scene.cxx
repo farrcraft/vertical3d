@@ -22,6 +22,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/store/internal/Deformers.h>
 #include <vertical3d/src/store/internal/Inserts.h>
 #include <vertical3d/src/store/internal/Loaded.h>
 #include <vertical3d/src/store/internal/Materials.h>
@@ -213,7 +214,7 @@ bool migrate(v3d::database::Database* database, std::int32_t version) {
         return true;
     }
     // the step from each version is at the version less one
-    const std::array steps{ MIGRATE_FROM_1, MIGRATE_FROM_2, MIGRATE_FROM_3, MIGRATE_FROM_4, MIGRATE_FROM_5, MIGRATE_FROM_6 };
+    const std::array steps{ MIGRATE_FROM_1, MIGRATE_FROM_2, MIGRATE_FROM_3, MIGRATE_FROM_4, MIGRATE_FROM_5, MIGRATE_FROM_6, internal::MIGRATE_FROM_7 };
     static_assert(std::tuple_size_v<decltype(steps)> == Scene::SCHEMA_VERSION - 1);
     return std::ranges::all_of(std::span(steps).subspan(static_cast<std::size_t>(version) - 1),
         [database](const char* step) { return database->execute(step); }) && database->userVersion(Scene::SCHEMA_VERSION);
@@ -514,9 +515,9 @@ std::vector<std::byte> encodeKeys(const v3d::animation::Curve& curve) {
  * Every curve a document holds, once its items are read.
  **/
 std::expected<void, v3d::type::Failure> loadAnimation(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded) {
-    std::map<std::int64_t, scene::item::Item::Kind> kinds;
+    std::map<std::int64_t, boost::shared_ptr<const scene::item::Item>> owners;
     for (const boost::shared_ptr<scene::item::Item>& item : loaded->items) {
-        kinds[item->documentId()] = item->kind();
+        owners[item->documentId()] = item;
     }
     // a document from before curves has none to read
     if (version >= 3) {
@@ -534,9 +535,9 @@ std::expected<void, v3d::type::Failure> loadAnimation(v3d::database::Database* d
             const std::int64_t curveVersion = row.integer();
             const std::int64_t count = row.integer();
             const std::span<const std::byte> keys = row.blob();
-            const auto owner = kinds.find(animated.owner);
+            const auto owner = owners.find(animated.owner);
             std::expected<v3d::animation::Curve, v3d::type::Failure> curve = v3d::type::fail("it drives a property its owner does not have");
-            if (owner != kinds.end() && scene::declares(owner->second, animated.path)) {
+            if (owner != owners.end() && scene::declares(*owner->second, animated.path)) {
                 curve = current("curve", curveVersion, Scene::CURVE_VERSION).and_then([&]() { return decodeKeys(keys, count); });
             }
             if (curve && curve->empty()) {
@@ -644,7 +645,7 @@ bool storeItem(internal::Inserts* inserts, const Records& records, const boost::
         .integer(item->shown().views ? 1 : 0).integer(item->shown().renders ? 1 : 0).run()) {
         return false;
     }
-    return std::ranges::all_of(codec.buffers(*item), [&](const Buffer& buffer) {
+    return internal::storeDeformers(inserts, *item) && std::ranges::all_of(codec.buffers(*item), [&](const Buffer& buffer) {
         return Binder(&inserts->buffer).integer(item->documentId()).text(buffer.role)
             .integer(static_cast<std::int64_t>(buffer.count)).blob(buffer.data).run();
     });
@@ -846,6 +847,7 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
         .and_then([&]() { return internal::loadMaterials(&database, version, &loaded); })
         .and_then([&]() { return loadGeometry(&database, version, &loaded); })
         .and_then([&]() { return load(&database, version, &loaded); })
+        .and_then([&]() { return internal::loadDeformers(&database, version, scene->kinds(), &loaded); })
         .and_then([&]() { return loadAnimation(&database, version, &loaded); })
         .and_then([&]() { return loadSettings(&database, &loaded); });
     if (!understood) {

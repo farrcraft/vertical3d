@@ -366,7 +366,7 @@ five kinds:
 
 | Kind | Class | Holds |
 |---|---|---|
-| Mesh | `Mesh` | A shared `brep::BRep`, which its transform places. Two mesh items may share one `BRep`, as [Shared geometry](#shared-geometry) describes. It also holds the material of each of the `BRep`'s slots, as [Materials](#materials) describes |
+| Mesh | `Mesh` | A shared `brep::BRep`, which its transform places. Two mesh items may share one `BRep`, as [Shared geometry](#shared-geometry) describes. It also holds the material of each of the `BRep`'s slots, as [Materials](#materials) describes, and a stack of [deformers](#deformers) |
 | Camera | `Camera` | A `Lens`: perspective or orthographic, the angle of view in degrees, the orthographic half height, and the clipping distances. It looks along its own +z axis with +y up, as a camera profile with no rotation does |
 | Light | `Light` | An `Emission`: a point, distant or spot light, its colour and intensity, and a spot light's cone and soft edge in radians, with RI's standard shaders' defaults. A distant or spot light shines along its own +z axis |
 | Group | `Group` | Nothing of its own. It is a parent where no other item is to be one, and is drawn and picked as a box `GROUP_REACH` from its origin along each axis |
@@ -443,10 +443,10 @@ five kinds:
     a guide or a proxy, is hidden in renders.
 
   Background: [ADR-0168](../adr/editor/0168-editor-an-item-is-shown-in-views-and-renders-by-two-flags.md)
-- **Revision.** `Item::revision()` moves whenever anything a document saves of the item changes: its
-  name, its placement, its lens, emission or style, a mesh's or a curve's geometry, and the
-  materials a mesh wears. It is the item's own count of changes, which the name's setter, every
-  placement setter and every setter of what its kind holds adds one to. A mesh adds
+- **Revision.** `Item::revision()` moves whenever anything a document saves of the item changes:
+  its name, its placement, its lens, emission or style, a mesh's or a curve's geometry, and the
+  materials and the deformers a mesh has. It is the item's own count of changes, which the name's
+  setter, every placement setter and every setter of what its kind holds adds one to. A mesh adds
   `BRep::changes()` to it, and a curve `Curves::changes()`. A setter that writes what is already
   there counts too. Each count only goes up, so the sum moves exactly when one of them does. A
   change of selection does not move it. A save writes an item again only when its revision has
@@ -577,8 +577,9 @@ share one `BRep`.
   describes. Its world matrix is its parent's world matrix times its local matrix, and an item
   with no parent has the identity as its parent's. The result is an `Evaluation`, which gives
   each item's `Placed`: the parent's world matrix, the local matrix and the world matrix. It
-  also gives each item's `Pose`: its placement, and a camera's lens or a light's emission. It is
-  a copy, so an edit made after it shows only in a later evaluation.
+  also gives each item's `Pose`: its placement, a camera's lens, a light's emission and the numbers
+  of a mesh's deformers. For a mesh it gives the `Shape` too, as [Deformers](#deformers) describes.
+  It is a copy, so an edit made after it shows only in a later evaluation.
 - **The scene keeps its latest evaluation.** It is kept with its frame, whether it shows the
   pending edits, and the revision it was made at. An evaluation of the same frame, the same way,
   at the same revision is that one again, so the views, the passes and the tools of one frame
@@ -587,7 +588,9 @@ share one `BRep`.
   each item in [a graph](#the-graph): its pose, made from the values it holds and its curves, and
   its `Placed`, made from its pose and its parent's `Placed`. Moving an item computes that item
   and everything beneath it. A new frame computes the keyed items and everything beneath them. A
-  rename or an edit of a mesh's geometry computes nothing.
+  rename computes nothing, and neither does an edit of the geometry of a mesh with no deformers.
+  A mesh with deformers has two results more: its stack at the frame, and its shape. Moving the
+  item computes neither, and a change to its deformers places nothing again.
 - **The scene tells the evaluator of each item added or removed, each link and each curve.** An
   item changes without the scene being told, so every evaluation at a new revision compares each
   item's values with those the evaluator last took. `Evaluator::computed()` names what the last
@@ -640,11 +643,56 @@ loop does, so a texture is not mirrored seen from outside:
 - the cone's side is a disc of radius a quarter about (0.25, 0.75), with the apex at its centre,
   where Blender puts the base beside it.
 
+### Deformers
+
+A mesh item holds a `deform::Stack`, an ordered list of deformers. Each moves the points of the
+mesh, starting from where the one before it left them. The geometry the item holds keeps the points
+the artist gave it, so taking a deformer out loses nothing. `Mesh::deformers()` gives the stack, and
+two items that share one geometry each bend it by their own.
+
+- **A deformer** is a `deform::Deformer`: an id, a name no other in its stack has, a kind, a switch,
+  and a number for each setting of its kind. One that is off moves nothing, and keeps its place and
+  its numbers. Its id comes from the scene's next document id, so it is never reused.
+- **A kind** is a class derived from `deform::Kind`. It names itself and its settings, each with an
+  initial value and a range. Its `apply()` is given the geometry the item holds, the deformer's
+  numbers and the points. It can only change where a point is, so a deformer never adds a part or
+  takes one away. What it does depends on nothing else.
+- **`Scene::kinds()` holds the kinds there are**, by name. `Scene::clear()` keeps them. The editor
+  has none of its own. A document that holds a deformer of a kind the scene does not have is
+  refused.
+- **`Scene::deformers(id, stack)` gives an item its stack.** It takes out the curves of a deformer
+  the item no longer has.
+- **Each number can be keyed**, by the path [Animation.md](Animation.md#what-is-keyed) gives. A
+  curve can pass its keys between them, so an evaluation holds the number within its setting's
+  range.
+- **A change is a command**, as [CommandsAndUndo.md](CommandsAndUndo.md) and
+  [Scripting.md](Scripting.md#deformers) describe.
+
+**The shape.** `Evaluation::shape(mesh)` is the geometry a mesh item shows, after its deformers,
+as an `evaluation::Shape`:
+
+- **With no deformer on, it is the geometry the item holds**, and nothing is copied. An edit made in
+  place after the evaluation then shows in it.
+- **Otherwise it is a copy with the points moved**, which never changes. Its parts have the same
+  numbers, so UVs, colours, creases, slots and a selection stay where they are.
+- **Normals follow the points.** Each face with a moved point takes the normal its points give. A
+  corner's custom normal is held relative to the faces round it, so it turns with them. A face
+  squashed flat keeps the normal it had.
+- **It says whose it is and when it changed.** `Shape::source` is the same for the same item's shape
+  at every frame, and for every item that shows one geometry as it is. `Shape::revision` differs
+  between two shapes of one source that are not the same. What a reader made from a shape is good
+  for any other of the same source and revision. A frame that moves no point keeps the revision.
+
+No view, tool, render or export reads the shape. Each shows the geometry the item holds.
+
+Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
+
 ### The graph
 
 `src/scene/graph/` holds `graph::Graph`, which computes values from other values and computes one
 again only when something it was made from changes. It holds no kind of item. The scene's
-`Evaluator` puts the items' poses and placements in one, and `Scene::evaluate()` reads them from it.
+`Evaluator` puts the items' poses and placements in one, and the shapes of the meshes, and
+`Scene::evaluate()` reads them from it.
 
 - **Values.** A `graph::Name` names a value by an item's id and a word, such as its pose. A value
   is of any type and never changes. `Graph::set()` gives the graph a value from outside, such as

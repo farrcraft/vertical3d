@@ -7,11 +7,15 @@
 
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/graph/Graph.h>
 #include <vertical3d/src/scene/graph/Name.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/node/ShapeNode.h>
 #include <vertical3d/src/scene/Properties.h>
 
+#include <cstdint>
 #include <expected>
 #include <map>
 #include <set>
@@ -19,6 +23,7 @@
 #include <vector>
 
 #include "Evaluation.h"
+#include "Shape.h"
 
 /**
  * What the items of a scene show at a frame, and how it is found.
@@ -26,13 +31,17 @@
 namespace v3d::editor::scene::evaluation {
 
 /**
- * Finds the pose and the placement of every item of a scene, computing again only what a change
- * reaches.
+ * Finds the pose and the placement of every item of a scene, and the shape of every mesh item,
+ * computing again only what a change reaches.
  *
  * It keeps a graph of two results for each item. The pose is made from the values the item holds
  * and its curves. The placement is made from the pose and the placement of the item's parent. A
  * change to one item therefore computes that item and what is beneath it, and a new frame
  * computes the keyed items and what is beneath them.
+ *
+ * A mesh item has two more. The stack is made from its deformers and the curves of their numbers.
+ * The shape is made from the stack and the geometry the item holds. Moving the item computes
+ * neither, and changing a deformer computes no placement.
  *
  * It is told of every change by the scene it belongs to, and holds no pointer to an item. Each
  * item is named by its id(). An id it was not given, or was told to remove, is refused with
@@ -75,7 +84,8 @@ class Evaluator final {
 
     /**
      * Take the values an item holds now, and which of its properties show them over their curves.
-     * Values that are the ones taken before change nothing.
+     * Values that are the ones taken before change nothing. A mesh's geometry has changed when it
+     * is another one or has counted a change.
      **/
     void update(const item::Item& item, const std::set<std::string>& pending);
 
@@ -99,11 +109,38 @@ class Evaluator final {
         item::Item::Kind kind;
         Pose authored;
         std::set<std::string> pending{};
-        bool keyed = false;     /**< whether any curve drives the item **/
+        bool keyed = false;             /**< whether any curve drives the pose **/
+        node::ShapeNode::Geometry geometry{};   /**< a mesh's geometry, and empty for any other item **/
+        std::uint64_t changes = 0;      /**< what the geometry had counted **/
+        deform::Stack stack{};
+        Curves stackCurves{};           /**< the curves of the deformers' numbers **/
+        std::set<std::string> stackPending{};
+        Shape shape{};                  /**< the last shape the deformers made, or empty for none **/
+        std::uint64_t shapeChanges = 0; /**< what the geometry had counted when it was made **/
     };
+
+    /**
+     * Take the geometry and the deformers a mesh item holds now.
+     **/
+    void updateMesh(const item::Mesh& mesh, Held* held);
+
+    /**
+     * Give the graph an item's deformers with their curves and pending edits, and the nodes that
+     * read them. It takes out what an item with no deformers does not need.
+     **/
+    void putDeformers(unsigned int id, const Held& held);
+
+    /**
+     * The shape to hand on for a geometry the deformers made. It has the last one's revision when
+     * it is the same, though it was computed again, and a new revision otherwise.
+     **/
+    Shape shaped(unsigned int id, Held* held, const node::ShapeNode::Geometry& geometry);
 
     graph::Graph graph_;
     std::map<unsigned int, Held> held_;
+    // how many shapes deformers have made. It never goes down, so an item taken out and put back
+    // does not repeat a revision
+    std::uint64_t shapes_ = 0;
 };
 
 };  // namespace v3d::editor::scene::evaluation

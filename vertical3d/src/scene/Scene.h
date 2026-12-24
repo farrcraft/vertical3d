@@ -9,6 +9,8 @@
 #include <api/brep/BRep.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
+#include <vertical3d/src/scene/deform/Kinds.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Evaluator.h>
 #include <vertical3d/src/scene/item/Components.h>
@@ -90,6 +92,10 @@ using Materials = std::vector<boost::shared_ptr<const v3d::material::Material>>;
  * item's document id and the property's path, and the document's timeline. An item holds only
  * the values the user gave it. An evaluation gives each keyed property its curve's value, and
  * evaluating changes nothing in the scene.
+ *
+ * **Deformers.** Each mesh item holds a stack of them, and an evaluation gives the geometry each
+ * mesh item shows once its deformers have run. The scene holds the kinds there are, and a curve
+ * that drives a deformer's number goes when the deformer does.
  *
  * **Pending edits.** A keyed property is pending when its value in its item has changed since
  * the frame was last set, or since the item was added. An evaluation of the current frame shows
@@ -198,8 +204,8 @@ class Scene final {
     /**
      * Set the curve that drives one of an item's properties. An empty curve removes it.
      *
-     * @return false, changing nothing, when the item is not in the scene or its kind does not
-     *         declare the property
+     * @return false, changing nothing, when the item is not in the scene or does not declare the
+     *         property
      **/
     bool curve(unsigned int id, const std::string& path, const v3d::animation::Curve& curve);
 
@@ -211,6 +217,21 @@ class Scene final {
      * @return false, changing nothing, when the item is not in the scene
      **/
     bool order(unsigned int id, item::Item::Order order, const glm::quat& rotation);
+
+    /**
+     * Give a mesh item its deformers. A curve that drives a number of a deformer it no longer has
+     * goes. A number it did not have when the frame was last set has no edit pending on it.
+     *
+     * @return false, changing nothing, when the scene holds no mesh item of that id
+     **/
+    bool deformers(unsigned int id, const deform::Stack& deformers);
+
+    /**
+     * The kinds of deformer a mesh item can be given, and a document can be read with. They are the
+     * editor's rather than the document's, so clear() keeps them.
+     **/
+    const deform::Kinds& kinds() const noexcept;
+    deform::Kinds& kinds() noexcept;
 
     /**
      * @return every frame any of the items has a key on, rising, each once
@@ -387,8 +408,8 @@ class Scene final {
     void clear() noexcept;
 
     /**
-     * The document id the next item without one is given. Reading a document sets it to the
-     * document's own, which is above every id the document has held.
+     * The document id the next item without one, or the next deformer, is given. Reading a document
+     * sets it to the document's own, which is above every id the document has held.
      **/
     std::int64_t nextDocumentId() const noexcept;
     void nextDocumentId(std::int64_t id) noexcept;
@@ -535,6 +556,7 @@ class Scene final {
     std::unordered_map<std::int64_t, std::map<std::string, float>> settled_;
     // in the order of their names
     Materials materials_;
+    deform::Kinds kinds_;
     Timeline timeline_;
     v3d::animation::Curve::Interpolation keying_ = v3d::animation::Curve::Interpolation::Bezier;
     RenderSettings renderSettings_;

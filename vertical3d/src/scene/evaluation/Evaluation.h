@@ -7,11 +7,13 @@
 
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include <unordered_map>
 
 #include "Placed.h"
+#include "Shape.h"
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/mat4x4.hpp>
@@ -19,11 +21,12 @@
 namespace v3d::editor::scene::evaluation {
 
 /**
- * Where every item of a scene is, and the value of every property a curve can drive, at the
- * time the scene was evaluated for.
+ * Where every item of a scene is, the value of every property a curve can drive, and the geometry
+ * each mesh item shows, at the time the scene was evaluated for.
  *
  * It is a copy, keyed by each item's id(). An edit made after the evaluation does not
- * show in it, so a reader that has to see an edit evaluates the scene again after it.
+ * show in it, so a reader that has to see an edit evaluates the scene again after it. A geometry
+ * no deformer changed is the exception, since it is shared with the item, as Shape says.
  **/
 class Evaluation final {
  public:
@@ -39,8 +42,8 @@ class Evaluation final {
     void place(unsigned int id, const Placed& placed);
 
     /**
-     * @return the item's placement, lens and emission as the evaluation found them, or as the
-     *         item holds them when the evaluation did not see it
+     * @return the item's placement, lens, emission and deformers' numbers as the evaluation found
+     *         them, or as the item holds them when the evaluation did not see it
      **/
     Pose pose(const item::Item& item) const;
 
@@ -49,9 +52,21 @@ class Evaluation final {
      **/
     void pose(unsigned int id, const Pose& pose);
 
+    /**
+     * @return the geometry a mesh item shows, after its deformers. For an item the evaluation did
+     *         not see, it is the geometry the item holds
+     **/
+    Shape shape(const item::Mesh& mesh) const;
+
+    /**
+     * Record a mesh item's shape. The scene's evaluation calls this once for each mesh item.
+     **/
+    void shape(unsigned int id, const Shape& shape);
+
  private:
     std::unordered_map<unsigned int, Placed> placed_;
     std::unordered_map<unsigned int, Pose> poses_;
+    std::unordered_map<unsigned int, Shape> shapes_;
 };
 
 /**

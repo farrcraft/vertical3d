@@ -82,7 +82,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [2](#step-2--the-record-where-rigs-and-skins-live) | The record: where rigs and skins live | `docs/adr` | **0332** | done |
 | [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | done |
 | [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | done |
-| [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | open |
+| [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | done |
 | [6](#step-6--every-reader-takes-evaluated-geometry) | Every reader takes evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render`, `src/scene`, `api/interchange` | **0333** | open |
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | open |
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | open |
@@ -367,6 +367,31 @@ A mesh item holds an ordered list of deformers, each with a name, a switch and k
 The cases use a deformer of their own that offsets points. They cover order, switches, keyed
 values, undo, saving and migration, and two items that share a geometry and deform it differently.
 
+**State, 2026-12-23: done.** [Scene.md](../editor/Scene.md#deformers) states the rules, and
+[Files.md](../editor/Files.md#scene-documents) the `deformers` table. The new code, in
+`vertical3d/src`:
+
+* `scene/deform/` holds `Kind`, `Kinds`, `Deformer` and `Stack`.
+* `scene/node/` gains `StackNode` and `ShapeNode`, and `scene/evaluation/` gains `Shape`.
+* `store/internal/Deformers` reads and writes the rows. `command/Deform` is the undoable change.
+  `app/deform/DeformerCommands` holds the `deform::*` commands.
+
+The cases are in `vertical3d/tests`: `scene/deform/`, `store/DeformersTest.cxx` and
+`app/deform/DeformerCommandsTest.cxx`. Their two kinds of deformer are in `support/Deformers.h`.
+
+What the later steps build on:
+
+* **No kind ships yet.** Steps 9 to 11 add theirs to `Scene::kinds()`, which is empty in the editor.
+  The commands are run by name, and none is on a menu, since a menu could add nothing. The first
+  kind puts its own on one.
+* **`Evaluation::shape(mesh)` is what step 6's readers take.** They key what they keep by
+  `Shape::source` and `Shape::revision`. An undeformed shape is the item's own geometry, which an
+  edit changes in place, so step 8 has to keep edits and evaluation apart.
+* **A kind is given numbers and the geometry the item holds, and nothing else.** A lattice reads
+  another item, so step 10 gives a kind its other inputs, and `Evaluator::putDeformers()` the nodes
+  that read them.
+* **A keyed stack is one input.** A change to one deformer runs the whole stack again.
+
 ### Step 6 — Every reader takes evaluated geometry
 
 First the record. **ADR-0333** says what a deformed mesh is written as. USD can hold a mesh's
@@ -394,8 +419,16 @@ Cases render, pick and export a mesh with the tests' deformer. They check that t
 uploads nothing for a frame that changed nothing. moya's motion blur of a deforming mesh is not in
 this step: [M12](../roadmap/production/m12-Caches.md) brings motion blur from the editor.
 
-**State, 2026-12-23: the owner chose option A for ADR-0333, and the record is not yet drafted.**
-Nothing else of the step is started. The options, weighed:
+**State, 2026-12-23: the record is accepted, and no code of the step is started.** The owner chose
+option A, and
+[ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) records
+it. The rest of the step is left: every reader, and the section of
+[Files.md](../editor/Files.md#the-scene-an-export-writes) on the scene an export writes, which
+states the record's rule once the exports follow it. This step sets the distance a baked glTF point
+may be off by. The owner also chose what a blend shape beneath a still lattice or wrap is written
+as. It keeps its weight if it stays within that distance at every frame, and is baked if not.
+
+The options, weighed:
 
 * **A. Keep what the format can hold and bake the rest.** Blend shapes stay named targets
   with keyed weights. A lattice or wrap that does not move is written as the mesh's shape.

@@ -6,9 +6,11 @@
 #pragma once
 
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 
 #include <cstddef>
 #include <map>
@@ -31,18 +33,26 @@ namespace v3d::editor::scene {
  * emission.intensity, emission.red, emission.green, emission.blue, emission.cone and
  * emission.delta.
  *
- * @return the paths of one kind, in that order
+ * @return the paths of one kind, in that order. A mesh's deformers add more, which depend on the
+ *         item
  **/
 const std::vector<std::string>& properties(item::Item::Kind kind);
 
 /**
- * @return whether the kind declares the path
+ * @return the paths of one item: those of its kind, then those of its deformers' numbers in the
+ *         order the deformers run
  **/
-bool declares(item::Item::Kind kind, const std::string& path);
+std::vector<std::string> properties(const item::Item& item);
 
 /**
- * The values of one item that a curve can drive: its placement, and a camera's lens or a
- * light's emission. A kind that has no lens or no emission leaves that one at its default.
+ * @return whether the item declares the path
+ **/
+bool declares(const item::Item& item, const std::string& path);
+
+/**
+ * The values of one item that a curve can drive: its placement, a camera's lens, a light's
+ * emission, and the numbers of a mesh's deformers. A kind that has no lens or no emission leaves
+ * that one at its default.
  *
  * order is the item's rotation order, which no curve drives. values() and posed() read and set
  * the rotation's angles in it.
@@ -64,10 +74,21 @@ struct Pose {
         void (*write)(Pose* pose, float value);
     };
 
+    /**
+     * One number of one deformer, by its path.
+     **/
+    struct Setting final {
+        std::string path;
+        float value = 0.0F;
+
+        bool operator==(const Setting& other) const = default;
+    };
+
     v3d::type::Transform placement;
     item::Item::Order order = item::Item::Order::XYZ;
     item::Camera::Lens lens;
     item::Light::Emission emission;
+    std::vector<Setting> deformers{};     /**< in the order the deformers run **/
 };
 
 /**
@@ -82,7 +103,19 @@ std::span<const Pose::Property> added(item::Item::Kind kind);
 Pose pose(const item::Item& item);
 
 /**
- * The value of every property a kind declares, in a pose.
+ * @return a mesh's deformers with the numbers a pose holds. A number the pose does not hold keeps
+ *         its value
+ **/
+deform::Stack deformers(const item::Mesh& mesh, const Pose& pose);
+
+/**
+ * @return whether an item can hold a pose: its lens and its emission are valid, and each number of
+ *         its deformers is within its setting's range
+ **/
+bool valid(const item::Item& item, const Pose& pose);
+
+/**
+ * The value of every property an item declares, from its kind and its pose.
  *
  * @param near the rotation the Euler angles are taken closest to, in degrees. A rotation is a
  *        quaternion, which many sets of angles give

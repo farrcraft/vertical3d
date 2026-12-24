@@ -34,7 +34,7 @@ namespace v3d::editor::command {
 class Key final : public Command {
  public:
     /**
-     * An item and the properties of it to key. A path its kind does not declare is skipped.
+     * An item and the properties of it to key. A path it does not declare is skipped.
      **/
     struct Target {
         boost::shared_ptr<scene::item::Item> item;

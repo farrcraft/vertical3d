@@ -9,6 +9,8 @@
 #include <api/brep/BRep.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
+#include <vertical3d/src/scene/deform/Kinds.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -260,7 +262,7 @@ Curves Scene::curves(unsigned int id) const {
  **/
 bool Scene::curve(unsigned int id, const std::string& path, const v3d::animation::Curve& curve) {
     const boost::shared_ptr<item::Item> found = item(id);
-    if (!found || !declares(found->kind(), path)) {
+    if (!found || !declares(*found, path)) {
         return false;
     }
     Curves& owned = curves_[found->documentId()];
@@ -296,6 +298,42 @@ bool Scene::order(unsigned int id, item::Item::Order order, const glm::quat& rot
         }
     }
     return true;
+}
+
+/**
+ **/
+bool Scene::deformers(unsigned int id, const deform::Stack& deformers) {
+    const boost::shared_ptr<item::Mesh> found = mesh(id);
+    if (!found) {
+        return false;
+    }
+    found->deformers(deformers);
+    std::map<std::string, float>& settled = settled_[found->documentId()];
+    for (const auto& [path, number] : deformers.numbers()) {
+        settled.try_emplace(path, number);
+    }
+    const auto owned = curves_.find(found->documentId());
+    if (owned != curves_.end()) {
+        std::erase_if(owned->second, [&found](const auto& driven) { return !declares(*found, driven.first); });
+        evaluator_.curves(id, owned->second);
+        if (owned->second.empty()) {
+            curves_.erase(owned);
+        }
+    }
+    revise();
+    return true;
+}
+
+/**
+ **/
+const deform::Kinds& Scene::kinds() const noexcept {
+    return kinds_;
+}
+
+/**
+ **/
+deform::Kinds& Scene::kinds() noexcept {
+    return kinds_;
 }
 
 /**

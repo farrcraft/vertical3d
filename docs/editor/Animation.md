@@ -15,7 +15,13 @@ A key drives one number. Every property a curve can drive has a path:
 | Camera, as well | `lens.fov`, `lens.extent`, `lens.near`, `lens.far` |
 | Light, as well | `emission.intensity`, `emission.red`, `emission.green`, `emission.blue`, `emission.cone`, `emission.delta` |
 
-`properties(kind)` in `src/scene/Properties.h` lists them, and `declares(kind, path)` checks one.
+A mesh has a path as well for each number of each of [its deformers](Scene.md#deformers). It is
+`deformer.`, the deformer's id, a dot and the setting's name, such as `deformer.12.amount`. The id
+never changes, so a curve stays on its number when the deformer is renamed or moved in its stack.
+
+`properties(item)` in `src/scene/Properties.h` lists an item's paths, and `declares(item, path)`
+checks one. `properties(kind)` lists those every item of a kind has, which are the ones in the
+table.
 
 **What a kind adds to its placement is one table.** `added(kind)` gives a camera's lens and a
 light's emission as `Pose::Property` entries. Each holds its path, the field and element a

@@ -98,6 +98,14 @@ A texture set read into a material records one `command::TextureSet`. It holds t
 `command::Material` that sets the inputs, and the `command::Look` that gives the material to the
 items that are to wear it. Undo takes back the look and then the material.
 
+A change to a mesh's deformers records one `command::Deform`. Its functions `add()`, `remove()`,
+`rename()`, `enable()` and `reorder()` each make one and leave the scene as it is. They refuse and
+report no change as those of `command::Material` do. The command holds the item's whole stack from
+before the change and from after it. A removal takes the curves of the deformer's numbers with it,
+and undo puts them back. `Document::deform()` does the change and records it. A number is set
+through `Document::set()`, as a `command::Edit`. [Scene.md](Scene.md#deformers) says what a
+deformer is.
+
 While auto key is on, a `command::Transform` or a `command::Edit` is recorded inside a
 `command::Keyed` with the key it set, as [Animation.md](Animation.md#auto-key) describes.
 Undo takes back the key and then the edit, and redo makes the edit and then the key.
@@ -195,6 +203,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 |---|---|
 | `EditCommands` | `create::*`, `timeline::set`, `timeline::delete_keys`, `timeline::auto_key`, `transform::poly::*`, `edit::undo` and `edit::redo` |
 | `MaterialCommands` | `material::*` |
+| `deform::DeformerCommands` | `deform::*` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*` and the fixed views |
 | `AreaCommands` | `area::*` |

@@ -100,7 +100,7 @@ std::vector<Key::Target> Key::every(const scene::Items& items) {
     std::vector<Target> targets;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
         if (item) {
-            const std::vector<std::string>& declared = scene::properties(item->kind());
+            const std::vector<std::string> declared = scene::properties(*item);
             targets.push_back({ .item = item, .paths = std::set<std::string>(declared.begin(), declared.end()) });
         }
     }

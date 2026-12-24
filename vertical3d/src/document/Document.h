@@ -13,6 +13,7 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Pattern.h>
@@ -261,10 +262,16 @@ class Document final {
     /**
      * Set one number a curve can drive on items, by its path, as one change, keyed when auto key
      * is on. Each item starts from what the current frame shows. Every item must declare the
-     * path, and every lens or emission must be valid with the value, or nothing is set. Items
+     * path, and must be able to hold the value, or nothing is set. Items
      * that hold the value already change nothing, and that is not a refusal.
      **/
     Outcome set(const scene::Items& items, const std::string& path, float value);
+
+    /**
+     * Do a change to a mesh item's deformers, which one of command::Deform's functions made, as one
+     * change. set() sets a deformer's number, by its path.
+     **/
+    Outcome deform(const command::Deform::Made& made);
 
     /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their

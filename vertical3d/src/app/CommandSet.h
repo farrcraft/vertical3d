@@ -11,6 +11,7 @@
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/deform/DeformerCommands.h>
 #include <vertical3d/src/app/EditCommands.h>
 #include <vertical3d/src/app/MaterialCommands.h>
 #include <vertical3d/src/app/project/FileChoice.h>
@@ -115,6 +116,7 @@ class CommandSet final {
  private:
     EditCommands edits_;
     MaterialCommands materials_;
+    deform::DeformerCommands deformers_;
     ToolCommands tools_;
     ViewCommands views_;
     AreaCommands areas_;

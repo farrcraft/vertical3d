@@ -229,7 +229,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_6_test) {
             v3d::editor::store::Scene writer(logger());
             const boost::shared_ptr<v3d::editor::scene::Scene> written = everyKind();
             BOOST_REQUIRE(writer.write(scratch.path(), *written).has_value());
-            alter(scratch, "DROP TABLE materials; PRAGMA user_version = 6;"
+            alter(scratch, "DROP TABLE materials; DROP TABLE deformers; PRAGMA user_version = 6;"
                 "DELETE FROM geometry_buffers WHERE role = 'slots'; UPDATE geometry SET type_version = 2;"
                 "UPDATE items SET type_version = 2, payload = json_remove(payload, '$.materials')");
 

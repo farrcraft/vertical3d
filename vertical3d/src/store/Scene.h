@@ -48,6 +48,10 @@ namespace v3d::editor::store {
  * its keys in a blob. The document's timeline, render settings and unit of length are in its meta
  * table, and a document that names no unit measures in metres.
  *
+ * Each deformer of a mesh item is a row of its own, which names the item, its kind and its place in
+ * the item's stack. The rows of an item are written and deleted with the item's own. A read refuses
+ * a kind the scene does not have.
+ *
  * Each material is a row of its own, by its id's text, with its name and a JSON payload that
  * MaterialCodec writes. A material no item uses is written as any other is.
  *
@@ -76,14 +80,20 @@ class Scene final {
      * column, so every item they hold has an empty name. Versions 1 to 4 have no views or
      * renders column, so every item they hold is shown in both. Versions 1 to 5 have no
      * geometry tables, so each mesh they hold keeps its geometry in its own row. Versions 1 to 6
-     * have no materials table, so they hold no material.
+     * have no materials table, so they hold no material. Versions 1 to 7 have no deformers table,
+     * so no mesh they hold is deformed.
      **/
-    static constexpr std::int32_t SCHEMA_VERSION = 7;
+    static constexpr std::int32_t SCHEMA_VERSION = 8;
 
     /**
      * The version of a curve's keys, which a curve's row stores beside them.
      **/
     static constexpr std::int64_t CURVE_VERSION = 1;
+
+    /**
+     * The version of a deformer's payload, which a deformer's row stores beside it.
+     **/
+    static constexpr std::int64_t DEFORMER_VERSION = 1;
 
     /**
      * The version of a geometry's blobs, which a geometry's row stores beside them.
@@ -231,6 +241,15 @@ class Scene final {
         "CREATE TABLE materials ("
         "  id TEXT PRIMARY KEY NOT NULL,"
         "  name TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;"
+        "CREATE TABLE deformers ("
+        "  id INTEGER PRIMARY KEY,"
+        "  item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  kind TEXT NOT NULL,"
+        "  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),"
         "  type_version INTEGER NOT NULL,"
         "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;";
 

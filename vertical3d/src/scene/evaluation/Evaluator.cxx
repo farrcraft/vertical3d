@@ -5,18 +5,25 @@
 
 #include "Evaluator.h"
 
+#include <api/brep/BRep.h>
+#include <api/brep/Index.h>
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/graph/Graph.h>
 #include <vertical3d/src/scene/graph/Name.h>
 #include <vertical3d/src/scene/graph/Value.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/node/PlacedNode.h>
 #include <vertical3d/src/scene/node/PoseNode.h>
+#include <vertical3d/src/scene/node/ShapeNode.h>
+#include <vertical3d/src/scene/node/StackNode.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include "Evaluation.h"
 #include "Placed.h"
+#include "Shape.h"
 
 #include <algorithm>
 #include <bit>
@@ -29,6 +36,7 @@
 #include <vector>
 
 #include <boost/make_shared.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::evaluation {
 
@@ -64,26 +72,55 @@ bool same(item::Item::Kind kind, const Pose& first, const Pose& second) {
         std::ranges::all_of(added(kind), [&](const Pose::Property& property) { return same(property.read(first), property.read(second)); });
 }
 
+/**
+ * What an item holds of its pose, without its deformers' numbers. Those are held apart, so that a
+ * change to one places nothing again.
+ **/
+Pose placing(const item::Item& item) {
+    Pose found = pose(item);
+    found.deformers.clear();
+    return found;
+}
+
+/**
+ * Whether two meshes made from one have the same points.
+ **/
+bool same(const v3d::brep::BRep& first, const v3d::brep::BRep& second) {
+    for (v3d::brep::Index vertex = 0; vertex < first.vertexCount(); ++vertex) {
+        const glm::vec3 one = first.vertex(vertex)->point();
+        const glm::vec3 other = second.vertex(vertex)->point();
+        if (!same(one.x, other.x) || !same(one.y, other.y) || !same(one.z, other.z)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 };  // namespace
 
 /**
  **/
 void Evaluator::add(const item::Item& item) {
     const unsigned int id = item.id();
-    const auto [at, fresh] = held_.try_emplace(id, Held{ .kind = item.kind(), .authored = pose(item) });
+    const auto [at, fresh] = held_.try_emplace(id, Held{ .kind = item.kind(), .authored = placing(item) });
     if (!fresh) {
         return;
     }
     graph_.set({ .item = id, .value = node::PoseNode::AUTHORED }, graph::Value::of(at->second.authored));
     // neither node reads another item, so they cannot make a cycle
     std::ignore = graph_.put({ boost::make_shared<node::PoseNode>(id, item.kind(), false), boost::make_shared<node::PlacedNode>(node::PlacedNode::Link{ .item = id }) });
+    if (item.kind() == item::Item::Kind::Mesh) {
+        updateMesh(static_cast<const item::Mesh&>(item), &at->second);
+    }
 }
 
 /**
  **/
 void Evaluator::remove(unsigned int id) {
     std::ignore = held_.at(id);
-    for (const char* value : { node::PlacedNode::OUTPUT, node::PoseNode::OUTPUT, node::PoseNode::PENDING, node::PoseNode::CURVES, node::PoseNode::AUTHORED }) {
+    for (const char* value : { node::PlacedNode::OUTPUT, node::PoseNode::OUTPUT, node::PoseNode::PENDING, node::PoseNode::CURVES, node::PoseNode::AUTHORED,
+        node::ShapeNode::OUTPUT, node::ShapeNode::AUTHORED, node::StackNode::OUTPUT, node::StackNode::PENDING, node::StackNode::CURVES,
+        node::StackNode::AUTHORED }) {
         graph_.remove({ .item = id, .value = value });
     }
     held_.erase(id);
@@ -110,9 +147,19 @@ std::expected<void, v3d::type::Failure> Evaluator::parent(unsigned int child, un
  **/
 void Evaluator::curves(unsigned int id, const Curves& curves) {
     Held& held = held_.at(id);
-    const bool keyed = !curves.empty();
+    Curves posing;
+    Curves bending;
+    for (const auto& [path, curve] : curves) {
+        (deform::Stack::owns(path) ? bending : posing).emplace(path, curve);
+    }
+    if (held.stackCurves != bending) {
+        held.stackCurves = bending;
+        putDeformers(id, held);
+    }
+
+    const bool keyed = !posing.empty();
     if (keyed) {
-        graph_.set({ .item = id, .value = node::PoseNode::CURVES }, graph::Value::of(curves));
+        graph_.set({ .item = id, .value = node::PoseNode::CURVES }, graph::Value::of(posing));
     }
     if (keyed == held.keyed) {
         return;
@@ -133,17 +180,93 @@ void Evaluator::curves(unsigned int id, const Curves& curves) {
  **/
 void Evaluator::update(const item::Item& item, const std::set<std::string>& pending) {
     Held& held = held_.at(item.id());
-    const Pose now = pose(item);
+    const Pose now = placing(item);
     if (!same(held.kind, held.authored, now)) {
         held.authored = now;
         graph_.set({ .item = item.id(), .value = node::PoseNode::AUTHORED }, graph::Value::of(now));
     }
-    if (held.pending != pending) {
-        held.pending = pending;
+    std::set<std::string> placed;
+    std::set<std::string> bent;
+    for (const std::string& path : pending) {
+        (deform::Stack::owns(path) ? bent : placed).insert(path);
+    }
+    if (held.pending != placed) {
+        held.pending = placed;
         if (held.keyed) {
-            graph_.set({ .item = item.id(), .value = node::PoseNode::PENDING }, graph::Value::of(pending));
+            graph_.set({ .item = item.id(), .value = node::PoseNode::PENDING }, graph::Value::of(placed));
         }
     }
+    if (held.stackPending != bent) {
+        held.stackPending = bent;
+        putDeformers(item.id(), held);
+    }
+    if (item.kind() == item::Item::Kind::Mesh) {
+        updateMesh(static_cast<const item::Mesh&>(item), &held);
+    }
+}
+
+/**
+ **/
+void Evaluator::updateMesh(const item::Mesh& mesh, Held* held) {
+    const bool fresh = !held->geometry;
+    if (held->geometry != mesh.geometry() || held->changes != mesh.geometry()->changes()) {
+        held->geometry = mesh.geometry();
+        held->changes = mesh.geometry()->changes();
+        graph_.set({ .item = mesh.id(), .value = node::ShapeNode::AUTHORED }, graph::Value::of(held->geometry));
+    }
+    if (fresh || held->stack != mesh.deformers()) {
+        held->stack = mesh.deformers();
+        if (held->stack.empty()) {
+            held->shape = Shape();
+        }
+        putDeformers(mesh.id(), *held);
+    }
+}
+
+/**
+ **/
+void Evaluator::putDeformers(unsigned int id, const Held& held) {
+    if (!held.geometry) {
+        return;
+    }
+    const bool deformed = !held.stack.empty();
+    const bool keyed = deformed && !held.stackCurves.empty();
+    if (deformed) {
+        graph_.set({ .item = id, .value = node::StackNode::AUTHORED }, graph::Value::of(held.stack));
+    }
+    if (keyed) {
+        graph_.set({ .item = id, .value = node::StackNode::CURVES }, graph::Value::of(held.stackCurves));
+        graph_.set({ .item = id, .value = node::StackNode::PENDING }, graph::Value::of(held.stackPending));
+    }
+    // neither node reads another item, so they cannot make a cycle
+    graph::Graph::Nodes nodes{ boost::make_shared<node::ShapeNode>(id, deformed) };
+    if (deformed) {
+        nodes.push_back(boost::make_shared<node::StackNode>(id, keyed));
+    }
+    std::ignore = graph_.put(nodes);
+    if (!deformed) {
+        graph_.remove({ .item = id, .value = node::StackNode::OUTPUT });
+        graph_.remove({ .item = id, .value = node::StackNode::AUTHORED });
+    }
+    if (!keyed) {
+        graph_.remove({ .item = id, .value = node::StackNode::CURVES });
+        graph_.remove({ .item = id, .value = node::StackNode::PENDING });
+    }
+}
+
+/**
+ **/
+Shape Evaluator::shaped(unsigned int id, Held* held, const node::ShapeNode::Geometry& geometry) {
+    if (geometry == held->geometry) {
+        return { .geometry = geometry, .source = { .geometry = geometry }, .revision = held->changes };
+    }
+    const Shape& last = held->shape;
+    const bool current = last.source.geometry == held->geometry && held->shapeChanges == held->changes;
+    if (!current || (last.geometry != geometry && !same(*last.geometry, *geometry))) {
+        held->shape = { .geometry = geometry, .source = { .geometry = held->geometry, .item = id }, .revision = ++shapes_ };
+        held->shapeChanges = held->changes;
+    }
+    return held->shape;
 }
 
 /**
@@ -154,13 +277,28 @@ Evaluation Evaluator::evaluate(float frame) {
     for (const auto& [id, held] : held_) {
         wanted.push_back({ .item = id, .value = node::PoseNode::OUTPUT });
         wanted.push_back({ .item = id, .value = node::PlacedNode::OUTPUT });
+        // a mesh with no deformers shows the geometry it holds, which needs no computing
+        if (!held.stack.empty()) {
+            wanted.push_back({ .item = id, .value = node::StackNode::OUTPUT });
+            wanted.push_back({ .item = id, .value = node::ShapeNode::OUTPUT });
+        }
     }
     const std::vector<graph::Value> values = graph_.evaluate(wanted, frame);
 
     Evaluation evaluation;
-    for (std::size_t i = 0; i < wanted.size(); i += 2) {
-        evaluation.pose(wanted[i].item, values[i].as<Pose>());
-        evaluation.place(wanted[i].item, values[i + 1].as<Placed>());
+    std::size_t at = 0;
+    for (auto& [id, held] : held_) {
+        Pose pose = values[at++].as<Pose>();
+        evaluation.place(id, values[at++].as<Placed>());
+        if (!held.stack.empty()) {
+            for (const auto& [path, number] : values[at++].as<deform::Stack>().numbers()) {
+                pose.deformers.push_back({ .path = path, .value = number });
+            }
+            evaluation.shape(id, shaped(id, &held, values[at++].as<node::ShapeNode::Geometry>()));
+        } else if (held.geometry) {
+            evaluation.shape(id, shaped(id, &held, held.geometry));
+        }
+        evaluation.pose(id, pose);
     }
     return evaluation;
 }
