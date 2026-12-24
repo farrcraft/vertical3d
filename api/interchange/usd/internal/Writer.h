@@ -15,6 +15,9 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/internal/shape/ShapeWriter.h>
+#include <api/interchange/usd/internal/skel/Motion.h>
+#include <api/interchange/usd/internal/skel/Rigs.h>
+#include <api/interchange/usd/internal/skel/SkelWriter.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/types.h>
 #include <pxr/usd/sdf/path.h>
@@ -143,6 +146,10 @@ class Writer final {
      **/
     void addPrototypes();
     /**
+     * Write the skeletons of a rig, at the first of its joints.
+     **/
+    void addSkeletons(std::size_t rig);
+    /**
      * Write each of the scene's materials beneath the root's mtl scope.
      **/
     void addMaterials();
@@ -188,8 +195,9 @@ class Writer final {
      **/
     static void show(const pxr::UsdPrim& prim, const Node& node);
     /**
-     * Write a node's mesh at a path, or a reference to its prototype when it is shared. A mesh with
-     * blend shapes is beneath a skeleton's root at the path.
+     * Write a node's mesh at a path, or a reference to its prototype when it is shared. A mesh
+     * that wears a skin is never shared. Any other mesh with blend shapes is beneath a
+     * skeleton's root at the path.
      **/
     void addMeshPrim(const pxr::SdfPath& path, std::size_t node, bool holder);
     /**
@@ -198,7 +206,10 @@ class Writer final {
      * @param prototype the root's path when it is a prototype, or an empty path
      **/
     void addBlended(const pxr::SdfPath& root, const Mesh& mesh, const pxr::SdfPath& prototype);
-    void fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
+    /**
+     * @param targets the name an animation plays each target by, or nothing for the targets' own
+     **/
+    void fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh, const std::vector<std::string>& targets = {});
     /**
      * Write each of a mesh's UV sets, colours and other attributes as a primvar.
      **/
@@ -251,11 +262,6 @@ class Writer final {
      * Set a curves prim's points, counts, constant width when it has one, and extent.
      **/
     static void finishCurves(pxr::UsdGeomCurves prim, const pxr::VtVec3fArray& points, const pxr::VtIntArray& counts, float width);
-    /**
-     * The channel that keys a node's part, or nothing when none does.
-     **/
-    const Channel* channelOf(std::size_t node, Channel::Path path) const;
-
     Scene scene_;
     Looks looks_;
     Bindings bindings_;
@@ -270,7 +276,16 @@ class Writer final {
     pxr::UsdStageRefPtr stage_;
     std::vector<std::string> notes_;
     shape::ShapeWriter shapes_;
+    skel::Motion motion_;
+    skel::Rigs rigs_;
+    skel::SkelWriter skeletons_;
+    /**
+     * The path of each node written, which is empty for a joint that has no prim.
+     **/
     std::vector<pxr::SdfPath> paths_;
+    /**
+     * How many nodes hold each mesh without a skin.
+     **/
     std::vector<std::size_t> users_;
     std::vector<pxr::SdfPath> prototypes_;
     std::vector<bool> parents_;

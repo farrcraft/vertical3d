@@ -14,12 +14,15 @@
 #include <api/interchange/tests/Shapes.h>
 #include <api/type/Transform.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include <boost/test/unit_test.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
@@ -71,6 +74,32 @@ inline std::vector<glm::vec3> placesAt(const Scene& scene, const std::string& na
         places[point] = glm::vec3(sum.w > 0.0F ? sum / sum.w : standing(node, scene, time) * from);
     }
     return places;
+}
+
+/** The index of a mesh's point at a place, which the test requires to be there. **/
+inline std::size_t pointAt(const Mesh& mesh, const glm::vec3& place) {
+    const auto found = std::ranges::find_if(mesh.points, [&place](const glm::vec3& point) { return glm::length(point - place) < 0.0001F; });
+    BOOST_REQUIRE(found != mesh.points.end());
+    return static_cast<std::size_t>(found - mesh.points.begin());
+}
+
+/**
+ * Check that the mesh of a node read back stands where the one written does, at each frame. No two
+ * points of the mesh written are in one place.
+ **/
+inline void checkPlaces(const Scene& actual, const Scene& expected, const std::string& name) {
+    const Mesh& after = actual.meshes[*actual.nodes[nodeCalled(actual, name)].mesh];
+    const Mesh& before = expected.meshes[*expected.nodes[nodeCalled(expected, name)].mesh];
+    BOOST_TEST_CONTEXT(name) {
+        BOOST_CHECK_EQUAL(after.points.size(), before.points.size());
+        for (const float time : frameTimes()) {
+            const std::vector<glm::vec3> found = placesAt(actual, name, time);
+            const std::vector<glm::vec3> wanted = placesAt(expected, name, time);
+            for (std::size_t point = 0; point < found.size(); point++) {
+                checkNear(found[point], wanted[pointAt(before, after.points[point])]);
+            }
+        }
+    }
 }
 
 /**

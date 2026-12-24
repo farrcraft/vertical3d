@@ -21,6 +21,7 @@ v3d_add_api_library(interchange
 	"Placement.h" "Placement.cxx"
 	"Rescale.h" "Rescale.cxx"
 	"skin/Skin.h" "skin/Skin.cxx"
+	"skin/Wearers.h" "skin/Wearers.cxx"
 	"WeightKeys.h" "WeightKeys.cxx"
 	"GltfFile.h" "GltfFile.cxx"
 	"CgltfImpl.cxx")

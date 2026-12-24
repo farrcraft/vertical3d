@@ -136,7 +136,7 @@ drafted.
 | [8b](#step-8--the-weight-brush) | The brush in the views | `src/tool`, `src/view`, `src/app` | — | open |
 | [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | open |
 | [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | done |
-| [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | open |
+| [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | done |
 | [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334 | open |
 | [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange` | 0333 | open |
 | [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | open |
@@ -741,6 +741,36 @@ written file through `api/asset/media` and hold its `Skeleton` and influences to
 
 Cases hold the written stage to OpenUSD's own `BakeSkinning` at several frames. They read a stage
 Blender exported, read one written with blend shapes and joints, and pass the UsdSkel validators.
+
+**State, 2026-12-24: done.** The rules are under The scene, Reading USD and Writing USD in
+`docs/api/Interchange.md`.
+
+* **Files.** `usd/internal/skel` holds the new code. `Rigs` sorts the joints into skeletons before
+  anything is written, `SkelWriter` and `SkelReader` do the work, and `Motion` samples a node's
+  keys. `skin/Wearers` holds the checks of a skin that both writers make, taken out of the glTF
+  one. The cases are in `usd/tests/UsdSkinTest.cxx`, with a stage Blender exported and one written
+  by hand.
+* **A joint is no prim in UsdSkel**, so what is beneath one has a prim that a keyed matrix places.
+  `read()` takes that prim back into the joint's node by a mark in its custom data.
+* **A point with no weight** is put at the skeleton's origin by OpenUSD. The writer adds a joint for
+  such points, as the glTF one does, and `read()` takes it out.
+* **Shears and skinning methods.** A node of the scene holds neither a shear nor a method, so the
+  writer has nothing to note. The reader notes a mesh skinned by dual quaternions, and reads it as
+  linear.
+* **For step 12**:
+  * A joint's node is placed at its rest, and its keys are the `SkelAnimation`'s. A joint kept
+    still elsewhere has one key. A joint item can take its rest from the placement.
+  * The reader has the same note for each skinned node as glTF's, and the step takes it out.
+  * A skin is named after its skeleton. A skeleton that places something is a node above its
+    joints, as an armature Blender exports is.
+* **For step 13**:
+  * A mesh two nodes wear with skins is written once for each, and reads back as two.
+  * An animation holds scales in half precision, so a keyed scale comes back within one part in two
+    thousand.
+  * Blender 5.3 puts each point of a written skin where the scene does, and
+    `blender_skins_usd.json` holds what it gave.
+* **For step 15**: the `SkelRoot` is the lowest prim above a skeleton and its meshes, and can be
+  `/root`. One can be inside another, since a mesh of targets alone still has its own.
 
 ### Step 12 — Skins read into the editor
 

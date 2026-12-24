@@ -11,7 +11,6 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/tests/Shapes.h>
-#include <api/interchange/tests/Skins.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/material/Material.h>
 #include <api/material/tests/Required.h>
@@ -52,7 +51,6 @@ using v3d::interchange::test::blended;
 using v3d::interchange::test::checkNear;
 using v3d::interchange::test::checkWeights;
 using v3d::interchange::test::deforming;
-using v3d::interchange::test::following;
 using v3d::interchange::test::frameTimes;
 using v3d::interchange::test::holding;
 using v3d::interchange::test::keyed;
@@ -315,22 +313,9 @@ BOOST_AUTO_TEST_CASE(usd_notes_what_it_cannot_write_of_a_shape_test) {
 }
 
 /**
- * A skin is left out with a note, and the mesh that wears it is written with its targets.
- **/
-BOOST_AUTO_TEST_CASE(usd_notes_a_skin_it_leaves_out_test) {
-    const std::vector<std::string> notes = writeFile(following(), "written/unskinned.usda");
-
-    BOOST_CHECK_EQUAL(notes.size(), 1U);
-    BOOST_CHECK_EQUAL(notesWith(notes, "node Body wears a skin, which is left out"), 1U);
-    const Scene read = readFile("written/unskinned.usda").scene;
-    BOOST_CHECK(read.skins.empty());
-    BOOST_CHECK_EQUAL(meshOf(read, "Body").targets.size(), 2U);
-}
-
-/**
  * A left handed mesh's keyed normals are turned round with its faces, points whose count changes
  * are read at rest, and a blend shape with shapes in between is read without them. A skeleton of
- * several joints is still a node.
+ * several joints makes a node of each.
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_a_shape_test) {
     const Imported imported = readFile("data/shape_forms.usda");
@@ -350,7 +335,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_a_shape_test) {
     BOOST_CHECK(scene.nodes[nodeCalled(scene, "Arm")].weights == std::vector<float>({ 0.0F, 0.75F }));
     BOOST_CHECK_EQUAL(notesWith(imported.notes, "blend shape Bend of mesh Arm has shapes in between"), 1U);
     BOOST_CHECK_EQUAL(notesWith(imported.notes, "blend shape Odd of mesh Arm has offsets that do not match its points"), 1U);
-    nodeCalled(scene, "Bones");
+    BOOST_CHECK(scene.nodes[nodeCalled(scene, "lower")].parent == nodeCalled(scene, "upper"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

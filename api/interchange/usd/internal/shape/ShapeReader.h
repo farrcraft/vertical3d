@@ -33,7 +33,8 @@ namespace v3d::interchange::usd::internal::shape {
  * over time.
  *
  * UsdSkel applies a blend shape only to a mesh bound to a skeleton, so an exporter gives a mesh
- * that has no skeleton a stand-in with one joint. A stand-in makes no node of the scene.
+ * that has no skeleton a stand-in with one joint, which no animation moves. A stand-in makes no
+ * node of the scene.
  **/
 class ShapeReader final {
  public:
@@ -50,7 +51,7 @@ class ShapeReader final {
     bool supports(const pxr::UsdPrim& prim) const;
 
     /**
-     * @return whether a primvar binds its mesh to the joint of a stand-in skeleton
+     * @return whether a primvar binds its mesh to a skeleton
      **/
     static bool binds(const pxr::UsdGeomPrimvar& primvar);
 

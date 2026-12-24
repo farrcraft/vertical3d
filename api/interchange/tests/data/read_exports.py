@@ -17,7 +17,9 @@ has for each mesh of those, by the name of its object
              are turned back.
 
 The case in api/interchange/gltf/tests/SkinTest.cxx writes blender_skins.glb, whose mesh follows
-joints, and blender_skins.json has the same for it.
+joints, and blender_skins.json has the same for it. The one in api/interchange/usd/tests/
+UsdSkinTest.cxx writes blender_skins.usda and blender_skins_top.usda, and blender_skins_usd.json has
+the same for them.
 
 Each of these is recorded from the directory given when it holds the exports. Run the cases, and then
 Blender 5.3 from the root of the tree, once for each directory:
@@ -129,3 +131,4 @@ folder = pathlib.Path(sys.argv[sys.argv.index("--") + 1]).resolve()
 record("blender_reads.json", scene_of, ("blender.glb", "blender.usda"))
 record("blender_shapes.json", shapes_of, ("blender_shapes.glb", "blender_shapes.usda"))
 record("blender_skins.json", shapes_of, ("blender_skins.glb",))
+record("blender_skins_usd.json", shapes_of, ("blender_skins.usda", "blender_skins_top.usda"))

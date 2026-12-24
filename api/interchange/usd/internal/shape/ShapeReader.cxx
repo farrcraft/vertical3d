@@ -11,11 +11,13 @@
 #include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/usd/internal/Marks.h>
 #include <api/interchange/usd/internal/Values.h>
 #include <api/interchange/WeightKeys.h>
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/usd/common.h>
@@ -79,6 +81,12 @@ std::optional<pxr::SdfPath> ShapeReader::standInOf(const pxr::UsdPrim& mesh) {
     if (!skeleton || valueOf(skeleton.GetJointsAttr(), pxr::UsdTimeCode::Default(), pxr::VtArray<pxr::TfToken>()).size() > 1) {
         return std::nullopt;
     }
+    // an animation that names the joint moves it, so the skeleton is there for more than the
+    // shapes
+    const pxr::UsdSkelAnimation animation(pxr::UsdSkelBindingAPI(skeleton.GetPrim()).GetInheritedAnimationSource());
+    if (animation && !valueOf(animation.GetJointsAttr(), pxr::UsdTimeCode::Default(), pxr::VtArray<pxr::TfToken>()).empty()) {
+        return std::nullopt;
+    }
     return skeleton.GetPath();
 }
 
@@ -88,7 +96,8 @@ bool ShapeReader::supports(const pxr::UsdPrim& prim) const {
 
 bool ShapeReader::binds(const pxr::UsdGeomPrimvar& primvar) {
     const std::string& name = primvar.GetName().GetString();
-    return (name == "primvars:skel:jointIndices" || name == "primvars:skel:jointWeights") && standInOf(primvar.GetAttr().GetPrim()).has_value();
+    return name == "primvars:skel:jointIndices" || name == "primvars:skel:jointWeights" || name == "primvars:skel:geomBindTransform" ||
+        name == "primvars:skel:skinningMethod";
 }
 
 std::optional<std::vector<glm::vec3>> ShapeReader::spread(const pxr::UsdSkelBlendShape& source, const pxr::VtArray<pxr::GfVec3f>& offsets,
@@ -144,8 +153,9 @@ void ShapeReader::addTargets(const pxr::UsdGeomMesh& source, Mesh* mesh) const {
     }
     for (std::size_t index = 0; index < names.size(); index++) {
         const pxr::UsdSkelBlendShape shape(prim.GetStage()->GetPrimAtPath(shapes[index]));
-        const std::string what = "blend shape " + names[index].GetString() + " of mesh " + mesh->name;
-        mesh::Target target{ .name = names[index].GetString() };
+        const pxr::VtValue named = shape ? shape.GetPrim().GetCustomDataByKey(pxr::TfToken(std::string(TARGET))) : pxr::VtValue();
+        mesh::Target target{ .name = named.IsHolding<std::string>() ? named.UncheckedGet<std::string>() : names[index].GetString() };
+        const std::string what = "blend shape " + target.name + " of mesh " + mesh->name;
         std::optional<std::vector<glm::vec3>> points;
         if (shape) {
             points = spread(shape, valueOf(shape.GetOffsetsAttr(), rest_, pxr::VtArray<pxr::GfVec3f>()), mesh->points.size());

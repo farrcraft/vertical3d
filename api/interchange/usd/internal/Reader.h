@@ -16,7 +16,7 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/internal/shape/ShapeReader.h>
-#include <pxr/base/gf/matrix4d.h>
+#include <api/interchange/usd/internal/skel/SkelReader.h>
 #include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
@@ -89,11 +89,6 @@ class Reader final {
      **/
     static constexpr std::string_view OPACITY = "displayOpacity";
 
-    /**
-     * A GfMatrix4d is row major and turns a row vector, so its rows are glm's columns, and the
-     * elements copy across in place.
-     **/
-    static glm::mat4 toGlm(const pxr::GfMatrix4d& matrix);
     /**
      * A run of count points from first.
      **/
@@ -168,8 +163,8 @@ class Reader final {
      *
      * A prim is part of its parent when it places nothing, is shown, and either is marked as
      * HOLDS_PARENT says or is its parent's only child, as Blender writes an object's data. The
-     * parent is an Xform whose node carries nothing yet, or, for marked curves, carries only
-     * curves, which the prim's curves join.
+     * parent is an Xform, or a skeleton's root when the prim is marked. Its node carries nothing
+     * yet, or, for marked curves, carries only curves, which the prim's curves join.
      **/
     std::optional<std::size_t> holderOf(const pxr::UsdPrim& prim, const pxr::UsdPrim& content) const;
     /**
@@ -183,6 +178,11 @@ class Reader final {
      * @return whether its children are read already, through an instance
      **/
     bool addPrim(const pxr::UsdPrim& prim);
+    /**
+     * Read a skeleton's joints as nodes. They are beneath the node of the skeleton's parent when
+     * the skeleton places nothing, and beneath a node of its own otherwise.
+     **/
+    void addSkeleton(const pxr::UsdPrim& prim);
     /**
      * Give a node the mesh, camera, light or curves of a prim, with their keys.
      **/
@@ -308,6 +308,7 @@ class Reader final {
     Scene scene_;
     std::vector<std::string> notes_;
     shape::ShapeReader shapes_;
+    skel::SkelReader skeletons_;
     std::unordered_map<pxr::SdfPath, std::size_t, pxr::SdfPath::Hash> nodes_;
     /**
      * The scene's meshes for each Mesh prim read, an instance's by the prim in its prototype. There

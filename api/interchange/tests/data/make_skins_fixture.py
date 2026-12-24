@@ -1,6 +1,6 @@
-"""Generate skins.glb and skins.json: a mesh that follows bones, built by Blender and written by its
-own glTF exporter, so the reader is asserted against what a real exporter writes. The scene runs from
-frame 1 to frame 5, at 24 frames a second.
+"""Generate skins.glb, skins.usda and skins.json: a mesh that follows bones, built by Blender and
+written by its own exporters, so the readers are asserted against what a real exporter writes. The
+scene runs from frame 1 to frame 5, at 24 frames a second.
 
   Rig   an armature two units along x and turned 30 degrees about z, of a chain of five bones along
         its z axis, Bone0 to Bone4, each a unit long. Bone1 turns about its x axis from 0 degrees at
@@ -8,10 +8,10 @@ frame 1 to frame 5, at 24 frames a second.
   Arm   a column of six rings of four points, its mesh ArmMesh, bound to the bones. A ring half way
         along a bone follows it alone, and one between two bones each of them by half. One point
         of the top ring follows all five bones, by 0.1, 0.15, 0.2, 0.25 and 0.3. One point of the
-        lowest ring is in no group, so Blender's exporter gives it a joint of its own.
+        lowest ring is in no group, so Blender's glTF exporter gives it a joint of its own.
 
-skins.json has where each of Arm's points is at frames 1, 3 and 5, as Blender deforms it, in the
-glTF's axes.
+skins.json has where each of Arm's points is at frames 1, 3 and 5, as Blender deforms it, in y up
+axes, which the readers give both files in.
 
 Run with Blender 5.3 from the root of the tree:
   blender --background --factory-startup --python api/interchange/tests/data/make_skins_fixture.py
@@ -25,6 +25,7 @@ import bpy
 
 HERE = pathlib.Path(__file__).resolve().parent
 GLB = HERE / "skins.glb"
+USDA = HERE / "skins.usda"
 JSON = HERE / "skins.json"
 BONES = 5
 FIRST = 1
@@ -133,5 +134,14 @@ bpy.ops.export_scene.gltf(
     export_animations=True,
     export_all_influences=True,
 )
+bpy.ops.wm.usd_export(
+    filepath=str(USDA),
+    selected_objects_only=True,
+    export_animation=True,
+    export_armatures=True,
+    export_materials=False,
+    convert_world_material=False,
+    author_blender_name=False,
+)
 JSON.write_text(json.dumps(shown, indent=1) + "\n", encoding="utf-8", newline="\n")
-print("wrote", GLB, "and", JSON)
+print("wrote", GLB, USDA, "and", JSON)

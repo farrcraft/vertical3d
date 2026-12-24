@@ -7,6 +7,7 @@ v3d_add_test(interchange_usd
 	"UsdAttributeTest.cxx"
 	"UsdMaterialTest.cxx"
 	"UsdShapeTest.cxx"
+	"UsdSkinTest.cxx"
 	"UsdWriteMaterialTest.cxx"
 	"UsdWriteTest.cxx"
 	"Validate.h" "Validate.cxx")
@@ -27,11 +28,13 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 endif()
 v3d_copy_usd_plugins(v3dtest_interchange_usd)
 
-# The fixtures are the glTF suite's too: make_scene_fixture.py writes scene.usda beside
+# The fixtures are the glTF suite's too. make_scene_fixture.py writes scene.usda beside
 # scene.glb, make_attributes_fixture.py attributes.usda beside attributes.glb,
-# make_shapes_fixture.py shapes.usda beside shapes.glb, and make_materials_fixture.py
-# materials.usda beside materials.gltf, so both readers are checked against one scene.
-# keyed_root.usda, curves.usda, shape_forms.usda, networks.usda with looks.mtlx, osl_material.usda
-# and primvars.usda are written by hand. blender_reads.json is what Blender read from the files
-# BlenderTest.cxx writes, which read_exports.py records.
+# and make_shapes_fixture.py shapes.usda beside shapes.glb. make_skins_fixture.py skins.usda beside
+# skins.glb, and make_materials_fixture.py materials.usda beside materials.gltf. Both readers are
+# therefore checked against one scene. keyed_root.usda, curves.usda, shape_forms.usda,
+# skeleton_forms.usda, networks.usda with looks.mtlx, osl_material.usda and primvars.usda are
+# written by hand.
+# blender_reads.json is what Blender read from the files BlenderTest.cxx writes, and
+# blender_skins_usd.json from those UsdSkinTest.cxx writes, which read_exports.py records.
 v3d_copy_directory(v3dtest_interchange_usd fixtures "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/data" "data")

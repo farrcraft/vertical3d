@@ -1,0 +1,138 @@
+#usda 1.0
+(
+    defaultPrim = "Rig"
+    startTimeCode = 0
+    endTimeCode = 24
+    timeCodesPerSecond = 24
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+def SkelRoot "Rig"
+{
+    def Mesh "Plank" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+        doc = "Follows two joints whole, in an order of its own, from where it was bound."
+    )
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        uniform token subdivisionScheme = "none"
+        rel skel:skeleton = </Rig/Bones>
+        uniform token[] skel:joints = ["tip", "base/mid"]
+        matrix4d primvars:skel:geomBindTransform = ( (2, 0, 0, 0), (0, 2, 0, 0), (0, 0, 2, 0), (0, 0, 1, 1) )
+        int[] primvars:skel:jointIndices = [0, 1] (
+            elementSize = 2
+            interpolation = "constant"
+        )
+        float[] primvars:skel:jointWeights = [0.25, 0.75] (
+            elementSize = 2
+            interpolation = "constant"
+        )
+    }
+
+    def Mesh "Curl" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+        doc = "Is skinned by dual quaternions, and one of its points has no weight."
+    )
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        uniform token subdivisionScheme = "none"
+        rel skel:skeleton = </Rig/Bones>
+        uniform token primvars:skel:skinningMethod = "dualQuaternion"
+        int[] primvars:skel:jointIndices = [0, 1, 0] (
+            elementSize = 1
+            interpolation = "vertex"
+        )
+        float[] primvars:skel:jointWeights = [1, 1, 0] (
+            elementSize = 1
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "Stray" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+        doc = "Names a joint its skeleton does not have."
+    )
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        uniform token subdivisionScheme = "none"
+        rel skel:skeleton = </Rig/Bones>
+        int[] primvars:skel:jointIndices = [0, 9, 0] (
+            elementSize = 1
+            interpolation = "vertex"
+        )
+        float[] primvars:skel:jointWeights = [1, 1, 1] (
+            elementSize = 1
+            interpolation = "vertex"
+        )
+    }
+
+    def Mesh "Loose" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+        doc = "Has influences, and no skeleton."
+    )
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        uniform token subdivisionScheme = "none"
+        int[] primvars:skel:jointIndices = [0, 0, 0] (
+            elementSize = 1
+            interpolation = "vertex"
+        )
+        float[] primvars:skel:jointWeights = [1, 1, 1] (
+            elementSize = 1
+            interpolation = "vertex"
+        )
+    }
+
+    def Skeleton "Bones" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+        doc = "Has a place of its own, and gives no places at rest. The animation keeps its first joint at rest and its last elsewhere, and turns the other."
+    )
+    {
+        double3 xformOp:translate = (0, 0, 5)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+        uniform token[] joints = ["base", "base/mid", "tip"]
+        uniform matrix4d[] bindTransforms = [( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (1, 0, 0, 1) ), ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (1, 2, 0, 1) ), ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 3, 1) )]
+        rel skel:animationSource = </Rig/Move>
+    }
+
+    def SkelAnimation "Move"
+    {
+        uniform token[] joints = ["tip", "base/mid", "base"]
+        float3[] translations = [(0, 1, 3), (0, 2, 0), (1, 0, 0)]
+        quatf[] rotations.timeSamples = {
+            0: [(1, 0, 0, 0), (1, 0, 0, 0), (1, 0, 0, 0)],
+            24: [(1, 0, 0, 0), (-0.70710677, 0, 0, -0.70710677), (1, 0, 0, 0)],
+        }
+        half3[] scales = [(1, 1, 1), (1, 1, 1), (1, 1, 1)]
+    }
+
+    def Skeleton "Tangled"
+    {
+        uniform token[] joints = ["a/b", "a"]
+    }
+
+    def Skeleton "Short" (
+        prepend apiSchemas = ["SkelBindingAPI"]
+    )
+    {
+        uniform token[] joints = ["only"]
+        uniform matrix4d[] bindTransforms = [( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )]
+        uniform matrix4d[] restTransforms = [( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )]
+        rel skel:animationSource = </Rig/Partial>
+    }
+
+    def SkelAnimation "Partial"
+    {
+        uniform token[] joints = ["only"]
+        float3[] translations = [(0, 1, 3)]
+    }
+}

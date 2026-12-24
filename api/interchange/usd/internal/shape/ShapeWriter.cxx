@@ -11,12 +11,14 @@
 #include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/usd/internal/Marks.h>
 #include <api/interchange/usd/internal/Names.h>
 #include <api/interchange/WeightKeys.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/types.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/timeCode.h>
@@ -62,6 +64,15 @@ pxr::TfToken interpolationOf(mesh::Domain domain) {
     return pxr::UsdGeomTokens->constant;
 }
 
+std::vector<std::string> namesOf(const Mesh& mesh) {
+    std::vector<std::string> names;
+    names.reserve(mesh.targets.size());
+    for (const mesh::Target& target : mesh.targets) {
+        names.push_back(target.name);
+    }
+    return names;
+}
+
 bool still(const std::vector<glm::vec3>& offsets) {
     return std::ranges::all_of(offsets, [](const glm::vec3& offset) { return offset == glm::vec3(0.0F); });
 }
@@ -82,11 +93,12 @@ double ShapeWriter::codeOf(float seconds) const {
     return std::abs(code - whole) < ROUNDING ? whole : code;
 }
 
-void ShapeWriter::write(const pxr::UsdGeomMesh& prim, const Mesh& mesh, bool lit, std::set<std::string>* taken) const {
+void ShapeWriter::write(const pxr::UsdGeomMesh& prim, const Mesh& mesh, const std::vector<std::string>& names, bool lit,
+    std::set<std::string>* taken) const {
     const bool smooth = lit && addNormals(prim, mesh);
     addPointKeys(prim, mesh);
     if (blends(mesh)) {
-        addTargets(prim, mesh, smooth, taken);
+        addTargets(prim, mesh, names.empty() ? namesOf(mesh) : names, smooth, taken);
     } else if (!mesh.targets.empty()) {
         notes_->push_back("mesh " + mesh.name + " has targets and keyed points, which USD cannot play together, so its targets are left out");
     }
@@ -143,9 +155,10 @@ void ShapeWriter::addPointKeys(const pxr::UsdGeomMesh& prim, const Mesh& mesh) c
     }
 }
 
-void ShapeWriter::addTargets(const pxr::UsdGeomMesh& prim, const Mesh& mesh, bool smooth, std::set<std::string>* taken) const {
+void ShapeWriter::addTargets(const pxr::UsdGeomMesh& prim, const Mesh& mesh, const std::vector<std::string>& names, bool smooth,
+    std::set<std::string>* taken) const {
     const pxr::SdfPath path = prim.GetPath();
-    pxr::VtTokenArray names;
+    pxr::VtTokenArray played;
     pxr::SdfPathVector shapes;
     bool flat = false;
     for (const mesh::Target& target : mesh.targets) {
@@ -164,14 +177,18 @@ void ShapeWriter::addTargets(const pxr::UsdGeomMesh& prim, const Mesh& mesh, boo
             shape.CreateNormalOffsetsAttr().Set(toUsd(*normals));
         }
         flat = flat || (whole && !normals && !still(target.normals));
-        names.push_back(pxr::TfToken(target.name));
+        const std::string& name = names[shapes.size()];
+        if (name != target.name) {
+            shape.GetPrim().SetCustomDataByKey(pxr::TfToken(std::string(TARGET)), pxr::VtValue(target.name));
+        }
+        played.push_back(pxr::TfToken(name));
         shapes.push_back(at);
     }
     if (flat) {
         notes_->push_back("mesh " + mesh.name + " has normals that differ at the corners of a point, which USD's blend shapes cannot turn, so its targets move only its points");
     }
     const pxr::UsdSkelBindingAPI binding = pxr::UsdSkelBindingAPI::Apply(prim.GetPrim());
-    binding.CreateBlendShapesAttr().Set(names);
+    binding.CreateBlendShapesAttr().Set(played);
     binding.CreateBlendShapeTargetsRel().SetTargets(shapes);
 }
 
@@ -185,29 +202,47 @@ void ShapeWriter::addSkeleton(const pxr::UsdPrim& mesh, const pxr::SdfPath& path
 }
 
 void ShapeWriter::animate(const pxr::UsdPrim& prim, const pxr::SdfPath& path, std::size_t node, const std::vector<double>& codes) const {
-    const Node& holder = scene_.nodes[node];
-    const std::vector<mesh::Target>& targets = scene_.meshes[*holder.mesh].targets;
-    pxr::VtTokenArray names;
-    for (const mesh::Target& target : targets) {
-        names.push_back(pxr::TfToken(target.name));
-    }
-    if (!holder.weights.empty() && holder.weights.size() != targets.size()) {
-        notes_->push_back("node " + holder.name + " does not hold one weight for each target of its mesh, so the rest are zero");
-    }
-    std::vector<float> rest = holder.weights;
-    rest.resize(targets.size(), 0.0F);
     const pxr::UsdSkelAnimation animation = pxr::UsdSkelAnimation::Define(prim.GetStage(), path);
+    play(animation, { { .node = node, .names = namesOf(scene_.meshes[*scene_.nodes[node].mesh]) } }, codes);
+    pxr::UsdSkelBindingAPI::Apply(prim).CreateAnimationSourceRel().SetTargets({ path });
+}
+
+void ShapeWriter::play(const pxr::UsdSkelAnimation& animation, const std::vector<Player>& players, const std::vector<double>& codes) const {
+    pxr::VtTokenArray names;
+    pxr::VtFloatArray rest;
+    std::vector<const WeightKeys*> keyed;
+    for (const Player& player : players) {
+        const Node& holder = scene_.nodes[player.node];
+        const std::size_t targets = player.names.size();
+        for (std::size_t target = 0; target < targets; target++) {
+            names.push_back(pxr::TfToken(player.names[target]));
+            rest.push_back(target < holder.weights.size() ? holder.weights[target] : 0.0F);
+        }
+        if (!holder.weights.empty() && holder.weights.size() != targets) {
+            notes_->push_back("node " + holder.name + " does not hold one weight for each target of its mesh, so the rest are zero");
+        }
+        const auto keys = std::ranges::find(scene_.weightKeys, player.node, &WeightKeys::node);
+        keyed.push_back(keys != scene_.weightKeys.end() && fits(*keys, targets) ? &*keys : nullptr);
+    }
     animation.CreateBlendShapesAttr().Set(names);
     const pxr::UsdAttribute weights = animation.CreateBlendShapeWeightsAttr();
-    weights.Set(pxr::VtFloatArray(rest.begin(), rest.end()));
-    const auto keys = std::ranges::find(scene_.weightKeys, node, &WeightKeys::node);
-    if (keys != scene_.weightKeys.end() && fits(*keys, targets.size())) {
-        for (const double code : codes) {
-            const std::vector<float> at = sample(*keys, static_cast<float>(code / rate_));
-            weights.Set(pxr::VtFloatArray(at.begin(), at.end()), pxr::UsdTimeCode(code));
-        }
+    weights.Set(rest);
+    const bool still = std::ranges::all_of(keyed, [](const WeightKeys* keys) { return keys == nullptr; });
+    if (still) {
+        return;
     }
-    pxr::UsdSkelBindingAPI::Apply(prim).CreateAnimationSourceRel().SetTargets({ path });
+    for (const double code : codes) {
+        pxr::VtFloatArray at = rest;
+        std::size_t first = 0;
+        for (std::size_t each = 0; each < players.size(); each++) {
+            if (keyed[each] != nullptr) {
+                const std::vector<float> given = sample(*keyed[each], static_cast<float>(code / rate_));
+                std::copy(given.begin(), given.end(), at.begin() + static_cast<std::ptrdiff_t>(first));
+            }
+            first += players[each].names.size();
+        }
+        weights.Set(at, pxr::UsdTimeCode(code));
+    }
 }
 
 void ShapeWriter::noteUnheld() const {

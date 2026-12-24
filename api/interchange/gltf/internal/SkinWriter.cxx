@@ -14,6 +14,7 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/skin/Skin.h>
+#include <api/interchange/skin/Wearers.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -36,41 +37,22 @@ SkinWriter::SkinWriter(const Scene& scene, Buffer* buffer) : scene_(scene), buff
 }
 
 void SkinWriter::plan(std::vector<std::string>* notes) {
-    worn_.assign(scene_.nodes.size(), false);
-    std::set<std::size_t> named;
-    std::set<std::size_t> held;
+    worn_ = skin::wearers(scene_, MOST_JOINTS, notes);
     for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
+        if (!worn_[index]) {
+            continue;
+        }
         const Node& node = scene_.nodes[index];
-        if (!node.skin) {
-            continue;
-        }
-        const Mesh* const mesh = node.mesh && *node.mesh < scene_.meshes.size() ? &scene_.meshes[*node.mesh] : nullptr;
-        const skin::Skin* const skin = *node.skin < scene_.skins.size() ? &scene_.skins[*node.skin] : nullptr;
-        named.insert(*node.skin);
-        if (node.mesh) {
-            held.insert(*node.mesh);
-        }
-        if (mesh == nullptr || skin == nullptr || skin->joints.size() > MOST_JOINTS || !skin::fits(*skin, *mesh, scene_.nodes.size())) {
-            notes->push_back("node " + node.name + " wears a skin that does not fit its mesh or the scene, so the mesh is written at rest");
-            continue;
-        }
-        worn_[index] = true;
-        const auto [dressed, made] = dressed_.try_emplace(*node.mesh, Dressed{ .count = skin->joints.size() });
-        dressed->second.count = std::min(dressed->second.count, skin->joints.size());
-        dressed->second.still = dressed->second.still || (made && std::ranges::any_of(mesh->indices, [mesh](std::uint32_t point) {
-            return point < mesh->points.size() && mesh->influences[point].empty();
+        const Mesh& mesh = scene_.meshes[*node.mesh];
+        const std::size_t joints = scene_.skins[*node.skin].joints.size();
+        const auto [dressed, made] = dressed_.try_emplace(*node.mesh, Dressed{ .count = joints });
+        dressed->second.count = std::min(dressed->second.count, joints);
+        dressed->second.still = dressed->second.still || (made && std::ranges::any_of(mesh.indices, [&mesh](std::uint32_t point) {
+            return point < mesh.points.size() && mesh.influences[point].empty();
         }));
-    }
-    for (std::size_t skin = 0; skin < scene_.skins.size(); skin++) {
-        if (!named.contains(skin)) {
-            notes->push_back("skin " + scene_.skins[skin].name + " is worn by no node, so it is left out");
-        }
     }
     for (std::size_t index = 0; index < scene_.meshes.size(); index++) {
         const Mesh& mesh = scene_.meshes[index];
-        if (!mesh.influences.empty() && !held.contains(index)) {
-            notes->push_back("mesh " + mesh.name + " has influences, and no node that holds it wears a skin, so they are left out");
-        }
         const auto lost = std::ranges::count_if(mesh.influences, [](const mesh::Influences& influences) { return influences.size() > MOST; });
         if (dressed_.contains(index) && lost > 0) {
             notes->push_back("mesh " + mesh.name + " has " + std::to_string(lost) + " points of more than " + std::to_string(MOST) +

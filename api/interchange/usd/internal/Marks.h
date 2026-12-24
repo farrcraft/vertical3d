@@ -29,6 +29,32 @@ constexpr std::string_view BLENDER_GENERATED = "Blender:generated";
 constexpr std::string_view HOLDS_PARENT = "vertical3d:holdsParent";
 
 /**
+ * The customData key of a prim that stands where a joint of a skeleton does, whose value is the
+ * joint's name in the skeleton. The reader takes such a prim as part of the joint's node.
+ **/
+constexpr std::string_view JOINT = "vertical3d:joint";
+
+/**
+ * The relationship to the skeleton whose joint a prim marked JOINT is, and from a skeleton to
+ * the one whose joints it binds at another pose. The reader gives the two one set of nodes.
+ **/
+constexpr std::string_view SKELETON = "vertical3d:skeleton";
+
+/**
+ * The customData key of a skeleton that lists the joints that are there only for the points of a
+ * mesh that follow no joint, which UsdSkel would put at the skeleton's origin. The reader leaves
+ * them out.
+ **/
+constexpr std::string_view STANDS = "vertical3d:stands";
+
+/**
+ * The customData key of a blend shape that gives its name, when its animation plays it by
+ * another. An animation plays every mesh of a skeleton, so each of its weights has a name of its
+ * own.
+ **/
+constexpr std::string_view TARGET = "vertical3d:target";
+
+/**
  * The scope of a stage's materials, and of those a prototype refers to.
  **/
 constexpr const char* MATERIALS = "mtl";

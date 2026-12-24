@@ -17,6 +17,7 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/skin/Skin.h>
+#include <api/interchange/tests/Recorded.h>
 #include <api/interchange/tests/Shapes.h>
 #include <api/interchange/tests/Skins.h>
 #include <api/log/Logger.h>
@@ -36,7 +37,6 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
-#include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -51,11 +51,14 @@ using v3d::interchange::Scene;
 using v3d::interchange::mesh::Influences;
 using v3d::interchange::test::blended;
 using v3d::interchange::test::checkNear;
+using v3d::interchange::test::checkPlaces;
+using v3d::interchange::test::checkRecorded;
 using v3d::interchange::test::checkWeights;
 using v3d::interchange::test::following;
 using v3d::interchange::test::frameTimes;
 using v3d::interchange::test::nodeCalled;
 using v3d::interchange::test::placesAt;
+using v3d::interchange::test::pointAt;
 
 Imported readFile(const std::string& path) {
     const v3d::interchange::Read read = v3d::interchange::gltf::read(path, V3D_MATERIALX_LIBRARIES);
@@ -78,50 +81,6 @@ boost::json::object documentOf(const std::string& path) {
 
 std::size_t notesWith(const std::vector<std::string>& notes, const std::string& text) {
     return static_cast<std::size_t>(std::ranges::count_if(notes, [&text](const std::string& note) { return note.contains(text); }));
-}
-
-/** The index of a mesh's point at a place, which the test requires to be there. **/
-std::size_t pointAt(const Mesh& mesh, const glm::vec3& place) {
-    const auto found = std::ranges::find_if(mesh.points, [&place](const glm::vec3& point) { return glm::length(point - place) < 0.0001F; });
-    BOOST_REQUIRE(found != mesh.points.end());
-    return static_cast<std::size_t>(found - mesh.points.begin());
-}
-
-/**
- * Check that the mesh of a node read back stands where the one written does, at each frame. No two
- * points of the mesh written are in one place.
- **/
-void checkPlaces(const Scene& actual, const Scene& expected, const std::string& name) {
-    const Mesh& after = actual.meshes[*actual.nodes[nodeCalled(actual, name)].mesh];
-    const Mesh& before = expected.meshes[*expected.nodes[nodeCalled(expected, name)].mesh];
-    BOOST_TEST_CONTEXT(name) {
-        BOOST_CHECK_EQUAL(after.points.size(), before.points.size());
-        for (const float time : frameTimes()) {
-            const std::vector<glm::vec3> found = placesAt(actual, name, time);
-            const std::vector<glm::vec3> wanted = placesAt(expected, name, time);
-            for (std::size_t point = 0; point < found.size(); point++) {
-                checkNear(found[point], wanted[pointAt(before, after.points[point])]);
-            }
-        }
-    }
-}
-
-/** Check that the points Blender showed at a frame are those of a mesh. **/
-void checkRecorded(const boost::json::array& recorded, const std::vector<glm::vec3>& places) {
-    std::vector<glm::vec3> shown;
-    for (const boost::json::value& each : recorded) {
-        const boost::json::array& at = each.as_array();
-        shown.emplace_back(at[0].to_number<float>(), at[1].to_number<float>(), at[2].to_number<float>());
-    }
-    const auto within = [](const std::vector<glm::vec3>& all, const glm::vec3& place) {
-        return std::ranges::any_of(all, [&place](const glm::vec3& each) { return glm::length(each - place) < 0.001F; });
-    };
-    for (const glm::vec3& place : places) {
-        BOOST_CHECK_MESSAGE(within(shown, place), "Blender has no point at " << place.x << ", " << place.y << ", " << place.z);
-    }
-    for (const glm::vec3& place : shown) {
-        BOOST_CHECK_MESSAGE(within(places, place), "Blender alone has a point at " << place.x << ", " << place.y << ", " << place.z);
-    }
 }
 
 BOOST_AUTO_TEST_SUITE(skin_test)

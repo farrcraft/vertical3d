@@ -23,6 +23,7 @@
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/internal/Marks.h>
 #include <api/interchange/usd/internal/shape/CreaseReader.h>
+#include <api/interchange/usd/internal/skel/Matrices.h>
 #include <api/interchange/usd/internal/Values.h>
 #include <api/type/Transform.h>
 #include <pxr/base/gf/camera.h>
@@ -66,6 +67,7 @@
 #include <pxr/usd/usdLux/sphereLight.h>
 #include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdSkel/root.h>
+#include <pxr/usd/usdSkel/skeleton.h>
 
 #include <algorithm>
 #include <array>
@@ -101,7 +103,8 @@ Reader::Reader(const pxr::UsdStageRefPtr& stage) :
     metres_(pxr::UsdGeomGetStageMetersPerUnit(stage)),
     upright_(1.0F),
     materials_(stage, rest_),
-    shapes_(stage, rest_, &notes_) {
+    shapes_(stage, rest_, &notes_),
+    skeletons_(stage, rest_, shapes_, &notes_) {
     if (pxr::UsdGeomGetStageUpAxis(stage) == pxr::UsdGeomTokens->z) {
         // a quarter turn about x takes z up to y up, as glTF's exporters turn it
         upright_ = glm::rotate(upright_, -glm::half_pi<float>(), glm::vec3(1.0F, 0.0F, 0.0F));
@@ -131,10 +134,13 @@ Imported Reader::read(const boost::filesystem::path& materialx) {
             prim.PruneChildren();
             continue;
         }
-        if (addPrim(*prim)) {
+        if (prim->IsA<pxr::UsdSkelSkeleton>()) {
+            addSkeleton(*prim);
+        } else if (addPrim(*prim)) {
             prim.PruneChildren();
         }
     }
+    skeletons_.finish(&scene_);
     scene_.materials = std::move(materials_.materials());
     scene_.images = std::move(materials_.images());
     notes_.insert(notes_.end(), materials_.notes().begin(), materials_.notes().end());
@@ -145,16 +151,6 @@ Imported Reader::read(const boost::filesystem::path& materialx) {
     imported.scene = std::move(scene_);
     imported.notes = std::move(notes_);
     return imported;
-}
-
-glm::mat4 Reader::toGlm(const pxr::GfMatrix4d& matrix) {
-    glm::mat4 converted(1.0F);
-    for (glm::length_t column = 0; column < 4; column++) {
-        for (glm::length_t row = 0; row < 4; row++) {
-            converted[column][row] = static_cast<float>(matrix[column][row]);
-        }
-    }
-    return converted;
 }
 
 std::vector<glm::vec3> Reader::toGlm(const pxr::VtArray<pxr::GfVec3f>& points, std::size_t first, std::size_t count) {
@@ -173,7 +169,7 @@ bool Reader::constant(const std::vector<glm::vec4>& values) {
 glm::mat4 Reader::localAt(const pxr::UsdGeomXformable& xformable, pxr::UsdTimeCode time, bool* resets) {
     pxr::GfMatrix4d matrix(1.0);
     xformable.GetLocalTransformation(&matrix, resets, time);
-    return toGlm(matrix);
+    return { skel::toGlm(matrix) };
 }
 
 void Reader::reverseFaces(Mesh* mesh) {
@@ -283,7 +279,8 @@ bool Reader::hidden(const pxr::UsdPrim& prim) const {
 }
 
 bool Reader::generatedRoot(const pxr::UsdPrim& prim) {
-    if (!prim.GetParent().IsPseudoRoot() || !prim.IsA<pxr::UsdGeomXform>() || !placesNothing(prim)) {
+    const bool groups = prim.IsA<pxr::UsdGeomXform>() || prim.IsA<pxr::UsdSkelRoot>();
+    if (!prim.GetParent().IsPseudoRoot() || !groups || !placesNothing(prim)) {
         return false;
     }
     return std::ranges::any_of(std::array{ GENERATED, BLENDER_GENERATED }, [&prim](std::string_view key) {
@@ -332,11 +329,14 @@ std::optional<pxr::UsdPrim> Reader::contentOf(const pxr::UsdPrim& prim) const {
 std::optional<std::size_t> Reader::holderOf(const pxr::UsdPrim& prim, const pxr::UsdPrim& content) const {
     const pxr::UsdPrim parent = prim.GetParent();
     const auto found = nodes_.find(parent.GetPath());
-    if (found == nodes_.end() || !parent.IsA<pxr::UsdGeomXform>() || !placesNothing(prim) || hidden(prim)) {
+    if (found == nodes_.end() || !placesNothing(prim) || hidden(prim)) {
         return std::nullopt;
     }
     const pxr::VtValue mark = prim.GetCustomDataByKey(pxr::TfToken(std::string(HOLDS_PARENT)));
     const bool marked = mark.IsHolding<bool>() && mark.UncheckedGet<bool>();
+    if (!parent.IsA<pxr::UsdGeomXform>() && !(marked && parent.IsA<pxr::UsdSkelRoot>())) {
+        return std::nullopt;
+    }
     // a skeleton's root is a mesh's own object, whose placement and name are kept
     if (!marked && (childrenOf(parent) != 1 || prim.IsA<pxr::UsdSkelRoot>())) {
         return std::nullopt;
@@ -379,6 +379,14 @@ bool Reader::addPrim(const pxr::UsdPrim& prim) {
     const std::optional<pxr::UsdPrim> content = contentOf(prim);
     // content beneath an instance is read through it, so the instance's children are skipped
     const bool through = content && *content != prim;
+    if (const std::optional<std::size_t> joint = skeletons_.jointOf(prim)) {
+        nodes_.emplace(prim.GetPath(), *joint);
+        shownOf(prim, &scene_.nodes[*joint]);
+        if (content) {
+            addContent(*content, *joint);
+        }
+        return through;
+    }
     if (content) {
         if (const std::optional<std::size_t> holder = holderOf(prim, *content)) {
             nodes_.emplace(prim.GetPath(), *holder);
@@ -426,12 +434,25 @@ bool Reader::addPrim(const pxr::UsdPrim& prim) {
     return through;
 }
 
+void Reader::addSkeleton(const pxr::UsdPrim& prim) {
+    const auto parent = nodes_.find(prim.GetParent().GetPath());
+    std::optional<std::size_t> above = parent != nodes_.end() ? std::optional(parent->second) : std::nullopt;
+    if (!placesNothing(prim) || (!above && upright_ != glm::mat4(1.0F))) {
+        addPrim(prim);
+        above = nodes_.at(prim.GetPath());
+    } else if (above) {
+        nodes_.emplace(prim.GetPath(), *above);
+    }
+    skeletons_.addJoints(prim, above, &scene_);
+}
+
 void Reader::addContent(const pxr::UsdPrim& content, std::size_t node) {
     const std::string name = content.GetName().GetString();
     if (content.IsA<pxr::UsdGeomMesh>()) {
         const std::size_t mesh = meshOf(content, name);
         scene_.nodes[node].mesh = mesh;
         shapes_.addWeights(content, node, &scene_);
+        skeletons_.wear(content, node);
     } else if (content.IsA<pxr::UsdGeomCamera>()) {
         const std::size_t camera = addCamera(pxr::UsdGeomCamera(content), name);
         scene_.nodes[node].camera = camera;
@@ -530,6 +551,7 @@ std::size_t Reader::addMesh(const pxr::UsdGeomMesh& source, const std::string& n
         reverseFaces(&mesh);
     }
     shapes_.addTargets(source, &mesh);
+    skeletons_.addInfluences(source.GetPrim(), &mesh);
     // the fallback is catmullClark, so a mesh that names no scheme is subdivided
     const pxr::TfToken scheme = valueOf(source.GetSubdivisionSchemeAttr(), rest_, pxr::UsdGeomTokens->catmullClark);
     if (scheme != pxr::UsdGeomTokens->none) {

@@ -144,9 +144,8 @@ a radius that a pattern gives is kept. Rotations, scales, angles, targets' weigh
 weights and knots, and a light's power are kept.
 
 Both readers also note each mesh that has targets or keyed points, and each node that has keyed
-weights. The glTF reader notes each node that wears a skin, and the USD reader gives no skins. A
-caller that shows a mesh only at rest, as the editor's import does, so tells its user what it leaves
-out.
+weights or wears a skin. A caller that shows a mesh only at rest, as the editor's import does, so
+tells its user what it leaves out.
 
 ## Reading glTF
 
@@ -443,9 +442,25 @@ What it reads:
   The weights of the `SkelAnimation` that plays them are its node's, keyed at every time the stage
   samples them. UsdSkel plays a blend shape only on a mesh bound to a skeleton, so a file whose
   meshes have no bones still has one. A skeleton of one joint or none that a mesh of blend shapes is
-  bound to makes no node, and the primvars that bind the mesh to it are not among its others. A
-  `SkelRoot` that holds one mesh, and otherwise only such a skeleton, an animation or materials, is
-  one node with the mesh, as Blender writes an object with shape keys.
+  bound to, and whose joint no animation names, makes no node and no skin. A `SkelRoot` that holds
+  one mesh, and otherwise only such a skeleton, an animation or materials, is one node with the
+  mesh, as Blender writes an object with shape keys.
+- **Skeletons.** Each joint of any other `Skeleton` is a node, named by the last part of its path
+  and beneath the joint above it.
+  - Its placement is its `restTransforms`, or its place in `bindTransforms` when the skeleton gives
+    no rest.
+  - The `SkelAnimation` the skeleton is bound to gives its keys, at each time the stage samples
+    them. A part that stays at rest has none, and one that stays anywhere else has one key.
+  - A skeleton that places nothing makes no node of its own, and its topmost joints are beneath its
+    parent's node. Any other skeleton is a node above its joints.
+- **Skins.** A mesh bound to such a skeleton beneath a `SkelRoot` wears a skin, named after the
+  skeleton. Its joints are those the mesh lists in `skel:joints`, or all the skeleton's. Each one's
+  matrix is the inverse of its `bindTransforms` times the mesh's `geomBindTransform`.
+  - Every influence is read, however many a point has. Influences at `constant` interpolation are
+    each point's.
+  - A point whose weights are all zero has no influence, and stays with the node that holds the
+    mesh. OpenUSD itself would put it at the skeleton's origin.
+  - A mesh skinned by dual quaternions is read as skinned linearly, with a note.
 - **Keyed points.** A mesh whose `points` the stage samples at several times has a key at each, with
   the normals there. Its points at rest are those at the start time.
 - **Up and units.** The scene is y up and in metres. A stage in another unit has every length
@@ -513,6 +528,10 @@ Left out, each with a note:
   rest
 - a blend shape's shapes in between, and one whose offsets do not match the mesh's points, which is
   read as a target that moves nothing
+- a skin that does not fit its mesh, or whose skeleton has no bind for each joint, and joint
+  influences that name no skeleton or are too few for the mesh. The mesh is read at rest
+- a skeleton whose joints do not each follow the one above them, and an animation that does not hold
+  a translation, a rotation and a scale for each of its joints
 - a mesh's subdivision scheme, other than `none`, which is read as its polygons. A mesh that
   names none is subdivided by `catmullClark`, as USD has it
 - a mesh's holes, which are read as faces
@@ -606,8 +625,31 @@ What it writes:
   bound to a `Skeleton`, so the writer adds both, with one joint that does not move. The node's
   prim is the `SkelRoot` when the node has no children and nothing else to hold. Otherwise the
   `SkelRoot` is a marked child. The node's weights are a `SkelAnimation`, sampled on every frame of
-  the timeline when they are keyed. The prototype of a shared mesh is a `SkelRoot`, and each
+  the timeline when they are keyed. A mesh that wears a skin has its targets on it instead, as
+  below. The prototype of a shared mesh is a `SkelRoot`, and each
   instance is bound to an animation of its own beside it.
+- **Skins.** The joints a skin names are a `Skeleton`, with the nodes between them. Joints beneath
+  one topmost joint are in one skeleton, and so are those of several that one skin names. It is
+  beneath the prim of the lowest node above them all.
+  - `restTransforms` are the joints' placements. Keyed joints are in a `SkelAnimation` beneath the
+    skeleton, sampled on every frame. It holds the weights of the meshes' targets as well. A target
+    whose name another mesh of the skeleton has is played by a name of its own, and reads back by
+    its first.
+  - An animation holds a scale in half precision, about one part in two thousand. A joint that is
+    not keyed keeps its scale exactly, since the animation does not name it.
+  - Skins that bind the joints at one pose share the skeleton, each with a `geomBindTransform` of
+    its own. A skin that binds one at another pose has a second skeleton beside the first, of the
+    same joints and the same animation.
+  - Every influence is written, and a point's weights are divided by their sum.
+  - The lowest prim that holds the skeleton and all its meshes is a `SkelRoot`. It is `root` itself
+    when they have no node in common.
+  - A joint is no prim. When it holds something, is hidden, or has a node beneath it that is no
+    joint, a prim stands where the joint does, by a matrix sampled on every frame, and holds those.
+    `read()` takes the prim as part of the joint's node.
+  - UsdSkel puts a point with no weight at the skeleton's origin. The writer adds a joint for such
+    points that stands where the mesh's node does, and `read()` leaves it out.
+  - Each node that wears a skin has a mesh of its own, and a mesh two of them hold reads back as
+    two. A skin reads back named after its skeleton, which has the name of the first skin on it.
 - **Keyed points.** `points` is sampled at each key's own time, with the `extent`, and with the
   `normals` where the key has them. The normals are at `vertex` interpolation only when the corners
   of every point agree at every key.
@@ -640,7 +682,9 @@ What it writes:
 
 Left out, each with a note:
 
-- a skin, whose mesh is written at rest
+- a skin that does not fit its node's mesh, or that has a matrix with no inverse. The mesh is
+  written at rest
+- a skin no node wears, and the influences of a mesh no node holds with a skin
 - a closed NURBS curve other than a uniform cubic B-spline
 - an attribute whose values do not match its parts
 - the targets of a mesh that has keyed points too, since a reader need not play both
