@@ -91,13 +91,13 @@ each has six hours, the longest a hosted job may run.
 | portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | — | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
-| long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 23 min | 120 |
-| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 16 min | 90 |
+| long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 36 min | 120 |
+| long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 24 min | 90 |
 | long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
 | long `cuda / windows` | Windows | moya with its CUDA back end, the CUDA suite's skip and a render asked of the GPU | — | 120 |
 | long `cuda / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `cuda` stage | — | 90 |
 | long `osl / windows` | Windows | moya with OSL in Release, and the suites it builds, OSL's among them | 25 min | 120 |
-| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 13 min | 240 |
+| long `flatpak / build` | Ubuntu | The Flatpak, as Flathub builds it | 151 min with no module cached | 240 |
 | codeql `analyze` | Ubuntu | CodeQL over the C++, the TypeScript and the workflows | 9 min | 60 |
 | cpplint, review gates, docs | Ubuntu | cpplint, the gates and the workflows' audit, the documentation site | 1 min each | |
 
@@ -228,9 +228,10 @@ An entry is read only by runs on its own branch and on `main`.
   deletes every entry on that pull request's merge ref and no other, so it never deletes what
   `main` saved. The closing run's own ref is `main` once the pull request is merged. Without it, the
   entries would stay until the cache evicted them a week later, while `main` saved its own.
-- **The Flatpak takes about two hours when its module cache misses**, as it does when a module or
-  the OSL port changes. Its first run with OSL took 1 hour 55 minutes, and a run with the cache
-  takes 13. Both were before it built the HIP kernels, which a run with the cache compiles too.
+- **The Flatpak takes about two and a half hours when its module cache misses**, as it does when the
+  manifest, or a port or notice its modules read, changes. OpenUSD is over an hour of that. A run
+  with the cache still builds the tree and the HIP kernels, about half an hour, and exports the
+  bundle, about seven minutes.
 - **The Flatpak downloads its sources on every run.** flatpak-builder fetches each one before it
   looks at its cache. flatpak.yml deletes ROCm's two wheels, 1.3 GB, before it saves the cache.
 - **ROCm is not cached.** It is over 4 GB unpacked, and takes a minute to install from AMD's
