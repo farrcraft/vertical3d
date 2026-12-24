@@ -37,6 +37,13 @@ if(V3D_MOYA_OSL)
 	endif()
 endif()
 
+# The oldest macOS the tree runs on, which the macOS triplets build vcpkg's packages for too.
+# Without it the compiler builds for the version of the SDK it finds, and the apps do not start on
+# an older one. CMake reads it when the project is declared.
+if(CMAKE_HOST_APPLE)
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "26.0" CACHE STRING "The oldest macOS the tree runs on")
+endif()
+
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
 project ("vertical3d" VERSION 0.3.0)

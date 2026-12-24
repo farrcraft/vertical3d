@@ -132,7 +132,7 @@ the options before the record is drafted. Projects worth reading:
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | done |
 | [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | in progress |
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | in progress |
-| [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | open |
+| [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | in progress |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | open |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | open |
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | open |
@@ -360,8 +360,7 @@ repository nothing.
   intrinsics, which only `MOYA_CPU_NEON_INTRINSICS` builds. moya still ships the branch without
   intrinsics. `moya_bench_boxes` (`moya/bench/boxes`) times builds of the CPU library against
   one another over three scenes, and `scripts/portable/boxes.sh` builds both branches and runs
-  it. It stands in for moya_bench, which needs all of libmoya and OpenUSD. libmoya cannot find its
-  libraries on macOS until step 8, since `executableDirectory()` reads `/proc/self/exe`.
+  it. It stands in for moya_bench, which needs all of libmoya and OpenUSD.
 * **Checked locally.** Under qemu, with Clang 23, the two branches give the same children at equal
   distances over two million random nodes, with zero and negative-zero directions, origins on
   planes and empty children. boxes.sh ran whole there on fewer rays, and every library found the
@@ -381,6 +380,53 @@ assumes Linux is read and made right for macOS. They are in the log's append sin
 engine's application, the editor's render process and controller, and moya's executable. moya's
 device and OSL libraries load through `dlopen` and its search path. The editor finds moya, and
 moya its USD plugins and `moya_osl`.
+
+**State, 2026-12-23.** Written and checked without a Mac. The whole tree has not been built on one.
+
+* **The executable's directory.** `executableDirectory()` asks macOS through
+  `_NSGetExecutablePath()` and follows a link to the program. moya finds `hdMoya` through it. It
+  found it through OpenUSD's `ArchGetExecutablePath()`, which follows no link on macOS. A new case
+  of moya's `tools` part, built everywhere but on Windows, runs moya through a link.
+* **The render process.** `runProgram()` takes the environment from `_NSGetEnviron()`, since no
+  header of macOS's declares `environ`.
+* **Read, and right as they are.** The log's append sink, since `O_APPEND` holds on macOS too. The
+  engine's application, whose directories SDL gives. The controller's name for moya. The loaders of
+  the CPU's libraries and of `moya_osl`, which already take `.dylib`.
+* **The deployment target.** The root CMakeLists.txt sets `CMAKE_OSX_DEPLOYMENT_TARGET` to 26.0 on
+  a Mac, as the triplets do. libc++'s `from_chars` for floating point, which the tree uses, needs
+  macOS 26.0 by LLVM's own table.
+* **The script.** `whole.sh` runs on a Mac, outside the image. It has been rehearsed under bash
+  3.2 with stand-in tools, through a pass, a missing tool, and a failed configure, build and suite.
+* **Checked against libc++.** Every C++ source of the Windows build but the add-on for Blender
+  passes a syntax check on Linux, by Clang 20 with libc++. vcpkg's headers came from the Windows
+  install, and `int64_t` was made `long long`, as macOS has it. The two macOS branches pass with
+  stand-ins for Apple's headers. Nothing was linked.
+* **The stack of a thread.** macOS gives a new thread 512 KB, where Windows gives 1 MB. On Windows,
+  `moya_hydra` and `vertical3d` pass with that limit set in their executables.
+* **On Windows**, moya's 13 tests, `log`, `engine` and `vertical3d` pass. The verify tree has not
+  analysed the changed sources.
+* **oneTBB is shared on macOS.** Both macOS triplets build the `tbb` port as a shared library, and
+  every other package as before.
+  [Dependencies.md](../contributing/Dependencies.md#onetbb-on-macos) says why. The sources of
+  oneTBB 2023.2, OpenUSD 26.08, OIDN, OpenVDB, vcpkg and CMake bear it out: oneTBB calls a static
+  build unsupported, and its thread limit is held by each copy. About twenty of OpenUSD's
+  libraries link it, not `hdMoya` and moya alone. macOS binds each to the copy its own link found,
+  so some may share one and others not, by the order they were linked in.
+* **What was checked of it.** vcpkg's install plans for both macOS sets are the same as before the
+  change, and the triplets give `tbb` alone a shared build. `usd`, `openvdb` and `oidn` are the only
+  ports in either set that link oneTBB. Each finds it through its CMake package, as in the Windows
+  build, where it is shared too. By the sources, a built program finds it through its run path.
+  Nothing has been built for macOS with it.
+* **Every macOS package is built again**, not only those that use oneTBB, since a triplet's hash is
+  in the ABI of each. By step 5's times that is about 1 h 51 min for the default set and 2 h
+  20 min for OSL's in packages.yml. portable's `macos` job fails until that run has filled the
+  feed, and is then run again.
+* **Left.** One run on the owner's M1 Pro Mac:
+  `bash scripts/portable/whole.sh`. It names the Homebrew packages to install, builds every package
+  from source the first time, goes on past failures, and prints what failed at the end. Fix what it
+  reports, and run it again until it passes. The device suites may draw differently on lavapipe
+  for arm64, and a window suite may skip when lavapipe cannot present to a window. Both belong
+  to step 9.
 
 ### Step 9 — The renderer on the portability driver
 
@@ -404,6 +450,12 @@ and its ICD file inside the bundle. The user's files go where `SDL_GetPrefPath()
 bundle has an `Info.plist` holding the release's version, an icon, and the third-party notices.
 An app also runs from a command linked to it from outside its bundle, as the formula links
 them. The step's test installs the tree and runs every app from it, as the Windows release does.
+
+`Contents/Frameworks` carries oneTBB's two libraries, under the names
+[Dependencies.md](../contributing/Dependencies.md#onetbb-on-macos) gives. Nothing imports the
+allocator, `libtbbmalloc`, so a scan of the apps' imports misses it, and oneTBB runs without it and
+reports nothing. The install rule names it, and the test checks that it is there. An editor's
+bundle holds one copy of each, which moya, `hdMoya` and OpenUSD's libraries all load.
 
 ### Step 12 — The macOS release in the workflow
 

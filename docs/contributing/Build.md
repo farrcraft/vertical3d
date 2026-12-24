@@ -296,6 +296,17 @@ long checks, on a pull request with the label `long-checks` and on every push to
   besides Boost and glm: `bash scripts/portable/mac.sh material_materialx materialx`. It needs
   Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
   sanitizers reported, with the functions named.
+- **`scripts/portable/whole.sh` builds the whole tree on a Mac** and runs every suite, with
+  Apple's Clang: `bash scripts/portable/whole.sh`. It has not yet built the whole tree on one.
+  It names the Homebrew packages it lacks, builds every vcpkg package from source the first
+  time, and writes under `out/mac`. The build goes on past a source that fails, and the script
+  ends by printing what failed. The full output is in `out/mac/whole.log`. The device suites draw
+  with Homebrew's lavapipe, and `VK_DRIVER_FILES` names another driver. The window suites open
+  their windows on the desktop, so leave the Mac unlocked while they run. `build` or `test` as
+  an argument runs that stage alone.
+- **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
+  `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
+  together.
 - Clang's GNU driver on Windows is no substitute. It rejects MSVC's flag spellings, but it
   compiles against MSVC's standard library and the Windows headers, so it misses what only Linux
   shows.

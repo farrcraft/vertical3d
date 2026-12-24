@@ -8,10 +8,10 @@
 #include <api/log/Logger.h>
 #include <api/type/Checked.h>
 #include <api/type/Failure.h>
+#include <moya/libmoya/Executable.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Schema.h>
 #include <moya/libmoya/scene/Value.h>
-#include <pxr/base/arch/systemInfo.h>
 #include <pxr/base/gf/camera.h>
 #include <pxr/base/gf/range2f.h>
 #include <pxr/base/gf/rect2i.h>
@@ -21,7 +21,6 @@
 #include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/error.h>
 #include <pxr/base/tf/errorMark.h>
-#include <pxr/base/tf/pathUtils.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/base/vt/value.h>
@@ -58,6 +57,7 @@
 #include <utility>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 
 #include <glm/vec2.hpp>
@@ -362,7 +362,7 @@ int renderStage(const StageRender & render, const boost::shared_ptr<v3d::log::Lo
         return EXIT_FAILURE;
     }
 
-    const std::string plugins = PXR_NS::TfGetPathName(PXR_NS::ArchGetExecutablePath()) + "hdMoya/";
+    const std::string plugins = (executableDirectory() / "hdMoya/").generic_string();
     PXR_NS::PlugRegistry::GetInstance().RegisterPlugins(plugins);
     // a batch render: no one sees the coarse pictures, so none are made
     PXR_NS::HdRenderSettingsMap batch;

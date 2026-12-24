@@ -1,8 +1,8 @@
 # vcpkg's arm64-osx-release triplet, which builds every package in Release alone, with the compilers
 # named by the versions they report rather than by a hash of their binaries. A package's ABI then
 # changes when a compiler's version changes, and not when an image is rebuilt around the same
-# compiler, so every build with the same compilers reads the same packages. No package is built
-# with link-time optimisation, whose objects only the compiler that made them can read.
+# compiler, so every build with the same compilers reads the same packages. No package holds
+# objects built for link-time optimisation, which only the compiler that made them can read.
 #
 # The deployment target is the oldest macOS a release runs on: the later of the oldest version
 # Apple still patches and macOS 26, the first that KosmicKrisp runs on. It rises when Apple stops
@@ -16,6 +16,13 @@ set(VCPKG_TARGET_ARCHITECTURE arm64)
 set(VCPKG_CRT_LINKAGE dynamic)
 set(VCPKG_LIBRARY_LINKAGE static)
 set(VCPKG_BUILD_TYPE release)
+
+# oneTBB alone is a shared library. OpenUSD's libraries are shared under every triplet, and each
+# would otherwise link a copy of oneTBB in, as moya and hdMoya would. macOS does not merge the
+# copies, so a limit on the threads of one would not reach the others.
+if(PORT STREQUAL "tbb")
+    set(VCPKG_LIBRARY_LINKAGE dynamic)
+endif()
 
 set(VCPKG_CMAKE_SYSTEM_NAME Darwin)
 set(VCPKG_OSX_ARCHITECTURES arm64)

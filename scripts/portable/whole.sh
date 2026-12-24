@@ -2,7 +2,10 @@
 # Builds the whole tree, the apps and every api library, with the compiler CC and CXX name, and
 # runs every suite. The device suites draw with lavapipe, Mesa's software Vulkan driver, and the
 # suites that open a window open it on a virtual X display. It runs inside the image the
-# Dockerfile in this directory defines, in CI and locally.
+# Dockerfile in this directory defines, in CI and locally. On macOS it runs on the machine itself,
+# with Apple's Clang and libc++:
+#
+#   bash scripts/portable/whole.sh
 #
 # One argument names the stage to run, so CI reports the time of each:
 #
@@ -13,29 +16,80 @@
 # With no argument the tree is built and every suite run.
 #
 # The tree is mounted read-only at /src. Everything the build writes goes under /work, in a build
-# directory named for the compiler, so a Clang build and a GCC build sit side by side.
+# directory named for the compiler, so a Clang build and a GCC build sit side by side. Outside the
+# image, V3D_SRC names the tree and V3D_WORK the directory the build writes to.
+#
+# On macOS they are the tree this script is in and its out/mac unless they are set. The tools come
+# from Homebrew, and the script names those it lacks. A build there does not stop at the first
+# source that fails, so one run reports every fault. Each command's output is kept in whole.log
+# in the work directory, and what failed is printed again at the end. The window suites open their
+# windows on the desktop, so leave the Mac unlocked and alone while they run. The device suites
+# draw with Homebrew's lavapipe unless VK_DRIVER_FILES already names a driver.
 set -euo pipefail
 
 stage="${1:-all}"
+macos=0
+if [ "$(uname -s)" = Darwin ]; then
+    macos=1
+fi
+
+# The image installs vcpkg.sh as v3d-vcpkg. Outside it, the script sits beside this one.
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+helper=/usr/local/bin/v3d-vcpkg
+if [ -f "$here/vcpkg.sh" ]; then
+    helper="$here/vcpkg.sh"
+fi
+
+# What Homebrew gives the build on a Mac: the tools vcpkg builds the packages with, glslc for the
+# shaders, lavapipe, and the validation layer the device suites require
+if [ "$macos" = 1 ]; then
+    export V3D_SRC="${V3D_SRC:-$(cd "$here/../.." && pwd)}"
+    export V3D_WORK="${V3D_WORK:-$V3D_SRC/out/mac}"
+    if ! command -v c++ > /dev/null || ! command -v brew > /dev/null; then
+        echo "This script needs Xcode's command line tools, from xcode-select --install, and Homebrew." >&2
+        exit 2
+    fi
+    missing=""
+    for formula in autoconf autoconf-archive automake cmake jq libtool mesa ninja pkgconf python shaderc vulkan-validationlayers; do
+        if ! brew list --versions "$formula" > /dev/null; then
+            missing="$missing $formula"
+        fi
+    done
+    if [ -n "$missing" ]; then
+        echo "Some tools are not installed. Install them with: brew install$missing" >&2
+        exit 2
+    fi
+fi
+
+src="${V3D_SRC:-/src}"
+work="${V3D_WORK:-/work}"
+cores=$(getconf _NPROCESSORS_ONLN)
+mkdir -p "$work"
+log="$work/whole.log"
 
 # shellcheck source=vcpkg.sh
-source /usr/local/bin/v3d-vcpkg
+source "$helper"
 
 # The directory is named for the C compiler, because a "+" in the path breaks vcpkg: some ports
 # match the install path as a regular expression.
-build="/work/whole-$(basename "$CC")"
+build="$work/whole-$(basename "${CC:-cc}")"
 
 # Configures the build directory. vcpkg installs the manifest's default features first, and every
 # build in this image uses a part of those packages, so this install also gives build.sh's stages
 # theirs when the same compiler builds them.
+#
+# macOS's own bash is 3.2, which takes an empty array for an unset variable, so the options are
+# named only when there are some.
 configure() {
-    "$CXX" --version
-    cmake -S /src -B "$build" -G Ninja \
+    "${CXX:-c++}" --version
+    # vcpkg is set by vcpkg.sh
+    # shellcheck disable=SC2154
+    cmake -S "$src" -B "$build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Debug \
         -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
         -DV3D_BUILD_APPS=ON \
         -DV3D_BUILD_TESTS=ON \
-        "${vcpkg_options[@]}"
+        ${vcpkg_options[@]+"${vcpkg_options[@]}"}
 }
 
 stage_packages() {
@@ -44,40 +98,100 @@ stage_packages() {
 
 stage_build() {
     configure
-    cmake --build "$build"
+    if [ "$macos" = 1 ]; then
+        cmake --build "$build" -- -k 0
+    else
+        cmake --build "$build"
+    fi
 }
 
 stage_test() {
     # lavapipe is the only driver the loader is offered, so a suite cannot pick up another
-    export VK_DRIVER_FILES
-    VK_DRIVER_FILES=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -n 1)
+    if [ "$macos" = 1 ]; then
+        export VK_DRIVER_FILES="${VK_DRIVER_FILES:-$(find "$(brew --prefix mesa)/share/vulkan/icd.d" -name 'lvp_icd*.json' | head -n 1)}"
+        # The loader does not search Homebrew's directories for layers
+        local layers
+        layers="$(brew --prefix vulkan-validationlayers)/share/vulkan/explicit_layer.d"
+        export VK_ADD_LAYER_PATH="$layers"
+        echo "The Vulkan driver is $VK_DRIVER_FILES"
+    else
+        export VK_DRIVER_FILES
+        VK_DRIVER_FILES=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -n 1)
+        # SDL wants a runtime directory for the display
+        export XDG_RUNTIME_DIR=/tmp/xdg-runtime
+        mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+    fi
     # The container has no sound server, so SDL plays into its dummy driver, as on a machine with
-    # no sound card. SDL wants a runtime directory for the display.
+    # no sound card
     export SDL_AUDIO_DRIVER=dummy
-    export XDG_RUNTIME_DIR=/tmp/xdg-runtime
-    mkdir -p -m 700 "$XDG_RUNTIME_DIR"
     # moya's suites render on the CPU and open no window, so ctest runs as many of them at once
     # as the machine has cores. Run one at a time, they take longer than the job's limit. The
     # other suites run one at a time, since the device and window suites share one display and
-    # one software driver. Both runs go ahead, so one report names every suite that failed.
+    # one software driver. Both runs go ahead, so one report names every suite that failed. A suite
+    # that runs for thirty minutes has hung, and is stopped.
     # V3D_WHOLE_MOYA=0 leaves moya's suites out, for a compiler whose other job runs them.
     local failed=0
+    local suites=(ctest --test-dir "$build" --output-on-failure --timeout 1800)
     if [ "${V3D_WHOLE_MOYA:-1}" != 0 ]; then
-        ctest --test-dir "$build" --output-on-failure -L '^moya' -j "$(nproc)" || failed=1
+        "${suites[@]}" -L '^moya' -j "$cores" || failed=1
     fi
-    # the window manager starts on the virtual display before the suites, and goes with it
-    xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure -LE '^moya'" || failed=1
+    if [ "$macos" = 1 ]; then
+        "${suites[@]}" -LE '^moya' || failed=1
+    else
+        # the window manager starts on the virtual display before the suites, and goes with it
+        xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure --timeout 1800 -LE '^moya'" || failed=1
+    fi
     return "$failed"
 }
 
+# Prints what a run on a Mac failed on: the compiler's and the linker's errors, once each, and the
+# suites ctest names.
+summary() {
+    echo
+    echo "==================== what failed"
+    grep -E "error: |^Undefined symbols|^  \"|ld: |CMake Error|^FAILED: |BUILD_FAILED" "$log" | grep -v "^ld: warning" | awk '!seen[$0]++' | head -n 80 || true
+    sed -n '/^The following tests FAILED/,/^Errors while running/p' "$log"
+    echo "The full output is in $log"
+}
+
 case "$stage" in
-    packages | build | test) "stage_$stage" ;;
-    all)
-        stage_build
-        stage_test
-        ;;
+    packages | build | test) stages=("$stage") ;;
+    all) stages=(build test) ;;
     *)
         echo "Unknown stage $stage: give packages, build, test or nothing" >&2
         exit 2
         ;;
 esac
+
+if [ "$macos" = 0 ]; then
+    for each in "${stages[@]}"; do
+        "stage_$each"
+    done
+    exit 0
+fi
+
+# The Mac does not sleep while this script runs
+caffeinate -i -w "$$" &
+: > "$log"
+failed=0
+for each in "${stages[@]}"; do
+    # A build that failed on some sources still made the other suites, which run too. The suites that
+    # were not built are reported as failed.
+    if [ "$each" = test ] && [ ! -f "$build/CTestTestfile.cmake" ]; then
+        break
+    fi
+    # The stage stops at its first failing command, and the script goes on
+    set +e
+    (set -e; "stage_$each") 2>&1 | tee -a "$log"
+    code=$?
+    set -e
+    if [ "$code" != 0 ]; then
+        failed=1
+    fi
+done
+if [ "$failed" = 0 ]; then
+    echo "Everything passed. The full output is in $log"
+else
+    summary
+fi
+exit "$failed"

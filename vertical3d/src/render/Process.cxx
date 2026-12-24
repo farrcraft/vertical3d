@@ -16,7 +16,11 @@
 #else
 #include <spawn.h>
 #include <sys/wait.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#else
 #include <unistd.h>
+#endif
 #endif
 
 #include <chrono>
@@ -36,6 +40,18 @@ namespace {
  * How long the wait for the program sleeps between looks at the stop.
  **/
 constexpr std::chrono::milliseconds POLL{ 50 };
+
+#ifndef _WIN32
+/** The process's environment, which the program is given. **/
+char** environment() {
+#ifdef __APPLE__
+    // no header of macOS's declares environ
+    return *_NSGetEnviron();
+#else
+    return environ;
+#endif
+}
+#endif
 
 };  // namespace
 
@@ -95,7 +111,7 @@ int runProgram(const boost::filesystem::path& program, const std::vector<std::st
     argv.push_back(nullptr);
 
     pid_t child = 0;
-    if (posix_spawn(&child, owned.front().c_str(), nullptr, nullptr, argv.data(), environ) != 0) {
+    if (posix_spawn(&child, owned.front().c_str(), nullptr, nullptr, argv.data(), environment()) != 0) {
         return -1;
     }
     while (true) {

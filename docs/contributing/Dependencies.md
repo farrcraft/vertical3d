@@ -82,7 +82,7 @@ libraries with moya, as the Linux clang job is, names the feature with
 | sdl3-mixer | `v3dlib_audio` plays sound through it. It needs SDL 3.4.0 or newer |
 | spdlog | |
 | sqlite3 | `v3dlib_database` reaches it, as the `unofficial::sqlite3::sqlite3` target of the `unofficial-sqlite3` config package. It is linked PRIVATE because no public header includes it. Its JSON functions are built in |
-| tbb | oneTBB, in the `moya` feature. moya's CPU device schedules its work on it, through the `TBB::tbb` target, linked PRIVATE by `v3dlib_moya` because only the device's source includes it. moya.exe also links it, to limit its threads to `--threads`. OpenUSD needs it too, and the Flatpak builds it as a module for both |
+| tbb | oneTBB, in the `moya` feature. moya's CPU device schedules its work on it, through the `TBB::tbb` target, linked PRIVATE by `v3dlib_moya` because only the device's source includes it. moya.exe also links it, to limit its threads to `--threads`. OpenUSD needs it too, and the Flatpak builds it as a module for both. It is [shared on macOS](#onetbb-on-macos), where the other packages are static |
 | thorvg | `v3dlib_font` reads the SVG glyphs of colour fonts through it. It comes from the tree's [overlay port](#the-thorvg-overlay-port), not vcpkg's own. The port installs pkg-config files and no CMake config, so `v3d_find_packages` finds its header and library by name and makes the `thorvg::thorvg` target, linked PRIVATE because no public header includes it. vcpkg builds it as a DLL |
 | usd | OpenUSD. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom`, `usdLux` and `usdShade` targets, linked PRIVATE because no public header includes it. The `usd` feature builds it without its imaging, and both features build it with MaterialX, so a stage can refer to a `.mtlx` file. The `moya` feature builds it with Hydra and no OpenGL, Metal or Vulkan, and `cmake/v3dDependencies.cmake` fails the configure of a build of moya whose OpenUSD has no `hd`, `hdsi` or `usdImaging`. A release installs every library of OpenUSD's with its plugins, since Plug loads them by name. The Flatpak builds it as a module, with Hydra and no OpenGL or Vulkan |
 | vcpkg-tool-ispc | The ISPC compiler, a host tool OIDN's port compiles its CPU device with. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), and nothing ships it |
@@ -106,7 +106,8 @@ There is no OpenGL, and no package for it.
 vcpkg's packages are built through the tree's own triplets in [triplets/](../../triplets/), which
 both `vcpkg-configuration.json` files name in `overlay-triplets`. They replace vcpkg's
 `x64-windows`, `x64-windows-release`, `x64-linux`, `arm64-linux`, `arm64-osx` and
-`arm64-osx-release` triplets, and set the same options.
+`arm64-osx-release` triplets, and set the same options. The one exception is
+[oneTBB on macOS](#onetbb-on-macos).
 
 **A package's ABI names the compiler by its version, not by a hash of its binary.** By default
 vcpkg hashes the compiler's binary into every package's ABI, so a runner image that rebuilds
@@ -135,12 +136,37 @@ later of the oldest version Apple still patches and macOS 26, the first that Kos
 on, and it is set in both triplets as `VCPKG_OSX_DEPLOYMENT_TARGET`. When Apple stops patching
 it, both rise to the next version, and every macOS package is built again.
 
-**No package is built with `/GL` or link-time optimisation.** MSVC keeps binary compatibility
-within a tools version except for objects built with `/GL`, which only the linker of the same
-version can read. A port that turns either on breaks the rule above without any error, so review
-holds it.
+**No package holds objects built with `/GL` or for link-time optimisation.** MSVC keeps binary
+compatibility within a tools version except for objects built with `/GL`, which only the linker of
+the same version can read. A port that puts such objects in a static library breaks the rule above
+without any error, so review holds it. A port may use link-time optimisation inside a shared
+library, whose objects are already linked. oneTBB does.
 
 Background: [ADR-0308](../adr/project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md)
+
+### oneTBB on macOS
+
+The macOS triplets build static libraries, but both build the `tbb` port as a shared one. **A
+process must hold one copy of oneTBB.** Its threads and the limit on them belong to the copy, and a
+task started in one copy must not run in another.
+
+- **A static oneTBB gives several copies on macOS.** OpenUSD's port builds shared libraries under
+  every triplet, and about twenty of them link oneTBB, as hdMoya, moya and moya_osl do. On Linux
+  the dynamic linker binds every library to the first copy loaded. macOS binds each library to
+  the one its own link found, which depends on the order its libraries were linked in. oneTBB's
+  build warns that a static build is not supported.
+- **The triplet sets it for the one port**, by testing `PORT`, which vcpkg sets for each port it
+  reads the triplet for. The ports that link oneTBB, which are `usd`, `openvdb` and `oidn`, keep the
+  triplet's linkage. They find oneTBB through its CMake package, whose `TBB::tbb` target is the same
+  for either kind.
+- **A build finds it in vcpkg's install.** vcpkg names the library `@rpath/libtbb.12.20.dylib`, by
+  the file's full version. CMake gives each program that links `TBB::tbb` a run path to vcpkg's
+  `lib`, and vcpkg gives OpenUSD's libraries one to their own directory. No file is copied.
+- **An install carries two libraries, side by side**: `libtbb.12.20.dylib`, under the name its
+  users load, and `libtbbmalloc.2.dylib`, its allocator. oneTBB opens the allocator by that name
+  from its own directory while running, so no library's imports name it. Without it oneTBB uses the
+  system's allocator and reports nothing. A Debug build's are `libtbb_debug.12.20.dylib` and
+  `libtbbmalloc_debug.2.dylib`. The numbers move with oneTBB's version.
 
 ### The ICU overlay port
 

@@ -65,6 +65,29 @@ BOOST_AUTO_TEST_CASE(moya_command_line_renders_an_empty_stage_test) {
     }
 }
 
+#ifndef _WIN32
+// moya started through a link finds its delegate and its other files beside the program the link
+// leads to, as when a package manager links it into its bin directory. Windows gives a program
+// started through a link the link's own path
+BOOST_AUTO_TEST_CASE(moya_command_line_runs_through_a_link_test) {
+    const boost::filesystem::path stage = stageOf("linked", "");
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_link_%%%%%%%%");
+    boost::filesystem::create_directory(directory);
+    const boost::filesystem::path link = directory / "moya";
+    boost::filesystem::create_symlink(boost::filesystem::absolute(V3D_MOYA_EXECUTABLE), link);
+    const boost::filesystem::path picture = directory / "linked.exr";
+
+    const Run run = v3d::moya::tracing::runs::moyaAt(link.string(),
+        "--file \"" + stage.string() + "\" --width 8 --height 6 --output \"" + picture.string() + "\"");
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST(boost::filesystem::exists(picture));
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
+    boost::filesystem::remove_all(directory, ignored);
+}
+#endif
+
 // a stage that cannot be opened fails with OpenUSD's reason
 BOOST_AUTO_TEST_CASE(moya_command_line_fails_on_a_stage_it_cannot_open_test) {
     const boost::filesystem::path missing = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_missing.usda";
