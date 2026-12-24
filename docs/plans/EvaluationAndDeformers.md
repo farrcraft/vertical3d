@@ -80,7 +80,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 |---|---|---|---|---|
 | [1](#step-1--the-record-how-the-editor-evaluates) | The record: how the editor evaluates | `docs/adr` | **0331** | done |
 | [2](#step-2--the-record-where-rigs-and-skins-live) | The record: where rigs and skins live | `docs/adr` | **0332** | done |
-| [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | open |
+| [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | done |
 | [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | open |
 | [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | open |
 | [6](#step-6--every-reader-takes-evaluated-geometry) | Every reader takes evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render`, `src/scene`, `api/interchange` | **0333** | open |
@@ -285,6 +285,25 @@ material is a value with an id and inputs found by name, and nothing in it is an
 Cases build graphs of nodes that count their runs. They check the order, a cycle, a node that
 reads its own earlier result, a change at the top, middle and end of a chain, and a value two
 nodes read.
+
+**State, 2026-12-23: done.** The graph is in `vertical3d/src/scene/graph/`, and its
+cases are in `vertical3d/tests/scene/graph/GraphTest.cxx`. Both `CMakeLists.txt` files list them,
+and [Scene.md](../editor/Scene.md#the-graph) describes the graph. Nothing uses it until step 4.
+The changed objects are clean in the `verify` tree.
+
+What the later steps build on:
+
+* **A node makes one value**, as ADR-0331 has it. A value is named by an item's id and a word.
+* **Authored values are set in the graph**, and a node reads them as inputs. A node is made again
+  when what it refers to changes.
+* **`Graph::put()` takes several nodes at once**, so a change that turns two links round is not
+  refused halfway. `Graph::cycle()` gives the values of a cycle, for a command to name its items.
+* **An input at another time is always at an earlier one**, and says the first frame it is read
+  at. An evaluation therefore always ends.
+* **The graph keeps one frame of each value.** Step 7 replaces `Graph::keep()` with its cache. Until
+  then a simulation evaluated from its first frame holds every frame's result until it ends.
+* **An evaluation finds its order before it computes anything**, and step 8 can hand that order to
+  threads.
 
 ### Step 4 — Curves and parenting on the evaluator
 

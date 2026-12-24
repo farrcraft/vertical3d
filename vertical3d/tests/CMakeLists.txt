@@ -29,6 +29,7 @@ v3d_add_test(vertical3d
 	"scene/ImportTest.cxx"
 	"scene/ImportAttributesTest.cxx"
 	"scene/ExportTest.cxx"
+	"scene/graph/GraphTest.cxx"
 	"scene/look/ImportedTest.cxx"
 	"script/ArgumentsTest.cxx"
 	"script/TextTest.cxx"

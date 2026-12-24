@@ -630,6 +630,36 @@ loop does, so a texture is not mirrored seen from outside:
 - the cone's side is a disc of radius a quarter about (0.25, 0.75), with the apex at its centre,
   where Blender puts the base beside it.
 
+### The graph
+
+`src/scene/graph/` holds `graph::Graph`, which computes values from other values and computes one
+again only when something it was made from changes. It holds no kind of item, and
+`Scene::evaluate()` does not use it.
+
+- **Values.** A `graph::Name` names a value by an item's id and a word, such as its pose. A value
+  is of any type and never changes. `Graph::set()` gives the graph a value from outside, such as
+  one an artist authored, and a node makes any other.
+- **Nodes.** A kind of node is a class derived from `graph::Node`, and a new kind needs no change to
+  the graph. A node makes one value. Its `Declaration` names that value and each input, and says
+  whether the node reads the frame. `compute()` is given a `Reads`, which holds the declared
+  inputs by their place in the declaration. Reading anything else throws. A node holds no pointer
+  to the scene or to an item.
+- **Order.** The nodes a value needs are computed in the order their declarations give, whatever
+  order they were put in. A value two nodes read is computed once.
+- **Changes.** Setting a value, or putting or removing a node, drops every result made from it.
+  Nothing is computed until `Graph::evaluate()` asks for it.
+- **Frames.** A result depends on the frame when its node reads the frame or an earlier time, or
+  reads a value that depends on it. Any other result is the same at every frame. The graph keeps
+  one frame's result of each value.
+- **An earlier time.** An input can be read a number of frames before the one computed, from a first
+  frame the input names. Before that frame the input is absent, which `Reads::has()` tells. A
+  simulation reads its own earlier result this way.
+- **Cycles.** `Graph::put()` refuses nodes that would make a value depend on itself at one frame,
+  and changes nothing. It takes several nodes together, and checks them as they will all be.
+  `Graph::cycle()` gives the values of the cycle.
+
+Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
+
 ### Shared geometry
 
 A mesh item's geometry is a `brep::BRep` held by a `boost::shared_ptr`, and several mesh items

@@ -10,6 +10,11 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+### Changed
+
+- The editor gains the graph that will compute one item from others. Nothing uses it yet, and scenes
+  evaluate as before.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
