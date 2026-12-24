@@ -162,10 +162,12 @@ decides. Step 14 needs a release with a macOS file attached.
 
 ## How every step is verified
 
-* **On a Mac.** There is no Mac here. A step that changes what builds or runs on macOS is
-  verified by the macOS job of its pull request once step 10 lands. Before then, a workflow the
-  step adds runs it. A step that needs a person at a Mac, such as opening
-  the installed app past Gatekeeper, says so in its state note and names who checked it.
+* **On a Mac.** The owner has one, from 2026-12-23: a MacBook Pro with an M1 Pro, 8 CPU cores,
+  16 GB of memory, 245 GB of free disk and Metal 4, on macOS 26.6.2. That meets step 2's floor
+  of macOS 26. A step builds and runs its work there first. The macOS job of its pull request
+  verifies it once step 10 lands, and before then a workflow the step adds does. A step that
+  needs a person at a Mac, such as running the apps on KosmicKrisp or opening the installed app
+  past Gatekeeper, says so in its state note and names who checked it.
 * **Nothing else breaks.** Each step builds the whole tree on Windows in x64-Debug, and passes
   the Linux jobs and the Flatpak in its pull request.
 * **The gates and the analysers.** A step that changes C++ or TypeScript is clean at every gate

@@ -190,7 +190,7 @@ production that says when it is done. When a milestone starts, it gets a plan in
 | M3 | [One look in both renderers](production/m03-OneLookInBothRenderers.md) | The viewports on the lit passes, held to moya by a test | Realtime material evaluation | M2 |
 | M4 | [UVs and subdivision](production/m04-UvsAndSubdivision.md) | xatlas unwrap, a UV view, UDIMs, subdivision surfaces | Nothing | M1 |
 | M5 | [Shots from shared assets](production/m05-ShotsFromSharedAssets.md) | References, overrides, publishing, a resolver, the pipeline command line | Composition; where versions live | M2 |
-| M6 | [Evaluation and deformers](production/m06-EvaluationAndDeformers.md) | An evaluator between items, a deformer stack, lattice, blend shapes, wrap | How the editor evaluates | M1 |
+| M6 | [Evaluation and deformers](production/m06-EvaluationAndDeformers.md), started by [EvaluationAndDeformers](../plans/EvaluationAndDeformers.md) | An evaluator between items, a deformer stack, lattice, blend shapes, wrap | How the editor evaluates | M1 |
 | M7 | [Joints and skins](production/m07-JointsAndSkins.md) | Joints, skins, weight painting, glTF skins and UsdSkel | Where the editor's skins live | M6 |
 | M8 | [Constraints, IK and clips](production/m08-ConstraintsIkAndClips.md) | IK, constraints, FK and IK, clips, baked glTF animations | Nothing | M7 |
 | M9 | [Layout](production/m09-Layout.md) | Physical cameras, sequences and shots, OTIO, plates, audio, playblasts | OTIO | M5 |

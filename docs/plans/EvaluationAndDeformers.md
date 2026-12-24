@@ -1,0 +1,338 @@
+# Evaluation and Deformers — One Item Computed From Others
+
+Drafted 2026-12-23 against `0ff17bf17`. This plan takes up [milestone
+6](../roadmap/production/m06-EvaluationAndDeformers.md) of [the production suite
+roadmap](../roadmap/ProductionSuite.md). When it closes, the editor computes an item from the
+items it depends on, and computes it again only when one of them changes. A mesh item carries an
+ordered stack of deformers. The first are blend shapes, a lattice and a wrap. The views, the
+picker, the renders and the exports all show the deformed mesh. A frame's result is kept for
+playback, and several threads give the result one thread does.
+
+The plan comes before the other open milestones because [Cut-Out
+Authoring](../roadmap/CutOutAuthoring.md) waits on it. Rigs in the editor need the joints of
+[M7](../roadmap/production/m07-JointsAndSkins.md), and M7 needs this evaluator. The steps are
+ordered so that M7 can start once [step 6](#step-6--every-reader-takes-evaluated-geometry) lands,
+beside the rest of this plan.
+
+The plan starts from three accepted records:
+
+* [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md): the scene
+  evaluates a hierarchy of items, and every reader takes placement from the evaluation. It left a
+  dependency graph to be a structure of its own that feeds the evaluation. Step 1 amends or
+  supersedes it.
+* [ADR-0120](../adr/editor/0120-editor-a-frame-is-evaluated-not-posed-into-items.md): an
+  evaluation is a value, and evaluating changes nothing in the document. This plan keeps that
+  rule.
+* [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md):
+  several mesh items may show one geometry. Two of them may deform it differently.
+
+---
+
+## What the survey found
+
+The tree was read at `0ff17bf17`.
+
+**An evaluation holds no geometry.** `scene::Evaluation` is two maps keyed by item: `Placed`, its
+matrices, and `Pose`, its placement, lens and emission. `Scene::composed()` fills them in one pass
+over the items for the poses and one over the hierarchy for the matrices.
+
+**One evaluation is kept.** `Scene::evaluated()` keeps the latest, by revision, frame and whether
+pending edits show. A change to any item makes the whole of it again, and playback makes every
+frame again. `evaluate()` returns a copy.
+
+**Readers take geometry from the item.** `ShadedPass`, `WireframeVisitor`, `Picker`, `Target`,
+`RIBExportVisitor`, `SceneTranslator`, `Looks` and `Exporter` each call `Mesh::geometry()`. They
+have the evaluation for placement, or can ask for it. Commands read the same geometry to edit it,
+and must go on doing so.
+
+**What readers keep is made from a geometry and its revision.** The shaded view uploads a mesh
+once for each geometry, and the translator sends moya only what changed. A deformed mesh needs an
+identity that says when it changed, or each frame sends every mesh again.
+
+**The scene is read and changed on one thread.** The latest evaluation is kept by a `const` method
+with no lock.
+
+**Morph targets are dropped.** The reader in
+[api/interchange/gltf/internal/Reader.cxx](../../api/interchange/gltf/internal/Reader.cxx) notes a
+mesh's morph targets and a node's keyed weights, and leaves both out.
+
+**The scene document is at schema version 7.**
+
+---
+
+## Decisions
+
+| ADR | Decides | Step |
+|---|---|---|
+| 0331 | How the editor evaluates | [1](#step-1--the-record-how-the-editor-evaluates) |
+| 0332 | Where the editor's rigs and skins live | [2](#step-2--the-record-where-rigs-and-skins-live) |
+| 0333 | What a deformed mesh is written as in glTF and USD | [6](#step-6--every-reader-takes-evaluated-geometry) |
+
+Each record researches how established tools make the choice, and the owner chooses among the
+options before the record is drafted. ADR-0332 gates M7 and the first section of Cut-Out
+Authoring, and no step here. It is decided in this plan so that neither waits for it.
+
+---
+
+## The steps
+
+| | What | Where | ADR | State |
+|---|---|---|---|---|
+| [1](#step-1--the-record-how-the-editor-evaluates) | The record: how the editor evaluates | `docs/adr` | **0331** | open |
+| [2](#step-2--the-record-where-rigs-and-skins-live) | The record: where rigs and skins live | `docs/adr` | **0332** | open |
+| [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | open |
+| [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | open |
+| [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | open |
+| [6](#step-6--every-reader-takes-evaluated-geometry) | Every reader takes evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render`, `src/scene`, `api/interchange` | **0333** | open |
+| [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | open |
+| [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | open |
+| [9](#step-9--blend-shapes) | Blend shapes | `src/scene`, `src/command`, `api/interchange` | 0331, 0333 | open |
+| [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | open |
+| [11](#step-11--the-wrap) | The wrap | `src/scene`, `src/command` | 0331 | open |
+| [12](#step-12--the-stack-in-the-panels) | The stack in the panels | `src/control` | — | open |
+| [13](#step-13--the-milestones-checks) | The milestone's checks | `tests`, `data/scripts/examples` | — | open |
+| [14](#step-14--the-documents) | The documents | `docs` | — | open |
+
+Paths without a root are under `vertical3d/`.
+
+## What blocks what
+
+```
+1 ADR ──> 3 Core ──> 4 Curves, parenting ──> 5 Stack ──┬──> 6 Readers ──┬──> 9 Blend shapes ──┐
+                                                       │                ├──> 10 Lattice ──────┤
+                                                       │                └──> 11 Wrap ─────────┤
+                                                       ├──> 7 Cache ──> 8 Threads ────────────┤
+                                                       └──> 12 Panels ────────────────────────┴──> 13 Checks ──> 14 Documents
+
+2 ADR and 6 ──> M7, joints and skins ──> Cut-Out Authoring, section 1
+```
+
+Steps 1 and 2 depend on nothing. The core needs record 0331. Curves and parenting move onto it
+before the stack does, so the stack is built on an evaluator that already gives every existing
+result. The readers need geometry in the evaluation, which step 5 puts there. Step 5 brings a
+stack whose only deformers are the tests' own, and steps 9 to 11 bring the real ones. A deformer
+cannot be judged until the readers show it. The cache and the threads change how a result is
+reached and not what it is, so they can land beside the deformers. Threads follow the cache, since
+both decide who may write a kept result.
+
+## How every step is verified
+
+* **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
+  clang-tidy and every review gate stay clean. Each step builds the objects of the files it
+  changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
+  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+* **The suites.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. A step that touches
+  `api/interchange` runs its suites, and one that touches `src/render/` runs moya's. Each step
+  with code adds cases, and `failsfirst.ts` is run on the branch before it is pushed.
+* **A scene with no deformer is unchanged.** Its evaluations, reference renders, translator
+  descriptions, RIB files and exports are the same as before the plan.
+* **Old documents.** A document of schema version 7 reads, and evaluates as it did.
+* **The document holds authored values alone.** Evaluating moves no revision, adds nothing to undo
+  and changes nothing a save writes.
+* **A script and a menu agree.** Each new command run from a script and from the command table
+  gives the same scene and the same history.
+
+---
+
+## Working beside the open plans
+
+[CiPackagesAndTiers](CiPackagesAndTiers.md), [MacosHomebrew](MacosHomebrew.md),
+[MoyaGpuReleases](MoyaGpuReleases.md) and [MoyaOptix](MoyaOptix.md) are open.
+
+* **Step 6 changes files across the editor.** It does not run beside another step that changes the
+  editor. Steps 8 and 11 of MacosHomebrew change its render process and its controller, and are
+  committed before step 6 starts or after it ends.
+* **This plan takes ADR-0331 to ADR-0333**, and schema version 8 of the scene document.
+* **Each commit names its paths**, with `git commit -- <paths>`.
+
+---
+
+### Step 1 — The record: how the editor evaluates
+
+The options:
+
+* **A graph between items, and an ordered stack of deformers on each mesh**, as Blender evaluates.
+  This is the recommendation. A stack is what an artist reads and reorders, and the graph carries
+  only what crosses items: a parent, a lattice's box, a wrap's other mesh, a joint.
+* **One dependency graph of every operation**, as Maya has it. A deformer's inputs can come from
+  anywhere, and each connection is an object the document holds and the artist can break.
+* **A stack on each item alone**, with what crosses items handled case by case.
+
+The record also settles:
+
+* **What a node declares**, and what happens when it reads what it did not declare. [The
+  survey](../roadmap/ProductionSuiteSurvey.md#composition-and-evaluation) reports that Maya is
+  correct in parallel only when every node declares its dependencies exactly.
+* **A cycle.** Whether the command that would make one is refused, as `Scene::parent()` refuses
+  one.
+* **Where a deformer lives.** On the item, on the geometry several items share, or as an item of
+  its own. Where a blend shape's targets live, since they are offsets of one geometry's points.
+* **What an edit of a deformed mesh works on.** Which points are picked and moved while the stack
+  is on: the authored ones, or the deformed ones carried back.
+* **What a deformer may change.** Whether it moves points alone, or may change the faces too.
+* **What happens to ADR-0104**: amended or superseded.
+
+### Step 2 — The record: where rigs and skins live
+
+M7 and Cut-Out Authoring ask the same question, and one answer serves both. The options:
+
+* **`api/animation`'s records, extended**: `Skeleton`, `Model::Influence` and `rig` held in the
+  editor's document, as `api/material` is held by the editor, moya and the exports.
+* **Records of the editor's own**, translated on export and import.
+
+The record weighs:
+
+* What the engine's records lack for authoring: more than four influences to a vertex, joints as
+  items with keyable properties, and undo. An id that a published document can refer to, and names
+  that survive a reorder.
+* What the editor's scene cannot hold today: a 2D joint's shear and its choice of what to inherit,
+  slots, attachments, skins and a draw order.
+* What a round trip through the engine's glTF extension and through Blender keeps.
+
+### Step 3 — The evaluator's core
+
+`src/scene` gains the graph record 0331 chooses, apart from any one kind of item.
+
+* **A node declares its inputs and outputs**, and reaches no value it did not declare.
+* **An order is found from the declarations**, and a cycle is refused as the record says.
+* **A change marks what depends on it**, and only that is computed again.
+* **It never sees a document it can write.** It is given authored values to read.
+
+Cases build graphs of nodes that count their runs. They check the order, a cycle, a change at the
+top, middle and end of a chain, and a value two nodes read.
+
+### Step 4 — Curves and parenting on the evaluator
+
+`Scene::composed()` is replaced. An item's pose reads its curves and its authored values, and its
+world matrix reads its pose and its parent's matrix.
+
+* **Every existing result stays the same**, pending edits included, to the bit.
+* **An item that moves computes itself and what is beneath it.**
+
+Cases compare the evaluator with the replaced code on generated scenes, over frames, reparenting,
+pending edits and rotation orders, before the old code is deleted. Its results are kept as the
+expected values of the cases that stay.
+
+### Step 5 — The deformer stack
+
+A mesh item holds an ordered list of deformers, each with a name, a switch and keyable values.
+
+* **The evaluation holds each mesh's geometry** after its stack. A mesh with no deformer gives the
+  authored geometry itself and copies nothing.
+* **Evaluated geometry carries an identity and a revision**, so a reader knows when to make its
+  own data again.
+* **Normals follow the points.** A corner normal the file gave is carried through the deformation,
+  and the rest are computed from the deformed faces.
+* **UVs, colours, creases, slots and selections keep their places**, since the numbering stays.
+* **Commands add, remove, reorder, rename and switch a deformer**, and set its values, with undo,
+  from a script or a menu.
+* **The document is at schema version 8.** A version 7 document reads with no deformers, and is
+  migrated on its first write.
+
+The cases use a deformer of their own that offsets points. They cover order, switches, keyed
+values, undo, saving and migration, and two items that share a geometry and deform it differently.
+
+### Step 6 — Every reader takes evaluated geometry
+
+First the record. **ADR-0333** says what a deformed mesh is written as. USD can hold a mesh's
+points at each frame. glTF holds only a rest mesh, skins and morph targets with keyed weights, so
+a lattice's motion is baked to targets, written at one frame with a note, or left out with a note.
+
+Then each reader moves:
+
+* **The views**: `ShadedPass` and `WireframeVisitor`, with the selected parts drawn where record
+  0331 puts them.
+* **The picker and the manipulators**: a click selects the face it is seen to hit.
+* **The renders**: `RIBExportVisitor`, `SceneTranslator` and `Looks`. The interactive render sends
+  moya a mesh only when its evaluated revision changes.
+* **The batch**: each frame renders its own deformation.
+* **The exports**: glTF and USD, as ADR-0333 says.
+
+Commands go on reading the authored geometry. A search shows that no other caller of
+`Mesh::geometry()` is left.
+
+Cases render, pick and export a mesh with the tests' deformer. They check that the shaded view
+uploads nothing for a frame that changed nothing. moya's motion blur of a deforming mesh is not in
+this step: [M12](../roadmap/production/m12-Caches.md) brings motion blur from the editor.
+
+### Step 7 — Results cached by time
+
+* **A kept result is found by its inputs and its time.** Playing a range again computes nothing.
+* **An edit drops only what depends on it**, at every kept time.
+* **A result that no curve reaches is kept once** for every frame.
+* **The cache has a bound in bytes**, and drops the least recently used. The timeline shows which
+  frames are kept.
+
+Cases compare cached playback with evaluation from scratch after each kind of edit, undo among
+them, and hold the bound.
+
+### Step 8 — Evaluation on several threads
+
+* **Nodes that do not depend on each other run at once**, on a pool. The step reads
+  `api/asset/Worker.h` and what oneTBB, already built for moya, offers before it writes one.
+* **The main thread alone changes the scene.** An evaluation reads a snapshot, so an edit during a
+  background evaluation neither waits nor races.
+* **Frames ahead of the playhead are computed in the background** while the timeline plays.
+
+Cases hold every result on many threads equal, to the bit, to one thread's. Clang's thread
+sanitizer runs over the evaluator's cases if they can build in the portable job. If they cannot,
+the state note says what stands in for it.
+
+### Step 9 — Blend shapes
+
+* **A target is an offset for each point it moves**, with a name and a keyable weight. Weights
+  add.
+* **A target is made from another mesh** of the same numbering, or from the current shape after an
+  edit. An edit that changes the numbering carries the targets or drops them, and says which.
+* **glTF's morph targets and keyed weights are read in** through the neutral scene, and written
+  back. Blend shapes are written to USD as ADR-0333 says.
+
+Cases blend two targets, key a weight, round-trip through glTF, and read a file Blender exported.
+
+### Step 10 — The lattice
+
+* **A lattice is an item**: a box of control points with a count along each axis. Its points are
+  drawn, picked and moved with the manipulators, and can be keyed.
+* **A mesh's deformer names the lattice**, and bends the points inside its box. Trilinear and
+  B-spline interpolation are offered.
+* **Moving the lattice or the mesh** changes the deformation. An unchanged lattice changes
+  nothing.
+
+Cases hold a lattice at rest to the identity, check a moved corner against the formula, and delete
+the lattice a deformer names.
+
+### Step 11 — The wrap
+
+* **A wrap binds each point to the surface of another mesh** when it is made, and follows that
+  surface as the other mesh deforms. It can be bound again.
+* **A bind that the other mesh's numbering no longer fits** is reported, and the mesh shows
+  undeformed.
+
+Cases wrap a mesh around one that a lattice bends, and refuse two meshes that wrap each other.
+
+### Step 12 — The stack in the panels
+
+* **The properties panel lists the stack**, with a row to reorder, switch, rename and remove each
+  deformer, and fields for its values with their keys.
+* **The outliner shows an item's deformers** beneath it, and a lattice as an item.
+* **A menu adds each kind of deformer** to the selected meshes, and each gives an icon.
+
+### Step 13 — The milestone's checks
+
+* **The robot's antenna bends by a keyed lattice, and its face changes by a keyed blend shape.**
+  The robot's example script builds both.
+* **Cached playback of every frame of the shot equals evaluation from scratch**, on one thread and
+  on many.
+* **The shot renders** in the interactive view and from a batch, and its exports read back as
+  ADR-0333 says.
+* **The time of a frame's evaluation is measured**, cold, cached and on several threads, and
+  recorded here.
+
+### Step 14 — The documents
+
+* **[Scene.md](../editor/Scene.md)** states how the scene evaluates and what a deformer is.
+  **[Animation.md](../editor/Animation.md)** states the cache. **[Files.md](../editor/Files.md)**
+  states schema version 8 and what the exports write.
+* **The user manual** gains a page on deformers, and its menus and bindings are current.
+* **The changelog** has an entry for each change a user sees.
+* **The roadmap** marks M6 done, and M7 and Cut-Out Authoring describe the tree as it then is.

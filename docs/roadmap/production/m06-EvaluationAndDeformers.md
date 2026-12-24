@@ -4,6 +4,7 @@ Milestone 6 of the [production suite roadmap](../ProductionSuite.md). The editor
 that computes one item from others, and the first deformers that run on it: a lattice, blend
 shapes and a wrap. Every later character and effects milestone runs on this evaluator.
 
+- **Plan**: [EvaluationAndDeformers](../../plans/EvaluationAndDeformers.md).
 - **Gated by**: how the editor evaluates.
 - **Needs**: [M1](../completed/m01-MeshAttributesAndExport.md), because a deformer moves a
   mesh's points and its attributes with them.
