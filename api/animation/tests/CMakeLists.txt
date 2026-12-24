@@ -26,6 +26,7 @@ v3d_add_test(animation
 	"constraint/TransformTest.cxx"
 	"constraint/ValuesTest.cxx"
 	"rig/BindTest.cxx"
+	"rig/ComposeTest.cxx"
 	"rig/constraint/Idle.h"
 	"rig/constraint/IkTest.cxx"
 	"rig/constraint/MappingTest.cxx"

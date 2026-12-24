@@ -17,6 +17,7 @@
 #include <api/log/Logger.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -215,6 +216,14 @@ inline void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, 
             BOOST_CHECK(expected.rest().scale == actual.rest().scale);
             BOOST_CHECK_EQUAL(expected.length(), actual.length());
             BOOST_CHECK(expected.axis() == actual.axis());
+            break;
+        }
+        case v3d::editor::scene::item::Item::Kind::Joint2D: {
+            const v3d::editor::scene::item::flat::Joint& expected = *v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Joint>(left);
+            const v3d::editor::scene::item::flat::Joint& actual = *v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Joint>(right);
+            BOOST_CHECK(expected.pose() == actual.pose());
+            BOOST_CHECK_EQUAL(expected.length(), actual.length());
+            BOOST_CHECK_EQUAL(expected.givenName(), actual.givenName());
             break;
         }
     }

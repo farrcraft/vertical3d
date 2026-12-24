@@ -15,6 +15,7 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Evaluator.h>
 #include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
@@ -220,29 +221,31 @@ class Scene final {
     bool order(unsigned int id, item::Item::Order order, const glm::quat& rotation);
 
     /**
-     * A bone's rest and the placement it holds, which is measured from that rest.
+     * A joint's rest and the placement it holds, which is measured from that rest. A 2D joint has
+     * both in flat, and leaves the other two as they are here.
      *
      * settled is the values of its properties that no edit is pending against. With none, no edit
-     * is pending on the bone.
+     * is pending on the joint.
      **/
     struct Resting final {
         v3d::type::Transform rest;
         v3d::type::Transform placement;
+        std::optional<item::flat::Pose> flat{};     /**< nothing for a joint that is not a 2D one **/
         std::optional<std::map<std::string, float>> settled{};
     };
 
     /**
-     * @return a bone's rest, its placement and its settled values, which rest() puts back, or
-     *         nothing when the scene holds no bone of that id
+     * @return a joint's rest, its placement and its settled values, which rest() puts back, or
+     *         nothing when the scene holds no joint of either kind of that id
      **/
     std::optional<Resting> resting(unsigned int id) const;
 
     /**
-     * Give a bone a rest and a placement. Its curves are left alone, so they are measured from the
-     * new rest.
+     * Give a joint a rest and a placement, and a 2D joint what it inherits. Its curves are left
+     * alone, so they are measured from the new rest.
      *
-     * @return false, changing nothing, when the scene holds no bone of that id or Bone::valid()
-     *         refuses the rest
+     * @return false, changing nothing, when the scene holds no joint of either kind of that id,
+     *         or valid() of its kind refuses the rest
      **/
     bool rest(unsigned int id, const Resting& resting);
 
@@ -327,7 +330,9 @@ class Scene final {
     /**
      * A name for an item that no other item in the scene has. The name wanted is kept when it is
      * free. Otherwise a number of three or more digits after its last dot is taken off, and the
-     * lowest free one from ".001" is put on. An empty name is the item's kind.
+     * lowest free one from ".001" is put on. An empty name is the item's kind. A 2D joint of the
+     * scene that is named in its rig by its item's name also avoids the names its figure's other
+     * joints have there.
      * @param item the item the name is for, whose own name does not count as taken
      **/
     std::string available(const std::string& wanted, const item::Item& item) const;

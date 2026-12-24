@@ -34,6 +34,8 @@
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Inherit.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -369,6 +371,9 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
         case item::Item::Kind::Group:
         case item::Item::Kind::Joint:
             break;
+        case item::Item::Kind::Joint2D:
+            noteFlat(static_cast<const item::flat::Joint&>(item));
+            break;
     }
     const std::size_t index = made.nodes.size();
     made.nodes.push_back(std::move(node));
@@ -383,6 +388,19 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
         }
     }
     return index;
+}
+
+/**
+ **/
+void Exporter::noteFlat(const item::flat::Joint& joint) {
+    const Curves curves = scene_.curves(joint.id());
+    if (joint.pose().stands().shear != glm::vec2(0.0F) || curves.contains("shear.x") || curves.contains("shear.y")) {
+        export_.notes.push_back("2D joint " + joint.name() + " is sheared, which a node is not, so its shear is left out");
+    }
+    const boost::shared_ptr<item::Item> parent = scene_.parent(joint.id());
+    if (joint.pose().inherit != item::flat::Inherit::Normal && parent && parent->kind() == item::Item::Kind::Joint2D) {
+        export_.notes.push_back("2D joint " + joint.name() + " does not inherit the whole of its parent, as a node does, so it can stand elsewhere");
+    }
 }
 
 /**
@@ -491,6 +509,11 @@ std::vector<Exporter::Part> Exporter::parts(const item::Item& item, const glm::q
         { .path = Path::Scale, .paths = { "scale.x", "scale.y", "scale.z" },
             .of = [](const Pose& pose) { return glm::vec4(pose.stands().scale, 0.0F); }, .exact = true },
     };
+    if (item.kind() == item::Item::Kind::Joint2D) {
+        made[0].paths = { "translation.x", "translation.y" };
+        made[1].paths = { "rotation" };
+        made[2].paths = { "scale.x", "scale.y" };
+    }
     const float aspect = aspect_;
     const bool tall = aspect > 0.0F && aspect < 1.0F;
     if (item.kind() == item::Item::Kind::Camera) {

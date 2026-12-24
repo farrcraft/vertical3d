@@ -83,7 +83,10 @@ dialog's button.
 | `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::joint` | `parent`, `translation` | [Scene.md](Scene.md#joints) |
+| `create::joint_2d` | `parent`, `translation` | [Scene.md](Scene.md#2d-joints) |
 | `joint::rest` | `items`, `keep_motion` | [Scene.md](Scene.md#joints) |
+| `joint::inherit` | `items`, `inherit`, `keep_place` | [Scene.md](Scene.md#2d-joints) |
+| `joint::rig_name` | `item`, `name` | [Scene.md](Scene.md#2d-joints) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
@@ -190,6 +193,11 @@ command is refused.
   under parents that do not scale the item evenly. A scale is even when it is the same positive
   amount on every axis, with no shear. Under parents that scale the item by nothing on some axis,
   any value in the scene's space is refused. A translation alone is set under any other parent.
+- **[A 2D joint](Scene.md#2d-joints) stays in its figure's plane.** A translation or a rotation that
+  takes it off the plane is refused, and a scale along z does nothing. In the parent's space the
+  plane is z = 0, so only the rotation's angle about z may be other than 0, and it may be more than
+  a turn. In the scene's space only the space of the figure has to scale evenly. The joint takes the
+  shear that the joints above it call for.
 
 **What it changes.** When one item cannot take the values, the command is refused, and no item
 is placed. When every item already stands where the values put it, it changes nothing and says

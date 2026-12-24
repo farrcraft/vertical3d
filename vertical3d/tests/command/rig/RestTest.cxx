@@ -10,7 +10,6 @@
 #include <vertical3d/src/command/Parent.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Rest.h>
-#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>

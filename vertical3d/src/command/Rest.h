@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -30,7 +31,8 @@ namespace v3d::editor::command {
  * leaves them as they are, so the whole animation is moved, turned and scaled by what the rest
  * took. Keeping the motion measures every key again from the new rest, so the joint goes on
  * standing where it stood at each of its keys. Its translation and scale keep their curves' shape,
- * and its rotation is keyed as rekeyedRotation() does, so it can differ between keys.
+ * and its rotation is keyed as rekeyedRotation() does, so it can differ between keys. Every curve
+ * of a 2D joint keeps its shape, and its motion is the same at every frame.
  *
  * An edit pending on a keyed value is taken into the rest, and is pending no more.
  *
@@ -86,6 +88,8 @@ class Rest final : public Command {
      **/
     static std::vector<Rekeyed> measured(const scene::Scene& scene, const scene::item::Item& item, const v3d::type::Transform& before,
         const v3d::type::Transform& after);
+    static std::vector<Rekeyed> measured(const scene::Scene& scene, const scene::item::Item& item, const scene::item::flat::Pose& before,
+        const scene::item::flat::Placement& after);
 
     boost::shared_ptr<scene::Scene> scene_;
     std::vector<Entry> entries_;

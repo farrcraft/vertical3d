@@ -7,6 +7,7 @@
 
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <string>
@@ -27,7 +28,11 @@ namespace v3d::editor::command {
  * otherwise. Each item's placement is changed so that it stays where it was in the world.
  * That is exact for an item that keeps its parent's space. An item moved out from under a
  * sheared parent loses the shear, because a placement cannot hold one. A joint keeps its placement
- * and takes a rest instead, as moved() says.
+ * and takes a rest instead, as movedUnder() says.
+ *
+ * A 2D joint in the group lies in the plane at z = 0 of the group, so a group of items of one
+ * parent with a 2D joint among them is placed on that plane. The joint is then the topmost of a
+ * figure of its own, and one whose name another joint there has in the rig takes another.
  *
  * Everything is worked out when the command is made, from the scene as it stands then, and
  * redo() and undo() only apply it.
@@ -68,6 +73,7 @@ class Group final : public Command {
     // the group's own parent, or empty when it has none
     boost::shared_ptr<scene::item::Item> parent_;
     std::vector<Member> members_;
+    std::vector<scene::RigName> names_;
 };
 
 };  // namespace v3d::editor::command

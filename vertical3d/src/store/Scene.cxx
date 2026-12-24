@@ -15,10 +15,12 @@
 #include <api/material/Material.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RenderSettings.h>
+#include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
@@ -868,6 +870,11 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     }
     for (const auto& [child, parent] : loaded.parents) {
         scene->parent(ids.at(child), ids.at(parent));
+    }
+    // a 2D joint's name in its rig is made unique once its figure is known
+    for (const scene::RigName& name : scene::settle(*scene)) {
+        name.joint->givenName(name.after);
+        renamed.insert(name.joint->documentId());
     }
     curves_.clear();
     for (const internal::Loaded::Animated& animated : loaded.curves) {

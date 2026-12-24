@@ -470,6 +470,10 @@ Outcome Document::reorder(const scene::Items& items, scene::item::Item::Order or
     if (items.empty()) {
         return v3d::type::fail("rotation order: an order is given to items, and none was given");
     }
+    const auto flat = [](const boost::shared_ptr<scene::item::Item>& item) { return item && item->kind() == scene::item::Item::Kind::Joint2D; };
+    if (std::ranges::all_of(items, flat)) {
+        return v3d::type::fail("rotation order: a 2D joint turns through one angle, and has no order");
+    }
     const boost::shared_ptr<command::Reorder> command = boost::make_shared<command::Reorder>(scene_, items, order, keep);
     if (command->empty()) {
         return v3d::type::fail("rotation order: everything given turns in " + named + " already");

@@ -13,6 +13,8 @@
 #include <vertical3d/src/scene/graph/Graph.h>
 #include <vertical3d/src/scene/graph/Name.h>
 #include <vertical3d/src/scene/graph/Value.h>
+#include <vertical3d/src/scene/item/flat/Placement.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/node/PlacedNode.h>
@@ -37,6 +39,7 @@
 #include <vector>
 
 #include <boost/make_shared.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::evaluation {
@@ -72,11 +75,26 @@ bool same(const std::optional<v3d::type::Transform>& first, const std::optional<
 }
 
 /**
+ * Whether two 2D joints rest at the same numbers and inherit the same, or neither item is one.
+ * added() gives their own numbers.
+ **/
+bool same(const std::optional<item::flat::Pose>& first, const std::optional<item::flat::Pose>& second) {
+    if (!first || !second) {
+        return first.has_value() == second.has_value();
+    }
+    const item::flat::Placement& one = first->rest;
+    const item::flat::Placement& other = second->rest;
+    const auto both = [](const glm::vec2& left, const glm::vec2& right) { return same(left.x, right.x) && same(left.y, right.y); };
+    return first->inherit == second->inherit && both(one.translation, other.translation) && same(one.rotation, other.rotation) &&
+        both(one.scale, other.scale) && both(one.shear, other.shear);
+}
+
+/**
  * Whether two poses of one kind of item hold the same values.
  **/
 bool same(item::Item::Kind kind, const Pose& first, const Pose& second) {
     return first.order == second.order && first.lens == second.lens && first.emission == second.emission &&
-        same(first.placement, second.placement) && same(first.rest, second.rest) &&
+        same(first.placement, second.placement) && same(first.rest, second.rest) && same(first.flat, second.flat) &&
         std::ranges::all_of(added(kind), [&](const Pose::Property& property) { return same(property.read(first), property.read(second)); });
 }
 

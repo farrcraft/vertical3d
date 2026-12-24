@@ -9,6 +9,9 @@
 #include <api/interchange/Scene.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/exchange/Export.h>
+#include <vertical3d/src/scene/item/flat/Inherit.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -17,12 +20,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/trigonometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -87,6 +94,51 @@ BOOST_AUTO_TEST_CASE(a_joint_becomes_a_node_where_it_stands) {
         }
     }
     BOOST_CHECK_EQUAL(channels, 3U);
+}
+
+/**
+ * A 2D joint is written as a node in the plane at z = 0, and its keys as channels of it. What a
+ * node cannot hold is noted.
+ **/
+BOOST_AUTO_TEST_CASE(a_flat_joint_becomes_a_node_in_its_plane) {
+    scene::Scene made;
+    const boost::shared_ptr<scene::item::flat::Joint> hip = boost::make_shared<scene::item::flat::Joint>();
+    const boost::shared_ptr<scene::item::flat::Joint> knee = boost::make_shared<scene::item::flat::Joint>();
+    hip->name("Hip");
+    knee->name("Knee");
+    hip->pose({ .own = { .translation = glm::vec2(1.0F, 0.0F) }, .rest = { .translation = glm::vec2(0.0F, 5.0F), .scale = glm::vec2(2.0F, 3.0F) } });
+    knee->pose({ .rest = { .rotation = 30.0F } });
+    made.add(hip);
+    made.add(knee);
+    made.parent(knee->id(), hip->id());
+    BOOST_REQUIRE(made.curve(knee->id(), "translation.y", v3d::animation::Curve({ { .frame = 0.0F, .value = 0.0F }, { .frame = 24.0F, .value = 3.0F } })));
+    BOOST_REQUIRE(made.curve(knee->id(), "rotation", v3d::animation::Curve({ { .frame = 0.0F, .value = 0.0F }, { .frame = 24.0F, .value = 540.0F } })));
+
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
+    BOOST_REQUIRE_EQUAL(exported.scene.nodes.size(), 2U);
+    BOOST_CHECK(exported.notes.empty());
+    BOOST_CHECK(exported.scene.nodes[0].placement.position == glm::vec3(1.0F, 5.0F, 0.0F));
+    BOOST_CHECK(exported.scene.nodes[0].placement.scale == glm::vec3(2.0F, 3.0F, 1.0F));
+    BOOST_REQUIRE_EQUAL(exported.scene.channels.size(), 2U);
+    for (const Channel& channel : exported.scene.channels) {
+        if (channel.path == Channel::Path::Translation) {
+            BOOST_CHECK_SMALL(glm::distance(glm::vec3(channel.values.back()), glm::vec3(0.0F, 3.0F, 0.0F)), 1e-4F);
+        } else {
+            // a turn and a half is sampled, so the node turns the whole way round
+            BOOST_CHECK(channel.path == Channel::Path::Rotation);
+            BOOST_CHECK_GT(channel.values.size(), 20U);
+            BOOST_CHECK_CLOSE(std::abs(channel.values.back().z), std::sin(glm::radians(285.0F)) * -1.0F, 1e-2F);
+        }
+    }
+
+    scene::item::flat::Pose sheared = knee->pose();
+    sheared.own.shear.x = 10.0F;
+    sheared.inherit = scene::item::flat::Inherit::NoScale;
+    knee->pose(sheared);
+    const std::vector<std::string> notes = scene::exchange::exportScene(made, {}).notes;
+    BOOST_REQUIRE_EQUAL(notes.size(), 2U);
+    BOOST_CHECK_NE(notes[0].find("Knee is sheared"), std::string::npos);
+    BOOST_CHECK_NE(notes[1].find("Knee does not inherit"), std::string::npos);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

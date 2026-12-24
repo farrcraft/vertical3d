@@ -25,6 +25,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -323,6 +324,25 @@ BOOST_AUTO_TEST_CASE(wireframe_no_canvas_test) {
     // a view that is not drawing meshes hands nothing to draw into
     wireframe.visit(quad(), at(quad()), undeformed(quad()));
     wireframe.visit(boost::shared_ptr<v3d::editor::scene::item::Mesh>(), at(boost::shared_ptr<v3d::editor::scene::item::Mesh>()), {});
+}
+
+/**
+ * A 2D joint is drawn as a joint is: a ball where it stands, and a bone along its own x axis.
+ **/
+BOOST_AUTO_TEST_CASE(wireframe_flat_joint_test) {
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::flat::Joint> joint = boost::make_shared<v3d::editor::scene::item::flat::Joint>();
+    joint->pose({ .own = { .rotation = 90.0F }, .rest = { .translation = glm::vec2(4.0F, 1.0F) } });
+    joint->length(2.0F);
+    scene.add(joint);
+    v3d::render::realtime::canvas::Line canvas;
+    v3d::render::realtime::canvas::Line over;
+    v3d::editor::view::WireframeVisitor wireframe(&canvas, {}, nullptr, &over);
+    scene.accept(&wireframe);
+    for (const glm::vec3 end : { glm::vec3(4.0F, 1.0F, 0.0F), glm::vec3(4.0F, 3.0F, 0.0F) }) {
+        BOOST_CHECK_EQUAL(std::ranges::count_if(over.vertices(),
+            [&end](const v3d::render::realtime::canvas::Line::Vertex& vertex) { return glm::distance(vertex.position, end) < 0.0001F; }), 4);
+    }
 }
 
 /**

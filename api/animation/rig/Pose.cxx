@@ -7,11 +7,12 @@
 
 #include <api/animation/internal/Constraints.h>
 #include <api/animation/rig/Clip.h>
+#include <api/animation/rig/Compose.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/Slot.h>
 #include <api/animation/rig/constraint/Solver.h>
-#include <api/animation/rig/internal/Compose.h>
+#include <api/animation/rig/internal/Local.h>
 #include <api/animation/rig/internal/Mix.h>
 #include <api/animation/rig/internal/Reach.h>
 #include <api/animation/rig/internal/Sample.h>
@@ -109,7 +110,7 @@ void world(const Rig& rig, const Pose& pose, std::vector<glm::mat3>* out) {
     for (std::size_t index = 0; index < rig.joints.size(); index++) {
         const Joint& joint = rig.joints[index];
         const bool hasParent = joint.parent >= 0 && static_cast<std::size_t>(joint.parent) < index;
-        (*out)[index] = internal::compose(internal::localOf(rig, pose, index), hasParent ? &(*out)[static_cast<std::size_t>(joint.parent)] : nullptr);
+        (*out)[index] = compose(internal::localOf(rig, pose, index), hasParent ? &(*out)[static_cast<std::size_t>(joint.parent)] : nullptr);
     }
 }
 

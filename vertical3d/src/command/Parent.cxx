@@ -6,17 +6,18 @@
 #include "Parent.h"
 
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
+#include <optional>
 #include <string>
 
 #include "Placement.h"
 
 #include <boost/shared_ptr.hpp>
-#include <glm/mat4x4.hpp>
-#include <glm/matrix.hpp>
 
 namespace v3d::editor::command {
 
@@ -45,8 +46,11 @@ Parent::Parent(const boost::shared_ptr<scene::Scene>& scene, const Move& move) :
     empty_ = false;
     placedBefore_ = standOf(*item_);
     const scene::evaluation::Evaluation evaluation = scene_->evaluate();
-    const glm::mat4 under = after_ ? evaluation.placed(after_->id()).world : glm::mat4(1.0F);
-    placedAfter_ = moved(*item_, evaluation.pose(*item_), scene::evaluation::placement(glm::inverse(under) * evaluation.placed(item_->id()).world));
+    const std::optional<scene::evaluation::Placed> above = after_ ? std::optional(evaluation.placed(after_->id())) : std::nullopt;
+    placedAfter_ = movedUnder(*item_, evaluation.pose(*item_), evaluation.placed(item_->id()).world, above ? &*above : nullptr);
+    if (item_->kind() == scene::item::Item::Kind::Joint2D) {
+        names_ = scene::settle({ .joining = scene::flatJoints(*scene_, item_), .there = scene::figureOf(*scene_, after_) });
+    }
 }
 
 /**
@@ -57,6 +61,9 @@ void Parent::redo() {
     }
     scene_->parent(item_->id(), after_ ? after_->id() : 0);
     stand(item_.get(), placedAfter_);
+    for (const scene::RigName& name : names_) {
+        name.joint->givenName(name.after);
+    }
 }
 
 /**
@@ -67,6 +74,9 @@ void Parent::undo() {
     }
     scene_->parent(item_->id(), before_ ? before_->id() : 0);
     stand(item_.get(), placedBefore_);
+    for (const scene::RigName& name : names_) {
+        name.joint->givenName(name.before);
+    }
 }
 
 /**

@@ -108,6 +108,7 @@
                   ]
                 },
                 { "label": "Joint", "type": "action", "context": "create", "command": "joint" },
+                { "label": "2D Joint", "type": "action", "context": "create", "command": "joint_2d" },
                 { "type": "separator" },
                 { "label": "Group", "type": "action", "context": "create", "command": "group" }
               ]

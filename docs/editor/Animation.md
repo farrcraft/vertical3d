@@ -23,16 +23,20 @@ never changes, so a curve stays on its number when the deformer is renamed or mo
 checks one. `properties(kind)` lists those every item of a kind has, which are the ones in the
 table.
 
-**What a kind adds to its placement is one table.** `added(kind)` gives a camera's lens and a
-light's emission as `Pose::Property` entries. Each holds its path, the field and element a
-document stores the number at, and how to read it from a `Pose` and write it into one.
-`properties()`, `values()`, `posed()` and the camera's and the light's codecs all read the table,
-so a new number is one entry. A field of one number is stored as that number, and a field of
+**What a kind adds to its placement is one table.** `added(kind)` gives a camera's lens, a light's
+emission and [a 2D joint's numbers](Scene.md#2d-joints) as `Pose::Property` entries. Each holds its
+path, the field and element a document stores the number at, and how to read it from a `Pose` and
+write it into one. `properties()`, `values()`, `posed()` and the codecs of those kinds all read the
+table, so a new number is one entry. A field of one number is stored as that number, and a field of
 several, such as a lens's `clipping`, as an array.
 
 **A joint's keys are measured from its rest.** A joint with a translation and angles of 0 and a
 scale of 1 stands at [its rest](Scene.md#joints), so a change of the rest carries the animation with
 it. The rest, the length and the axis are not keyed.
+
+**A 2D joint has paths of its own.** They are `translation.x`, `translation.y`, `rotation`,
+`scale.x`, `scale.y`, `shear.x` and `shear.y`, all of them entries of the table above, and it has
+none of the nine others have. `rotation` is one angle, so a curve holds every turn it makes.
 
 **A rotation is keyed as three Euler angles, in degrees,** one about each axis, turned in the
 item's order. `rotation.x` is the angle about x in every order. In `XYZ` the item turns about x

@@ -13,12 +13,12 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -77,7 +77,7 @@ class CountingVisitor final : public v3d::editor::scene::Visitor {
         kinds += "u";
     }
 
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Joint>& joint, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Bone>& joint, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
         visited.push_back(joint->id());
         kinds += "j";
     }

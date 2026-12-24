@@ -9,7 +9,6 @@
 #include <api/brep/Primitives.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
-#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -34,7 +33,6 @@
 
 namespace {
 
-using v3d::editor::scene::item::Bone;
 using v3d::editor::scene::item::Item;
 using v3d::editor::scene::item::Joint;
 using v3d::type::Transform;
@@ -109,12 +107,6 @@ BOOST_AUTO_TEST_CASE(a_new_joint_rests_at_its_parents_origin) {
         BOOST_CHECK(v3d::editor::scene::item::axisNamed(v3d::editor::scene::item::name(Joint::AXES[each])) == Joint::AXES[each]);
     }
     BOOST_CHECK(!v3d::editor::scene::item::axisNamed("w").has_value());
-
-    // a joint is a bone, and a mesh is not
-    v3d::editor::scene::item::Mesh mesh(v3d::brep::cube());
-    BOOST_CHECK(v3d::editor::scene::item::asBone(&joint) == &joint);
-    BOOST_CHECK(v3d::editor::scene::item::asBone(&mesh) == nullptr);
-    BOOST_CHECK(v3d::editor::scene::item::asBone(nullptr) == nullptr);
 }
 
 /**
@@ -143,14 +135,14 @@ BOOST_AUTO_TEST_CASE(a_pose_is_measured_from_the_rest_part_by_part) {
 }
 
 BOOST_AUTO_TEST_CASE(a_rest_scaled_to_zero_is_refused) {
-    BOOST_CHECK(Bone::valid(Transform()));
-    BOOST_CHECK(Bone::valid({ .scale = glm::vec3(-1.0F, 1.0F, 1.0F) }));
-    BOOST_CHECK(!Bone::valid({ .scale = glm::vec3(1.0F, 0.0F, 1.0F) }));
-    BOOST_CHECK(!Bone::valid({ .position = glm::vec3(0.0F, std::numeric_limits<float>::infinity(), 0.0F) }));
-    BOOST_CHECK(!Bone::valid({ .rotation = glm::quat(0.0F, 0.0F, 0.0F, 0.0F) }));
-    BOOST_CHECK(Bone::valid(0.0F));
-    BOOST_CHECK(!Bone::valid(-1.0F));
-    BOOST_CHECK(!Bone::valid(std::numeric_limits<float>::quiet_NaN()));
+    BOOST_CHECK(Joint::valid(Transform()));
+    BOOST_CHECK(Joint::valid({ .scale = glm::vec3(-1.0F, 1.0F, 1.0F) }));
+    BOOST_CHECK(!Joint::valid({ .scale = glm::vec3(1.0F, 0.0F, 1.0F) }));
+    BOOST_CHECK(!Joint::valid({ .position = glm::vec3(0.0F, std::numeric_limits<float>::infinity(), 0.0F) }));
+    BOOST_CHECK(!Joint::valid({ .rotation = glm::quat(0.0F, 0.0F, 0.0F, 0.0F) }));
+    BOOST_CHECK(Joint::valid(0.0F));
+    BOOST_CHECK(!Joint::valid(-1.0F));
+    BOOST_CHECK(!Joint::valid(std::numeric_limits<float>::quiet_NaN()));
 
     v3d::editor::scene::Scene scene;
     const boost::shared_ptr<Joint> joint = boost::make_shared<Joint>();

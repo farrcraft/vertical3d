@@ -19,7 +19,7 @@
 #include <api/curve/Curves.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
-#include <vertical3d/src/scene/item/Bone.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveHandle.h>
@@ -149,7 +149,8 @@ Target::Target() :
 Target Target::objects(const scene::Items& items, const scene::evaluation::Evaluation& evaluation) {
     Target target;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
-        if (item) {
+        // a manipulator writes a placement, which a 2D joint does not have
+        if (item && item->kind() != scene::item::Item::Kind::Joint2D) {
             target.items_.push_back(item);
             target.parents_.push_back(evaluation.placed(item->id()).parent);
             const scene::Pose pose = evaluation.pose(*item);

@@ -5,12 +5,10 @@
 
 #include "Compose.h"
 
-#include <api/animation/rig/Joint.h>
-#include <api/animation/rig/Pose.h>
-#include <api/animation/rig/Rig.h>
+#include "Joint.h"
+#include "Pose.h"
 
 #include <cmath>
-#include <cstddef>
 #include <limits>
 
 #include <glm/geometric.hpp>
@@ -21,7 +19,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::animation::rig::internal {
+namespace v3d::animation::rig {
 
 namespace {
 
@@ -121,14 +119,6 @@ void split(const glm::mat2& own, Pose::Joint* local) {
 
 };  // namespace
 
-Pose::Joint localOf(const Rig& rig, const Pose& pose, std::size_t index) {
-    if (index < pose.joints.size()) {
-        return pose.joints[index];
-    }
-    const Joint& joint = rig.joints[index];
-    return { .translation = joint.translation, .rotation = joint.rotation, .scale = joint.scale, .shear = joint.shear, .inherit = joint.inherit };
-}
-
 glm::mat3 compose(const Pose::Joint& local, const glm::mat3* parent) {
     const glm::mat2 own = axes(local.rotation, local.scale, local.shear);
     if (parent == nullptr) {
@@ -200,4 +190,4 @@ bool localise(const glm::mat3& world, const glm::mat3* parent, Pose::Joint* loca
     return true;
 }
 
-};  // namespace v3d::animation::rig::internal
+};  // namespace v3d::animation::rig

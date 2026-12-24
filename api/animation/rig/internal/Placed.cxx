@@ -6,12 +6,11 @@
 #include "Placed.h"
 
 #include <api/animation/constraint/Space.h>
+#include <api/animation/rig/Compose.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Solved.h>
 
 #include <cstddef>
-
-#include "Compose.h"
 
 namespace v3d::animation::rig::internal {
 

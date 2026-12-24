@@ -140,15 +140,15 @@ void PropertiesEditor::itemTab(v3d::ui::Immediate* ui, const boost::shared_ptr<s
     std::vector<std::string> placed;
     std::vector<std::string> own;
     for (const std::string& path : scene::properties(kind)) {
-        const bool placing = path.starts_with("translation.") || path.starts_with("rotation.") || path.starts_with("scale.");
+        const bool placing = path.starts_with("translation.") || path.starts_with("rotation") || path.starts_with("scale.") || path.starts_with("shear.");
         (placing ? placed : own).push_back(path);
     }
     if (heading(ui, "Transform")) {
         numbers(ui, item, shown, scene->length(), placed);
     }
-    // what a kind has of its own is headed by the kind's name. A mesh, a group and a joint have
-    // nothing
-    if (kind != scene::item::Item::Kind::Mesh && kind != scene::item::Item::Kind::Group && kind != scene::item::Item::Kind::Joint) {
+    // what a kind has of its own is headed by the kind's name. A mesh, a group and a joint of
+    // either kind have nothing
+    if (!own.empty() || kind == scene::item::Item::Kind::Curve) {
         ui->separator();
         if (heading(ui, scene::item::name(kind))) {
             numbers(ui, item, shown, scene->length(), own);
@@ -230,7 +230,9 @@ void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<s
         angles_ = glm::vec3(0.0F);
     }
     const std::map<std::string, float> now = values(kind, shown, angles_);
-    angles_ = glm::vec3(now.at("rotation.x"), now.at("rotation.y"), now.at("rotation.z"));
+    if (kind != scene::item::Item::Kind::Joint2D) {
+        angles_ = glm::vec3(now.at("rotation.x"), now.at("rotation.y"), now.at("rotation.z"));
+    }
 
     for (std::size_t at = 0; at < paths.size();) {
         const std::string group = field(paths[at]).group;
@@ -239,24 +241,25 @@ void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<s
             end++;
         }
         ui->text(group);
-        // a group along x, y and z shares one row, each field a third of it, edged in its axis's
-        // colour
-        const bool axes = end - at == AXES.size() && paths[at].ends_with(".x") && paths[at + 1].ends_with(".y") &&
-            paths[at + 2].ends_with(".z");
-        const float third = (ui->rowWidth() - (2.0F * ui->dressing().spacing)) / 3.0F;
+        // a group along x and y, or along x, y and z, shares one row, each field an equal part of
+        // it, edged in its axis's colour
+        const std::size_t count = end - at;
+        const bool axes = count > 1 && count <= AXES.size() && paths[at].ends_with(".x") && paths[at + 1].ends_with(".y") &&
+            (count == 2 || paths[at + 2].ends_with(".z"));
+        const float share = (ui->rowWidth() - (static_cast<float>(count - 1) * ui->dressing().spacing)) / static_cast<float>(count);
         for (std::size_t index = at; index < end; index++) {
             v3d::ui::Immediate::NumberLook look{ .labelColour = std::nullopt, .unit = unit(paths[index], length) };
             if (axes) {
                 if (index > at) {
                     ui->sameLine();
                 }
-                ui->nextItemWidth(third);
+                ui->nextItemWidth(share);
                 look.labelColour = AXES[index - at];
                 look.edge = AXES[index - at];
             }
             number(ui, item, shown, now, paths[index], look);
         }
-        if (group == "Rotation") {
+        if (group == "Rotation" && kind != scene::item::Item::Kind::Joint2D) {
             order(ui, item);
         }
         at = end;
@@ -419,7 +422,7 @@ std::string PropertiesEditor::unit(const std::string& path, scene::Length length
     if (path.starts_with("translation.") || path == "lens.near" || path == "lens.far" || path == "lens.extent") {
         return " " + std::string(scene::symbol(length));
     }
-    if (path.starts_with("rotation.") || path == "lens.fov") {
+    if (path.starts_with("rotation") || path.starts_with("shear.") || path == "lens.fov") {
         return "°";
     }
     if (path == "emission.cone" || path == "emission.delta") {
@@ -469,6 +472,7 @@ void PropertiesEditor::settings(v3d::ui::Immediate* ui, const boost::shared_ptr<
         case scene::item::Item::Kind::Mesh:
         case scene::item::Item::Kind::Group:
         case scene::item::Item::Kind::Joint:
+        case scene::item::Item::Kind::Joint2D:
             break;
     }
     // a choice is a whole edit, which ends as it is made
@@ -550,9 +554,12 @@ const std::map<std::string, PropertiesEditor::Field>& PropertiesEditor::fields()
         { "rotation.x", { "Rotation", "X", 0.5F } },
         { "rotation.y", { "Rotation", "Y", 0.5F } },
         { "rotation.z", { "Rotation", "Z", 0.5F } },
+        { "rotation", { "Rotation", "Angle", 0.5F } },
         { "scale.x", { "Scale", "X", 0.01F } },
         { "scale.y", { "Scale", "Y", 0.01F } },
         { "scale.z", { "Scale", "Z", 0.01F } },
+        { "shear.x", { "Shear", "X", 0.5F } },
+        { "shear.y", { "Shear", "Y", 0.5F } },
         { "lens.fov", { "Lens", "Field of View", 0.1F } },
         { "lens.extent", { "Lens", "Extent", 0.01F } },
         { "lens.near", { "Lens", "Near", 0.01F } },
@@ -580,6 +587,7 @@ bool PropertiesEditor::valid(const scene::item::Item& item, const command::Edit:
         case scene::item::Item::Kind::Mesh:
         case scene::item::Item::Kind::Group:
         case scene::item::Item::Kind::Joint:
+        case scene::item::Item::Kind::Joint2D:
             break;
     }
     return true;

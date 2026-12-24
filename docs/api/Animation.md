@@ -786,6 +786,7 @@ and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#r
 | `blend(from, to, weight)` | Mixes two poses. |
 | `sample(rig, mixer, clips, &pose)` | Writes the pose a [mixer's](#a-rig-through-a-mixer) layers make over a pose. |
 | `world(rig, pose, &out)` | Each joint's 2D affine matrix in the rig's space, before any constraint. |
+| `compose(local, parent)`, `localise(world, parent, &local)` | One joint's matrix from its parent's and its own place, by the rule `world()` follows, and the place that gives a matrix. |
 | `solve(rig, pose, skin, &solved)` | Poses the figure by the rig's [constraints](#constraints). |
 | `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. A form takes the solved pose instead of the pose. |
 | `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. A form takes the solved pose instead of the pose. |

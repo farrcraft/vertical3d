@@ -22,6 +22,7 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -404,6 +405,21 @@ BOOST_AUTO_TEST_CASE(target_poses_a_joint_test) {
     BOOST_CHECK_SMALL(glm::distance(joint->scale(), motion.stretch), 0.0001F);
     BOOST_CHECK_SMALL(glm::distance(place(joint), pivot), 0.0001F);
     BOOST_CHECK(joint->rest().matrix() == rest.matrix());
+}
+
+/**
+ * A 2D joint has no placement for a manipulator to write, so an object target leaves it out.
+ **/
+BOOST_AUTO_TEST_CASE(target_leaves_out_a_flat_joint_test) {
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::flat::Joint> flat = boost::make_shared<v3d::editor::scene::item::flat::Joint>();
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
+    scene.add(flat);
+    scene.add(joint);
+    flat->selected(true);
+    BOOST_CHECK(Target::selected(scene, SelectMask::Object).empty());
+    joint->selected(true);
+    BOOST_CHECK(Target::selected(scene, SelectMask::Object).items() == v3d::editor::scene::Items{ joint });
 }
 
 BOOST_AUTO_TEST_CASE(target_starts_where_shown_test) {

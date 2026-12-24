@@ -7,6 +7,7 @@
 
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -27,6 +28,8 @@ Edit::Values Edit::of(const scene::item::Item& item) {
     Values made{ .name = item.name(), .pose = scene::pose(item) };
     if (item.kind() == scene::item::Item::Kind::Curve) {
         made.style = static_cast<const scene::item::Curve&>(item).style();
+    } else if (item.kind() == scene::item::Item::Kind::Joint2D) {
+        made.givenName = static_cast<const scene::item::flat::Joint&>(item).givenName();
     }
     return made;
 }
@@ -53,6 +56,14 @@ void Edit::apply(scene::item::Item* item, const Values& values) {
             }
             break;
         }
+        case scene::item::Item::Kind::Joint2D: {
+            auto* const joint = static_cast<scene::item::flat::Joint*>(item);
+            if (values.pose.flat) {
+                joint->pose(*values.pose.flat);
+            }
+            joint->givenName(values.givenName);
+            break;
+        }
         case scene::item::Item::Kind::Group:
         case scene::item::Item::Kind::Joint:
             break;
@@ -70,7 +81,7 @@ bool Edit::same(const Values& first, const Values& second) {
         left.projection == right.projection && left.fov == right.fov && left.extent == right.extent &&
         left.clipping == right.clipping && lit.type == other.type && lit.colour == other.colour &&
         lit.intensity == other.intensity && lit.cone == other.cone && lit.delta == other.delta &&
-        first.pose.deformers == second.pose.deformers && first.style == second.style;
+        first.pose.deformers == second.pose.deformers && first.pose.flat == second.pose.flat && first.givenName == second.givenName && first.style == second.style;
 }
 
 /**

@@ -19,7 +19,8 @@
 namespace v3d::editor::app::rig {
 
 /**
- * The commands that make a joint and give joints their rest.
+ * The commands that make a joint of either kind, give joints their rest, and set what a 2D joint
+ * inherits and is called in its rig.
  **/
 class JointCommands final {
  public:
@@ -42,9 +43,16 @@ class JointCommands final {
  private:
     /**
      * Make a joint beneath the item named, or beneath the one selected joint. An empty name
-     * makes it beneath nothing, and is filled when no one joint is selected.
+     * makes it beneath nothing, and is filled when no one joint is selected. What is made beneath
+     * a 2D joint is always a 2D joint.
+     * @param flat whether to make a 2D joint beneath anything else
      **/
-    [[nodiscard]] document::Outcome create(script::Arguments* arguments) const;
+    [[nodiscard]] document::Outcome create(script::Arguments* arguments, bool flat) const;
+
+    /**
+     * Set what the 2D joints named, or those selected, inherit.
+     **/
+    [[nodiscard]] document::Outcome inherit(script::Arguments* arguments) const;
 
     Parts parts_;
 };

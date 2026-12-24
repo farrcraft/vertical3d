@@ -20,8 +20,8 @@ namespace v3d::editor::command {
 
 /**
  * An edit of items' own values, as the properties editor or a script sets them. They are a name, a
- * placement, a camera's lens, a light's emission, the numbers of a mesh's deformers and a curve
- * item's style.
+ * placement, a camera's lens, a light's emission, the numbers of a mesh's deformers, a curve item's
+ * style, and a 2D joint's rest, inheritance and rig name.
  *
  * The edit is made as it happens, as a drag of a number moves it, so by the time the command is
  * made the change is done. The command records each item's values at both ends of the edit, and
@@ -37,6 +37,7 @@ class Edit final : public Command {
         std::string name;
         scene::Pose pose;
         scene::item::Curve::Style style;
+        std::string givenName{};     /**< a 2D joint's name for its rig, or empty for none **/
     };
 
     /**

@@ -58,7 +58,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | `meta` | `key`, `value` | `next_id`: the document id the next new item is given. `rate`, `start`, `end` and `frame`: the timeline, each of which keeps its default when it is missing. `auto_key`: 1 when an edit sets a key, and off when it is 0 or missing. `length_unit`: the unit of length, by its symbol (`mm`, `cm`, `m`, `km`, `in` or `ft`), which is metres when it is missing. `render_width`, `render_height` and `render_samples`: the render settings, each of which keeps its default when it is missing. `render_device`: the device that renders, `cpu` or `gpu`, which is the CPU when it is missing. A document that names another device is refused. A key the build does not read, such as the `render_hider` an older build wrote, is passed over |
 | `items` | `id` | The item's document id, the primary key |
 | | `position` | The item's place in the scene's order, from 0 |
-| | `kind` | `mesh`, `camera`, `light`, `group`, `curve` or `joint` |
+| | `kind` | `mesh`, `camera`, `light`, `group`, `curve`, `joint` or `joint2d` |
 | | `type_version` | The version of the kind's payload and blobs |
 | | `tx`, `ty`, `tz` | The translation |
 | | `rx`, `ry`, `rz`, `rw` | The rotation, a quaternion |
@@ -105,16 +105,17 @@ the table gives:
 | `light` | `type` (`point`, `distant` or `spot`), `colour` as three numbers, `intensity`, `cone` and `delta` in radians | None |
 | `group` | `{}` | None |
 | `joint` | `rest_translation` and `rest_scale` as three numbers each, the scale zero on no axis, `rest_rotation`, a quaternion as x, y, z and w, `length`, zero or more, and `axis`, one of `x`, `y`, `z`, `-x`, `-y` and `-z`. The row's own translation, rotation and scale are measured from the rest | None |
+| `joint2d` | `translation` and `scale` as two numbers each, `rotation`, an angle, and `shear`, two angles, all in degrees. `rest_translation`, `rest_scale`, `rest_rotation` and `rest_shear` hold the rest the same way, the scale zero on no axis. `length`, zero or more, `inherit`, one of [the five choices](Scene.md#2d-joints), and `rig_name`, empty for a joint its rig names as the item is. The row's own translation, rotation and scale are not read | None |
 | `curve` | `renders`, a boolean, `width`, above zero, and `resolution`, a whole number from 1 to 1024 | `curves`: 6 unsigned 32-bit integers each, the type (0 poly, 1 Bezier, 2 Catmull-Rom, 3 NURBS), whether it is closed, whether it is weighted, the order, the number of points and the number of knots. `points`: 3 floats each, a Bezier point as its position then its left and right handle. `handles`: 2 bytes per Bezier point, the left and right handle type (0 free, 1 aligned, 2 vector, 3 automatic). `weights`: a float per point of a weighted NURBS curve. `knots`: the floats of each NURBS curve's own knots |
 
 **Each kind has a codec.** `Codec` in `src/store/codec/Codec.h` writes and reads what a kind adds:
 its name, its version, its payload and its blobs. `MeshCodec`, `CameraCodec`, `LightCodec`,
-`GroupCodec`, `CurveCodec` and `JointCodec` are the six. `codecOf(kind)` finds one by kind, and
-`codecNamed(name)` by the name a row carries. `store::Scene` writes and reads what every item
-shares, and hands the rest to the codec. A codec's `read()` returns the item, or a `type::Failure`
-that says why the row is not one. A new kind of item is a new codec, returned from `codecOf()`.
-`codecOf()` switches on every kind, so a kind with no codec does not compile. `codecs()`, the list
-of every codec, is built from it.
+`GroupCodec`, `CurveCodec`, `JointCodec` and `FlatJointCodec` are the seven. `codecOf(kind)` finds
+one by kind, and `codecNamed(name)` by the name a row carries. `store::Scene` writes and reads what
+every item shares, and hands the rest to the codec. A codec's `read()` returns the item, or a
+`type::Failure` that says why the row is not one. A new kind of item is a new codec, returned from
+`codecOf()`. `codecOf()` switches on every kind, so a kind with no codec does not compile.
+`codecs()`, the list of every codec, is built from it.
 
 **A mesh's geometry is a record of its own.** Each `BRep` the scene's mesh items show is one row
 of `geometry`, and each mesh item's payload names it. Mesh items that share a `BRep` name one

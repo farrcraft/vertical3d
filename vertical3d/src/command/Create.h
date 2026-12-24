@@ -22,6 +22,8 @@ namespace v3d::editor::command {
  * The command holds the item rather than its id, so an item taken out of the scene by an
  * undo stays alive and comes back with the id it had. A transform command deeper in the
  * history names the same object, and would name nothing if the item had been rebuilt.
+ *
+ * A 2D joint whose name another joint of its figure has in the rig is given one of its own there.
  **/
 class Create final : public Command {
  public:

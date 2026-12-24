@@ -23,6 +23,7 @@ v3d_add_test(vertical3d
 	"scene/ComponentsTest.cxx"
 	"scene/CurvePartsTest.cxx"
 	"scene/SceneTest.cxx"
+	"scene/item/flat/JointTest.cxx"
 	"scene/item/JointTest.cxx"
 	"scene/MaterialsTest.cxx"
 	"scene/deform/ShapeTest.cxx"
@@ -53,6 +54,7 @@ v3d_add_test(vertical3d
 	"store/ProjectTest.cxx"
 	"store/CodecTest.cxx"
 	"store/DeformersTest.cxx"
+	"store/FlatJointsTest.cxx"
 	"store/JointsTest.cxx"
 	"store/MaterialsTest.cxx"
 	"store/SceneTest.cxx"
@@ -113,6 +115,7 @@ v3d_add_test(vertical3d
 	"command/MaterialTest.cxx"
 	"command/ReorderTest.cxx"
 	"command/PlaceTest.cxx"
+	"command/rig/FlatJointTest.cxx"
 	"command/rig/RestTest.cxx"
 
 	"render/DelegateTest.cxx"

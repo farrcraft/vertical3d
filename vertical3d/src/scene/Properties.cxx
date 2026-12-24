@@ -7,9 +7,11 @@
 
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/deform/Stack.h>
-#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
@@ -58,6 +60,54 @@ constexpr Pose::Property EMISSION[] = {
         .write = [](Pose* pose, float value) { pose->emission.cone = value; } },
     { .path = "emission.delta", .field = "delta", .element = 0, .read = [](const Pose& pose) { return pose.emission.delta; },
         .write = [](Pose* pose, float value) { pose->emission.delta = value; } },
+};
+
+/**
+ * A 2D joint's own numbers. A pose with none reads as zero, and is not written to.
+ **/
+constexpr Pose::Property FLAT[] = {
+    { .path = "translation.x", .field = "translation", .element = 0, .read = [](const Pose& pose) { return pose.flat ? pose.flat->own.translation.x : 0.0F; },
+        .write = [](Pose* pose, float value) {
+            if (pose->flat) {
+                pose->flat->own.translation.x = value;
+            }
+        } },
+    { .path = "translation.y", .field = "translation", .element = 1, .read = [](const Pose& pose) { return pose.flat ? pose.flat->own.translation.y : 0.0F; },
+        .write = [](Pose* pose, float value) {
+            if (pose->flat) {
+                pose->flat->own.translation.y = value;
+            }
+        } },
+    { .path = "rotation", .field = "rotation", .element = 0, .read = [](const Pose& pose) { return pose.flat ? pose.flat->own.rotation : 0.0F; },
+        .write = [](Pose* pose, float value) {
+            if (pose->flat) {
+                pose->flat->own.rotation = value;
+            }
+        } },
+    { .path = "scale.x", .field = "scale", .element = 0, .read = [](const Pose& pose) { return pose.flat ? pose.flat->own.scale.x : 0.0F; },
+        .write = [](Pose* pose, float value) {
+            if (pose->flat) {
+                pose->flat->own.scale.x = value;
+            }
+        } },
+    { .path = "scale.y", .field = "scale", .element = 1, .read = [](const Pose& pose) { return pose.flat ? pose.flat->own.scale.y : 0.0F; },
+        .write = [](Pose* pose, float value) {
+            if (pose->flat) {
+                pose->flat->own.scale.y = value;
+            }
+        } },
+    { .path = "shear.x", .field = "shear", .element = 0, .read = [](const Pose& pose) { return pose.flat ? pose.flat->own.shear.x : 0.0F; },
+        .write = [](Pose* pose, float value) {
+            if (pose->flat) {
+                pose->flat->own.shear.x = value;
+            }
+        } },
+    { .path = "shear.y", .field = "shear", .element = 1, .read = [](const Pose& pose) { return pose.flat ? pose.flat->own.shear.y : 0.0F; },
+        .write = [](Pose* pose, float value) {
+            if (pose->flat) {
+                pose->flat->own.shear.y = value;
+            }
+        } },
 };
 
 const char* const AXES[3] = { "x", "y", "z" };
@@ -147,6 +197,8 @@ std::span<const Pose::Property> added(item::Item::Kind kind) {
             return LENS;
         case item::Item::Kind::Light:
             return EMISSION;
+        case item::Item::Kind::Joint2D:
+            return FLAT;
         case item::Item::Kind::Mesh:
         case item::Item::Kind::Group:
         case item::Item::Kind::Curve:
@@ -162,11 +214,14 @@ const std::vector<std::string>& properties(item::Item::Kind kind) {
     static const std::vector<std::string> plain = placement();
     static const std::vector<std::string> camera = with(placement(), LENS);
     static const std::vector<std::string> light = with(placement(), EMISSION);
+    static const std::vector<std::string> flat = with({}, FLAT);
     switch (kind) {
         case item::Item::Kind::Camera:
             return camera;
         case item::Item::Kind::Light:
             return light;
+        case item::Item::Kind::Joint2D:
+            return flat;
         case item::Item::Kind::Mesh:
         case item::Item::Kind::Group:
         case item::Item::Kind::Curve:
@@ -198,6 +253,11 @@ bool declares(const item::Item& item, const std::string& path) {
 /**
  **/
 v3d::type::Transform Pose::stands() const {
+    if (flat) {
+        const item::flat::Placement stood = flat->stands();
+        return { .position = glm::vec3(stood.translation, 0.0F), .rotation = glm::angleAxis(glm::radians(stood.rotation), glm::vec3(0.0F, 0.0F, 1.0F)),
+            .scale = glm::vec3(stood.scale, 1.0F) };
+    }
     return rest ? item::posed(*rest, placement) : placement;
 }
 
@@ -205,13 +265,14 @@ v3d::type::Transform Pose::stands() const {
  **/
 Pose pose(const item::Item& item) {
     Pose found{ .placement = item.placement(), .order = item.order() };
-    if (const item::Bone* bone = item::asBone(item)) {
-        found.rest = bone->rest();
-    }
     if (item.kind() == item::Item::Kind::Camera) {
         found.lens = static_cast<const item::Camera&>(item).lens();
     } else if (item.kind() == item::Item::Kind::Light) {
         found.emission = static_cast<const item::Light&>(item).emission();
+    } else if (item.kind() == item::Item::Kind::Joint) {
+        found.rest = static_cast<const item::Joint&>(item).rest();
+    } else if (item.kind() == item::Item::Kind::Joint2D) {
+        found.flat = static_cast<const item::flat::Joint&>(item).pose();
     } else if (item.kind() == item::Item::Kind::Mesh) {
         for (const auto& [path, number] : static_cast<const item::Mesh&>(item).deformers().numbers()) {
             found.deformers.push_back({ .path = path, .value = number });
@@ -241,11 +302,13 @@ bool valid(const item::Item& item, const Pose& pose) {
  **/
 std::map<std::string, float> values(item::Item::Kind kind, const Pose& pose, const glm::vec3& near) {
     std::map<std::string, float> found;
-    const glm::vec3 rotation = eulerNear(pose.placement.rotation, near, pose.order);
-    for (int axis = 0; axis < 3; axis++) {
-        found[std::string("translation.") + AXES[axis]] = pose.placement.position[axis];
-        found[std::string("rotation.") + AXES[axis]] = rotation[axis];
-        found[std::string("scale.") + AXES[axis]] = pose.placement.scale[axis];
+    if (kind != item::Item::Kind::Joint2D) {
+        const glm::vec3 rotation = eulerNear(pose.placement.rotation, near, pose.order);
+        for (int axis = 0; axis < 3; axis++) {
+            found[std::string("translation.") + AXES[axis]] = pose.placement.position[axis];
+            found[std::string("rotation.") + AXES[axis]] = rotation[axis];
+            found[std::string("scale.") + AXES[axis]] = pose.placement.scale[axis];
+        }
     }
     for (const Pose::Property& property : added(kind)) {
         found[property.path] = property.read(pose);
@@ -285,11 +348,12 @@ std::set<std::string> changed(const std::map<std::string, float>& first, const s
 Pose posed(item::Item::Kind kind, Pose pose, const std::map<std::string, float>& values) {
     // each part is set only when a value names it, so a part no value names is not touched
     v3d::type::Transform& placement = pose.placement;
-    for (int axis = 0; axis < 3; axis++) {
+    const bool placed = kind != item::Item::Kind::Joint2D;
+    for (int axis = 0; placed && axis < 3; axis++) {
         placement.position[axis] = either(values, std::string("translation.") + AXES[axis], placement.position[axis]);
         placement.scale[axis] = either(values, std::string("scale.") + AXES[axis], placement.scale[axis]);
     }
-    if (any(values, "rotation.")) {
+    if (placed && any(values, "rotation.")) {
         glm::vec3 rotation = eulerNear(placement.rotation, glm::vec3(0.0F), pose.order);
         for (int axis = 0; axis < 3; axis++) {
             rotation[axis] = either(values, std::string("rotation.") + AXES[axis], rotation[axis]);

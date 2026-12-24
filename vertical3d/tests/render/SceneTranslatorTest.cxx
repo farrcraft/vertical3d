@@ -28,6 +28,7 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -185,9 +186,18 @@ BOOST_AUTO_TEST_CASE(translator_a_scene_of_every_kind_describes_as_the_rib_expor
     editor.add(worn);
     editor.parent(worn->id(), joint->id());
 
+    // so does a 2D joint, with its shear
+    const boost::shared_ptr<scene::item::flat::Joint> flat = boost::make_shared<scene::item::flat::Joint>();
+    const boost::shared_ptr<scene::item::Mesh> sheared = boost::make_shared<scene::item::Mesh>(v3d::brep::cube());
+    flat->pose({ .own = { .shear = glm::vec2(0.0F, 45.0F) }, .rest = { .translation = glm::vec2(0.0F, 83.0F) } });
+    editor.add(flat);
+    editor.add(sheared);
+    editor.parent(sheared->id(), flat->id());
+
     const std::string direct = translated(editor);
     BOOST_TEST(direct == exported(editor));
     BOOST_TEST(direct.find("79") != std::string::npos);
+    BOOST_TEST(direct.find("83") != std::string::npos);
     BOOST_TEST(direct.find("camera light") == std::string::npos);
     BOOST_TEST(direct.find("curves \"" + hair->name() + " 2\"") != std::string::npos);
 }

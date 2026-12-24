@@ -28,6 +28,7 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
+#include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -112,6 +113,25 @@ class Document final {
      * @param parent the item it goes beneath, or none
      **/
     Outcome createJoint(const boost::shared_ptr<scene::item::Item>& parent, const glm::vec3& translation);
+
+    /**
+     * Make a 2D joint, at a rest measured in its parent's plane.
+     * @param parent the item it goes beneath, or none
+     **/
+    Outcome createJoint(const boost::shared_ptr<scene::item::Item>& parent, const glm::vec2& translation);
+
+    /**
+     * Set what 2D joints take from the 2D joint above each, as one change.
+     * @param keepPlace whether each joint's rest is changed so that it stands where it did at the
+     *        current frame. Otherwise its rest is kept and it can move
+     **/
+    Outcome inherit(const scene::Items& items, scene::item::flat::Inherit inherit, bool keepPlace);
+
+    /**
+     * Set the name a 2D joint has in its rig. One that another joint of its figure has is given a
+     * number, as Scene::unused() gives it. An empty name leaves the rig to name it as the item is.
+     **/
+    Outcome rigName(const boost::shared_ptr<scene::item::Item>& item, const std::string& name);
 
     /**
      * Make the pose joints have at the current frame their rest, as one change. A joint with keys

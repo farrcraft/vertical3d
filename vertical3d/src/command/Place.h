@@ -24,7 +24,7 @@ namespace v3d::editor::command {
  *
  * The rotation is three angles in degrees, turned in each item's own order. In the parent's space
  * the values are the item's own placement, as the properties editor shows it and a key holds it. A
- * bone's own placement is measured from its rest, so for a bone the values are where it stands in
+ * joint's own placement is measured from its rest, so for a joint the values are where it stands in
  * its parent, and place() sets the placement that puts it there.
  * In the scene's space they are where the item stands, how it is turned and how large it is in
  * the scene, and place() sets the placement in the parent's space that puts it there.
@@ -49,6 +49,11 @@ struct Placing final {
  * placed at all. A rotation or a scale cannot be held under parents that do not scale evenly. A
  * scale is even when it is the same positive amount on every axis, with no shear. When one item
  * cannot be placed, nothing is set on any item.
+ *
+ * A 2D joint stays in its figure's plane. A translation or a rotation that takes it off the plane
+ * is refused, and a scale along z does nothing. In the parent's space the plane is z = 0. In the
+ * scene's space only the space of the figure has to scale evenly, since a 2D joint holds the shear
+ * that the joints above it give it.
  *
  * @return the change, already made, or an empty pointer when every item already stands where the
  *         values put it. Otherwise why an item cannot take the values, and nothing is set

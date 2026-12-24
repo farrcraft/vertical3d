@@ -7,9 +7,11 @@
 
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <string>
+#include <vector>
 
 #include "Command.h"
 #include "Placement.h"
@@ -24,7 +26,8 @@ namespace v3d::editor::command {
  * The item's placement is changed so that it stays where it was in the world, and its
  * children move with it. That is exact unless the item's world matrix holds a shear, which a
  * placement cannot hold and so is lost. A joint keeps its placement and takes a rest instead, as
- * moved() says.
+ * movedUnder() says. A 2D joint, and each beneath it, takes another name in the rig when its new
+ * figure has a joint of that name.
  *
  * Everything is worked out when the command is made, from the scene as it stands then, and
  * redo() and undo() only apply it.
@@ -59,6 +62,7 @@ class Parent final : public Command {
     boost::shared_ptr<scene::item::Item> after_;
     Stand placedBefore_;
     Stand placedAfter_;
+    std::vector<scene::RigName> names_;
     bool empty_ = true;
 };
 

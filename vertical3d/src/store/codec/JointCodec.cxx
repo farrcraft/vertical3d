@@ -7,7 +7,6 @@
 
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
-#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/store/Payload.h>
@@ -81,10 +80,10 @@ Decoded JointCodec::read(std::int64_t /*version*/, const boost::json::object& pa
     }
     const v3d::type::Transform rest{ .position = glm::vec3(translation[0], translation[1], translation[2]),
         .rotation = glm::quat(rotation[3], rotation[0], rotation[1], rotation[2]), .scale = glm::vec3(scale[0], scale[1], scale[2]) };
-    if (!scene::item::Bone::valid(rest)) {
+    if (!scene::item::Joint::valid(rest)) {
         return v3d::type::fail("its rest has no rotation, or a scale of zero");
     }
-    if (!numbers(payload.at("length"), 1, &length) || !scene::item::Bone::valid(length)) {
+    if (!numbers(payload.at("length"), 1, &length) || !scene::item::Joint::valid(length)) {
         return v3d::type::fail("its length is not a number of zero or more");
     }
     const std::optional<scene::item::Joint::Axis> axis = scene::item::axisNamed(word(payload.at("axis")));

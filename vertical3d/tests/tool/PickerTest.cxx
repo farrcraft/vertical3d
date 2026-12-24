@@ -21,6 +21,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -251,6 +252,13 @@ BOOST_AUTO_TEST_CASE(picker_beneath_test) {
         screen(view, glm::vec3(-0.5F - v3d::editor::view::bone::Figure::BALL, -0.5F, 0.0F)), v3d::editor::selection::SelectMask::Object);
     BOOST_CHECK(bone.valid);
     BOOST_CHECK_EQUAL(bone.item, joint->id());
+
+    // a 2D joint is picked the same way
+    const boost::shared_ptr<v3d::editor::scene::item::flat::Joint> flat = boost::make_shared<v3d::editor::scene::item::flat::Joint>();
+    flat->pose({ .own = { .translation = glm::vec2(-0.5F, 0.0F) }, .rest = { .translation = glm::vec2(0.0F, 0.5F) } });
+    scene.add(flat);
+    BOOST_CHECK_EQUAL(picker.pick(scene, *view, screen(view, glm::vec3(-0.5F - v3d::editor::view::bone::Figure::BALL, 0.5F, 0.0F)),
+        v3d::editor::selection::SelectMask::Object).item, flat->id());
 }
 
 /**

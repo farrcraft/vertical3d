@@ -16,8 +16,9 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Group.h>
-#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -25,6 +26,7 @@
 
 #include "Properties.h"
 #include "RenderSettings.h"
+#include "RigNames.h"
 #include "Timeline.h"
 #include "Units.h"
 #include "Visitor.h"
@@ -77,6 +79,9 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
             break;
         case item::Item::Kind::Joint:
             visitor->visit(boost::static_pointer_cast<item::Joint>(item), placed);
+            break;
+        case item::Item::Kind::Joint2D:
+            visitor->visit(boost::static_pointer_cast<item::flat::Joint>(item), placed);
             break;
     }
     const auto beneath = walk.tree.find(item->documentId());
@@ -289,7 +294,7 @@ bool Scene::curve(unsigned int id, const std::string& path, const v3d::animation
  **/
 bool Scene::order(unsigned int id, item::Item::Order order, const glm::quat& rotation) {
     const boost::shared_ptr<item::Item> found = item(id);
-    if (!found) {
+    if (!found || found->kind() == item::Item::Kind::Joint2D) {
         return false;
     }
     const bool pending = edited(*found).contains("rotation.x");
@@ -310,24 +315,36 @@ bool Scene::order(unsigned int id, item::Item::Order order, const glm::quat& rot
  **/
 std::optional<Scene::Resting> Scene::resting(unsigned int id) const {
     const boost::shared_ptr<item::Item> found = item(id);
-    const item::Bone* bone = found ? item::asBone(*found) : nullptr;
-    if (bone == nullptr) {
+    if (!found) {
         return std::nullopt;
     }
-    return Resting{ .rest = bone->rest(), .placement = bone->placement(), .settled = settled_.at(bone->documentId()) };
+    const Pose held = pose(*found);
+    if (!held.rest && !held.flat) {
+        return std::nullopt;
+    }
+    return Resting{ .rest = held.rest.value_or(v3d::type::Transform()), .placement = held.placement, .flat = held.flat,
+        .settled = settled_.at(found->documentId()) };
 }
 
 /**
  **/
 bool Scene::rest(unsigned int id, const Resting& resting) {
     const boost::shared_ptr<item::Item> found = item(id);
-    item::Bone* bone = item::asBone(found.get());
-    if (bone == nullptr || !item::Bone::valid(resting.rest)) {
+    if (const boost::shared_ptr<item::Joint> joint = item::as<item::Joint>(found)) {
+        if (!item::Joint::valid(resting.rest)) {
+            return false;
+        }
+        joint->rest(resting.rest);
+        joint->placement(resting.placement);
+    } else if (const boost::shared_ptr<item::flat::Joint> flat = item::as<item::flat::Joint>(found)) {
+        if (!resting.flat || !item::flat::valid(resting.flat->rest)) {
+            return false;
+        }
+        flat->pose(*resting.flat);
+    } else {
         return false;
     }
-    bone->rest(resting.rest);
-    bone->placement(resting.placement);
-    settled_[bone->documentId()] = resting.settled ? *resting.settled : values(*bone, glm::vec3(0.0F));
+    settled_[found->documentId()] = resting.settled ? *resting.settled : values(*found, glm::vec3(0.0F));
     return true;
 }
 
@@ -501,6 +518,14 @@ std::string Scene::available(const std::string& wanted, const item::Item& item) 
     for (const boost::shared_ptr<item::Item>& other : items_) {
         if (other.get() != &item) {
             taken.insert(other->name());
+        }
+    }
+    const boost::shared_ptr<item::flat::Joint> joint = item::as<item::flat::Joint>(this->item(item.id()));
+    if (joint && joint->givenName().empty()) {
+        for (const boost::shared_ptr<item::flat::Joint>& other : figureOf(*this, joint)) {
+            if (other != joint) {
+                taken.insert(other->rigName());
+            }
         }
     }
     return unused(wanted.empty() ? item::name(item.kind()) : wanted, taken);

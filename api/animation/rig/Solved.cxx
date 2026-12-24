@@ -9,13 +9,14 @@
 #include <api/animation/Springs.h>
 #include <api/animation/constraint/Values.h>
 #include <api/animation/internal/Constraints.h>
+#include <api/animation/rig/Compose.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/Skin.h>
 #include <api/animation/rig/constraint/Solver.h>
 #include <api/animation/rig/constraint/Subject.h>
-#include <api/animation/rig/internal/Compose.h>
+#include <api/animation/rig/internal/Local.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -81,12 +82,12 @@ const glm::mat3& Solved::above(std::size_t joint) const {
 
 void Solved::place(std::size_t joint, const Pose::Joint& local) {
     pose_.joints.at(joint) = local;
-    worlds_[joint] = internal::compose(local, parentOf(joint));
+    worlds_[joint] = compose(local, parentOf(joint));
     carry(joint);
 }
 
 void Solved::place(std::size_t joint, const glm::mat3& world) {
-    internal::localise(world, parentOf(joint), &pose_.joints.at(joint));
+    localise(world, parentOf(joint), &pose_.joints.at(joint));
     worlds_[joint] = world;
     carry(joint);
 }
@@ -118,7 +119,7 @@ void Solved::carry(std::size_t joint) {
     for (std::size_t below = joint + 1; below < size(); below++) {
         if (parents_[below] >= 0 && moved_[static_cast<std::size_t>(parents_[below])]) {
             moved_[below] = true;
-            worlds_[below] = internal::compose(pose_.joints[below], parentOf(below));
+            worlds_[below] = compose(pose_.joints[below], parentOf(below));
         }
     }
 }

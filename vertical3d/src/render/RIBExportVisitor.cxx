@@ -21,11 +21,11 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -348,7 +348,7 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Group>& group,
 
 /**
  **/
-void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) {
+void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Bone>& joint, const scene::evaluation::Placed& placed) {
     enter(joint ? joint->name() : "", placed.local);
 }
 

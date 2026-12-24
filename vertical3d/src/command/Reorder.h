@@ -34,7 +34,8 @@ namespace v3d::editor::command {
  * had no curve takes one. The motion between keys is not kept, since angles in another order
  * turn along another path.
  *
- * An item given that already turns in the order is left alone. Everything is worked out when
+ * An item given that already turns in the order is left alone, and so is a 2D joint, which has one
+ * angle. Everything is worked out when
  * the command is made, and redo() and undo() only put each end back.
  **/
 class Reorder final : public Command {

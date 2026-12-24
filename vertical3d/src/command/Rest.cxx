@@ -9,8 +9,10 @@
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
-#include <vertical3d/src/scene/item/Bone.h>
+#include <vertical3d/src/scene/item/flat/Placement.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -18,6 +20,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "Placement.h"
@@ -63,20 +66,54 @@ Rest::Made Rest::take(const boost::shared_ptr<scene::Scene>& scene, const scene:
         }
         const bool listed = std::ranges::any_of(made->entries_, [&item](const Entry& entry) { return entry.item == item->id(); });
         const scene::Pose pose = shown.pose(*item);
-        if (listed || same(pose.placement, v3d::type::Transform())) {
+        const bool rests = pose.flat ? same(pose.flat->own, scene::item::flat::Placement()) : same(pose.placement, v3d::type::Transform());
+        if (listed || rests) {
             continue;
         }
-        const v3d::type::Transform rest = pose.stands();
-        if (!scene::item::Bone::valid(rest)) {
+        Entry entry{ .item = item->id(), .before = *before, .after = {}, .curves = {} };
+        bool valid = false;
+        if (pose.flat) {
+            entry.after.flat = scene::item::flat::Pose{ .own = {}, .rest = pose.flat->stands(), .inherit = pose.flat->inherit };
+            valid = scene::item::flat::valid(entry.after.flat->rest);
+        } else {
+            entry.after.rest = pose.stands();
+            valid = scene::item::Joint::valid(entry.after.rest);
+        }
+        if (!valid) {
             return v3d::type::fail("rest: " + item->name() + " is scaled to zero, which no rest can be");
         }
-        Entry entry{ .item = item->id(), .before = *before, .after = { .rest = rest, .placement = {} }, .curves = {} };
         if (keep == Keep::Motion) {
-            entry.curves = measured(*scene, *item, before->rest, rest);
+            entry.curves = before->flat && entry.after.flat ? measured(*scene, *item, *before->flat, entry.after.flat->rest)
+                : measured(*scene, *item, before->rest, entry.after.rest);
         }
         made->entries_.push_back(entry);
     }
     return made;
+}
+
+/**
+ **/
+std::vector<Rekeyed> Rest::measured(const scene::Scene& scene, const scene::item::Item& item, const scene::item::flat::Pose& before,
+    const scene::item::flat::Placement& after) {
+    // each number of a rest is read as the number of a pose that is measured from it
+    scene::Pose from;
+    from.flat = scene::item::flat::Pose{ .own = before.rest };
+    scene::Pose to;
+    to.flat = scene::item::flat::Pose{ .own = after };
+    std::vector<Rekeyed> changed;
+    const scene::Curves curves = scene.curves(item.id());
+    for (const scene::Pose::Property& property : scene::added(item.kind())) {
+        const auto keyed = curves.find(property.path);
+        if (keyed == curves.end()) {
+            continue;
+        }
+        const bool multiplies = std::string_view(property.field) == "scale";
+        const float was = property.read(from);
+        const float now = property.read(to);
+        changed.push_back({ .path = keyed->first, .before = keyed->second,
+            .after = multiplies ? remade(keyed->second, was / now, 0.0F) : remade(keyed->second, 1.0F, was - now) });
+    }
+    return changed;
 }
 
 /**

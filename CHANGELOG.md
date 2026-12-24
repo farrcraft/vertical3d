@@ -24,10 +24,22 @@ that section to its version, and the section becomes the release's notes.
 - The editor's views draw a joint as a ball, with a bone to each joint beneath it, over the meshes.
   A click on either selects the joint. View > Show and the Overlays menu can hide joints, or let
   meshes hide them.
+- The editor has 2D joints, for cut-out figures. One lies in its figure's plane, and holds one
+  angle, a scale and a shear, measured from a rest. It has a choice of what it inherits from its
+  parent, and a name in its rig. Create > 2D Joint and `create::joint_2d` make one, and
+  `joint::inherit` and `joint::rig_name` set the last two.
+- moya draws the parts of a cut-out figure in the order of their numbers, whatever their distances.
+  `Attribute "moya" "int figure" [1] "int order" [3]` names them in RIB, and `primvars:moya:figure`
+  and `primvars:moya:order` in USD.
+- `v3d::animation::rig::compose()` and `localise()` are public. They put a joint beneath its parent
+  and take it apart again.
 - A cut-out rig's mesh can be bound to its joints in another pose than its setup pose. The engine
   keeps the inverse bind matrices of a glTF skin, and those a `V3D_rig` attachment's vertices carry.
 - The interchange library reads skins from glTF and writes them. It reads any number of influences
   for each point and writes the four largest. The editor does not use them yet.
+- The interchange library reads skeletons and skins from USD and writes them, as UsdSkel. It keeps
+  every influence of a point, and a mesh can have both blend shapes and joints. The editor's import
+  notes a skinned mesh, and still shows it at rest.
 
 ### Changed
 

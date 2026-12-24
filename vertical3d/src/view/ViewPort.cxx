@@ -223,6 +223,7 @@ bool ViewPort::Visible::item(const scene::item::Item& item) const noexcept {
     case scene::item::Item::Kind::Light:
         return lights;
     case scene::item::Item::Kind::Joint:
+    case scene::item::Item::Kind::Joint2D:
         return joints;
     case scene::item::Item::Kind::Group:
     case scene::item::Item::Kind::Curve:

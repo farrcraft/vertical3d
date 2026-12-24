@@ -27,6 +27,7 @@ An **item** is one thing in the scene. There are five kinds:
 | Light | A point, distant or spot light |
 | Group | An empty item that other items are placed under |
 | Joint | A bone of a skeleton, posed and keyed from its rest |
+| 2D Joint | A bone of a cut-out figure, which stays in one plane and can be sheared |
 
 Every item has a name, a translation, a rotation and a scale. No two items in a scene share a
 name.

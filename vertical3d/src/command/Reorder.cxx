@@ -28,7 +28,7 @@ Reorder::Reorder(const boost::shared_ptr<scene::Scene>& scene, const scene::Item
     order_(order) {
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
         const bool listed = std::ranges::any_of(entries_, [&item](const Entry& entry) { return entry.item == item; });
-        if (!item || item->order() == order || listed) {
+        if (!item || item->kind() == scene::item::Item::Kind::Joint2D || item->order() == order || listed) {
             continue;
         }
         Entry entry{ .item = item, .before = item->order(), .from = item->rotation(), .to = item->rotation(), .curves = {} };

@@ -5,6 +5,11 @@
 
 #pragma once
 
+#include <vertical3d/src/scene/Properties.h>
+
+#include <optional>
+
+#include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
 
 namespace v3d::editor::scene::evaluation {
@@ -15,11 +20,39 @@ namespace v3d::editor::scene::evaluation {
  * The local matrix is measured in the parent's space, and the world matrix is the parent's
  * world matrix times the local one. An item with no parent has the identity as its parent's
  * world matrix.
+ *
+ * A 2D joint beneath a 2D joint scaled to nothing is the exception. What it does not inherit gives
+ * it a world matrix that no local one gives, and its local matrix is its own placement.
  **/
 struct Placed {
+    /**
+     * Where a 2D joint is in its figure, whose plane is z = 0 in the space of the nearest item
+     * above the joint that is not a 2D joint.
+     **/
+    struct Flat final {
+        glm::mat4 space{ 1.0F };    /**< the world matrix of the figure's space **/
+        glm::mat3 joint{ 1.0F };    /**< the joint's matrix in the figure's space **/
+    };
+
     glm::mat4 parent{ 1.0F };
     glm::mat4 local{ 1.0F };
     glm::mat4 world{ 1.0F };
+    std::optional<Flat> flat{};     /**< nothing for an item that is not a 2D joint **/
 };
+
+/**
+ * Where an item is, from its pose and where the item above it is.
+ * @param above where its parent is, or null for an item with none
+ **/
+Placed under(const Pose& pose, const Placed* above);
+
+/**
+ * The space a 2D joint placed beneath an item would lie in, and the matrix there of the 2D joint it
+ * would be beneath.
+ * @param above where the item is, or null for none
+ * @return space is that of the item's figure when it is a 2D joint, and otherwise its own. joint is
+ *         the identity when the item is not a 2D joint
+ **/
+Placed::Flat planeOf(const Placed* above);
 
 };  // namespace v3d::editor::scene::evaluation

@@ -439,7 +439,7 @@ order. `Scene::add` appends. It also holds the hierarchy, which [Hierarchy](#hie
 
 **Items.** A scene item is a `v3d::editor::scene::item::Item`. It has an id unique within one run
 of the editor, a placement that is a `type::Transform`, and the object selection flag. There are
-six kinds:
+seven kinds:
 
 | Kind | Class | Holds |
 |---|---|---|
@@ -449,6 +449,7 @@ six kinds:
 | Group | `Group` | Nothing of its own. It is a parent where no other item is to be one, and is drawn and picked as a box `GROUP_REACH` from its origin along each axis |
 | Curve | `Curve` | A shared `curve::Curves`, any number of curves each of its own type, which its transform places, and a `Style`: whether a render draws it, off by default, and the width it is rendered at. It is drawn and picked through its evaluated points. [Curves.md](../api/Curves.md) describes the types |
 | Joint | `Joint` | A rest pose, and a bone's length and axis, as [Joints](#joints) describes. It is drawn and picked as [a bone](#joints) |
+| 2D Joint | `flat::Joint` | A joint of a cut-out figure, which lies in a plane. It holds numbers, a rest and an inheritance of its own, a bone's length and a name in its rig, as [2D joints](#2d-joints) describes. It is drawn and picked as [a bone](#joints) |
 
 - **Identity.** Each item has two ids.
   - `Node` gives each item an id from a process-wide counter. It is unique within one run, is
@@ -479,7 +480,8 @@ six kinds:
   them as translation × rotation × scale, which is the item's local matrix. Where the item is in
   the world comes from the scene's evaluation. `translation(v)` sets the position, and
   `translate(v)` adds an offset to it. A camera and a light ignore their scale.
-  A joint's placement is measured from its rest, as [Joints](#joints) describes.
+  A joint's placement is measured from its rest, as [Joints](#joints) describes. A 2D joint does not
+  use its placement, and has [numbers of its own](#2d-joints).
   - **A placement is set to values by one command.** `transform::place` takes `items`, the
     selection by default, and `translation`, `rotation` and `scale`, each three numbers. Each value
     left out keeps what the current frame shows of each item. The rotation is three angles in
@@ -524,9 +526,10 @@ six kinds:
   Background: [ADR-0168](../adr/editor/0168-editor-an-item-is-shown-in-views-and-renders-by-two-flags.md)
 - **Revision.** `Item::revision()` moves whenever anything a document saves of the item changes:
   its name, its placement and what its kind holds. That is a camera's lens, a light's emission, a
-  curve's style, a joint's rest, length and axis, a mesh's or a curve's geometry, and the
-  materials and the deformers a mesh has. It is the item's own count of changes, which the name's
-  setter, every placement setter and every setter of what its kind holds adds one to. A mesh adds
+  curve's style, a joint's rest, length and axis, a mesh's or a curve's geometry, and the materials
+  and the deformers a mesh has. For a 2D joint it is all of its pose, its length and its name in
+  the rig. The revision is the item's own count of changes, which the name's setter, every
+  placement setter and every setter of what its kind holds adds one to. A mesh adds
   `BRep::changes()` to it, and a curve `Curves::changes()`. A setter that writes what is already
   there counts too. Each count only goes up, so the sum moves exactly when one of them does. A
   change of selection does not move it. A save writes an item again only when its revision has
@@ -554,10 +557,10 @@ six kinds:
   `Scene::accept()`, which calls the `visit` for each item's kind with where one evaluation of the
   scene puts it. Every `visit` is pure, so a new kind does not compile until each visitor handles
   it. The walk is depth first: an item, then everything beneath it, then `leave()` for it.
-  `WireframeVisitor`, `RIBExportVisitor` and `Picker` work this way. The wireframe draws a camera,
-  a light or a group as its glyph and a joint as a bone, the picker picks it by those lines, and
-  the export writes each light. A curve is drawn and picked as lines between its evaluated points,
-  through its world matrix, and always drawn, whichever kinds a view hides.
+  `WireframeVisitor`, `RIBExportVisitor` and `Picker` work this way. The wireframe draws a camera, a
+  light or a group as its glyph and a joint of either kind as a bone, the picker picks it by those
+  lines, and the export writes each light. A curve is drawn and picked as lines between its
+  evaluated points, through its world matrix, and always drawn, whichever kinds a view hides.
 - **Not the views' cameras.** Each viewport owns its camera. `engine::CameraProfiles` holds the
   camera profiles read from `data/cameras.json`, and the layout names one profile per view. A
   camera item is part of the document.
@@ -652,15 +655,16 @@ share one `BRep`.
   beneath the child. The graph finds the last two, as links that would make a cycle.
   `Scene::parent(id)`, `children(id)` and `ancestors(id)` read the links. `children(0)` gives the
   items with no parent. Siblings come in the scene's order.
-- **The evaluation.** `Scene::evaluate()` finds where every item is. An item's local matrix
-  is its placement, after any curve on it, which [Animation.md](Animation.md#evaluating-a-frame)
-  describes. A joint's is that placement measured from its rest, which `Pose::stands()` gives. Its
-  world matrix is its parent's world matrix times its local matrix, and an item with no parent has
-  the identity as its parent's. The result is an `Evaluation`, which gives each item's `Placed`:
-  the parent's world matrix, the local matrix and the world matrix. It also gives each item's
-  `Pose`: its placement, a joint's rest, a camera's lens, a light's emission and the numbers of a
-  mesh's deformers. For a mesh it gives the `Shape` too, as [Deformers](#deformers) describes. It
-  is a copy, so an edit made after it shows only in a later evaluation.
+- **The evaluation.** `Scene::evaluate()` finds where every item is. An item's local matrix is its
+  placement, after any curve on it, which [Animation.md](Animation.md#evaluating-a-frame) describes.
+  A joint's is that placement measured from its rest, which `Pose::stands()` gives. A 2D joint's
+  comes from what it inherits, as [2D joints](#2d-joints) describes. Its world matrix is its
+  parent's world matrix times its local matrix, and an item with no parent has the identity as its
+  parent's. The result is an `Evaluation`, which gives each item's `Placed`: the parent's world
+  matrix, the local matrix and the world matrix. It also gives each item's `Pose`: its placement, a
+  joint's rest, a 2D joint's numbers, a camera's lens, a light's emission and the numbers of a
+  mesh's deformers. For a mesh it gives the `Shape` too, as [Deformers](#deformers) describes. It is
+  a copy, so an edit made after it shows only in a later evaluation.
 - **The scene keeps its latest evaluation.** It is kept with its frame, whether it shows the
   pending edits, and the revision it was made at. An evaluation of the same frame, the same way,
   at the same revision is that one again, so the views, the passes and the tools of one frame
@@ -755,9 +759,10 @@ and every joint beneath it. Any item may be a joint's parent, and a joint may be
   than a `Joint`, so any kind of bone can use them. The wireframe and the picker both do.
 - **Posing one.** A manipulator moves, turns and scales a joint from where its rest and its pose
   put it. It writes the joint's own numbers, and never the rest.
-- **The base class.** `Bone` holds the rest and the length, and is what each kind of joint has in
-  common. `Joint` adds the axis. `posed()`, `fromRest()` and `restFor()` in `scene/item/Bone.h` go
-  between a rest, a placement and where a bone stands. `asBone()` gives an item as a bone, or null.
+- **The base class.** `Bone` holds the length and gives the `tip()`, and is what each kind of joint
+  has in common. A visitor is handed either kind as a `Bone`. `Joint` adds the rest and the axis.
+  `posed()`, `fromRest()` and `restFor()` in `scene/item/Joint.h` go between a rest, a placement and
+  where a joint stands.
 - **Reading where a joint is.** A reader takes a joint's world matrix from an evaluation, as it does
   any item's. In the parent's space, `Pose::stands()` is where any item stands and
   `Pose::placement` holds its own numbers. The two differ only for a joint.
@@ -765,7 +770,8 @@ and every joint beneath it. Any item may be a joint's parent, and a joint may be
   the end of its bone, and selects it, so running it again grows a chain. With no one joint selected
   the new one has no parent. A script gives the `parent` by name, an item of any kind or `""` for
   none, and the `translation` of the rest in the parent's space. Left out, that is the end of the
-  bone when the parent is a joint, and zeros otherwise.
+  bone when the parent is a joint, and zeros otherwise. Beneath a [2D joint](#2d-joints) it makes a
+  2D joint.
 - **Taking the pose as the rest.** `joint::rest` makes the pose that joints show at the current
   frame their rest, through a `command::Rest`. It takes `items`, the selection by default. Each
   joint's own numbers are then those of a joint at rest, and one with no keys stays where it is. An
@@ -783,6 +789,70 @@ and every joint beneath it. Any item may be a joint's parent, and a joint may be
   its pose put it, with its keys measured in its parent's space. RIB holds its matrix in a block.
 
 Background: [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
+
+### 2D joints
+
+A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine places a
+[rig's joints](../api/Animation.md#cut-out-rigs), and its bone runs along its own +x.
+
+- **Its plane.** A 2D joint lies in the plane z = 0 of a space, which is that of the nearest item
+  above it that is not a 2D joint, or the world's. The 2D joints that lie in one item's space are
+  one figure. An item of another kind beneath a 2D joint is placed as beneath any other, and a 2D
+  joint beneath that item starts a figure of its own.
+- **Its numbers.** `pose()` is a `flat::Pose`: the joint's own numbers, its rest, and what it
+  inherits. Each of the first two is a `flat::Placement`: a translation along x and y, one angle, a
+  scale along x and y, and a shear, which is an angle for each axis. Angles are in degrees,
+  counter-clockwise with y up. The shear turns the x and y axes on their own, after the angle. An
+  angle past half a turn is kept as it is, so one keyed from 0 to 720 turns twice.
+- **The rest** applies to each number on its own. Translations add along the parent's axes, angles
+  and shears add, and scales multiply. A rest with a scale of zero is refused, and no curve drives
+  the rest. `posed()`, `fromRest()` and `restFor()` in `scene/item/flat/Placement.h` go between a
+  rest, a joint's own numbers and where it stands.
+- **What it inherits** from a 2D joint above it is one of five choices. A joint with no 2D joint
+  above it takes the whole of its space, whatever its choice. The translation is always measured in
+  the parent's axes.
+
+  | Choice | Taken from the parent |
+  |---|---|
+  | `normal`, the default | The whole of its transform |
+  | `only_translation` | Its place alone |
+  | `no_rotation_or_reflection` | All but its turn and any mirroring |
+  | `no_scale` | All but its scale |
+  | `no_scale_or_reflection` | All but its scale and any mirroring |
+
+  `joint::inherit` sets the choice, named `inherit`, on `items`, the selection by default. A joint
+  can move when its choice changes. With `keep_place` true, its rest changes so that it stands where
+  it did at the current frame. That is refused beneath a parent scaled to nothing. A choice left out
+  is `normal`.
+- **Its name in the rig.** A file and a clip name a joint by its `rigName()`, which no other joint
+  of its figure has. It is the item's name, unless the joint has a `givenName()`. An item's name is
+  unique in the whole scene, so two figures can each have a `root` only by names given for the rig.
+  `joint::rig_name` gives the 2D joint `item` the name `name`, and an empty one takes it away. A
+  name another joint of the figure has gains a number, as an item's does. A new parent, a group or a
+  document can put a joint into a figure that has its name, and its name then gains a number too. An
+  item that names its joint in the rig is not renamed to a name the rig has.
+- **Placed by an evaluation.** `Placed::flat` holds the world matrix of the figure's space and the
+  joint's matrix in it. `flat::compose()` makes that matrix from the parent's, through
+  `rig::compose()`, and `flat::localise()` takes it apart again. Many placements give one matrix, so
+  `localise()` is given the placement the joint had. It returns the nearest angle, with the same
+  axis mirrored and the same shear of x.
+- **Making one.** Create > 2D Joint (`create::joint_2d`) makes one as `create::joint` makes a joint.
+  It is how a figure's first joint is made. What either command makes beneath a 2D joint is a 2D
+  joint. A `translation` whose z is not 0 is refused.
+- **Moving one to another parent**, or into a group, changes its rest and leaves its own numbers and
+  its keys. It stays exactly where it was, whatever its new parent's shear, when its new figure lies
+  in the same plane. In another plane it keeps what lies in that plane. Beneath a parent scaled to
+  nothing it keeps its rest. A group made of items of one parent with a 2D joint among them is
+  placed at z = 0, so the joint stays in its plane.
+- **Taking the pose as the rest.** `joint::rest` takes 2D joints as it takes others. With
+  `keep_motion` a 2D joint moves as it did at every frame, between its keys too.
+- **What does not act on one.** The manipulators have no handles for a 2D joint, and a rotation
+  order is refused, since it has one angle. A render draws nothing for one.
+- **Export.** A 2D joint is written to glTF and USD as a node in the plane z = 0, and to RIB as a
+  block. A node holds no shear and inherits the whole of its parent, so a joint that is sheared or
+  that inherits less is noted and can stand elsewhere in the file.
+
+Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md)
 
 ### Deformers
 
@@ -1428,7 +1498,7 @@ in `src/control/` draws it.
   selects nothing.
 - A row shows an icon for its item's kind, tinted the kind's colour, then the item's name, or
   its kind when it has none, indented a line for each level. A camera is grey, a light yellow, a
-  mesh orange, a curve green, and a group and a joint a darker grey, with one
+  mesh orange, a curve green, and a group and a joint of either kind a darker grey, with one
   icon between them. Siblings come in the scene's order.
 - A row with children has a mark before its label. A click on the mark folds the row, hiding
   everything beneath it, or opens it.
@@ -1455,8 +1525,9 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   are. With one, it shows that item under tabs.
 - The Item tab has three headings, and a click on one folds what is under it. Transform holds
   the placement. The kind's name, Camera, Light or Curve, holds what that kind has of its own, and
-  a mesh, a group and a joint have no such heading. Item holds the name and the parent. Each
-  properties editor keeps its own folds while the editor runs, and they are not saved.
+  a mesh, a group and a joint of either kind have no such heading. A 2D joint shows one angle and a
+  shear in place of three angles, and has no rotation order. Item holds the name and the parent.
+  Each properties editor keeps its own folds while the editor runs, and they are not saved.
 - Each number a curve can drive is under a group's name: Translation, Rotation and Scale under
   Transform, Lens under Camera and Emission under Light. Each is shown as the current frame shows
   it, so a keyed number follows playback. A rotation is shown as Euler angles in degrees, kept

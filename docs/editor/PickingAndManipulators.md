@@ -5,9 +5,10 @@ selection.
 
 ## Picking
 
-A pick answers "what is under the cursor?" with a CPU ray cast against the meshes. No GPU work
-or readback is involved, so a pick is answered inside the click's event handler. A camera or a
-light is picked by its glyph, the lines it is drawn with, and a joint by its ball and its bones.
+A pick answers "what is under the cursor?" with a CPU ray cast against the meshes. No GPU work or
+readback is involved, so a pick is answered inside the click's event handler. A camera or a light
+is picked by its glyph, the lines it is drawn with, and a joint of either kind by its ball and its
+bones.
 
 `v3d::editor::tool::Picker` builds a `v3d::type::geometry::Ray` with `Camera::ray()`, which
 unprojects the cursor at the near and far depths. It returns a `Picker::Hit`: whether anything
@@ -203,14 +204,13 @@ One mode is active at a time, and the Select mode shows no handles.
 whole items it is the selected items of the kinds the mask takes, and a manipulator writes their
 transforms. A light mask therefore moves the selected lights and leaves a selected mesh where it
 is. A camera or a light ignores its scale. A joint is moved from where its rest and its pose put
-it, and what is written is its own placement, measured from the rest. In a component mode it is the
-distinct vertices of the selected components: one for a vertex, two for an edge, and the loop of
-a face. A vertex shared by two selected components moves once. Two meshes can share one geometry,
-as an import makes of two nodes on one mesh. A vertex both of them select moves once, as the
-first of them places it. On a curve it is the selected
-control points under Vertex, and the selected handles under Handle. A component target may span
-every selected object, meshes and curves together, and with no component selected there are no
-handles.
+it, and what is written is its own placement, measured from the rest. A 2D joint is left out: it
+has no handles. In a component mode it is the distinct vertices of the selected components: one for
+a vertex, two for an edge, and the loop of a face. A vertex shared by two selected components moves
+once. Two meshes can share one geometry, as an import makes of two nodes on one mesh. A vertex both
+of them select moves once, as the first of them places it. On a curve it is the selected control
+points under Vertex, and the selected handles under Handle. A component target may span every
+selected object, meshes and curves together, and with no component selected there are no handles.
 
 **Moving components.** Each vertex is moved in world space, through its object's matrix, and
 written back in the object's own space. The object's transform does not change. Every face with a

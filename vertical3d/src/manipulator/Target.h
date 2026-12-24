@@ -52,9 +52,9 @@ namespace v3d::editor::manipulator {
  * placement from the evaluation, which a curve may give it, and a drag moves the object on
  * from there. A move writes the whole placement into the object.
  *
- * A bone's placement is measured from its rest. A target moves the bone from where its rest and
+ * A joint's placement is measured from its rest. A target moves the joint from where its rest and
  * its placement put it, and writes the placement that puts it where it goes. The rest is left as
- * it is.
+ * it is. A 2D joint has no placement, and an object target leaves it out.
  *
  * The pivot is the mean of the objects' origins, or of the distinct vertices, control points
  * and handles, in world space. For one object it is the object's origin.

@@ -34,13 +34,8 @@ graph::Declaration PlacedNode::declare(const Link& link) {
 /**
  **/
 graph::Value PlacedNode::compute(const graph::Reads& reads) const {
-    evaluation::Placed placed;
-    if (declaration().inputs.size() > 1) {
-        placed.parent = reads.get<evaluation::Placed>(1).world;
-    }
-    placed.local = reads.get<Pose>(0).stands().matrix();
-    placed.world = placed.parent * placed.local;
-    return graph::Value::of(placed);
+    const evaluation::Placed* const above = declaration().inputs.size() > 1 ? &reads.get<evaluation::Placed>(1) : nullptr;
+    return graph::Value::of(evaluation::under(reads.get<Pose>(0), above));
 }
 
 };  // namespace v3d::editor::scene::node

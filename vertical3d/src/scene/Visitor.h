@@ -7,11 +7,11 @@
 
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
@@ -40,7 +40,7 @@ class Visitor {
     virtual void visit(const boost::shared_ptr<item::Light>& light, const evaluation::Placed& placed, const item::Light::Emission& emission) = 0;
     virtual void visit(const boost::shared_ptr<item::Group>& group, const evaluation::Placed& placed) = 0;
     virtual void visit(const boost::shared_ptr<item::Curve>& curve, const evaluation::Placed& placed) = 0;
-    virtual void visit(const boost::shared_ptr<item::Joint>& joint, const evaluation::Placed& placed) = 0;
+    virtual void visit(const boost::shared_ptr<item::Bone>& joint, const evaluation::Placed& placed) = 0;
 
     /**
      * Called once everything beneath an item has been visited. A visitor that does not care

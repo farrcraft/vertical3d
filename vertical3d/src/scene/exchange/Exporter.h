@@ -15,6 +15,7 @@
 #include <api/interchange/Node.h>
 #include <api/material/Id.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -90,6 +91,11 @@ class Exporter final {
      * Add the scene's materials, each texture naming its file by its whole path.
      **/
     void addMaterials();
+
+    /**
+     * Note what a 2D joint's node leaves out: its shear, and what it does not inherit.
+     **/
+    void noteFlat(const item::flat::Joint& joint);
 
     /**
      * Give an item's node its mesh, with the weights of the mesh's targets and their keys.
