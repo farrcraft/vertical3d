@@ -5,6 +5,7 @@
 
 #include "Import.h"
 
+#include <api/material/Material.h>
 #include <vertical3d/src/scene/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -29,6 +30,9 @@ Import::Import(const boost::shared_ptr<scene::Scene>& scene, const scene::Import
 void Import::redo() {
     if (!scene_) {
         return;
+    }
+    for (const v3d::material::Material& material : imported_.materials) {
+        scene_->add(material);
     }
     scene_->deselect();
     for (std::size_t index = 0; index < imported_.items.size(); index++) {
@@ -56,6 +60,10 @@ void Import::undo() {
             imported_.items[index]->selected(false);
             scene_->remove(imported_.items[index]->id());
         }
+    }
+    // the items are out of the scene, so each keeps the materials it wears for a redo
+    for (const v3d::material::Material& material : imported_.materials) {
+        scene_->remove(material.id);
     }
 }
 

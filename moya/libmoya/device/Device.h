@@ -60,6 +60,12 @@ class Device {
 
         /** The GPU's index among the runtime's devices, for a GPU. **/
         int ordinal { 0 };
+
+        /**
+         * Why OIDN's device for a GPU is not to be made, or empty when it may be. A denoiser then
+         * filters host copies of the pictures on the CPU.
+         **/
+        std::string refused;
     };
 
     /** What the traversals a device builds are built for. **/

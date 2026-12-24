@@ -45,8 +45,8 @@ constexpr std::array<glm::vec2, 4> kPoints { glm::vec2 { kThird, kThird }, glm::
 float luminanceAt(const Shading & shading, const kernel::light::Light & light, std::uint32_t triangle, float time, const glm::vec2 & weights) {
     glm::mat4 toWorld { 1.0F };
     std::uint32_t placed = 0;
-    std::uint32_t material = 0;
-    if (!shading.surfaces.chainAt(light.chain, light.depth, time, toWorld, placed, material)) {
+    std::uint32_t naming = 0;
+    if (!shading.surfaces.chainAt(light.chain, light.depth, time, toWorld, placed, naming)) {
         return 0.0F;
     }
     glm::vec3 corners[3];

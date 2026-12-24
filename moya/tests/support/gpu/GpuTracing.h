@@ -5,8 +5,8 @@
 
 #pragma once
 
+#include <api/colour/Config.h>
 #include <moya/libmoya/accel/Assembler.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/Traversal.h>
 #include <moya/libmoya/device/gpu/GpuDevice.h>
@@ -87,7 +87,7 @@ class Kept {
     GpuDevice & gpu_;
     Counting counting_;
     device::CpuDevice host_ { 0 };
-    const v3d::moya::colour::Config config_;
+    const v3d::colour::Config config_;
     accel::Assembler assembler_;
     std::optional<view::Tracing> tracing_;
 };

@@ -9,19 +9,18 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Nurbs.h>
 #include <api/curve/Poly.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
-#include <api/interchange/Gltf.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/type/Transform.h>
-#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/value.h>
@@ -37,15 +36,6 @@
 #include <pxr/usd/usdLux/distantLight.h>
 #include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdShade/materialBindingAPI.h>
-#include <pxr/usd/usdShade/shader.h>
-#include <pxr/usdValidation/usdValidation/context.h>
-#include <pxr/usdValidation/usdValidation/error.h>
-#include <pxr/usdValidation/usdValidation/registry.h>
-#include <pxr/usdValidation/usdValidation/validator.h>
-#include <pxr/usdValidation/usdGeomValidators/validatorTokens.h>
-#include <pxr/usdValidation/usdLuxValidators/validatorTokens.h>
-#include <pxr/usdValidation/usdShadeValidators/validatorTokens.h>
-#include <pxr/usdValidation/usdUtilsValidators/validatorTokens.h>
 
 #include <algorithm>
 #include <cmath>
@@ -58,6 +48,8 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include "Validate.h"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/test/unit_test.hpp>
@@ -73,14 +65,14 @@
 
 namespace {
 
-using v3d::interchange::AnyAttribute;
-using v3d::interchange::Attribute;
 using v3d::interchange::Camera;
 using v3d::interchange::Channel;
 using v3d::interchange::Curves;
-using v3d::interchange::Domain;
 using v3d::interchange::Imported;
 using v3d::interchange::Light;
+using v3d::interchange::mesh::AnyAttribute;
+using v3d::interchange::mesh::Attribute;
+using v3d::interchange::mesh::Domain;
 using v3d::interchange::Mesh;
 using v3d::interchange::Node;
 using v3d::interchange::Scene;
@@ -113,34 +105,8 @@ void checkClose(const glm::mat4& actual, const glm::mat4& expected) {
     }
 }
 
-/**
- * Check a written stage with OpenUSD's geometry, light, shading and utility validators,
- * which find no error or warning in it.
- **/
-void validate(const std::string& path) {
-    const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
-    BOOST_REQUIRE(stage);
-    // the validators are named from each library's own list, so the libraries are loaded
-    pxr::TfTokenVector names = pxr::UsdGeomValidatorNameTokens->allTokens;
-    const pxr::TfTokenVector& lights = pxr::UsdLuxValidatorNameTokens->allTokens;
-    const pxr::TfTokenVector& shading = pxr::UsdShadeValidatorNameTokens->allTokens;
-    const pxr::TfTokenVector& utilities = pxr::UsdUtilsValidatorNameTokens->allTokens;
-    names.insert(names.end(), lights.begin(), lights.end());
-    names.insert(names.end(), shading.begin(), shading.end());
-    // the shader registry here holds no definition of UsdPreviewSurface, since the plugin that
-    // gives one is not shipped, so a shader's id is not checked against it
-    std::erase(names, pxr::UsdShadeValidatorNameTokens->shaderSdrCompliance);
-    names.insert(names.end(), utilities.begin(), utilities.end());
-    const std::vector<const pxr::UsdValidationValidator*> validators = pxr::UsdValidationRegistry::GetInstance().GetOrLoadValidatorsByName(names);
-    BOOST_REQUIRE_EQUAL(validators.size(), names.size());
-    const pxr::UsdValidationContext context(validators);
-    for (const pxr::UsdValidationError& error : context.Validate(stage)) {
-        BOOST_ERROR(path + ": " + error.GetErrorAsString());
-    }
-}
-
 Imported readFile(const std::string& path) {
-    const v3d::interchange::Read read = v3d::interchange::usd::read(path);
+    const v3d::interchange::Read read = v3d::interchange::usd::read(path, V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     return *read;
 }
@@ -148,7 +114,7 @@ Imported readFile(const std::string& path) {
 std::vector<std::string> writeFile(const Scene& scene, const std::string& path, double metresPerUnit = 1.0) {
     const auto written = v3d::interchange::usd::write(scene, path, metresPerUnit);
     BOOST_REQUIRE_MESSAGE(written, (written ? std::string() : written.error().describe()));
-    validate(path);
+    v3d::interchange::usd::test::validate(path);
     return *written;
 }
 
@@ -433,7 +399,7 @@ BOOST_AUTO_TEST_CASE(usd_writes_every_usd_fixture_back_as_it_read_test) {
 }
 
 BOOST_AUTO_TEST_CASE(usd_writes_a_gltf_fixture_back_as_it_read_test) {
-    const v3d::interchange::Read read = v3d::interchange::readGltf("data/scene.glb");
+    const v3d::interchange::Read read = v3d::interchange::gltf::read("data/scene.glb", V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE(read);
     roundTrip(read->scene, "scene_from_gltf");
 }
@@ -653,45 +619,22 @@ BOOST_AUTO_TEST_CASE(usd_writes_a_distant_light_with_no_angle_test) {
 }
 
 /**
- * Every mesh, an instance's included, is drawn with one white matte coloured by its
- * displayColor, and the surface reads back as nothing: no node and no note.
+ * A scene with no materials is a stage with none, and binds nothing.
  **/
-BOOST_AUTO_TEST_CASE(usd_binds_one_matte_to_every_mesh_test) {
-    const std::string path = writtenPath("surface.usda");
+BOOST_AUTO_TEST_CASE(usd_a_scene_without_materials_has_no_surface_test) {
+    const std::string path = writtenPath("bare.usda");
     writeFile(everything(), path);
     const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
     BOOST_REQUIRE(stage);
-    for (const char* mesh : { "/root/Group/Left/Panel", "/root/Group/Right/Beneath" }) {
-        const pxr::UsdPrim prim = stage->GetPrimAtPath(pxr::SdfPath(mesh));
-        BOOST_REQUIRE_MESSAGE(prim, mesh);
-        const pxr::UsdShadeMaterial bound = pxr::UsdShadeMaterialBindingAPI(prim).ComputeBoundMaterial();
-        BOOST_REQUIRE_MESSAGE(bound, mesh);
-        BOOST_CHECK_EQUAL(bound.GetPath().GetString(), "/root/_materials/Surface");
-    }
-    const pxr::UsdShadeShader matte(stage->GetPrimAtPath(pxr::SdfPath("/root/_materials/Surface/Matte")));
-    BOOST_REQUIRE(matte);
-    pxr::GfVec3f specular(1.0F);
-    BOOST_REQUIRE(matte.GetInput(pxr::TfToken("specularColor")).Get(&specular));
-    BOOST_CHECK(specular == pxr::GfVec3f(0.0F));
-    const pxr::UsdShadeShader colour(stage->GetPrimAtPath(pxr::SdfPath("/root/_materials/Surface/Colour")));
-    BOOST_REQUIRE(colour);
-    std::string varname;
-    BOOST_REQUIRE(colour.GetInput(pxr::TfToken("varname")).Get(&varname));
-    BOOST_CHECK_EQUAL(varname, "displayColor");
-    pxr::GfVec3f fallback(0.0F);
-    BOOST_REQUIRE(colour.GetInput(pxr::TfToken("fallback")).Get(&fallback));
-    BOOST_CHECK(fallback == pxr::GfVec3f(1.0F));
-
-    const Imported imported = readFile(path);
-    BOOST_CHECK(std::ranges::none_of(imported.scene.nodes, [](const Node& node) { return node.name == "_materials"; }));
-    for (const std::string& note : imported.notes) {
-        BOOST_CHECK_MESSAGE(note.find("material") == std::string::npos, note);
+    for (const pxr::UsdPrim& prim : stage->TraverseAll()) {
+        BOOST_CHECK_MESSAGE(!prim.IsA<pxr::UsdShadeMaterial>() && !prim.HasAPI<pxr::UsdShadeMaterialBindingAPI>(), prim.GetPath().GetString());
     }
 }
 
 /**
  * Normals every corner of a point agrees on are written on the points. The first UV set is st
- * and the first colour displayColor with displayOpacity, and a set on the corners is indexed.
+ * and the first colour displayColor with displayOpacity, and a set on the corners is indexed. The
+ * mesh is not subdivided, and is seen from both sides.
  **/
 BOOST_AUTO_TEST_CASE(usd_writes_primvars_as_usd_names_them_test) {
     const std::string path = writtenPath("primvars_written.usda");
@@ -712,6 +655,9 @@ BOOST_AUTO_TEST_CASE(usd_writes_primvars_as_usd_names_them_test) {
     pxr::TfToken scheme;
     mesh.GetSubdivisionSchemeAttr().Get(&scheme);
     BOOST_CHECK(scheme == pxr::UsdGeomTokens->none);
+    bool doubleSided = false;
+    mesh.GetDoubleSidedAttr().Get(&doubleSided);
+    BOOST_CHECK(doubleSided);
 }
 
 /**

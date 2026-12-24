@@ -4,7 +4,7 @@ The tree's own tooling.
 
 - `build.cmd` and `test.cmd` enter the MSVC developer environment and run ninja or ctest on
   `out/build/x64-Debug`. [docs/contributing/Build.md](../docs/contributing/Build.md) covers them.
-- Each `.ts` file at this level but `docs.ts` and `pictures.ts` is a review gate, run as
+- Each `.ts` file at this level but `docs.ts`, `pictures.ts` and `lock.ts` is a review gate, run as
   `node scripts/<gate>.ts`. `lib/` holds what the gates share, and `tests/` holds their tests.
   [docs/contributing/Gates.md](../docs/contributing/Gates.md) lists the gates and what each
   checks.
@@ -12,6 +12,9 @@ The tree's own tooling.
   preprocessor in `docs/`.
 - `pictures.ts` makes the pictures the documents show: moya renders from scenes under `docs/`,
   and each app's own capture of its window, with the editor's scene built by a script.
+- `lock.ts` runs a command while it holds the lock on the build trees, so agents sharing one
+  working tree take turns at ninja and ctest.
+  [docs/contributing/Agents.md](../docs/contributing/Agents.md) covers it.
 - `portable.cmd` and `portable/` run the Linux Clang build in a container, locally as in CI.
   [docs/contributing/Build.md](../docs/contributing/Build.md#building-off-msvc) covers it.
 

@@ -62,6 +62,7 @@ Shape shapeAt(const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceH
     Mesh mesh = Mesh::read(prim, time);
     Shape shape { .placing = mesh.placing, .notes = std::move(mesh.notes) };
     shape.parts.push_back(Shape::Part { .suffix = {}, .kind = mesh.shape.kind(), .parameters = mesh.shape.parameters(), .motion = {}, .primvars = std::move(mesh.primvars) });
+    shape.parts.back().faces = std::move(mesh.faces);
     return shape;
 }
 
@@ -154,9 +155,9 @@ void setIn(scene::build::Parameters & parameters, const std::string & name, cons
  * kind has it. Notes, after what it is about, why it sets nothing.
  **/
 void setOwn(const std::string & name, const PXR_NS::VtValue & value, const std::string & about, const scene::Schema & declarations, Shape & shape) {
-    static const std::set<std::string> kWalkSets { "prototype", "group", "transform", "material", "doubleSided" };
+    static const std::set<std::string> kWalkSets { "prototype", "group", "transform", "material", "doubleSided", "slot" };
     if (kWalkSets.contains(name)) {
-        shape.notes.push_back(about + "names a parameter the walk sets on the instance, so it is left out");
+        shape.notes.push_back(about + "names a parameter the walk sets, so it is left out");
         return;
     }
     if (const scene::Declaration * placed = declarationIn(parametersOf(declarations, "instance"), name)) {

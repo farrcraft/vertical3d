@@ -5,6 +5,8 @@
 
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
+#include <api/image/Factory.h>
+#include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/model/Model.h>
 #include <api/render/realtime/resource/DecodedModel.h>
@@ -14,12 +16,15 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
 #include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
@@ -92,6 +97,49 @@ BOOST_AUTO_TEST_CASE(the_robot_reads_with_its_normals_and_uvs) {
     }
     BOOST_TEST(against == 0U, against << " triangles wind against their normals");
     BOOST_TEST(facing.z > 0.9F);
+}
+
+/**
+ * The robot wears its texture set's base colour on its body and its arms. The model holds the
+ * image, and it decodes to the texels of the set's own file. The four plain materials hold none.
+ **/
+BOOST_AUTO_TEST_CASE(the_robot_reads_with_its_base_colour) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    v3d::asset::Manager assets("data/", logger);
+    v3d::asset::media::registerLoaders(assets, logger);
+    const v3d::render::realtime::resource::DecodedModel decoded = v3d::render::realtime::resource::decodeModel(assets, "models/robot.glb").value();
+    BOOST_REQUIRE_EQUAL(decoded.albedos.size(), 5U);
+    const auto wears = [](const v3d::render::realtime::resource::DecodedModel::Albedo& albedo) { return !albedo.key.empty(); };
+    BOOST_REQUIRE_EQUAL(std::ranges::count_if(decoded.albedos, wears), 1);
+    const auto worn = std::ranges::find_if(decoded.albedos, wears);
+    BOOST_REQUIRE_MESSAGE(worn->pixels, worn->missing);
+
+    v3d::image::Factory factory;
+    const boost::shared_ptr<v3d::image::Image> map = factory.read(V3D_ROBOT_BASE_COLOR).value_or(nullptr);
+    BOOST_REQUIRE(map);
+    BOOST_REQUIRE_EQUAL(worn->pixels->width(), map->width());
+    BOOST_REQUIRE_EQUAL(worn->pixels->height(), map->height());
+    const std::span<const std::uint8_t> ours = worn->pixels->values<std::uint8_t>();
+    const std::span<const std::uint8_t> theirs = map->values<std::uint8_t>();
+    const std::size_t pixels = static_cast<std::size_t>(map->width()) * map->height();
+    const std::size_t held = ours.size() / pixels;
+    BOOST_REQUIRE_EQUAL(theirs.size(), pixels * 3U);
+    BOOST_REQUIRE_GE(held, 3U);
+    std::size_t different = 0;
+    for (std::size_t pixel = 0; pixel < pixels; pixel++) {
+        if (!std::ranges::equal(ours.subspan(pixel * held, 3), theirs.subspan(pixel * 3U, 3))) {
+            different++;
+        }
+    }
+    BOOST_TEST(different == 0U);
+
+    // the body and the arms are most of the robot's triangles
+    const auto material = static_cast<std::size_t>(std::distance(decoded.albedos.begin(), worn));
+    std::size_t textured = 0;
+    for (const v3d::model::Model::Part& part : decoded.model->parts()) {
+        textured += part.material == material ? part.indexCount : 0U;
+    }
+    BOOST_TEST(textured > decoded.model->indices().size() / 2U);
 }
 
 /**

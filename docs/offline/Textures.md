@@ -21,15 +21,22 @@ point's footprint. The code is `moya/libmoya/texture/` on the host, and
   attribute.
 - **A colour texture's chromaticities are ACEScg's.** A data texture has none.
 - **A texture is written beside its path first**, to the path with `.partial` after it, and moved
-  into place, so a reader never sees half of one. A texture that fails to be made leaves no file.
+  into place, so a reader never sees half of one. On Windows the move waits up to two seconds for a
+  program that holds an older texture at the path open. A texture that fails to be made leaves no
+  file of its own, and an older one at its path stays as it was.
 
 ## Reading the image
 
-- **An OpenEXR file** gives its `R`, `G`, `B` and `A`, or its `Y` and `A`. A channel it lacks reads
-  as zero. Its data window is read from its top left.
-- **A PNG, JPEG, TGA or BMP file** gives the channels its reader gives, each of 8 bits, as values
-  from 0 to 1. The PNG reader gives a grey image as `R`, `G` and `B`.
-- **An image of neither kind**, or one that does not read, makes no texture.
+The maker reads an image through `api/image/production`.
+[ProductionImages.md](../api/ProductionImages.md) lists the formats, among them EXR, TIFF, HDR, PSD,
+PNG and JPEG, and says what is read of each.
+
+- **An image is read at the depth its file stores.** An integer's values are 0 to 1, and
+  its texture holds them as halves.
+- **The channels are `R`, `G`, `B` and `A`, or a grey `Y` and `A`.** A colour the image lacks one of
+  reads it as zero.
+- **A grey PNG or JPEG file is read as `R`, `G` and `B`**, also as data.
+- **An image that does not read** makes no texture, and the reason names it.
 
 ## The colour space
 
@@ -38,10 +45,12 @@ light rather than encoded values. A data image is never converted.
 
 - **A colour space that is named wins.** It is a name or role in the colour configuration, the
   built-in ACES one. A space that holds data, as `Raw` does, makes a data texture.
-- **Otherwise an EXR file is in the linear space its chromaticities name**: AP0, AP1, Rec. 709,
-  P3-D65, Rec. 2020 or Adobe RGB, each within 0.001. A file with none is in linear Rec. 709.
-  Chromaticities of any other space are read as linear Rec. 709, and the log says so.
-- **Otherwise an image is in sRGB**, the space of Color Interop Forum ID `srgb_rec709_scene`.
+- **Otherwise an image is in the space its file states**, by its Color Interop Forum ID or an EXR
+  file's chromaticities. A space the configuration lacks makes no texture. A file that states `data`
+  keeps its values.
+- **Otherwise an image of halves or floats is in linear Rec. 709, and one of integers in sRGB.**
+  An EXR file whose chromaticities name no space with an ID is read as linear Rec. 709, and the
+  log says so.
 - **A grey colour image becomes `R`, `G` and `B`**, since its grey is converted as a colour.
 - **An alpha is never converted.**
 
@@ -101,7 +110,8 @@ file input names, and whether its output is a colour. Each constant name an OSL 
 - **A texture an image is made into lies in the options' `textureDirectory`**, or in
   `moya-textures` in the system's temporary directory. Its name is a hash of the image's bytes,
   its colour space and whether it is data. A texture made before from the same image is read
-  again, and a changed image is made afresh.
+  again, and a changed image is made afresh. The name says nothing of the maker, so delete the
+  directory after a change to how an image is read.
 - **An image not found, or one that cannot be made or opened, is logged** with the reason, and
   reads as nothing, so its node gives its default.
 - **Images of one file read in one way share a texture.**

@@ -16,6 +16,7 @@ you work on their subject.
 | [Releasing.md](Releasing.md) | What a release is, its version and changelog, and how one is made |
 | [CI.md](CI.md) | What CI runs on each event, each job's time, the caches, and how the workflows are checked |
 | [Conventions.md](Conventions.md) | Code style, and how to write comments and documents |
+| [Agents.md](Agents.md) | Coding agents working the open plans at once: the orchestrator, lanes, a step, decisions, the shared tree and resuming |
 
 [CONTRIBUTING.md](../../CONTRIBUTING.md) at the root says where an engine change is made when the
 problem was found from another project. [sdlc.md](../sdlc.md) says how work moves through the

@@ -7,6 +7,7 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Primitives.h>
 #include <api/database/Database.h>
+#include <api/material/Material.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -38,7 +39,7 @@ void writeAtVersion(const Scratch& source, const Scratch& old, int version) {
         " tx REAL NOT NULL, ty REAL NOT NULL, tz REAL NOT NULL, rx REAL NOT NULL, ry REAL NOT NULL, rz REAL NOT NULL, rw REAL NOT NULL,"
         " sx REAL NOT NULL, sy REAL NOT NULL, sz REAL NOT NULL, payload TEXT NOT NULL CHECK (json_valid(payload))";
     std::string copied = "i.id, i.position, i.kind, 1, i.tx, i.ty, i.tz, i.rx, i.ry, i.rz, i.rw, i.sx, i.sy, i.sz,"
-        " json_remove(i.payload, '$.order', '$.geometry')";
+        " json_remove(i.payload, '$.order', '$.geometry', '$.materials')";
     if (version >= 2) {
         columns += ", parent INTEGER REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED";
         copied += ", i.parent";
@@ -136,8 +137,8 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_1_test) {
 
 /**
  * A document of each schema version from 1 to 5 reads with what its version holds. Its first
- * write takes it to version 6 in the same transaction. Every row is then at its kind's version,
- * and each mesh's geometry is a record of its own.
+ * write takes it to the latest version in the same transaction. Every row is then at its kind's
+ * version, and each mesh's geometry is a record of its own.
  **/
 BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
     const Scratch source("versions_source");
@@ -192,13 +193,14 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
             BOOST_CHECK(scene.items()[0]->shown() == (version >= 5 ? box->shown() : v3d::editor::scene::item::Item::Shown{}));
             BOOST_CHECK_EQUAL(query(old, "PRAGMA user_version"), version);
 
-            // the first write takes it to version 6, rewriting every row, though no item changed
+            // the first write takes it to the latest version. It rewrites every row, though no
+            // item changed
             BOOST_REQUIRE(store.write(old.path(), scene).has_value());
             BOOST_CHECK(!store.written().whole);
             BOOST_CHECK_EQUAL(store.written().rows, 3U);
             BOOST_CHECK_EQUAL(store.written().geometries, 1U);
             BOOST_CHECK_EQUAL(query(old, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
-            BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM items WHERE type_version = 2"), 3);
+            BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM items WHERE type_version = iif(kind = 'mesh', 3, 2)"), 3);
             BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM buffers"), 0);
             BOOST_CHECK_EQUAL(query(old, "SELECT count(*) FROM geometry"), 1);
 
@@ -216,6 +218,54 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_every_version_test) {
 }
 
 /**
+ * A document of version 6 has no materials table, and its meshes and geometries name no slots. It
+ * reads with no materials. Its first write adds the table and rewrites each mesh and each geometry
+ * and no other row, whether or not the scene has a material by then.
+ **/
+BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_6_test) {
+    for (const bool added : { false, true }) {
+        BOOST_TEST_CONTEXT((added ? "with a material added" : "unchanged")) {
+            const Scratch scratch("version_6");
+            v3d::editor::store::Scene writer(logger());
+            const boost::shared_ptr<v3d::editor::scene::Scene> written = everyKind();
+            BOOST_REQUIRE(writer.write(scratch.path(), *written).has_value());
+            alter(scratch, "DROP TABLE materials; PRAGMA user_version = 6;"
+                "DELETE FROM geometry_buffers WHERE role = 'slots'; UPDATE geometry SET type_version = 2;"
+                "UPDATE items SET type_version = 2, payload = json_remove(payload, '$.materials')");
+
+            v3d::editor::store::Scene store(logger());
+            v3d::editor::scene::Scene scene;
+            const std::expected<void, v3d::type::Failure> read = store.read(scratch.path(), &scene);
+            BOOST_REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? std::string() : read.error().reason));
+            BOOST_REQUIRE_EQUAL(scene.count(), written->count());
+            BOOST_CHECK(scene.materials().empty());
+            for (std::size_t index = 0; index < scene.count(); index++) {
+                same(written->items()[index], scene.items()[index]);
+            }
+            BOOST_CHECK(scene.mesh(scene.items()[0]->id())->geometry()->slots().empty());
+            BOOST_CHECK(scene.mesh(scene.items()[0]->id())->materials().empty());
+            BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), 6);
+
+            if (added) {
+                scene.add(v3d::material::Material::make("Gold"));
+            }
+            BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
+            BOOST_CHECK(!store.written().whole);
+            BOOST_CHECK_EQUAL(store.written().rows, 2U);
+            BOOST_CHECK_EQUAL(store.written().geometries, 2U);
+            BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM items WHERE type_version = iif(kind = 'mesh', 3, 2)"), 4);
+            BOOST_CHECK_EQUAL(query(scratch, "PRAGMA user_version"), v3d::editor::store::Scene::SCHEMA_VERSION);
+            BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM materials"), added ? 1 : 0);
+            v3d::editor::store::Scene reader(logger());
+            v3d::editor::scene::Scene again;
+            BOOST_REQUIRE(reader.read(scratch.path(), &again).has_value());
+            BOOST_CHECK_EQUAL(again.count(), scene.count());
+            BOOST_CHECK_EQUAL(again.materials().size(), added ? 1U : 0U);
+        }
+    }
+}
+
+/**
  * A geometry at version 1 has its three blobs alone, and reads with no attributes, so every face
  * is flat. The first write rewrites it at the version this build writes, under its id, though
  * nothing changed.
@@ -228,7 +278,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_rewrites_geometry_version_1_test) {
     written.add(item(cube));
     v3d::editor::store::Scene writer(logger());
     BOOST_REQUIRE(writer.write(scratch.path(), written).has_value());
-    alter(scratch, "UPDATE geometry SET type_version = 1; DELETE FROM geometry_buffers WHERE role LIKE 'attribute %'");
+    alter(scratch, "UPDATE geometry SET type_version = 1; DELETE FROM geometry_buffers WHERE role LIKE 'attribute %' OR role = 'slots'");
 
     v3d::editor::store::Scene store(logger());
     v3d::editor::scene::Scene scene;
@@ -242,7 +292,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_rewrites_geometry_version_1_test) {
     BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 1U);
     BOOST_CHECK_EQUAL(store.written().rows, 0U);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 2"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 3"), 1);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE id = (SELECT payload ->> '$.geometry' FROM items LIMIT 1)"), 1);
 
     // the next write has nothing to rewrite

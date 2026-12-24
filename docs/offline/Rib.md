@@ -53,10 +53,11 @@ the reader and the handler.
   standard names, including `Option "trace"`'s `maxdepth` and `Option "searchpath"`'s `shader`
   and `texture`, and nothing else.
 - **A declaration's storage class is `constant`, `uniform`, `varying`, `vertex` or
-  `facevarying`**, and one with none is `uniform`. A constant or uniform parameter holds one
-  element. A varying or vertex one holds an element per vertex. A facevarying one holds an
-  element per corner of each face, which for a mesh is the length of its indices, and for any
-  other primitive is its vertex count.
+  `facevarying`**, and one with none is `uniform`. A constant parameter holds one element. A
+  uniform one holds an element for each face of a mesh and each curve of a `Curves`, and one for
+  any other primitive. A varying or vertex one holds an element per vertex. A facevarying one
+  holds an element per corner of each face, which for a mesh is the length of its indices, and for
+  any other primitive is its vertex count.
 - **RenderMan's `reference` may come before a declaration's type**, as in
   `"reference color base_color"`. A reference names another node's output in place of a value, so
   its values are strings whatever its type, and it is written back as `uniform reference color`.
@@ -273,12 +274,26 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   attribute block, for any number but 0. A 0 ends it. An object's instance takes the attribute
   where it is placed. An instance that is not a caster is not given one, so it keeps the scene's
   0.
+- **`Attribute "moya" "string materialName"` names the material in force**, the one the attribute
+  state's shading makes, and the scene's material has that name. The name lasts as long as the
+  world. A name given again is the later material's from then on. An empty name names nothing,
+  and one given outside the world is logged and not kept.
+- **`Attribute "moya" "string[n] materials"` lists named materials for each later instance**, one
+  for each slot from 0, to the end of its attribute block. The instance's `material` is that
+  list, in place of the attribute state's own material. An empty name leaves its slot with no
+  material, and so does a name no material has when the instance is made, which is logged. A list
+  of no names ends the one in force. A `Surface`, a `Bxdf` or a `Color` after a list does not
+  end it.
+- **`"uniform int slot"` on a `Polygon`, a `PointsPolygons` or a `SubdivisionMesh`** gives each
+  face its slot, as [Scene.md](Scene.md#slots) says. A `"slot"` of any type but an integer is
+  logged and left out.
 - **RI's `Interior`, `Exterior` and `Atmosphere` are not read.** A medium is the volume of the
   material inside a closed surface, so the reader reports each as a request it does not
   recognise.
 - **An object is a group.** `ObjectBegin` saves the attribute state and resets the
   transformation, so the object's geometry is placed in its own space, and its instances name
-  the group and no material. `ObjectInstance` places the group at the current state. An
+  the group and no material. `ObjectInstance` places the group at the current state, with the
+  material or the list of materials in force there. An
   `ObjectInstance` of an object no `ObjectBegin` made is logged.
 - **RI's three standard lights become UsdLux's.** `pointlight` is a sphere light of radius zero
   at its `from`. `distantlight` is a distant light. `spotlight` is a sphere light of radius zero
@@ -384,7 +399,8 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   and places the camera at `WorldBegin`. `Warnings` logs each case once, and each parameter a
   request does not read. `Lights` makes the lights and records what each lit. `Objects` makes the
   world's objects and names them. `Attributes` is the state `AttributeBegin` saves, and
-  `Materials` makes the material a state gives its geometry. A change of the state's shading
+  `Materials` makes the material a state gives its geometry, and holds the names an instance's
+  list is read by. A change of the state's shading
   gives it a material slot of its own, so the states that shared the old slot keep its material.
   `Network` makes a material's terminals from the `Pattern` and `Bxdf` requests in force, and
   `openVdbGrids()` gives the grids an OpenVDB `Volume` reads. `Graph` writes every shader node,

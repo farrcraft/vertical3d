@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/film/DeepSample.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/channel/Cryptomatte.h>
@@ -213,7 +213,7 @@ BOOST_AUTO_TEST_CASE(moya_volume_outputs_a_deep_fog_flattens_to_the_flat_picture
         }
     }
     BOOST_TEST(stretches > static_cast<std::size_t>(kSide) * kSide);
-    BOOST_TEST_REQUIRE(output::write(output::outputsOf(fogged.staged.made).front(), picture, colour::Config(), {}).has_value());
+    BOOST_TEST_REQUIRE(output::write(output::outputsOf(fogged.staged.made).front(), picture, v3d::colour::Config(), {}).has_value());
     Imf::DeepScanLineInputFile file(kFile);
     Imf::CompositeDeepScanLine composite;
     composite.addSource(&file);

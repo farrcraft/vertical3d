@@ -81,11 +81,12 @@ can use. All are in `v3d::ecs::component`.
 | Component | What it is |
 |---|---|
 | `Transform` | Where a thing stands in a 3D world: a position, a quaternion and a scale. It is `type::Transform`. |
-| `Playback` | Which animation clip an entity is playing, how far in, and the clip it is fading out of. |
+| `Mixer` | The animation clips an entity is playing, on layers, with their fades, and the springs of its skeleton's constraints. |
+| `Figure` | A cut-out figure: its rig and skin, the clips it is playing, and the springs of its rig's constraints. |
 | `Emitter` | A particle effect carried by an entity, and the particles it has made. |
 
-Each is a plain value. Write its fields directly; there are no setters. `Transform` and
-`Playback` each have an `interpolate()` beside them, so they can be drawn between steps.
+Each is a plain value. Write its fields directly; there are no setters. `Transform`,
+`Mixer` and `Figure` each have an `interpolate()` beside them, so they can be drawn between steps.
 
 ### Your own components
 
@@ -109,33 +110,114 @@ scale. It is the same type an editor item's placement is.
 `Transform` is for things drawn in a 3D world. A 2D game such as pong defines positions of its
 own.
 
-### Playback
+### Mixer
 
-`Playback` ([api/ecs/component/Playback.h](../../api/ecs/component/Playback.h)) says which of a
-model's animation clips an entity is playing. Clips are identified by their index into the
-model's `clips()`. It holds the clip, the time into it, its duration and whether it loops, plus
-the same for the clip being faded out of, and the fade's progress.
+`Mixer` ([api/ecs/component/Mixer.h](../../api/ecs/component/Mixer.h)) holds the animation clips an
+entity is playing. Its `mixer` is an [`animation::Mixer`](Animation.md#mixer), which plays clips on
+layers, with fades and queues. Its `clips` are the model's clips and its `skeleton` the model's
+skeleton, both shared by every entity that plays the model.
 
-- **`play(&playback, {.clip, .duration, .loops, .fade})`** starts a clip from the beginning, fading
-  from whatever was playing over `fade` seconds. Asking for the clip already playing changes
-  nothing, so a game can call it every step from whatever chooses its clip. A fade of zero, or
-  nothing playing, cuts.
-- **`advance(registry, step)`** moves every entity's playback on by one step. Call it in
-  `simulate()`. The engine has already taken the step's snapshot.
-- **`crossed(previous, current, marker)`** counts how many times a step passed a marker time in
-  the clip, such as a footstep. It is zero for a step that changed clip.
-- **`Playback::none`** as the clip draws the skeleton's rest pose. Playing it with a fade fades
-  the old clip out into the rest pose over the fade, as any other clip would.
-- It holds no pose. The renderer samples the pose from the interpolated playback each frame.
-- Across a step that changed clip there is no halfway point, so interpolation gives the later
-  step. The fade smooths the change.
-- Which clip plays, and when it changes, is the game's decision. The api provides `play()` and
-  nothing that chooses a clip.
+```cpp
+const auto& skin = meshes.resolve(mesh)->skin;
+component::Mixer playing;
+playing.mixer = animation::Mixer(fades);
+playing.clips = boost::shared_ptr<const std::vector<animation::Clip>>(skin, &skin->clips);
+playing.skeleton = boost::shared_ptr<const animation::Skeleton>(skin, &skin->skeleton);
+playing.mixer.play(0, { .clip = walk, .end = skin->clips[walk].duration, .loops = true });
+registry().emplace<component::Mixer>(entity, playing);
+```
 
-A looping clip's time is kept unwrapped and grows without limit. At the fixed step, a float
-stops resolving a millisecond after a little over two hours of continuous looping.
+- **`mixer.play(layer, start)`** starts a clip, and **`mixer.queue(layer, start, delay)`** one to
+  follow. Playing the clip a layer is already playing changes nothing, so a game can call `play()`
+  every step from whatever chooses its clip.
+- **`advance(registry, step)`** moves every entity's mixer on by one step, then its
+  [springs](#constraints-on-an-entity). Call it in `simulate()`, after the entities have moved. The
+  engine has already taken the step's snapshot.
+- **`mixer.notices()`** lists what the step did: entries that started, ended or completed a loop,
+  and the [events](Animation.md#events) they passed, such as a footstep. Read it after `advance()`,
+  as the next step replaces it.
+- **`clips` are read for their event keys alone.** With none, the mixer plays the same and reports
+  no events. The renderer samples the clips of the entity's mesh.
+- **A `Fired` notice names its event by an index** into `Model::events()`. The renderer's
+  `MeshRegistry` keeps a model's clips and not its events, so a game that reads events keeps the
+  model's list itself.
+- **The component plays a model's clips alone.** [`Figure`](#figure) plays a cut-out rig's.
+- **An empty entry**, whose clip is `animation::Mixer::none`, draws the skeleton's rest pose on the
+  lowest layer. Playing it with a fade fades the old clip out into the rest pose.
+- It holds no pose. The renderer samples the pose from the interpolated mixer each frame.
+- **`entity::poses()` solves the constraints of the entity's mesh** over that pose, with this
+  component's springs. A game that needs the pose itself calls `solve()`.
+- Between steps every entry's time, weight and fade are drawn part way, so the pose moves without a
+  jump across a fade and across a chain of fades. Call `settle<Mixer>` after replacing an entity's
+  `mixer` with another one, because the entries of two mixers cannot be matched.
+- Which clip plays, and when it changes, is the game's decision. The api provides nothing that
+  chooses a clip.
 
-Background: [ADR-0070](../adr/scene/0070-animation-cpu-sampling-playback-on-the-fixed-step.md)
+Background: [ADR-0316](../adr/scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md)
+
+### Figure
+
+`Figure` ([api/ecs/component/Figure.h](../../api/ecs/component/Figure.h)) is a
+[cut-out figure](Animation.md#cut-out-rigs) on an entity. Its `rig` and `clips` are shared by every
+entity on the rig. Its `skin` is the index of the skin it shows, and its `mixer` plays the rig's
+clips [as a model's are played](Animation.md#a-rig-through-a-mixer).
+
+```cpp
+component::Figure figure{ .mixer = animation::Mixer(fades), .rig = rig, .clips = clips };
+figure.mixer.play(0, { .clip = walk, .end = (*clips)[walk].duration, .loops = true });
+registry().emplace<component::Figure>(entity, figure);
+...
+component::animate(registry(), step);                                    // in simulate()
+...
+component::solve(interpolated<component::Figure>(registry(), entity, alpha()), &solved);   // when drawing
+animation::rig::parts(*figure.rig, solved, figure.skin, &parts);
+```
+
+- **`animate(registry, step)`** moves every figure's mixer on by one step, then its
+  [springs](#constraints-on-an-entity). Call it in `simulate()`, after the entities have moved.
+- **The game draws the parts**, as
+  [LinesAndWorldQuads.md](rendering/LinesAndWorldQuads.md#drawing-a-cut-out-figure) describes. The
+  `place` it gives is the matrix of the entity's interpolated `Transform`, the space the springs
+  follow.
+- **`mixer.notices()`** lists what the step did, as a `Mixer`'s does. A `Fired` notice indexes
+  `Rig::events`.
+- A skin can change at any time. It is drawn changed for the whole of the step that changed it.
+- A figure with no `rig` solves to a pose with no joints. One with no `clips` stands in its setup
+  pose, and its constraints still solve.
+- Call `settle<Figure>` after replacing an entity's `mixer` with another one.
+
+### Constraints on an entity
+
+A skeleton's or a rig's [constraints](Animation.md#constraints) are shared by every entity that uses
+it. What one entity needs of its own is how its physics constraints swing. The
+[`animation::Springs`](Animation.md#springing-a-joint) in its `Mixer` or `Figure` hold that.
+
+- **In a step**, `advance()` and `animate()` step the clips, follow the resets the clips key, solve
+  the constraints over the pose the clips give, and move each spring on once.
+- **The springs follow the entity's `Transform`**, as it stands when the step is taken. Move the
+  entities first. An entity with no `Transform` stands at the origin.
+- **When drawing**, `realtime::entity::poses()` solves each model again. For anything else,
+  `solve(mixer, &solved)` and `solve(figure, &solved)` sample and solve again, and step nothing.
+  Give each what `interpolated()` returns. A foot held on a target is then on it in every frame, and
+  a tail swings smoothly between steps.
+- **In `simulate()`**, `solve()` on the component itself gives the pose at the end of the step, such
+  as where a hand is.
+- **When an entity is put somewhere else**, call `springs.reset()` to stop its swing or
+  `springs.carry()` to keep it, before the next step. Without either, the springs swing as if the
+  entity had crossed the distance. `settle<Transform>` alone does not tell them.
+- **Wind and gravity** are one `ecs::Forces` ([api/ecs/Forces.h](../../api/ecs/Forces.h)) for every
+  entity, given as the last argument of `advance()` and `animate()`. Each is a direction in the
+  world. By default the wind blows along x and things fall along -y.
+- **A `Mixer` with no `skeleton`** keeps its springs at rest, and `solve()` gives it a pose with no
+  joints. The renderer uses its mesh's own skeleton, so it solves the other constraints and draws
+  each physics joint at rest. A skeleton or a rig with no constraint costs nothing in a step.
+- **A skinned mesh with no `Mixer`** is drawn in its skeleton's rest pose, with the constraints
+  solved over it and each physics joint at rest.
+- **A game that changes the pose before it is solved**, such as one that moves a target joint to the
+  ground, cannot do so through these functions. It samples, steps and solves with
+  [`api/animation`](Animation.md#constraints), and `ecs::motion()` gives it the entity's step.
+
+Background: [ADR-0319](../adr/scene/0319-animation-physics-springs-advance-once-per-engine-step.md)
 
 ### Emitter
 
@@ -200,12 +282,14 @@ The rules:
 ```cpp
 MyEngine::MyEngine(const std::string& path) : v3d::engine::Engine(path) {
     interpolate<v3d::ecs::component::Transform>();
-    interpolate<v3d::ecs::component::Playback>();
+    interpolate<v3d::ecs::component::Mixer>();
+    interpolate<v3d::ecs::component::Figure>();
 }
 
 bool MyEngine::simulate(float step) {
     // ... move things ...
-    v3d::ecs::component::advance(registry(), step);
+    v3d::ecs::component::advance(registry(), step);   // every Mixer
+    v3d::ecs::component::animate(registry(), step);   // every Figure
     return true;
 }
 ```

@@ -15,12 +15,13 @@
 #include <api/type/Failure.h>
 #include <api/ui/component/Toolbar.h>
 #include <api/ui/component/menu/Bar.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Keyboard.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/CommandSet.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/HeadlessRun.h>
+#include <vertical3d/src/PanelSet.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Scripting.h>
@@ -28,12 +29,7 @@
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/chrome/CameraMenu.h>
 #include <vertical3d/src/control/CommandSearch.h>
-#include <vertical3d/src/control/ConsoleEditor.h>
-#include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Playback.h>
-#include <vertical3d/src/control/Panels.h>
-#include <vertical3d/src/control/PropertiesEditor.h>
-#include <vertical3d/src/control/RenderSettingsEditor.h>
 #include <vertical3d/src/control/RenderView.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/control/chrome/TopBar.h>
@@ -59,6 +55,8 @@
 
 #include <boost/shared_ptr.hpp>
 #include <entt/entt.hpp>
+
+struct SDL_KeyboardEvent;
 
 namespace v3d::editor {
 
@@ -181,7 +179,7 @@ class Controller final : public v3d::engine::Engine {
      * The first container the ui config lists after the editor's own. The top bar goes before it,
      * so it is drawn over the menu bar and under every dialog.
      **/
-    static constexpr const char* firstDialog = "chooser";
+    static constexpr const char* firstDialog = "prompt";
 
 #ifdef _WIN32
     static constexpr const char* MOYA = "moya.exe";
@@ -369,6 +367,13 @@ class Controller final : public v3d::engine::Engine {
     void runSearch();
 
     /**
+     * Give a key to the command search while it is up. It takes the arrows and Escape before the ui
+     * and the bindings do, so Escape closes it rather than quitting.
+     * @return whether it took the key
+     **/
+    bool searchKey(const SDL_KeyboardEvent& key);
+
+    /**
      * @return what the status bar says this frame
      **/
     control::chrome::Status status() const;
@@ -397,7 +402,8 @@ class Controller final : public v3d::engine::Engine {
     boost::shared_ptr<selection::ChosenCurveKey> curveKey_;
     boost::shared_ptr<v3d::engine::CameraProfiles> profiles_;
     boost::shared_ptr<control::RenderView> renderView_;
-    boost::shared_ptr<v3d::ui::shell::FileChooser> chooser_;
+    // the platform's file dialog, null until there is a window
+    boost::shared_ptr<v3d::ui::shell::FileDialog> dialog_;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt_;
     // the ui, the screen and the statistics overlay. The editor's menu is its own menu bar
     v3d::shell::Shell shell_;
@@ -421,9 +427,7 @@ class Controller final : public v3d::engine::Engine {
     boost::shared_ptr<control::chrome::Area> chrome_;
     boost::shared_ptr<control::CommandSearch> search_;
     // the panel that draws each kind of editor but a viewport
-    control::Panels panels_;
-    // every console, whose line takes the up and down arrows while it holds the keyboard
-    boost::shared_ptr<control::ConsoleEditor> console_;
+    PanelSet panels_;
     // the render session of each view in rendered shading
     boost::shared_ptr<view::RenderedViews> rendered_;
 

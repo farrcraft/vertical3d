@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/interchange/Scene.h>
+#include <api/material/Material.h>
 #include <vertical3d/src/scene/item/Item.h>
 
 #include <cstddef>
@@ -19,16 +20,20 @@
 namespace v3d::editor::scene {
 
 /**
- * The items a file's scene becomes, with their hierarchy and their curves, ready to be put into
- * a scene.
+ * The items and the materials a file's scene becomes, with the items' hierarchy and their curves,
+ * ready to be put into a scene.
  *
  * items, parents and curves run in step. An item's parent is an index into items, always an
  * earlier one, or none for an item at the top.
+ *
+ * A mesh item names the materials it wears by their ids. A texture of a material names a file by
+ * its whole path, or an image the interchange scene holds by the image's name.
  **/
 struct Import final {
     Items items;
     std::vector<std::optional<std::size_t>> parents;
     std::vector<Curves> curves;
+    std::vector<v3d::material::Material> materials;
     /**
      * What the file held that the scene cannot, or what could not be made, one line each.
      **/
@@ -52,6 +57,10 @@ struct Import final {
  * keys become Euler angles, each set the one closest to the key before. Linear and step keys
  * keep their interpolation. Cubic spline keys become Bezier keys, with the file's tangents as
  * slopes for a translation or a scale, and automatic slopes for a rotation.
+ *
+ * Each material becomes one of the scene's, with a new id, as look::importMaterials() makes it.
+ * A mesh's slots become its geometry's, and each item of the mesh wears each slot's material.
+ * Triangles in different slots are not joined.
  *
  * A file is read in metres, and every length is scaled into the scene's unit as it is made.
  **/

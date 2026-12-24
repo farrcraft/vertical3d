@@ -25,6 +25,9 @@ namespace v3d::moya::hydra::prim {
 
 /** What places a geometry prim, and whether it is rendered. **/
 struct Placing {
+    /** The material bound for each purpose, by USD's name for the purpose: empty for all. **/
+    using Bindings = std::map<std::string, PXR_NS::SdfPath>;
+
     /**
      * Its transform, at the frame as read() reads it. The reader of a prim that moves sets it
      * over the sampling interval.
@@ -41,8 +44,7 @@ struct Placing {
      * when the instancer gives none, and the prim is then a prototype of its own.
      **/
     PXR_NS::SdfPath prototype;
-    /** The material bound to it for each purpose, by USD's name for the purpose: empty for all. **/
-    std::map<std::string, PXR_NS::SdfPath> bindings;
+    Bindings bindings;
     /** The light link categories it is in, as OpenUSD's light linking scene index gives them. **/
     std::vector<PXR_NS::TfToken> categories;
     /** The parameters its primvars in moya's namespace set on its instance, as Shape reads. **/
@@ -56,6 +58,9 @@ struct Placing {
      * place is placed by the first, and noted.
      **/
     static Placing read(const PXR_NS::HdContainerDataSourceHandle & prim, std::vector<std::string> & notes);
+
+    /** The bindings a prim's material bindings schema gives. **/
+    static Bindings bindingsOf(const PXR_NS::HdContainerDataSourceHandle & prim);
 };
 
 };  // namespace v3d::moya::hydra::prim

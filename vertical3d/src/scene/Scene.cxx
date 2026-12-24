@@ -7,6 +7,8 @@
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
+#include <api/material/Id.h>
+#include <api/material/Material.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -35,6 +37,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/mat4x4.hpp>
@@ -475,21 +478,38 @@ boost::shared_ptr<item::Item> Scene::named(const std::string& name) const {
 /**
  **/
 std::string Scene::available(const std::string& wanted, const item::Item& item) const {
-    std::string name = wanted.empty() ? item::name(item.kind()) : wanted;
     std::unordered_set<std::string> taken;
     for (const boost::shared_ptr<item::Item>& other : items_) {
         if (other.get() != &item) {
             taken.insert(other->name());
         }
     }
-    if (!taken.contains(name)) {
-        return name;
+    return unused(wanted.empty() ? item::name(item.kind()) : wanted, taken);
+}
+
+/**
+ **/
+std::string Scene::available(const std::string& wanted, const v3d::material::Id& id) const {
+    std::unordered_set<std::string> taken;
+    for (const boost::shared_ptr<const v3d::material::Material>& other : materials_) {
+        if (other->id != id) {
+            taken.insert(other->name);
+        }
     }
-    std::string stem = name;
-    const std::size_t dot = name.rfind('.');
-    if (dot != std::string::npos && name.size() - dot > 3 &&
-        std::all_of(name.begin() + static_cast<std::ptrdiff_t>(dot) + 1, name.end(), [](char letter) { return letter >= '0' && letter <= '9'; })) {
-        stem = name.substr(0, dot);
+    return unused(wanted.empty() ? "Material" : wanted, taken);
+}
+
+/**
+ **/
+std::string Scene::unused(const std::string& wanted, const std::unordered_set<std::string>& taken) {
+    if (!taken.contains(wanted)) {
+        return wanted;
+    }
+    std::string stem = wanted;
+    const std::size_t dot = wanted.rfind('.');
+    if (dot != std::string::npos && wanted.size() - dot > 3 &&
+        std::all_of(wanted.begin() + static_cast<std::ptrdiff_t>(dot) + 1, wanted.end(), [](char letter) { return letter >= '0' && letter <= '9'; })) {
+        stem = wanted.substr(0, dot);
     }
     for (std::size_t number = 1;; ++number) {
         std::string digits = std::to_string(number);
@@ -503,6 +523,105 @@ std::string Scene::available(const std::string& wanted, const item::Item& item) 
             return candidate;
         }
     }
+}
+
+/**
+ **/
+const Materials& Scene::materials() const noexcept {
+    return materials_;
+}
+
+/**
+ **/
+boost::shared_ptr<const v3d::material::Material> Scene::material(const v3d::material::Id& id) const {
+    const auto found = std::ranges::find_if(materials_, [&id](const boost::shared_ptr<const v3d::material::Material>& each) { return each->id == id; });
+    return found == materials_.end() ? boost::shared_ptr<const v3d::material::Material>() : *found;
+}
+
+/**
+ **/
+boost::shared_ptr<const v3d::material::Material> Scene::materialNamed(const std::string& name) const {
+    const auto found = std::ranges::find_if(materials_, [&name](const boost::shared_ptr<const v3d::material::Material>& each) { return each->name == name; });
+    return found == materials_.end() ? boost::shared_ptr<const v3d::material::Material>() : *found;
+}
+
+/**
+ **/
+boost::shared_ptr<const v3d::material::Material> Scene::add(const v3d::material::Material& material) {
+    if (this->material(material.id)) {
+        return boost::shared_ptr<const v3d::material::Material>();
+    }
+    return hold(boost::make_shared<v3d::material::Material>(material));
+}
+
+/**
+ **/
+boost::shared_ptr<const v3d::material::Material> Scene::replace(const v3d::material::Material& material) {
+    // the material given may be the one the scene holds, which the removal can free
+    const boost::shared_ptr<v3d::material::Material> held = boost::make_shared<v3d::material::Material>(material);
+    if (!take(held->id)) {
+        return boost::shared_ptr<const v3d::material::Material>();
+    }
+    return hold(held);
+}
+
+/**
+ **/
+bool Scene::remove(const v3d::material::Id& id) {
+    // the id given may be the held material's own, which the removal can free
+    const v3d::material::Id gone = id;
+    if (!take(gone)) {
+        return false;
+    }
+    for (const Worn& each : wearing(gone)) {
+        item::Mesh::Mapping left = each.mesh->materials();
+        left.erase(each.slot);
+        each.mesh->materials(left);
+    }
+    return true;
+}
+
+/**
+ **/
+std::vector<Scene::Worn> Scene::wearing(const v3d::material::Id& id) const {
+    std::vector<Worn> found;
+    for (const boost::shared_ptr<item::Item>& each : items_) {
+        const boost::shared_ptr<item::Mesh> mesh = as<item::Mesh>(each);
+        if (!mesh) {
+            continue;
+        }
+        for (const auto& [slot, material] : mesh->materials()) {
+            if (material == id) {
+                found.push_back({ .mesh = mesh, .slot = slot });
+            }
+        }
+    }
+    return found;
+}
+
+/**
+ **/
+bool Scene::take(const v3d::material::Id& id) {
+    const auto matches = [&id](const boost::shared_ptr<const v3d::material::Material>& each) { return each->id == id; };
+    if (std::erase_if(materials_, matches) == 0) {
+        return false;
+    }
+    revise();
+    return true;
+}
+
+/**
+ **/
+boost::shared_ptr<const v3d::material::Material> Scene::hold(const boost::shared_ptr<v3d::material::Material>& held) {
+    if (held->id.nil()) {
+        held->id = v3d::material::Id::make();
+    }
+    held->name = available(held->name, held->id);
+    const auto place = std::ranges::find_if(materials_,
+        [&held](const boost::shared_ptr<const v3d::material::Material>& each) { return each->name > held->name; });
+    materials_.insert(place, held);
+    revise();
+    return held;
 }
 
 /**
@@ -549,6 +668,7 @@ void Scene::clear() noexcept {
     curves_.clear();
     settled_.clear();
     components_.clear();
+    materials_.clear();
     timeline_ = Timeline();
     renderSettings_ = RenderSettings();
     nextDocumentId_ = 1;

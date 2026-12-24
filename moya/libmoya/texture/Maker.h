@@ -23,9 +23,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 /**
  * The textures moya reads: tiled, mipmapped OpenEXR files, and the maker that writes them
@@ -58,8 +58,9 @@ std::string wrapName(Wrap wrap);
  *   kWidest. A box of width one averages the two by two texels of the level above that one texel
  *   covers.
  * - colourSpace is a colour space's name or role in the configuration. Empty reads the image in
- *   its own space: an EXR file's chromaticities, linear Rec. 709 for an EXR file with none, and
- *   sRGB for any other image. A space that holds data, as Raw does, keeps the image's values.
+ *   the space the file states. A file that states none is read as linear Rec. 709 when it holds
+ *   halves or floats, and as sRGB when it holds integers. A space that holds data, as Raw does,
+ *   keeps the image's values, and so does a file that states data.
  * - data keeps the image's values whatever colourSpace names.
  **/
 struct Making {
@@ -96,7 +97,7 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
 /**
  * The shape of the texture make() makes of an image: the image's size, and the channels make()
  * writes. A colour image's texture holds R, G and B, and A where the image has an alpha. A data
- * image's keeps the image's channels. An EXR file's header alone is read.
+ * image's keeps the image's channels. The file's header alone is read.
  *
  * @param picture the image, as UTF-8
  * @param data whether the image is read as data
@@ -107,30 +108,30 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
 /**
  * Makes a texture file from an image, as RI's MakeTexture does.
  *
- * The image is an OpenEXR file, or a PNG, JPEG, TGA or BMP file. An EXR file's R, G, B and A
- * channels are read, or its Y and A. Any other image's channels are those its reader gives, each
- * of 8 bits, and a PNG reader gives a grey image as R, G and B.
+ * The image is of any format image::production::read() reads, at the depth the file stores. Its R,
+ * G, B and A channels are read, or its grey and A. A grey PNG or JPEG file is read as R, G and B.
  *
  * A colour image is converted into ACEScg before its levels are filtered, so they average light.
  * Its texture holds R, G, B and A if the image has an alpha, which is not converted. A grey colour
  * image becomes R, G and B. A data image keeps its values and its channels, Y for one, Y and A for
- * two. An EXR file whose chromaticities name none of exr::kLinearIds' spaces is read as linear
+ * two. An EXR file whose chromaticities name none of colour::LINEAR_IDS' spaces is read as linear
  * Rec. 709, and the log says so.
  *
  * The texture is a tiled OpenEXR file of 64 by 64 texel tiles, every level held, compressed by
- * ZIP. Its values are floats when the image's are, and halves otherwise. Its wrapmodes attribute
- * names the s and t modes, as "periodic,clamp", and a colour texture's chromaticities are
- * ACEScg's. The file is written beside the texture first and moved into place, so a reader never
- * sees half of one.
+ * ZIP. Its values are 32-bit floats when the image's are, and halves otherwise. Its wrapmodes
+ * attribute names the s and t modes, as "periodic,clamp", and a colour texture's chromaticities
+ * are ACEScg's. The file is written beside the texture first and moved into place, so a reader
+ * never sees half of one.
  *
  * @param picture the image, as UTF-8
  * @param texture the texture file written, as UTF-8
  * @param logger the log the image's readers and the maker's warnings write to, never null
  * @throws std::invalid_argument for a width widthAllowed() refuses, which a caller checks first
  * @return why no texture was made: the image cannot be read, its colour space is not in the
- *         configuration, or the texture cannot be written. Nothing is left at the texture's path
+ *         configuration, or the texture cannot be written. No partial file is left, and a file
+ *         already at the texture's path stays as it was
  **/
-[[nodiscard]] std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making, const colour::Config & config,
+[[nodiscard]] std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making, const v3d::colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger);
 
 };  // namespace v3d::moya::texture

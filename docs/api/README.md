@@ -13,8 +13,10 @@ and says where to read next. It ends with a glossary of the terms the other api 
 
 Each directory under `api/` is one library. Its CMake target is `v3dlib_<name>`, and a project
 outside the tree links it as `v3d::<name>`. Its namespace follows its path, so `api/type/camera`
-is `v3d::type::camera`. Two libraries sit inside another library's directory: `asset_media` in
-`api/asset/media` and `interchange_usd` in `api/interchange/usd`.
+is `v3d::type::camera`. Six libraries sit inside another library's directory: `asset_media` in
+`api/asset/media`, `image_production` in `api/image/production`, `interchange_gltf` and
+`interchange_usd` in `api/interchange/gltf` and `api/interchange/usd`, and `material_materialx`
+and `material_textures` in `api/material/materialx` and `api/material/textures`.
 
 | Library | What it is for |
 |---|---|
@@ -23,6 +25,7 @@ is `v3d::type::camera`. Two libraries sit inside another library's directory: `a
 | [`asset_media`](../../api/asset/media/) | The loaders for pictures (png, jpeg, tga, bmp) and glTF models, and sprite sheets. |
 | [`audio`](../../api/audio/) | Sound playback over SDL3_mixer with a listener and placed voices, the loader for wav files, and FMOD Studio events when built with FMOD. |
 | [`brep`](../../api/brep/) | Boundary representation meshes with half-edge topology and named attributes on their parts, which the editor models with. |
+| [`colour`](../../api/colour/) | Colour spaces through OpenColorIO: a configuration, the spaces and displays it names, and the conversions between them. It is the one api library that links OpenColorIO. See [Colour.md](Colour.md). |
 | [`curve`](../../api/curve/) | Curves of four types (poly, Bezier, Catmull-Rom and NURBS), their evaluation, and their conversion to the basis curves renderers take. See [Curves.md](Curves.md). |
 | [`database`](../../api/database/) | A connection to a SQLite database, its statements and its transactions. See [Database.md](Database.md). |
 | [`ecs`](../../api/ecs/) | Shared components and helpers over the EnTT entity registry, and the particle effects its emitter steps. |
@@ -31,11 +34,16 @@ is `v3d::type::camera`. Two libraries sit inside another library's directory: `a
 | [`font`](../../api/font/) | Rasterizes a typeface with FreeType into a texture atlas and lays out text. |
 | [`grid`](../../api/grid/) | Tile boards: pathfinding, line of sight, terrain from a picture, and overlay geometry. |
 | [`image`](../../api/image/) | Image readers and writers for png, jpeg, tga and bmp, cropping, comparison, the texture atlas and sprite sheet packing. |
+| [`image_production`](../../api/image/production/) | Images in the formats production tools exchange, among them EXR, TIFF, HDR and PSD, read and written with the colour space each file states. It is the one api library that links OpenImageIO. See [ProductionImages.md](ProductionImages.md). |
 | [`input`](../../api/input/) | Keyboard and mouse devices, and the state of what is held and what changed this frame. |
-| [`interchange`](../../api/interchange/) | Scenes read from and written to glTF in no format's terms: nodes, polygon meshes, cameras, lights, curves and keys. See [Interchange.md](Interchange.md). |
-| [`interchange_usd`](../../api/interchange/usd/) | The USD reader, which fills the same scene. It is the one library that links OpenUSD. |
+| [`interchange`](../../api/interchange/) | Scenes in no format's terms: nodes, polygon meshes, materials, cameras, lights, curves and keys. It opens every glTF file the api reads. See [Interchange.md](Interchange.md). |
+| [`interchange_gltf`](../../api/interchange/gltf/) | Scenes read from and written to glTF, with the materials a file holds translated onto OpenPBR. |
+| [`interchange_usd`](../../api/interchange/usd/) | Scenes read from and written to USD, with the materials a stage holds translated onto OpenPBR. It is the one library that links OpenUSD. |
 | [`log`](../../api/log/) | The process log, a thin wrapper over spdlog. |
-| [`model`](../../api/model/) | The geometry, materials, skeleton and clips a model file gives. |
+| [`material`](../../api/material/) | Materials as plain data: OpenPBR Surface's inputs, each a constant, a texture, a mesh attribute or a pattern's output, and OpenPBR's table of inputs. See [Materials.md](Materials.md). |
+| [`material_materialx`](../../api/material/materialx/) | Materials written to and read from MaterialX documents, checked against MaterialX's definitions, and other surfaces translated onto OpenPBR. It is the one api library that links MaterialX. |
+| [`material_textures`](../../api/material/textures/) | Texture sets, the images a painter writes for one surface, read into a material and written from one by presets that say how the files are named and packed. |
+| [`model`](../../api/model/) | The geometry, materials, skeleton, clips and events a model file gives. |
 | [`render`](../../api/render/) | The Vulkan realtime renderer: the surface it presents to, frames, passes, draw items, canvases, sprites, meshes and lighting. |
 | [`rib`](../../api/rib/) | RIB, the RenderMan Interface Bytestream: its reader, writer and recorder, and the requests a handler takes. moya reads it and the editor writes it. It uses no Vulkan and no SDL. |
 | [`script`](../../api/script/) | TypeScript run on QuickJS: a runtime that strips a script's types and runs it, with the functions a host binds into it. See [Scripting.md](Scripting.md). |
@@ -57,7 +65,8 @@ rows of the libraries it links. Every library also links Boost.
 | `log` | none | spdlog |
 | `version` | none | (Boost only) |
 | `type` | none | glm |
-| `animation` | type | glm |
+| `curve` | type | glm |
+| `animation` | curve, type | glm |
 | `grid` | type | glm |
 | `image` | log, type | libpng, libjpeg, NanoSVG, glm |
 | `asset` | log, type | (Boost only) |
@@ -65,12 +74,17 @@ rows of the libraries it links. Every library also links Boost.
 | `database` | none | SQLite |
 | `ecs` | animation, type | glm, EnTT |
 | `brep` | type | glm |
-| `curve` | type | glm |
+| `colour` | type | **OpenColorIO**, glm |
+| `image_production` | colour, image, type | **OpenImageIO**, glm |
 | `model` | animation | glm |
 | `font` | log, image, type | FreeType, HarfBuzz, ICU, ThorVG, glm |
 | `input` | event, type | **SDL3**, glm, EnTT |
-| `interchange` | asset, brep, curve, type | cgltf, glm |
-| `interchange_usd` | interchange, curve, type | **OpenUSD**, glm |
+| `material` | none | glm |
+| `material_materialx` | material, type | **MaterialX**, glm |
+| `interchange` | asset, curve, material, type | cgltf, glm |
+| `interchange_gltf` | asset, brep, interchange, material, material_materialx, type | cgltf, glm |
+| `interchange_usd` | asset, interchange, curve, material, material_materialx, type | **OpenUSD**, glm |
+| `material_textures` | asset, colour, image, image_production, material, type | glm |
 | `asset_media` | log, animation, asset, image, interchange, model, type | cgltf, glm |
 | `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |
 | `rib` | log, type | glm |
@@ -85,9 +99,14 @@ The same picture as layers, lowest first. A library uses only libraries in the r
 
 ```
 log   type   database   version             no device, no window
-image  asset  animation  brep  curve  grid  rib  script
+image  asset  animation  brep  curve  grid  material  rib  script
 ecs  model  interchange
-interchange_usd                            OpenUSD
+material_materialx                         MaterialX
+interchange_gltf                           MaterialX (through material_materialx)
+interchange_usd                            OpenUSD, MaterialX (through material_materialx)
+colour                                     OpenColorIO
+image_production                           OpenImageIO, OpenColorIO
+material_textures                          OpenImageIO, OpenColorIO (through image_production)
 font   asset_media  event
 input  window                              SDL3
 audio                                      SDL3_mixer
@@ -126,12 +145,16 @@ variable. [UsingTheApi.md](UsingTheApi.md) covers that.
 | Use a camera | [Cameras.md](Cameras.md) |
 | Use models, or load glTF | [Models.md](Models.md) |
 | Read a glTF file or a USD stage as a scene of nodes, meshes, cameras and lights | [Interchange.md](Interchange.md) |
+| Describe a surface's look, or read and write it as MaterialX | [Materials.md](Materials.md) |
 | Use animation or particle effects | [Animation.md](Animation.md) |
-| Draw, evaluate or convert curves: poly, Bezier, Catmull-Rom and NURBS | [Curves.md](Curves.md) |
+| Pose a figure with IK, physics or another constraint while it plays | [Animation.md](Animation.md#constraints) |
+| Draw, evaluate, measure or convert curves: poly, Bezier, Catmull-Rom and NURBS | [Curves.md](Curves.md) |
 | Run TypeScript, and let it call your own functions | [Scripting.md](Scripting.md) |
 | Build a tile board with paths and sight lines | [Grid.md](Grid.md) |
 | Load files and JSON documents, or write them | [Assets.md](Assets.md) |
 | Read, write or pack images | [Images.md](Images.md) |
+| Read or write EXR, TIFF, HDR, PSD or 16 bit images, with their colour spaces | [ProductionImages.md](ProductionImages.md) |
+| Convert between colour spaces, or show a picture on a display | [Colour.md](Colour.md) |
 | Lay out text with a font | [Fonts.md](Fonts.md) |
 | Change the realtime renderer itself | [../internals/realtime/](../internals/realtime/README.md) |
 | Change the ui library itself | [../internals/ui/](../internals/ui/README.md) |
@@ -257,6 +280,11 @@ Terms are grouped by subject. Each entry links to the document that covers it.
 - **Skeleton, clip, pose, palette** — a model's joints; a named animation; every joint's local
   transform at one time; the matrices a skinned vertex is moved by. See
   [Animation.md](Animation.md#animation).
+- **Constraint** — a rule that poses joints after the clips have, such as a foot held on a target. A
+  **solver** is the class that works one out, and the **solved pose** is the result. See
+  [Animation.md](Animation.md#constraints).
+- **Cut-out rig** — painted parts on 2D joints, played by clips as a skeleton is. See
+  [Animation.md](Animation.md#cut-out-rigs).
 - **Emitter** — the description of what a particle effect spawns and how the particles move.
   See [Animation.md](Animation.md#particle-effects) and [ECS.md](ECS.md#emitter).
 - **Hand (handedness)** — which way a camera crosses its basis vectors, and so which world

@@ -35,9 +35,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::device {
 class CpuDevice;
@@ -78,6 +78,9 @@ struct Prototypes {
 
     /** The face of its mesh each triangle was cut from, and the curve each segment was. **/
     std::vector<std::uint32_t> faces;
+
+    /** The slot of each triangle of every mesh whose faces are not all in slot 0. **/
+    std::vector<std::uint32_t> slots;
 
     /**
      * Every geometry's primvars that shading reads, as their first sample holds them, spread over
@@ -162,6 +165,12 @@ struct Prototypes {
  * - an instance of curves that cannot be cut into segments: a curve of fewer than two vertices,
  *   one whose vertices make no whole segments, or counts that do not add up to the points.
  *
+ * An instance keeps its list of materials by slot. A material that is null or was removed leaves
+ * its slot with none, and an instance whose every material does so names none at all. A mesh or a
+ * subdivision surface gives each triangle the slot of the face it was cut from. A slot below zero
+ * is one no list has an entry for. One whose count of slots is not that of its faces has every
+ * face in slot 0, and is reported.
+ *
  * An instance whose prototype was removed places nothing. One whose group was removed is in no
  * group, and so is placed by nothing. A transformation, a mesh's points, a point cloud's centres
  * and widths, and a quadric's dimensions keep every sample, at their own times. A quadric's
@@ -177,13 +186,14 @@ struct Prototypes {
  * caps. Each is visible to indirect rays, to camera rays only while its camera parameter is 1,
  * and never to shadow rays.
  *
- * A surface's displacement runs on the device, and converts its colours into ACEScg by the
- * configuration.
+ * A subdivision surface is displaced face by face, each by the material of its slot where the
+ * surface is nearest the camera. A surface's displacement runs on the device, and converts its
+ * colours into ACEScg by the configuration.
  **/
-Prototypes gather(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger);
+Prototypes gather(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger);
 
 /** The prototypes gather() gives, each geometry the cache holds placed from it, as Cache says. **/
-Prototypes gather(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
+Prototypes gather(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
     Cache & cache);
 
 /**

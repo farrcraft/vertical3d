@@ -7,6 +7,7 @@
 
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
+#include <api/animation/rig/Solved.h>
 #include <api/animation/rig/attachment/BoundingBox.h>
 #include <api/animation/rig/attachment/Path.h>
 #include <api/animation/rig/attachment/Point.h>
@@ -26,12 +27,12 @@
 
 namespace v3d::animation::rig {
 
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the skin then the slot, as in parts()
-std::optional<Outline> outline(const Rig& rig, const Pose& pose, std::size_t skin, std::uint16_t slot) {
+namespace {
+
+std::optional<Outline> traced(const Rig& rig, const Pose& pose, const internal::Figure& figure, std::uint16_t slot) {
     if (slot >= rig.slots.size() || slot >= pose.slots.size()) {
         return std::nullopt;
     }
-    const internal::Figure figure(rig, pose, skin);
     const std::uint16_t joint = rig.slots[slot].joint;
     const std::optional<std::uint32_t> shown = figure.attachment(slot, pose.slots[slot].attachment);
     if (!shown || !figure.shown(joint)) {
@@ -56,6 +57,18 @@ std::optional<Outline> outline(const Rig& rig, const Pose& pose, std::size_t ski
         return std::nullopt;
     }
     return result;
+}
+
+};  // namespace
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the skin then the slot, as in parts()
+std::optional<Outline> outline(const Rig& rig, const Pose& pose, std::size_t skin, std::uint16_t slot) {
+    return traced(rig, pose, internal::Figure(rig, pose, skin), slot);
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the skin then the slot, as in parts()
+std::optional<Outline> outline(const Rig& rig, const Solved& solved, std::size_t skin, std::uint16_t slot) {
+    return traced(rig, solved.pose(), internal::Figure(rig, solved, skin), slot);
 }
 
 };  // namespace v3d::animation::rig

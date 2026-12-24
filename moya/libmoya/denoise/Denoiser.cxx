@@ -162,16 +162,19 @@ internal::Device & Denoiser::made() {
     }
     const device::Device::Denoising denoising = device_.denoising();
     if (denoising.kind != device::Device::Denoising::Kind::Cpu) {
-        made_->device = denoising.kind == device::Device::Denoising::Kind::Hip ? oidn::newHIPDevice(denoising.ordinal, nullptr)
-                                                                               : oidn::newCUDADevice(denoising.ordinal, nullptr);
-        made_->device.commit();
-        const char * message = nullptr;
-        if (made_->device.getError(message) == oidn::Error::None) {
-            return *made_;
+        std::string refused = denoising.refused;
+        if (refused.empty()) {
+            made_->device = denoising.kind == device::Device::Denoising::Kind::Hip ? oidn::newHIPDevice(denoising.ordinal, nullptr)
+                                                                                   : oidn::newCUDADevice(denoising.ordinal, nullptr);
+            made_->device.commit();
+            const char * message = nullptr;
+            if (made_->device.getError(message) == oidn::Error::None) {
+                return *made_;
+            }
+            refused = message == nullptr ? "no reason given" : message;
         }
         if (logger_) {
-            logger_->get()->warn("OIDN cannot denoise on {}: {}, so it denoises copies of its pictures on the CPU", device_.name(),
-                message == nullptr ? "no reason given" : message);
+            logger_->get()->warn("OIDN cannot denoise on {}: {}, so it denoises copies of its pictures on the CPU", device_.name(), refused);
         }
         made_->copied = true;
     }

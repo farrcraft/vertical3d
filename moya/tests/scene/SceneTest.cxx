@@ -6,6 +6,7 @@
 #include <api/type/Failure.h>
 #include <moya/libmoya/scene/Change.h>
 #include <moya/libmoya/scene/Declaration.h>
+#include <moya/libmoya/scene/Description.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kind.h>
 #include <moya/libmoya/scene/Kinds.h>
@@ -218,6 +219,28 @@ BOOST_AUTO_TEST_CASE(moya_scene_the_null_handle_sets_a_handle_back_to_nothing_te
     const scene::Handle output = moya.create("output", "picture");
     moya.set(output, "channels", scene::Value::handles({}));
     BOOST_CHECK_THROW(moya.set(output, "channels", scene::Value::handles({ scene::Handle {} })), std::invalid_argument);
+}
+
+/**
+ * An instance lists a material for each slot of what it places. A null handle in the list leaves
+ * its slot with none, and one material alone is a list of one. The description writes each entry.
+ **/
+BOOST_AUTO_TEST_CASE(moya_scene_an_instance_lists_materials_with_gaps_test) {
+    scene::Scene scene(scene::kinds());
+    const scene::Handle red = scene.create("material", "red");
+    const scene::Handle blue = scene.create("material", "blue");
+    const scene::Handle placed = scene.create("instance", "placed");
+    scene.set(placed, "material", scene::Value::handles({ red, {}, blue }));
+    BOOST_CHECK_THROW(scene.set(placed, "material", scene::Value::handles({ red, placed })), std::invalid_argument);
+    scene.commit();
+    scene.apply();
+    BOOST_TEST((scene.value(placed, "material").handleArray() == std::vector<scene::Handle> { red, {}, blue }));
+    BOOST_TEST(scene::describe(scene).find("    material handle[3] = material \"red\" none material \"blue\"\n") != std::string::npos);
+
+    scene.set(placed, "material", scene::Value::handle(blue));
+    scene.commit();
+    scene.apply();
+    BOOST_TEST((scene.value(placed, "material").handleArray() == std::vector<scene::Handle> { blue }));
 }
 
 /**

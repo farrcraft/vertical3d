@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/film/Compare.h>
@@ -106,7 +106,7 @@ film::Snapshot sphereOf(const std::string & definition, const Inputs & inputs, u
     scene::Scene scene(scene::kinds());
     buildSphere(scene, definition, inputs);
     CpuDevice device(threads, newest);
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
+    return integrate::render(device, scene, {}, v3d::colour::Config()).value();
 }
 
 /** Whether two colours are each within kNear of the other in every component. **/

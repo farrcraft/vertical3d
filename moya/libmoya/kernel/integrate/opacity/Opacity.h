@@ -32,25 +32,28 @@ inline constexpr float kFloatStep = 1.0F / 16777216.0F;
 inline constexpr float kFloatSteps = 16777216.0F;
 
 /**
- * The opacity of the surface a ray met, from zero where it is cut away to one. A surface whose
- * material is not cut out is opaque, and a boundary is clear. A cut-out material's program gives
+ * The opacity of the surface a ray met, from zero where it is cut away to one. A face with no
+ * material, or whose material is not cut out, is opaque, and a boundary is clear. A traversal asks
+ * about every face of a geometry when any of them is cut out, so an opaque one is told by its
+ * material alone, before anything is shaded. A cut-out material's program gives
  * it at the hit where it varies, reading its images at their finest level: a layered material's
  * as its OpenPBR opacity, and a flattened one's at its treeOpacity register. Otherwise the opacity
  * the material holds gives it.
  **/
 template <texture::Texels X>
 MOYA_KERNEL float opacityAt(const surface::Surfaces & surfaces, const X & textures, const geometry::Hit & hit, const geometry::Ray & ray) {
-    const surface::ShadingPoint point = surfaces.at(hit, ray);
-    if (!point.found() || point.material == surface::kNoMaterial) {
+    const std::uint32_t named = surfaces.materialOf(hit);
+    if (named == surface::kNoMaterial) {
         return 1.0F;
     }
-    const surface::Material & material = surfaces.materials[point.material];
+    const surface::Material & material = surfaces.materials[named];
     if (material.boundary != 0U) {
         return 0.0F;
     }
     if (!material.cutOut()) {
         return 1.0F;
     }
+    const surface::ShadingPoint point = surfaces.at(hit, ray);
     float opacity = material.surface.geometryOpacity;
     if (material.programmedOpacity != 0U && material.flattened != 0U && material.treeOpacity < program::kRegisters) {
         float registers[program::kRegisters] {};

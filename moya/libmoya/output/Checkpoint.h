@@ -35,7 +35,9 @@ namespace v3d::moya::output {
  * filled by zeros, and their count the header's moya/guideWords. Every value is kept exactly.
  *
  * The file is written beside the path, with .partial added to its name, and then renamed over
- * the path, so a render stopped while it writes leaves the checkpoint before.
+ * the path, so a render stopped while it writes leaves the checkpoint before. When the rename
+ * fails, the checkpoint before stays at the path, and the new one stays whole in the .partial
+ * file.
  *
  * @param path the file, as UTF-8
  * @throws std::invalid_argument when the state's floats or flags do not fill its resolution

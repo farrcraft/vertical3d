@@ -5,6 +5,7 @@ add_executable(imagetool "SheetRequest.h" "imagetool.cxx")
 target_link_libraries(imagetool PRIVATE
 		v3dlib_log
 		v3dlib_image
+		v3dlib_image_production
 		v3dlib_asset
 		v3dlib_asset_media
 		v3dlib_type

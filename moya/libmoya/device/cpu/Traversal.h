@@ -29,7 +29,7 @@ namespace v3d::moya::device::cpu {
  *
  * A ray enters an instance only when the instance is visible to its kind and the chain it is
  * inside has room for one more. A hit's chain is the instances it entered, outermost first. The
- * filter is asked about a hit only when the chain's material is cut out.
+ * filter is asked about a hit only when the chain names a material that is cut out.
  *
  * Only the CPU's libraries define nearest() and any(), each for its own instruction set. libmoya
  * fills the arrays and passes the traversal to a library's entry point, and never calls either.

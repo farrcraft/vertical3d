@@ -17,7 +17,6 @@
 #include <moya/libmoya/scene/build/Parameters.h>
 #include <pxr/base/gf/vec2d.h>
 #include <pxr/imaging/hd/dataSourceLegacyPrim.h>
-#include <pxr/imaging/hd/materialBindingsSchema.h>
 #include <pxr/imaging/hd/renderSettingsSchema.h>
 #include <pxr/imaging/hd/sceneGlobalsSchema.h>
 #include <pxr/imaging/hd/sceneIndex.h>
@@ -49,7 +48,6 @@
 #include "prim/Primvar.h"
 #include "prim/Settings.h"
 #include "prim/Shape.h"
-#include "prim/Volume.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -91,7 +89,7 @@ std::string nameOf(const PXR_NS::SdfPath & path, const prim::Instancer & instanc
 };  // namespace
 
 Walk::Walk(scene::Scene & scene, const boost::shared_ptr<v3d::log::Logger> & logger)
-    : scene_(scene), logger_(logger), setter_(scene, logger), materials_(scene, setter_), products_(scene, setter_) {
+    : scene_(scene), logger_(logger), setter_(scene, logger), materials_(scene, setter_), subsets_(setter_), fields_(scene, setter_), products_(scene, setter_) {
     options_ = scene_.create("options", "options");
 }
 
@@ -142,9 +140,9 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
         drop(held);
     }
     if (notice.type == PXR_NS::HdLegacyPrimTypeTokens->openvdbAsset) {
-        readField(path, index);
-    } else if (const auto held = fields_.find(path); held != fields_.end()) {
-        drop(held);
+        made_ = fields_.read(path, index->GetPrim(path).dataSource) || made_;
+    } else {
+        made_ = fields_.remove(path) || made_;
     }
     if (notice.type == PXR_NS::HdLegacyPrimTypeTokens->field3dAsset) {
         setter_.warn("hdMoya: the field " + path.GetString() + " is a Field3D file's, which moya does not read, so it is left out");
@@ -159,9 +157,11 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
     } else {
         made_ = materials_.remove(path) || made_;
     }
-    // an instance names one material, so a subset of a mesh's faces takes the mesh's
-    if (notice.type == PXR_NS::HdPrimTypeTokens->geomSubset && PXR_NS::HdMaterialBindingsSchema::GetFromParent(index->GetPrim(path).dataSource)) {
-        setter_.warn("hdMoya: the geometry subset " + path.GetString() + " is bound to a material, which moya does not give part of a mesh, so it is left out");
+    if (notice.type == PXR_NS::HdPrimTypeTokens->geomSubset) {
+        subsets_.read(path, index->GetPrim(path).dataSource);
+        slotted_ = false;
+    } else if (subsets_.remove(path)) {
+        slotted_ = false;
     }
     if (notice.type == PXR_NS::HdPrimTypeTokens->renderSettings) {
         settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
@@ -199,11 +199,15 @@ void Walk::dirtied(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseR
     if (instancers_.contains(path)) {
         readInstancer(path, index);
     }
-    if (fields_.contains(path)) {
-        readField(path, index);
+    if (fields_.find(path)) {
+        made_ = fields_.read(path, index->GetPrim(path).dataSource) || made_;
     }
     if (materials_.find(path)) {
         readMaterial(path, index);
+    }
+    if (subsets_.holds(path)) {
+        subsets_.read(path, index->GetPrim(path).dataSource);
+        slotted_ = false;
     }
     if (settings_.contains(path)) {
         settings_[path] = prim::Settings::read(index->GetPrim(path).dataSource);
@@ -291,19 +295,6 @@ void Walk::readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneInde
     made_ = true;
 }
 
-void Walk::readField(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
-    const prim::Field field = prim::Field::read(index->GetPrim(path).dataSource);
-    for (const std::string & note : field.notes) {
-        setter_.warn("hdMoya: the field " + path.GetString() + " " + note);
-    }
-    auto [held, fresh] = fields_.try_emplace(path);
-    if (fresh) {
-        held->second.handle = scene_.create("openVDBAsset", path.GetString());
-        made_ = true;
-    }
-    made_ = setter_.reassign(held->second.handle, "openVDBAsset", held->second.set, field.parameters) || made_;
-}
-
 void Walk::readMaterial(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     const prim::Material material = prim::Material::read(path, index->GetPrim(path).dataSource, unnamed_);
     for (const std::string & note : material.notes) {
@@ -355,6 +346,7 @@ void Walk::readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type,
         write(shaped.group, shaped.parts[at], shape.parts[at], primvars[at]);
     }
     shaped.placing = shape.placing;
+    slotted_ = false;
     readGlow(path, shaped, type, prim);
 }
 
@@ -390,8 +382,10 @@ bool Walk::remakes(const Shaped & shaped, const prim::Shape & shape, const std::
 }
 
 void Walk::write(const scene::Handle & group, Made & made, const prim::Shape::Part & part, const Admitted & primvars) {
-    // a volume's fields are named by bindAll(), once every field prim of the batch is read
+    // a volume's fields are named by bindAll(), and a mesh's slots given by slotAll(), once every
+    // prim of the batch is read
     made.fields = part.fields;
+    made.faces = part.faces;
     made_ = setter_.reassign(made.geometry, made.kind, made.set, prim::sampledOf(part.parameters, part.motion)) || made_;
     for (const auto & [name, declaration] : primvars) {
         if (const auto declared = made.declared.find(name); declared != made.declared.end() && sameAs(declared->second, declaration)) {
@@ -438,6 +432,9 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
         }
     }
     made_ = materials_.removeUnder(path) || made_;
+    // a volume that names a removed field is named again by bindAll() before the batch is committed
+    made_ = fields_.removeUnder(path) || made_;
+    slotted_ = !subsets_.removeUnder(path) && slotted_;
     for (auto lit = lights_.begin(); lit != lights_.end();) {
         if (lit->first.HasPrefix(path)) {
             const auto next = std::next(lit);
@@ -445,15 +442,6 @@ void Walk::removeUnder(const PXR_NS::SdfPath & path) {
             lit = next;
         } else {
             ++lit;
-        }
-    }
-    for (auto fielded = fields_.begin(); fielded != fields_.end();) {
-        if (fielded->first.HasPrefix(path)) {
-            const auto next = std::next(fielded);
-            drop(fielded);
-            fielded = next;
-        } else {
-            ++fielded;
         }
     }
     std::erase_if(settings_, [&path](const auto & settings) { return settings.first.HasPrefix(path); });
@@ -508,13 +496,6 @@ void Walk::drop(const std::map<PXR_NS::SdfPath, Lit>::iterator & lit) {
     lights_.erase(lit);
 }
 
-void Walk::drop(const std::map<PXR_NS::SdfPath, Fielded>::iterator & fielded) {
-    // a volume that names it is named again by bindAll() before the batch is committed
-    scene_.remove(fielded->second.handle);
-    fields_.erase(fielded);
-    made_ = true;
-}
-
 void Walk::unlight(Lit & lit) {
     if (lit.handle.valid()) {
         scene_.remove(lit.handle);
@@ -525,19 +506,13 @@ void Walk::unlight(Lit & lit) {
     }
 }
 
-scene::Handle Walk::materialOf(const PXR_NS::SdfPath & path, const prim::Placing & placing, const std::vector<std::string> & purposes) {
-    for (const std::string & purpose : purposes) {
-        const auto bound = placing.bindings.find(purpose);
-        if (bound == placing.bindings.end()) {
-            continue;
-        }
-        if (const std::optional<scene::Handle> material = materials_.find(bound->second)) {
-            return *material;
-        }
-        setter_.warn("hdMoya: " + path.GetString() + " is bound to " + bound->second.GetString() + ", which is no material, so it names none");
-        return {};
+std::vector<scene::Handle> Walk::materialsOf(const PXR_NS::SdfPath & path, const prim::Placing & placing, const std::vector<std::string> & purposes) {
+    const scene::Handle own = materials_.boundTo(path, placing.bindings, purposes).value_or(scene::Handle {});
+    std::vector<scene::Handle> list { own };
+    for (const auto & [subset, held] : subsets_.of(path, placing.bindings)) {
+        list.push_back(materials_.boundTo(subset, held->bindings, purposes).value_or(own));
     }
-    return {};
+    return list;
 }
 
 std::optional<scene::Handle> Walk::groupOf(const PXR_NS::SdfPath & path, const prim::Placing & placing) const {
@@ -671,7 +646,7 @@ bool Walk::place(const PXR_NS::SdfPath & path, Shaped & shaped, const prim::Sett
         edited = true;
     }
     scene::build::Parameters parameters { { "prototype", scene::Value::handle(shaped.prototype()) }, { "doubleSided", scene::Value::integer(placing.doubleSided ? 1 : 0) },
-        { "material", scene::Value::handle(materialOf(path, placing, settings.bindingPurposes)) } };
+        { "material", scene::Value::handles(materialsOf(path, placing, settings.bindingPurposes)) } };
     if (group->valid()) {
         parameters.emplace_back("group", scene::Value::handle(*group));
     }
@@ -781,18 +756,37 @@ bool Walk::bindAll() {
             std::vector<std::string> names;
             std::vector<scene::Handle> handles;
             for (const auto & [name, field] : made.fields) {
-                const auto held = fields_.find(field);
-                if (held == fields_.end()) {
+                const std::optional<scene::Handle> held = fields_.find(field);
+                if (!held) {
                     setter_.warn("hdMoya: the volume " + path.GetString() + " binds its field " + name + " to " + field.GetString() +
                         ", which is no OpenVDB field, so it is left out");
                     continue;
                 }
                 names.push_back(name);
-                handles.push_back(held->second.handle);
+                handles.push_back(*held);
             }
             const scene::build::Parameters parameters { { "fieldNames", scene::Value::strings(names) }, { "fields", scene::Value::handles(handles) } };
             edited = setter_.assign(made.geometry, made.bound, parameters) || edited;
         }
+    }
+    return edited;
+}
+
+bool Walk::slotAll() {
+    if (std::exchange(slotted_, true)) {
+        return false;
+    }
+    bool edited = false;
+    for (auto & [path, shaped] : shapes_) {
+        if (shaped.type != PXR_NS::HdPrimTypeTokens->mesh) {
+            continue;
+        }
+        Made & made = shaped.parts.front();
+        scene::build::Parameters parameters;
+        if (const std::vector<std::int32_t> slots = subsets_.slots(path, shaped.placing.bindings, made.faces); !slots.empty()) {
+            parameters.emplace_back("slot", scene::Value::integers(slots));
+        }
+        edited = setter_.reassign(made.geometry, made.kind, made.bound, parameters) || edited;
     }
     return edited;
 }
@@ -845,6 +839,7 @@ bool Walk::apply() {
     const prim::Settings defaults;
     const prim::Settings & rendering = settings != nullptr ? *settings : defaults;
     edited = bindAll() || edited;
+    edited = slotAll() || edited;
     edited = placeAll(rendering) || edited;
     // a light names instances, so it follows them
     edited = shineAll() || edited;

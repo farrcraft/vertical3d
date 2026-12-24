@@ -7,6 +7,7 @@
 
 #include <api/event/Commands.h>
 #include <api/event/Event.h>
+#include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Journal.h>
@@ -130,6 +131,14 @@ Ran CommandTable::execute(const std::string& name, const Script& command, script
  **/
 const std::vector<std::string>& CommandTable::refused() const noexcept {
     return refused_;
+}
+
+/**
+ **/
+void CommandTable::logRefused(const v3d::log::Logger& logger) const {
+    for (const std::string& name : refused_) {
+        logger.get()->error("{} is registered twice", name);
+    }
 }
 
 /**

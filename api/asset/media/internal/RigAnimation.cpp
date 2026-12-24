@@ -6,38 +6,41 @@
 #include "RigAnimation.h"
 
 #include <api/animation/Channel.h>
+#include <api/animation/Event.h>
+#include <api/animation/constraint/Keys.h>
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/attachment/Mesh.h>
+#include <api/animation/rig/constraint/Slider.h>
+#include <api/asset/media/internal/EventFields.h>
 #include <api/asset/media/internal/GltfData.h>
 #include <api/asset/media/internal/RigFile.h>
+#include <api/asset/media/internal/Sampled.h>
+#include <api/asset/media/internal/constraint/Keying.h>
 #include <api/type/Checked.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <limits>
-#include <map>
 #include <numbers>
 #include <numeric>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include <boost/json.hpp>
+#include <boost/make_shared.hpp>
 #include <glm/vec2.hpp>
-#include <glm/vec4.hpp>
 
 namespace v3d::asset::media::internal {
 
@@ -49,9 +52,6 @@ using Interpolation = v3d::animation::Channel::Interpolation;
 template <typename T>
 using Read = std::expected<T, v3d::type::Failure>;
 
-/**
- * The parts of a JSON pointer, unescaped.
- **/
 // the parts of a pointer to a slot's field, a node's field and a node's sequence field
 constexpr std::size_t SLOT_PARTS = 7;
 constexpr std::size_t NODE_PARTS = 5;
@@ -70,89 +70,11 @@ rig::Clip::JointChannel::Path pathOf(cgltf_animation_path_type path) {
     return rig::Clip::JointChannel::Path::Scale;
 }
 
-std::vector<std::string> partsOf(std::string_view pointer) {
-    std::vector<std::string> parts;
-    if (!pointer.starts_with('/')) {
-        return parts;
-    }
-    for (std::size_t start = 1; start <= pointer.size();) {
-        const std::size_t end = std::min(pointer.find('/', start), pointer.size());
-        std::string part(pointer.substr(start, end - start));
-        for (std::size_t at = part.find('~'); at != std::string::npos && at + 1 < part.size(); at = part.find('~', at + 1)) {
-            part.replace(at, 2, part[at + 1] == '1' ? "/" : "~");
-        }
-        parts.push_back(part);
-        start = end + 1;
-    }
-    return parts;
-}
-
-std::optional<std::size_t> indexOf(const std::string& part) {
-    std::size_t value = 0;
-    const auto [end, error] = std::from_chars(part.data(), part.data() + part.size(), value);
-    if (error != std::errc() || end != part.data() + part.size() || part.empty()) {
-        return std::nullopt;
-    }
-    return value;
-}
-
 };  // namespace
-
-std::size_t RigAnimation::Sampled::perKey() const {
-    return interpolation == Interpolation::CubicSpline ? 3 : 1;
-}
-
-const float* RigAnimation::Sampled::value(std::size_t key) const {
-    return &values[((key * perKey()) + (perKey() == 3 ? 1 : 0)) * width];
-}
-
-const float* RigAnimation::Sampled::stepAt(float time) const {
-    const auto after = std::upper_bound(times.begin(), times.end(), time);
-    return value(after == times.begin() ? 0 : static_cast<std::size_t>(after - times.begin()) - 1);
-}
 
 void RigAnimation::Building::lasts(const Sampled& keys) {
     clip.duration = std::max(clip.duration, keys.times.back());
     keyed = true;
-}
-
-RigAnimation::Read<RigAnimation::Sampled> RigAnimation::sampled(const cgltf_animation_sampler& sampler, std::size_t width, const std::string& what) {
-    Sampled keys;
-    keys.width = width;
-    switch (sampler.interpolation) {
-        case cgltf_interpolation_type_step:
-            keys.interpolation = Interpolation::Step;
-            break;
-        case cgltf_interpolation_type_cubic_spline:
-            keys.interpolation = Interpolation::CubicSpline;
-            break;
-        default:
-            keys.interpolation = Interpolation::Linear;
-            break;
-    }
-    if (sampler.input == nullptr || sampler.output == nullptr || sampler.input->count == 0) {
-        return v3d::type::fail("the keys of " + what + " have no times or no values");
-    }
-    keys.times = floats(*sampler.input);
-    if (!std::is_sorted(keys.times.begin(), keys.times.end())) {
-        return v3d::type::fail("the keys of " + what + " are not in the order of their times");
-    }
-    if (cgltf_num_components(sampler.output->type) != width) {
-        return v3d::type::fail("the keys of " + what + " are not " + std::to_string(width) + " numbers each");
-    }
-    keys.values = floats(*sampler.output);
-    if (keys.values.size() != keys.times.size() * width * keys.perKey()) {
-        return v3d::type::fail("the keys of " + what + " do not each have a value");
-    }
-    return keys;
-}
-
-RigAnimation::Read<RigAnimation::Sampled> RigAnimation::stepped(const cgltf_animation_sampler& sampler, const std::string& what) {
-    Read<Sampled> keys = sampled(sampler, 1, what);
-    if (keys && keys->interpolation == Interpolation::CubicSpline) {
-        return v3d::type::fail("the keys of " + what + " are a cubic spline, which only numbers that mix can be");
-    }
-    return keys;
 }
 
 void RigAnimation::leaveOut(const std::string& what) {
@@ -191,15 +113,11 @@ RigAnimation::Read<void> RigAnimation::channel(const cgltf_animation_channel& ch
         default:
             break;
     }
-    const Read<std::optional<boost::json::object>> found = extension(channel.extensions, channel.extensions_count, "KHR_animation_pointer");
-    if (!found) {
-        return v3d::type::fail("a channel's " + found.error().reason);
+    const Read<std::optional<std::string>> keyed = pointerOf(channel);
+    if (!keyed) {
+        return std::unexpected(keyed.error());
     }
-    const boost::json::value* text = *found ? (*found)->if_contains("pointer") : nullptr;
-    if (text == nullptr || !text->is_string()) {
-        return {};
-    }
-    return pointer(channel, std::string(text->as_string()));
+    return *keyed ? pointer(channel, **keyed) : Read<void>();
 }
 
 RigAnimation::Read<void> RigAnimation::jointKeys(const cgltf_animation_channel& channel) {
@@ -216,7 +134,7 @@ RigAnimation::Read<void> RigAnimation::jointKeys(const cgltf_animation_channel& 
         return {};
     }
     const bool turning = channel.target_path == cgltf_animation_path_type_rotation;
-    const Read<Sampled> keys = sampled(*channel.sampler, turning ? 4 : 3, "the joint '" + node + "'");
+    const Read<Sampled> keys = Sampled::read(*channel.sampler, turning ? 4 : 3, "the joint '" + node + "'");
     if (!keys) {
         return std::unexpected(keys.error());
     }
@@ -278,7 +196,7 @@ RigAnimation::Read<void> RigAnimation::weights(const cgltf_animation_channel& ch
         leaveOut("the deform weights of " + node);
         return {};
     }
-    const Read<Sampled> keys = sampled(*channel.sampler, 1, "the mesh '" + node + "'");
+    const Read<Sampled> keys = Sampled::read(*channel.sampler, 1, "the mesh '" + node + "'");
     if (!keys) {
         return std::unexpected(keys.error());
     }
@@ -298,9 +216,13 @@ RigAnimation::Read<void> RigAnimation::weights(const cgltf_animation_channel& ch
 }
 
 RigAnimation::Read<void> RigAnimation::pointer(const cgltf_animation_channel& channel, const std::string& pointer) {
-    const std::vector<std::string> parts = partsOf(pointer);
-    if (parts.size() >= 2 && parts[0] == "extensions" && parts[1] == "V3D_rig") {
-        return slotPointer(channel, pointer, parts);
+    const std::vector<std::string> parts = pointerParts(pointer);
+    if (parts.size() >= 3 && parts[0] == "extensions" && parts[1] == "V3D_rig") {
+        if (parts[2] == "constraints") {
+            leaveOut(pointer);
+            return {};
+        }
+        return parts.size() > 4 && parts[4] == "constraints" ? constraintPointer(channel, pointer, parts) : slotPointer(channel, pointer, parts);
     }
     if (parts.size() >= 4 && parts[0] == "nodes" && parts[2] == "extensions") {
         return nodePointer(channel, pointer, parts);
@@ -310,8 +232,8 @@ RigAnimation::Read<void> RigAnimation::pointer(const cgltf_animation_channel& ch
 }
 
 RigAnimation::Read<void> RigAnimation::slotPointer(const cgltf_animation_channel& channel, const std::string& pointer, const std::vector<std::string>& parts) {
-    const std::optional<std::size_t> rig = parts.size() == SLOT_PARTS && parts[2] == "rigs" && parts[4] == "slots" ? indexOf(parts[3]) : std::nullopt;
-    const std::optional<std::size_t> slot = rig ? indexOf(parts[5]) : std::nullopt;
+    const std::optional<std::size_t> rig = parts.size() == SLOT_PARTS && parts[2] == "rigs" && parts[4] == "slots" ? pointerIndex(parts[3]) : std::nullopt;
+    const std::optional<std::size_t> slot = rig ? pointerIndex(parts[5]) : std::nullopt;
     if (!rig || !slot) {
         return v3d::type::fail("the keys of " + pointer + " key nothing V3D_rig holds");
     }
@@ -323,7 +245,7 @@ RigAnimation::Read<void> RigAnimation::slotPointer(const cgltf_animation_channel
     const auto index = static_cast<std::uint16_t>(*slot);
     if (field == "color" || field == "dark") {
         const bool colour = field == "color";
-        const Read<Sampled> keys = sampled(*channel.sampler, colour ? 4 : 3, pointer);
+        const Read<Sampled> keys = Sampled::read(*channel.sampler, colour ? 4 : 3, pointer);
         if (!keys) {
             return std::unexpected(keys.error());
         }
@@ -341,7 +263,7 @@ RigAnimation::Read<void> RigAnimation::slotPointer(const cgltf_animation_channel
         return {};
     }
     if (field == "order") {
-        Read<Sampled> keys = stepped(*channel.sampler, pointer);
+        Read<Sampled> keys = Sampled::readSteps(*channel.sampler, pointer);
         if (!keys) {
             return std::unexpected(keys.error());
         }
@@ -352,8 +274,24 @@ RigAnimation::Read<void> RigAnimation::slotPointer(const cgltf_animation_channel
     return v3d::type::fail("the keys of " + pointer + " key nothing a slot holds");
 }
 
+RigAnimation::Read<void> RigAnimation::constraintPointer(const cgltf_animation_channel& channel, const std::string& pointer, const std::vector<std::string>& parts) {
+    const std::optional<std::size_t> rig = parts.size() == SLOT_PARTS && parts[2] == "rigs" ? pointerIndex(parts[3]) : std::nullopt;
+    if (!rig || *rig >= file_->rigs.size()) {
+        return v3d::type::fail("the keys of " + pointer + " key nothing V3D_rig holds");
+    }
+    Building& building = building_[*rig];
+    const Read<float> last = constraint::Keying(file_->nodes[*rig].constraints.kinds).read(*channel.sampler, pointer,
+        &building.clip.constraints);
+    if (!last) {
+        return std::unexpected(last.error());
+    }
+    building.clip.duration = std::max(building.clip.duration, *last);
+    building.keyed = true;
+    return {};
+}
+
 RigAnimation::Read<void> RigAnimation::nodePointer(const cgltf_animation_channel& channel, const std::string& pointer, const std::vector<std::string>& parts) {
-    const std::optional<std::size_t> index = indexOf(parts[1]);
+    const std::optional<std::size_t> index = pointerIndex(parts[1]);
     if (!index || *index >= data_.nodes_count) {
         return v3d::type::fail("the keys of " + pointer + " key a node the file does not hold");
     }
@@ -383,7 +321,7 @@ RigAnimation::Read<void> RigAnimation::nodePointer(const cgltf_animation_channel
     if (!found || file_->nodes[found->first].sequences[found->second].empty()) {
         return v3d::type::fail("the keys of " + pointer + " key a node that is not an attachment with a sequence");
     }
-    Read<Sampled> keys = stepped(*channel.sampler, pointer);
+    Read<Sampled> keys = Sampled::readSteps(*channel.sampler, pointer);
     if (!keys) {
         return std::unexpected(keys.error());
     }
@@ -399,7 +337,7 @@ RigAnimation::Read<void> RigAnimation::visibility(const cgltf_animation_channel&
         leaveOut(pointer);
         return {};
     }
-    Read<Sampled> keys = stepped(*channel.sampler, pointer);
+    Read<Sampled> keys = Sampled::readSteps(*channel.sampler, pointer);
     if (!keys) {
         return std::unexpected(keys.error());
     }
@@ -414,7 +352,7 @@ RigAnimation::Read<void> RigAnimation::shear(const cgltf_animation_channel& chan
     if (!joint) {
         return v3d::type::fail("the keys of " + pointer + " key a node that is not a joint");
     }
-    const Read<Sampled> keys = sampled(*channel.sampler, 2, pointer);
+    const Read<Sampled> keys = Sampled::read(*channel.sampler, 2, pointer);
     if (!keys) {
         return std::unexpected(keys.error());
     }
@@ -438,7 +376,7 @@ RigAnimation::Read<void> RigAnimation::inherit(const cgltf_animation_channel& ch
     if (!joint) {
         return v3d::type::fail("the keys of " + pointer + " key a node that is not a joint");
     }
-    const Read<Sampled> keys = stepped(*channel.sampler, pointer);
+    const Read<Sampled> keys = Sampled::readSteps(*channel.sampler, pointer);
     if (!keys) {
         return std::unexpected(keys.error());
     }
@@ -456,6 +394,52 @@ RigAnimation::Read<void> RigAnimation::inherit(const cgltf_animation_channel& ch
     Building& building = building_[joint->first];
     building.lasts(*keys);
     building.clip.inherits.push_back(std::move(track));
+    return {};
+}
+
+RigAnimation::Read<void> RigAnimation::events(const cgltf_animation& source) {
+    Read<EventKeys> keys = readEventKeys(source);
+    if (!keys) {
+        return std::unexpected(keys.error());
+    }
+    if (keys->rigs.size() > building_.size()) {
+        return v3d::type::fail("it keys the events of a rig the file does not hold");
+    }
+    for (std::size_t rig = 0; rig < keys->rigs.size(); rig++) {
+        std::vector<v3d::animation::Event::Key>& keyed = keys->rigs[rig];
+        if (const Read<void> valid = v3d::animation::Event::validate(keyed, file_->rigs[rig].events); !valid) {
+            return v3d::type::fail("the rig '" + file_->rigs[rig].name + "': " + valid.error().reason);
+        }
+        if (keyed.empty()) {
+            continue;
+        }
+        Building& building = building_[rig];
+        building.clip.duration = std::max(building.clip.duration, keyed.back().time);
+        building.keyed = true;
+        building.clip.events = std::move(keyed);
+    }
+    return {};
+}
+
+RigAnimation::Read<void> RigAnimation::resets(const cgltf_animation& source) {
+    Read<constraint::Keying::Resets> resets = constraint::Keying::resets(source);
+    if (!resets) {
+        return std::unexpected(resets.error());
+    }
+    // events() has refused an animation that keys more rigs than there are
+    for (std::size_t rig = 0; rig < std::min(resets->rigs.size(), building_.size()); rig++) {
+        std::vector<v3d::animation::constraint::Keys::Reset>& keyed = resets->rigs[rig];
+        if (const Read<void> valid = constraint::Keying(file_->nodes[rig].constraints.kinds).check(keyed); !valid) {
+            return v3d::type::fail("the rig '" + file_->rigs[rig].name + "': " + valid.error().reason);
+        }
+        if (keyed.empty()) {
+            continue;
+        }
+        Building& building = building_[rig];
+        building.clip.duration = std::max(building.clip.duration, keyed.back().time);
+        building.keyed = true;
+        building.clip.constraints.resets = std::move(keyed);
+    }
     return {};
 }
 
@@ -565,7 +549,7 @@ RigAnimation::Read<void> RigAnimation::sequences(std::size_t rig, Building* buil
     return {};
 }
 
-RigAnimation::Read<void> RigAnimation::finish(const std::string& name) {
+RigAnimation::Read<void> RigAnimation::finish(const std::string& name, std::size_t index) {
     for (std::size_t rig = 0; rig < building_.size(); rig++) {
         Building& building = building_[rig];
         if (!building.keyed) {
@@ -579,7 +563,26 @@ RigAnimation::Read<void> RigAnimation::finish(const std::string& name) {
         if (const Read<void> done = sequences(rig, &building); !done) {
             return done;
         }
+        for (auto& slider : file_->nodes[rig].constraints.sliders) {
+            if (slider.animation == index) {
+                slider.settings.clip = boost::make_shared<const rig::Clip>(building.clip);
+            }
+        }
         file_->clips[rig].push_back(std::move(building.clip));
+    }
+    return {};
+}
+
+RigAnimation::Read<void> RigAnimation::slide(RigFile* file) {
+    for (std::size_t rig = 0; rig < file->rigs.size(); rig++) {
+        rig::Rig& holder = file->rigs[rig];
+        for (const auto& slider : file->nodes[rig].constraints.sliders) {
+            if (!slider.settings.clip) {
+                return v3d::type::fail("the rig '" + holder.name + "': the slider '" + slider.settings.name +
+                    "' slides through an animation that keys nothing of the rig");
+            }
+            holder.constraints[slider.constraint] = boost::make_shared<const rig::constraint::Slider>(slider.settings);
+        }
     }
     return {};
 }
@@ -587,17 +590,24 @@ RigAnimation::Read<void> RigAnimation::finish(const std::string& name) {
 std::expected<void, v3d::type::Failure> RigAnimation::read(const cgltf_data& data, RigFile* file) {
     for (cgltf_size index = 0; index < data.animations_count; index++) {
         const cgltf_animation& source = data.animations[index];
+        const std::string what = "the animation '" + std::string(source.name != nullptr ? source.name : "") + "': ";
         RigAnimation animation(data, file);
         for (cgltf_size channel = 0; channel < source.channels_count; channel++) {
             if (const Read<void> done = animation.channel(source.channels[channel]); !done) {
-                return v3d::type::fail("the animation '" + std::string(source.name != nullptr ? source.name : "") + "': " + done.error().reason);
+                return v3d::type::fail(what + done.error().reason);
             }
         }
-        if (const Read<void> done = animation.finish(source.name != nullptr ? source.name : ""); !done) {
+        if (const Read<void> done = animation.events(source); !done) {
+            return v3d::type::fail(what + done.error().reason);
+        }
+        if (const Read<void> done = animation.resets(source); !done) {
+            return v3d::type::fail(what + done.error().reason);
+        }
+        if (const Read<void> done = animation.finish(source.name != nullptr ? source.name : "", index); !done) {
             return done;
         }
     }
-    return {};
+    return slide(file);
 }
 
 };  // namespace v3d::asset::media::internal

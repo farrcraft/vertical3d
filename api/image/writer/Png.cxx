@@ -13,6 +13,7 @@
 
 #include <png.h>
 
+#include <bit>
 #include <csetjmp>
 #include <cstddef>
 #include <string>
@@ -73,6 +74,12 @@ bool compress(png_structp png, png_infop info, internal::Picture* picture) {
         PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_BASE, PNG_FILTER_TYPE_BASE);
     png_set_sBIT(png, info, &picture->significant);
     png_write_info(png, info);
+    // a png stores a 16 bit channel high byte first, and an image stores it as the machine does
+    if constexpr (std::endian::native == std::endian::little) {
+        if (picture->depth > 8) {
+            png_set_swap(png);
+        }
+    }
     png_write_image(png, picture->rows);
     png_write_end(png, info);
     return true;
@@ -89,30 +96,33 @@ Encoded Png::encode(const boost::shared_ptr<Image>& img) {
     if (!img) {
         return v3d::type::fail("there is no image to encode");
     }
+    if (img->channelType() != Image::ChannelType::Integer8 && img->channelType() != Image::ChannelType::Integer16) {
+        return v3d::type::fail("a png holds 8 or 16 bit integer channels, and the image does not");
+    }
 
     // png_set_sBIT reads whichever members the colour type covers, so the ones this writer does
     // not set have to be zero rather than indeterminate
     internal::Picture picture;
     picture.width = img->width();
     picture.height = img->height();
-    const png_byte bytes = static_cast<png_byte>(img->bpp() / static_cast<int>(img->format()));
-    picture.depth = bytes;
+    const png_byte bits = static_cast<png_byte>(img->channelBytes() * 8);
+    picture.depth = bits;
     if (img->format() == Image::Format::Grey) {
         // a grey png carries its depth in the gray member and has no colour members at all
         picture.colour = PNG_COLOR_TYPE_GRAY;
-        picture.significant.gray = bytes;
+        picture.significant.gray = bits;
     } else {
-        picture.significant.red = bytes;
-        picture.significant.green = bytes;
-        picture.significant.blue = bytes;
+        picture.significant.red = bits;
+        picture.significant.green = bits;
+        picture.significant.blue = bits;
         if (img->format() == Image::Format::RGBA) {
             picture.colour = PNG_COLOR_TYPE_RGB_ALPHA;
-            picture.significant.alpha = bytes;
+            picture.significant.alpha = bits;
         }
     }
 
     // both a png and Image are top down, so the rows go out in the order they are in
-    const std::size_t stride = static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(img->format());
+    const std::size_t stride = static_cast<std::size_t>(picture.width) * static_cast<std::size_t>(img->format()) * img->channelBytes();
     std::vector<png_bytep> rows(picture.height);
     png_bytep data = img->data();
     for (std::size_t row = 0; row < rows.size(); row++) {

@@ -5,11 +5,16 @@
 
 #include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
+#include <api/brep/HalfEdge.h>
+#include <api/brep/Index.h>
 #include <api/brep/Primitives.h>
+#include <api/brep/Topology.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
 #include <api/curve/Nurbs.h>
 #include <api/log/Logger.h>
+#include <api/material/Id.h>
+#include <api/material/Material.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/document/Document.h>
@@ -26,11 +31,13 @@
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/Project.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <fstream>
+#include <functional>
 #include <ios>
 #include <string>
 #include <tuple>
@@ -570,7 +577,7 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_imports_as_one_change) {
 
 /**
  * A stage whose mesh is bound to a material written in OSL imports the mesh, and its outcome
- * counts the material it left out.
+ * counts the surface it left out. The scope that holds the material is no item.
  **/
 BOOST_AUTO_TEST_CASE(a_usd_stage_says_it_left_its_materials_out) {
     const Scratch scratch("materials");
@@ -578,7 +585,7 @@ BOOST_AUTO_TEST_CASE(a_usd_stage_says_it_left_its_materials_out) {
 
     const v3d::editor::document::Outcome imported = edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "osl_material.usda");
     BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
-    BOOST_CHECK_EQUAL(said(imported), "imported 2 items from osl_material.usda - 1 thing left out, which the log lists");
+    BOOST_CHECK_EQUAL(said(imported), "imported 1 item and 1 material from osl_material.usda - 1 thing left out, which the log lists");
 }
 
 /**
@@ -771,6 +778,117 @@ BOOST_AUTO_TEST_CASE(make_unique_gives_an_item_its_own_geometry) {
     BOOST_CHECK_EQUAL(scene->sharing(shared.get()).size(), 1U);
     BOOST_REQUIRE(edited.undo().has_value());
     BOOST_CHECK_EQUAL(scene->sharing(shared.get()).size(), 3U);
+}
+
+/**
+ * Every modelling operation keeps the material each face of a mesh wears, and gives a new face the
+ * material of the face it came from. An undo, a redo and a save keep them too.
+ **/
+BOOST_AUTO_TEST_CASE(modelling_keeps_materials) {
+    using v3d::editor::scene::item::Component;
+    using v3d::editor::scene::item::Mesh;
+    struct Operation {
+        std::string name;
+        Component kind;
+        std::vector<v3d::brep::Index> parts;
+        std::function<v3d::editor::document::Outcome(v3d::editor::document::Document*)> run;
+        std::size_t gold;
+        std::size_t paint;
+    };
+    // face 0 wears Paint and the other five Gold
+    const std::vector<v3d::brep::Index> corners = [] {
+        const boost::shared_ptr<v3d::brep::BRep> cube = v3d::brep::cube();
+        std::vector<v3d::brep::Index> found;
+        for (const v3d::brep::Index edge : v3d::brep::faceLoop(*cube, 0)) {
+            found.push_back(cube->edge(edge)->vertex());
+        }
+        return found;
+    }();
+    const std::vector<Operation> operations{
+        { "split edge", Component::Edge, { 0 }, [](auto* edited) { return edited->splitEdges(); }, 5, 1 },
+        { "split face", Component::Vertex, { corners[0], corners[2] }, [](auto* edited) { return edited->splitFace(); }, 5, 2 },
+        { "extrude", Component::Face, { 0 }, [](auto* edited) { return edited->extrudeFaces(); }, 5, 5 },
+        { "extrude two", Component::Face, { 0, 1 }, [](auto* edited) { return edited->extrudeFaces(); }, 8, 4 },
+        { "inset", Component::Face, { 1 }, [](auto* edited) { return edited->insetFaces(); }, 9, 1 },
+        { "merge", Component::Vertex, corners, [](auto* edited) { return edited->mergeVertices(); }, 5, 0 },
+        { "move", Component::Face, { 0 }, [](auto* edited) { return edited->moveParts(Component::Face, glm::vec3(0.0F, 1.0F, 0.0F)); }, 5, 1 },
+    };
+    for (const Operation& operation : operations) {
+        BOOST_TEST_CONTEXT(operation.name) {
+            const Scratch scratch("modelling_materials");
+            v3d::editor::document::Document edited = document(scratch.path());
+            const boost::shared_ptr<v3d::editor::scene::Scene>& scene = edited.scene();
+            const v3d::material::Id gold = scene->add(v3d::material::Material::make("Gold"))->id;
+            const v3d::material::Id paint = scene->add(v3d::material::Material::make("Paint"))->id;
+            BOOST_REQUIRE(edited.createPrimitive(v3d::editor::document::Document::Primitive::Cube).has_value());
+            const boost::shared_ptr<Mesh> cube = scene->mesh(scene->items()[0]->id());
+            BOOST_REQUIRE(edited.assignMaterial({ cube }, gold).has_value());
+            scene->components().select(cube->id(), Component::Face, 0, true);
+            BOOST_REQUIRE(undoable(edited.assignMaterialToFaces(paint)));
+
+            const auto worn = [](const Mesh& mesh) {
+                std::vector<v3d::material::Id> found;
+                found.reserve(mesh.geometry()->faceCount());
+                for (v3d::brep::Index face = 0; face < mesh.geometry()->faceCount(); face++) {
+                    found.push_back(mesh.worn(face));
+                }
+                return found;
+            };
+            const std::vector<v3d::material::Id> before = worn(*cube);
+            scene->deselectComponents();
+            for (const v3d::brep::Index part : operation.parts) {
+                scene->components().select(cube->id(), operation.kind, part, true);
+            }
+            const v3d::editor::document::Outcome ran = operation.run(&edited);
+            BOOST_REQUIRE_MESSAGE(ran.has_value(), said(ran));
+            const std::vector<v3d::material::Id> after = worn(*cube);
+            const auto golds = static_cast<std::size_t>(std::ranges::count(after, gold));
+            const auto paints = static_cast<std::size_t>(std::ranges::count(after, paint));
+            BOOST_CHECK_EQUAL(golds + paints, after.size());
+            BOOST_CHECK_EQUAL(golds, operation.gold);
+            BOOST_CHECK_EQUAL(paints, operation.paint);
+
+            BOOST_REQUIRE(edited.undo().has_value());
+            BOOST_CHECK(worn(*cube) == before);
+            BOOST_REQUIRE(edited.redo().has_value());
+            BOOST_CHECK(worn(*cube) == after);
+
+            BOOST_REQUIRE(edited.save().has_value());
+            v3d::editor::document::Document read = document(scratch.path());
+            BOOST_REQUIRE(read.open(scratch.path() / v3d::editor::store::Project::MANIFEST).has_value());
+            BOOST_REQUIRE_EQUAL(read.scene()->count(), 1U);
+            BOOST_CHECK(worn(*read.scene()->mesh(read.scene()->items()[0]->id())) == after);
+        }
+    }
+}
+
+/**
+ * The document says what an assignment did, and records one that changes something and no other.
+ **/
+BOOST_AUTO_TEST_CASE(materials_are_assigned_and_slots_changed) {
+    const Scratch scratch("assign");
+    v3d::editor::document::Document edited = document(scratch.path());
+    const boost::shared_ptr<v3d::editor::scene::Scene>& scene = edited.scene();
+    const v3d::material::Id gold = scene->add(v3d::material::Material::make("Gold"))->id;
+    BOOST_REQUIRE(edited.createPrimitive(v3d::editor::document::Document::Primitive::Cube).has_value());
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = scene->mesh(scene->items()[0]->id());
+
+    BOOST_CHECK_EQUAL(said(edited.assignMaterialToFaces(gold)), "assign material: no face is selected");
+    BOOST_CHECK(undoable(edited.assignMaterial({ cube }, gold)));
+    BOOST_CHECK(cube->worn(0) == gold);
+    const std::size_t depth = edited.history()->undoDepth();
+    const v3d::editor::document::Outcome same = edited.assignMaterial({ cube }, gold);
+    BOOST_REQUIRE(same.has_value());
+    BOOST_CHECK(!undoable(same));
+    BOOST_CHECK_EQUAL(edited.history()->undoDepth(), depth);
+
+    BOOST_CHECK(undoable(edited.renameSlot(cube, { .slot = "Gold", .name = "Shell" })));
+    BOOST_CHECK(cube->material("Shell") == gold);
+    BOOST_CHECK(undoable(edited.removeSlot(cube, "Shell")));
+    BOOST_CHECK(cube->worn(0).nil());
+    BOOST_CHECK(!edited.removeSlot(cube, "Shell").has_value());
+    BOOST_REQUIRE(edited.undo().has_value());
+    BOOST_CHECK(cube->worn(0) == gold);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

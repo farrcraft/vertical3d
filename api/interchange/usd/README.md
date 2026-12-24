@@ -1,6 +1,7 @@
 # interchange_usd
 
-The USD reader, which fills the same scene. It is the one library that links OpenUSD.
+Scenes read from and written to USD, with the materials a stage holds translated onto OpenPBR. It is
+the one library that links OpenUSD.
 
 Its CMake target is `v3dlib_interchange_usd`. A project outside the tree links it as
 `v3d::interchange_usd`.

@@ -27,6 +27,7 @@ reported, so the table lists only tags in use.
 | `files` | writing documents, and reading old versions of them |
 | `frames` | frames in flight and what each holds |
 | `grid` | grids, their cells, and searches over them |
+| `images` | reading and writing image files, and the pixels they hold |
 | `includes` | how headers are named in an include |
 | `input` | devices, key events, bindings and commands |
 | `interchange` | reading and writing scenes in other tools' formats |
@@ -34,6 +35,7 @@ reported, so the table lists only tags in use.
 | `lit` | the lit renderer's per-object data |
 | `loading` | loading in the background |
 | `loop` | the main loop's timing |
+| `materials` | what a surface's look is, how it is assigned, and its textures |
 | `memory` | GPU memory allocation and uploads |
 | `meshes` | GPU meshes, and who owns them |
 | `models` | model data and its layout |
@@ -82,6 +84,12 @@ reported, so the table lists only tags in use.
 | [0295](scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md) | Interchange: the glTF writer is the reader reversed |
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
+| [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
+| [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
+| [0330](scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | Animation: a rig's solved pose holds everything a clip poses |
 
 ### apps
 
@@ -104,6 +112,10 @@ reported, so the table lists only tags in use.
 | [0119](engine/0119-assets-an-apps-document-list-is-an-asset-manifest.md) | Assets: an app's document list is an asset manifest |
 | [0263](engine/0263-assets-an-app-registers-the-loaders-it-uses.md) | Assets: an app registers the loaders it uses |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
+| [0330](scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | Animation: a rig's solved pose holds everything a clip poses |
 
 ### audio
 
@@ -112,6 +124,7 @@ reported, so the table lists only tags in use.
 | [0021](engine/0021-audio-use-sdl3-mixer.md) | Audio: use SDL3_mixer |
 | [0084](engine/0084-audio-events-and-parameters-behind-an-interface.md) | Audio: events and parameters behind an interface |
 | [0112](engine/0112-audio-a-voice-is-placed-in-world-coordinates.md) | Audio: a voice is placed in world coordinates |
+| [0317](scene/0317-animation-clips-key-named-events-with-default-values.md) | Animation: clips key named events with default values |
 
 ### build
 
@@ -155,6 +168,8 @@ reported, so the table lists only tags in use.
 | [0306](project/0306-ci-vcpkg-packages-come-from-a-nuget-feed.md) | CI: vcpkg packages come from a NuGet feed |
 | [0308](project/0308-build-vcpkg-packages-are-keyed-by-compiler-version.md) | Build: vcpkg packages are keyed by compiler version |
 | [0310](project/0310-ci-macos-builds-on-the-standard-runner-renders-on-lavapipe.md) | CI: macOS builds on the standard runner, renders on lavapipe |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 
 ### camera
 
@@ -204,6 +219,7 @@ reported, so the table lists only tags in use.
 | [0251](offline/0251-offline-alpha-through-a-medium-is-its-mean-transmittance.md) | Offline: alpha through a medium is its mean transmittance |
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 
 ### compositing
 
@@ -235,6 +251,8 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0060](scene/0060-ecs-interpolate-from-a-previous-step-component.md) | ECS: interpolate from a previous-step component |
 | [0063](scene/0063-ecs-draw-from-a-transform-plus-a-component-per-kind.md) | ECS: draw from a transform plus a component per kind |
+| [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
+| [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
 
 ### editor
 
@@ -288,6 +306,11 @@ reported, so the table lists only tags in use.
 | [0264](offline/0264-offline-each-client-walks-its-source-into-shared-builders.md) | Offline: each client walks its source into shared builders |
 | [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
+| [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
+| [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 
 ### files
 
@@ -300,6 +323,8 @@ reported, so the table lists only tags in use.
 | [0225](offline/0225-offline-textures-are-tiled-exr-cached-by-tile.md) | Offline: textures are tiled EXR, cached by tile |
 | [0276](offline/0276-offline-a-scene-asks-for-a-gpu-the-machine-picks-which.md) | Offline: a scene asks for a GPU, the machine picks which |
 | [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
+| [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
+| [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
 
 ### frames
 
@@ -315,6 +340,12 @@ reported, so the table lists only tags in use.
 | [0062](scene/0062-grid-parse-terrain-not-map-files.md) | Grid: parse terrain, not map files |
 | [0087](scene/0087-grid-a-region-is-a-grid-placed-by-its-corner.md) | Grid: a region is a grid placed by its corner |
 | [0111](scene/0111-grid-a-search-may-span-a-set-of-placed-grids.md) | Grid: a search may span a set of placed grids |
+
+### images
+
+| ADR | Decision |
+|---|---|
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
 
 ### includes
 
@@ -361,7 +392,14 @@ reported, so the table lists only tags in use.
 | [0296](scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md) | Interchange: the USD writer is the reader reversed |
 | [0311](project/0311-tooling-a-test-may-import-a-development-dependency.md) | Tooling: a test may import a development dependency |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
+| [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
+| [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
+| [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 
 ### lighting
 
@@ -405,6 +443,18 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0032](engine/0032-loop-fixed-step-simulation-variable-rate-rendering.md) | Loop: fixed-step simulation, variable-rate rendering |
 | [0262](engine/0262-loop-the-engine-holds-a-games-pause.md) | Loop: the engine holds a game's pause |
+| [0319](scene/0319-animation-physics-springs-advance-once-per-engine-step.md) | Animation: physics springs advance once per engine step |
+
+### materials
+
+| ADR | Decision |
+|---|---|
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
+| [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
+| [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
+| [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
+| [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
 
 ### memory
 
@@ -554,6 +604,11 @@ reported, so the table lists only tags in use.
 | [0302](offline/0302-offline-smooth-dispersion-ends-the-secondary-wavelengths.md) | Offline: smooth dispersion ends the secondary wavelengths |
 | [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
 | [0320](editor/0320-editor-the-world-is-seen-right-handed.md) | Editor: the world is seen right-handed |
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
+| [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
+| [0329](project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md) | Releases: Windows uses the driver's HIP, the Flatpak carries AMD's |
 
 ### particles
 
@@ -600,6 +655,7 @@ reported, so the table lists only tags in use.
 | [0304](project/0304-releases-macos-on-apple-silicon-from-the-oldest-patched-version.md) | Releases: macOS on Apple Silicon, from the oldest patched version |
 | [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
 | [0309](project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md) | Releases: an unnotarized macOS release, installed by a Homebrew formula |
+| [0329](project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md) | Releases: Windows uses the driver's HIP, the Flatpak carries AMD's |
 
 ### rendering
 
@@ -618,6 +674,7 @@ reported, so the table lists only tags in use.
 | [0312](rendering/0312-rendering-a-figure-sorts-as-one-group.md) | Rendering: a figure sorts as one group |
 | [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha |
 | [0315](rendering/0315-rendering-world-parts-are-clipped-on-the-cpu.md) | Rendering: world parts are clipped on the CPU |
+| [0321](scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md) | Materials: OpenPBR inputs fed by textures and patterns |
 
 ### resources
 
@@ -665,6 +722,9 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0071](rendering/0071-skinning-joint-matrices-in-one-storage-buffer.md) | Skinning: joint matrices in one storage buffer |
 | [0313](scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md) | Animation: cut-out rigs are glTF with an engine extension |
+| [0316](scene/0316-animation-a-mixer-plays-clips-on-a-stack-of-layers.md) | Animation: a mixer plays clips on a stack of layers |
+| [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
+| [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 
 ### swapchain
 
@@ -716,6 +776,8 @@ reported, so the table lists only tags in use.
 | [0290](offline/0290-offline-osl-reads-a-texture-as-colour-in-its-files-space.md) | Offline: OSL reads a texture as colour in its file's space |
 | [0291](offline/0291-offline-osl-reads-only-textures-made-before-the-render.md) | Offline: OSL reads only textures made before the render |
 | [0314](rendering/0314-rendering-the-canvases-blend-premultiplied-alpha.md) | Rendering: the canvases blend premultiplied alpha |
+| [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets |
 
 ### tooling
 

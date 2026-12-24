@@ -29,9 +29,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::device {
 class Device;
@@ -72,7 +72,7 @@ class Textures final {
     /**
      * @param images every image the programs read, by the number its node names it with
      **/
-    Textures(device::Device & device, const std::vector<Request> & images, const Options & options, const colour::Config & config,
+    Textures(device::Device & device, const std::vector<Request> & images, const Options & options, const v3d::colour::Config & config,
         const boost::shared_ptr<log::Logger> & logger);
     Textures(const Textures &) = delete;
     Textures & operator=(const Textures &) = delete;
@@ -125,7 +125,7 @@ class Textures final {
     std::expected<std::string, v3d::type::Failure> madeFrom(const std::string & path, const Request & request);
 
     Options options_;
-    const colour::Config & config_;
+    const v3d::colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     boost::shared_ptr<Cache> cache_;
 

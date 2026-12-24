@@ -5,6 +5,11 @@
 
 #pragma once
 
+#include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Crease.h>
+#include <api/interchange/mesh/PointCrease.h>
+#include <api/interchange/mesh/Slot.h>
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -13,10 +18,6 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
-
-#include "Attribute.h"
-#include "Crease.h"
-#include "PointCrease.h"
 
 namespace v3d::interchange {
 
@@ -31,8 +32,13 @@ namespace v3d::interchange {
  * is linear red, green, blue and alpha. The first UV set and the first colour are the ones the
  * format makes primary: glTF's TEXCOORD_0 and COLOR_0, and USD's st and displayColor. others
  * holds every other attribute, each under its own name, which is unique among them.
+ *
+ * slots holds the materials the mesh's faces take. faceSlots holds each face's index in slots, or
+ * NO_SLOT for a face that takes none, and is empty when the mesh has no slot.
  **/
 struct Mesh {
+    static constexpr std::int32_t NO_SLOT = -1;
+
     std::string name;
     std::vector<glm::vec3> points;
     std::vector<std::uint32_t> counts;
@@ -42,12 +48,14 @@ struct Mesh {
      * two.
      **/
     bool triangulated = false;
-    std::optional<Attribute<glm::vec3>> normals;
-    std::vector<Attribute<glm::vec2>> uvs;
-    std::vector<Attribute<glm::vec4>> colors;
-    std::vector<AnyAttribute> others;
-    std::vector<Crease> creases;
-    std::vector<PointCrease> pointCreases;
+    std::optional<mesh::Attribute<glm::vec3>> normals;
+    std::vector<mesh::Attribute<glm::vec2>> uvs;
+    std::vector<mesh::Attribute<glm::vec4>> colors;
+    std::vector<mesh::AnyAttribute> others;
+    std::vector<mesh::Crease> creases;
+    std::vector<mesh::PointCrease> pointCreases;
+    std::vector<mesh::Slot> slots;
+    std::vector<std::int32_t> faceSlots;
 };
 
 };  // namespace v3d::interchange

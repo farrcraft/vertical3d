@@ -16,6 +16,9 @@ or a GPU's is shaded alike.
   with the instances that place it and their keys, and the primvars shading reads.
 - **A hit names its instances by their index in the scene.** `byId` gives each instance's place
   among the instances by that index.
+- **A mesh's faces hold their slots**, and each instance its list of materials.
+  `Surfaces::materialOf(hit)` gives a hit's material from its face's slot and its chain, as
+  [Scene.md](Scene.md#slots) says.
 - **`view()` gives `kernel::surface::Surfaces`**, which kernel code reads. The device outlives
   the surfaces.
 

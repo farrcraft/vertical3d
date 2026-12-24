@@ -10,6 +10,7 @@
     - [Concepts](manual/editor/Concepts.md)
     - [Modelling](manual/editor/Modelling.md)
     - [Working with the scene](manual/editor/Scene.md)
+    - [Working with materials](manual/editor/Materials.md)
     - [Working in the viewports](manual/editor/Views.md)
     - [Animating](manual/editor/Animation.md)
     - [Rendering](manual/editor/Rendering.md)
@@ -50,6 +51,7 @@
     - [Releasing](contributing/Releasing.md)
     - [Continuous Integration](contributing/CI.md)
     - [Conventions](contributing/Conventions.md)
+    - [Working With Agents](contributing/Agents.md)
 
 # Writing an app against the api
 
@@ -90,9 +92,12 @@
     - [Tile grids](api/Grid.md)
     - [Assets and files](api/Assets.md)
     - [Images](api/Images.md)
+    - [Production images](api/ProductionImages.md)
+    - [Colour spaces](api/Colour.md)
     - [Fonts](api/Fonts.md)
     - [Databases](api/Database.md)
     - [Interchange](api/Interchange.md)
+    - [Materials](api/Materials.md)
     - [Scripting](api/Scripting.md)
 
 # Changing the libraries

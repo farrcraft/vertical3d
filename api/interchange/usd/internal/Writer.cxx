@@ -11,15 +11,16 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Nurbs.h>
 #include <api/curve/Poly.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
-#include <api/interchange/Crease.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Light.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Crease.h>
+#include <api/interchange/mesh/PointCrease.h>
 #include <api/interchange/Node.h>
-#include <api/interchange/PointCrease.h>
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/internal/Marks.h>
@@ -61,10 +62,6 @@
 #include <pxr/usd/usdLux/lightAPI.h>
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
-#include <pxr/usd/usdShade/connectableAPI.h>
-#include <pxr/usd/usdShade/material.h>
-#include <pxr/usd/usdShade/materialBindingAPI.h>
-#include <pxr/usd/usdShade/shader.h>
 
 #include <algorithm>
 #include <array>
@@ -82,6 +79,10 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include "Names.h"
+#include "Primvars.h"
+#include "Textures.h"
 
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -104,29 +105,29 @@ glm::quat quaternionOf(const glm::vec4& value) {
     return { value.w, value.x, value.y, value.z };
 }
 
-std::size_t partsOf(const Mesh& mesh, Domain domain) {
+std::size_t partsOf(const Mesh& mesh, mesh::Domain domain) {
     switch (domain) {
-        case Domain::Face:
+        case mesh::Domain::Face:
             return mesh.counts.size();
-        case Domain::Point:
+        case mesh::Domain::Point:
             return mesh.points.size();
-        case Domain::Corner:
+        case mesh::Domain::Corner:
             return mesh.indices.size();
-        case Domain::Mesh:
+        case mesh::Domain::Mesh:
             break;
     }
     return 1;
 }
 
-pxr::TfToken interpolationOf(Domain domain) {
+pxr::TfToken interpolationOf(mesh::Domain domain) {
     switch (domain) {
-        case Domain::Face:
+        case mesh::Domain::Face:
             return pxr::UsdGeomTokens->uniform;
-        case Domain::Point:
+        case mesh::Domain::Point:
             return pxr::UsdGeomTokens->vertex;
-        case Domain::Corner:
+        case mesh::Domain::Corner:
             return pxr::UsdGeomTokens->faceVarying;
-        case Domain::Mesh:
+        case mesh::Domain::Mesh:
             break;
     }
     return pxr::UsdGeomTokens->constant;
@@ -214,9 +215,9 @@ bool Writer::Form::operator<(const Form& other) const {
     return std::tie(type, basis, wrap) < std::tie(other.type, other.basis, other.wrap);
 }
 
-Writer::Writer(const Scene& scene, double metresPerUnit) :
-    scene_(scene), metres_(metresPerUnit), rate_(scene.timeline.rate > 0.0F ? scene.timeline.rate : DEFAULT_RATE), startCode_(0.0),
-    endCode_(0.0) {
+Writer::Writer(const Scene& scene, double metresPerUnit, const MaterialTools& tools, Textures* textures) :
+    scene_(scene), looks_(scene_, tools, textures), bindings_(scene_, looks_), metres_(metresPerUnit),
+    rate_(scene.timeline.rate > 0.0F ? scene.timeline.rate : DEFAULT_RATE), startCode_(0.0), endCode_(0.0) {
     rescale(&scene_, static_cast<float>(1.0 / metres_));
 }
 
@@ -226,7 +227,7 @@ pxr::UsdStageRefPtr Writer::run() {
     const pxr::UsdGeomXform root = pxr::UsdGeomXform::Define(stage_, pxr::SdfPath("/root"));
     root.GetPrim().SetCustomDataByKey(pxr::TfToken(std::string(GENERATED)), pxr::VtValue(true));
     stage_->SetDefaultPrim(root.GetPrim());
-    addSurface(root.GetPrim());
+    addMaterials();
 
     users_.assign(scene_.meshes.size(), 0);
     parents_.assign(scene_.nodes.size(), false);
@@ -247,6 +248,7 @@ pxr::UsdStageRefPtr Writer::run() {
             notes_.push_back("a channel keys a node the scene does not have, and is left out");
         }
     }
+    notes_.insert(notes_.end(), looks_.notes().begin(), looks_.notes().end());
     return stage_;
 }
 
@@ -254,51 +256,8 @@ const std::vector<std::string>& Writer::notes() const {
     return notes_;
 }
 
-std::string Writer::identifierOf(const std::string& name, std::string_view fallback) {
-    if (name.empty()) {
-        return std::string(fallback);
-    }
-    if (pxr::SdfPath::IsValidIdentifier(name)) {
-        return name;
-    }
-    std::string made;
-    std::size_t at = 0;
-    while (at < name.size()) {
-        const auto lead = static_cast<unsigned char>(name[at]);
-        std::size_t length = 1;
-        // the lead byte of a UTF-8 character says how many bytes it takes
-        constexpr unsigned int FOUR = 0xF0U;
-        constexpr unsigned int THREE = 0xE0U;
-        constexpr unsigned int TWO = 0xC0U;
-        if (lead >= FOUR) {
-            length = 4;
-        } else if (lead >= THREE) {
-            length = 3;
-        } else if (lead >= TWO) {
-            length = 2;
-        }
-        const std::string character = name.substr(at, length);
-        at += length;
-        if (made.empty() && pxr::SdfPath::IsValidIdentifier(character)) {
-            made += character;
-        } else if (pxr::SdfPath::IsValidIdentifier("_" + character)) {
-            made += made.empty() ? "_" + character : character;
-        } else {
-            made += "_";
-        }
-    }
-    return pxr::SdfPath::IsValidIdentifier(made) ? made : std::string(fallback);
-}
-
 std::string Writer::childName(const pxr::SdfPath& parent, const std::string& name, std::string_view fallback) {
-    std::set<std::string>& taken = taken_[parent];
-    const std::string base = identifierOf(name, fallback);
-    std::string chosen = base;
-    for (std::size_t suffix = 1; taken.contains(chosen); suffix++) {
-        chosen = base + "_" + std::to_string(suffix);
-    }
-    taken.insert(chosen);
-    return chosen;
+    return untaken(identifierOf(name, fallback), &taken_[parent]);
 }
 
 std::vector<double> Writer::frames() const {
@@ -360,33 +319,21 @@ void Writer::addPrototypes() {
         const std::string name = childName(group, scene_.meshes[mesh].name, "mesh");
         const pxr::SdfPath prototype = group.AppendChild(pxr::TfToken(name));
         pxr::UsdGeomXform::Define(stage_, prototype);
-        fillMesh(pxr::UsdGeomMesh::Define(stage_, prototype.AppendChild(pxr::TfToken(name))), scene_.meshes[mesh]);
+        const pxr::UsdGeomMesh prim = pxr::UsdGeomMesh::Define(stage_, prototype.AppendChild(pxr::TfToken(childName(prototype, name, "mesh"))));
+        fillMesh(prim, scene_.meshes[mesh]);
+        bindings_.bind(prim, scene_.meshes[mesh], prototype);
         prototypes_[mesh] = prototype;
     }
 }
 
-void Writer::addSurface(const pxr::UsdPrim& root) {
-    const pxr::SdfPath scope = root.GetPath().AppendChild(pxr::TfToken("_materials"));
-    pxr::UsdGeomScope::Define(stage_, scope).GetPrim().SetCustomDataByKey(pxr::TfToken(std::string(SURFACE)), pxr::VtValue(true));
-    const pxr::SdfPath path = scope.AppendChild(pxr::TfToken("Surface"));
-    const pxr::UsdShadeMaterial material = pxr::UsdShadeMaterial::Define(stage_, path);
-
-    pxr::UsdShadeShader colour = pxr::UsdShadeShader::Define(stage_, path.AppendChild(pxr::TfToken("Colour")));
-    colour.CreateIdAttr().Set(pxr::TfToken("UsdPrimvarReader_float3"));
-    colour.CreateInput(pxr::TfToken("varname"), pxr::SdfValueTypeNames->String).Set(std::string("displayColor"));
-    colour.CreateInput(pxr::TfToken("fallback"), pxr::SdfValueTypeNames->Float3).Set(pxr::GfVec3f(1.0F));
-    const pxr::UsdShadeOutput read = colour.CreateOutput(pxr::TfToken("result"), pxr::SdfValueTypeNames->Float3);
-
-    // the specular workflow with no specular colour leaves only the diffuse lobe, as a matte has
-    pxr::UsdShadeShader surface = pxr::UsdShadeShader::Define(stage_, path.AppendChild(pxr::TfToken("Matte")));
-    surface.CreateIdAttr().Set(pxr::TfToken("UsdPreviewSurface"));
-    surface.CreateInput(pxr::TfToken("diffuseColor"), pxr::SdfValueTypeNames->Color3f).ConnectToSource(read);
-    surface.CreateInput(pxr::TfToken("useSpecularWorkflow"), pxr::SdfValueTypeNames->Int).Set(1);
-    surface.CreateInput(pxr::TfToken("specularColor"), pxr::SdfValueTypeNames->Color3f).Set(pxr::GfVec3f(0.0F));
-    surface.CreateInput(pxr::TfToken("roughness"), pxr::SdfValueTypeNames->Float).Set(1.0F);
-    material.CreateSurfaceOutput().ConnectToSource(surface.ConnectableAPI(), pxr::TfToken("surface"));
-
-    pxr::UsdShadeMaterialBindingAPI::Apply(root).Bind(material);
+void Writer::addMaterials() {
+    if (scene_.materials.empty()) {
+        return;
+    }
+    const pxr::SdfPath root("/root");
+    const pxr::SdfPath scope = root.AppendChild(pxr::TfToken(childName(root, MATERIALS, MATERIALS)));
+    pxr::UsdGeomScope::Define(stage_, scope);
+    looks_.run(stage_, scope);
 }
 
 Writer::Contents Writer::contentsOf(std::size_t index) {
@@ -558,6 +505,7 @@ void Writer::addMeshPrim(const pxr::SdfPath& path, std::size_t mesh, bool holder
         const pxr::UsdPrim instance = pxr::UsdGeomXform::Define(stage_, path).GetPrim();
         instance.GetReferences().AddInternalReference(prototypes_[mesh]);
         instance.SetInstanceable(true);
+        bindings_.bindInstance(instance, scene_.meshes[mesh]);
         if (holder) {
             markHolder(instance);
         }
@@ -565,6 +513,7 @@ void Writer::addMeshPrim(const pxr::SdfPath& path, std::size_t mesh, bool holder
     }
     const pxr::UsdGeomMesh prim = pxr::UsdGeomMesh::Define(stage_, path);
     fillMesh(prim, scene_.meshes[mesh]);
+    bindings_.bind(prim, scene_.meshes[mesh], pxr::SdfPath());
     if (holder) {
         markHolder(prim.GetPrim());
     }
@@ -588,6 +537,9 @@ void Writer::fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     prim.CreateFaceVertexCountsAttr().Set(counts);
     prim.CreateFaceVertexIndicesAttr().Set(indices);
     prim.CreateSubdivisionSchemeAttr().Set(pxr::UsdGeomTokens->none);
+    // USD takes a mesh as single sided unless it says otherwise, and the scene's are seen and emit
+    // from both sides
+    prim.CreateDoubleSidedAttr().Set(true);
     pxr::VtVec3fArray extent;
     if (pxr::UsdGeomPointBased::ComputeExtent(points, &extent)) {
         prim.CreateExtentAttr().Set(extent);
@@ -597,7 +549,7 @@ void Writer::fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
 }
 
 template <typename T>
-bool Writer::fits(const Mesh& mesh, const Attribute<T>& attribute) {
+bool Writer::fits(const Mesh& mesh, const mesh::Attribute<T>& attribute) {
     if (attribute.values.size() == partsOf(mesh, attribute.domain)) {
         return true;
     }
@@ -605,40 +557,28 @@ bool Writer::fits(const Mesh& mesh, const Attribute<T>& attribute) {
     return false;
 }
 
-std::string Writer::primvarName(const std::string& name, std::set<std::string>* taken) {
-    const std::string base = identifierOf(name, "primvar");
-    std::string chosen = base;
-    for (std::size_t suffix = 1; taken->contains(chosen); suffix++) {
-        chosen = base + "_" + std::to_string(suffix);
-    }
-    taken->insert(chosen);
-    return chosen;
-}
-
 void Writer::addPrimvars(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     const pxr::UsdGeomPrimvarsAPI primvars(prim.GetPrim());
-    // the names USD gives a meaning are kept for the attributes that have it
-    std::set<std::string> taken{ "normals", "st", "displayColor", "displayOpacity" };
+    const Primvars names(mesh);
     if (mesh.normals && fits(mesh, *mesh.normals)) {
         addNormals(prim, mesh);
     }
     for (std::size_t set = 0; set < mesh.uvs.size(); set++) {
         if (fits(mesh, mesh.uvs[set])) {
-            const std::string name = set == 0 ? "st" : primvarName(mesh.uvs[set].name, &taken);
-            addPrimvar<glm::vec2, pxr::GfVec2f>(primvars, name, mesh.uvs[set], pxr::SdfValueTypeNames->TexCoord2fArray, vector2);
+            addPrimvar<glm::vec2, pxr::GfVec2f>(primvars, names.uvs()[set], mesh.uvs[set], pxr::SdfValueTypeNames->TexCoord2fArray, vector2);
         }
     }
-    addColours(primvars, mesh, &taken);
-    addOthers(primvars, mesh, &taken);
+    addColours(primvars, mesh, names);
+    addOthers(primvars, mesh, names);
 }
 
 void Writer::addNormals(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
-    const Attribute<glm::vec3>& normals = *mesh.normals;
-    Domain domain = normals.domain;
+    const mesh::Attribute<glm::vec3>& normals = *mesh.normals;
+    mesh::Domain domain = normals.domain;
     std::vector<glm::vec3> values = normals.values;
-    if (domain == Domain::Corner) {
+    if (domain == mesh::Domain::Corner) {
         if (std::optional<std::vector<glm::vec3>> points = onPoints(mesh, values)) {
-            domain = Domain::Point;
+            domain = mesh::Domain::Point;
             values = std::move(*points);
         }
     }
@@ -651,18 +591,18 @@ void Writer::addNormals(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     pxr::UsdGeomMesh(prim).SetNormalsInterpolation(interpolationOf(domain));
 }
 
-void Writer::addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, std::set<std::string>* taken) {
+void Writer::addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, const Primvars& names) {
     for (std::size_t set = 0; set < mesh.colors.size(); set++) {
-        const Attribute<glm::vec4>& colour = mesh.colors[set];
+        const mesh::Attribute<glm::vec4>& colour = mesh.colors[set];
         if (!fits(mesh, colour)) {
             continue;
         }
         if (set > 0) {
-            addPrimvar<glm::vec4, pxr::GfVec4f>(primvars, primvarName(colour.name, taken), colour, pxr::SdfValueTypeNames->Color4fArray, vector4);
+            addPrimvar<glm::vec4, pxr::GfVec4f>(primvars, names.colours()[set], colour, pxr::SdfValueTypeNames->Color4fArray, vector4);
             continue;
         }
         // displayColor holds no alpha, so displayOpacity holds it, where any is not opaque
-        addPrimvar<glm::vec4, pxr::GfVec3f>(primvars, "displayColor", colour, pxr::SdfValueTypeNames->Color3fArray,
+        addPrimvar<glm::vec4, pxr::GfVec3f>(primvars, names.colours()[set], colour, pxr::SdfValueTypeNames->Color3fArray,
             [](const glm::vec4& value) { return pxr::GfVec3f(value.x, value.y, value.z); });
         const bool clear = std::ranges::any_of(colour.values, [](const glm::vec4& value) { return value.w != 1.0F; });
         if (clear) {
@@ -672,15 +612,14 @@ void Writer::addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mes
     }
 }
 
-void Writer::addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, std::set<std::string>* taken) {
-    for (const AnyAttribute& other : mesh.others) {
+void Writer::addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, const Primvars& names) {
+    for (std::size_t other = 0; other < mesh.others.size(); other++) {
         std::visit(
-            [this, &primvars, &mesh, taken](const auto& attribute) {
+            [this, &primvars, &mesh, &name = names.others()[other]](const auto& attribute) {
                 using T = std::decay_t<decltype(attribute.values)>::value_type;
                 if (!this->fits(mesh, attribute)) {
                     return;
                 }
-                const std::string name = primvarName(attribute.name, taken);
                 if constexpr (std::is_same_v<T, bool>) {
                     addPrimvar<T, bool>(primvars, name, attribute, pxr::SdfValueTypeNames->BoolArray, [](bool value) { return value; });
                 } else if constexpr (std::is_same_v<T, std::int32_t>) {
@@ -695,16 +634,16 @@ void Writer::addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh
                     addPrimvar<T, pxr::GfVec4f>(primvars, name, attribute, pxr::SdfValueTypeNames->Float4Array, vector4);
                 }
             },
-            other);
+            mesh.others[other]);
     }
 }
 
 template <typename T, typename Usd, typename Convert>
-void Writer::addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const Attribute<T>& attribute,
+void Writer::addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const mesh::Attribute<T>& attribute,
     const pxr::SdfValueTypeName& type, Convert convert) {
     const pxr::UsdGeomPrimvar primvar = primvars.CreatePrimvar(pxr::TfToken(name), type, interpolationOf(attribute.domain));
     pxr::VtArray<Usd> values;
-    if (attribute.domain != Domain::Corner) {
+    if (attribute.domain != mesh::Domain::Corner) {
         for (const T& value : attribute.values) {
             values.push_back(convert(value));
         }
@@ -729,7 +668,7 @@ void Writer::addCreases(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
         pxr::VtIntArray indices;
         pxr::VtIntArray lengths;
         pxr::VtFloatArray sharpnesses;
-        for (const Crease& crease : mesh.creases) {
+        for (const mesh::Crease& crease : mesh.creases) {
             indices.push_back(static_cast<int>(crease.from));
             indices.push_back(static_cast<int>(crease.to));
             lengths.push_back(2);
@@ -742,7 +681,7 @@ void Writer::addCreases(const pxr::UsdGeomMesh& prim, const Mesh& mesh) {
     if (!mesh.pointCreases.empty()) {
         pxr::VtIntArray corners;
         pxr::VtFloatArray sharpnesses;
-        for (const PointCrease& crease : mesh.pointCreases) {
+        for (const mesh::PointCrease& crease : mesh.pointCreases) {
             corners.push_back(static_cast<int>(crease.point));
             sharpnesses.push_back(crease.sharpness);
         }

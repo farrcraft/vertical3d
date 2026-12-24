@@ -1,23 +1,16 @@
 # Projects and files
 
 How to create, open and save a project, get back work an autosave kept, bring in a glTF or USD
-file, and export the scene as glTF, USD or RIB.
+file or a texture set, and export the scene as glTF, USD or RIB.
 [Concepts.md](Concepts.md#projects-and-scenes) defines a project.
 
-## The file chooser
+## The file dialog
 
-Opening, saving under a new name, and importing each show the file chooser. It has a line
-saying which directory it lists, the list, a name box, and the buttons **Accept** and
-**Cancel**.
+Opening, saving under a new name, importing and exporting each show your system's own file dialog,
+as other programs do. It lists only the kinds of file the command can read or write.
 
-- The list starts with `..`, then the directories, then the files. When you open a file, it
-  lists only the kinds of file that can be opened.
-- Click `..` to go up a directory. Click a directory to go into it.
-- Click a file to put its name in the name box, or type a name there.
-- Click **Accept** to choose the name in the box, in the directory listed.
-- Click **Cancel** to close the chooser and do nothing.
-
-The chooser starts in the directory that holds the open project.
+The dialog starts in the directory that holds the open project, or in the project's own directory
+for an export. Cancel it to do nothing. If a dialog cannot be shown, a notice says why.
 
 ## Create a project
 
@@ -26,8 +19,8 @@ your documents. To start a project of your own:
 
 1. Choose **File > Save As**.
 2. Go to the directory the project should be made in.
-3. Type a name for the project in the name box.
-4. Click **Accept**.
+3. Type a name for the project as the file name.
+4. Click **Save**.
 
 The editor makes a directory of that name and saves the scene into it. The name must not be a
 directory that is there already. The new project is the open one, and the caption names it.
@@ -51,7 +44,9 @@ A project directory holds:
 | `scenes/` | The scene |
 | `renders/` | The pictures a batch render writes |
 | `autosave/` | The autosave, while there are changes you have not saved |
-| `assets/`, `cache/` | Nothing. A save makes them, and the editor writes nothing into them |
+| `assets/` | Your own files, if you keep any there. The editor writes only into `assets/textures/`, where an import puts the images it finds packed inside a file |
+| `presets/` | Your own presets for reading texture sets, if you add any. The editor does not make it |
+| `cache/` | Nothing. A save makes it, and the editor writes nothing into it |
 
 A project does not save what is selected, or how the areas are arranged.
 [Workspace.md](Workspace.md#keep-an-arrangement) says where the arrangement is kept.
@@ -60,7 +55,7 @@ A project does not save what is selected, or how the areas are arranged.
 
 1. Press Ctrl+O, or choose **File > Open**.
 2. Go into the project's directory.
-3. Click `project.json`, then click **Accept**.
+3. Choose `project.json`, then click **Open**.
 
 The scene replaces the one you had. The history is cleared, so the open cannot be undone. The
 project shows the workspace it was last shown in.
@@ -92,7 +87,7 @@ name. The editor also asks at startup, for the default project.
 ## Import a glTF or USD file
 
 1. Choose **File > Import > glTF** or **File > Import > USD**.
-2. Choose the file and click **Accept**.
+2. Choose the file and click **Open**.
 
 glTF files end in `.gltf` or `.glb`. USD files end in `.usd`, `.usda`, `.usdc` or `.usdz`.
 
@@ -106,25 +101,57 @@ the import are selected afterwards.
   faces where they make one.
 - Animation keys come in on the frames their times give, at the scene's frame rate. The frame
   range does not change.
+- The file's materials are added to the scene's, and each face wears the one it wore in the file. A
+  material takes its name from the file, with a number after it if the name is taken.
+- A texture stays in the file it is in, so keep that file where it is. An image packed inside a
+  `.glb` or a `.usdz` file is written into the project's
+  `assets/textures` folder.
 - Lengths are scaled from the file's units into the scene's unit of length.
 
 Anything the editor cannot hold, such as a skin, is left out. The notice says how many things
 were left out, and the log lists them. A file the editor cannot read changes nothing, and the
 notice says why.
 
+## Import a texture set
+
+A texture set is the images a painting program writes for one surface, such as its base colour,
+roughness and normal map.
+
+1. Select the meshes that are to wear the material. This is optional.
+2. Choose **File > Import > Texture Set**.
+3. Choose any one image of the set and click **Open**.
+
+The editor finds the set's other images beside the one you chose, by their names. It reads the
+names of Substance 3D Painter's exports, glTF's packing and the common names of texture libraries.
+A project can hold presets for other names, as [api/Materials.md](../../api/Materials.md#presets)
+describes, in its `presets/textures` directory. The editor reads the images into a new material,
+named for the set, and gives it to every face of the selected meshes. One undo takes all of it
+back.
+
+An image the material has no use for, such as an ambient occlusion or a height map, is left out. The
+notice says how many notes there are, and the log lists them.
+
+The material names the images where they are, so keep them there.
+[Materials.md](Materials.md) says how to change what was read.
+
 ## Export
 
 Choose **File > Export > glTF**, **USD** or **RIB**, then name the file in the project's folder
-or another. The editor asks before it replaces a file already there. A name you type without the
+or another. You are asked before a file already there is replaced. A name you type without the
 format's extension is given one: `.glb` for glTF, `.usda` for USD and `.rib` for RIB. An export
 changes nothing in the project.
 
 - **glTF and USD** hold the whole scene: its items and their parents, meshes with their normals,
-  UVs and colours, cameras, lights and animation keys. USD also holds creases, which glTF
-  cannot. A game engine or another 3D program reads them. Anything the format cannot hold, such
+  UVs and colours, materials and their textures, cameras, lights and animation keys. USD also holds
+  creases and every setting of a material, and glTF holds the ones it has a place for. A game
+  engine or another 3D program reads them.
+- **A `.glb` and a `.usdz`** hold their textures. A `.gltf`, `.usda`, `.usdc` or `.usd` keeps them
+  in a folder beside it, such as `robot_textures` for `robot.usda`, so move the two together.
+- **What is left out.** Anything the format cannot hold, such
   as a curve or a crease in glTF, is left out. The notice says
   how many things were left out, and the log lists them. A USD file keeps the scene's unit of
   length, and a glTF file is in metres.
-- **RIB** is the scene format moya reads. The file renders the current frame, as a render would,
-  with the same render settings, from the selected camera, else from the view. Rendering it with
-  moya writes a `.png` of the same name beside it. The editor cannot read a RIB file back.
+- **RIB** is the scene format moya reads. A file of the same name ending in `.mtlx`, beside it,
+  holds the materials when a mesh wears one. The file renders the current frame, as a render
+  would, with the same render settings, from the selected camera, else from the view. Rendering it
+  with moya writes a `.png` of the same name beside it. The editor cannot read a RIB file back.

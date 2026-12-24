@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/colour/Transform.h>
+#include <api/colour/Transform.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Picture.h>
 #include <pxr/base/gf/vec3i.h>
@@ -100,7 +100,7 @@ class RenderBuffer final : public PXR_NS::HdRenderBuffer {
      *        null to keep them in ACEScg
      * @param colour false to leave an 8-bit buffer's colour as it is, as a denoised picture left it
      **/
-    void beauty(const film::Snapshot & snapshot, const colour::Transform & display, const colour::Transform * linear = nullptr, bool colour = true);
+    void beauty(const film::Snapshot & snapshot, const v3d::colour::Transform & display, const v3d::colour::Transform * linear = nullptr, bool colour = true);
 
     /**
      * Writes one of the film's channels, its top left pixel at the buffer's top left, as many of

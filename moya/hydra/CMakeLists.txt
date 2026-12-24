@@ -2,6 +2,7 @@
 # it, which names the module and its renderer plugin's type. prim/ reads each prim type the walk
 # takes from the scene index. The same sources build the module for Blender, in Blender.cmake.
 add_library(hdMoya MODULE
+	"Fields.h" "Fields.cxx"
 	"Materials.h" "Materials.cxx"
 	"Observer.h" "Observer.cxx"
 	"Products.h" "Products.cxx"
@@ -11,6 +12,8 @@ add_library(hdMoya MODULE
 	"Renderer.h" "Renderer.cxx"
 	"RendererPlugin.h" "RendererPlugin.cxx"
 	"Setter.h" "Setter.cxx"
+	"SubsetSprim.h" "SubsetSprim.cxx"
+	"Subsets.h" "Subsets.cxx"
 	"Walk.h" "Walk.cxx"
 	"prim/Camera.h" "prim/Camera.cxx"
 	"prim/Curves.h" "prim/Curves.cxx"
@@ -52,7 +55,7 @@ set(V3D_MOYA_HYDRA_OPTIONS "$<$<CXX_COMPILER_ID:GNU>:-Wno-deprecated>")
 set(V3D_MOYA_HYDRA_OPTIONS ${V3D_MOYA_HYDRA_OPTIONS} PARENT_SCOPE)
 target_compile_options(hdMoya PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
 
-# PUBLIC: the delegate's headers name libmoya's scene, session and colour, the log, api/type's
+# PUBLIC: the delegate's headers name libmoya's scene and session, api/colour, the log, api/type's
 # Failure and glm's vectors. They derive from Hydra's renderer plugin, render delegate, render pass
 # and render buffer, in hd. Nothing links the module, so PUBLIC says only what its headers name.
 # PRIVATE: the render pass reads a pass's framing, and the walk conforms a camera's aperture to it,
@@ -62,13 +65,17 @@ target_compile_options(hdMoya PRIVATE ${V3D_MOYA_HYDRA_OPTIONS})
 # observes the terminal scene index through hdsi's render settings filtering, light linking,
 # implicit surface and velocity motion scene indices. The renderer plugin reads its plugInfo.json
 # through plug and js.
-target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_log v3dlib_type hd glm::glm)
+target_link_libraries(hdMoya PUBLIC v3dlib_moya v3dlib_colour v3dlib_log v3dlib_type hd glm::glm)
 target_link_libraries(hdMoya PRIVATE cameraUtil hdsi js plug pxOsd sdf Boost::filesystem)
 # The module links libmoya and the tree's other static libraries in, which Linux needs compiled
 # position independent.
 if(NOT WIN32)
 	v3d_position_independent(hdMoya)
 endif()
+
+# The module denoises through OIDN, whose libraries are copied beside it with the others it loads,
+# and from there beside each host.
+v3d_moya_denoiser_libraries(hdMoya)
 
 # The plugInfo.json beside the module, naming it by its file's name on this platform.
 file(GENERATE OUTPUT "$<TARGET_FILE_DIR:hdMoya>/plugInfo.json" INPUT "${CMAKE_CURRENT_SOURCE_DIR}/plugInfo.json.in")

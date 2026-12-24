@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/integrate/Render.h>
@@ -518,7 +518,7 @@ void stage(scene::Scene & scene, const scene::Handle & held, const glm::vec3 * p
 /** The mean of each channel of a staged scene's picture, rendered on the CPU. **/
 glm::vec3 meanOf(const scene::Scene & scene) {
     device::CpuDevice device(0);
-    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    const integrate::Rendered picture = integrate::render(device, scene, {}, v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     const std::size_t channels = picture->values.size() / static_cast<std::size_t>(kSide * kSide);
     BOOST_TEST_REQUIRE(channels >= 3U);

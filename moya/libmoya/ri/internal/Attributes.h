@@ -58,6 +58,13 @@ struct Attributes {
      **/
     boost::shared_ptr<scene::Handle> material { boost::make_shared<scene::Handle>() };
 
+    /**
+     * The names of the materials an instance lists, one for each slot, in place of the material
+     * above. An empty name leaves its slot with none. An instance takes the material above when
+     * there are no names.
+     **/
+    std::vector<std::string> materials{};
+
     /** The lights that are on, by handle, and the area light the geometry after it makes. **/
     std::set<std::string> lights{};
     std::optional<shading::Shader> area{};

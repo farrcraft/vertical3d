@@ -45,7 +45,7 @@ instance "floor"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material"
+    material handle[1] = material "material"
     priority integer = 0
     prototype handle = mesh "floor"
     shadow integer = 1
@@ -56,7 +56,7 @@ instance "floor 2"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material"
+    material handle[1] = material "material"
     priority integer = 0
     prototype handle = mesh "floor 2"
     shadow integer = 1
@@ -67,7 +67,7 @@ instance "front"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 3"
+    material handle[1] = material "material 3"
     priority integer = 0
     prototype handle = sphere "front"
     shadow integer = 1
@@ -78,7 +78,7 @@ instance "left"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 2"
+    material handle[1] = material "material 2"
     priority integer = 0
     prototype handle = sphere "left"
     shadow integer = 1
@@ -89,7 +89,7 @@ instance "right"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 2"
+    material handle[1] = material "material 2"
     priority integer = 0
     prototype handle = sphere "right"
     shadow integer = 1
@@ -118,10 +118,12 @@ material "material 3"
 mesh "floor"
     P point[4] = (-2, -1, -2) (2, -1, -2) (2, -1, 2) (-2, -1, 2)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "floor 2"
     P point[4] = (-2, -1, 2) (2, -1, 2) (2, 1.5, 2) (-2, 1.5, 2)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 options "options"
     background colour[0] =

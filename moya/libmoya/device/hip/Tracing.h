@@ -25,6 +25,7 @@
 #include <moya/libmoya/kernel/Qualifiers.h>
 
 #include <cstdint>
+#include <limits>
 
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -135,13 +136,16 @@ __device__ inline bool refuses(const Asking & asking, const hiprtHit & hit) {
     return !asking.counts(asking.filter, hitOf(chain, hit.primID, hit.t, glm::vec2 { hit.uv.x, hit.uv.y }, asking.time));
 }
 
-/** A ray as HIP RT traces it. **/
+/**
+ * A ray as HIP RT traces it. Its end is held to the largest number, since the GPU's triangle test
+ * gives a miss a distance of infinity, which HIP RT counts as a hit on a ray that ends there.
+ **/
 __device__ inline hiprtRay rayOf(const kernel::geometry::Ray & ray) {
     hiprtRay out;
     out.origin = hiprtFloat3 { ray.origin.x, ray.origin.y, ray.origin.z };
     out.direction = hiprtFloat3 { ray.direction.x, ray.direction.y, ray.direction.z };
     out.minT = ray.start;
-    out.maxT = ray.end;
+    out.maxT = fminf(ray.end, std::numeric_limits<float>::max());
     return out;
 }
 

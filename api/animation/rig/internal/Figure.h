@@ -19,6 +19,7 @@
 namespace v3d::animation::rig {
 
 struct Pose;
+class Solved;
 
 };  // namespace v3d::animation::rig
 
@@ -31,6 +32,13 @@ namespace v3d::animation::rig::internal {
 class Figure final {
  public:
     Figure(const Rig& rig, const Pose& pose, std::size_t skin);
+
+    /**
+     * A figure whose joints stand where its constraints put them.
+     *
+     * @throw std::invalid_argument for a solved pose with another number of joints than the rig
+     **/
+    Figure(const Rig& rig, const Solved& solved, std::size_t skin);
 
     /**
      * @return the joint's transform in the rig's space
@@ -67,6 +75,11 @@ class Figure final {
     bool place(const attachment::Vertices& vertices, std::uint16_t joint, const std::vector<glm::vec2>* offsets, std::vector<glm::vec2>* out) const;
 
  private:
+    /**
+     * Work out what each joint moves a point by, from where the joints stand.
+     **/
+    void move();
+
     static std::vector<bool> showing(const Rig& rig, std::size_t skin);
 
     const Rig& rig_;

@@ -19,6 +19,11 @@ up. None waits for a game, a scene or a second caller to need it first.
 An open plan or roadmap may order entries from here. An entry it orders moves into it and leaves
 this file, and the section the entry left names the plan or roadmap that now holds it.
 
+## Build
+
+[] **`ports/hiprt` leaves an empty directory on a release-only triplet.** vcpkg warns of
+`debug/lib` and installs the port. Remove the directory in `portfile.cmake`.
+
 ## Tests
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.
@@ -82,9 +87,27 @@ parameter one value per face of a polygon mesh or subdivision mesh, so a uniform
 `api/ui/Immediate*.cpp` files, and the editor's area layout in `vertical3d/src/view/AreaLayout.cxx`.
 Some may be nested classes, which the rule allows.
 
+## Animation
+
+[] **A model loaded by path loses its events.** `MeshRegistry` keeps a model's skeleton and clips
+but not `Model::events()`, so a game cannot look up the event a `Fired` notice names without reading
+the file again. The registry should keep the events beside the clips.
+
+[] **A game cannot change an entity's pose before its constraints solve.** `advance()`, `animate()`,
+`solve()` and `realtime::entity::poses()` sample the clips and solve in one call. A game that moves
+an IK target to the ground has to step and solve with `api/animation` itself.
+
+[] **A rig's slot holds the deform weights of one mesh.** When a clip keys deforms for two meshes in
+one slot, `rig::sample()` keeps the last channel's weights, whichever mesh the slot shows. The other
+mesh is drawn without its deform, and so it is under a slider. Found by reading the code, and no
+test shows it yet.
+
 ## Offline rendering
 
 Open work on moya. [offline/](offline/README.md) describes it.
+
+[] **The spectrum table is in four binaries.** The table that turns RGB into spectra is 9.4 MB, and
+`moya.exe`, `hdMoya.dll` and the editor's two executables each link a copy. Ship it once.
 
 [] **Path guiding barely lowers the guided room's error.** `moya_bench`'s table of sampling
 renders a closed room lit by the sun through a gap in its ceiling, at 256 samples. Guided, with
@@ -278,10 +301,40 @@ the menu has a handler. Each group below is a piece of work of its own, in any o
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
 
+[] **The editor once did not exit after its window closed.** One of 66 scripted runs that asked for
+the platform's file dialog was still running 15 seconds after it logged "Shutting down engine...".
+The cause is not known. Take the threads' stacks if it happens again.
+
+[] **No texture set exported by Painter itself has been read.** The `painter-openpbr` preset in
+`api/material/textures/presets/` uses the names of OpenPBR's inputs. They are not confirmed against
+Substance 3D Painter, and the robot's set is baked by Blender in the same names. Export a set from
+Painter with its OpenPBR preset and read it. Correct the preset if its names or channels differ.
+
+[] **A project that is moved loses its textures.** A material names each texture by its whole path,
+because `render::Networks` takes a relative one from the working directory. A relative path should
+be taken from the project's directory, and a texture under it stored that way. Save As has the same
+gap: the new project's materials name the images in the old project's `assets/textures/`.
+
+[] **A mesh with materials on only some faces loses its colours on the others.** A render shows
+the bare faces in moya's mid grey, not in the mesh's colour layer or white. moya's `Cs` replaces the
+base colour of every material on a mesh, so the editor sends no `Cs` for such a mesh. Either `Cs`
+colours only the faces with no material, or the editor sends the bare faces a matte material that
+reads the colour layer. Found by reading the code, and no test renders it yet.
+
+[] **A shaded view draws one colour two ways.** It encodes a material's base colour for the display,
+and draws a mesh's colour layer as stored. The same linear value looks darker in the layer than in
+a material. `ShadedPass`'s case for the layer expects the stored values. Encode the layer as
+materials are encoded.
+
+[] **An item with no material renders darker from its USD export.** The editor and the RIB export
+give it the default matte. The USD export binds it to nothing, and hdMoya shades it as a surface of
+no material, in mid grey. No test compares the two. Give both the same look.
+
 [] **A script cannot open or make a project.** `project::save`, `project::import_scene` and
 `project::export_scene` are the only project commands a script can run. File > Open and File >
-Save As choose through the file chooser, which a headless run does not have. A script that works
-on several projects, or saves a new one where it chooses, needs commands that take a directory.
+Save As choose through the platform's file dialog, which a headless run does not have. A
+script that works on several projects, or saves a new one where it chooses, needs commands that take
+a directory.
 
 [] **Two user settings have no widget.** The interpolation of new keys and the frames a batch
 renders at once are set only by `timeline::new_key_interpolation` and `render::batch_processes`,

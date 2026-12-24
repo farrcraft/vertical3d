@@ -9,6 +9,8 @@
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/geometry/slot/Slots.h>
+#include <moya/libmoya/geometry/slot/Worn.h>
 #include <moya/libmoya/kernel/Array.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
@@ -16,6 +18,8 @@
 #include <moya/libmoya/kernel/geometry/primitive/Quadric.h>
 #include <moya/libmoya/kernel/light/Light.h>
 #include <moya/libmoya/kernel/program/Program.h>
+#include <moya/libmoya/kernel/surface/Geometry.h>
+#include <moya/libmoya/kernel/surface/Instance.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/light/Shading.h>
 #include <moya/libmoya/osl/Group.h>
@@ -92,6 +96,38 @@ void putShaded(std::vector<std::uint8_t> & out, const geometry::Prototypes & pro
     out.insert(out.end(), text.begin(), text.end());
 }
 
+/**
+ * Appends what a material a geometry's faces take emits and encloses, with the slots that take it,
+ * or nothing for one that does neither.
+ **/
+void putMaterial(std::vector<std::uint8_t> & out, const geometry::Prototypes & prototypes, const Shading & shading, const geometry::slot::Worn & worn, bool doubleSided) {
+    kernel::light::Light glowing;
+    const bool glows = materialEmitter(prototypes, shading, worn.material, doubleSided, glowing);
+    const bool encloses = worn.material < shading.surfaces.materials.size && shading.surfaces.materials[worn.material].encloses();
+    if (!glows && !encloses) {
+        return;
+    }
+    put(out, worn.material);
+    put(out, worn.slots.size());
+    for (const std::uint32_t slot : worn.slots) {
+        put(out, slot);
+    }
+    put(out, glows);
+    if (glows) {
+        put(out, glowing.colour);
+        put(out, glowing.scale);
+        put(out, glowing.twoSided);
+        put(out, glowing.shaded);
+        if (glowing.shaded) {
+            putShaded(out, prototypes, shading, worn.material);
+        }
+    }
+    put(out, encloses);
+    if (encloses) {
+        put(out, shading.surfaces.materials[worn.material].medium.emission);
+    }
+}
+
 };  // namespace
 
 void chains(const geometry::Prototypes & prototypes, const std::vector<std::uint32_t> & members, std::vector<std::uint32_t> & chain,
@@ -111,14 +147,13 @@ void chains(const geometry::Prototypes & prototypes, const std::vector<std::uint
     }
 }
 
-std::uint32_t materialOf(const geometry::Prototypes & prototypes, const std::vector<std::uint32_t> & placed) {
+std::uint32_t namingOf(const geometry::Prototypes & prototypes, const std::vector<std::uint32_t> & placed) {
     for (auto level = placed.rbegin(); level != placed.rend(); ++level) {
-        const std::uint32_t material = prototypes.instances[*level].material;
-        if (material != kernel::surface::kNoMaterial) {
-            return material;
+        if (!prototypes.instances[*level].materials.empty()) {
+            return *level;
         }
     }
-    return kernel::surface::kNoMaterial;
+    return kernel::surface::kNoInstance;
 }
 
 bool materialEmitter(const geometry::Prototypes & prototypes, const Shading & shading, std::uint32_t material, bool doubleSided, kernel::light::Light & out) {
@@ -129,6 +164,7 @@ bool materialEmitter(const geometry::Prototypes & prototypes, const Shading & sh
     out = kernel::light::Light {};
     out.camera = true;
     out.object = true;
+    out.material = material;
     out.twoSided = doubleSided;
     if (held.emissive != 0U) {
         out.shaded = true;
@@ -162,33 +198,26 @@ std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, cons
     std::vector<std::uint8_t> out;
     put(out, prototypes.open);
     put(out, prototypes.close);
+    const geometry::slot::Slots slots(prototypes);
     std::vector<std::uint32_t> chain;
     chains(prototypes, prototypes.world.instances, chain, [&](const std::vector<std::uint32_t> & placed, std::uint32_t at) {
         const geometry::Geometry & shape = prototypes.geometries[at];
         const auto naming = named.find(shape.id);
-        const std::uint32_t material = materialOf(prototypes, placed);
-        kernel::light::Light glowing;
-        const bool glows = materialEmitter(prototypes, shading, material, prototypes.instances[placed.back()].doubleSided, glowing);
-        const bool encloses =
-            material != kernel::surface::kNoMaterial && material < shading.surfaces.materials.size && shading.surfaces.materials[material].encloses();
-        if (naming == named.end() && !glows && !encloses) {
+        std::vector<std::uint8_t> shining;
+        for (const geometry::slot::Worn & worn : slots.worn(at, namingOf(prototypes, placed))) {
+            putMaterial(shining, prototypes, shading, worn, prototypes.instances[placed.back()].doubleSided);
+        }
+        if (naming == named.end() && shining.empty()) {
             return;
         }
         put(out, at);
         put(out, naming == named.end() ? scene::Handle {} : naming->second);
-        put(out, glows);
-        if (glows) {
-            put(out, glowing.colour);
-            put(out, glowing.scale);
-            put(out, glowing.twoSided);
-            put(out, glowing.shaded);
-            if (glowing.shaded) {
-                putShaded(out, prototypes, shading, material);
+        put(out, shining.size());
+        out.insert(out.end(), shining.begin(), shining.end());
+        if (!shining.empty() && shape.slots != kernel::surface::kNoSlots) {
+            for (std::uint32_t primitive = 0; primitive < shape.count; ++primitive) {
+                put(out, prototypes.slots[shape.slots + primitive]);
             }
-        }
-        put(out, encloses);
-        if (encloses) {
-            put(out, shading.surfaces.materials[material].medium.emission);
         }
         put(out, static_cast<std::uint32_t>(placed.size()));
         for (const std::uint32_t level : placed) {

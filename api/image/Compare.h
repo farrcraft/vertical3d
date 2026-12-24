@@ -16,7 +16,8 @@ namespace v3d::image {
  *
  * The worst pixel is recorded whether or not the images matched, so a comparison that
  * passed still says how close it came. A pair that could not be compared at all - a
- * different size, a different format - has a reason instead and no worst pixel.
+ * different size, a different format, channels of half or float - has a reason instead and no
+ * worst pixel.
  **/
 struct Difference final {
     bool match = true;
@@ -35,7 +36,8 @@ struct Difference final {
 };
 
 /**
- * Compare two images channel by channel.
+ * Compare two images channel by channel. Both have 8 bit channels or both have 16 bit integer
+ * channels, and a difference is counted in steps of the channel's own type.
  *
  * The tolerance covers float rounding across compilers, not "close enough". A test that
  * needs a loose tolerance is checking the wrong thing.

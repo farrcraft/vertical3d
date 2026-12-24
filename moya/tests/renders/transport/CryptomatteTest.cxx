@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Render.h>
@@ -19,12 +19,14 @@
 #include <OpenEXR/ImfInputFile.h>
 #include <OpenEXR/ImfStringAttribute.h>
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <expected>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -197,6 +199,34 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_an_edge_pixel_holds_both_objects_by_their_
     check("CryptoAsset", "left", "rack");
 }
 
+// a mesh whose faces take two materials holds each face's material in the layer of materials, and
+// one object in the layer of objects
+BOOST_AUTO_TEST_CASE(moya_cryptomatte_each_face_holds_its_own_material_test) {
+    Squares squares;
+    scene::Scene & made = squares.staged.made;
+    const scene::Handle green = squares.staged.material("green", { { "base_color", scene::Value::colour(glm::vec3 { 0.1F, 0.8F, 0.1F }) } });
+    const scene::Handle grey = squares.staged.material("grey", { { "base_color", scene::Value::colour(glm::vec3 { 0.5F }) } });
+    const scene::Handle pair = squares.staged.quad("pair", { { -1.0F, -1.0F, -1.0F }, { 1.0F, -1.0F, -1.0F }, { 1.0F, 1.0F, -1.0F }, { -1.0F, 1.0F, -1.0F } }, {});
+    // the first triangle is the lower right half, and the second the upper left
+    made.set(pair, "slot", scene::Value::integers({ 1, 0 }));
+    made.commit();
+    made.apply();
+    made.set(*made.find("instance", "pair"), "material", scene::Value::handles({ green, grey }));
+    squares.layer("CryptoObject", "crypto_object");
+    squares.layer("CryptoMaterial", "crypto_material");
+    const film::Snapshot picture = squares.render();
+    std::vector<float> materials;
+    for (const auto & [x, y] : { std::pair { 4U, 1U }, std::pair { 11U, 14U }, std::pair { 1U, 4U }, std::pair { 14U, 11U } }) {
+        BOOST_TEST(rankOf(picture, "CryptoObject", x, y, 0).id == idFloat("pair"));
+        BOOST_TEST(rankOf(picture, "CryptoObject", x, y, 0).coverage == 1.0F);
+        BOOST_TEST(rankOf(picture, "CryptoMaterial", x, y, 0).coverage == 1.0F);
+        materials.push_back(rankOf(picture, "CryptoMaterial", x, y, 0).id);
+    }
+    // a corner is met by one triangle on each side of the diagonal, whichever way up the picture is
+    BOOST_TEST(std::ranges::count(materials, idFloat("green")) == 2);
+    BOOST_TEST(std::ranges::count(materials, idFloat("grey")) == 2);
+}
+
 // the file holds each layer's ranks as 32-bit floats beside a beauty of halves. Its header names
 // each layer under its key, with the hash, the conversion and a manifest of every name in the
 // picture and its ID. A layer of three ranks writes two channels
@@ -206,7 +236,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_the_file_holds_the_ranks_and_the_manifest_
     squares.layer("CryptoMaterial", "crypto_material", 3);
     const film::Snapshot picture = squares.render();
     BOOST_TEST(picture.manifests.at("CryptoObject") == "{\"left\":\"" + hexOf("left") + "\",\"right\":\"" + hexOf("right") + "\"}");
-    BOOST_TEST_REQUIRE(output::write(output::outputsOf(squares.staged.made).front(), picture, colour::Config(), {}).has_value());
+    BOOST_TEST_REQUIRE(output::write(output::outputsOf(squares.staged.made).front(), picture, v3d::colour::Config(), {}).has_value());
     const Imf::InputFile file(kFile);
     const Imf::Header & header = file.header();
     BOOST_TEST(header.channels().findChannel("R")->type == Imf::HALF);
@@ -245,7 +275,7 @@ BOOST_AUTO_TEST_CASE(moya_cryptomatte_a_resumed_render_keeps_its_coverage_test) 
         squares.staged.made.commit();
         squares.staged.made.apply();
         device::CpuDevice device;
-        return integrate::render(device, squares.staged.made, {}, colour::Config(), checkpoints).value();
+        return integrate::render(device, squares.staged.made, {}, v3d::colour::Config(), checkpoints).value();
     };
     const film::Snapshot whole = rendered({});
     const std::string checkpoint = "cryptomatte-checkpoint.exr";

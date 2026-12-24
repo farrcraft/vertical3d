@@ -10,6 +10,7 @@
 #include <pxr/pxr.h>
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,7 +48,15 @@ struct Mesh {
         std::vector<std::size_t> corners;
     };
 
+    /** The prim's own faces, which a geometry subset names by their places. **/
+    struct Faces {
+        std::size_t count { 0 };
+        /** Which of them the mesh is made with, in order, or nothing when it is made with all. **/
+        std::optional<std::vector<std::size_t>> kept;
+    };
+
     scene::build::Mesh shape;
+    Faces faces;
     /** Its primvars other than its points. **/
     std::vector<Primvar> primvars;
     Placing placing;

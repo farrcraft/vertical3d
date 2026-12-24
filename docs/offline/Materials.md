@@ -11,7 +11,7 @@ runs.
 
 ## The gathered material
 
-The gather reads the material each instance names, once per material, and reads it again on every
+The gather reads the materials each instance lists, once per material, and reads each again on every
 update, so a changed material takes effect as the hierarchy does. A material whose surface node is
 of language `materialx` is compiled, as [Compiling a material](#compiling-a-material) says. One of
 language `ri` is compiled too, as [RI's built-in surfaces](#ris-built-in-surfaces) says, and one
@@ -27,8 +27,9 @@ as [Surfaces of BSDF nodes](#surfaces-of-bsdf-nodes) says. The gather gives ever
 diffuse closure of scale one.
 Code can set others on the gathered prototypes, and `integrate::render()` renders prototypes it
 is given, as [Integrator.md](Integrator.md#rendering-a-scene) says. A shading point names the
-material of the innermost instance of its chain that names one, so an instance in a group with no
-material takes the material of an instance that places the group.
+material of its face's slot, from the list of the innermost instance of its chain that names any, as
+[Scene.md](Scene.md#slots) says. An instance in a group with no material therefore takes the
+materials of an instance that places the group, and one mesh may wear several materials.
 
 ### Compiling a material
 
@@ -151,14 +152,16 @@ Background: [ADR-0222](../adr/offline/0222-offline-a-bsdf-is-a-list-of-weighted-
 
 ### Other surface shaders
 
-Standard Surface, UsdPreviewSurface and glTF PBR render as OpenPBR Surface. `internal::translated()`
-replaces a surface node of one of them by a translation node and an `open_pbr_surface` node
-that each of the translation's outputs feeds. The translation of a shader is the node definition
+Standard Surface, UsdPreviewSurface and glTF PBR render as OpenPBR Surface. The api's MaterialX
+library translates them, as [api/Materials.md](../api/Materials.md#translations-onto-openpbr) has
+it, so the editor's import reads a file as moya renders it. Its `translated()` replaces a surface
+node of one of them by a translation node and an `open_pbr_surface` node that each of the
+translation's outputs feeds. The translation of a shader is the node definition
 `ND_<shader>_to_open_pbr_surface`, whose outputs are OpenPBR's inputs, each with `_out` after its
 name, and a node graph implements it.
 
-- **MaterialX ships Standard Surface's translation**, and moya's own translations of
-  UsdPreviewSurface and glTF PBR are read with the libraries, as `material::Library` says.
+- **MaterialX ships Standard Surface's translation**, and the api's MaterialX library adds those of
+  UsdPreviewSurface and glTF PBR when it reads the libraries, as `material::Library` says.
 - **The translation node takes every input of the surface's definition**, with the value or the
   connection the surface gives it, or its definition's default. An input the translation does not
   take, such as an occlusion, is left out.
@@ -176,8 +179,10 @@ name, and a node graph implements it.
   iridescence's thickness is in nanometres and the thin film's in micrometres. An `alpha_mode`
   of MASK cuts the surface out by `alpha_cutoff`, BLEND takes `alpha` as the opacity, and
   OPAQUE is opaque. Its `dispersion`, 20 over an Abbe number, is the dispersion scale at
-  OpenPBR's default Abbe number of 20. Its volume and occlusion have no counterpart, and its
-  clearcoat's index is a fixed 1.5.
+  OpenPBR's default Abbe number of 20. An `attenuation_distance` above zero is the
+  transmission's depth, with `attenuation_color` as its colour. Without one, the base colour
+  tints the transmission at the surface. Its `thickness` and `occlusion` have no counterpart, and
+  its clearcoat's index is a fixed 1.5.
 - **A translation missing from the libraries is reported**, and the surface is left as it was.
 - **Without the libraries**, a MaterialX material is diffuse, and the reason is reported.
 

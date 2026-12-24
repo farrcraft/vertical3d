@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "prim/Material.h"
+#include "prim/Placing.h"
 #include "Setter.h"
 
 namespace v3d::moya::hydra {
@@ -78,6 +79,21 @@ bool Materials::removeUnder(const PXR_NS::SdfPath & path) {
 std::optional<scene::Handle> Materials::find(const PXR_NS::SdfPath & path) const {
     const auto held = materials_.find(path);
     return held == materials_.end() ? std::nullopt : std::optional<scene::Handle>(held->second.material);
+}
+
+std::optional<scene::Handle> Materials::boundTo(const PXR_NS::SdfPath & prim, const prim::Placing::Bindings & bindings, const std::vector<std::string> & purposes) const {
+    for (const std::string & purpose : purposes) {
+        const auto bound = bindings.find(purpose);
+        if (bound == bindings.end()) {
+            continue;
+        }
+        if (const std::optional<scene::Handle> material = find(bound->second)) {
+            return material;
+        }
+        setter_.warn("hdMoya: " + prim.GetString() + " is bound to " + bound->second.GetString() + ", which is no material, so it names none");
+        return scene::Handle {};
+    }
+    return std::nullopt;
 }
 
 std::vector<PXR_NS::SdfPath> Materials::paths() const {

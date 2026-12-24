@@ -1,0 +1,7 @@
+// The documents in api/material/textures/presets, written here when the tree is configured.
+namespace v3d::material::textures::internal {
+
+inline constexpr std::array DEFAULTS {
+@V3D_TEXTURE_PRESETS@};
+
+};  // namespace v3d::material::textures::internal

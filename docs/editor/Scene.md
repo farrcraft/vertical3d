@@ -41,7 +41,7 @@ for each part of its domain.
   mean, as USD's `texCoord2f` and `color4f` roles do. `values<T>(name)` gives the values as
   `std::vector<T>`, with `bool` for `Bool`, `std::int32_t` for `Int` and `glm::vec2` for a
   `Uv`, or null when the name or the element type does not match.
-- **Names.** A name is unique across every domain. Seven names have a meaning brep defines, each
+- **Names.** A name is unique across every domain. Eight names have a meaning brep defines, each
   a constant on `Attributes`:
   - `sharp`, a `Bool` on edges
   - `flat`, a `Bool` on faces
@@ -51,6 +51,15 @@ for each part of its domain.
     derives, as [Normals are derived](#meshes) says
   - `uv`, the first texture coordinate set
   - `color`, the first colour
+  - `material`, an `Int` on faces, the material slot each face is in
+- **Material slots.** `BRep::slots()` is an ordered list of names, and `material` holds the place
+  in it of each face's slot. Names are not empty and no two are the same, which `validate()`
+  checks. A face is in no slot when its number names none, such as `NO_SLOT`, which is -1. Every
+  face is in none when the mesh has no `material` attribute. The mesh holds no material: each
+  item that shows it says which one a slot has, as [Materials](#materials) describes.
+  `slotOf()`, `addSlot()`, `renameSlot()` and `removeSlot()` in `Slots.h` read and change the
+  list. Removing a slot renumbers the faces of those after it and leaves its own faces in none.
+  Every operation keeps the slots, and a new face takes the slot of the face it came from.
 - **Conventions.** A UV's origin is the bottom left, with v running up. A colour is linear, in
   floats.
 - **Order.** The layers keep the order they were added in. A writer numbers a format's sets in
@@ -186,10 +195,10 @@ yourself:
 `edgesFrom` and `facesAround` scan every half edge, because nothing keeps a vertex's own `edge`
 current. Each costs time in proportion to the whole mesh.
 
-**Snapshots.** `BRep::snapshot()` copies the three arrays, the number of numbered edges and the
-attributes as they stand, and `BRep::restore()` puts a snapshot back whole, so an undo restores
-the attributes with the shape. A topology command keeps one from before an operation and one from
-after it.
+**Snapshots.** `BRep::snapshot()` copies the three arrays, the number of numbered edges, the
+material slots and the attributes as they stand, and `BRep::restore()` puts a snapshot back
+whole, so an undo restores the attributes with the shape. A topology command keeps one from before
+an operation and one from after it.
 
 **Counting changes.** `BRep::changes()` counts the mesh's changes, and never goes down. Adding a
 part and `restore()` each count one, so every function in `Operations.h` counts, because they work
@@ -329,10 +338,21 @@ refuses, the meshes changed before it are put back.
   sharpness to 0, and is on the menu.
 - **Color** (`transform::poly::color`) works under the vertex or the face mask, and paints the
   selected vertices or faces an opaque, linear colour. It is a script's alone.
+- **Project UVs** (`transform::poly::project_uvs`) works under the face mask, and lays each mesh's
+  selected faces flat in a rectangle of the texture, from its `min` corner to its `max`. It is a
+  script's alone.
+  - The faces are seen along the average of their normals, from outside, so a texture is not
+    mirrored. The mesh's y axis runs up the texture. Seen from straight above its z axis does, and
+    from straight below its -z axis.
+  - What is seen is stretched to fill the rectangle. Faces that hide one another overlap, and a face
+    seen edge on has no area, so each side of an extrude is projected on its own.
+  - The coordinates go into `uv`, which is made, with every other corner at (0, 0), when the mesh
+    has none.
+  - A rectangle with no area is refused, and so are faces whose normals cancel out.
 
-The rules each follows are those of [Setting attributes](#meshes) in `api/brep`. The properties
+The rules the others follow are those of [Setting attributes](#meshes) in `api/brep`. The properties
 editor's Mesh tab sets a crease and a colour, as [Panels](#panels) describes. The functions that
-do the work are in `src/command/Attribute.h`.
+do the work are in `src/command/Attribute.h`, and the projection is in `src/command/Uvs.h`.
 
 ## The scene
 
@@ -346,7 +366,7 @@ five kinds:
 
 | Kind | Class | Holds |
 |---|---|---|
-| Mesh | `Mesh` | A shared `brep::BRep`, which its transform places. Two mesh items may share one `BRep`, as [Shared geometry](#shared-geometry) describes |
+| Mesh | `Mesh` | A shared `brep::BRep`, which its transform places. Two mesh items may share one `BRep`, as [Shared geometry](#shared-geometry) describes. It also holds the material of each of the `BRep`'s slots, as [Materials](#materials) describes |
 | Camera | `Camera` | A `Lens`: perspective or orthographic, the angle of view in degrees, the orthographic half height, and the clipping distances. It looks along its own +z axis with +y up, as a camera profile with no rotation does |
 | Light | `Light` | An `Emission`: a point, distant or spot light, its colour and intensity, and a spot light's cone and soft edge in radians, with RI's standard shaders' defaults. A distant or spot light shines along its own +z axis |
 | Group | `Group` | Nothing of its own. It is a parent where no other item is to be one, and is drawn and picked as a box `GROUP_REACH` from its origin along each axis |
@@ -423,17 +443,19 @@ five kinds:
     a guide or a proxy, is hidden in renders.
 
   Background: [ADR-0168](../adr/editor/0168-editor-an-item-is-shown-in-views-and-renders-by-two-flags.md)
-- **Revision.** `Item::revision()` moves whenever anything a document saves of the item changes:
-  its name, its placement, its lens, emission or style, and a mesh's or a curve's geometry. It is
-  the item's own count of changes, which the name's setter, every placement setter and every
-  setter of what its kind holds adds one to. A mesh adds `BRep::changes()` to it, and a curve
-  `Curves::changes()`. A setter that writes what is already there counts too. Each count only
-  goes up, so the sum moves exactly when one of them does. A change of selection does not move
-  it. A save writes an item again only when its revision has moved.
+- **Revision.** `Item::revision()` moves whenever anything a document saves of the item changes: its
+  name, its placement, its lens, emission or style, a mesh's or a curve's geometry, and the
+  materials a mesh wears. It is the item's own count of changes, which the name's setter, every
+  placement setter and every setter of what its kind holds adds one to. A mesh adds
+  `BRep::changes()` to it, and a curve `Curves::changes()`. A setter that writes what is already
+  there counts too. Each count only goes up, so the sum moves exactly when one of them does. A
+  change of selection does not move it. A save writes an item again only when its revision has
+  moved.
 - **The scene's revision.** `Scene::revision()` moves whenever anything the scene shows changes.
   It is two counts. The first is the scene's own, which an item added or removed, a link, a
-  curve, the frame, the timeline, the render settings, the unit and the next document id each
-  move. It is taken from one count every scene shares, so no two scenes have the same revision.
+  curve, a material, the frame, the timeline, the render settings, the unit and the next document
+  id each move. It is taken from one count every scene shares, so no two scenes have the same
+  revision.
   The second is the sum of its items' revisions. Between two of the scene's own changes it holds
   the same items, and each of their counts only goes up, so the sum moves with every change to
   one. A reader that keeps what it made from the scene compares revisions to know whether to
@@ -472,6 +494,71 @@ five kinds:
 
 Background: [ADR-0099](../adr/editor/0099-editor-scene-items-own-identity-and-placement.md),
 [ADR-0103](../adr/editor/0103-editor-items-have-persistent-document-ids.md)
+
+### Materials
+
+A scene holds a list of materials apart from its items. A material is a `material::Material`, which
+[Materials.md](../api/Materials.md) describes. It has no placement and no parent. The scene keeps
+every material, whether an item wears it or not, and the document saves it. A shaded view shows a
+material's base colour, as [Shaded views](#shaded-views) says. A render shows the whole of it, as
+[Rendering.md](Rendering.md#materials) describes.
+
+- **Id.** A material is named by its `material::Id`, a UUID, which a save, a rename and an undo each
+  keep. No two materials in a scene share one. `Scene::material(id)` finds a material by it.
+- **Name.** No two materials in a scene share a name. A taken name is given a number by the rule
+  for an item's, so `Gold.001` follows `Gold`, and one added with no name is `Material`. An item and
+  a material may share a name. `Scene::materialNamed()` finds a material by its name.
+- **Order.** `Scene::materials()` lists the materials in the order of their names, compared byte by
+  byte.
+- **An edit replaces the material.** A material the scene holds never changes, so a pointer to it
+  still shows what it was after an edit. `Scene::replace()` puts another in the place of the one
+  with its id. `Scene::add()` and `Scene::remove()` add and remove one. Each moves the scene's
+  revision.
+- **Changes are commands.** `command::Material` creates, duplicates, renames and deletes a
+  material, and sets its inputs, and `command::Pattern` changes its pattern nodes, as
+  [CommandsAndUndo.md](CommandsAndUndo.md#undo) describes. A
+  duplicate has an id of its own. `Document::createMaterial()`, `duplicateMaterial()`,
+  `renameMaterial()`, `deleteMaterial()` and `setMaterialInput()` run them, and so do
+  `addPatternNode()`, `removePatternNodes()`, `renamePatternNode()`, `movePatternNodes()` and
+  `linkPatterns()`, each as one change in the history.
+
+**What an item wears.** A geometry holds named slots and the slot each face is in, as
+[Meshes](#meshes) describes. Each mesh item holds the material of each slot, by the slot's name, in
+`Mesh::materials()`. Items that share a geometry can therefore wear different materials.
+
+- **Reading it.** `Mesh::material(slot)` gives the id of a slot's material, and `Mesh::worn(face)`
+  that of the material a face wears. Both give the nil id for none.
+- **None.** A face has no material when it is in no slot, or when the item gives its slot none.
+- **Removing a material takes it off every slot that has it.** `Scene::wearing(id)` lists those
+  slots, each with its item. Undoing the deletion gives the material back to them.
+- **Make Unique** copies the slots with the geometry, so the item wears what it did.
+
+`Document::assignMaterial()` gives items a material on every face, and
+`Document::assignMaterialToFaces()` gives one to the selected faces of each selected mesh. The nil
+id takes the material off. The [materials panel](#panels) runs both, and so do the script commands
+`material::assign` and `material::assign_faces`. A [texture set](Files.md#texture-sets) read in
+gives its material to items as the first does. An [import](Files.md#imported-materials) brings a
+file's materials, its meshes' slots and what each wears. An assignment follows these rules:
+
+- **It changes no other item.** An item that shares the geometry wears what it did on every face.
+- **On an item**, every slot of the geometry has the material and each face stays in its slot. The
+  faces in no slot go into a new one.
+- **On faces**, those that shared a slot move together. They go into the first slot that has the
+  material on this item and, on each other item, what the faces wore. With no such slot, a slot
+  whose faces are all selected stays and has the material. Otherwise the faces go into a new slot.
+- **A new slot is named after the material**, with a number after it when the name is taken. The
+  other items give it the material the faces wore on them.
+- **Taking the material off faces** leaves them in no slot when no other item gives theirs a
+  material.
+
+`Document::renameSlot()` and `Document::removeSlot()` change a slot on the geometry, for every item
+that shares it. A renamed slot keeps its material on each item, and is given a number when its new
+name is taken. A removed slot leaves its faces with no material on each.
+
+[Scripting.md](Scripting.md#materials) lists the command a script runs for each of these.
+
+Background: [ADR-0321](../adr/scene/0321-materials-openpbr-inputs-fed-by-textures-and-patterns.md),
+[ADR-0323](../adr/editor/0323-editor-items-map-a-geometrys-slots-to-materials.md)
 
 ### Hierarchy
 
@@ -560,6 +647,8 @@ owns it, and none follows another.
 - **Selection is the item's.** Components are selected per item, so two items that share a
   geometry select its parts apart. An operation that renumbers the geometry clears the component
   selection of every item that shows it.
+- **Materials are the item's.** Each item says which material each of the geometry's slots has, as
+  [Materials](#materials) describes.
 - **Make Unique.** Edit > Make Unique (`edit::make_unique`) gives each item it is given a copy
   of the geometry it shares, so an edit of the copy changes no other item. It takes the
   selection, or the items a script names. When every item that shows a geometry is given, the
@@ -810,7 +899,7 @@ workspace, and a save that cannot keep one, show the reason as a notice.
 | Modelling | Front, Top, Left and Perspective, with an outliner over a properties editor down the right |
 | Perspective | One perspective view |
 | Animation | A perspective view, the outliner over the properties down the right, and along the foot a quarter of the height holding the timeline, the graph editor and the console as tabs |
-| Shading | A perspective view shaded smooth, with the properties beside it |
+| Shading | A perspective view shaded smooth beside a rendered one, over the pattern graph, and down the right the materials over the material editor, with the outliner and the properties as a second tab of each |
 | Rendering | The render view, with the render settings beside it |
 
 A user whose settings hold a set of their own sees that set instead, so a workspace the editor
@@ -1110,6 +1199,9 @@ in `src/control/` draws it.
 - A click on a row selects its item and nothing else. While Shift is held, as for the select
   tool, a click selects an item that is not selected, deselects one that is, and leaves the
   rest. The selected items' rows are drawn on the theme's `selected` tint.
+- The scene's materials are listed under a Materials row beneath the tree, in the order of their
+  names. Its mark folds them, and the filter keeps those whose name holds every word typed. A click
+  on one selects nothing. A scene with no material has no Materials row.
 - Each outliner keeps its own filter and folds while the editor runs. Neither is saved.
 
 **The properties editor** (`properties`) shows the selected item's name, parent, placement and
@@ -1173,6 +1265,73 @@ render and edit what it is rendered with. `RenderView` and `RenderSettingsEditor
 `src/control/` draw them, and [Rendering.md](Rendering.md#the-render-view) describes what they
 do.
 
+**The materials panel** (`materials`) lists the scene's materials in the order of their names.
+`shading::MaterialsPanel` in `src/control/shading/` draws it.
+
+- A click on a row chooses its material. The first row, No Material, chooses none. The choice is a
+  `selection::ChosenMaterial`, which every materials panel and material editor shares. It is not
+  saved, and undo does not change it.
+- New, Duplicate and Delete run the document's operations. New and Duplicate choose what they made.
+- The Name field renames the chosen material when its typing ends.
+- Assign to Items gives the chosen material to the selected items, and Assign to Faces to the
+  selected faces of each selected mesh. With No Material chosen, each takes the material off. A
+  button with nothing to act on is disabled.
+
+**The material editor** (`material`) shows the slots of the selected mesh item, and the inputs of
+the chosen material. `shading::MaterialEditor` draws it, `shading::InputRows` the headings, and
+`shading::InputWidgets` each input's row, which the pattern graph draws too.
+
+- With one mesh item selected, each slot is a row that names the slot and its material. A click
+  chooses that material and the slot, which can then be renamed or removed. When another item is
+  selected, the material of its first slot that has one is chosen. An item that wears none leaves
+  the choice as it was.
+- The inputs are those of `material::openPbr()`, under a heading for each lobe. A row leaves its
+  lobe's name out of its label. Metalness is in the Base lobe, as OpenPBR has it. Base and Specular
+  start open. Each material editor keeps its own folds while the editor runs.
+- A number with two ends to its range is a slider, and any other a field that is dragged or typed
+  into. A colour is a swatch that opens the picker, a flag is a check box, and a normal or a tangent
+  has only a texture. An input that is not set shows its default.
+- A colour set on an input that had none is in `lin_rec709_scene`. One that is set keeps its space,
+  which the picker names. `render::DisplayColours` turns either into the colour the display shows.
+- The texture button asks for an image with the platform's dialog. An input that reads one shows
+  the file's name, and a list under it: the channel for a number, the colour space for a colour, and
+  which way green points for a normal map. A uniform input has no texture button.
+- The clear button lets the input take its default.
+- An input fed by an attribute or a pattern shows its name, and can be cleared or given a texture. A
+  surface that is not OpenPBR Surface is named, and none of its inputs are shown.
+- A drag is written into the material as it happens, so the views and a render follow it.
+  `shading::InputEdit` records it as one `command::Material` when it ends, or when another material
+  is shown. Every other edit is one operation of the document.
+
+**The pattern graph** (`patterns`) shows the chosen material's terminals and pattern nodes as nodes
+joined by links, and edits them. `shading::PatternEditor` draws it with
+[`ui::graph::Graph`](../api/ui/ImmediateMode.md#a-graph-of-nodes), and `shading::PatternGraph`
+makes the graph of a material. Every edit is one operation of the document, so it is one change in
+the history, and a rendered view follows it.
+
+- **The nodes.** The surface has a node, and so do the displacement and the volume when the
+  material has one. A pattern node is titled by its name. Its sockets are its definition's inputs
+  and outputs, each in its type's colour. The surface's node has the inputs of the Base, Specular,
+  Emission and Geometry lobes, and every other input that is set. All Inputs shows the rest.
+- **A link** can be made only between an output and an input of one type. The input cannot be one
+  value over the surface, and the link cannot close a circle.
+- **Where a node is** is the material's own, so a save and an undo keep it, and MaterialX's
+  documents hold it. A node that was never moved is placed by what reads it: a column for each step
+  away from the terminals. The first drag settles every node where it is shown.
+- **The Node tab** beside the graph has the one selected node's name, its definition and its inputs.
+  They are set as the material editor's are. An input with a list of choices is a list, a vector has
+  a field for each component, and a file is chosen with the platform's dialog.
+- **The Add tab** lists the nodes a material can hold from MaterialX's own definitions, under each
+  of its groups. A kind of node with several definitions folds out to one for each choice of types.
+  Words typed over the list search it. A click adds the node in the middle of the graph and selects
+  it. A material with no displacement is offered one here.
+- **Delete** deletes the selected nodes, by the button or by the key while the cursor is over the
+  editor and no field is being typed in. The surface stays. Escape drops a drag under way.
+- **Frame All** puts the nodes in the middle.
+
+`scene::look::definitions()` gives the definitions, read from moya's own MaterialX libraries the
+first time they are needed.
+
 ## Shaded views
 
 A view that shows meshes draws their surfaces in its scene pass, before its wireframe.
@@ -1210,7 +1369,17 @@ through the frame ring, once the frames that read it are done.
 
 **Colour.** A mesh with a `Color` layer is drawn in the colours `Triangles::colors` gives each
 vertex, without their alpha. A mesh without one is drawn in `ShadedPass::surface`, a light grey.
-The colour is a vertex attribute, so the push constant holds only the item's placement.
+The colour is a vertex attribute.
+
+A face that wears a material is drawn in the material's base colour instead, times its base weight,
+as `render::DisplayColours::baseOf()` gives it. That converts the colour to linear sRGB, clamps it
+to what the display can show, and encodes it. A colour or a weight that a texture, an attribute or a
+pattern feeds is drawn as its default. A face with no material keeps the mesh's own colour.
+
+An upload holds its triangles in the order of the material slots they are in. A mesh that wears a
+material is drawn once for each slot, and one that wears none is drawn once. The push constant holds
+the item's placement and the slot's colour, so a change to a material, or to which one a slot has,
+uploads nothing.
 
 **The light** is at the eye. A surface facing the view is drawn in its colour, and one seen edge
 on keeps 30% of it. Either side of a surface is lit alike, so a back face is not black.

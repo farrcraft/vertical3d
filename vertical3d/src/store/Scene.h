@@ -7,6 +7,8 @@
 
 #include <api/brep/BRep.h>
 #include <api/log/Logger.h>
+#include <api/material/Id.h>
+#include <api/material/Material.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -35,7 +37,8 @@ namespace v3d::editor::store {
  *
  * A mesh's geometry is a record of its own, with its topology in blobs, and each mesh item's
  * payload refers to one by id. Mesh items that share a BRep refer to one record, and read back
- * sharing one BRep. A geometry no item refers to is not written.
+ * sharing one BRep. A geometry no item refers to is not written. The geometry's record names its
+ * material slots, and each mesh item's payload refers to the material of each slot by its id.
  *
  * The database's header carries APPLICATION_ID, so a database another program wrote is
  * refused, and SCHEMA_VERSION, the version of its tables. Each kind's codec has a version of
@@ -45,12 +48,16 @@ namespace v3d::editor::store {
  * its keys in a blob. The document's timeline, render settings and unit of length are in its meta
  * table, and a document that names no unit measures in metres.
  *
+ * Each material is a row of its own, by its id's text, with its name and a JSON payload that
+ * MaterialCodec writes. A material no item uses is written as any other is.
+ *
  * **A save writes only what changed.** The store remembers each item it last wrote or read,
  * with its revision, its place in the order and its parent, for the one document it last wrote
  * or read. A write to that document writes the rows of the items that are new or whose revision
  * has moved. It moves the rows of items whose place or parent alone changed, and deletes the
  * rows of items the scene no longer holds. It writes a geometry that is new or has changed, and
- * deletes one no item refers to any more. A write to any other path, or to that path once the
+ * deletes one no item refers to any more. It writes a material that is new or has changed, and
+ * deletes one the scene no longer holds. A write to any other path, or to that path once the
  * store has failed to write it, writes the whole scene.
  **/
 class Scene final {
@@ -68,9 +75,10 @@ class Scene final {
      * have no curves table, so nothing they hold is animated. Versions 1 to 3 have no name
      * column, so every item they hold has an empty name. Versions 1 to 4 have no views or
      * renders column, so every item they hold is shown in both. Versions 1 to 5 have no
-     * geometry tables, so each mesh they hold keeps its geometry in its own row.
+     * geometry tables, so each mesh they hold keeps its geometry in its own row. Versions 1 to 6
+     * have no materials table, so they hold no material.
      **/
-    static constexpr std::int32_t SCHEMA_VERSION = 6;
+    static constexpr std::int32_t SCHEMA_VERSION = 7;
 
     /**
      * The version of a curve's keys, which a curve's row stores beside them.
@@ -80,7 +88,7 @@ class Scene final {
     /**
      * The version of a geometry's blobs, which a geometry's row stores beside them.
      **/
-    static constexpr std::int64_t GEOMETRY_VERSION = 2;
+    static constexpr std::int64_t GEOMETRY_VERSION = 3;
 
     /**
      * What the last write did.
@@ -98,6 +106,8 @@ class Scene final {
         std::size_t curves = 0;
         /** How many geometries' rows it wrote or deleted. **/
         std::size_t geometries = 0;
+        /** How many materials' rows it wrote or deleted. **/
+        std::size_t materials = 0;
     };
 
     explicit Scene(const boost::shared_ptr<v3d::log::Logger>& logger);
@@ -164,6 +174,11 @@ class Scene final {
      **/
     using SavedGeometries = std::map<std::int64_t, SavedGeometry>;
 
+    /**
+     * The materials as the document holds them, by their id.
+     **/
+    using SavedMaterials = std::map<v3d::material::Id, boost::shared_ptr<const v3d::material::Material>>;
+
  private:
     /**
      * The tables of a scene document at SCHEMA_VERSION.
@@ -212,7 +227,12 @@ class Scene final {
         "  role TEXT NOT NULL,"
         "  count INTEGER NOT NULL CHECK (count >= 0),"
         "  data BLOB NOT NULL,"
-        "  PRIMARY KEY (geometry, role)) STRICT;";
+        "  PRIMARY KEY (geometry, role)) STRICT;"
+        "CREATE TABLE materials ("
+        "  id TEXT PRIMARY KEY NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;";
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     // the document this store last wrote or read, and its items by document id
@@ -220,6 +240,7 @@ class Scene final {
     std::map<std::int64_t, Saved> saved_;
     SavedCurves curves_;
     SavedGeometries geometries_;
+    SavedMaterials materials_;
     Written written_;
 };
 

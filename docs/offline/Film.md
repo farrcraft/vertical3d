@@ -190,7 +190,9 @@ do that, since multiplying a pixel back by its weight does not give its sums exa
   field. A guided render resumed from a checkpoint that holds no field is refused.
 - **A checkpoint is written whole or not at all.** It is written to the path with `.partial`
   added, then renamed over the path, so a render stopped while it writes keeps the checkpoint
-  before.
+  before. On Windows the rename waits up to two seconds for a program that holds the old checkpoint
+  open. If it is still held, the old checkpoint stays, the new one stays whole in the `.partial`
+  file, and the reason names both.
 - **`output::readCheckpoint(path, channels, fingerprint)` reads one back** for a film of the
   channels given. A file that is not a checkpoint, a fingerprint that differs, a missing
   channel, or a file OpenEXR cannot read is returned as a failure that says which.

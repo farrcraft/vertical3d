@@ -57,6 +57,7 @@ class RuntimeGpu final : public Gpu {
     ~RuntimeGpu() override;
 
     std::string name() const override;
+    std::string undenoised() const override;
     [[nodiscard]] std::expected<void *, v3d::type::Failure> allocate(std::size_t bytes) override;
     [[nodiscard]] std::expected<std::size_t, v3d::type::Failure> available() override;
     void release(void * address) noexcept override;
@@ -73,8 +74,28 @@ class RuntimeGpu final : public Gpu {
     std::expected<void, v3d::type::Failure> current() const;
 
     /**
-     * HIP RT's context on a GPU's primary context, which it keeps until destroyed. HIP RT loads
-     * HIP's runtime by its name, and finds the one already loaded.
+     * The runtime the HIP library runs on, chosen and started once, at the first call, and kept for
+     * the life of the library. It is the first that Runtime::wanted() names with a GPU runs()
+     * accepts. HIP RT loads one runtime in a process, so one serves every GPU.
+     **/
+    static const std::expected<Runtime, v3d::type::Failure> & chosen();
+
+    /**
+     * Whether a GPU runs the device's kernels through a runtime, or why not. An RDNA 4 GPU also
+     * needs a runtime that HIP RT traces on in the hardware of its generation, since the kernels
+     * hold no other tests, and an older one is refused.
+     **/
+    static std::expected<void, v3d::type::Failure> runs(const Runtime & runtime, hipDevice_t device);
+
+    /** The device's code objects, beside this library. **/
+    static std::vector<std::string> codeObjects();
+
+    /** The GPU's name, as its runtime gives it. **/
+    static std::expected<std::string, v3d::type::Failure> named(const Runtime & runtime, hipDevice_t device);
+
+    /**
+     * HIP RT's context on a GPU's primary context, which it keeps until destroyed. HIP RT is given
+     * the runtime's file, so that it loads the runtime already loaded and no other.
      **/
     static std::expected<hiprtContext, v3d::type::Failure> trace(const Runtime & runtime, hipDevice_t device);
 

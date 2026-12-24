@@ -92,8 +92,9 @@ std::expected<void, v3d::type::Failure> Scene::checkTimes(const Declaration & de
 
 std::expected<void, v3d::type::Failure> Scene::checkHandles(const Declaration & declaration, const Value & value) const {
     for (const Handle & named : value.handleArray()) {
-        // the null handle sets a parameter that is not an array back to naming nothing
-        if (!named.valid() && declaration.count == 1) {
+        // the null handle sets a parameter that is not an array back to naming nothing, and
+        // leaves a gap in an array that takes one
+        if (!named.valid() && (declaration.count == 1 || declaration.gaps)) {
             continue;
         }
         const bool wanted = named.valid() && std::any_of(declaration.targets.begin(), declaration.targets.end(),

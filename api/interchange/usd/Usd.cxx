@@ -6,8 +6,11 @@
 #include "Usd.h"
 
 #include <api/interchange/Imported.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/internal/Reader.h>
+#include <api/interchange/usd/internal/Textures.h>
+#include <api/interchange/usd/internal/Unpacked.h>
 #include <api/interchange/usd/internal/Writer.h>
 #include <api/type/Failure.h>
 #include <pxr/base/tf/error.h>
@@ -23,12 +26,11 @@
 #include <cstddef>
 #include <exception>
 #include <expected>
+#include <optional>
 #include <string>
 #include <vector>
 
-#include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
-#include <boost/system/error_code.hpp>
 
 namespace v3d::interchange::usd {
 
@@ -51,19 +53,14 @@ std::string reasonOf(const std::string& failed, const pxr::TfErrorMark& mark, co
     return reason;
 }
 
-/**
- * A path beside the package for the layer it packages, which no other write names, so the
- * layer OpenUSD holds open from one write is never taken for the next.
- **/
-boost::filesystem::path layerFor(const boost::filesystem::path& package) {
-    boost::filesystem::path layer = package;
-    layer.replace_extension(boost::filesystem::unique_path(".%%%%-%%%%-%%%%.usdc"));
-    return layer;
+/** The folder of the images of a stage: beside it, named after it with _textures. **/
+boost::filesystem::path texturesOf(const boost::filesystem::path& stage) {
+    return stage.parent_path() / (stage.stem().string() + "_textures");
 }
 
 };  // namespace
 
-Read read(const std::string& path) {
+Read read(const std::string& path, const boost::filesystem::path& materialx) {
     // OpenUSD says why it could not open a stage by posting errors to the thread, and returns
     // null. The mark collects them for the reason
     const pxr::TfErrorMark mark;
@@ -71,7 +68,7 @@ Read read(const std::string& path) {
     try {
         const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
         if (stage != nullptr) {
-            return internal::Reader(stage).read();
+            return internal::Reader(stage).read(materialx);
         }
     } catch (const std::exception& exception) {
         thrown.emplace_back(exception.what());
@@ -79,7 +76,7 @@ Read read(const std::string& path) {
     return v3d::type::fail(reasonOf("could not open " + path + " as USD", mark, thrown));
 }
 
-std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, double metresPerUnit) {
+std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, double metresPerUnit, const MaterialTools& tools) {
     std::string extension = boost::filesystem::path(path).extension().string();
     std::ranges::transform(extension, extension.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
     if (extension != ".usda" && extension != ".usdc" && extension != ".usd" && extension != ".usdz") {
@@ -91,21 +88,27 @@ std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& s
     const pxr::TfErrorMark mark;
     std::vector<std::string> thrown;
     try {
-        internal::Writer writer(scene, metresPerUnit);
+        const bool packaged = extension == ".usdz";
+        std::optional<internal::Unpacked> unpacked;
+        if (packaged) {
+            unpacked.emplace();
+        }
+        const std::string first = boost::filesystem::path(path).stem().string() + ".usdc";
+        const boost::filesystem::path layer = unpacked ? unpacked->folder() / first : boost::filesystem::path(path);
+        internal::Textures textures(scene, tools, texturesOf(layer), packaged);
+        internal::Writer writer(scene, metresPerUnit, tools, &textures);
         const pxr::UsdStageRefPtr stage = writer.run();
-        bool written = false;
-        if (extension == ".usdz") {
-            const boost::filesystem::path layer = layerFor(path);
-            const std::string first = boost::filesystem::path(path).stem().string() + ".usdc";
-            written = stage->GetRootLayer()->Export(layer.string()) &&
-                pxr::UsdUtilsCreateNewUsdzPackage(pxr::SdfAssetPath(layer.string()), path, first);
-            boost::system::error_code ignored;
-            boost::filesystem::remove(layer, ignored);
-        } else {
-            written = stage->GetRootLayer()->Export(path);
+        if (std::expected<void, v3d::type::Failure> finished = textures.finish(); !finished) {
+            return std::unexpected(finished.error());
+        }
+        bool written = stage->GetRootLayer()->Export(layer.string());
+        if (written && packaged) {
+            written = pxr::UsdUtilsCreateNewUsdzPackage(pxr::SdfAssetPath(layer.string()), path, first);
         }
         if (written && mark.IsClean()) {
-            return writer.notes();
+            std::vector<std::string> notes = writer.notes();
+            notes.insert(notes.end(), textures.notes().begin(), textures.notes().end());
+            return notes;
         }
     } catch (const std::exception& error) {
         thrown.emplace_back(error.what());

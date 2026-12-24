@@ -9,9 +9,9 @@
 
 #include <vector>
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Inputs;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::geometry {
 
@@ -34,7 +34,7 @@ struct ConvertedMaterials {
     std::vector<kernel::surface::Material> materials;
     std::vector<float> programValues;
 
-    static ConvertedMaterials of(const Prototypes & prototypes, colour::Inputs & inputs);
+    static ConvertedMaterials of(const Prototypes & prototypes, v3d::colour::Inputs & inputs);
 };
 
 };  // namespace v3d::moya::geometry

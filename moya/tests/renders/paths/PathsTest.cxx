@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Estimate.h>
@@ -44,7 +44,7 @@
 namespace v3d::moya::tracing {
 namespace {
 
-namespace colour = v3d::moya::colour;
+namespace colour = v3d::colour;
 namespace film = v3d::moya::film;
 namespace geometry = v3d::moya::geometry;
 namespace kernel = v3d::moya::kernel;

@@ -5,7 +5,7 @@
 
 #include <api/asset/Manager.h>
 #include <api/asset/media/Loaders.h>
-#include <api/ecs/component/Playback.h>
+#include <api/ecs/component/Mixer.h>
 #include <api/ecs/component/Transform.h>
 #include <api/image/Image.h>
 #include <api/render/realtime/frame/Frame.h>
@@ -42,7 +42,7 @@
 #include <entt/entt.hpp>
 #include <glm/gtc/constants.hpp>
 
-using v3d::ecs::component::Playback;
+using v3d::ecs::component::Mixer;
 using v3d::ecs::component::Transform;
 using v3d::render::realtime::frame::Frame;
 using v3d::render::realtime::resource::MeshHandle;
@@ -104,10 +104,10 @@ void lay(entt::registry* registry, const MeshHandle& strip, const Laid& laid) {
     transform.rotation = glm::angleAxis(-glm::half_pi<float>(), glm::vec3(1.0F, 0.0F, 0.0F));
     registry->emplace<Transform>(entity, transform);
     registry->emplace<v3d::render::realtime::component::Mesh>(entity, v3d::render::realtime::component::Mesh{strip, false});
-    Playback playback;
-    v3d::ecs::component::play(&playback, {.clip = bend, .duration = duration, .loops = false, .fade = 0.0F});
-    v3d::ecs::component::advance(&playback, duration * through);
-    registry->emplace<Playback>(entity, playback);
+    Mixer playing;
+    playing.mixer.play(0, {.clip = bend, .end = duration});
+    v3d::ecs::component::advance(&playing, duration * through);
+    registry->emplace<Mixer>(entity, playing);
 }
 
 v3d::type::camera::Camera camera(const glm::vec3& target, float zoom) {

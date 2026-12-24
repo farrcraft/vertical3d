@@ -3,5 +3,7 @@
 //
 // scripts/pictures.ts starts the editor with this file after --script.
 
+workspace.open({ name: 'Modelling' });
+
 create.poly.cube();
 create.poly.cone();

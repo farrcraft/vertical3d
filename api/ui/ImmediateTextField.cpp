@@ -50,6 +50,11 @@ std::string numeral(float value) {
 };  // namespace
 
 bool Immediate::press(std::string_view key, bool shifted, bool controlled) {
+    if (!typing() && context_->picker.id != 0 && !controlled && key == "escape") {
+        // taken here so that it does not also reach the app's bindings
+        context_->picker.dismissed = true;
+        return true;
+    }
     if (!typing() || key.empty()) {
         return false;
     }

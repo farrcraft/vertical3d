@@ -40,8 +40,8 @@
 namespace v3d::asset::media::internal {
 
 /**
- * Reads the rigs of a file's V3D_rig extension: their joints, slots, attachments, skins and
- * images, in their setup pose. One reader reads one rig.
+ * Reads the rigs of a file's V3D_rig extension: their joints, slots, attachments, skins,
+ * images, events and constraints, in their setup pose. One reader reads one rig.
  **/
 class RigReader final {
  public:
@@ -113,6 +113,7 @@ class RigReader final {
     Read<void> jointFields(const cgltf_node& node, v3d::animation::rig::Joint* joint) const;
     Read<void> slots(const boost::json::object& source);
     Read<void> skins(const boost::json::object& source);
+    Read<void> events(const boost::json::object& source);
     Read<v3d::animation::rig::Skin> skinOf(const boost::json::value& item);
 
     /**

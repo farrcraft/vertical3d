@@ -75,7 +75,7 @@ instance "SubdivisionMesh 1"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material"
+    material handle[1] = material "material"
     priority integer = 0
     prototype handle = subdivision "SubdivisionMesh 1"
     shadow integer = 1
@@ -166,4 +166,5 @@ subdivision "SubdivisionMesh 1"
     holes integer[0] =
     indices integer[4] = 0 1 2 3
     scheme string = "catmull-clark"
+    slot integer[0] =
     vertices integer[1] = 4

@@ -377,7 +377,7 @@ against the grass. There is no game. Sources are in `demos/diorama/src/`.
 | `config.json`, `mappings.json`, `vgui.json`, `window.json` | Config, bindings, menu, window size |
 | `sounds.json` | The well's clip, under the id `well` |
 | `models/ground.glb`, `house.glb`, `tree.glb`, `well.glb` | The four models, each one mesh with a material per colour and its origin at the centre of its base |
-| `models/robot.glb` | The hovering robot the editor's example `robot.ts` models, as the editor exports it, facing +z |
+| `models/robot.glb` | The hovering robot the editor's example `robot.ts` models, as the editor exports it, facing +z, with the images of its texture set |
 | `well.wav` | Four seconds of running water, which loops without a seam |
 
 The four village models and the sound are generated, and `demos/diorama/assets/` holds what
@@ -391,7 +391,9 @@ node demos/diorama/assets/make_sounds.ts
 `models/robot.glb` is the editor's export of `vertical3d/data/scripts/examples/robot.ts`. The
 editor's suite runs the example and fails when the export differs from the committed file by more
 than the rounding of its numbers, and leaves the export in `data_out/`. Copy the export over it
-after changing the example or the glTF writer. The `diorama` suite reads
+after changing the example, its texture set or the glTF writer.
+[Scripting.md](editor/Scripting.md) says how the set is made. The diorama draws each material's
+base colour and its image, and nothing else of it. The `diorama` suite reads
 it through `api/asset` and checks its normals, UVs and winding.
 
 **What the diorama is the reference for:**

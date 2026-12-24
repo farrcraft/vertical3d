@@ -5,9 +5,13 @@
 
 #pragma once
 
+#include <api/animation/constraint/Solver.h>
+
 #include <cstdint>
 #include <string>
 #include <vector>
+
+#include <boost/shared_ptr.hpp>
 
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
@@ -16,7 +20,7 @@
 namespace v3d::animation {
 
 /**
- * The joints that deform a skinned model.
+ * The joints that deform a skinned model, and the constraints that pose them after its clips have.
  *
  * Joints are held in an order where every parent precedes its children, so that a pose can be
  * made global in one pass from the front. A joint's rest pose is local to its parent, or to
@@ -47,6 +51,11 @@ struct Skeleton final {
      * armature's scale, which no clip animates.
      **/
     glm::mat4 root{ 1.0F };
+
+    /**
+     * What poses the joints after the clips have, in the order they solve. None is null.
+     **/
+    std::vector<boost::shared_ptr<const constraint::Solver>> constraints{};
 
     /**
      * @return whether the skeleton has no joints, as for a static model

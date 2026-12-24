@@ -4,7 +4,9 @@ v3d_add_test(ecs
 	"TestMain.cpp"
 	"EffectTest.cxx"
 	"EmitterTest.cpp"
-	"PlaybackTest.cpp"
+	"FigureTest.cpp"
+	"MixerConstraintTest.cpp"
+	"MixerTest.cpp"
 	"Positions.h"
 	"PreviousTest.cpp"
 	"RefTest.cpp"
@@ -12,4 +14,4 @@ v3d_add_test(ecs
 	"TransformTest.cpp"
 	"WeatherTest.cxx")
 
-target_link_libraries(v3dtest_ecs PRIVATE v3dlib_ecs)
+target_link_libraries(v3dtest_ecs PRIVATE v3dlib_ecs v3dlib_animation)

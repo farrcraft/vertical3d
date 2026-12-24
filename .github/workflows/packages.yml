@@ -60,8 +60,8 @@ env:
   # linked package takes the repository's visibility, and the token of any job in the repository
   # can read it.
   VCPKG_NUGET_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
-  # The toolkits the GPU back ends' packages are built with. hip.yml, cuda.yml and Dependencies.md
-  # name the same.
+  # The toolkits the GPU back ends' packages are built with. hip.yml, ctest.yml, cuda.yml,
+  # scripts/portable/build.sh and Dependencies.md name the same.
   ROCM_VERSION: "10.2.0"
   ROCM_INDEX: https://stable.repo.amd.com/rocm/whl-next/
   CUDA_RELEASE: "13.5.0"
@@ -205,21 +205,22 @@ jobs:
           $line = 'call "' + $install + '\VC\Auxiliary\Build\vcvars64.bat"'
           Set-Content -Path "$env:RUNNER_TEMP\vcvars.bat" -Value $line -Encoding ascii
 
-      # OIDN's port compiles its HIP device with this ROCm, which it is given through V3D_HIP_PATH.
-      # hip.yml installs it the same way and says why.
       - name: Install ROCm
+        id: rocm
+        if: matrix.feature == 'hip'
+        uses: ./.github/actions/install-rocm
+        with:
+          version: ${{ env.ROCM_VERSION }}
+          index: ${{ env.ROCM_INDEX }}
+
+      # OIDN's port compiles its HIP device with that ROCm, which it is given through V3D_HIP_PATH
+      - name: Give the ports ROCm
         if: matrix.feature == 'hip'
         shell: pwsh
+        env:
+          ROCM_ROOT: ${{ steps.rocm.outputs.root }}
         run: |
-          $venv = "$env:RUNNER_TEMP\rocm"
-          python -m venv $venv
-          if ($LASTEXITCODE -ne 0) { throw "python could not make a virtual environment" }
-          & "$venv\Scripts\pip.exe" install --no-cache-dir --disable-pip-version-check --index-url $env:ROCM_INDEX "rocm[devel]==$env:ROCM_VERSION"
-          if ($LASTEXITCODE -ne 0) { throw "pip could not install ROCm $env:ROCM_VERSION" }
-          $rocm = (& "$venv\Scripts\rocm-sdk.exe" path --root | Select-Object -Last 1).Trim()
-          if ($LASTEXITCODE -ne 0 -or -not $rocm) { throw "rocm-sdk could not name the ROCm's root" }
-          if (-not (Test-Path "$rocm\lib\llvm\bin\clang++.exe")) { throw "ROCm's clang is not under $rocm - the wheels' layout has changed" }
-          "V3D_HIP_PATH=$rocm" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "V3D_HIP_PATH=$env:ROCM_ROOT" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "VCPKG_KEEP_ENV_VARS=V3D_HIP_PATH" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # OIDN's port compiles its CUDA device with this toolkit, which it is given through

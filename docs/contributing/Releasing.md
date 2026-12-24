@@ -9,6 +9,7 @@ to reach one. It says what a release is, how its version and notes are kept, and
 - [Making a release](#making-a-release)
 - [A fix to a release](#a-fix-to-a-release)
 - [What the workflow does](#what-the-workflow-does)
+- [The check of the install](#the-check-of-the-install)
 - [Signing](#signing)
 - [The Flatpak](#the-flatpak)
 
@@ -114,9 +115,12 @@ A fix lands on `main` first, through a pull request, as any change does.
    holds, and that the changelog has a section for it.
 2. It configures both builds with `V3D_RELEASE=ON`, and a candidate's `V3D_PRERELEASE`, so the
    apps show the release's version.
-3. The Release build installs, runs every app from the install, and zips the install tree as
-   `vertical3d-<version>-windows-x64.zip`. It builds the installer,
-   `vertical3d-<version>-windows-x64-setup.exe`, and checks it installs and uninstalls.
+3. The Release build has moya with OSL and with its HIP back end, whose kernels are compiled by the
+   ROCm that ctest.yml names. It installs, runs every app from the install,
+   [checks moya's GPU rendering in it](#the-check-of-the-install), and zips the install
+   tree as `vertical3d-<version>-windows-x64.zip`. It builds the installer,
+   `vertical3d-<version>-windows-x64-setup.exe`, and checks that it installs the same and
+   uninstalls every file.
 4. flatpak.yml builds the Flatpak with the same release options, as
    `vertical3d-<version>-linux-x86_64.flatpak`.
 5. Once every job has passed, the release job attests the three files, and publishes a GitHub
@@ -127,6 +131,28 @@ A fix lands on `main` first, through a pull request, as any change does.
 from source and every tool fetched from its release, so a release takes hours. The scheduled run
 builds the same way each Monday, so a package that stops building from source is found before a
 release is. [CI.md](CI.md#the-caches) says why, and how it is enforced.
+
+## The check of the install
+
+moya renders on the CPU when no GPU opens, and writes a noisy picture when the denoiser fails. It
+exits with status 0 in both cases, so a release that lacks a file still renders.
+[scripts/install.ts](../../scripts/install.ts) therefore checks the Windows install, and again what
+the installer installed:
+
+- **Every file of the HIP back end is there.** `moya_hip.dll` names its code objects and HIP RT's
+  library, so the check needs no list of the GPUs. It also asks for HIP RT's two files of kernels,
+  and for OIDN's core, its CPU device and its HIP device.
+- **No file of AMD's HIP runtime is there**, and neither is the list of runtimes that a build tree
+  tries.
+- **The HIP back end loads.** The check renders a scene with `--device gpu --denoise`, and reads
+  moya's log. No GPU may open only because a HIP runtime does not load, does not start or finds no
+  GPU. A HIP library that does not load, or a GPU that runs none of the kernels, fails the check.
+- **moya denoises.** An error of the denoiser's in the log fails the check.
+- **An install built without the back end holds none of it.** `--hip` tells the check that the back
+  end was built.
+
+A CI runner has no GPU, so the check does not show that the kernels render. On a machine with an AMD
+GPU, the same command renders on it.
 
 ## Signing
 
@@ -139,7 +165,8 @@ unsigned and the workflow has no signing step.
 SignPath's terms are at https://signpath.org/terms. The project already meets these:
 
 - **Every component has an OSI licence**, provided the release is built without FMOD. A build
-  with FMOD is never signed.
+  with FMOD is never signed. [The licences of the HIP back
+  end](#the-licences-of-the-hip-back-end) lists what moya's GPU rendering adds.
 - **The project is released** in the form to be signed: the installer and the zip.
 - **The installer has an uninstaller.**
 - **Each app's ProductName is "Vertical3D"** and its version is the release's, as SignPath's
@@ -160,6 +187,43 @@ authentication** while signed in to it. The "Two-factor authentication" section 
 **Enabled**, and lists at least one method, an authenticator app or a security key, with
 recovery codes saved. From a terminal, `gh auth refresh -s user` gives the CLI's token the
 `user` scope, and `gh api user --jq .two_factor_authentication` then prints `true`.
+
+### The licences of the HIP back end
+
+SignPath's terms ask for "an OSI-approved Open Source license without commercial dual-licensing for
+all components", and bar "any proprietary, non open-source component". A package may include system
+libraries, as section 1 of the GPL version 3 defines them. A release built with `V3D_MOYA_HIP` adds
+these components, and each has an OSI licence:
+
+| Component | What ships of it | Licence |
+|---|---|---|
+| HIP RT 3.2 | Its library, its kernels, and its traversal in each code object | MIT |
+| Orochi | Part of HIP RT's library, and its sort's kernels | MIT |
+| HIPEW | Part of HIP RT's library | Apache 2.0 |
+| OIDN 2.5's HIP device | `OpenImageDenoise_device_hip.dll` | Apache 2.0 |
+| Composable Kernel | Part of OIDN's HIP device | MIT |
+| ROCm's device libraries | Linked into each code object | University of Illinois/NCSA |
+| HIP's headers | Compiled into each code object and `moya_hip.dll` | MIT |
+| Clang's headers | Compiled into each code object | Apache 2.0 with LLVM exceptions, and MIT for the wrappers |
+
+The licences were read in each project's source: ROCm's and HIP's at the tag `therock-10.2`, and HIP
+RT's at the commit its port names.
+
+- **The driver's HIP runtime is a system library, and the release does not hold it.** moya loads
+  `amdhip64_7.dll` or `amdhip64_6.dll` from the system's directory, where the GPU's driver installs
+  it. The release holds no `amdhip64` or `amd_comgr` file, and so no notice for one.
+- **HIP RT's source holds code that the release leaves out.** Its port turns CUDA off, so CUEW,
+  whose licence file is a modified Apache 2.0, compiles to nothing. AMD's prebuilt libraries,
+  Embree and tinyobjloader serve its tests alone.
+- **ROCm's `lgamma` carries a notice of Sun's**, which is not an OSI licence. No kernel calls the
+  function, so none of it is linked. A kernel that calls it adds the notice, and this list is
+  checked again.
+- **`NOTICES.txt` shows each licence.** HIP RT's and OIDN's come from their ports, and OIDN's covers
+  Composable Kernel. ROCm's, HIP's, Clang's wrappers', Orochi's and HIPEW's are in
+  `scripts/notices/`, since no package gives their text. Clang's other headers need no notice in
+  compiled code, by the LLVM exception. The install fails when it holds a file of the back end and
+  one of these notices is missing.
+- **The list and those texts are checked again when ROCm, HIP RT or OIDN moves to another version.**
 
 ### Applying and setting up
 
@@ -205,7 +269,8 @@ Its app ID is `com.farrcraft.Vertical3D`.
 - **The runtime supplies the libraries it has**, where its version is one the tree accepts. The
   manifest's first comment lists them.
 - **Each other dependency is a module**, pinned by URL and SHA-256 to the version vcpkg's
-  baseline builds. thorvg, OpenUSD and OSL apply the patches of their overlay ports in `ports/`.
+  baseline builds. thorvg, OpenUSD, OSL, HIP RT and OIDN apply the patches of their overlay ports in
+  `ports/`.
   When the baseline moves a package, its module moves with it, in the same change.
 - **LLVM comes from the SDK's `llvm23` extension**, of the major version vcpkg's baseline builds,
   and is not built. OSL links its shared `libLLVM` and `libclang-cpp`, which the runtime does not
@@ -220,8 +285,13 @@ Its app ID is `com.farrcraft.Vertical3D`.
 - **moya renders OSL shaders.** `moya_osl`, `oslc`, `oslinfo` and the standard headers in `osl/`
   are beside moya in `/app/lib/vertical3d`, as on Windows, and `oslc` runs with
   `flatpak run --command=/app/lib/vertical3d/oslc`.
+- **moya renders on AMD GPUs**, through its HIP back end and [AMD's HIP
+  runtime](#amds-hip-runtime-in-the-flatpak). ROCm's compiler builds the kernels, and the Flatpak
+  does not carry it. No GPU has rendered on Linux, and the changelog and the manual say so.
 - **The sandbox gets** a Wayland or X11 window, the GPU, PulseAudio, and the user's documents
-  folder, where the editor keeps its projects.
+  folder, where the editor keeps its projects. The GPU is `--device=dri`. From Flatpak 1.18 it also
+  gives the sandbox `/dev/kfd`, which HIP's runtime opens. Under an older Flatpak moya finds no GPU
+  and renders on the CPU. A user can add `--device=all` to `flatpak run` there.
 
 [flatpak/com.farrcraft.Vertical3D.metainfo.xml](../../flatpak/com.farrcraft.Vertical3D.metainfo.xml)
 is what software centres show. It holds a `<release>` for each version, so a release adds one in
@@ -240,6 +310,55 @@ docker run --rm --privileged -v C:\code\vertical3d:/src:ro -v v3d-flatpak:/work 
 The `v3d-flatpak` volume keeps each module's build, so a second run rebuilds only what changed.
 `flatpak build /work/build vertical3d --version` in the same image runs an app from the build.
 `flatpak-builder-lint manifest` and `appstreamcli validate` check the manifest and the metainfo.
+ROCm's wheels take 6 GB of the volume while their module is built, and most of it is freed after.
+
+The `rocm` module unpacks part of ROCm, from the core wheel and the devel wheel, as one tree in
+`/app/tools/rocm`. clang finds its device libraries and HIP's version from the directory its own
+program is in, so both have to be in that tree. The module's last command compiles and links a
+kernel, and fails when a new version of ROCm needs a file the module does not name.
+
+### AMD's HIP runtime in the Flatpak
+
+The sandbox hides the machine's own HIP runtime, so the manifest's module `hip-runtime` takes AMD's
+from the ROCm wheel that compiles the kernels. It is every library `libamdhip64` links, directly or
+through another, as AMD built it. Each licence allows it to be distributed:
+
+| Library | What it is | Licence |
+|---|---|---|
+| `libamdhip64.so.7` | HIP's runtime, with ELFIO | MIT |
+| `libhsa-runtime64.so.1` | ROCr, which reaches the GPU's driver | University of Illinois/NCSA, with MIT and BSD parts |
+| `libamd_comgr.so.3` | AMD's code object manager, with LLVM, Clang and lld | Apache 2.0 with LLVM exceptions |
+| `librocm_kpack.so.0` | AMD's reader of packed kernels, with MessagePack | MIT, and Boost |
+| `librocprofiler-register.so.0` | What a profiler attaches through, with fmt and glog | MIT, and BSD |
+| `librocm_sysdeps_drm`, `_drm_amdgpu` | libdrm 2.4.134 | MIT |
+| `librocm_sysdeps_elf` | libelf, of elfutils 0.195 | LGPL 3 |
+| `librocm_sysdeps_numa` | libnuma, of numactl 2.0.19 | LGPL 2.1 |
+| `librocm_sysdeps_z`, `_zstd`, `_liblzma`, `_bz2` | zlib 1.3.2, zstd 1.5.7, xz 5.8.1's library, bzip2 1.0.8 | zlib, BSD, 0BSD, bzip2 |
+
+- **They add 186 MB installed**, 169 MB of it `libamd_comgr`, and about 45 MB to the bundle.
+- **They are beside moya in `/app/lib/vertical3d`**, where [the HIP
+  library](../offline/Devices.md#the-hip-runtime) looks first. The `librocm_sysdeps` libraries
+  are in `rocm_sysdeps/lib` there, where AMD's look for them.
+- **The Flatpak carries the source of elfutils and numactl**, 12.5 MB, in `rocm_sysdeps/source`,
+  with the scripts AMD builds both by. The LGPL asks for the source of each library as it is
+  shipped, and AMD renames the two. A user may put a library of their own in place of either.
+- **Libraries the runtime opens only when they are present are left out.** They serve AMD's
+  profiler, WSL and GPUs that are not sold.
+- **The list and the licences are checked again when ROCm moves to another version.** `HIP_RUNTIME`
+  in [scripts/notices.ts](../../scripts/notices.ts) gives each library with its notices. A test
+  holds the manifest to it.
+
+flatpak.yml checks the build with [scripts/flatpak.ts](../../scripts/flatpak.ts):
+
+- **Every library of the runtime is there with its notices**, as is every file of the HIP back end
+  and of the denoiser. ROCm's compiler is not.
+- **The notice of each data table in moya's source is there**, such as the CIE's.
+- **moya loads the runtime from the Flatpak.** Asked for the GPU, it renders on the CPU. The one
+  reason accepted is that this runtime started and found no GPU. A library missing from the
+  Flatpak gives another.
+
+A runner has no GPU, so the check does not show that moya renders on one. To run it by hand after a
+local build, use `node scripts/flatpak.ts --build <dir>` in the image, with the build's directory.
 
 ### How it ships
 

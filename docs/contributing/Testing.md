@@ -48,7 +48,10 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
 
 - **One suite per api library**, in `api/<lib>/tests/`, built as `v3dtest_<lib>`. A library nested
   inside another one's directory has its own suite: `asset_media` is in
-  `api/asset/media/tests/` and `interchange_usd` is in `api/interchange/usd/tests/`.
+  `api/asset/media/tests/`, `image_production` in `api/image/production/tests/`,
+  `interchange_gltf` in `api/interchange/gltf/tests/`, `interchange_usd` in
+  `api/interchange/usd/tests/`, and `material_materialx` and `material_textures` in
+  `api/material/materialx/tests/` and `api/material/textures/tests/`.
 - **One extra suite for the realtime renderer on a real device**, `render_device`, from
   `api/render/tests/device/`. See [The render device suite](#the-render-device-suite).
 - **One more for the frame loop on a real window**, `render_window`, from
@@ -73,7 +76,7 @@ build on Windows, with Clang and with GCC on Linux, and under the sanitizers.
   suite's headless device, whose `Headless.cpp` it compiles. It skips where there is no device,
 as that suite does, and CI fails it on a skip, as it does that suite.
 
-- **A check of the glTF files a suite writes**, `<suite>_gltf_valid`, for `interchange` and
+- **A check of the glTF files a suite writes**, `<suite>_gltf_valid`, for `interchange_gltf` and
   `vertical3d`. The suite writes each file into `written/` beside its executable, and ctest
   then runs the Khronos glTF validator over them through
   `api/interchange/tests/validate.ts`. A file passes with no error and no warning. The validator
@@ -81,8 +84,8 @@ as that suite does, and CI fails it on a skip, as it does that suite.
   is not. `v3d_validate_gltf()` in `cmake/v3dHelpers.cmake` adds it for a suite.
 - **A check of the USD stages the writer writes**, within `interchange_usd` itself. Each case
   that writes a stage opens it and runs OpenUSD's `usdValidation` over it with every validator
-  of the geometry, light and utility libraries, and fails on each error one reports. The suite
-  links those libraries, so their plugins sit beside it.
+  of the geometry, light, shading and utility libraries, and fails on each error one reports. The
+  suite links those libraries, so their plugins sit beside it.
 
 `ctest -N` lists every suite. The test sources are the record of what each suite checks. A change
 with a testable CPU-side part is expected to add test cases.
@@ -184,6 +187,10 @@ copy their `tests/data/` to `data/`. Some copy something else:
 
 - `engine` copies `api/engine/tests/fixtures/` to `fixtures/`.
 - `asset_media` copies the asset suite's `api/asset/tests/data/` to `data/`.
+- `image_production` copies `api/image/production/tests/data/` to `production/`, and the image
+  suite's fixtures to `data/`. `moya` copies the first to its own `production/`, and makes a
+  texture from an image of each format and depth. `make_image_fixtures.ts`, in the suite's
+  `tests/generators/`, writes them by hand, so no library under test made the file it reads.
 - `render_device` copies `api/render/tests/device/data/` to `data/`.
 - `ui` and `vertical3d` copy `api/ui/tests/fonts/` to `fonts/`: a monospaced face at which
   `api/ui/tests/support/Typeset.h` sets every character ten pixels wide, and a face that sets
@@ -212,10 +219,11 @@ says why its fixture is shaped as it is. A `make_*_fixture.ts` generator writes 
 through `gltf_writer.ts`, and Node runs it from the root of the tree:
 `node api/asset/tests/generators/make_skin_fixture.ts`. `make_blender_fixture.py` builds a rig in
 Blender and exports it with Blender's own exporter. `make_rig_fixtures.py` builds the cut-out
-rigs in Blender, exports them, and adds what Blender's exporter does not write. moya's
-`make_blender_smoke.py` simulates a puff of smoke in Blender and keeps the grid Blender's own
-OpenVDB cache writes, and
-`make_blender_fire.py` does the same for a small fire, whose flame grid lights it.
+rigs in Blender, exports them, and adds what Blender's exporter does not write.
+`make_constraint_fixture.py` sets up constraints in Blender, exports the skeleton with them, and
+writes the poses Blender solves them to. moya's `make_blender_smoke.py` simulates a puff of smoke in
+Blender and keeps the grid Blender's own OpenVDB cache writes, and `make_blender_fire.py` does the
+same for a small fire, whose flame grid lights it.
 `make_blender_scene.py` makes a scene in Blender, saves it as `blender/scene.blend`, and writes it
 with Blender's own USD exporter as `blender/scene.usda`, which moya's add-on for Blender is held to.
 The editor's `vertical3d/tests/fixtures/make_blender_robot.py` imports the robot example's two
@@ -225,6 +233,11 @@ what the example exports now. It compares everything but the numbers exactly. Ea
 within a hundred-thousandth of the larger or a millionth, whichever is more. Two compilers or maths
 libraries may round a sine, a cosine or an arc tangent apart in the last bit. A failing case
 leaves the export in `data_out/`. After copying a new export over either, run the generator again.
+`make_robot_textures.py` beside it bakes the texture set the robot wears onto the robot's UVs, and
+writes it to `vertical3d/data/scripts/examples/robot/`, where the example reads it.
+`fixtures/robot_textures/` holds the same images, since `fixtures/robot.usda` names them beside it.
+The suite fails when the two copies differ.
+[Scripting.md](../editor/Scripting.md#running-a-script) gives the order to make them all again in.
 Each generator's header gives the command line. The moya manual's data files in
 `docs/manual/moya/scenes/data/` have generators of the same kind. `make_blender_sky.py` renders
 Blender's sky to `sky.exr`, the image a dome light reads in the manual's pictures.

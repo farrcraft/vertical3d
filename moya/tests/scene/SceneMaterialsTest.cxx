@@ -16,6 +16,7 @@
 #include <moya/libmoya/scene/Value.h>
 #include <moya/tests/support/Heard.h>
 
+#include <cstdint>
 #include <expected>
 #include <fstream>
 #include <ios>
@@ -122,6 +123,34 @@ class Shaders final {
     boost::filesystem::path directory_;
 };
 
+/** Two triangles that share an edge, as a request's topology and points. **/
+constexpr const char * kTriangles = "PointsPolygons [3 3] [0 1 2 0 2 3] \"P\" [0 0 0 1 0 0 1 1 0 0 1 0]";
+
+/** A block that names a material of a plain OpenPBR surface. **/
+std::string named(const std::string & name) {
+    return "AttributeBegin\nBxdf \"ND_open_pbr_surface_surfaceshader\" \"" + name + "\"\nAttribute \"moya\" \"string materialName\" [\"" + name +
+        "\"]\nAttributeEnd\n";
+}
+
+/** The names of the materials an instance lists, a slot with none as an empty name. **/
+std::vector<std::string> listed(const scene::Scene & scene, const std::string & instance) {
+    const std::optional<scene::Handle> found = scene.find("instance", instance);
+    BOOST_TEST_REQUIRE(found.has_value());
+    std::vector<std::string> names;
+    for (const scene::Handle & material : scene.value(*found, "material").handleArray()) {
+        names.push_back(material.valid() ? scene.name(material) : std::string());
+    }
+    return names;
+}
+
+/** The slot of each face of a mesh or a subdivision surface. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the object's kind, then its name
+std::vector<std::int32_t> slotsOf(const scene::Scene & scene, const std::string & kind, const std::string & name) {
+    const std::optional<scene::Handle> found = scene.find(kind, name);
+    BOOST_TEST_REQUIRE(found.has_value());
+    return scene.value(*found, "slot").integerArray();
+}
+
 /** What stopped a read of a world of RIB requests through the client, or nothing when none did. **/
 std::string refused(const std::string & requests) {
     scene::Scene made(scene::kinds());
@@ -162,6 +191,61 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_reference_to_no_node_is_heard_test) {
     const Read read("Bxdf \"ND_open_pbr_surface_surfaceshader\" \"surface\" \"reference color base_color\" [\"missing:out\"]\nSphere 1 -1 1 360\n", "which no Pattern");
     BOOST_TEST(read.heard());
     BOOST_TEST(!read.feeding(read.surface(), "base_color").has_value());
+}
+
+/**
+ * Attribute "moya" names the material in force and lists named materials for the instances that
+ * follow, one for each slot, to the end of the attribute block. A mesh's slot gives each face's.
+ **/
+BOOST_AUTO_TEST_CASE(moya_scenematerials_an_instance_lists_named_materials_test) {
+    const std::string mesh = kTriangles;
+    const Read read(named("red") + named("blue") +
+        "AttributeBegin\nAttribute \"moya\" \"string[3] materials\" [\"blue\" \"\" \"red\"]\n" + mesh + " \"uniform int slot\" [2 0]\n" +
+        "AttributeBegin\nAttribute \"moya\" \"string[1] materials\" [\"red\"]\n" + mesh + "\nAttributeEnd\n" +
+        "Attribute \"moya\" \"string materials\" []\n" + mesh + "\nAttributeEnd\n" + mesh + "\n", "slot");
+    BOOST_TEST(!read.heard());
+    BOOST_TEST((listed(read.scene(), "PointsPolygons 1") == std::vector<std::string> { "blue", "", "red" }));
+    BOOST_TEST((listed(read.scene(), "PointsPolygons 2") == std::vector<std::string> { "red" }));
+    // no names give the instance the state's own material back, as the end of the block does
+    BOOST_TEST((listed(read.scene(), "PointsPolygons 3") == std::vector<std::string> { "defaultsurface" }));
+    BOOST_TEST((listed(read.scene(), "PointsPolygons 4") == std::vector<std::string> { "defaultsurface" }));
+    const std::vector<std::int32_t> slots { 2, 0 };
+    BOOST_TEST(slotsOf(read.scene(), "mesh", "PointsPolygons 1") == slots, boost::test_tools::per_element());
+    BOOST_TEST(slotsOf(read.scene(), "mesh", "PointsPolygons 2").empty());
+}
+
+/**
+ * A polygon and a subdivision mesh take a slot too, and an object's faces take the list in force
+ * where the object is placed. A name the state's geometry has used is that material's.
+ **/
+BOOST_AUTO_TEST_CASE(moya_scenematerials_every_surface_of_faces_takes_slots_test) {
+    const Read read("Bxdf \"ND_open_pbr_surface_surfaceshader\" \"base\"\nPolygon \"P\" [0 0 0 1 0 0 1 1 0] \"uniform int slot\" 1\n"
+        "Attribute \"moya\" \"string materialName\" [\"used\"]\n" + named("other") +
+        "ObjectBegin 1\nSubdivisionMesh \"loop\" [3 3] [0 1 2 0 2 3] [] [] [] [] \"P\" [0 0 0 1 0 0 1 1 0 0 1 0] \"uniform int slot\" [0 1]\nObjectEnd\n"
+        "Attribute \"moya\" \"string[2] materials\" [\"other\" \"used\"]\nObjectInstance 1\n");
+    const scene::Scene & scene = read.scene();
+    BOOST_TEST(slotsOf(scene, "mesh", "Polygon 1") == std::vector<std::int32_t> { 1 }, boost::test_tools::per_element());
+    const std::vector<std::int32_t> slots { 0, 1 };
+    BOOST_TEST(slotsOf(scene, "subdivision", "SubdivisionMesh 1") == slots, boost::test_tools::per_element());
+    BOOST_TEST((listed(scene, "SubdivisionMesh 1") == std::vector<std::string> { "" }));
+    const std::vector<std::string> used = listed(scene, "Polygon 1");
+    BOOST_TEST((listed(scene, "object 1 1") == std::vector<std::string> { "other", used.front() }));
+}
+
+/**
+ * A name no material has is heard, and leaves its slot with none. A slot of numbers that are not
+ * integers is heard too, and every face is then in slot 0.
+ **/
+BOOST_AUTO_TEST_CASE(moya_scenematerials_a_list_or_a_slot_that_cannot_be_used_is_heard_test) {
+    const std::string mesh = kTriangles;
+    const Read unnamed(named("red") + "Attribute \"moya\" \"string[2] materials\" [\"red\" \"lost\"]\n" + mesh + "\n", "no material is named \"lost\"");
+    BOOST_TEST(unnamed.heard());
+    BOOST_TEST((listed(unnamed.scene(), "PointsPolygons 1") == std::vector<std::string> { "red", "" }));
+    const Read fractional(mesh + " \"uniform float slot\" [0 1]\n", "something other than integers");
+    BOOST_TEST(fractional.heard());
+    BOOST_TEST(slotsOf(fractional.scene(), "mesh", "PointsPolygons 1").empty());
+    const Read outside(mesh + "\n", "a material named outside", "Attribute \"moya\" \"string materialName\" [\"early\"]\n");
+    BOOST_TEST(outside.heard());
 }
 
 // a Surface after a Bxdf shades what follows it, and a Bxdf after a Surface does

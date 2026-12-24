@@ -9,15 +9,15 @@
 # A zip of it, moya_blender.zip, is what Blender's add-on preferences install from. Blender also
 # loads it in place when BLENDER_USER_SCRIPTS names blender/, as the suite's case runs it.
 #
-# Blender's process has already loaded a library of the same name as four of those moya loads:
-# tbb12, MaterialXCore, MaterialXFormat and openvdb. Windows gives a library that asks for a name
-# already loaded the library loaded, wherever it lies, unless a manifest redirects the name. The
-# module carries a manifest that names an assembly of its own, hdMoya.shared, a directory beside it
-# holding every library the module loads but tbb12 and Blender's OpenUSD. Each of those loads from
-# the assembly, the one the module was built against, whatever Blender loaded. tbb12 is not in it.
-# OpenUSD's headers compile TBB's code into the module, which shares Blender's TBB with usd_ms. The
-# module compiles against Blender's TBB, whose tbb12 exports every function the tree's libraries
-# import from theirs.
+# Blender's process has already loaded a library of the same name as some of those moya loads:
+# tbb12, MaterialXCore, MaterialXFormat, openvdb, OpenImageIO, OpenImageIO_Util and OIDN's.
+# Windows gives a library that asks for a name already loaded the library loaded, wherever it
+# lies, unless a manifest redirects the name. The module carries a manifest that names an assembly
+# of its own, hdMoya.shared, a directory beside it holding every library the module loads but
+# tbb12 and Blender's OpenUSD. Each of those loads from the assembly, the one the module was built
+# against, whatever Blender loaded. tbb12 is not in it. OpenUSD's headers compile TBB's code into
+# the module, which shares Blender's TBB with usd_ms. The module compiles against Blender's TBB,
+# whose tbb12 exports every function the tree's libraries import from theirs.
 if(NOT WIN32)
 	message(FATAL_ERROR "V3D_BLENDER_LIBRARIES names Blender's libraries for Windows, which build only on Windows.")
 endif()
@@ -63,6 +63,9 @@ target_compile_definitions(hdMoya_blender PRIVATE ${V3D_MOYA_HYDRA_DEFINITIONS})
 # Blender's OpenUSD in place of the tree's, which hdMoya links as hd, cameraUtil, hdsi, pxOsd and
 # sdf: usd_ms holds every one.
 target_link_libraries(hdMoya_blender PRIVATE v3dlib_moya v3dlib_log v3dlib_type v3d_blender_usd glm::glm Boost::filesystem)
+# OIDN's libraries beside the module, from where the assembly takes them. OIDN's core loads its CPU
+# device from beside itself, which is then the assembly's.
+v3d_moya_denoiser_libraries(hdMoya_blender)
 
 # The add-on: its package, the module, its plugInfo.json, and the run-time files moya finds beside
 # the module, which its plugInfo.json says.

@@ -128,9 +128,9 @@ inline void sameGeometry(const v3d::brep::BRep& left, const v3d::brep::BRep& rig
 }
 
 /**
- * Whether two meshes with the same parts hold the same attributes, in the same order. An edge's
- * number may differ between them, so a value on an edge is compared through the half edges
- * that name it.
+ * Whether two meshes with the same parts hold the same slots, and the same attributes in the same
+ * order. An edge's number may differ between them, so a value on an edge is compared through the
+ * half edges that name it.
  **/
 inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& right) {
     BOOST_REQUIRE_EQUAL(left.edgeCount(), right.edgeCount());
@@ -143,6 +143,7 @@ inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& r
     expected.select(v3d::brep::Domain::Edge, numbered);
     const std::vector<v3d::brep::Layer>& actual = right.attributes().layers();
     BOOST_REQUIRE_EQUAL(expected.layers().size(), actual.size());
+    BOOST_CHECK(left.slots() == right.slots());
     for (std::size_t place = 0; place < actual.size(); place++) {
         BOOST_TEST_CONTEXT("attribute " << expected.layers()[place].name) {
             BOOST_CHECK_EQUAL(expected.layers()[place].name, actual[place].name);
@@ -169,6 +170,8 @@ inline void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, 
                 *v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(right)->geometry());
             sameAttributes(*v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(left)->geometry(),
                 *v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(right)->geometry());
+            BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(left)->materials() ==
+                v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(right)->materials());
             break;
         case v3d::editor::scene::item::Item::Kind::Camera: {
             const v3d::editor::scene::item::Camera::Lens& expected = v3d::editor::scene::item::as<v3d::editor::scene::item::Camera>(left)->lens();

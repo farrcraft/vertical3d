@@ -72,7 +72,7 @@ class Scene final {
      *         declaration. Also when a handle in the value names no object, or an object of a
      *         kind the declaration does not take. The null handle sets a parameter that is not
      *         an array back to naming nothing. An array of handles names nothing when it is
-     *         empty, and takes no null handle
+     *         empty, and takes the null handle only where its declaration allows gaps
      **/
     void set(const Handle & object, const std::string & parameter, const Value & value);
 

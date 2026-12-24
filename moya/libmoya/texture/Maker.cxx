@@ -5,35 +5,30 @@
 
 #include <moya/libmoya/texture/Maker.h>
 
-#include <api/image/Factory.h>
+#include <api/asset/Writer.h>
+#include <api/colour/Chromaticities.h>
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/image/Image.h>
-#include <api/image/Reader.h>
+#include <api/image/production/Header.h>
+#include <api/image/production/Picture.h>
+#include <api/image/production/Read.h>
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Filter.h>
-#include <moya/libmoya/exr/Base.h>
 #include <moya/libmoya/exr/Header.h>
-#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/texture/Level.h>
 #include <moya/libmoya/texture/Shape.h>
 #include <moya/libmoya/texture/internal/Picture.h>
 #include <moya/libmoya/texture/internal/Taps.h>
-#include <Imath/ImathBox.h>
-#include <Imath/ImathVec.h>
 #include <Imath/half.h>
 #include <OpenEXR/ImfChannelList.h>
-#include <OpenEXR/ImfChromaticities.h>
 #include <OpenEXR/ImfCompression.h>
 #include <OpenEXR/ImfFrameBuffer.h>
 #include <OpenEXR/ImfHeader.h>
-#include <OpenEXR/ImfInputFile.h>
 #include <OpenEXR/ImfPixelType.h>
-#include <OpenEXR/ImfStandardAttributes.h>
 #include <OpenEXR/ImfStringAttribute.h>
-#include <OpenEXR/ImfTestFile.h>
 #include <OpenEXR/ImfTileDescription.h>
 #include <OpenEXR/ImfTiledOutputFile.h>
 #include <tbb/blocked_range.h>
@@ -46,7 +41,7 @@
 #include <exception>
 #include <expected>
 #include <iterator>
-#include <optional>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -65,81 +60,88 @@ namespace {
 /** The side of a texture file's tiles, in texels. **/
 constexpr int kTile = 64;
 
-/** The Color Interop Forum ID of sRGB, which an image other than an EXR file is read in. **/
+/**
+ * The Color Interop Forum ID of sRGB, which an image of integers that states no space is read in.
+ **/
 constexpr const char * kSrgb = "srgb_rec709_scene";
 
-/** The most an image's values reach for each 8-bit channel. **/
+/** The space an image states whose values are not colours. **/
+constexpr const char * kData = "data";
+
+/** The most an image's values reach for each 8-bit and 16-bit channel. **/
 constexpr float kByte = 255.0F;
+constexpr float kWord = 65535.0F;
 
-/** An EXR file's R, G, B and A, or its Y and A. It throws what OpenEXR throws. **/
-std::expected<internal::Picture, v3d::type::Failure> exrPictureOf(const std::string & path) {
-    Imf::InputFile file(path.c_str());
-    const Imf::Header & header = file.header();
-    const Imf::ChannelList & list = header.channels();
-    const std::optional<std::vector<std::string>> found = exr::pictureChannelsOf(header);
-    if (!found) {
-        return v3d::type::fail(path + " holds neither R, G and B nor Y");
+/** How many channels a picture holds as a texture, and which of its image's each one is. **/
+std::vector<std::size_t> placesOf(const image::production::Header & header) {
+    // a grey PNG or JPEG file is a texture of three equal channels, also when it is data
+    const bool widened = header.kind == "png" || header.kind == "jpg";
+    if (header.channels == 1U && widened) {
+        return { 0, 0, 0 };
     }
-    const std::vector<std::string> & names = *found;
-
-    internal::Picture out;
-    out.exr = true;
-    out.channels = static_cast<std::uint32_t>(names.size());
-    out.interopId = exr::interopOf(header);
-    const Imath::Box2i & window = header.dataWindow();
-    out.level.width = static_cast<std::uint32_t>(window.max.x - window.min.x + 1);
-    out.level.height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1);
-    out.level.values.assign(static_cast<std::size_t>(out.level.width) * out.level.height * out.channels, 0.0F);
-
-    const std::size_t across = sizeof(float) * out.channels;
-    char * const base = exr::based(reinterpret_cast<char *>(out.level.values.data()), window, across, across * out.level.width);
-    Imf::FrameBuffer buffer;
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        // a channel the file lacks is filled with zero
-        const Imf::Channel * const held = list.findChannel(names[i]);
-        out.floats = out.floats || (held != nullptr && held->type != Imf::HALF);
-        buffer.insert(names[i], Imf::Slice(Imf::FLOAT, base + (i * sizeof(float)), across, across * out.level.width, 1, 1, 0.0));
+    // the image of a grey and an alpha is RGBA, its grey repeated
+    if (header.channels == 2U && !widened) {
+        return { 0, 3 };
     }
-    file.setFrameBuffer(buffer);
-    file.readPixels(window.min.y, window.max.y);
+    std::vector<std::size_t> out(static_cast<std::size_t>(header.format));
+    std::iota(out.begin(), out.end(), std::size_t { 0 });
     return out;
 }
 
-/** An EXR file's R, G, B and A, or its Y and A, or why OpenEXR cannot read it. **/
-std::expected<internal::Picture, v3d::type::Failure> readExrPicture(const std::string & path) {
-    try {
-        return exrPictureOf(path);
-    } catch (const std::exception & error) {
-        return v3d::type::fail(path + " cannot be read: " + error.what());
+/** An image's channels as floats, an integer's as 0 to 1. **/
+std::vector<float> valuesOf(const image::Image & held) {
+    std::vector<float> out;
+    const auto each = [&out](const auto & values, const auto & asFloat) {
+        out.reserve(values.size());
+        std::ranges::transform(values, std::back_inserter(out), asFloat);
+    };
+    switch (held.channelType()) {
+    case image::Image::ChannelType::Integer8:
+        each(held.values<std::uint8_t>(), [](std::uint8_t value) { return static_cast<float>(value) / kByte; });
+        break;
+    case image::Image::ChannelType::Integer16:
+        each(held.values<std::uint16_t>(), [](std::uint16_t value) { return static_cast<float>(value) / kWord; });
+        break;
+    case image::Image::ChannelType::Half:
+        each(held.values<std::uint16_t>(), [](std::uint16_t bits) { return static_cast<float>(half(half::FromBits, bits)); });
+        break;
+    case image::Image::ChannelType::Float:
+        each(held.values<float>(), [](float value) { return value; });
+        break;
     }
+    return out;
 }
 
-/** A PNG, JPEG, TGA or BMP file's channels, each of 8 bits, as values from 0 to 1. **/
-std::expected<internal::Picture, v3d::type::Failure> readOtherPicture(const std::string & path) {
-    image::Factory factory;
-    const image::Decoded decoded = factory.read(path);
-    if (!decoded || (*decoded)->data() == nullptr) {
-        return v3d::type::fail(path + " cannot be read as an image" + (decoded ? std::string() : ": " + decoded.error().reason));
+/** An image's channels as values, and what the file says of them. **/
+std::expected<internal::Picture, v3d::type::Failure> readPicture(const std::string & path) {
+    std::expected<image::production::Picture, v3d::type::Failure> read = image::production::read(path);
+    if (!read) {
+        return std::unexpected(std::move(read.error()));
     }
-    const boost::shared_ptr<image::Image>& read = *decoded;
+    const image::production::Header & header = read->header;
+    const std::vector<std::size_t> places = placesOf(header);
+    const std::vector<float> values = valuesOf(*read->image);
+    const auto across = static_cast<std::size_t>(header.format);
+
     internal::Picture out;
-    out.channels = static_cast<std::uint32_t>(read->format());
-    if (read->bpp() != out.channels * 8U) {
-        return v3d::type::fail(path + " does not hold 8 bits in each channel");
-    }
-    out.level.width = read->width();
-    out.level.height = read->height();
-    const std::size_t count = static_cast<std::size_t>(out.level.width) * out.level.height * out.channels;
-    const unsigned char * const bytes = read->data();
-    out.level.values.resize(count);
-    for (std::size_t i = 0; i < count; ++i) {
-        out.level.values[i] = static_cast<float>(bytes[i]) / kByte;
+    out.channels = static_cast<std::uint32_t>(places.size());
+    out.floats = header.type == image::Image::ChannelType::Float;
+    out.linear = out.floats || header.type == image::Image::ChannelType::Half;
+    out.space = header.colourSpace;
+    out.unnamedSpace = header.unnamedSpace;
+    out.level.width = header.size.x;
+    out.level.height = header.size.y;
+    out.level.values.reserve(values.size() / across * places.size());
+    for (std::size_t texel = 0; texel < values.size(); texel += across) {
+        for (const std::size_t place : places) {
+            out.level.values.push_back(values[texel + place]);
+        }
     }
     return out;
 }
 
 /** The colour space a picture is read in, or empty when its values are data. **/
-std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture & picture, const std::string & path, const Making & making, const colour::Config & config,
+std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture & picture, const std::string & path, const Making & making, const v3d::colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) {
     if (making.data) {
         return {};
@@ -151,10 +153,15 @@ std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture &
         }
         return *data ? std::string() : making.colourSpace;
     }
-    std::string id = picture.exr ? picture.interopId : std::string(kSrgb);
+    if (picture.space == kData) {
+        return {};
+    }
+    std::string id = picture.space;
     if (id.empty()) {
-        logger->get()->warn("the image {} has chromaticities of no space moya knows, so it is read as linear Rec. 709", path);
-        id = exr::kLinearIds[exr::kRec709];
+        if (picture.unnamedSpace) {
+            logger->get()->warn("the image {} has chromaticities of no space moya knows, so it is read as linear Rec. 709", path);
+        }
+        id = picture.linear ? v3d::colour::LINEAR_IDS[v3d::colour::REC709] : kSrgb;
     }
     std::string space = config.spaceOf(id);
     if (space.empty()) {
@@ -306,7 +313,7 @@ void write(const std::string & path, const std::vector<Level> & levels, std::uin
     }
     header.insert("wrapmodes", Imf::StringAttribute(wrapName(making.swrap) + "," + wrapName(making.twrap)));
     if (colour) {
-        exr::addPrimaries(header, exr::kAp1);
+        exr::addPrimaries(header, v3d::colour::AP1);
     }
 
     Imf::TiledOutputFile file(path.c_str(), header);
@@ -381,69 +388,46 @@ std::vector<Level> mipmap(const Level & image, std::uint32_t channels, const Mak
 }
 
 std::expected<Shape, v3d::type::Failure> shapeOf(const std::string & picture, bool data) {
-    Shape out;
-    std::uint32_t channels = 0;
-    try {
-        if (Imf::isOpenExrFile(picture.c_str())) {
-            // the header alone gives an EXR file's size and channels
-            const Imf::InputFile file(picture.c_str());
-            const Imf::Header & header = file.header();
-            const std::optional<std::vector<std::string>> found = exr::pictureChannelsOf(header);
-            if (!found) {
-                return v3d::type::fail(picture + " holds neither R, G and B nor Y");
-            }
-            const Imath::Box2i & window = header.dataWindow();
-            out.width = static_cast<std::uint32_t>(window.max.x - window.min.x + 1);
-            out.height = static_cast<std::uint32_t>(window.max.y - window.min.y + 1);
-            channels = static_cast<std::uint32_t>(found->size());
-        } else {
-            const std::expected<internal::Picture, v3d::type::Failure> read = readOtherPicture(picture);
-            if (!read) {
-                return std::unexpected(read.error());
-            }
-            out.width = read->level.width;
-            out.height = read->level.height;
-            channels = read->channels;
-        }
-    } catch (const std::exception & error) {
-        return v3d::type::fail(picture + " cannot be read: " + error.what());
-    }
-    if (out.width == 0U || out.height == 0U) {
-        return v3d::type::fail(picture + " holds no texels");
+    // the header alone gives an image's size and channels
+    const std::expected<image::production::Header, v3d::type::Failure> header = image::production::readHeader(picture);
+    if (!header) {
+        return std::unexpected(header.error());
     }
     // a colour texture holds R, G and B, and A where the image has an alpha, as make() writes it
-    const bool alpha = channels == 2U || channels == 4U;
+    const bool alpha = header->channels == 2U || header->channels == 4U;
     const std::uint32_t colour = alpha ? 4U : 3U;
-    out.channels = data ? channels : colour;
-    return out;
+    return Shape {
+        .width = header->size.x,
+        .height = header->size.y,
+        .channels = data ? static_cast<std::uint32_t>(placesOf(*header).size()) : colour,
+    };
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the image read, then the texture written
 std::expected<void, v3d::type::Failure> make(const std::string & picture, const std::string & texture, const Making & making,
-    const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) {
+    const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger) {
     if (!widthAllowed(making.width)) {
         throw std::invalid_argument("a texture's filter widths have to be above zero and at most 64");
     }
-    std::expected<internal::Picture, v3d::type::Failure> held = Imf::isOpenExrFile(picture.c_str()) ? readExrPicture(picture) : readOtherPicture(picture);
+    std::expected<internal::Picture, v3d::type::Failure> held = readPicture(picture);
     if (!held) {
         return std::unexpected(held.error());
     }
     internal::Picture & read = *held;
-    if (read.level.width == 0U || read.level.height == 0U) {
-        return v3d::type::fail(picture + " holds no texels");
-    }
     const std::expected<std::string, v3d::type::Failure> space = spaceOf(read, picture, making, config, logger);
     if (!space) {
         return v3d::type::fail(picture + " cannot be read in its colour space: " + space.error().reason);
     }
     const bool colour = !space->empty();
+    // an image read as a colour in its own space makes red, green and blue, whatever that space is
+    const bool own = !making.data && making.colourSpace.empty();
+    if (read.channels < 3U && (colour || own)) {
+        spread(&read);
+    }
     if (colour) {
-        const std::expected<colour::Transform, v3d::type::Failure> input = config.input(*space);
+        const std::expected<v3d::colour::Transform, v3d::type::Failure> input = config.input(*space);
         if (!input) {
             return v3d::type::fail(picture + " cannot be read in its colour space: " + input.error().reason);
-        }
-        if (read.channels < 3U) {
-            spread(&read);
         }
         input->apply(read.level.values.data(), read.level.values.size() / read.channels, read.channels);
     }
@@ -452,7 +436,11 @@ std::expected<void, v3d::type::Failure> make(const std::string & picture, const 
     const std::string partial = texture + ".partial";
     try {
         write(partial, levels, read.channels, read.floats, colour, making);
-        boost::filesystem::rename(partial, texture);
+        if (const std::expected<void, v3d::type::Failure> replaced = asset::replaceFile(partial, texture); !replaced) {
+            boost::system::error_code ignored;
+            boost::filesystem::remove(partial, ignored);
+            return v3d::type::fail("cannot write the texture " + texture + ": " + replaced.error().reason);
+        }
     } catch (const std::logic_error &) {
         boost::system::error_code ignored;
         boost::filesystem::remove(partial, ignored);

@@ -160,10 +160,11 @@ void sweepTriangle(std::uint32_t primitive, int axis, float begin, float end, co
         upper[0] = std::max(upper[0], at(corner, begin));
         upper[1] = std::max(upper[1], at(corner, end));
     }
-    // between samples each point moves along a line, so the lines need only hold at the samples
+    // between samples each point moves along a line, so the lines need only hold at the samples. A
+    // triangle that holds still has no times
     double under = 0.0;
     double over = 0.0;
-    for (std::uint32_t sample = 0; sample < held.samples; ++sample) {
+    for (std::uint32_t sample = 0; held.samples > 1U && sample < held.samples; ++sample) {
         const double time = times[held.times + sample];
         if (time <= static_cast<double>(begin) || time >= static_cast<double>(end)) {
             continue;

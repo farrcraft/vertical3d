@@ -38,11 +38,26 @@ namespace v3d::asset {
 std::string serializeDocument(const boost::json::value& document);
 
 /**
+ * Rename a finished file over another, which need not exist, in one step. A reader sees the old
+ * file or the new one.
+ *
+ * On Windows a file that another program holds open, such as a virus scanner, cannot be replaced.
+ * The rename is tried again until that program closes the file, for at most two seconds. The
+ * calling thread waits for that time.
+ *
+ * @param from the finished file, closed, on the same volume as to
+ * @param to the file it replaces
+ * @return nothing, or why from cannot replace to, with the platform's reason. On a failure both
+ *         files are as they were, and the caller decides what becomes of from
+ **/
+[[nodiscard]] std::expected<void, v3d::type::Failure> replaceFile(const boost::filesystem::path& from, const boost::filesystem::path& to);
+
+/**
  * Replace the file at path with bytes, whole or not at all.
  *
- * The bytes go to a temporary file beside the target, which is then renamed onto the target.
- * The existing file therefore survives every failure except one in the rename. Nothing is
- * flushed to the device, so this is atomic against a crash but not against power loss.
+ * The bytes go to a temporary file beside the target, which replaceFile() then renames onto the
+ * target. The existing file therefore survives every failure. Nothing is flushed to the device, so
+ * this is atomic against a crash but not against power loss.
  *
  * @param path the file to replace, which need not exist
  * @param bytes what it should hold

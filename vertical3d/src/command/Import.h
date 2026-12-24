@@ -17,7 +17,8 @@
 namespace v3d::editor::command {
 
 /**
- * A file's items put into the scene, with their hierarchy and their curves, as one change.
+ * A file's materials and items put into the scene, with the items' hierarchy and their curves, as
+ * one change. A material whose name is taken is given a number, as Scene::add() gives it one.
  *
  * Removing an item takes its links and its curves with it, so the command holds both and puts
  * them back each time it is redone. The items at the top of the import become the selection.

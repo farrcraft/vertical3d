@@ -52,6 +52,7 @@ default-constructed `Input` is no cursor at all.
 | `sliderFloat(label, &value, low, high)` | a number set by pressing or dragging along a track | true when the value changed |
 | `checkbox(label, &value)` | a box ticked or not, with its label beside it | true on the frame it was clicked |
 | `combo(label, &selected, items)` | the label at the left, and the chosen item at the right before a drop mark. A click opens the list | true on the frame the choice changed |
+| `colour(label, &value, look)` | the label at the left and the colour's swatch at the right. A click opens a [colour picker](#picking-a-colour) | true on the frame the colour changed |
 | `textField(label, &value, limit)` | one line of text the user edits | true when the value changed |
 | `textField(label, &value, { .icon, .labelled, .limit })` | the same, led by an icon in the `placeholder` colour, by its label in `secondary-text`, or by both | true when the value changed |
 | `progressBar(fraction, overlay)` | a filled track with text over it | |
@@ -74,6 +75,7 @@ Layout helpers:
   The scopes nest.
 - A click on a tab takes effect at `endTabBar()`, so the old tab answers for the whole frame
   on which the click lands.
+- `scale()` is what every size is multiplied by, for a caller that draws at sizes of its own.
 - A combo's list is drawn at `end()`, over everything, and is not clipped to its window. A
   click on an item takes effect on the next frame's `combo()` call. A press outside the list
   closes it, and so does a frame that does not draw the combo.
@@ -127,10 +129,15 @@ timeline. The caller draws into it and acts on what its `Surface` reports.
 - `fill(min, max, colour)`, `line(from, to, width, colour)`, `diamond(centre, radius, colour)`
   and `textAt(line, at, colour)` draw at the points given, clipped as the widgets around them
   are, and take no place in the row. A diamond is a square stood on its corner.
+- `disc(centre, radius, colour)` and `plate(min, max, { .inside, .outline })` draw a disc and an
+  outlined box in the same way. The box has the dressing's rounded corners and outline width.
+- `clip(min, max)` cuts what is drawn until `unclip()` to a box, inside whatever already clips it.
+  A surface does not clip to itself, so a caller whose drawing can leave it clips to its corners.
 
-`itemFinished()` is true on the frame an edit of the item just drawn ends: a number's drag is
-let go, or a number or a text field gives up the keyboard. A caller that applies each change as
-it comes, as a drag reports them, records the whole edit as one change on that frame.
+`itemFinished()` is true on the frame an edit of the item just drawn ends: a number's or a
+slider's drag is let go, or a number or a text field gives up the keyboard. A
+caller that applies each change as it comes, as a drag reports them, records the whole edit as one
+change on that frame.
 
 Three more calls serve a field that takes lines, as a console does:
 
@@ -142,6 +149,96 @@ Three more calls serve a field that takes lines, as a console does:
 - `focusNext()` gives the keyboard to the next text field drawn in the same frame, with the
   caret at the end of its text. A frame that draws no field lets the request go. A field that
   is disabled does not take it.
+
+### Picking a colour
+
+```cpp
+layer->colour("base_color", &colour, { .space = "lin_ap1_scene", .shown = toDisplay });
+if (layer->itemFinished()) {
+    record(colour);     // one change for a whole drag
+}
+```
+
+A click on the swatch opens a picker. It holds a plane, with saturation across and value up, a
+strip of hue, and a number each for red, green, blue, hue in degrees, saturation and value.
+
+**The colour is held in the space the caller names.** Every number in the picker is the colour's in
+that space, and hue, saturation and value are worked out from those numbers. The layer converts no
+colour itself. `ColourLook` says what it needs:
+
+| Field | Meaning |
+|---|---|
+| `space` | the space's name, written at the top of the picker. Empty writes none |
+| `shown` | turns a colour of the space into the one drawn for it, in the encoding a theme's colours have. Without it a colour is drawn as it is held |
+| `most` | the largest a channel can be set to, 1 by default |
+
+- The conversion changes only what is drawn. A colour the display cannot show keeps its numbers,
+  and its swatch is cut to what the display shows.
+- A channel is set to 0 or more. A colour the caller passes with a channel below 0 or above
+  `most` is kept until that channel is edited.
+- The hue is kept while the colour is a grey, so a drag through black comes back to it.
+- One picker is open at a time. It is drawn at `end()`, over everything, and is not clipped to its
+  window. It opens under its swatch, or over it where it would leave the canvas.
+- A change takes effect on the next frame's `colour()` call. `itemFinished()` is true on the call
+  that takes the end of a drag or of a typed number.
+- A press outside the picker closes it, and so does a second click on the swatch. A frame that does
+  not draw the swatch, or draws it disabled, closes it too.
+- The numbers take the keyboard as a `dragFloat()` does. While none of them has it, `escape` closes
+  the picker, and the app's bindings do not see that key. Every other key goes to the app.
+- Every size follows the dressing, so the picker scales as the widgets around it do.
+
+### A graph of nodes
+
+`v3d::ui::graph::Graph` shows nodes with named inputs and outputs, and the links between them. It
+draws into a surface, so it goes in a window or a region as any widget does. An app keeps one
+`Graph` for each graph it shows.
+
+```cpp
+const Graph::Edits edits = graph_.draw(layer, "patterns", model, { .height = layer->roomBelow(), .extend = shifted });
+for (const Graph::Link& link : edits.unlinked) {
+    remove(link);
+}
+if (edits.linked) {
+    add(*edits.linked);
+}
+```
+
+**The app holds the nodes and links.** It passes them to `draw()` as a `Model` each frame, and
+`draw()` returns the edits a person made. The graph changes nothing in the model, so an edit the app
+does not apply does not happen. `Edits` holds:
+
+| Field | Meaning |
+|---|---|
+| `selected` | the selection changed |
+| `moved` | each node a drag moved, and its new position |
+| `unlinked` | the links to remove. Remove them before adding `linked` |
+| `linked` | a link to add |
+
+A drag returns its edits on the frame it ends, so an app records them as one change.
+
+| Input | Effect |
+|---|---|
+| a click on a node | selects it alone. With `extend`, adds it to the selection or takes it out |
+| a click on nothing | selects nothing |
+| a drag from a node | moves the selection, once the press has travelled 3 pixels |
+| a drag from nothing | pans |
+| the wheel | pans up and down, three rows a notch |
+| a drag between an output and an input, from either | links them. An input has one link, so the new one replaces it |
+| a drag from an input that has a link | takes the link's end off. It moves to the input it is let go over, and is removed when let go over no socket |
+
+- A link cannot join two sockets of one kind, or two of one node. `Look::accepts` refuses any other
+  link, as for sockets of different types or a link that closes a cycle. While a link is dragged,
+  the sockets it cannot join are dimmed.
+- A link let go over a socket it cannot join stays where it was.
+- Nodes are drawn in the model's order, and the cursor is on the last one drawn.
+- **The graph takes no keys.** An app binds its own, and acts on `selection()`: deleting the nodes,
+  for example. `cancel()` drops the drag under way, for an `escape` binding, and returns whether
+  there was one.
+- **Positions are in pixels at a scale of 1.** `draw()` multiplies them by the layer's `scale()`, so
+  a graph keeps its shape on any monitor. `Look::height` is in the canvas's pixels, as every
+  widget's size is.
+- `pan()` is the position at the graph's top left corner. `centre()` pans so that the nodes are in
+  the middle, on the next draw.
 
 ### Ids, hover and capture
 

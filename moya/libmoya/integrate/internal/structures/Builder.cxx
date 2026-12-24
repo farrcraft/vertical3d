@@ -6,6 +6,7 @@
 #include <moya/libmoya/device/Earlier.h>
 #include <moya/libmoya/integrate/internal/structures/Builder.h>
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <api/type/Failure.h>
@@ -14,7 +15,6 @@
 #include <moya/libmoya/accel/Sweep.h>
 #include <moya/libmoya/channel/Channel.h>
 #include <moya/libmoya/channel/Channels.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/CpuTraversal.h>
@@ -139,7 +139,7 @@ const T & built(const std::optional<T> & structure) {
 
 };  // namespace
 
-Builder::Builder(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source) :
+Builder::Builder(device::Device & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger, std::unique_ptr<Source> source) :
     device_(device), config_(config), logger_(logger), source_(std::move(source)), tables_(device) {
 }
 

@@ -6,10 +6,12 @@ asserted against what Blender keeps of the editor's exports.
                       vertical3d/data/scripts/examples/robot.ts, imported and exported as glTF
                       with its animation, camera and light.
   blender_robot.usda  robot.usda beside this script, the editor's USD export of the same
-                      example, imported and exported as USD with its animation.
+                      example, imported and exported as USD with its animation. It names the
+                      images in robot_textures, which the editor's export wrote beside it.
 
 Both inputs are the editor's own exports, and the editor's suite fails when either differs from
-what the example exports now. Run this again after copying a new export over either.
+what the example exports now. Run this again after copying a new export over either, and
+robot_textures with robot.usda.
 
 Run with Blender 5.3 from the root of the tree:
   blender --background --factory-startup --python vertical3d/tests/fixtures/make_blender_robot.py
@@ -49,11 +51,17 @@ def gltf():
 
 def usd():
     empty()
-    bpy.ops.wm.usd_import(filepath=str(USDA_IN))
+    bpy.ops.wm.usd_import(filepath=str(USDA_IN), import_textures_mode="IMPORT_NONE")
     scene = bpy.context.scene
     scene.frame_start = 1
     scene.frame_end = 49
-    bpy.ops.wm.usd_export(filepath=str(USDA_OUT), export_animation=True)
+    bpy.ops.wm.usd_export(
+        filepath=str(USDA_OUT),
+        export_animation=True,
+        # the images stay the ones the editor wrote, named from beside the stage
+        export_textures_mode="KEEP",
+        relative_paths=True,
+    )
 
 
 gltf()

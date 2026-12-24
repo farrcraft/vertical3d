@@ -131,6 +131,33 @@ BOOST_AUTO_TEST_CASE(a_slider_follows_the_cursor_along_its_track) {
 }
 
 /**
+ * An edit of a slider ends on the frame its press comes up, wherever the cursor is, and on no
+ * other.
+ **/
+BOOST_AUTO_TEST_CASE(a_slider_finishes_when_it_is_let_go) {
+    v3d::render::realtime::canvas::Canvas canvas;
+    canvas.resize(glm::uvec2(400, 300));
+    v3d::ui::Immediate ui = build();
+    float volume = 0.5F;
+    bool finished = false;
+    const auto panel = [&]() {
+        ui.sliderFloat("Music", &volume, 0.0F, 2.0F);
+        finished = ui.itemFinished();
+    };
+    frame(&ui, &canvas, hover(glm::vec2(100.0F, 10.0F)), panel);
+    BOOST_CHECK(!finished);
+    frame(&ui, &canvas, press(glm::vec2(100.0F, 10.0F)), panel);
+    BOOST_CHECK(!finished);
+    frame(&ui, &canvas, hold(glm::vec2(300.0F, 80.0F)), panel);
+    BOOST_CHECK(!finished);
+    frame(&ui, &canvas, release(glm::vec2(300.0F, 80.0F)), panel);
+    BOOST_CHECK(finished);
+    BOOST_CHECK_CLOSE(volume, 1.5F, 0.001F);
+    frame(&ui, &canvas, hover(glm::vec2(300.0F, 80.0F)), panel);
+    BOOST_CHECK(!finished);
+}
+
+/**
  * A surface says where the cursor is and what its press did: it goes down on the surface, stays
  * held off it, and comes up wherever the cursor is.
  **/

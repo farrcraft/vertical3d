@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/tests/hip/support/Hip.h>
+#include <moya/tests/support/cases/FaceMaterials.h>
 #include <moya/tests/support/References.h>
 #include <moya/tests/support/gpu/GpuPaths.h>
 
@@ -32,6 +33,13 @@ BOOST_AUTO_TEST_CASE(moya_hip_paths_every_scene_renders_as_committed_test) {
 }
 
 #endif
+
+BOOST_AUTO_TEST_CASE(moya_hip_paths_a_mesh_of_many_materials_renders_as_a_mesh_for_each_test) {
+    device::CpuDevice host;
+    const auto gpu = opened(host);
+    cases::faces::renderAsMeshesOfTheirOwn(*gpu);
+    cases::faces::renderAlike(*gpu, host);
+}
 
 BOOST_AUTO_TEST_CASE(moya_hip_paths_a_picture_is_the_same_on_every_run_test) {
     device::CpuDevice host;

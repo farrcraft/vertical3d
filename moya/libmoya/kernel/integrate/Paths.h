@@ -315,14 +315,18 @@ MOYA_KERNEL void meetLight(const Paths<T, X> & paths, S & state, const geometry:
 
 /**
  * What a path gathers at a shading point from each mesh light that makes its geometry emit: its
- * share of what the light emits there, a mesh light's and its material's both, times its
- * throughput. A light seen from behind its triangles emits only when it is two-sided. A shaded
+ * share of what the light emits there, times its throughput. That is a mesh light's and its own
+ * material's both. A light seen from behind its triangles emits only when it is two-sided. A shaded
  * light emits the BSDF's emission at the point.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering) {
     for (std::uint32_t glowing = paths.lights.emitting(hit); glowing != geometry::kNoPrimitive; glowing = paths.lights.emitting(hit, glowing)) {
         const light::Light & shining = paths.lights.lights[glowing];
+        // a material's light emits only where the point takes the material
+        if (shining.material != surface::kNoMaterial && shining.material != point.material) {
+            continue;
+        }
         const bool faces = point.front || shining.twoSided;
         const float time = paths.surfaces.held(hit.time);
         const float share = faces ? manifold::walkedShare(paths, state, glowing, hit.primitive, time, point.position, glm::normalize(MOYA_PATH(state, ray).direction),

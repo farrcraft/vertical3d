@@ -111,6 +111,9 @@ Encoded Jpeg::encode(const boost::shared_ptr<Image>& img) {
     if (!img) {
         return v3d::type::fail("there is no image to encode");
     }
+    if (img->channelType() != Image::ChannelType::Integer8) {
+        return v3d::type::fail("a jpeg holds 8 bits in each channel, and the image does not");
+    }
 
     jpeg_compress_struct cinfo{};
     format::JpegError jerr;

@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 
+#include "Fields.h"
 #include "prim/Camera.h"
 #include "prim/Instancer.h"
 #include "prim/Light.h"
@@ -36,6 +37,7 @@
 #include "prim/Settings.h"
 #include "prim/Shape.h"
 #include "Setter.h"
+#include "Subsets.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
@@ -68,7 +70,9 @@ namespace v3d::moya::hydra {
  * purpose the active settings prim includes. The instance holds its flattened transform and
  * whether it is double-sided, and places the prim's one object or its group. It names the
  * material bound to the prim for the first of the active settings prim's binding purposes that
- * binds one, or none when the walk holds no material of that path. A prim whose parts or kinds
+ * binds one, or none when the walk holds no material of that path. A mesh whose geometry subsets
+ * are bound to materials is given a slot for each face, and its instance lists the mesh's own
+ * material and then each subset's, as `Subsets` numbers them. A prim whose parts or kinds
  * change, or that loses a primvar, is made again, since the scene cannot take a primvar back. A
  * parameter a prim no longer gives goes back to its fallback.
  *
@@ -173,15 +177,12 @@ class Walk final {
         std::map<std::string, scene::Declaration> declared;
         scene::Handle member;
         std::map<std::string, scene::Value> placedIn;
-        /** A volume's fields, by the names it reads them by, and what the walk last named. **/
+        /** A volume's fields, by the names it reads them by. **/
         std::vector<std::pair<std::string, PXR_NS::SdfPath>> fields;
+        /** A mesh's faces as its prim gives them. **/
+        prim::Mesh::Faces faces;
+        /** What the walk last set from other prims: a volume's fields, or a mesh's slots. **/
         std::map<std::string, scene::Value> bound;
-    };
-
-    /** An OpenVDB field prim the walk read, its object, and the parameters it last set there. **/
-    struct Fielded {
-        scene::Handle handle;
-        std::map<std::string, scene::Value> set;
     };
 
     /** A light the walk read, the object it made of it, and what it last set there. **/
@@ -237,7 +238,6 @@ class Walk final {
     /** Reads whether a geometry prim is a mesh light, and its light while it is. **/
     void readGlow(const PXR_NS::SdfPath & path, Shaped & shaped, const PXR_NS::TfToken & type, const PXR_NS::HdContainerDataSourceHandle & prim);
     void readInstancer(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
-    void readField(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     void readMaterial(const PXR_NS::SdfPath & path, const PXR_NS::HdSceneIndexBaseRefPtr & index);
     /** Writes a geometry prim's objects and their primvars. Its instance is written by apply(). **/
     void readShape(const PXR_NS::SdfPath & path, const PXR_NS::TfToken & type, const PXR_NS::HdSceneIndexBaseRefPtr & index);
@@ -260,14 +260,13 @@ class Walk final {
     void drop(const std::map<PXR_NS::SdfPath, Shaped>::iterator & shaped);
     void drop(const std::map<PXR_NS::SdfPath, Instancing>::iterator & instancing);
     void drop(const std::map<PXR_NS::SdfPath, Lit>::iterator & lit);
-    void drop(const std::map<PXR_NS::SdfPath, Fielded>::iterator & fielded);
     /** Removes a light's object, if it made one. **/
     void unlight(Lit & lit);
     /**
-     * The material an instance names for a prim: the material of the first binding purpose that
-     * binds one, or the null handle.
+     * The materials an instance lists for a prim: the prim's own, and then that of each of its
+     * subsets that takes a slot. A subset no purpose binds takes the prim's own.
      **/
-    scene::Handle materialOf(const PXR_NS::SdfPath & path, const prim::Placing & placing, const std::vector<std::string> & purposes);
+    std::vector<scene::Handle> materialsOf(const PXR_NS::SdfPath & path, const prim::Placing & placing, const std::vector<std::string> & purposes);
     /**
      * Where a prim is placed: the null handle for the world, the group of the prototype it lies
      * in, or nothing when it is not placed.
@@ -306,6 +305,11 @@ class Walk final {
 
     /** Names each volume's fields that the walk holds. Whether it edited. **/
     bool bindAll();
+    /**
+     * Gives each mesh's faces their slots, when a mesh or a subset was read or removed since the
+     * last. Whether it edited.
+     **/
+    bool slotAll();
     /** Places every geometry prim and instance by the settings rendered. Whether it edited. **/
     bool placeAll(const prim::Settings & rendering);
     /** Writes the cameras and the options from what the walk holds. Whether it edited. **/
@@ -328,6 +332,8 @@ class Walk final {
     // made before the materials, which set their objects through it
     Setter setter_;
     Materials materials_;
+    Subsets subsets_;
+    Fields fields_;
     Products products_;
     scene::Handle options_;
     std::map<std::string, scene::Value> optionsSet_;
@@ -336,7 +342,6 @@ class Walk final {
     std::map<PXR_NS::SdfPath, Shaped> shapes_;
     std::map<PXR_NS::SdfPath, Instancing> instancers_;
     std::map<PXR_NS::SdfPath, Lit> lights_;
-    std::map<PXR_NS::SdfPath, Fielded> fields_;
     // the group of each prototype the instancers name, by its root
     std::map<PXR_NS::SdfPath, scene::Handle> prototypes_;
     std::map<PXR_NS::SdfPath, prim::Settings> settings_;
@@ -354,6 +359,8 @@ class Walk final {
     std::set<std::string> settingsGave_;
     // the options parameters the host's settings set
     std::map<std::string, scene::Value> overridden_;
+    // whether every mesh's slots follow what the walk holds
+    bool slotted_ { true };
     // whether an object was made or removed, or geometry edited, since the last apply()
     bool made_ { false };
 };

@@ -78,7 +78,7 @@ Reader::Result Reader::namedRequest(const std::string & name, Lexer * lexer, Han
         }
         std::string first;
         ParameterList list;
-        if (!operands_->text(lexer, &first) || !operands_->parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->parameters(lexer, { .vertices = 1 }, &list)) {
             return Result::Failed;
         }
         return taken((handler->*entry.forward)(first, list));
@@ -179,25 +179,25 @@ Reader::Result Reader::displayRequest(const std::string & name, Lexer * lexer, H
         if (!operands_->text(lexer, &first) || !operands_->text(lexer, &second) || !operands_->text(lexer, &third)) {
             return Result::Failed;
         }
-        if (!operands_->parameters(lexer, 1, &list)) {
+        if (!operands_->parameters(lexer, { .vertices = 1 }, &list)) {
             return Result::Failed;
         }
         return taken(handler->display({.name = first, .type = second, .mode = third}, list));
     }
     if (name == "DisplayChannel") {
-        if (!operands_->text(lexer, &first) || !operands_->parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->parameters(lexer, { .vertices = 1 }, &list)) {
             return Result::Failed;
         }
         return taken(handler->displayChannel({ .declaration = first }, list));
     }
     if (name == "SampleFilter") {
-        if (!operands_->text(lexer, &first) || !operands_->handle(lexer, &second) || !operands_->parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->handle(lexer, &second) || !operands_->parameters(lexer, { .vertices = 1 }, &list)) {
             return Result::Failed;
         }
         return taken(handler->sampleFilter({ .type = first, .handle = second }, list));
     }
     if (name == "DisplayFilter") {
-        if (!operands_->text(lexer, &first) || !operands_->handle(lexer, &second) || !operands_->parameters(lexer, 1, &list)) {
+        if (!operands_->text(lexer, &first) || !operands_->handle(lexer, &second) || !operands_->parameters(lexer, { .vertices = 1 }, &list)) {
             return Result::Failed;
         }
         return taken(handler->displayFilter({ .type = first, .handle = second }, list));
@@ -455,7 +455,7 @@ Reader::Result Reader::networkRequest(const std::string & name, Lexer * lexer, H
     std::string type;
     std::string handle;
     ParameterList list;
-    if (!operands_->text(lexer, &type) || !operands_->handle(lexer, &handle) || !operands_->parameters(lexer, 1, &list)) {
+    if (!operands_->text(lexer, &type) || !operands_->handle(lexer, &handle) || !operands_->parameters(lexer, { .vertices = 1 }, &list)) {
         return Result::Failed;
     }
     if (name == "Pattern") {
@@ -476,7 +476,7 @@ Reader::Result Reader::shaderRequest(const std::string & name, Lexer * lexer, Ha
         if (!operands_->text(lexer, &first) || !operands_->handle(lexer, &second)) {
             return Result::Failed;
         }
-        if (!operands_->parameters(lexer, 1, &list)) {
+        if (!operands_->parameters(lexer, { .vertices = 1 }, &list)) {
             return Result::Failed;
         }
         if (name == "AreaLightSource") {
@@ -501,7 +501,8 @@ Reader::Result Reader::shaderRequest(const std::string & name, Lexer * lexer, Ha
         float swidth = 0.0F;
         float twidth = 0.0F;
         if (!operands_->text(lexer, &first) || !operands_->text(lexer, &second) || !operands_->text(lexer, &swrap) || !operands_->text(lexer, &twrap) ||
-            !operands_->text(lexer, &filter) || !operands_->number(lexer, &swidth) || !operands_->number(lexer, &twidth) || !operands_->parameters(lexer, 1, &list)) {
+            !operands_->text(lexer, &filter) || !operands_->number(lexer, &swidth) || !operands_->number(lexer, &twidth) ||
+            !operands_->parameters(lexer, { .vertices = 1 }, &list)) {
             return Result::Failed;
         }
         return taken(handler->makeTexture({.picture = first, .texture = second, .swrap = swrap, .twrap = twrap, .filter = filter, .swidth = swidth, .twidth = twidth}, list));

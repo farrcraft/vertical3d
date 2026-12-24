@@ -5,8 +5,8 @@
 
 #pragma once
 
+#include <api/colour/Config.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -67,7 +67,7 @@ struct State;
 class Session final {
  public:
     /** A session over a scene, which builds nothing until the first advance(). **/
-    Session(device::Device & device, scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, const colour::Config & config,
+    Session(device::Device & device, scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, const v3d::colour::Config & config,
         const Checkpoints & checkpoints = {});
 
     Session(const Session &) = delete;
@@ -144,9 +144,9 @@ class Session final {
 
  private:
     friend Rendered render(device::Device & device, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger,
-        const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
+        const v3d::colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
     friend Rendered render(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes,
-        const boost::shared_ptr<log::Logger> & logger, const colour::Config & config, const Checkpoints & checkpoints, Profile * profile,
+        const boost::shared_ptr<log::Logger> & logger, const v3d::colour::Config & config, const Checkpoints & checkpoints, Profile * profile,
         Trails * trails);
 
     /**
@@ -154,7 +154,7 @@ class Session final {
      * gathered from the scene. It fills the profile and the trails, either of which may be null.
      **/
     Session(device::Device & device, const scene::Scene & scene, const geometry::Prototypes * prototypes, const boost::shared_ptr<log::Logger> & logger,
-        const colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
+        const v3d::colour::Config & config, const Checkpoints & checkpoints, Profile * profile, Trails * trails);
 
     /**
      * Applies what was committed and, at a new version or the first, rebuilds.

@@ -5,11 +5,11 @@
 
 #pragma once
 
+#include <api/colour/Config.h>
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/integrate/Picture.h>
@@ -28,7 +28,9 @@
 #include <mutex>
 #include <optional>
 #include <stop_token>
+#include <string>
 #include <thread>
+#include <vector>
 
 #include "Delegate.h"
 #include "SceneTranslator.h"
@@ -154,7 +156,9 @@ class MoyaDelegate final : public Delegate {
     v3d::moya::scene::Scene retained_{ v3d::moya::scene::kinds() };
     // the film holds the guides, so that a picture can be denoised and can show them
     SceneTranslator translator_{ &retained_, true };
-    const v3d::moya::colour::Config colours_;
+    // why each material left out has no network, as last logged
+    std::vector<std::string> faults_;
+    const v3d::colour::Config colours_;
 
     // the device the settings asked for, which start() sets before the render's thread runs
     v3d::moya::device::Kind asked_ = v3d::moya::device::Kind::Cpu;

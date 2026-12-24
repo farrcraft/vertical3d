@@ -10,6 +10,184 @@ that section to its version, and the section becomes the release's notes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+### Added
+
+- `api/material` holds a material as plain data: OpenPBR Surface's inputs, each a constant, a
+  texture, a mesh attribute or a pattern node's output. OpenPBR 1.1's table of inputs checks what
+  is set. `api/material/materialx` writes and reads materials as MaterialX
+  documents, checks them against MaterialX's definitions, and translates Standard Surface,
+  UsdPreviewSurface and glTF PBR onto OpenPBR. moya translates through it, and its renders are
+  unchanged.
+- `api/animation` blends two poses under a mask, a weight for each joint, so a clip can move only
+  some joints. `difference(pose, reference)` gives the change from a reference pose to a pose.
+  `add(base, change, weight)`, with a masked form, adds a weighted change on top of a base, so a
+  clip taken as a difference from its first frame plays on top of another.
+- An `Image` in `api/image` holds 8 or 16-bit integer, half or float channels, and PNG reads and
+  writes at 16 bits. `Factory(Reader::Depth::Stored)` keeps a file's 16 bits, and the default still
+  reads 8.
+- `api/colour` names colour spaces and converts between them through OpenColorIO: a configuration,
+  its working space, and its displays and views. A space is named by the configuration's own name
+  for it or by its Color Interop Forum ID. moya and the editor share it, and moya's renders are
+  unchanged.
+- `api/animation` gains `Mixer`, which plays several clips at once on layers, with weights, joint
+  masks, additive layers, queued clips, chained fades and a list of notices for each step. `Fades`
+  holds the default fade time, a time for each pair of clips and the easing.
+- A clip in `api/animation` keys named events, such as a footstep or a hit. A model or a rig defines
+  each `Event` once, with integer, number and text defaults and an optional sound with a volume and
+  a balance, and a key may override each value. `Mixer::step(seconds, clips)` lists each event a
+  step passed among its notices, by time and then by layer, on every loop. A clip fading out reports
+  none unless its entry's `eventThreshold` is raised.
+- `api/image/production` reads EXR, TIFF, HDR, PSD, DDS, PNG, JPEG, TGA and BMP through
+  OpenImageIO, and writes all of them but PSD and DDS, at the file's depth and with the colour space
+  it states. A game does not link it.
+- moya makes textures from all of those formats, at the depth a file stores and in the space it
+  states. A texture made earlier from a 16-bit PNG keeps its 8-bit values until the
+  `moya-textures` directory is deleted.
+- imagetool reads and writes those formats too, and `--info` prints the colour space a file states.
+- The editor's scene holds materials, apart from its items, and a scene document saves them.
+  Documents are at schema version 7. An older document reads with no materials and is brought up to
+  date by its first save. The outliner lists the materials under a row of their own.
+- A mesh in `api/brep` holds named material slots, and an integer face attribute named `material`
+  says which slot each face is in. Every modelling operation keeps them. In the editor's document
+  each mesh item gives each slot a material, so items that share a geometry can wear different ones.
+- File > Import > Texture Set reads the images a painter wrote for a surface into a material, and
+  gives it to the selected meshes, as one change. The new library `api/material/textures` finds a
+  set by presets, with UDIM tiles, packed images and DirectX normals, and writes a set from a
+  material. Presets ship for Painter's metallic and roughness export, OpenPBR's names, glTF's
+  packing and common texture library names. A project adds its own in `presets/textures/`.
+  `colour::Config::ruledSpace()` gives the space a configuration's file rules name.
+- The editor's renders show its materials. The render view and the RIB export send each material a
+  mesh wears, bound to the faces of its slot, with the mesh's layers that the material reads. An
+  export writes the materials to a `.mtlx` document that the RIB file names. An item with no
+  material renders as before.
+- Exporting glTF and USD keeps the scene's materials and textures. glTF writes its core material and
+  the ratified extensions. USD writes OpenPBR as MaterialX, with a UsdPreviewSurface for other
+  tools, and no longer adds a white surface to an item with no material.
+- Importing a glTF or USD file into the editor keeps its materials. Each becomes one of the scene's,
+  and every face wears what it wore in the file. An image packed inside a `.glb`, a `.usdz` or a
+  data URI is written into the project's `assets/textures` folder.
+- `api/interchange` reads materials from glTF and USD, translated onto OpenPBR, with the slot each
+  face of a mesh is in and the images a file embeds. The glTF reader and writer are a library of
+  their own, `v3dlib_interchange_gltf`, which a project that uses them links. OpenUSD is built with
+  MaterialX.
+- The Shading workspace edits materials. A Materials panel makes, renames, duplicates, deletes and
+  assigns them, and a Material Editor sets each of OpenPBR's inputs to a value or a texture. A
+  rendered view sits beside the shaded one, and shaded views draw a face in its material's base
+  colour.
+- An editor script can open a workspace with `workspace::open`.
+- A slider of `ui::Immediate` reports `itemFinished()` when it is let go.
+- `asset::replaceFile()` renames a finished file over another.
+- The editor chooses every file with the platform's own dialogs: opening, saving under a new name,
+  importing and exporting, and the workspaces' export and import. The chooser it drew itself is
+  gone, with the commands `project::chooser::pick`, `accept` and `cancel`.
+- `api/ui` has a colour picker, a node graph and the platform's file dialogs. `Immediate::colour()`
+  draws a swatch that opens a picker of hue, saturation and value, with a number for each channel,
+  in the space the caller names. `ui::graph::Graph` shows nodes with named inputs and outputs, and
+  returns the links made and removed and the nodes moved. `ui::shell::FileDialog` opens SDL's open
+  and save dialogs and hands the path back on the app's thread.
+- `api/animation` solves constraints after a figure's clips. A `Skeleton` or a `Rig` lists its
+  constraints, and `solve()` poses its joints in that order into a separate `Solved` pose, which
+  `palette()`, `parts()` and `outline()` can read. A clip keys any number or switch of a constraint,
+  a mixer mixes them, and a skin can own constraints. `constraint::Order` suggests an order and
+  lists each constraint that reads what a later one writes. A game can add a kind of its own by
+  deriving from `constraint::Solver`.
+- Inverse kinematics poses a skeleton or a cut-out rig while it plays. `constraint::Ik` and
+  `rig::constraint::Ik` aim one joint at a target, or bend two to put the tip on it. A single joint
+  can stretch or compress to reach. A chain of two has softness, a bend direction and, in 3D, a
+  pole.
+- Transform constraints make a skeleton's or a cut-out rig's joints follow a target's translation,
+  rotation, scale and, on a rig, shear. Each has its own weight and offset, in world or local space,
+  matched or added. `constraint::Mapping` and `rig::constraint::Mapping` drive one property of a
+  joint from a property of another, within a range.
+- Path constraints lay joints along a curve, by position and spacing, turned along its tangent or as
+  a chain that keeps each joint's length. `constraint::Path` lays a skeleton's joints along a curve,
+  and `rig::constraint::Path` a rig's along the path a slot shows. `curve::Measured` gives the point
+  at a length along any curve. `api/animation` now links `api/curve`.
+- Physics constraints spring a joint's translation, rotation, scale and, on a rig, shear, with
+  inertia, strength, damping, mass, wind, gravity and a limit on speed. `constraint::Physics` serves
+  a skeleton and `rig::constraint::Physics` a rig. Each figure keeps its own `Springs`, stepped by
+  `animation::step()` or `rig::step()` and interpolated to draw. A game can reset or carry them, and
+  a clip can key a reset.
+- Slider constraints pose a skeleton's or a cut-out rig's joints with one frame of a clip. The frame
+  is keyed, or read from a joint's property across a range, in world or local space. A slider can
+  loop past the clip's end, and can add its frame's change to the pose.
+- A slider on a cut-out rig applies everything its clip keys but events and resets: attachments,
+  sequences, colours, deforms, the draw order and constraints' values as well as joints.
+  `rig::parts()` and `rig::outline()` take a `rig::Solved` in place of the pose.
+- An entity's constraints are stepped, solved and drawn. `ecs::component::Mixer` gains `skeleton`
+  and `springs`, `advance()` steps the springs and takes an `ecs::Forces` for wind and gravity, and
+  `solve()` gives the constrained pose. `realtime::entity::poses()` draws a model as its constraints
+  pose it. `ecs::component::Figure` plays a cut-out rig on an entity, stepped by `animate()`.
+- glTF files can hold constraints. The `V3D_rig` extension gives a model's skeleton or a cut-out rig
+  IK, transform, mapping, path, physics and slider constraints, with keyed values and resets of
+  springs. A file with a broken constraint is refused with the reason. `constraint::Path::through()`
+  makes a path's curve from Bezier points.
+- The glTF loaders read events. The `V3D_rig` extension defines a model's or a cut-out rig's events,
+  with their default values and sounds, and an animation keys them. `model::Model` gains `events()`.
+  A file with a broken event is refused with the reason.
+- A cut-out rig plays through `animation::Mixer`: `rig::sample(rig, mixer, clips, &pose)` mixes its
+  joints, colours and deform weights. An entry's `attachmentThreshold` and `drawOrderThreshold` say
+  how far into a fade the outgoing clip keeps its attachments and its draw order.
+- moya binds materials to a mesh's faces. A mesh or a subdivision surface declares `slot`, an
+  integer for each face, and an instance's `material` is a list with an entry for each slot.
+  Cut-outs, displacement, emission, enclosed media and Cryptomatte follow each face's material, on
+  the CPU and on both GPUs. An edit of a slot or of the list reaches a render that is running.
+- RIB and USD give the faces of one mesh different materials. RIB names materials with
+  `Attribute "moya" "materialName"`, lists them with `"materials"`, and gives each face a
+  `"uniform int slot"`. The Hydra delegate reads the materials bound to a mesh's `GeomSubset`s. The
+  RIB reader takes a uniform parameter as one value for each face of a mesh or curve of a `Curves`.
+- The editor's Shading workspace has a pattern graph. It shows a material's MaterialX nodes and the
+  links between them, adds nodes from MaterialX's standard library, and edits them with undo.
+  Scripts build patterns with `material::add_node` and `material::link`, and `material::set`
+  reaches a node's inputs.
+- `materialx::Definitions` lists MaterialX's node definitions as plain data. A `material::Node` and
+  a `material::Shader` hold where a graph shows them, which MaterialX documents keep.
+- A script can do everything the editor does to a material. It makes, duplicates, renames and
+  deletes one, and sets an input of any type, a texture or a mesh attribute, or clears it. It
+  edits pattern nodes, assigns a material to faces, renames and removes slots, and reads a texture
+  set.
+- The editor's robot example is in colour. `robot.ts` lays out its UVs, reads a baked texture set
+  from the folder `robot` beside it, and gives the head, visor, antenna and tip materials of their
+  own. The diorama's robot wears the same look.
+- Scripts can lay out UVs with `transform.poly.project_uvs`, which projects faces flat into a
+  rectangle of the texture.
+- The editor's manual has a page on materials. It describes the Shading workspace, images, slots and
+  the pattern graph, and the manual lists every material command.
+- moya from a Windows release can render on AMD RDNA 2, 3 and 4 GPUs, in the editor and hdMoya too.
+  It uses the HIP runtime the GPU's driver installs, and renders on the CPU where no GPU opens. With
+  a driver that has HIP 6 alone, as RDNA 2's have, the denoiser runs on the CPU. An RX 6600 was
+  tested, and no RDNA 3 or 4 GPU.
+- The Flatpak's moya can render on AMD RDNA 2, 3 and 4 GPUs, in the editor and hdMoya too. It
+  carries AMD's HIP runtime, so none has to be installed. It needs Flatpak 1.18 or newer, and
+  renders on the CPU under an older one. Rendering on a GPU on Linux is untested.
+
+### Changed
+
+- moya refuses to make a texture from an EXR file whose channels are subsampled, as a luminance
+  and chroma file's are.
+- imagetool writes a JPEG at quality 98.
+- The Windows release and the Flatpak carry the denoiser's trained weights once, in OIDN's own
+  library, rather than in each of moya, the editor and hdMoya. The Windows zip is about 130 MB
+  smaller.
+- The Windows installer compresses its files together, which makes it smaller.
+- An entity plays its clips through `ecs::component::Mixer`, which replaces
+  `ecs::component::Playback`. It holds an `animation::Mixer` and the model's clips, `advance()`
+  steps it, and it is drawn between steps without a jump at the start or end of a fade. `play()` is
+  the mixer's own, and event keys and notices replace `crossed()`.
+
+### Fixed
+
+- The Flatpak shows the CIE's notice for the colorimetric tables in moya.
+- `cmake --install` into a directory that holds an earlier install no longer fails.
+- The editor's renders and RIB exports give moya triangles that face outwards. They faced inwards.
+- A USD export's meshes are double sided, as the editor and moya draw them.
+- On Windows, saving a file no longer fails when another program, such as a virus scanner, holds the
+  old one open for a moment. Documents, captures, moya's checkpoints and textures, and the images of
+  a USD export wait up to two seconds for it. A file that stays held is kept, and the failure says
+  why.
+
 ## [0.2.1] - 2026-12-20
 
 ### Added

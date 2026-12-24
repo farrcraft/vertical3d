@@ -105,9 +105,11 @@ class TextureFactory final {
         const pipeline::Sampler::Spec& sampler = pipeline::Sampler::Spec()) const;
 
     /**
-     * @param image the image to upload, whose bpp decides the channel count
+     * @param image the image to upload, of 8 bits a channel, whose bpp decides the channel count
      * @param encoding how a shader reads the colour back, as for a Pixels source
      * @param sampler how a shader reads the image, as for a Pixels source
+     * @throw std::runtime_error if the image has wider channels, or any part of the creation or
+     *        upload fails
      **/
     pipeline::Texture create(const boost::shared_ptr<v3d::image::Image>& image, Encoding encoding = Encoding::Display,
         const pipeline::Sampler::Spec& sampler = pipeline::Sampler::Spec()) const;

@@ -8,12 +8,14 @@
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/EditCommands.h>
+#include <vertical3d/src/app/MaterialCommands.h>
+#include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/PlaybackCommands.h>
-#include <vertical3d/src/app/ProjectFiles.h>
+#include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/ViewCommands.h>
-#include <vertical3d/src/app/WorkspaceSwitcher.h>
+#include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 
 namespace v3d::editor::app {
 
@@ -22,11 +24,13 @@ namespace v3d::editor::app {
 CommandSet::CommandSet(const Parts& parts) :
 edits_({ .reporter = parts.reporter, .places = parts.places, .tools = parts.tools, .document = parts.document, .keys = parts.keys,
     .curveKey = parts.curveKey, .settings = parts.settings }),
+materials_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 tools_({ .tools = parts.tools, .pointer = parts.places.pointer }),
 views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.profiles }),
 areas_(parts.places),
-workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .chooser = parts.chooser }),
-files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .transform = parts.tools.transform, .chooser = parts.chooser, .prompt = parts.prompt },
+choice_({ .reporter = parts.reporter, .dialog = parts.dialog, .prompt = parts.prompt }),
+workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .choice = choice_ }),
+files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .transform = parts.tools.transform, .choice = choice_, .prompt = parts.prompt },
     &workspaces_),
 playback_({ .reporter = parts.reporter, .document = parts.document, .playback = parts.playback }),
 render_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .view = parts.renderView, .batch = parts.batch,
@@ -37,6 +41,7 @@ render_({ .reporter = parts.reporter, .places = parts.places, .document = parts.
  **/
 void CommandSet::registerCommands(CommandTable* table) {
     edits_.registerCommands(table);
+    materials_.registerCommands(table);
     tools_.registerCommands(table);
     views_.registerCommands(table);
     areas_.registerCommands(table);
@@ -60,20 +65,26 @@ const RenderCommands& CommandSet::renders() const noexcept {
 
 /**
  **/
-WorkspaceSwitcher& CommandSet::workspaces() noexcept {
+project::WorkspaceSwitcher& CommandSet::workspaces() noexcept {
     return workspaces_;
 }
 
 /**
  **/
-const WorkspaceSwitcher& CommandSet::workspaces() const noexcept {
+const project::WorkspaceSwitcher& CommandSet::workspaces() const noexcept {
     return workspaces_;
 }
 
 /**
  **/
-const ProjectFiles& CommandSet::files() const noexcept {
+const project::Files& CommandSet::files() const noexcept {
     return files_;
+}
+
+/**
+ **/
+const project::FileChoice& CommandSet::choice() const noexcept {
+    return choice_;
 }
 
 };  // namespace v3d::editor::app

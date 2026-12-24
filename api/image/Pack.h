@@ -33,9 +33,9 @@ namespace v3d::image {
  * straight.
  *
  * Sprites are refused, with a reason, when there are none, when one has no image or no
- * pixels, or when two share a name. They are also refused when their depths differ or the
- * depth is not 8, 24 or 32 bits. Last, they are refused when `largest` is under 16, or when
- * they do not all fit in `largest`.
+ * pixels, or when two share a name. They are also refused when their channels are not 8 bits,
+ * when their depths differ or when the depth is not 8, 24 or 32 bits. Last, they are refused
+ * when `largest` is under 16, or when they do not all fit in `largest`.
  *
  * @param sprites the named images to pack, which are not modified
  * @param largest the longest side the sheet may have

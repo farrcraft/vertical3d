@@ -112,7 +112,8 @@ struct Headless {
      * bytes a reference comparison does, and the file is left for a person to look at.
      *
      * @param path where the png is written
-     * @return the picture, or null when the png cannot be written or read
+     * @return the picture, or null when the png cannot be written or read, which fails the case
+     *         with the reason
      **/
     boost::shared_ptr<image::Image> picture(const render::realtime::frame::Frame& frame, const render::realtime::frame::RenderTarget& target,
         const std::string& path);

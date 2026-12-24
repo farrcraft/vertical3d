@@ -20,7 +20,7 @@ inline constexpr int kSkipped = 77;
 
 /**
  * Why the suite cannot run on this machine, or nothing when it can. It can when a HIP device
- * opens: the HIP library beside the suite loads, ROCm's runtime finds a GPU, and the GPU runs one
+ * opens: the HIP library beside the suite loads, a HIP runtime finds a GPU, and the GPU runs one
  * of the device's code objects.
  **/
 std::string unavailable();

@@ -99,6 +99,10 @@ each `picture()` it gives.
   picture is copied to the host.
 - **A GPU whose OIDN device cannot be made is denoised on the CPU.** The denoiser logs the
   reason, and OIDN's CPU device filters host copies of the resolved pictures.
+- **OIDN's core loads each of its devices from beside itself.** On Windows the core and its CPU
+  device lie beside each executable that denoises, in a build and in an install. A host that loads
+  hdMoya has them beside its executable, and Blender's add-on in `hdMoya.shared`. Without its CPU
+  device, OIDN denoises nothing on the CPU, and the render is written noisy with the reason logged.
 
 - **What is denoised.** The beauty is denoised while the options' `denoise` is 1, or under
   `moya --denoise`. A channel is denoised while its own `denoise` is 1, which suits a

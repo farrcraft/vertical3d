@@ -6,6 +6,7 @@
 #include "Outliner.h"
 
 #include <api/brep/BRep.h>
+#include <api/material/Material.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/control/Text.h>
@@ -102,6 +103,38 @@ std::vector<Outliner::Row> Outliner::rows(const scene::Scene& scene, const std::
 
 /**
  **/
+scene::Materials Outliner::materials(const scene::Scene& scene, const std::string& filter) {
+    const std::vector<std::string> wanted = words(filter);
+    scene::Materials kept;
+    for (const boost::shared_ptr<const v3d::material::Material>& material : scene.materials()) {
+        if (holds(material->name, wanted)) {
+            kept.push_back(material);
+        }
+    }
+    return kept;
+}
+
+/**
+ **/
+void Outliner::drawMaterials(v3d::ui::Immediate* ui, const scene::Scene& scene, State* state) {
+    if (scene.materials().empty()) {
+        return;
+    }
+    bool open = !state->materialsFolded;
+    ui->treeRow("Materials", { .depth = 0, .open = &open });
+    state->materialsFolded = !open;
+    if (!open) {
+        return;
+    }
+    for (const boost::shared_ptr<const v3d::material::Material>& material : materials(scene, state->filter)) {
+        ui->pushId(material->id.text());
+        ui->treeRow(material->name, { .depth = 1 });
+        ui->popId();
+    }
+}
+
+/**
+ **/
 void Outliner::draw(v3d::ui::Immediate* ui, scene::Scene* scene, std::size_t editor, const glm::vec4& region, bool adding) {
     State& state = states_[editor];
     const std::string id = "outliner " + std::to_string(editor);
@@ -144,6 +177,7 @@ void Outliner::draw(v3d::ui::Immediate* ui, scene::Scene* scene, std::size_t edi
         }
         ui->popId();
     }
+    drawMaterials(ui, *scene, &state);
     ui->popId();
     ui->endRegion();
 }
@@ -171,6 +205,13 @@ void Outliner::forget(std::size_t editor) {
 
 /**
  **/
+bool Outliner::holds(const std::string& label, const std::vector<std::string>& words) {
+    const std::string named = lower(label);
+    return std::ranges::all_of(words, [&named](const std::string& word) { return named.find(word) != std::string::npos; });
+}
+
+/**
+ **/
 bool Outliner::gather(const Walk& walk, const boost::shared_ptr<scene::item::Item>& item, unsigned int depth, std::vector<Row>* into) {
     const scene::Items children = walk.scene.children(item->id());
     std::vector<Row> below;
@@ -178,8 +219,7 @@ bool Outliner::gather(const Walk& walk, const boost::shared_ptr<scene::item::Ite
     for (const boost::shared_ptr<scene::item::Item>& child : children) {
         any = gather(walk, child, depth + 1, &below) || any;
     }
-    const std::string named = lower(label(*item));
-    const bool matches = std::ranges::all_of(walk.words, [&](const std::string& word) { return named.find(word) != std::string::npos; });
+    const bool matches = holds(label(*item), walk.words);
     if (!matches && !any) {
         return false;
     }

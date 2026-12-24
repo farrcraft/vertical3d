@@ -16,12 +16,12 @@
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Motion.h>
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/geometry/slot/CutOuts.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Primitives.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
-#include <moya/libmoya/kernel/surface/Material.h>
 
 #include <algorithm>
 #include <cmath>
@@ -43,13 +43,13 @@ namespace v3d::moya::device::gpu::internal {
 
 HipLayout HipLayouts::layout(const geometry::Prototypes & prototypes, const glm::vec3 * points, const HipLayout * earlier, std::span<const std::uint32_t> rebuilt) {
     HipLayouts layouts(prototypes, points, earlier, rebuilt);
-    layouts.reach(kWorld, kernel::geometry::kInstanceDepth, false);
+    layouts.reach(kWorld, kernel::geometry::kInstanceDepth, geometry::slot::CutOuts::kNone);
     layouts.out_.placed = layouts.scene(kWorld, kernel::geometry::kInstanceDepth) != kNothing;
     return std::move(layouts.out_);
 }
 
 HipLayouts::HipLayouts(const geometry::Prototypes & prototypes, const glm::vec3 * points, const HipLayout * earlier, std::span<const std::uint32_t> rebuilt) :
-    prototypes_(prototypes), points_(points), earlier_(earlier), rebuilt_(rebuilt.begin(), rebuilt.end()) {
+    prototypes_(prototypes), cutOuts_(prototypes), points_(points), earlier_(earlier), rebuilt_(rebuilt.begin(), rebuilt.end()) {
     out_.open = prototypes.open;
     out_.close = prototypes.close;
     // boxes reach the shutter, so a layout of another shutter keeps nothing
@@ -110,11 +110,8 @@ bool HipLayouts::left(const geometry::Instance & instance) {
     return instance.kind == geometry::Prototype::Volume || instance.visibility == 0U;
 }
 
-bool HipLayouts::cutOut(const geometry::Instance & instance, bool around) const {
-    return instance.material == kernel::surface::kNoMaterial ? around : prototypes_.materials[instance.material].cutOut();
-}
-
-void HipLayouts::reach(std::uint32_t from, std::uint32_t room, bool around) {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the group and its room, then the list
+void HipLayouts::reach(std::uint32_t from, std::uint32_t room, std::uint32_t around) {
     if (!reached_.insert(std::make_tuple(from, room, around)).second) {
         return;
     }
@@ -123,13 +120,13 @@ void HipLayouts::reach(std::uint32_t from, std::uint32_t room, bool around) {
         if (left(instance)) {
             continue;
         }
-        const bool cut = cutOut(instance, around);
+        const std::uint32_t list = cutOuts_.within(index, around);
         if (instance.kind == geometry::Prototype::Geometry) {
-            if (cut) {
+            if (cutOuts_.reaches(instance.prototype, list)) {
                 filtered_.insert(instance.prototype);
             }
         } else if (room > 1U) {
-            reach(instance.prototype, room - 1U, cut);
+            reach(instance.prototype, room - 1U, list);
         }
     }
 }
@@ -218,8 +215,8 @@ std::uint32_t HipLayouts::scene(std::uint32_t from, std::uint32_t room) {
         }
         hip::HierarchiesInput::Instance placed { .prototype = kNothing, .scene = false, .mask = instance.visibility, .frame = 0, .frames = 1 };
         hip::Slot slot { .id = instance.id, .scene = hip::kNoScene, .geometry = 0, .cut = hip::Cut::Inherited };
-        if (instance.material != kernel::surface::kNoMaterial) {
-            slot.cut = prototypes_.materials[instance.material].cutOut() ? hip::Cut::Out : hip::Cut::Solid;
+        if (!instance.materials.empty()) {
+            slot.cut = geometry::slot::CutOuts::listed(prototypes_, instance) ? hip::Cut::Out : hip::Cut::Solid;
         }
         if (instance.kind == geometry::Prototype::Geometry) {
             placed.prototype = geometryOf(instance.prototype);

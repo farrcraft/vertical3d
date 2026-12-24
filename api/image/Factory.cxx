@@ -47,10 +47,10 @@ std::string Factory::kind(std::string_view filename) {
 
 /**
  **/
-Factory::Factory() {
+Factory::Factory(Reader::Depth depth) {
     add("tga", boost::make_shared<reader::Tga>());
     add("bmp", boost::make_shared<reader::Bmp>());
-    add("png", boost::make_shared<reader::Png>());
+    add("png", boost::make_shared<reader::Png>(depth));
     const boost::shared_ptr<Reader> jpegReader = boost::make_shared<reader::Jpeg>();
     add("jpg", jpegReader);
     add("jpeg", jpegReader);

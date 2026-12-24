@@ -6,6 +6,7 @@
 #include <api/render/tests/device/support/Headless.h>
 
 #include <api/image/Image.h>
+#include <api/image/Reader.h>
 #include <api/image/reader/Png.h>
 #include <api/log/Logger.h>
 #include <api/render/realtime/DeviceContext.h>
@@ -16,9 +17,11 @@
 #include <api/render/realtime/vulkan/device/Instance.h>
 #include <api/render/realtime/vulkan/frame/Capture.h>
 #include <api/render/realtime/vulkan/memory/Allocator.h>
+#include <api/type/Failure.h>
 
 #include <cstdint>
 #include <exception>
+#include <expected>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -112,11 +115,17 @@ boost::shared_ptr<image::Image> Headless::picture(const render::realtime::frame:
     const std::string& path) {
     render::realtime::vulkan::frame::Capture capture(device, context->ring(), logger);
     draw(frame, target, &capture);
-    if (!capture.write(path)) {
+    if (const std::expected<void, v3d::type::Failure> written = capture.write(path); !written) {
+        BOOST_ERROR(written.error().reason);
         return boost::shared_ptr<image::Image>();
     }
     image::reader::Png png;
-    return png.read(path).value_or(nullptr);
+    const image::Decoded read = png.read(path);
+    if (!read) {
+        BOOST_ERROR(path << " cannot be read back: " << read.error().reason);
+        return boost::shared_ptr<image::Image>();
+    }
+    return *read;
 }
 
 /**

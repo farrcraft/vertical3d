@@ -6,6 +6,7 @@
 #include "Model.h"
 
 #include <api/animation/Clip.h>
+#include <api/animation/Event.h>
 #include <api/animation/Skeleton.h>
 
 #include <cstddef>
@@ -71,6 +72,14 @@ std::vector<animation::Clip>& Model::clips() noexcept {
 
 const std::vector<animation::Clip>& Model::clips() const noexcept {
     return clips_;
+}
+
+std::vector<animation::Event>& Model::events() noexcept {
+    return events_;
+}
+
+const std::vector<animation::Event>& Model::events() const noexcept {
+    return events_;
 }
 
 std::size_t Model::vertexBytes() const noexcept {

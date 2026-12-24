@@ -128,6 +128,33 @@ BOOST_AUTO_TEST_CASE(ribreader_points_polygons_test) {
 }
 
 /**
+ * A uniform parameter holds a value for each face of a mesh and each curve of a curves primitive.
+ * The reader warns of an array of any other length, and reads as many bare values.
+ **/
+BOOST_AUTO_TEST_CASE(ribreader_a_uniform_parameter_holds_a_value_for_each_face_test) {
+    const std::string corners = "\"P\" [0 0 0  1 0 0  1 1 0  0 1 0] ";
+    const std::string mesh = "PointsPolygons [3 3] [0 1 2  0 2 3] " + corners;
+    const std::string subdivision = "SubdivisionMesh \"loop\" [3 3] [0 1 2  0 2 3] [] [] [] [] " + corners;
+    const std::string curves = "Curves \"linear\" [2 2] \"nonperiodic\" " + corners;
+    for (const std::string & primitive : { mesh, subdivision, curves }) {
+        for (const auto & [values, warned] : { std::pair { "[4 5]", false }, std::pair { "4 5", false }, std::pair { "[4]", true } }) {
+            const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+            const std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> sink = std::make_shared<spdlog::sinks::ringbuffer_sink_mt>(8);
+            logger->get()->sinks().push_back(sink);
+            CountingHandler handler;
+            v3d::rib::Reader reader(logger);
+            const std::string request = primitive + "\"uniform int slot\" " + values + "\n";
+            BOOST_TEST(stopped(request, &handler, &reader) == "", request);
+            bool heard = false;
+            for (const std::string & line : sink->last_formatted()) {
+                heard = heard || line.find("'slot'") != std::string::npos;
+            }
+            BOOST_TEST(heard == warned, request);
+        }
+    }
+}
+
+/**
  * A quadric has four varying values, one at each corner of its parameter space, so a sphere's
  * varying "Cs" holds four colours, and the reader does not warn that the array is the wrong
  * length.

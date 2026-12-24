@@ -74,7 +74,7 @@ glm::mat4 world(const Scene& scene, std::size_t node) {
 }
 
 Scene readScene(const std::string& path) {
-    const Read read = v3d::interchange::usd::read(path);
+    const Read read = v3d::interchange::usd::read(path, V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     return read->scene;
 }
@@ -231,12 +231,12 @@ BOOST_AUTO_TEST_CASE(usd_turns_a_z_up_stage_in_centimetres_test) {
 
 /**
  * A left handed mesh is turned round so it runs counter-clockwise. A light of a kind the scene
- * cannot hold leaves a group and a note. A Scope groups, and a material beneath it is left out
- * with a note.
+ * cannot hold leaves a group and a note. A material with no surface is noted, and its scope makes
+ * no node.
  * An orthographic camera's apertures are tenths of the stage's unit.
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_each_prim_test) {
-    const Read read = v3d::interchange::usd::read("data/keyed_root.usda");
+    const Read read = v3d::interchange::usd::read("data/keyed_root.usda", V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     const Imported& imported = *read;
     const Scene& scene = imported.scene;
@@ -248,10 +248,10 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_each_prim_test) {
     BOOST_CHECK(!panel.light && !panel.mesh && !panel.camera);
     BOOST_REQUIRE_EQUAL(imported.notes.size(), 2U);
     BOOST_CHECK_NE(imported.notes[0].find("Panel"), std::string::npos);
-    BOOST_CHECK_NE(imported.notes[1].find("/Looks/Paint"), std::string::npos);
+    BOOST_CHECK_NE(imported.notes[1].find("material Paint has no surface"), std::string::npos);
 
-    nodeNamed(scene, "Looks");
     for (const Node& node : scene.nodes) {
+        BOOST_CHECK_NE(node.name, "Looks");
         BOOST_CHECK_NE(node.name, "Paint");
     }
 
@@ -264,25 +264,29 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_it_can_of_each_prim_test) {
 }
 
 /**
- * A mesh bound to a material whose surface is written in OSL is read without it. The material
- * and its shader are left out, and the one note names the material.
+ * A material whose surface is written in OSL is read with no surface, and one note says so. The
+ * scope that holds it makes no node.
  **/
-BOOST_AUTO_TEST_CASE(usd_leaves_out_a_material_written_in_osl_with_a_note_test) {
-    const Read read = v3d::interchange::usd::read("data/osl_material.usda");
+BOOST_AUTO_TEST_CASE(usd_leaves_out_a_surface_written_in_osl_with_a_note_test) {
+    const Read read = v3d::interchange::usd::read("data/osl_material.usda", V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     const Scene& scene = read->scene;
 
     BOOST_CHECK(scene.nodes[nodeNamed(scene, "Tile")].mesh);
     for (const Node& node : scene.nodes) {
+        BOOST_CHECK_NE(node.name, "Looks");
         BOOST_CHECK_NE(node.name, "Glaze");
         BOOST_CHECK_NE(node.name, "Surface");
     }
     BOOST_REQUIRE_EQUAL(read->notes.size(), 1U);
-    BOOST_CHECK_NE(read->notes[0].find("material /Looks/Glaze is left out"), std::string::npos);
+    BOOST_CHECK_NE(read->notes[0].find("material Glaze's surface is neither MaterialX's nor UsdPreviewSurface"), std::string::npos);
+    BOOST_REQUIRE_EQUAL(scene.materials.size(), 1U);
+    BOOST_CHECK(!scene.materials[0].surface);
+    BOOST_CHECK_EQUAL(scene.meshes[*scene.nodes[nodeNamed(scene, "Tile")].mesh].slots.size(), 1U);
 }
 
 BOOST_AUTO_TEST_CASE(usd_reports_a_stage_it_cannot_open_test) {
-    const Read missing = v3d::interchange::usd::read("data/missing.usda");
+    const Read missing = v3d::interchange::usd::read("data/missing.usda", V3D_MATERIALX_LIBRARIES);
 
     BOOST_REQUIRE(!missing);
     BOOST_CHECK_NE(missing.error().reason.find("missing.usda"), std::string::npos);
@@ -292,7 +296,7 @@ BOOST_AUTO_TEST_CASE(usd_reports_a_stage_it_cannot_open_test) {
  * A stage OpenUSD cannot parse fails with what OpenUSD said of it, after the reader's own words.
  **/
 BOOST_AUTO_TEST_CASE(usd_reports_why_a_stage_does_not_parse_test) {
-    const Read broken = v3d::interchange::usd::read("data/broken.usda");
+    const Read broken = v3d::interchange::usd::read("data/broken.usda", V3D_MATERIALX_LIBRARIES);
 
     BOOST_REQUIRE(!broken);
     const std::string opening = "could not open data/broken.usda as USD: ";
@@ -306,7 +310,7 @@ BOOST_AUTO_TEST_CASE(usd_reports_why_a_stage_does_not_parse_test) {
  * and a curve whose points make no curve is left out. Each of those is noted.
  **/
 BOOST_AUTO_TEST_CASE(usd_reads_curves_test) {
-    const Read read = v3d::interchange::usd::read("data/curves.usda");
+    const Read read = v3d::interchange::usd::read("data/curves.usda", V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     const Imported& imported = *read;
     const Scene& scene = imported.scene;

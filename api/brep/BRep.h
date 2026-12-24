@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <string>
 #include <vector>
 
 #include "Attributes.h"
@@ -43,6 +44,12 @@ namespace v3d::brep {
  * Its attributes are named values on its points, edges, faces and corners. Adding a part gives
  * every attribute on that part's domain the type's zero, which the operation adding it replaces
  * where it has a better value.
+ *
+ * It has a list of named material slots. A face is in the slot whose place in the list the
+ * MATERIAL attribute holds for it. A face whose number is no slot's is in none, and so is every
+ * face of a mesh with no such attribute. The mesh does not hold a slot's material: each item that
+ * shows the mesh does. Slots.h has the functions that change the list and keep the faces' numbers
+ * with it.
  **/
 class BRep {
  public:
@@ -67,7 +74,8 @@ class BRep {
          * vertex and numbered edge, and a face's edge, must always be valid. A half edge's face,
          * pair and next may also be INVALID_ID. A next chain that does not close is allowed:
          * an unfinished modelling operation leaves one, and faceLoop() stops on it. Every
-         * attribute must hold one value for each part of its domain.
+         * attribute must hold one value for each part of its domain, and every slot must have a
+         * name that no other has. A face's slot number may name no slot.
          *
          * @return nothing, or what is wrong, for a caller to report
          **/
@@ -88,9 +96,9 @@ class BRep {
         v3d::type::geometry::AABBox bound(void) const;
 
         /**
-         * The mesh's parts and attributes as they stand. A topology command keeps one from
+         * The mesh's parts, attributes and slots as they stand. A topology command keeps one from
          * before an operation and one from after it, and puts either back whole, so an undo
-         * restores the numbering and the attributes as well as the shape.
+         * restores the numbering, the attributes and the slots as well as the shape.
          **/
         struct Snapshot {
             std::vector<Vertex> vertices;
@@ -98,12 +106,13 @@ class BRep {
             std::vector<Face> faces;
             std::size_t fullEdges = 0;
             Attributes attributes;
+            std::vector<std::string> slots;
         };
 
         Snapshot snapshot(void) const;
 
         /**
-         * Replace the parts and the attributes with a snapshot's.
+         * Replace the parts, the attributes and the slots with a snapshot's.
          **/
         void restore(const Snapshot & snapshot);
 
@@ -155,6 +164,13 @@ class BRep {
         const Attributes & attributes(void) const noexcept;
         Attributes & attributes(void) noexcept;
 
+        /**
+         * The names of the material slots, in order. Code that changes them through this calls
+         * touch().
+         **/
+        const std::vector<std::string> & slots(void) const noexcept;
+        std::vector<std::string> & slots(void) noexcept;
+
  private:
         /**
          * Whether a reference is to something there are this many of, or is the sentinel where one
@@ -180,6 +196,7 @@ class BRep {
         std::vector<HalfEdge> edges_;
         std::size_t fullEdges_ = 0;
         Attributes attributes_;
+        std::vector<std::string> slots_;
         std::uint64_t changes_ = 0;
 };
 

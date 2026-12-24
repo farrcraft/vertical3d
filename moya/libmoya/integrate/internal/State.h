@@ -26,9 +26,9 @@ namespace v3d::log {
 class Logger;
 };  // namespace v3d::log
 
-namespace v3d::moya::colour {
+namespace v3d::colour {
 class Config;
-};  // namespace v3d::moya::colour
+};  // namespace v3d::colour
 
 namespace v3d::moya::integrate::internal {
 
@@ -37,7 +37,7 @@ namespace v3d::moya::integrate::internal {
  * it traces, the film it samples into, and the pictures it makes, with where the session stands.
  **/
 struct State {
-    State(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger, const Checkpoints & checkpoints,
+    State(device::Device & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger, const Checkpoints & checkpoints,
         Profile * profile, Trails * trails, std::unique_ptr<structures::Source> source) :
         builder(device, config, logger, std::move(source)), sampling(device, logger, checkpoints, profile, trails), picturing(device, config, logger) {
     }

@@ -5,8 +5,8 @@
 
 #pragma once
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/ri/internal/primitives/Deforming.h>
 #include <moya/libmoya/ri/internal/shading/Materials.h>
 #include <moya/libmoya/scene/Handle.h>
@@ -45,7 +45,7 @@ struct State {
     Frame frame;
 
     /** The built-in colour configuration textures are made in, made with the first texture. **/
-    std::optional<colour::Config> colours{};
+    std::optional<v3d::colour::Config> colours{};
 
     Outputs outputs;
 

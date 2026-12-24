@@ -29,7 +29,9 @@ document for its subject, which the table links to.
 | `namespaces.ts` | Each C++ file is in its directory's namespace, and each namespace of the API reference is described once | The tree | [Conventions.md](Conventions.md#language), [Conventions.md](Conventions.md#doc-comments-in-a-public-header) |
 | `kernel.ts` | moya's kernel code has no virtual function, allocation, exception, RTTI, include a device compiler lacks or standard function nvcc builds for the host alone, and every kernel header is compiled by the kernel target | The tree | [Kernel.md](../offline/Kernel.md#the-rules) |
 | `npm.ts` | npm brings only pinned development tools, and no script imports a package | The tree | [Dependencies.md](Dependencies.md#typescript-tooling-from-npm) |
-| `notices.ts` | Every package that ships code has a copyright file, and every font has a licence. `--out` writes the notices file | A vcpkg install | [Dependencies.md](Dependencies.md#third-party-notices) |
+| `notices.ts` | Every package that ships code has a copyright file, every font has a licence, and an install that holds moya's HIP back end has its notices. `--out` writes the notices file | A vcpkg install | [Dependencies.md](Dependencies.md#third-party-notices) |
+| `install.ts` | A Windows install tree holds every file moya denoises with and, with `--hip`, every file of its HIP back end, or without it none. It holds no file of AMD's HIP runtime. moya, asked for the GPU, renders and denoises from it, and says that no GPU opened only for the machine's reasons | An install tree | [Releasing.md](Releasing.md#the-check-of-the-install) |
+| `flatpak.ts` | The Flatpak holds every file of moya's HIP back end and of AMD's HIP runtime, with the notices of the runtime and of moya's data tables, and not ROCm's compiler. moya, asked for the GPU, loads that runtime, finds no GPU and renders | A Flatpak's build directory | [Releasing.md](Releasing.md#amds-hip-runtime-in-the-flatpak) |
 | `changelog.ts` | A change to what a release ships adds its entry to `CHANGELOG.md` | Changed files | [Releasing.md](Releasing.md#the-changelog) |
 | `prose.ts` | The writing rules | Added lines | [Conventions.md](Conventions.md#writing), [Linting.md](Linting.md#prose) |
 | `boundary.ts` | Boundary input converted without a check | Added lines | [Conventions.md](Conventions.md#boundary-input) |
@@ -62,6 +64,17 @@ The same workflow's job `workflows` audits the workflows with zizmor and actionl
 `notices.ts` runs in [ctest.yml](../../.github/workflows/ctest.yml) instead, after the Debug
 build's configure, because it reads that build's vcpkg install.
 
+`install.ts` runs in the same workflow's Release build, on the install tree and again on what the
+installer installed. It runs moya from the tree, so it runs on Windows alone. To check an install by
+hand, name the tree:
+
+```
+node scripts/install.ts --tree <dir> --hip
+```
+
+`flatpak.ts` runs in [flatpak.yml](../../.github/workflows/flatpak.yml), on the directory
+flatpak-builder built in. It runs moya through `flatpak build`, so it runs on Linux alone.
+
 `failsfirst.ts` runs in [ctest.yml](../../.github/workflows/ctest.yml) too, on each pull
 request that changes more than documents. It runs in the job's part `beside`, on a runner of
 its own. That part sets up the Debug build's compiler, packages and software Vulkan driver, and
@@ -72,8 +85,9 @@ every new case as failing to build, and the gate would pass them.
 ## Before a commit
 
 [.pre-commit-config.yaml](../../.pre-commit-config.yaml) runs cpplint, zizmor and actionlint, and
-every gate but `failsfirst.ts`, `notices.ts` and `commentsonly.ts`, before each commit, through
-[pre-commit](https://pre-commit.com/). Install it once, and turn it on in each clone:
+every gate but `failsfirst.ts`, `notices.ts`, `install.ts`, `flatpak.ts` and `commentsonly.ts`,
+before each commit, through [pre-commit](https://pre-commit.com/). Install it once, and turn it on
+in each clone:
 
 ```
 pip install pre-commit
@@ -174,6 +188,7 @@ The gates support one environment:
 | `scripts/lib/script.ts` | The comments and literals of a TypeScript file |
 | `scripts/lib/entry.ts` | Whether a gate runs, and the version of Node it needs |
 | `scripts/tests/` | One test file for each gate and for each module of `lib/`, in a directory by what it tests: `lib/` for the modules of `lib/` and `gates.test.ts`, `docs/` for the documentation site and its pictures, `tree/` for the gates that read the tree, and `changes/` for those that read a change. The tests of the scripts that are neither, such as `precommit.ts`, are at the top. |
+| `scripts/lock.ts` | Running a command under the lock on the build trees, as [Agents.md](Agents.md) describes. It is not a gate |
 | `scripts/vcvars.cmd` | Entering the developer environment, for `build.cmd`, `test.cmd` and `failsfirst.ts` |
 
 The gates are held to the tree's rules. They are type-checked, no file is over 1000 lines, and

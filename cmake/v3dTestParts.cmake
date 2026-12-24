@@ -11,7 +11,9 @@
 # @param PARTS each part as name=pattern,pattern, the parts apart at a bar. A pattern is a
 #     unit's name with a * at its start, its end or both, as Boost.Test's --run_test reads it
 
-execute_process(COMMAND "${EXECUTABLE}" --list_content
+# The C runtime's leak check runs before the libraries a suite loads are torn down, and its report
+# would be read as names of cases.
+execute_process(COMMAND "${EXECUTABLE}" --list_content --detect_memory_leaks=0
 	RESULT_VARIABLE result
 	OUTPUT_VARIABLE listed
 	ERROR_VARIABLE listed)

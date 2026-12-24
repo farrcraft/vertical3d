@@ -6,12 +6,15 @@
 #pragma once
 
 #include <api/interchange/Imported.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Failure.h>
 
 #include <expected>
 #include <string>
 #include <vector>
+
+#include <boost/filesystem/path.hpp>
 
 /**
  * The USD reader, which fills the same scene as the glTF reader, and the USD writer, which
@@ -26,8 +29,8 @@ namespace v3d::interchange::usd {
  * Every prim that can be placed becomes a node, parents first, and so does a Scope, which
  * groups without placing. A Mesh carries its polygons as the file gives them, a Camera its lens,
  * and a SphereLight or DistantLight its light. A SphereLight shaped to a cone narrower than a
- * half turn is a spot light. Prims that cannot be placed, such as materials and shaders, are
- * left out with everything beneath them, and each material left out is noted.
+ * half turn is a spot light. Any other prim that cannot be placed is left out with everything
+ * beneath it. A Scope that holds materials alone makes no node.
  *
  * A root that places nothing and whose customData marks it Blender:generated is an exporter's
  * own, and is left out: its children are the roots. A mesh, camera, light or curves prim can be
@@ -61,12 +64,26 @@ namespace v3d::interchange::usd {
  * and that times its surface area otherwise. A distant light's intensity is watts per square
  * metre.
  *
- * Left out, each with a note: a light of any other kind, a mesh whose points are keyed, and a
- * prim that discards its parent's placement, which is placed beneath its parent anyway.
+ * Every material is read, bound or not, from its network in the mtlx render context or else the
+ * universal one. Its surface is one of MaterialX's definitions, as a .mtlx file the stage refers
+ * to gives, or a UsdPreviewSurface, and becomes OpenPBR Surface, translated as moya translates it
+ * to render it. A UsdUVTexture with its UVs' transform is a texture, and a UsdPrimvarReader an
+ * attribute. The mesh has a slot for each material bound to it and to its face sets of the
+ * materialBind family, by the binding for a full render or else for every purpose. An image
+ * within a .usdz is one of the scene's, and any other is named where it is.
  *
+ * Left out, each with a note: a light of any other kind, a mesh whose points are keyed, and a
+ * prim that discards its parent's placement, which is placed beneath its parent anyway. A
+ * material leaves out a surface for another render context, one written in a language of its own
+ * such as OSL, and a node that is not one of these. It leaves out what OpenPBR has no counterpart
+ * of too, such as an occlusion.
+ *
+ * @param path the stage to read
+ * @param materialx the directory of MaterialX's standard libraries, which a stage with materials
+ *        is read against. Without them each material is read with no surface, with a note
  * @return the scene, or why the stage cannot be opened, with what OpenUSD said of it
  **/
-[[nodiscard]] Read read(const std::string& path);
+[[nodiscard]] Read read(const std::string& path, const boost::filesystem::path& materialx);
 
 /**
  * Write a scene as a USD stage: a .usda, a .usdc or a .usd, which is written as a .usdc, or a
@@ -90,11 +107,11 @@ namespace v3d::interchange::usd {
  * once beneath the abstract prim Prototypes, and each child prim is an instanceable reference
  * to it.
  *
- * A mesh is written as polygons with no subdivision scheme, keeping its creases. Its normals are
- * the normals attribute, at vertex interpolation where every corner of a point agrees. The
- * first UV set is st and the first colour displayColor, with displayOpacity where any colour is
- * not opaque. The other sets and every other attribute are primvars of their names. An
- * attribute on the corners is indexed, so each different value is stored once.
+ * A mesh is written as polygons with no subdivision scheme, seen from both sides, keeping its
+ * creases. Its normals are the normals attribute, at vertex interpolation where every corner of
+ * a point agrees. The first UV set is st and the first colour displayColor, with displayOpacity
+ * where any colour is not opaque. The other sets and every other attribute are primvars of their
+ * names. An attribute on the corners is indexed, so each different value is stored once.
  *
  * A perspective camera's angle of view is its focal length over a vertical aperture, and an
  * orthographic camera's extent its apertures. A camera with no far plane has one infinitely far
@@ -102,6 +119,18 @@ namespace v3d::interchange::usd {
  * times its watts per steradian, and a spot light adds a shaping cone. A distant light's
  * intensity is its watts per square metre. Curves are a BasisCurves prim of each form they
  * take, and a NurbsCurves prim for open NURBS curves.
+ *
+ * Every material is written beneath the root's scope mtl, worn or not. Its network of MaterialX's
+ * definitions is for the mtlx render context and holds the whole of it. A UsdPreviewSurface for
+ * the universal context stands for its surface in tools without MaterialX: its base, metalness,
+ * roughness, index, coat, emission, opacity, normal and displacement. A mesh whose faces wear one
+ * material is bound to it, and in any other each material is bound to a materialBind subset of the
+ * faces that wear it. A slot is read back named after its material. An attribute and a UV set that
+ * a material reads are named by their primvars.
+ *
+ * The images are copied into a directory beside the stage, named after it with _textures, or into
+ * the .usdz, and every tile of a set of them. The tools make a PNG of one the preview cannot read
+ * as it is, or that is of a kind a .usdz does not hold. A PNG holds values from zero to one.
  *
  * Every keyed part is sampled on every frame of the timeline: a placement on its operations,
  * a lens on the camera's attributes and an emission on the light's. A rotation's angles keep
@@ -114,10 +143,16 @@ namespace v3d::interchange::usd {
  * curves holds the first itself, and the others read back as nodes of their own beneath it,
  * with a note.
  *
+ * @param scene the scene to write
+ * @param path the file to write, whose extension is .usda, .usdc, .usd or .usdz
+ * @param metresPerUnit how many metres the stage's unit is, above zero
+ * @param tools what the materials are written with. Without MaterialX's directory only their
+ *        previews are written, with a note
  * @return what the scene held that the stage cannot, one line each, or why the stage could not
  *         be written. Its extension may not be one USD writes, or the unit not above zero, or
  *         OpenUSD may not have written the file
  **/
-[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, double metresPerUnit = 1.0);
+[[nodiscard]] std::expected<std::vector<std::string>, v3d::type::Failure> write(const Scene& scene, const std::string& path, double metresPerUnit = 1.0,
+    const MaterialTools& tools = {});
 
 };  // namespace v3d::interchange::usd

@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -40,7 +40,7 @@ constexpr std::uint32_t kSide = 32;
  * them. No case's volume reads a texture, so the lights are shaded with no texture access.
  **/
 struct Built {
-    colour::Config config;
+    v3d::colour::Config config;
     device::CpuDevice device;
     geometry::Prototypes prototypes;
     geometry::Surfaces surfaces;

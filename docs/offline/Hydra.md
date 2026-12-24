@@ -19,6 +19,7 @@ then the render pass, the buffers, the commands, the settings and the hosts.
 | `camera` | a `camera`, which the options look through when a pass or the scene globals name it | [Cameras](#cameras-and-render-settings) |
 | `renderSettings`, with its products and vars | the `options` parameters its `moya:` settings name, an `output` for each product and a `channel` for each var | [Products](#products-vars-and-channels) |
 | `mesh`, and the `cube`, `capsule` and `plane` made meshes | a `mesh`, or a `subdivision` by its scheme | [Meshes](#meshes) |
+| `geomSubset` of a mesh's faces | a slot of the mesh, and the material its instance lists for it | [Geometry subsets](#geometry-subsets) |
 | `basisCurves` | a `curves` | [Curves and points](#curves-and-points) |
 | `points` | a `points` | [Curves and points](#curves-and-points) |
 | `sphere`, `cone`, `cylinder` | a `sphere`, or a `group` of a `cone`, `cylinder` or `hyperboloid` and a `disk` for each end | [Implicit surfaces](#implicit-surfaces) |
@@ -42,8 +43,8 @@ on without it.
 
 - **A prim of any other type makes nothing**, such as NURBS curves and patches or a tet mesh. A
   `field3dAsset` is logged, since moya reads OpenVDB files alone.
-- **A material bound to a geometry subset** is logged. An instance names one material, so the
-  subset's faces take the mesh's.
+- **A material bound to a geometry subset of points or curves** is logged, since only a mesh's
+  faces have slots.
 - **A light in an instancer's prototype** is logged. moya places no light through an instance.
 - **An instancer's primvars for each instance**, such as a colour, are logged. moya's instances
   hold no primvars.
@@ -127,10 +128,12 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   lie along z. It leaves spheres, cones and cylinders prims of their own, which become moya's
   quadrics. The velocity motion scene index comes last, and moves points and instances by their
   velocities.
-- **It makes no Rprims, and its one Sprim is Hydra's own camera.** A host's task finds the
+- **It makes no Rprims, and its Sprims are cameras and geometry subsets.** A host's task finds the
   camera a pass looks through as a camera Sprim, so the render index makes an `HdCamera` for each
   camera prim. The delegate reads every camera from the scene index, as it reads every other prim,
-  and takes only the Sprim's path from the pass. Its one Bprim is the render buffer.
+  and takes only the Sprim's path from the pass. A subset's Sprim holds nothing. It keeps the render
+  index from posting an error about the subset's mesh, which is no Rprim. The delegate's one Bprim
+  is the render buffer.
 - **`Update()` takes the notices gathered since the last.** The render index calls it at the start
   of each `SyncAll()`. It reads each prim a notice names from the scene index, edits the scene,
   and commits the edits as one batch. A notice that edits nothing commits nothing. Each notice is
@@ -258,10 +261,10 @@ reads it.
   parameter of the instance that places the prim, when an instance has one. Otherwise it sets the
   parameter of each object the prim makes whose kind has one, in place of what the prim's schema
   gave. It is no primvar of the geometry, and its value is read at the frame. A primvar is logged
-  and left out when it names no such parameter, or one the walk sets on the instance: `prototype`,
-  `group`, `transform`, `material` and `doubleSided`. A parameter that moves over the shutter,
-  such as `radius`, is the prim's schema's to give, and is left out too. A primvar that is not
-  constant, or a value the parameter does not take, is logged and left out as well.
+  and left out when it names no such parameter, or one the walk sets itself: `prototype`,
+  `group`, `transform`, `material`, `doubleSided` and `slot`. A parameter that moves over the
+  shutter, such as `radius`, is the prim's schema's to give, and is left out too. A primvar that is
+  not constant, or a value the parameter does not take, is logged and left out as well.
 - **An instance names the material bound to its prim**, as [the section on
   materials](#materials) says. Geometry bound to none shades as a surface of no material does, as
   [Materials.md](Materials.md) says of `bsdf::atSurface()`. That is one diffuse closure of its
@@ -291,6 +294,29 @@ reads it.
 - **A cube is a bilinear `subdivision` and a capsule a catmull-clark one**, since those are the
   schemes the implicit surface scene index gives the meshes it makes. A plane is a mesh the same
   way.
+
+### Geometry subsets
+
+A `geomSubset` prim below a mesh names some of its faces, and USD binds a material to them. The
+delegate's `Subsets` holds each, and gives the mesh its slots.
+
+- **Slot 0 is the mesh's own material**, which every face in no subset takes. Each subset bound
+  to a material takes the next slot, in the order of the subsets' paths. The mesh's `slot` gives
+  each face its slot, and its instance's `material` lists the material of each, as
+  [Scene.md](Scene.md#slots) says.
+- **A subset bound as its mesh is takes no slot.** OpenUSD gives a subset with no binding of its
+  own the mesh's, so a subset of any other family changes nothing. A mesh whose subsets take no
+  slot has none, and its instance lists one material.
+- **A subset's material is chosen as a prim's is**, by the settings prim's binding purposes. A
+  subset that none of them binds takes the mesh's own material. One bound to a prim that is no
+  material is logged, and its faces have none.
+- **A face is one of the prim's own**, so a hole left out of a mesh of flat faces takes its slot
+  with it. A face two subsets name is the first's, by path, and the second is logged. An index of no
+  face is logged and left out.
+- **A subset's edit sets its mesh's slots or its instance's list**, and neither builds the mesh's
+  hierarchy again. The walk gives slots once it has read every prim of a batch.
+
+Background: [ADR-0327](../adr/offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md)
 
 ### Curves and points
 
@@ -478,8 +504,8 @@ written in OSL. A material of neither is logged, and has no terminal.
   names the material of the first of the active settings prim's `materialBindingPurposes` that
   binds one, `full` and then the binding for every purpose with no settings prim. A binding to a
   prim that is no material is logged, and the instance names none.
-- **A material bound to a geometry subset is logged and left out.** An instance names one
-  material, so a subset's faces take the mesh's.
+- **A material bound to a geometry subset is its faces'**, as [the section on geometry
+  subsets](#geometry-subsets) says.
 - **A material removed removes its nodes and connections**, and an instance that named it names
   none.
 
@@ -736,16 +762,17 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
 - **The module force-includes `blender/Windows.h`.** Blender's TBB includes `windows.h`, whose
   `near` and `far` macros break moya's headers, and whose `interface` breaks OpenUSD's token
   lists. The header includes it lean and takes `near` and `far` away.
-- **Each library the module loads is the one it was built against.** Blender's process has
-  already loaded a library of the same name as four of those moya loads: `tbb12`,
-  `MaterialXCore`, `MaterialXFormat` and `openvdb`. Windows gives a library that asks for a name
-  already loaded the library loaded, wherever it lies, unless a manifest redirects the name. The
-  module's manifest names a private assembly, `hdMoya.shared`, a directory beside the module that
-  holds every library the module loads but `tbb12` and Blender's own. A manifest redirects only
-  the libraries its own module loads, so each library of the assembly is given the module's
-  manifest too, and the libraries it loads come from the assembly as well. `tbb12` is Blender's:
-  OpenUSD's headers compile TBB's code into the module, which shares it with `usd_ms`, and
-  Blender's `tbb12` exports every function the tree's libraries import from theirs.
+- **Each library the module loads is the one it was built against.** Blender's process has already
+  loaded a library of the same name as some of those moya loads: `tbb12`, `MaterialXCore`,
+  `MaterialXFormat`, `openvdb`, `OpenImageIO`, `OpenImageIO_Util` and OIDN's three. Windows gives a
+  library that asks for a name already loaded the library loaded, wherever it lies, unless a
+  manifest redirects the name. The module's manifest names a private assembly, `hdMoya.shared`, a
+  directory beside the module that holds every library the module loads but `tbb12` and Blender's
+  own. A manifest redirects only the libraries its own module loads, so each library of the
+  assembly is given the module's manifest too, and the libraries it loads come from the assembly
+  as well. `tbb12` is Blender's: OpenUSD's headers compile TBB's code into the module, which
+  shares it with `usd_ms`, and Blender's `tbb12` exports every function the tree's libraries
+  import from theirs.
 - **A buffer of no bytes still takes one.** Blender's process replaces the C runtime's allocator
   with TBB's, which gives no memory for an aligned request of none, so the CPU device's buffer
   asks for at least one byte.

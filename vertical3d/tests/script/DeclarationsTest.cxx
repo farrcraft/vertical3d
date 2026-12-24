@@ -30,6 +30,7 @@ BOOST_AUTO_TEST_CASE(each_command_is_declared_in_its_namespace) {
         { "timeline::set", { { "items", Type::Items }, { "frame", Type::Integer } } },
         { "timeline::auto_key", { { "on", Type::Boolean } } },
         { "transform::poly::inset_face", { { "parts", Type::Parts } } },
+        { "a::c", { { "pair", Type::Pair }, { "numbers", Type::Numbers } } },
         { "a::b", { { "amount", Type::Number }, { "label", Type::Text }, { "item", Type::Item } } } };
     BOOST_CHECK_EQUAL(v3d::editor::script::declarations(commands),
         "// The commands a script can run in the editor. The editor writes this file from its own\n"
@@ -37,6 +38,7 @@ BOOST_AUTO_TEST_CASE(each_command_is_declared_in_its_namespace) {
         "\n"
         "declare namespace a {\n"
         "    function b(args?: { amount?: number; label?: string; item?: string }): void;\n"
+        "    function c(args?: { pair?: [number, number]; numbers?: [number, number] | [number, number, number] | [number, number, number, number] }): void;\n"
         "}\n"
         "\n"
         "declare namespace console {\n"

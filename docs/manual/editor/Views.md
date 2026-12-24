@@ -92,8 +92,12 @@ change, and improves as moya samples. Orbiting, panning or zooming renders again
 camera. The grid, the wireframe and the handles are drawn over the picture, and a line behind a
 surface is hidden as it is in a shaded view. Each rendered view has a render of its own, and a
 view you cannot see stops rendering until you can. Several rendered views share the computer, so
-each renders more slowly than one would. The Shading workspace starts
-with a smooth view.
+each renders more slowly than one would. The Shading workspace starts with a smooth view beside a
+rendered one.
+
+A shaded view draws a face that wears a material in the material's base colour, or in light grey
+when an image or a pattern gives that colour. The rest of the material, such as its roughness and
+its textures, shows in a rendered view. [Materials.md](Materials.md) describes materials.
 
 Some graphics cards cannot draw points or lines. On such a card the side is drawn filled.
 

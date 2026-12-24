@@ -71,7 +71,7 @@ bool Primitives::polygon(Lexer * lexer, Geometry * handler) {
     // RIB carries no vertex count: it is the length of "P" or "Pw". RI gives "Pz" a position
     // only on a patch, from the patch's parameters, so it counts nothing here
     ParameterList list;
-    if (!operands_->parameters(lexer, 0, &list)) {
+    if (!operands_->parameters(lexer, {}, &list)) {
         return false;
     }
     unsigned int vertices = static_cast<unsigned int>(list.floats("P").size() / 3);
@@ -85,7 +85,10 @@ bool Primitives::pointsPolygons(Lexer * lexer, Geometry * handler) {
     ParameterList list;
     std::vector<unsigned int> perPolygon;
     std::vector<unsigned int> indices;
-    if (!operands_->counts(lexer, &perPolygon) || !operands_->counts(lexer, &indices) || !operands_->parameters(lexer, 0, &list)) {
+    if (!operands_->counts(lexer, &perPolygon) || !operands_->counts(lexer, &indices)) {
+        return false;
+    }
+    if (!operands_->parameters(lexer, { .uniforms = static_cast<unsigned int>(perPolygon.size()) }, &list)) {
         return false;
     }
     return operands_->taken(handler->pointsPolygons({.counts = std::move(perPolygon), .indices = std::move(indices)}, list));
@@ -95,7 +98,7 @@ bool Primitives::points(Lexer * lexer, Geometry * handler) {
     // RIB carries no count: it is the length of "P" or "Pw", and "Pz" counts nothing, as for a
     // polygon
     ParameterList list;
-    if (!operands_->parameters(lexer, 0, &list)) {
+    if (!operands_->parameters(lexer, {}, &list)) {
         return false;
     }
     unsigned int count = static_cast<unsigned int>(list.floats("P").size() / 3);
@@ -117,9 +120,9 @@ bool Primitives::curves(Lexer * lexer, Geometry * handler) {
     if ((type != "linear" && type != "cubic") || (wrap != "periodic" && wrap != "nonperiodic")) {
         return operands_->fail("a curve is linear or cubic, and periodic or nonperiodic", at);
     }
-    // the length of a varying parameter depends on the basis's step, which the reader does
-    // not track, so no length is checked
-    if (!operands_->parameters(lexer, 0, &list)) {
+    // a varying parameter's length depends on the basis's step, which the reader does not track,
+    // so it is not checked. A uniform one holds a value for each curve
+    if (!operands_->parameters(lexer, { .uniforms = static_cast<unsigned int>(vertices.size()) }, &list)) {
         return false;
     }
     return operands_->taken(handler->curves({.cubic = type == "cubic", .vertices = std::move(vertices), .periodic = wrap == "periodic"}, list));
@@ -152,7 +155,7 @@ bool Primitives::subdivision(Lexer * lexer, Geometry * handler) {
     }
 
     ParameterList list;
-    if (!operands_->parameters(lexer, 0, &list)) {
+    if (!operands_->parameters(lexer, { .uniforms = static_cast<unsigned int>(mesh.counts.size()) }, &list)) {
         return false;
     }
     return operands_->taken(handler->subdivisionMesh(mesh, list));
@@ -175,7 +178,7 @@ bool Primitives::volume(Lexer * lexer, Geometry * handler) {
     const std::uint64_t each = static_cast<std::uint64_t>(voxels[0]) * voxels[1] * voxels[2];
     const unsigned int count = each <= std::numeric_limits<unsigned int>::max() ? static_cast<unsigned int>(each) : 0U;
     ParameterList list;
-    if (!operands_->parameters(lexer, count, &list)) {
+    if (!operands_->parameters(lexer, { .vertices = count }, &list)) {
         return false;
     }
     return operands_->taken(handler->volume(request, list));
@@ -184,7 +187,7 @@ bool Primitives::volume(Lexer * lexer, Geometry * handler) {
 bool Primitives::quadric(const std::string & name, Lexer * lexer, Geometry * handler) {
     std::vector<float> values;
     ParameterList list;
-    if (!operands_->numbers(lexer, quadricArguments(name), &values) || !operands_->parameters(lexer, kQuadricCorners, &list)) {
+    if (!operands_->numbers(lexer, quadricArguments(name), &values) || !operands_->parameters(lexer, { .vertices = kQuadricCorners }, &list)) {
         return false;
     }
     if (name == "Sphere") {

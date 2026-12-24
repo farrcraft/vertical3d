@@ -31,7 +31,7 @@ namespace v3d::moya::device::cuda {
  *
  * A ray's time is held to the shutter, its kind masks the instances it meets, and a hit's chain is
  * read from the instances on its path, each named by its index in the scene. The filter is asked
- * about a hit only when the chain's material is cut out.
+ * about a hit only when the chain names a material that is cut out.
  *
  * OptiX's programs make no indirect calls, so the any-hit and intersection programs reach a
  * filter through a list of the filter types a module's programs trace with, which F names. A ray

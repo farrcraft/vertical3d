@@ -6,7 +6,10 @@
 #include "ShadedPass.h"
 
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/Slots.h>
 #include <api/brep/Triangulation.h>
+#include <api/material/Material.h>
 #include <api/render/realtime/DeviceContext.h>
 #include <api/render/realtime/frame/DrawItem.h>
 #include <api/render/realtime/resource/Handle.h>
@@ -22,10 +25,14 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <map>
+#include <optional>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -41,6 +48,11 @@
 namespace v3d::editor::view {
 
 namespace {
+
+/**
+ * How many indices a triangle has.
+ **/
+constexpr std::size_t CORNERS = 3;
 
 const uint32_t vertexShader[] =
 #include "shaders/shaded.vert.inc"
@@ -119,9 +131,8 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
     if (pass == nullptr) {
         return;
     }
-    const bool front = display.cull == ViewPort::Cull::None || display.cull == ViewPort::Cull::Back;
-    const bool back = display.cull == ViewPort::Cull::None || display.cull == ViewPort::Cull::Front;
-    if (!front && !back) {
+    const std::vector<Variant> sides = kept(display);
+    if (sides.empty()) {
         return;
     }
     pass->depthBias(BIAS_CONSTANT, BIAS_SLOPE);
@@ -140,18 +151,79 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
         v3d::render::realtime::frame::DrawItem draw;
         uploaded->mesh->describe(&draw);
         draw.instances = 1;
-        const Object object{ .model = evaluation.placed(mesh->id()).world };
-        std::memcpy(draw.push.data(), &object, sizeof(object));
-        draw.pushSize = sizeof(object);
-        if (front) {
-            draw.pipeline = pipelines_ ? pipelines_->pick({.side = FRONT, .fill = display.front}) : v3d::render::realtime::resource::PipelineHandle();
-            pass->submit(draw);
-        }
-        if (back) {
-            draw.pipeline = pipelines_ ? pipelines_->pick({.side = BACK, .fill = display.back}) : v3d::render::realtime::resource::PipelineHandle();
-            pass->submit(draw);
+        const glm::mat4 world = evaluation.placed(mesh->id()).world;
+        for (const auto& [run, material] : worn(scene, *mesh, *uploaded)) {
+            draw.firstIndex = run.first;
+            draw.indices = run.count;
+            const Object object{ .model = world, .material = material };
+            std::memcpy(draw.push.data(), &object, sizeof(object));
+            draw.pushSize = sizeof(object);
+            for (const Variant& side : sides) {
+                draw.pipeline = pipelines_ ? pipelines_->pick(side) : v3d::render::realtime::resource::PipelineHandle();
+                pass->submit(draw);
+            }
         }
     }
+}
+
+/**
+ **/
+std::vector<ShadedPass::Variant> ShadedPass::kept(const ViewPort::Display& display) {
+    std::vector<Variant> sides;
+    if (display.cull == ViewPort::Cull::None || display.cull == ViewPort::Cull::Back) {
+        sides.push_back({ .side = FRONT, .fill = display.front });
+    }
+    if (display.cull == ViewPort::Cull::None || display.cull == ViewPort::Cull::Front) {
+        sides.push_back({ .side = BACK, .fill = display.back });
+    }
+    return sides;
+}
+
+/**
+ **/
+std::vector<std::pair<ShadedPass::Run, glm::vec4>> ShadedPass::worn(const scene::Scene& scene, const scene::item::Mesh& item, const Upload& upload) {
+    std::vector<std::pair<Run, glm::vec4>> made;
+    bool dressed = false;
+    const std::vector<std::string>& slots = item.geometry()->slots();
+    for (const Run& run : upload.runs) {
+        glm::vec4 colour(0.0F);
+        if (run.slot && *run.slot < slots.size() && !item.materials().empty()) {
+            if (const boost::shared_ptr<const v3d::material::Material> material = scene.material(item.material(slots[*run.slot]))) {
+                colour = glm::vec4(colours_.baseOf(*material), 1.0F);
+                dressed = true;
+            }
+        }
+        made.emplace_back(run, colour);
+    }
+    if (!dressed) {
+        return { { Run{ .count = upload.mesh->indexCount() }, glm::vec4(0.0F) } };
+    }
+    return made;
+}
+
+/**
+ **/
+std::vector<ShadedPass::Run> ShadedPass::divide(const v3d::brep::BRep& mesh, std::vector<std::uint32_t>* indices) {
+    if (mesh.slots().empty()) {
+        return { { .count = static_cast<std::uint32_t>(indices->size()) } };
+    }
+    std::map<std::optional<v3d::brep::Index>, std::vector<std::uint32_t>> divided;
+    std::size_t at = 0;
+    for (v3d::brep::Index face = 0; face < mesh.faceCount(); face++) {
+        const std::size_t end = std::min(at + (v3d::brep::triangulateFace(mesh, face).size() * CORNERS), indices->size());
+        std::vector<std::uint32_t>& run = divided[v3d::brep::slotOf(mesh, face)];
+        run.insert(run.end(), indices->begin() + static_cast<std::ptrdiff_t>(at), indices->begin() + static_cast<std::ptrdiff_t>(end));
+        at = end;
+    }
+    std::vector<Run> runs;
+    indices->clear();
+    for (const auto& [slot, run] : divided) {
+        if (!run.empty()) {
+            runs.push_back({ .slot = slot, .first = static_cast<std::uint32_t>(indices->size()), .count = static_cast<std::uint32_t>(run.size()) });
+            indices->insert(indices->end(), run.begin(), run.end());
+        }
+    }
+    return runs;
 }
 
 /**
@@ -168,7 +240,7 @@ const ShadedPass::Upload* ShadedPass::upload(const boost::shared_ptr<v3d::brep::
     upload.geometry = geometry;
     upload.changes = geometry->changes();
 
-    const v3d::brep::Triangles triangles = v3d::brep::triangulate(*geometry,
+    v3d::brep::Triangles triangles = v3d::brep::triangulate(*geometry,
         shading == Shading::Smooth ? v3d::brep::Normals::Stored : v3d::brep::Normals::Face);
     if (triangles.indices.empty()) {
         return nullptr;
@@ -179,6 +251,7 @@ const ShadedPass::Upload* ShadedPass::upload(const boost::shared_ptr<v3d::brep::
         const glm::vec4 colour = triangles.colors.empty() ? surface : glm::vec4(glm::vec3(triangles.colors[index]), 1.0F);
         vertices.push_back({ .position = triangles.positions[index], .normal = triangles.normals[index], .colour = colour });
     }
+    upload.runs = divide(*geometry, &triangles.indices);
     built_++;
     upload.mesh = boost::make_shared<v3d::render::realtime::resource::Mesh>(device_, uploader_,
         std::as_bytes(std::span<const Vertex>(vertices)), static_cast<std::uint32_t>(vertices.size()),

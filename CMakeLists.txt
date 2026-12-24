@@ -39,7 +39,7 @@ endif()
 
 # The version of the release this tree is building toward. It is a semantic version, and while
 # its major number is 0 a minor release may break the api.
-project ("vertical3d" VERSION 0.2.1)
+project ("vertical3d" VERSION 0.3.0)
 
 # The root of this repository. Not CMAKE_SOURCE_DIR, which is the consumer's root once
 # another project adds this one with add_subdirectory. Everything naming a file in this
@@ -63,7 +63,7 @@ option(V3D_MOYA_HIP "Build moya's HIP back end, which renders on AMD GPUs" OFF)
 # it is set.
 option(V3D_MOYA_CUDA "Build moya's CUDA back end, which renders on NVIDIA GPUs" OFF)
 # moya runs shaders written in Open Shading Language when this is on. The build then installs OSL,
-# with LLVM and OpenImageIO, through the manifest's osl feature.
+# with LLVM, through the manifest's osl feature.
 option(V3D_MOYA_OSL "Build moya's support for shaders written in Open Shading Language" OFF)
 # moya's Hydra render delegate is built for Blender too, as the add-on moya_blender, when this
 # names a checkout of Blender's prebuilt libraries for Windows at the tag of a release. The case
@@ -295,7 +295,7 @@ endif()
 
 # The api libraries moya and its suite link, added to a narrowed selection that builds moya.
 if(V3D_BUILD_MOYA)
-	list(APPEND V3D_LIBRARIES asset image log rib type version)
+	list(APPEND V3D_LIBRARIES asset colour image image_production log material material_materialx rib type version)
 	list(REMOVE_DUPLICATES V3D_LIBRARIES)
 endif()
 
@@ -319,6 +319,11 @@ endif()
 
 if(V3D_BUILD_APPS)
 	add_subdirectory("demos")
+	# A game reads its assets as they are, so neither the production image formats nor colour
+	# management is in its build.
+	foreach(v3d_game IN ITEMS pong tetris voxel odyssey diorama)
+		v3d_refuse_links(${v3d_game} v3dlib_image_production v3dlib_colour)
+	endforeach()
 	add_subdirectory("vertical3d")
 	add_subdirectory("imagetool")
 	v3d_install_release()

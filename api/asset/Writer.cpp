@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <expected>
@@ -17,13 +18,22 @@
 #include <limits>
 #include <string>
 #include <system_error>
+#include <thread>
 
 #include <boost/filesystem/operations.hpp>
+#include <boost/system/errc.hpp>
 #include <boost/system/error_code.hpp>
 
 namespace v3d::asset {
 
 namespace {
+
+/** How long replaceFile() waits for a file that another program holds. **/
+constexpr std::chrono::milliseconds PATIENCE{ 2000 };
+
+/** The first and the longest pause between two tries. Each pause is twice the one before. **/
+constexpr std::chrono::milliseconds SHORTEST_PAUSE{ 1 };
+constexpr std::chrono::milliseconds LONGEST_PAUSE{ 100 };
 
 void print(std::string* out, const boost::json::value& value, int depth);
 
@@ -192,6 +202,20 @@ boost::filesystem::path temporaryFor(const boost::filesystem::path& path) {
     return temporary;
 }
 
+/**
+ * Whether a rename may have failed only because another program holds one of the files open.
+ * Windows reports that as a refused permission. Other systems rename a file that is open, so there
+ * a refusal is final. A directory is never replaced, however long the wait.
+ **/
+bool mayBeHeld([[maybe_unused]] const boost::system::error_code& error, [[maybe_unused]] const boost::filesystem::path& to) {
+#ifdef _WIN32
+    boost::system::error_code ignored;
+    return error == boost::system::errc::permission_denied && !boost::filesystem::is_directory(to, ignored);
+#else
+    return false;
+#endif
+}
+
 };  // namespace
 
 /**
@@ -200,6 +224,26 @@ std::string serializeDocument(const boost::json::value& document) {
     std::string text;
     print(&text, document, 0);
     return text;
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> replaceFile(const boost::filesystem::path& from, const boost::filesystem::path& to) {
+    const std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + PATIENCE;
+    std::chrono::milliseconds pause = SHORTEST_PAUSE;
+    boost::system::error_code error;
+    // rename() replaces the target in one step, so a reader sees the old file or the new one.
+    // Removing the target first would leave a moment with no file
+    boost::filesystem::rename(from, to, error);
+    while (error && mayBeHeld(error, to) && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(pause);
+        pause = std::min(pause * 2, LONGEST_PAUSE);
+        boost::filesystem::rename(from, to, error);
+    }
+    if (error) {
+        return v3d::type::fail(from.string() + " cannot replace " + to.string() + ": " + error.message());
+    }
+    return {};
 }
 
 /**
@@ -219,15 +263,11 @@ std::expected<void, v3d::type::Failure> writeFile(const boost::filesystem::path&
             return v3d::type::fail("the temporary file " + temporary.string() + " could not take every byte");
         }
     }
-    // rename() replaces the target in one step, so a reader sees the old document or the new
-    // one. Removing the target first would leave a moment with no file
-    boost::filesystem::rename(temporary, path, error);
-    if (error) {
-        boost::system::error_code ignored;
-        boost::filesystem::remove(temporary, ignored);
-        return v3d::type::fail(temporary.string() + " cannot replace " + path.string() + ": " + error.message());
+    std::expected<void, v3d::type::Failure> replaced = replaceFile(temporary, path);
+    if (!replaced) {
+        boost::filesystem::remove(temporary, error);
     }
-    return {};
+    return replaced;
 }
 
 /**

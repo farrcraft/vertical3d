@@ -5,8 +5,8 @@
 
 #include "RenderBuffer.h"
 
+#include <api/colour/Transform.h>
 #include <api/type/Checked.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/integrate/Picture.h>
@@ -193,7 +193,7 @@ std::size_t RenderBuffer::at(const glm::uvec2 & pixel) const {
     return ((row * width_) + pixel.x) * PXR_NS::HdDataSizeOfFormat(format_);
 }
 
-void RenderBuffer::beauty(const film::Snapshot & snapshot, const colour::Transform & display, const colour::Transform * linear, bool colour) {
+void RenderBuffer::beauty(const film::Snapshot & snapshot, const v3d::colour::Transform & display, const v3d::colour::Transform * linear, bool colour) {
     const std::scoped_lock lock(mutex_);
     const std::size_t size = componentSize();
     if (size == 0 || data_.empty()) {

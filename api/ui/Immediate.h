@@ -10,6 +10,7 @@
 #include <api/ui/Image.h>
 #include <api/ui/input/Clipboard.h>
 #include <api/ui/paint/Dressing.h>
+#include <api/ui/paint/Plate.h>
 #include <api/ui/paint/Text.h>
 
 #include <cstddef>
@@ -24,6 +25,7 @@
 #include <boost/shared_ptr.hpp>
 #include <entt/signal/sigh.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::render::realtime::canvas {
@@ -120,6 +122,11 @@ class Immediate {
      * kept.
      **/
     void scale(float factor);
+
+    /**
+     * @return what every size is multiplied by, for a caller that draws at sizes of its own
+     **/
+    float scale() const noexcept;
 
     /**
      * The time the next frame is drawn at. A change of a widget's fill eases over the
@@ -424,6 +431,24 @@ class Immediate {
     void textAt(const std::string& line, const glm::vec2& at, const glm::vec4& colour);
 
     /**
+     * Draw a filled disc, with a smoothed edge.
+     **/
+    void disc(const glm::vec2& centre, float radius, const glm::vec4& colour);
+
+    /**
+     * Draw a filled box inside an outline, with the dressing's rounded corners and the outline
+     * as wide as the dressing's.
+     **/
+    void plate(const glm::vec2& min, const glm::vec2& max, const paint::Plate& colours);
+
+    /**
+     * Cut what is drawn until the matching unclip() to a box, inside whatever already clips it. A
+     * widget cut from sight still answers the cursor.
+     **/
+    void clip(const glm::vec2& min, const glm::vec2& max);
+    void unclip();
+
+    /**
      * @return how wide a line of text is drawn, for a caller laying out widgets around it
      **/
     float measure(const std::string& line) const;
@@ -525,6 +550,7 @@ class Immediate {
 
     /**
      * A number between two ends, set by pressing on the track or dragging along it.
+     * itemFinished() is true on the frame the press comes up.
      *
      * @param label drawn on the track before the value, and the widget's id
      * @param value read and written; left alone when nothing is held on it
@@ -553,6 +579,42 @@ class Immediate {
     bool combo(const std::string& label, int* selected, const std::vector<std::string>& items);
 
     /**
+     * The space a colour is held in, and how it is drawn.
+     **/
+    struct ColourLook final {
+        std::string space;  /**< the space's name, written in the picker, or empty to write none **/
+        /**
+         * Turns a colour of the space into the one drawn for it, in the display's own encoding as
+         * a theme's colours are. Without it a colour is drawn as it is held.
+         **/
+        std::function<glm::vec3(const glm::vec3& colour)> shown{};
+        float most = 1.0F;  /**< the largest a channel is set to. A larger one the caller passes is kept until it is edited **/
+    };
+
+    /**
+     * A colour, drawn as its label and a swatch. A click on it opens a picker: a plane of
+     * saturation and value, a strip of hue, and a number for each of red, green, blue, hue,
+     * saturation and value.
+     *
+     * Every number is the colour's in the space it is held in, and hue, saturation and value are
+     * worked out from those numbers. Only what is drawn goes through the look's conversion.
+     *
+     * The picker is drawn at end(), over everything else, and is not clipped to the window the
+     * swatch is in. It opens under the swatch, or over it where it would leave the canvas. A
+     * change takes effect on the next frame's call. itemFinished() is true on the frame that
+     * takes the last change of a drag or of a number typed. A press anywhere outside the picker
+     * closes it, and so do an escape while none of its numbers holds the keyboard, and a frame
+     * that does not draw the swatch.
+     *
+     * @param label drawn at the left, and the widget's id. With an empty one the swatch fills
+     *        the box
+     * @param value read and written, in the space the look names
+     * @param look the space and how its colours are drawn
+     * @return whether the colour changed this frame
+     **/
+    bool colour(const std::string& label, glm::vec3* value, const ColourLook& look);
+
+    /**
      * Whether the cursor is on the item just drawn, text and progress bars included, and
      * nothing drawn over it took the cursor. For a tooltip.
      *
@@ -562,9 +624,9 @@ class Immediate {
     bool itemHovered() const noexcept;
 
     /**
-     * Whether an edit of the item just drawn ended this frame: a drag of a number was let go,
-     * or a field gave up the keyboard. A caller that applies each change as it comes records
-     * the whole edit as one change here.
+     * Whether an edit of the item just drawn ended this frame: a drag of a number or a slider was
+     * let go, or a field gave up the keyboard. A caller that applies each change as it comes
+     * records the whole edit as one change here.
      **/
     bool itemFinished() const noexcept;
 
@@ -586,7 +648,8 @@ class Immediate {
     void focusNext() noexcept;
 
     /**
-     * A key went down. A text field that holds the keyboard edits its line with it.
+     * A key went down. A text field that holds the keyboard edits its line with it. With no
+     * field typing, an escape closes an open colour picker.
      *
      * Keys arrive between frames, as the app's event loop sees them, so the edit lands on
      * the line the layer keeps and reaches the caller's string when the field is next drawn.
@@ -779,6 +842,57 @@ class Immediate {
      * and narrow enough that a move that was meant is never read as a fold.
      **/
     static constexpr float dragThreshold = 3.0F;
+    /**
+     * How opaque the swatch of a disabled colour is.
+     **/
+    static constexpr float disabledSwatch = 0.5F;
+    /**
+     * The side of a picker's plane, in lines, and how many quads its side and its hue strip are
+     * cut into.
+     **/
+    static constexpr float pickerSide = 8.0F;
+    static constexpr unsigned int planeCells = 12;
+    static constexpr unsigned int hueCells = 24;
+    /**
+     * How far the mark on a picker's plane reaches from its middle, as a fraction of a line.
+     **/
+    static constexpr float markReach = 0.25F;
+    /**
+     * The whole circle of hue, in degrees.
+     **/
+    static constexpr float wholeHue = 360.0F;
+    /**
+     * How far a drag moves a channel for each pixel, as a fraction of its range.
+     **/
+    static constexpr float channelSpeed = 0.005F;
+
+    /**
+     * Draw the open picker, close it when its swatch was not drawn, and open the one whose swatch
+     * was clicked.
+     **/
+    void endPicker();
+
+    /**
+     * Draw the open picker over everything, and keep the edit it makes for its swatch.
+     **/
+    void drawPicker();
+
+    /**
+     * Close the open picker, ending an edit that is under way.
+     **/
+    void closePicker();
+
+    /**
+     * Draw a picker's plane and its strip of hue, and pick where the cursor drags.
+     * @return whether a drag of either was let go this frame
+     **/
+    bool pickPlane(float side);
+
+    /**
+     * Draw a picker's numbers, and take what is dragged or typed.
+     * @return whether an edit of one ended this frame
+     **/
+    bool pickChannels();
 
     /**
      * Draw a tree row's fold mark centred on a point, pointing down while open and right while

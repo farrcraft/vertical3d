@@ -230,6 +230,7 @@ BOOST_AUTO_TEST_CASE(codec_refuses_test) {
     // a mesh at its own version refers to a geometry the document holds, and holds no blobs
     boost::json::object refers;
     refers["geometry"] = 1;
+    refers["materials"] = boost::json::object();
     BOOST_CHECK_EQUAL(refusal(readRow(v3d::editor::scene::item::Item::Kind::Mesh, refers, {})), "its geometry is not one the document holds");
     refers["geometry"] = "1";
     v3d::editor::store::Records records;

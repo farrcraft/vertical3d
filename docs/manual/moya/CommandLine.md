@@ -51,11 +51,11 @@ the directories on a search path. Give full paths to work with files elsewhere.
 | `--device <name>` | The device that renders: `cpu`, or `gpu` for a GPU of a build with a GPU back end, NVIDIA's through CUDA or AMD's through HIP. It replaces the device the scene's `Option "moya" "device"` names, and without either the CPU renders. A render asked of the GPU on a machine where none opens renders on the CPU, and the log says why. It applies to `--hits` too |
 | `--gpu <name>` | The GPU that renders what asks for the GPU: `cuda` or `hip`, with an optional index among that back end's GPUs after a colon, such as `cuda:1`. It replaces the environment variable `MOYA_GPU`, which takes the same names. Without either, the first GPU of CUDA, and then of HIP, that opens renders. A chosen GPU that does not open is not replaced by another: the CPU renders, and the log says why. The log names the GPU each frame renders on |
 | `--threads <n>` | The most threads the render runs on, a whole number above 0, such as `4`. Every part of the render that runs on several threads shares them: the CPU device, the denoiser and OpenUSD. A picture is the same on any number of threads. Without it, moya runs on as many threads as oneTBB gives the process. The log says the limit. It applies to `--hits` too |
-| `--maketexture <image> <texture>` | Make a texture from an image, in place of rendering, and write it to the texture file as a tiled, mipmapped EXR file. The image is an `.exr`, `.png`, `.jpg`, `.jpeg`, `.tga` or `.bmp` file. A colour image is converted into ACEScg |
+| `--maketexture <image> <texture>` | Make a texture from an image, in place of rendering, and write it to the texture file as a tiled, mipmapped EXR file. The image is an EXR, TIFF, HDR, PSD, DDS, PNG, JPEG, TGA or BMP file, read at the depth it stores. A colour image is converted into ACEScg |
 | `--swrap <mode>` `--twrap <mode>` | How the texture is read beyond its edge along s and along t: `black`, `clamp` or `periodic`. Default `black` |
 | `--filter <name>` | The filter each smaller level of the texture is made with: `box`, `triangle`, `catmull-rom`, `gaussian` or `sinc`. Default `box` |
 | `--swidth <n>` `--twidth <n>` | The filter's width along s and along t, in texels of the level being made, above zero and at most 64. Default 1, which with the box averages two by two texels |
-| `--colorspace <space>` | The colour space the image is read in, by its name in the ACES configuration, such as `Raw` for an image that holds data and is not converted. By default an EXR file is in the space its chromaticities name, and any other image is in sRGB |
+| `--colorspace <space>` | The colour space the image is read in, by its name in the ACES configuration, such as `Raw` for an image that holds data and is not converted. By default it is the space the file states. Where a file states none, an image of halves or floats is in linear Rec. 709 and an image of integers in sRGB |
 | `--help` | Print the options and exit |
 | `--version` | Print the version and Pixar's RenderMan copyright notice, and exit |
 
@@ -65,6 +65,9 @@ the directories on a search path. Give full paths to work with files elsewhere.
   `--resume` and `--denoise` are refused with either. `--output` is refused with `--scene`, which
   writes no file. With `--hits`, an `--output` that does not end in `.exr` is refused, and
   otherwise one that ends in neither `.exr` nor `.png`.
+- **On Linux, rendering on a GPU is untested.** The Flatpak can render on AMD's RDNA 2, 3 and 4
+  GPUs, and nobody has yet run it on one. It needs Flatpak 1.18 or newer. If a picture looks
+  wrong, render it with `--device cpu`.
 - `--device` is refused with `--scene`, which renders nothing, and with `--maketexture`, and so
   is a name other than `cpu` or `gpu`.
 - `--gpu` is refused with `--scene` and with `--maketexture`, and so is a name other than `cuda`
@@ -184,8 +187,8 @@ its settings prim, its geometry, its materials and its lights.
 - **Geometry is shaded by the material bound to it**, a MaterialX network or a UsdPreviewSurface.
   The `full` binding is looked for first, then the one for every purpose, unless the settings
   prim's `materialBindingPurposes` names others. Geometry bound to none shades as a grey diffuse
-  surface, or in its `displayColor`. A material bound to a subset of a mesh's faces is not read,
-  and the log says so.
+  surface, or in its `displayColor`. A material bound to a `GeomSubset` of a mesh's faces shades
+  those faces, and the rest take the mesh's.
 - **A shader whose `info:id` names an RI surface shades as that surface**, such as
   `ND_ri_plastic_surfaceshader`. A surface of your own, written as
   [Materials.md](Materials.md) says, is read from its document on the settings prim's

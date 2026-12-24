@@ -1,0 +1,46 @@
+diff --git a/hiprt/hiprt.h.in b/hiprt/hiprt.h.in
+index b83ae53..7849e76 100644
+--- a/hiprt/hiprt.h.in
++++ b/hiprt/hiprt.h.in
+@@ -62,6 +62,15 @@ extern "C" {
+ #endif
+ #endif
+ 
++/** \brief Names the HIP runtime HIPRT loads.
++ *
++ * HIPRT then loads this file and no other, and no runtime compiler. The first context
++ * created in the process loads the runtime, so this is called before it.
++ *
++ * \param path The runtime's file, or null for HIPRT's own search.
++ */
++HIPRT_API void hiprtSetHipRuntime( const char* path );
++
+ /** \brief Creates HIPRT API context.
+  *
+  * All HIPRT functions expect context as their first argument. Context
+diff --git a/hiprt/impl/hiprt.cpp b/hiprt/impl/hiprt.cpp
+index fb035cc..bd7725f 100644
+--- a/hiprt/impl/hiprt.cpp
++++ b/hiprt/impl/hiprt.cpp
+@@ -31,10 +31,20 @@
+ 
+ using namespace hiprt;
+ 
++static std::string s_hipRuntime;
++
++void hiprtSetHipRuntime( const char* path ) { s_hipRuntime = path == nullptr ? "" : path; }
++
+ hiprtError hiprtCreateContext( uint32_t hiprtApiVersion, const hiprtContextCreationInput& input, hiprtContext& contextOut )
+ {
++	const char* named[]    = { s_hipRuntime.c_str(), nullptr };
++	const char* compiler[] = { nullptr };
++	const bool  given      = !s_hipRuntime.empty();
+ 	oroInitialize(
+-		( input.deviceType == hiprtDeviceAMD ) ? ORO_API_HIP : ORO_API_CUDA, 0, hiprtGetHipPaths(), hiprtGetHiprtcPaths() );
++		( input.deviceType == hiprtDeviceAMD ) ? ORO_API_HIP : ORO_API_CUDA,
++		0,
++		given ? named : hiprtGetHipPaths(),
++		given ? compiler : hiprtGetHiprtcPaths() );
+ 	if ( hiprtApiVersion != HIPRT_API_VERSION ) return hiprtErrorInvalidApiVersion;
+ 
+ 	try

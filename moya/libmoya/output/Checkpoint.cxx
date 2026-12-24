@@ -5,6 +5,7 @@
 
 #include <moya/libmoya/output/Checkpoint.h>
 
+#include <api/asset/Writer.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Covering.h>
@@ -50,9 +51,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
-#include <boost/filesystem/operations.hpp>
-#include <boost/filesystem/path.hpp>
 
 #include <glm/vec2.hpp>
 
@@ -439,7 +437,9 @@ std::expected<void, v3d::type::Failure> writeCheckpoint(const std::string & path
                 guide.writePixels(static_cast<int>(words.size() / kGuideWidth));
             }
         }
-        boost::filesystem::rename(partial, path);
+        if (const std::expected<void, v3d::type::Failure> replaced = asset::replaceFile(partial, path); !replaced) {
+            return v3d::type::fail("cannot write the checkpoint " + path + ": " + replaced.error().reason);
+        }
     } catch (const std::exception & error) {
         return v3d::type::fail("cannot write the checkpoint " + path + ": " + error.what());
     }

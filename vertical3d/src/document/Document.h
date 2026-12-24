@@ -7,20 +7,28 @@
 
 #include <api/animation/Curve.h>
 #include <api/log/Logger.h>
+#include <api/material/Id.h>
+#include <api/material/Input.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Look.h>
+#include <vertical3d/src/command/Material.h>
+#include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Topology.h>
+#include <vertical3d/src/command/Uvs.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -33,6 +41,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -126,10 +135,39 @@ class Document final {
     /**
      * Read a glTF file (.gltf, .glb) or a USD stage (.usd, .usda, .usdc, .usdz), and put its
      * scene into the document as one change. Its nodes become items, with their hierarchy and
-     * their keys, and the items at the top become the selection. What the file holds that the
+     * their keys, and the items at the top become the selection. Its materials become the
+     * scene's, and the meshes wear them. An image within the file is written into the project's
+     * folder TEXTURES, where it stays when the import is undone. What the file holds that the
      * scene cannot is logged as a warning.
      **/
     Outcome importScene(const boost::filesystem::path& file);
+
+    /**
+     * Where a project keeps the images an import finds within a file, from its directory. An
+     * import that has one to write makes the folder when it is missing.
+     **/
+    static const char* const TEXTURES;
+
+    /** Which texture set readTextures() reads, and what it is read into. **/
+    struct Textures final {
+        std::string preset{};  /**< the preset to read by, or empty for the default that suits it **/
+        std::string set{};     /**< the set's name, which only a folder of several needs **/
+        command::TextureSet::Target into{};
+    };
+
+    /**
+     * Read a texture set into a new material or one of the scene's, and give the material to the
+     * items that are to wear it, as one change. It is read from its folder or one image of it.
+     * The presets are the defaults and those in the project's own folder. What the set holds that
+     * the material cannot is logged as a warning, and so is a preset of the project's that is not
+     * sound.
+     **/
+    Outcome readTextures(const boost::filesystem::path& from, const Textures& textures);
+
+    /**
+     * Where a project keeps its texture presets, from its directory.
+     **/
+    static const char* const TEXTURE_PRESETS;
 
     /**
      * Key every property of each item at a frame.
@@ -258,6 +296,67 @@ class Document final {
     Outcome colour(scene::item::Component kind, const glm::vec3& colour);
 
     /**
+     * Lay the selected faces of each selected mesh flat in a rectangle of the texture, as
+     * command::projectUvs() does.
+     **/
+    Outcome projectUvs(const command::UvRect& rect);
+
+    /**
+     * Make a material whose surface is OpenPBR Surface with no input set, under a name no other
+     * material has.
+     * @param name what it is called, or empty for "Material"
+     **/
+    Outcome createMaterial(const std::string& name);
+
+    /**
+     * Copy a material under the next free name after its own, rename one, or delete one. A deleted
+     * material is taken off every face that wears it, and undo gives it back.
+     **/
+    Outcome duplicateMaterial(const v3d::material::Id& material);
+    Outcome renameMaterial(const v3d::material::Id& material, const std::string& name);
+    Outcome deleteMaterial(const v3d::material::Id& material);
+
+    /**
+     * Set what feeds one input of a material, or with no input, clear it so it takes its default.
+     * An input that would give the material a fault it does not have is refused.
+     **/
+    Outcome setMaterialInput(const v3d::material::Id& material, const command::Material::Address& address,
+        const std::optional<v3d::material::Input>& input);
+
+    /**
+     * Change a material's pattern nodes, each as one change: add one, delete some, rename one,
+     * move some and change the links between them, as command::Pattern does.
+     **/
+    Outcome addPatternNode(const v3d::material::Id& material, const command::Pattern::Node& node);
+    Outcome removePatternNodes(const v3d::material::Id& material, const std::vector<command::Pattern::Address>& nodes);
+    Outcome renamePatternNode(const v3d::material::Id& material, const std::string& node, const std::string& name);
+    Outcome movePatternNodes(const v3d::material::Id& material, const std::vector<command::Pattern::Place>& places);
+    Outcome linkPatterns(const v3d::material::Id& material, const command::Pattern::Links& links);
+
+    /**
+     * Give each mesh item among some items a material on every face, as one change. Items that
+     * share a mesh's geometry and are not given keep what they wear. Items that wear the material
+     * already change nothing, and that is not a refusal.
+     * @param material the material's id, or the nil id to leave the items with none
+     **/
+    Outcome assignMaterial(const scene::Items& items, const v3d::material::Id& material);
+
+    /**
+     * Give the selected faces of each selected mesh item a material, as one change. Another item
+     * that shares the geometry keeps what it wears on them.
+     * @param material the material's id, or the nil id to leave the faces with none
+     **/
+    Outcome assignMaterialToFaces(const v3d::material::Id& material);
+
+    /**
+     * Rename a material slot of a mesh item's geometry, or take it out, as one change, for every
+     * item that shares the geometry. A name another slot has takes the lowest free number after a
+     * dot. The faces of a slot taken out are in none.
+     **/
+    Outcome renameSlot(const boost::shared_ptr<scene::item::Mesh>& item, const command::Look::Renaming& renaming);
+    Outcome removeSlot(const boost::shared_ptr<scene::item::Mesh>& item, const std::string& slot);
+
+    /**
      * Step the history one command back or forward.
      **/
     Outcome undo();
@@ -348,6 +447,11 @@ class Document final {
     static std::string items(std::size_t count);
 
     /**
+     * @return names in one line, parted by commas
+     **/
+    static std::string joined(const std::vector<std::string>& names);
+
+    /**
      * @return a count of keys, singular for one: "1 key", "3 keys"
      **/
     static std::string keys(std::size_t count);
@@ -377,6 +481,18 @@ class Document final {
      * @param said what it says it did
      **/
     Outcome commit(const boost::shared_ptr<command::Command>& command, const std::string& said);
+
+    /**
+     * Do a change to what meshes wear and record it, or say why there was none.
+     * @param said what it says when it is refused, and when it is done
+     * @param unchanged what it says when the change changes nothing
+     **/
+    Outcome wear(const command::Look::Made& made, const Said& said, const std::string& unchanged);
+
+    /**
+     * Do a change to a material and record it, or say why there was none, as wear() does.
+     **/
+    Outcome alter(const command::Material::Made& made, const Said& said, const std::string& unchanged);
 
     /**
      * Record a modelling operation's change, or say why there was none. A modelling operation has

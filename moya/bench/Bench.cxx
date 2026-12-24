@@ -31,6 +31,7 @@
  * material.
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <moya/bench/Edited.h>
@@ -41,7 +42,6 @@
 #include <moya/bench/Scenes.h>
 #include <moya/bench/Stages.h>
 #include <moya/libmoya/accel/Assembly.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/cpu/Instance.h>
 #include <moya/libmoya/device/cpu/Isa.h>
 #include <moya/libmoya/device/cpu/MotionNode.h>
@@ -336,12 +336,12 @@ Measured measured(device::Device & device, const scene::Scene & scene, std::uint
     film::Snapshot picture;
     for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
         integrate::Profile once;
-        picture = pictureOf(integrate::render(device, scene, logger, colour::Config(), {}, &once));
+        picture = pictureOf(integrate::render(device, scene, logger, v3d::colour::Config(), {}, &once));
         timed.seconds = std::min(timed.seconds, once.seconds);
     }
     Measured out;
     out.counted.counted = true;
-    pictureOf(integrate::render(device, scene, logger, colour::Config(), {}, &out.counted));
+    pictureOf(integrate::render(device, scene, logger, v3d::colour::Config(), {}, &out.counted));
     std::uint64_t taken = 0;
     for (const std::uint32_t count : picture.samples) {
         taken += count;
@@ -413,9 +413,9 @@ void outputs(device::Device & device, const std::string & label, const scene::Sc
     integrate::Profile fastestPlain { .seconds = std::numeric_limits<double>::infinity() };
     for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
         integrate::Profile once;
-        pictureOf(integrate::render(device, plain, logger, colour::Config(), {}, &once));
+        pictureOf(integrate::render(device, plain, logger, v3d::colour::Config(), {}, &once));
         fastestPlain = once.seconds < fastestPlain.seconds ? once : fastestPlain;
-        pictureOf(integrate::render(device, covered, logger, colour::Config(), {}, &once));
+        pictureOf(integrate::render(device, covered, logger, v3d::colour::Config(), {}, &once));
         fastest = once.seconds < fastest.seconds ? once : fastest;
     }
     std::cout << "| lit room with outputs | " << label << " | " << fixed(taken / fastest.seconds / kMillion, 3) << " | "
@@ -526,7 +526,7 @@ std::string rebuiltOf(const integrate::Built & built) {
 std::vector<Edited> sessionEdits(device::Device & device, const std::function<boost::shared_ptr<scene::Scene>()> & make) {
     const boost::shared_ptr<log::Logger> logger = boost::make_shared<log::Logger>();
     const boost::shared_ptr<scene::Scene> room = make();
-    const colour::Config config;
+    const v3d::colour::Config config;
     integrate::Session session(device, *room, logger, config);
     auto began = std::chrono::steady_clock::now();
     double first = -1.0;
@@ -787,7 +787,7 @@ void sorting(device::gpu::GpuDevice & gpu, const std::string & name, const scene
         double out = std::numeric_limits<double>::infinity();
         for (std::uint32_t repeat = 0; repeat < repeats; ++repeat) {
             integrate::Profile once;
-            pictureOf(integrate::render(gpu, scene, logger, colour::Config(), {}, &once));
+            pictureOf(integrate::render(gpu, scene, logger, v3d::colour::Config(), {}, &once));
             out = std::min(out, once.seconds);
         }
         return out;

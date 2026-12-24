@@ -7,14 +7,18 @@
 #include <api/brep/Assign.h>
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/brep/Triangulation.h>
 #include <api/engine/Application.h>
 #include <api/engine/Launch.h>
-#include <api/image/Factory.h>
-#include <api/image/Image.h>
 #include <api/event/Commands.h>
 #include <api/log/Logger.h>
+#include <api/material/Id.h>
+#include <api/material/Input.h>
+#include <api/material/Material.h>
+#include <api/material/tests/Required.h>
+#include <api/material/Texture.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/Controller.h>
@@ -31,6 +35,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/tests/support/Exports.h>
+#include <vertical3d/tests/support/Headless.h>
 
 #include <algorithm>
 #include <array>
@@ -39,8 +44,8 @@
 #include <expected>
 #include <fstream>
 #include <ios>
-#include <iostream>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <ranges>
 #include <sstream>
@@ -49,6 +54,7 @@
 #include <string>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/filesystem/directory.hpp>
@@ -59,11 +65,18 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/common.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace {
+
+using v3d::editor::headless::headlessHere;
+using v3d::editor::headless::Ran;
+using v3d::editor::headless::robotIn;
+using v3d::editor::headless::saved;
+using v3d::editor::headless::Scratch;
 
 /**
  * Each corner of a mesh's triangles: its position, its normal and its texture coordinate.
@@ -71,54 +84,11 @@ namespace {
 using Corner = std::array<float, 8>;
 
 /**
- * A directory in the temporary directory, removed before and after the test, holding a script
- * and the project a headless run works on.
+ * How many texels of a sheet some triangles cover twice, and how many they cover.
  **/
-class Scratch final {
- public:
-    explicit Scratch(const std::string& name) :
-        path_(boost::filesystem::temp_directory_path() / ("v3d_headless_" + name)) {
-        boost::filesystem::remove_all(path_);
-        boost::filesystem::create_directories(path_);
-    }
-
-    ~Scratch() {
-        boost::system::error_code error;
-        boost::filesystem::remove_all(path_, error);
-    }
-
-    Scratch(const Scratch&) = delete;
-    Scratch& operator=(const Scratch&) = delete;
-
-    /**
-     * Write the script a run is given.
-     * @return its path
-     **/
-    boost::filesystem::path script(const std::string& source) const {
-        const boost::filesystem::path file = path_ / "script.ts";
-        std::ofstream(file.string(), std::ios::binary) << source;
-        return file;
-    }
-
-    /**
-     * @return the directory of the project a run works on
-     **/
-    boost::filesystem::path project() const {
-        return path_ / "project";
-    }
-
- private:
-    boost::filesystem::path path_;
-};
-
-/**
- * What a headless run in the suite's own process did.
- **/
-struct Ran final {
-    // whether the run did all it was asked, which a run of the program gives as its exit status
-    bool succeeded = false;
-    // what it printed on the standard output, which is the journal
-    std::string printed;
+struct Covered final {
+    std::size_t once = 0;
+    std::size_t twice = 0;
 };
 
 /**
@@ -143,16 +113,6 @@ int headless(const boost::filesystem::path& script, const boost::filesystem::pat
     const std::stop_source never;
     return v3d::editor::render::runProgram(boost::filesystem::path(V3D_HEADLESS),
         { "--script", script.string(), std::string(v3d::editor::HeadlessRun::PROJECT), project.string() }, never.get_token());
-}
-
-/**
- * Read a project a run saved.
- **/
-boost::shared_ptr<v3d::editor::document::Document> saved(const boost::filesystem::path& project) {
-    const boost::shared_ptr<v3d::editor::document::Document> document =
-        boost::make_shared<v3d::editor::document::Document>(boost::make_shared<v3d::log::Logger>(), project);
-    BOOST_REQUIRE(document->open(project / v3d::editor::store::Project::MANIFEST).has_value());
-    return document;
 }
 
 /**
@@ -197,8 +157,8 @@ std::vector<boost::filesystem::path> examples() {
 
 /**
  * Write the project an example runs on: a cube, a timeline of three frames, and renders of a
- * small size with one sample. Every file beside the examples that is not a script is copied into
- * the project, where a script reads a relative file from.
+ * small size with one sample. Every file and folder beside the examples that is not a script is
+ * copied into the project, where a script reads a relative file from.
  **/
 void prepared(const boost::filesystem::path& project) {
     v3d::editor::document::Document document(boost::make_shared<v3d::log::Logger>(), project);
@@ -211,27 +171,9 @@ void prepared(const boost::filesystem::path& project) {
     BOOST_REQUIRE(document.save().has_value());
     for (boost::filesystem::directory_iterator it("data/scripts/examples"), end; it != end; ++it) {
         if (it->path().extension() != ".ts") {
-            boost::filesystem::copy_file(it->path(), project / it->path().filename());
+            boost::filesystem::copy(it->path(), project / it->path().filename(), boost::filesystem::copy_options::recursive);
         }
     }
-}
-
-/**
- * Run the editor headless in the suite's own process, as the headless program runs it where the
- * build puts it, so its batch runs the moya.exe beside it. What the run prints is caught.
- **/
-Ran headlessHere(const boost::filesystem::path& script, const boost::filesystem::path& project) {
-    const boost::filesystem::path program(V3D_HEADLESS);
-    v3d::engine::Launch launch;
-    launch.program = program.stem().string();
-    launch.rest = { "--script", script.string(), std::string(v3d::editor::HeadlessRun::PROJECT), project.string() };
-    v3d::editor::Controller engine(program.parent_path().string() + "/", v3d::editor::Controller::Run::Headless);
-    engine.launch(launch);
-    const std::ostringstream printed;
-    std::streambuf* const was = std::cout.rdbuf(printed.rdbuf());
-    const bool succeeded = engine.initialize().has_value();
-    std::cout.rdbuf(was);
-    return { .succeeded = succeeded, .printed = printed.str() };
 }
 
 /**
@@ -256,6 +198,47 @@ BOOST_AUTO_TEST_CASE(a_headless_run_saves_what_its_script_made) {
     BOOST_CHECK_EQUAL(curves.at("translation.z").keys()[1].frame, 10.0F);
     BOOST_CHECK_EQUAL(curves.at("translation.z").keys()[1].value, 5.0F);
     BOOST_CHECK_EQUAL(scene->curves(plane->id()).at("translation.z").keys().size(), 2U);
+}
+
+/**
+ * A headless run builds a look: it makes materials, a texture and a pattern, assigns them to an
+ * item and to its faces, and saves them.
+ **/
+BOOST_AUTO_TEST_CASE(a_headless_run_builds_a_look) {
+    const Scratch scratch("look");
+    BOOST_REQUIRE_EQUAL(headless(scratch.script(R"(
+create.poly.cube();
+material.create({ name: 'Paint' });
+material.set({ material: 'Paint', input: 'base_color', color: [0.5, 0.25, 0.125] });
+material.set_texture({ material: 'Paint', input: 'specular_roughness', file: 'rough.png', channel: 'green', uv_scale: [2, 2] });
+material.duplicate({ material: 'Paint' });
+material.rename({ material: 'Paint.001', name: 'Stone' });
+material.add_node({ material: 'Stone', definition: 'ND_fractal3d_float', name: 'grain' });
+material.link({ material: 'Stone', from: 'grain', input: 'base_weight' });
+material.assign({ items: ['Cube'], material: 'Paint' });
+material.assign_faces({ parts: ['Cube.f[2]'], material: 'Stone' });
+project.save();
+)"), scratch.project()), 0);
+
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = saved(scratch.project())->scene();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named("Cube"));
+    const boost::shared_ptr<const v3d::material::Material> paint = scene->materialNamed("Paint");
+    const boost::shared_ptr<const v3d::material::Material> stone = scene->materialNamed("Stone");
+    BOOST_REQUIRE(cube);
+    BOOST_REQUIRE(paint);
+    BOOST_REQUIRE(stone);
+    BOOST_CHECK(cube->worn(0) == paint->id);
+    BOOST_CHECK(cube->worn(2) == stone->id);
+    BOOST_CHECK(stone->nodes.contains("grain"));
+    // what set one material's inputs is on its copy too
+    for (const boost::shared_ptr<const v3d::material::Material>& each : { paint, stone }) {
+        const auto& inputs = v3d::material::test::required(each->surface).inputs;
+        const v3d::material::Texture rough = std::get<v3d::material::Texture>(inputs.at("specular_roughness"));
+        BOOST_CHECK_EQUAL(boost::filesystem::path(rough.file).filename().string(), "rough.png");
+        BOOST_CHECK(rough.channel == v3d::material::Texture::Channel::Green);
+        BOOST_CHECK(rough.uvScale == glm::vec2(2.0F));
+        BOOST_CHECK(inputs.contains("base_color"));
+    }
 }
 
 /**
@@ -526,6 +509,108 @@ void checkExport(const boost::filesystem::path& exported, const boost::filesyste
 }
 
 /**
+ * Checks that two folders hold the same files, byte for byte.
+ **/
+void checkFolder(const boost::filesystem::path& ours, const boost::filesystem::path& theirs) {
+    const auto held = [](const boost::filesystem::path& folder) {
+        std::map<std::string, std::string> files;
+        for (boost::filesystem::directory_iterator it(folder), end; it != end; ++it) {
+            std::ifstream stream(it->path().string(), std::ios::binary);
+            files[it->path().filename().string()] = std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        }
+        return files;
+    };
+    BOOST_REQUIRE(boost::filesystem::is_directory(ours));
+    BOOST_CHECK_MESSAGE(held(ours) == held(theirs), ours << " does not hold the files of " << theirs);
+}
+
+/**
+ * Lay a mesh's triangles on a sheet of texels, by their texture coordinates.
+ *
+ * @param sheet each texel, and whether a triangle covers its centre
+ * @param side how many texels the sheet is across
+ **/
+void cover(const v3d::brep::BRep& mesh, std::vector<bool>* sheet, std::size_t side, Covered* covered) {
+    const v3d::brep::Triangles triangles = v3d::brep::triangulate(mesh, v3d::brep::Normals::Face);
+    BOOST_REQUIRE_EQUAL(triangles.uvs.size(), triangles.positions.size());
+    for (std::size_t first = 0; first < triangles.indices.size(); first += 3) {
+        std::array<glm::vec2, 3> corners{};
+        for (std::size_t corner = 0; corner < 3; corner++) {
+            corners.at(corner) = triangles.uvs[triangles.indices[first + corner]] * static_cast<float>(side);
+            BOOST_CHECK(corners.at(corner).x >= 0.0F && corners.at(corner).x <= static_cast<float>(side));
+            BOOST_CHECK(corners.at(corner).y >= 0.0F && corners.at(corner).y <= static_cast<float>(side));
+        }
+        const glm::vec2 least = glm::floor(glm::min(corners[0], glm::min(corners[1], corners[2])));
+        const glm::vec2 most = glm::ceil(glm::max(corners[0], glm::max(corners[1], corners[2])));
+        for (auto row = static_cast<std::size_t>(least.y); row < static_cast<std::size_t>(most.y); row++) {
+            for (auto column = static_cast<std::size_t>(least.x); column < static_cast<std::size_t>(most.x); column++) {
+                const glm::vec2 centre(static_cast<float>(column) + 0.5F, static_cast<float>(row) + 0.5F);
+                const auto inside = [&](std::size_t from, std::size_t to) {
+                    const glm::vec2 edge = corners.at(to) - corners.at(from);
+                    const glm::vec2 reach = centre - corners.at(from);
+                    // a texel centre on an edge two triangles share is in neither
+                    return (edge.x * reach.y) - (edge.y * reach.x) > 1.0e-2F;
+                };
+                if (inside(0, 1) && inside(1, 2) && inside(2, 0)) {
+                    const std::size_t texel = (row * side) + column;
+                    (sheet->at(texel) ? covered->twice : covered->once)++;
+                    sheet->at(texel) = true;
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The robot example lays the UVs of every part on one sheet with no overlap. The body and the arms
+ * wear the texture set, and a face of the head another material than the rest of it.
+ **/
+BOOST_AUTO_TEST_CASE(the_robot_example_is_laid_out_and_dressed) {
+    const Scratch scratch("robot_look");
+    const Ran ran = robotIn(scratch.project());
+    BOOST_TEST_INFO(ran.printed);
+    BOOST_REQUIRE(ran.succeeded);
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = saved(scratch.project())->scene();
+    const auto part = [&scene](const char* name) {
+        const boost::shared_ptr<v3d::editor::scene::item::Mesh> found = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(scene->named(name));
+        BOOST_REQUIRE_MESSAGE(found, name);
+        return found;
+    };
+
+    constexpr std::size_t SIDE = 512;
+    std::vector<bool> sheet(SIDE * SIDE, false);
+    Covered covered;
+    for (const char* const name : { "Body", "Head", "Antenna", "Tip", "ArmLeft", "ArmRight" }) {
+        cover(*part(name)->geometry(), &sheet, SIDE, &covered);
+    }
+    BOOST_CHECK_EQUAL(covered.twice, 0U);
+    BOOST_CHECK_GT(covered.once, SIDE * SIDE / 2);
+
+    // what each part wears, on the face its look is seen by
+    const std::vector<std::tuple<const char*, v3d::brep::Index, const char*>> worn{ { "Body", 0, "Robot" }, { "ArmLeft", 3, "Robot" },
+        { "ArmRight", 13, "Robot" }, { "Head", 0, "Visor" }, { "Head", 14, "Visor" }, { "Head", 6, "Enamel" }, { "Antenna", 7, "Steel" }, { "Tip", 5, "Beacon" } };
+    for (const auto& [name, face, material] : worn) {
+        BOOST_TEST_CONTEXT(name << ".f[" << face << "]") {
+            BOOST_REQUIRE(scene->materialNamed(material));
+            BOOST_CHECK(part(name)->worn(face) == scene->materialNamed(material)->id);
+        }
+    }
+
+    // the set feeds each input it has an image of
+    const boost::shared_ptr<const v3d::material::Material> robot = scene->materialNamed("Robot");
+    const std::map<std::string, v3d::material::Input>& inputs = v3d::material::test::required(robot->surface).inputs;
+    for (const char* const input : { "base_color", "base_metalness", "specular_roughness", "geometry_normal", "emission_color" }) {
+        BOOST_TEST_CONTEXT(input) {
+            const auto found = inputs.find(input);
+            BOOST_REQUIRE(found != inputs.end());
+            const v3d::material::Texture* const texture = std::get_if<v3d::material::Texture>(&found->second);
+            BOOST_REQUIRE(texture);
+            BOOST_CHECK_EQUAL(texture->file, (scratch.project() / "robot" / ("Robot_" + std::string(input) + ".png")).generic_string());
+        }
+    }
+}
+
+/**
  * The robot example models its parts from primitives, and gives the body hard, creased edges and
  * the antenna's tip a colour. It keys the robot, its head and its camera over two seconds, and
  * saves and exports the scene. Its glTF export is the one the diorama demo places, and its USD
@@ -533,8 +618,7 @@ void checkExport(const boost::filesystem::path& exported, const boost::filesyste
  **/
 BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     const Scratch scratch("robot");
-    boost::filesystem::create_directories(scratch.project());
-    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
+    const Ran ran = robotIn(scratch.project());
     BOOST_TEST_INFO(ran.printed);
     BOOST_REQUIRE(ran.succeeded);
 
@@ -589,6 +673,9 @@ BOOST_AUTO_TEST_CASE(the_robot_example_models_keys_and_exports_its_scene) {
     }
     checkExport(scratch.project() / "robot.glb", V3D_DIORAMA_ROBOT, "the diorama's robot.glb", "");
     checkExport(scratch.project() / "robot.usda", "fixtures/robot.usda", "fixtures/robot.usda", ", and make the Blender fixtures again");
+    // the stage's images are the set's, copied beside it
+    checkFolder(scratch.project() / "robot_textures", "data/scripts/examples/robot");
+    checkFolder("fixtures/robot_textures", "data/scripts/examples/robot");
 }
 
 std::vector<Corner> cornersOf(const v3d::brep::BRep& mesh) {
@@ -623,8 +710,7 @@ std::size_t unmatched(const std::vector<Corner>& from, const std::vector<Corner>
  **/
 BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
     const Scratch scratch("robot_blender");
-    boost::filesystem::create_directories(scratch.project());
-    const Ran ran = headlessHere("data/scripts/examples/robot.ts", scratch.project());
+    const Ran ran = robotIn(scratch.project());
     BOOST_TEST_INFO(ran.printed);
     BOOST_REQUIRE(ran.succeeded);
     const boost::shared_ptr<v3d::editor::document::Document> robot = saved(scratch.project());
@@ -677,74 +763,6 @@ BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
     };
     BOOST_TEST(creased(*geometry(*read.scene(), "Body")) == creased(*geometry(*robot->scene(), "Body")));
     BOOST_TEST(creased(*geometry(*robot->scene(), "Body")) >= 12);
-}
-
-/**
- * The mean brightness of each block of a picture cut into a grid of four by four, from 0 to 1.
- **/
-std::array<float, 16> blocksOf(const v3d::image::Image& picture) {
-    std::array<float, 16> sums{};
-    std::array<unsigned int, 16> counts{};
-    const unsigned int channels = picture.bpp() / 8U;
-    for (unsigned int row = 0; row < picture.height(); row++) {
-        for (unsigned int column = 0; column < picture.width(); column++) {
-            const unsigned int at = ((row * picture.width()) + column) * channels;
-            const float grey = (static_cast<float>(picture[at]) + static_cast<float>(picture[at + 1]) + static_cast<float>(picture[at + 2])) / (3.0F * 255.0F);
-            const std::size_t block = ((row * 4U / picture.height()) * 4U) + (column * 4U / picture.width());
-            sums.at(block) += grey;
-            counts.at(block)++;
-        }
-    }
-    for (std::size_t block = 0; block < sums.size(); block++) {
-        sums.at(block) /= static_cast<float>(std::max(counts.at(block), 1U));
-    }
-    return sums;
-}
-
-/**
- * moya.exe renders the robot's USD export as it renders the RIB export of the same frame: the
- * same framing, the same hand, the same light and the same matte surface. Each block of the two
- * pictures is as bright, to the noise of their few samples, and the light falls from the left in
- * both, so a mirrored export would differ.
- **/
-BOOST_AUTO_TEST_CASE(the_robot_renders_alike_through_its_usd_and_rib_exports) {
-    const Scratch scratch("robot_renders");
-    boost::filesystem::create_directories(scratch.project());
-    std::ifstream example("data/scripts/examples/robot.ts", std::ios::binary);
-    BOOST_REQUIRE(example.is_open());
-    const std::string source((std::istreambuf_iterator<char>(example)), std::istreambuf_iterator<char>());
-    const Ran ran = headlessHere(scratch.script(source + "\ntimeline.playback.last();\nproject.export_scene({ file: 'robot.rib' });\n"), scratch.project());
-    BOOST_TEST_INFO(ran.printed);
-    BOOST_REQUIRE(ran.succeeded);
-
-    const std::stop_source never;
-    const auto render = [&](const std::string& file, const std::vector<std::string>& more) -> boost::shared_ptr<v3d::image::Image> {
-        const boost::filesystem::path picture = scratch.project() / (file + ".png");
-        std::vector<std::string> arguments{ "--silent", "--file", (scratch.project() / file).string(), "--width", "160", "--height", "120",
-            "--output", picture.string() };
-        arguments.insert(arguments.end(), more.begin(), more.end());
-        BOOST_REQUIRE_EQUAL(v3d::editor::render::runProgram(boost::filesystem::path(V3D_MOYA), arguments, never.get_token()), 0);
-        v3d::image::Factory factory;
-        return factory.read(picture.string()).value_or(nullptr);
-    };
-    const boost::shared_ptr<v3d::image::Image> usd = render("robot.usda", { "--frame", "49" });
-    const boost::shared_ptr<v3d::image::Image> rib = render("robot.rib", {});
-    BOOST_REQUIRE(usd && rib);
-    BOOST_REQUIRE_EQUAL(usd->width(), rib->width());
-    BOOST_REQUIRE_EQUAL(usd->height(), rib->height());
-
-    const std::array<float, 16> ours = blocksOf(*usd);
-    const std::array<float, 16> theirs = blocksOf(*rib);
-    for (std::size_t block = 0; block < ours.size(); block++) {
-        BOOST_TEST_INFO("block " << block << ": " << ours.at(block) << " against " << theirs.at(block));
-        BOOST_CHECK_LE(std::fabs(ours.at(block) - theirs.at(block)), 0.02F + (0.1F * theirs.at(block)));
-    }
-    // the sun stands at -x, so the picture's left half, toward -x, is the brighter
-    const auto side = [](const std::array<float, 16>& blocks, std::size_t from) {
-        return blocks.at(from + 4) + blocks.at(from + 8) + blocks.at(from + 12);
-    };
-    BOOST_CHECK_GT(side(ours, 1), side(ours, 2));
-    BOOST_CHECK_GT(side(theirs, 1), side(theirs, 2));
 }
 
 };  // namespace

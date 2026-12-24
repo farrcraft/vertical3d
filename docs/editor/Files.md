@@ -12,9 +12,11 @@ A project is a directory, held by `v3d::editor::store::Project`:
   project.json     the manifest
   scenes/          scene documents; the first one listed is the one the editor edits
   assets/          textures and imported source files, as ordinary files
+    textures/      images an import found within a file, which a save does not make
   cache/           data that can be rebuilt; safe to delete
   renders/         pictures the renderer writes
   autosave/        recovery data
+  presets/         presets of the project's own, which a save does not make
 ```
 
 The manifest is a JSON document, written atomically by `asset::writeDocument`:
@@ -47,9 +49,9 @@ A scene document is a SQLite database, read and written by `v3d::editor::store::
 
 **The header.** The database's `application_id` is `0x56334453` ("V3DS"), so a database another
 program wrote is refused. Its `user_version` is the version of the tables,
-`store::Scene::SCHEMA_VERSION`, which is 6.
+`store::Scene::SCHEMA_VERSION`, which is 7.
 
-**The tables.** All six are `STRICT`, so a value of the wrong type is refused as it is written.
+**The tables.** All seven are `STRICT`, so a value of the wrong type is refused as it is written.
 
 | Table | Column | Holds |
 |---|---|---|
@@ -76,16 +78,21 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `count` | How many keys it has |
 | | `keys` | 20 bytes a key: the frame, value, in slope and out slope as floats, then the interpolation (0 step, 1 linear, 2 Bezier) and whether it is automatic as a byte each, then two bytes of padding |
 | `geometry` | `id` | The geometry's id, which a mesh's payload names, the primary key |
-| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 2 |
+| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 3 |
 | `geometry_buffers` | `geometry` | The geometry the blob belongs to. Deleting the geometry deletes its blobs |
 | | `role`, `count`, `data` | As in `buffers`: what the blob is, how many entries it holds, and the entries |
+| `materials` | `id` | The material's id, a UUID as text in lower case, the primary key |
+| | `name` | What the material is called |
+| | `type_version` | The version of its payload, `store::MaterialCodec::VERSION`, which is 2 |
+| | `payload` | A JSON object of what the material holds. The table checks that it is JSON |
 
-**The kinds**, each at version 2. Every kind's payload holds `order`, the item's rotation order,
-as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what the table gives:
+**The kinds**, a mesh at version 3 and the others at version 2. Every kind's payload
+holds `order`, the item's rotation order, as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what
+the table gives:
 
 | Kind | Payload | Blobs |
 |---|---|---|
-| `mesh` | `geometry`, the id of the geometry it shows | None |
+| `mesh` | `geometry`, the id of the geometry it shows, and `materials`, an object that holds the id of the material on each slot, by the slot's name. A slot with none has no entry | None |
 | `camera` | `projection` (`perspective` or `orthographic`), `fov` in degrees, `extent`, `clipping` as `[near, far]` | None |
 | `light` | `type` (`point`, `distant` or `spot`), `colour` as three numbers, `intensity`, `cone` and `delta` in radians | None |
 | `group` | `{}` | None |
@@ -115,6 +122,28 @@ shared one saves its attributes once. A geometry is these blobs:
   name follows, in UTF-8. Then come the values, `count` of them, one for each part of the
   domain. A Bool is a byte of 0 or 1, an Int a signed 32-bit integer, and the others 1, 2, 3 or 4
   floats.
+- `slots`: the names of the material slots, in order. Each is its length in bytes, an unsigned
+  32-bit integer, then the name in UTF-8. The attribute `material` holds the slot each face is in.
+
+**A material is a record of its own.** `MaterialCodec` writes and reads its payload. Every material
+the scene holds is written, though no item uses it. The payload has four fields:
+
+- `surface`, `displacement` and `volume`: the terminal's shader, or `null` for none. A shader is
+  `definition`, `version`, `inputs` and `position`.
+- `nodes`: the pattern nodes by their names, each with `definition`, `inputs` and `position`.
+
+`position` is where the [pattern graph](Scene.md#panels) shows the shader or the node: two
+numbers, or `null` when it was never moved.
+
+`inputs` holds the inputs an artist set, by their names, and no other. Each is an object of one
+field, which says what feeds the input:
+
+| Field | Holds |
+|---|---|
+| `constant` | `type`, MaterialX's name for the type, such as `color3`. `value`: a boolean, a number, an array of 2 to 4 numbers or a string, as the type has it. `colour_space`, which may be empty |
+| `texture` | `file`, `colour_space` and `uvs` as strings. `wrap_u` and `wrap_v`: `repeat`, `clamp` or `mirror`. `filter`: `linear`, `closest` or `cubic`. `offset` and `uv_scale`, two numbers each. `rotation` in radians. `channel`: `all`, `red`, `green`, `blue` or `alpha`. `scale` and `bias`, four numbers each. `normal_scale`. `green`: `up` or `down` |
+| `attribute` | `name`, the mesh attribute's |
+| `output` | `node` and `output`, the pattern node's name and its output's |
 
 **Each curve item stores its own curves.** Two items that share a `curve::Curves` are written
 with a copy each, and read back as two.
@@ -139,16 +168,21 @@ on the edge it was on.
 **Reading.** `store::Scene::read` replaces the whole scene, in the saved order, with the saved
 document ids and parents, and nothing comes back selected. It returns a `type::Failure`, and
 leaves the scene untouched, if any of the following is true. The reason names the document, then
-the item or curve at fault, then what is wrong with it. A null scene is a caller's bug and throws
+the item, curve or material at fault, then what is wrong with it. A null scene is a caller's bug
+and throws
 `std::invalid_argument`.
 
 - the file is not a database, or its `application_id` is not the editor's
-- its schema version, or any item's or geometry's type version, is newer than this build's, or
+- its schema version, or any item's, geometry's or material's type version, is newer than this
+  build's, or
   is one no build wrote
 - an item's kind is not one this build reads
 - a payload is missing a field its version defines, has one it does not define, or has a value
   of the wrong type or out of range. An `order` that is not one of the six is out of range
-- a mesh names a geometry the document does not hold, or a mesh at version 2 has blobs of its own
+- a mesh names a geometry the document does not hold, or a mesh at version 2 or 3 has
+  blobs of its own
+- a mesh gives a material to a slot its geometry does not have, or names a material the document
+  does not hold
 - a geometry lacks one of its three blobs, or has a blob its version does not define. An
   attribute's blob that is out of the numbering counts as one
 - a blob's `count` does not fill it exactly, a number in it is not finite, or a Bool is neither 0
@@ -166,9 +200,14 @@ the item or curve at fault, then what is wrong with it. A null scene is a caller
   build's curves
 - a curve's keys do not fill their blob, are not finite, do not rise in frame, or have an
   interpolation that is not step, linear or Bezier
+- a material's id is not a UUID in lower case, or is the nil one
 - the timeline's rate is not a positive number, its range runs backwards, or its frame is
   outside the range
 - the unit of length is a symbol this build does not have
+
+A material's values are not checked against its shader's ranges, so a document with one out of range
+reads. A material whose name an earlier one has reads with a number after its name, and the next
+save writes that name.
 
 **Writing.** `store::Scene::write` writes in one transaction. A write that fails at any point leaves
 the document as the last save left it, and a document the write was making is removed. It returns
@@ -191,7 +230,15 @@ write to that document:
 - writes the row of each curve that is new or whose keys changed, and deletes the row of each
   curve the scene no longer has. A curve belongs to the scene rather than to its item, so a key
   does not move the item's revision
+- writes the row of each material that is new or differs from the one saved, and deletes the row of
+  each the scene no longer holds
 - writes `next_id`, the timeline, the render settings and the unit of length
+
+An item's material is written only for a slot its geometry has, and only when the scene holds the
+material.
+
+A material that would not read back as it is stops the write, and the reason names it. A constant
+whose value is not of its type is one, and so is a number that is not finite.
 
 A write to any other path, a document the store has neither written nor read, is written whole:
 everything it held is deleted and every item is written. The next write after a write that
@@ -212,21 +259,26 @@ that does not move it is not saved.
 
 Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions
 1 to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column.
-Versions 1 to 5 have no `geometry` or `geometry_buffers` table. A read takes an older document
+Versions 1 to 5 have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no
+`materials` table. A read takes an older document
 as it is. Every item of a version 1 document is at the top of the scene, and nothing in a
 version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty name,
-and every item of a version 1 to 4 document is shown in the views and in renders. The first
-write to it adds what it lacks and sets the version to 6, in the same transaction as the rest of
+and every item of a version 1 to 4 document is shown in the views and in renders. A version 1 to 6
+document has no materials. The first
+write to it adds what it lacks and sets the version to 7, in the same transaction as the rest of
 the write.
 
-Every kind and the geometry are at version 2, and the curves at version 1. A geometry at
-version 1 has its three blobs alone, and reads with no attributes, so every face is flat. The
-first write to the document writes every such geometry again at version 2, under its id, whether
-it changed or not. A row at version 1 of its kind has no `order` in its payload, and its item
-turns in `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in
-`buffers`, so each one reads back with geometry of its own. A read takes such a row as it is. The
-first write to the document writes every such row again at version 2, whether its item changed
-or not, so the write leaves no row at version 1.
+A mesh and the geometry are at version 3, the other kinds and the materials at version 2, and the
+curves at version 1. A material at version 1 has no `position` on its shaders and nodes, and reads
+with none. Its row is written at version 2 when the material changes. A geometry at version 1 has
+its three blobs alone, and reads with no attributes, so every face is flat. One at version 2 has no
+`slots` blob, and reads with no material slots. A mesh at version 2 has no `materials`, and reads
+with none on any slot. The first write to the document writes every geometry at an older version
+again at version 3, under its id, whether it changed or not. A row at version 1 of its kind has no
+`order` in its payload, and its item turns in `XYZ`. A mesh at version 1 has an empty payload and
+holds its geometry's three blobs in `buffers`, so each one reads back with geometry of its own. A
+read takes such a row as it is. The first write to the document writes every row at an older
+version again at its kind's version, whether its item changed or not.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,
 and no edit is pending. A read changes no item's values, which
@@ -244,10 +296,10 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 - The current project starts as the directory `Vertical3D/project` in the user's documents
   folder, which `engine::documentsPath()` gives. A save makes it. An editor with no identity,
   as in a test, starts it beside the executable instead.
-- **Open** (Ctrl+O, or File > Open) shows the file chooser in open mode, filtered to `.json`, to
+- **Open** (Ctrl+O, or File > Open) shows the platform's file dialog, filtered to `.json`, to
   pick a project's manifest. A successful open makes that project current and clears the history.
 - **Save** (Ctrl+S, or File > Save) writes to the current project without asking.
-- **Save As** (File > Save As) shows the chooser in save mode. The name typed is a new project
+- **Save As** (File > Save As) shows the platform's save dialog. The name typed is a new project
   directory, which must not exist yet. A successful write makes it the current project.
 - **A save that fails is refused**, Save, Save As and the Save answer alike. `Project` and
   `Document` return the store's `type::Failure`. The notice gives its reason, which names the
@@ -256,9 +308,21 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 - **An open that fails is refused** the same way. The notice gives the reason, which names the
   manifest or the scene, and the document is left as it was.
 
-The chooser is `ui::shell::FileChooser`. It drives the `chooser` container laid out in
-`data/vgui.json`: a file list, a name box, and Accept and Cancel buttons. Those send
-`project::chooser::pick`, `project::chooser::accept` and `project::chooser::cancel`.
+**Choosing a file.** Every menu item that needs a file asks for it through
+`app::project::FileChoice` in `src/app/project/`, which shows the platform's dialog with
+[`ui::shell::FileDialog`](../api/ui/ShellComponents.md#filedialog). The items are Open, Save As,
+each import and export, and the export and import of a workspace.
+
+- **The command returns while the dialog is up.** `Controller::tick()` calls
+  `FileDialog::update()`, which carries out the rest of the command once the user has answered.
+- **The dialog starts in the directory that holds the project**, or in the project's own for an
+  export. A directory that does not exist is replaced by the nearest above it that does.
+- **A name typed with none of the format's extensions is given the first.** The platform asks before
+  it answers with a file that exists. It is not asked about the name an extension makes, so the
+  editor's prompt asks before that one is replaced.
+- **A cancel does nothing.** A dialog that fails, or one asked for while another is up, is refused
+  with the reason.
+- **A script passes a path instead.** A headless editor has no dialog.
 
 **Autosave.** While the project has unsaved changes, the editor autosaves it every 60 seconds
 (`Document::autosaveInterval`). An autosave writes the scene's changes into a recovery
@@ -293,8 +357,10 @@ all ask first when the project is dirty. A prompt offers three answers:
 
 A clean project does not ask. A close that arrives while the prompt is up is ignored. The prompt
 is `ui::shell::Prompt`, driving the `prompt` container laid out in `data/vgui.json`. Its three
-buttons send `project::prompt::answer0` to `answer2`. The tools still take clicks beside it, as
-they do beside the file chooser.
+buttons send `project::prompt::answer0` to `answer2`. The tools still take clicks beside it.
+
+Open asks before it shows the file dialog. The editor's other windows take changes while the dialog
+is up, so changes made to a clean project by then are asked about before the chosen project is read.
 
 ## Importing
 
@@ -305,7 +371,10 @@ the top of the import become the selection. `Document::importScene()` does the w
 that calls it gets the same import. A script imports a file it names through
 `project::import_scene`, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes.
 
-The file is read by `interchange::readGltf()` or `interchange::usd::read()`, described in
+File > Import > Texture Set reads images into a material instead, as [Texture sets](#texture-sets)
+describes.
+
+The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, described in
 [api/Interchange.md](../api/Interchange.md), and `editor::importScene()` in
 `src/scene/Import.h` makes the items from either:
 
@@ -332,8 +401,11 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
     back onto the points as a colour does.
   - **Creases** go on the edges and vertices the file's points became.
   - **Left out, with a note:** an attribute that does not hold one value for each part of its
-    domain, and one whose name another attribute of the mesh has. A crease at points no edge
+    domain, and one whose name another attribute of the mesh has. The names of the layers the
+    editor gives a meaning, such as `material`, are taken too. A crease at points no edge
     joins is left out too.
+- **Materials.** Each material of the file becomes one of the scene's, as
+  [below](#imported-materials).
 - **Cameras and lights.** A file's camera or light points along -z and the editor's along +z, so
   each is turned half a turn about its own y. Its children and its keys are turned back, so they
   stay where the file put them. A perspective angle is taken across the picture's shorter side.
@@ -356,11 +428,77 @@ The file is read by `interchange::readGltf()` or `interchange::usd::read()`, des
 
 Background: [ADR-0140](../adr/editor/0140-editor-a-project-names-its-unit-of-length.md)
 
-What the file holds that the editor cannot, such as a skin, a mesh of lines or a material, is
-logged as a warning, one line each, and the outcome counts them. A file that cannot be read is
-refused, and the document is left as it was.
+What the file holds that the editor cannot, such as a skin or a mesh of lines, is logged as a
+warning, one line each, and the outcome counts them. A file that cannot be read, or that holds
+neither an item nor a material, is refused, and the document is left as it was.
 
 Background: [ADR-0122](../adr/editor/0122-editor-import-gltf-and-usd-as-scenes-of-items.md)
+
+### Imported materials
+
+A file's materials are read as OpenPBR's, as [api/Interchange.md](../api/Interchange.md) describes.
+`look::importMaterials()` in `src/scene/look/Imported.h` makes them the scene's:
+
+- **Every material is kept**, whether a mesh wears it or not, under the name the file gives it. A
+  name that is taken gains a number, as [Scene.md](Scene.md#materials) says. Each has a new id, so
+  a file imported twice gives two of each.
+- **Slots.** A mesh's slots become its geometry's, and each face is in the slot it was in. Each item
+  of the mesh wears the material the file gives each slot. Triangles in different slots are not
+  joined into a quad.
+- **UVs and attributes.** An import names a mesh's first UV set `uv` and its first colour `color`,
+  so what reads them by the file's names reads those layers. A texture that names a UV set its mesh
+  does not have reads the first, because Blender renames that set in a stage and not in its
+  materials. When meshes that share a material would each need another name, the file's name is
+  kept, and a note says so.
+- **A surface that is not read**, such as one in OSL, leaves a material of OpenPBR's defaults. The
+  mesh still wears it, and it can be edited.
+- **A value that is not finite** is left out with a note, since a document cannot save it.
+
+**A texture names its file where it is**, by its whole path, and nothing is copied. An image with
+no file of its own, inside a `.glb`, a `.usdz` or a data URI, is written into the project's
+`assets/textures/` folder, and the texture names it there. The import makes the folder when the
+project does not have it.
+
+- `keepImages()` in `src/document/HeldImages.h` writes them. Only an image a material names is
+  written.
+- A file already there with the same bytes is used as it is. One with other bytes is left alone,
+  and the new image's name gains `_1`, `_2` and so on.
+- Undoing the import leaves the images, so that a redo finds them. A project saved under a new name
+  still names them in the folder they were written to.
+- An image that cannot be written refuses the import.
+
+Background: [ADR-0326](../adr/scene/0326-interchange-files-carry-the-editors-openpbr-materials.md)
+
+### Texture sets
+
+File > Import > Texture Set (`project::import::textures`) chooses one image of a texture set. The
+whole set is read into a new material, named for the set, which every selected mesh then wears on
+every face. It is one change, and one undo takes it back. `Document::readTextures()` does the work.
+It takes a folder too, and can also:
+
+- read by a preset it is given the name of;
+- read one set of a folder that holds several, by its name, without which such a folder is refused;
+- read into one of the scene's materials, whose other inputs it leaves alone.
+
+A script does each of these with `material::read_textures`, as
+[Scripting.md](Scripting.md#materials) describes.
+
+**The presets** are the library's defaults and the project's own, each a `.json` file in
+`presets/textures/` in the project's directory. A project's preset that has a default's name takes
+its place, and any other is used only by name. One that is not sound is logged as a warning, and
+stops no other. [api/Materials.md](../api/Materials.md#texture-sets) describes
+the document and how a set is found.
+
+**What is left out**, such as an ambient occlusion, is logged as a warning, and the notice counts
+the notes.
+
+**A colour is in the space** its file states, or else its preset's. The editor uses the built-in
+colour configuration, which has no file rules to follow.
+
+**A texture names its file by its whole path**, since a render takes a relative one from the working
+directory.
+
+Background: [ADR-0325](../adr/scene/0325-materials-texture-sets-are-read-and-written-by-presets.md)
 
 ## The scene an export writes
 
@@ -370,14 +508,18 @@ document's items back, where they were at every frame.
 
 - **Nodes.** Each item becomes one node, parents before their children, with its name, its
   flags, its placement and its rotation order. A mesh's node names a mesh, a camera's a camera, a
-  light's a light, a curve item's curves, and a group's nothing. Items that share a geometry name
-  one mesh. A camera or a light is turned half a turn about its own y, and its children are
+  light's a light, a curve item's curves, and a group's nothing. Items that share a geometry
+  and wear the same materials name one mesh, and each other choice of materials is a mesh of its
+  own. A camera or a light is turned half a turn about its own y, and its children are
   turned back.
 - **Meshes.** Faces run counter-clockwise. `normals` gives each corner the normal it is lit by.
   Each UV and colour layer is carried on the part that holds it, in the mesh's order, so the
   first UV set and the first colour are first. Creases are carried on their edges and points.
   Every other layer on points, faces or corners is carried on its part among the mesh's others,
   and one on edges is left out with a note.
+- **Materials.** Every material of the scene, worn or not. A texture names its file by its whole
+  path. A mesh has its geometry's slots, each with the material the item wears in it, and its
+  `material` layer is the faces' slots.
 - **Cameras and lights.** A lens is given for a picture of the render's size. Its angle runs
   from the bottom of the picture to the top, its aspect is the render's, and an orthographic
   extent is half the width and half the height. A spot light's cones are its cone, and its cone
@@ -399,21 +541,23 @@ Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-read
 
 File > Export > glTF (`project::export::gltf`) chooses a `.glb` or `.gltf` file to write, File >
 Export > USD (`project::export::usd`) a `.usda`, `.usdc`, `.usd` or `.usdz` stage, and File >
-Export > RIB (`project::export::rib`) a `.rib` file. The chooser opens in the project's
-directory, asks before it replaces a file, and gives a name typed without one of the format's
-extensions the first of them. An export makes the file's directory when it is missing, which it
-is for a project not yet saved. An export changes nothing in the document, so it is not in the
-history and leaves the project as clean or as changed as it was.
+Export > RIB (`project::export::rib`) a `.rib` file. The dialog starts in the project's
+directory, as [Choosing a file](#open-save-and-save-as) says. An export makes the file's directory
+when it is missing. An export changes nothing in the document, so it is not in the history and
+leaves the project as clean or as changed as it was.
 
 A script exports through `project::export_scene`, whose `file` chooses the format by its
 extension, as [Scripting.md](Scripting.md#commands-a-script-can-run) describes. The menu's three
 entries are not commands a script can run.
 
 `Document::exportScene()` writes glTF and USD. `editor::exportScene()` in `src/scene/Export.h`
-makes an interchange scene, and `interchange::writeGltf()` or `interchange::usd::write()`,
-described in [api/Interchange.md](../api/Interchange.md), writes it. A glTF file is written in
-metres, and a stage in the scene's unit of length. What the scene holds that the file cannot,
-such as a curve in glTF, is logged as a warning, one line each, and the notice counts it.
+makes an interchange scene, and `interchange::gltf::write()` or `interchange::usd::write()`,
+described in [api/Interchange.md](../api/Interchange.md), writes it. It gives the writer
+MaterialX's libraries, and the colour conversion and the images of `api/material/textures`. The
+images of a `.gltf` or a stage go in a folder beside it, named after it with `_textures`. A glTF
+file is written in metres, and a stage in the scene's unit of length. What the scene holds that the
+file cannot, such as a curve in glTF, is logged as a warning, one line each, and the notice counts
+it.
 
 ## RIB export
 
@@ -436,8 +580,11 @@ editor. The scene document stays the editor's own format, and the offline render
   active view's shot. With no active view, as in a headless run, it renders from the first
   camera item, and a scene with none is refused. Either way the camera takes the picture's size
   and frame aspect
-- `Surface "matte"` after `WorldBegin`, so that the lights shade every surface. RI's default
-  surface, `constant`, ignores lights
+- after `WorldBegin`, a block for each material that a rendered mesh wears. Its
+  `Bxdf "materialx"` names the MaterialX document the export writes and the material in it, and
+  its `Attribute "moya" "string materialName"` gives the scene's name for it. Then
+  `Attribute "moya" "string[1] materials"` lists one slot with no material, for whatever lists no
+  other
 - inside `WorldBegin` and `WorldEnd`, every light first, as a `LightSource` of RI's standard
   shader for its type: `pointlight`, `distantlight` or `spotlight`. Each has its `intensity`,
   its `lightcolor`, and a `from` in world space where the scene's evaluation puts the light. A
@@ -448,12 +595,17 @@ editor. The scene document stays the editor's own format, and the offline render
   name, the item's own, and a `ConcatTransform` of its local matrix. A mesh's block then has one
   `PointsPolygons` of its triangles, and the blocks of the items beneath it follow inside it.
   The mesh's normals, UVs and colours are its `N`, `st` and `Cs`, as
-  [Rendering.md](Rendering.md) gives them. A curve item that renders writes its curves as RI
-  `Curves` in its block. A block is written only when a mesh or a curve that renders is inside
-  it, so a camera, a light, or a group with neither beneath it writes none
+  [Rendering.md](Rendering.md) gives them. A mesh that wears materials lists them by slot in
+  `Attribute "moya" "string[n] materials"`, and its `uniform int slot` gives each triangle its
+  slot. The list is written only where it differs from the one in force. A curve
+  item that renders writes its curves as RI `Curves` in its block. A block is written only when a
+  mesh or a curve that renders is inside it, so a camera, a light, or a group with neither beneath
+  it writes none
 - every face is cut into triangles as `brep::triangulateFace()` cuts it, because RI draws a
   polygon only when it is convex and flat, and a face of more than three corners need be
-  neither. Each triangle winds as its face's loop does
+  neither. Each triangle winds counter-clockwise seen from outside, the reverse of its face's loop.
+  RI turns the front of a polygon with the hand of the space it is in, and the world is
+  right-handed
 - geometry that two or more rendered items show is written once, as an object that each of
   their blocks places with `ObjectInstance`, as
   [Rendering.md](Rendering.md#what-is-rendered) describes
@@ -461,11 +613,17 @@ editor. The scene document stays the editor's own format, and the offline render
 RI lights only what is declared after a light, so the lights come before every mesh whatever
 the scene's order. RI also turns a light off when the block it was declared in ends, so a light
 is written at world level from its world matrix rather than inside its parent's block. A camera
-item is never written as an item. The export writes no materials, so every surface is matte, in
-the colours its `Cs` gives, or white without them. [offline/](../offline/README.md) covers what
+item is never written as an item. [offline/](../offline/README.md) covers what
 moya does with the file.
 
-A request the handler refuses ends the export. The handler is sent nothing after it, and
+**The materials are a MaterialX document**, a file beside the RIB file with the picture's name and
+the extension `.mtlx`. A scene in which no rendered mesh wears a material writes none. RIB's own
+`Pattern` and `Bxdf` parameters have no colour space, and a document keeps each colour's. The RIB
+file names the document by its path, so one that moves has to be named again.
+[Rendering.md](Rendering.md#materials) says what the document holds.
+
+A request the handler refuses ends the export. A material that cannot be written ends
+it too, and so does a document that cannot. The handler is sent nothing after it, and
 `shoot()` and `writeShot()` return the refusal. A file that cannot be written is such a
 refusal, and the export's notice gives the file and the reason. `Batch::start()` returns it and
 starts no render, and the batch's notice gives it.

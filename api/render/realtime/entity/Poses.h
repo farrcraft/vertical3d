@@ -56,9 +56,10 @@ class Poses final {
  * Pose every entity carrying an ecs::component::Transform and a component::Mesh whose entry has
  * a skin. Sampling happens on the CPU.
  *
- * An entity with an ecs::component::Playback is sampled from it, drawn alpha of the way from its
- * previous step, and blended out of the clip it is fading from. One with none, or
- * playing nothing, stands in its rest pose. An entity whose handle was released is skipped.
+ * An entity with an ecs::component::Mixer is sampled from it, drawn alpha of the way from its
+ * previous step. One with none, or playing nothing, stands in its rest pose. The skeleton's
+ * constraints then solve over that pose with the mixer's springs, and step none of them. An entity
+ * whose handle was released is skipped.
  *
  * Called once a frame, before Lit::scene(), while the frame is built.
  *

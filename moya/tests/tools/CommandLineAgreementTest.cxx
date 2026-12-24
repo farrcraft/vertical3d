@@ -321,7 +321,7 @@ def Scope "Looks" {
     const std::string fed = parametersIn(usd.printed, "connection \"/Looks/painted/Surface.base_color\"");
     BOOST_TEST(fed.find("    from handle = shader \"/Looks/painted/blocks\"\n") != std::string::npos, usd.printed);
     BOOST_TEST(ri.printed.find("    from handle = shader \"/Looks/painted/blocks\"") != std::string::npos, ri.printed);
-    BOOST_TEST(parametersIn(usd.printed, "instance \"/wall\"").find("    material handle = material \"/Looks/painted\"\n") != std::string::npos, usd.printed);
+    BOOST_TEST(parametersIn(usd.printed, "instance \"/wall\"").find("    material handle[1] = material \"/Looks/painted\"\n") != std::string::npos, usd.printed);
 
     boost::system::error_code ignored;
     for (const boost::filesystem::path & file : { stage, rib }) {

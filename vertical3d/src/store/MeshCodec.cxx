@@ -12,6 +12,7 @@
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/brep/Vertex.h>
+#include <api/material/Id.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -23,6 +24,7 @@
 #include <cstdint>
 #include <expected>
 #include <numeric>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -170,6 +172,16 @@ std::vector<v3d::brep::Index> readOrder(const v3d::brep::BRep& mesh) {
 }
 
 /**
+ * Write a name: its length, then its bytes.
+ **/
+void putName(std::vector<std::byte>* bytes, const std::string& name) {
+    put(bytes, static_cast<std::uint32_t>(name.size()));
+    for (const char letter : name) {
+        put(bytes, letter);
+    }
+}
+
+/**
  * One attribute's blob: its domain, type and name, then its values.
  *
  * @param order the parts whose values are written, in order
@@ -178,12 +190,37 @@ Buffer encodeAttribute(std::size_t place, const v3d::brep::Layer& layer, const s
     Buffer buffer{ .role = attributeRole(place), .count = order.size() };
     put(&buffer.data, codeOf(DOMAINS, layer.domain));
     put(&buffer.data, codeOf(TYPES, layer.type));
-    put(&buffer.data, static_cast<std::uint32_t>(layer.name.size()));
-    for (const char letter : layer.name) {
-        put(&buffer.data, letter);
-    }
+    putName(&buffer.data, layer.name);
     putValues(&buffer.data, layer.values, order);
     return buffer;
+}
+
+/**
+ * Give a mesh the material slots their blob names.
+ **/
+std::expected<void, v3d::type::Failure> decodeSlots(const Blob& blob, v3d::brep::BRep* mesh) {
+    Cursor cursor(blob.data);
+    std::size_t left = blob.data.size();
+    for (std::int64_t entry = 0; entry < blob.count; entry++) {
+        if (left < sizeof(std::uint32_t)) {
+            return v3d::type::fail("its slots do not fill their blob exactly");
+        }
+        const std::uint32_t length = cursor.next<std::uint32_t>();
+        left -= sizeof(std::uint32_t);
+        if (length > left) {
+            return v3d::type::fail("its slots do not fill their blob exactly");
+        }
+        std::string name(length, '\0');
+        for (char& letter : name) {
+            letter = cursor.next<char>();
+        }
+        left -= length;
+        mesh->slots().push_back(name);
+    }
+    if (blob.count < 0 || left != 0) {
+        return v3d::type::fail("its slots do not fill their blob exactly");
+    }
+    return {};
 }
 
 /**
@@ -228,6 +265,29 @@ std::expected<void, v3d::type::Failure> decodeAttribute(const Blob& blob, v3d::b
     return {};
 }
 
+/**
+ * The material each slot has, from a mesh's payload.
+ **/
+std::expected<scene::item::Mesh::Mapping, v3d::type::Failure> readMaterials(const boost::json::value& value, const v3d::brep::BRep& geometry,
+    const Records& records) {
+    if (!value.is_object()) {
+        return v3d::type::fail("its materials are not an object");
+    }
+    scene::item::Mesh::Mapping materials;
+    for (const auto& [key, held] : value.as_object()) {
+        const std::string slot(key);
+        if (std::ranges::find(geometry.slots(), slot) == geometry.slots().end()) {
+            return v3d::type::fail("its geometry has no material slot " + slot);
+        }
+        const std::optional<v3d::material::Id> id = v3d::material::Id::parse(std::string(word(held)));
+        if (!id || !records.holds(*id)) {
+            return v3d::type::fail("the material of its slot " + slot + " is not one the document holds");
+        }
+        materials[slot] = *id;
+    }
+    return materials;
+}
+
 };  // namespace
 
 /**
@@ -267,6 +327,11 @@ std::vector<Buffer> MeshCodec::encode(const v3d::brep::BRep& mesh) {
         buffers.push_back(encodeAttribute(place, layer,
             layer.domain == v3d::brep::Domain::Edge ? numbered : identity(counts.at(static_cast<std::size_t>(layer.domain)))));
     }
+    Buffer slots{ .role = "slots", .count = mesh.slots().size() };
+    for (const std::string& name : mesh.slots()) {
+        putName(&slots.data, name);
+    }
+    buffers.push_back(slots);
     return buffers;
 }
 
@@ -276,8 +341,12 @@ std::expected<void, v3d::type::Failure> MeshCodec::decode(std::int64_t version, 
     if (!blobs.contains("vertices") || !blobs.contains("edges") || !blobs.contains("faces")) {
         return v3d::type::fail("it does not have its vertices, edges and faces");
     }
-    // a geometry at version 1 has no attributes, and one at version 2 has them in their order
-    const std::size_t attributes = blobs.size() - 3;
+    // a geometry has its slots from version 3, and its attributes, in their order, from version 2
+    const std::size_t fixed = version >= 3 ? 4 : 3;
+    if (version >= 3 && !blobs.contains("slots")) {
+        return v3d::type::fail("it does not have its slots");
+    }
+    const std::size_t attributes = blobs.size() - fixed;
     for (std::size_t place = 0; place < attributes; place++) {
         if (version < 2 || !blobs.contains(attributeRole(place))) {
             return v3d::type::fail("it has blobs its version does not define");
@@ -328,6 +397,11 @@ std::expected<void, v3d::type::Failure> MeshCodec::decode(std::int64_t version, 
             return added;
         }
     }
+    if (version >= 3) {
+        if (auto named = decodeSlots(blobs.at("slots"), mesh); !named) {
+            return named;
+        }
+    }
 
     // a reference out of range would make the wireframe and the picker index past the end of
     // the mesh, so it is refused here rather than found by whatever reads it first
@@ -363,7 +437,16 @@ bool MeshCodec::buffered() const noexcept {
  **/
 boost::json::object MeshCodec::payload(const scene::item::Item& item, const Records& records) const {
     boost::json::object payload;
-    payload["geometry"] = records.idOf(*static_cast<const scene::item::Mesh&>(item).geometry());
+    const scene::item::Mesh& mesh = static_cast<const scene::item::Mesh&>(item);
+    payload["geometry"] = records.idOf(*mesh.geometry());
+    // an entry that names no slot or no material of the document's says nothing, and would not read
+    boost::json::object materials;
+    for (const std::string& slot : mesh.geometry()->slots()) {
+        if (const v3d::material::Id id = mesh.material(slot); records.holds(id)) {
+            materials[slot] = id.text();
+        }
+    }
+    payload["materials"] = materials;
     return payload;
 }
 
@@ -375,7 +458,8 @@ Decoded MeshCodec::read(std::int64_t version, const boost::json::object& payload
         return exactly(payload, {}).and_then([&]() { return decode(1, blobs, geometry.get()); })
             .transform([&]() -> boost::shared_ptr<scene::item::Item> { return boost::make_shared<scene::item::Mesh>(geometry); });
     }
-    if (auto fields = exactly(payload, { "geometry" }); !fields) {
+    auto fields = version == 2 ? exactly(payload, { "geometry" }) : exactly(payload, { "geometry", "materials" });
+    if (!fields) {
         return std::unexpected(std::move(fields.error()));
     }
     if (!blobs.empty()) {
@@ -386,7 +470,15 @@ Decoded MeshCodec::read(std::int64_t version, const boost::json::object& payload
     if (!geometry) {
         return v3d::type::fail("its geometry is not one the document holds");
     }
-    return boost::make_shared<scene::item::Mesh>(geometry);
+    boost::shared_ptr<scene::item::Mesh> mesh = boost::make_shared<scene::item::Mesh>(geometry);
+    if (version >= 3) {
+        const std::expected<scene::item::Mesh::Mapping, v3d::type::Failure> materials = readMaterials(payload.at("materials"), *geometry, records);
+        if (!materials) {
+            return std::unexpected(materials.error());
+        }
+        mesh->materials(*materials);
+    }
+    return mesh;
 }
 
 };  // namespace v3d::editor::store

@@ -14,6 +14,7 @@
 #include <moya/libmoya/geometry/Geometry.h>
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
+#include <moya/libmoya/geometry/internal/Displaced.h>
 #include <moya/libmoya/geometry/internal/Displace.h>
 #include <moya/libmoya/geometry/internal/LightShapes.h>
 #include <moya/libmoya/geometry/internal/Piece.h>
@@ -33,9 +34,9 @@
 #include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
+#include <moya/libmoya/kernel/surface/Instance.h>
 #include <moya/libmoya/kernel/surface/Material.h>
 #include <moya/libmoya/kernel/surface/Primvar.h>
-#include <moya/libmoya/material/Compile.h>
 #include <moya/libmoya/scene/Declaration.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Kind.h>
@@ -164,9 +165,28 @@ std::size_t widthOf(std::uint32_t number) {
     return number < kernel::surface::kFirstNamed ? 3U : 0U;
 }
 
+/**
+ * The shading normal at each corner of a cut surface's triangles, from the limit's normal at each
+ * place. A face that is not displaced shades with its limit normals. A displaced one shades with
+ * its own, which a normal of zero gives it.
+ **/
+Spread normalsOf(const std::vector<float> & normals, const subdivision::Tessellation & tessellation, const Displaced & displaced) {
+    Spread out { .perPrimitive = 3, .values = {} };
+    out.values.reserve(tessellation.corners.size() * 3U);
+    for (std::size_t corner = 0; corner < tessellation.corners.size(); ++corner) {
+        if (displaced.of(tessellation.faces[corner / 3U]) != Displaced::kNone) {
+            out.values.insert(out.values.end(), 3U, 0.0F);
+            continue;
+        }
+        const auto from = normals.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(tessellation.corners[corner]) * 3U);
+        out.values.insert(out.values.end(), from, from + 3);
+    }
+    return out;
+}
+
 };  // namespace
 
-Walk::Walk(device::CpuDevice & device, const colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, Cache * cache) :
+Walk::Walk(device::CpuDevice & device, const v3d::colour::Config & config, const scene::Scene & scene, const boost::shared_ptr<log::Logger> & logger, Cache * cache) :
     device_(device), config_(config), scene_(scene), logger_(logger), groups_(byGroup(scene)), cache_(cache), programs_(scene, cache) {
     prototypes_.primvarNames = programs_.names();
     if (cache_ != nullptr) {
@@ -187,6 +207,7 @@ Prototypes Walk::take() {
     lights();
     deepen(prototypes_.world, 0);
     cutSurfaces();
+    placeSlots();
     placeVolumes();
     if (cache_ != nullptr) {
         std::erase_if(cache_->pieces_->byIndex, [&](const auto & held) { return !placed_.contains(held.first); });
@@ -256,10 +277,7 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
     out.doubleSided = scene_.value(handle, "doubleSided").integerArray().front() != 0;
     out.priority = scene_.value(handle, "priority").integerArray().front();
     out.caster = scene_.value(handle, "caster").integerArray().front() != 0;
-    const std::optional<scene::Handle> named = scene_.target(handle, "material");
-    if (named) {
-        out.material = material(*named);
-    }
+    out.materials = materials(handle);
     const std::string & kind = scene_.schema().kind(prototype.kind).name;
     const scene::Category category = scene_.schema().category(prototype.kind);
     if (category == scene::Category::Group) {
@@ -287,8 +305,11 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
         if (!placed) {
             return std::nullopt;
         }
-        if (kind != "curves" && out.material != kernel::surface::kNoMaterial && prototypes_.materials[out.material].haired != 0U) {
-            report("material " + scene_.name(*named) + " is a hair's, and shades what is not a curve by its tangent, met at the middle of a fibre");
+        for (const std::uint32_t named : out.materials) {
+            if (kind != "curves" && named != kernel::surface::kNoMaterial && prototypes_.materials[named].haired != 0U) {
+                report("material " + scene_.name(materialHandles_[named]) +
+                    " is a hair's, and shades what is not a curve by its tangent, met at the middle of a fibre");
+            }
         }
         out.kind = Prototype::Geometry;
         out.prototype = *placed;
@@ -328,54 +349,6 @@ std::uint32_t Walk::lightShape(const scene::Handle & handle) {
         cache_->pieces_->byIndex.insert_or_assign(handle.index, pieceOf(index, mark));
         cache_->made_.insert(handle.index);
     }
-    return index;
-}
-
-std::uint32_t Walk::material(const scene::Handle & handle) {
-    const auto found = materialIndex_.find(handle.index);
-    if (found != materialIndex_.end()) {
-        return found->second;
-    }
-    kernel::surface::Material out;
-    std::string space;
-    const std::optional<scene::Handle> surface = scene_.target(handle, "surface");
-    // a displacement that displaces nothing says why wherever its material is used
-    const material::Compiled * displacement = programs_.displacement(handle.index);
-    if (displacement != nullptr && displacement->values.empty()) {
-        for (const std::string & message : displacement->reports) {
-            report(message);
-        }
-    }
-    if (programs_.compiles(handle.index)) {
-        std::vector<std::string> said;
-        out = programs_.place(handle.index, prototypes_, said);
-        for (const std::string & message : said) {
-            report(message);
-        }
-    }
-    // a surface that is not compiled is diffuse, and so is an OSL surface where no OSL runs, each
-    // of the surface node's colour
-    const bool osl = surface && scene_.value(*surface, "language").stringArray().front() == "osl";
-    if (surface && (!programs_.compiles(handle.index) || osl)) {
-        for (const scene::Declaration & declaration : scene_.primvars(*surface)) {
-            if (declaration.name != "Cs" || scene::floatsOf(declaration.type) != 3U) {
-                continue;
-            }
-            const scene::Value & value = scene_.value(*surface, "Cs");
-            const std::vector<float> & floats = value.floatArray();
-            if (floats.size() >= 3U) {
-                out.colour = glm::vec3 { floats[0], floats[1], floats[2] };
-                out.coloured = 1;
-                space = value.space();
-            }
-        }
-    }
-    const auto index = static_cast<std::uint32_t>(prototypes_.materials.size());
-    prototypes_.materials.push_back(out);
-    prototypes_.materialSpaces.push_back(space);
-    prototypes_.materialHandles.push_back(handle);
-    materialIndex_.emplace(handle.index, index);
-    materialHandles_.push_back(handle);
     return index;
 }
 
@@ -678,9 +651,9 @@ void Walk::cutSurfaces() {
     for (const Uncut & uncut : uncut_) {
         const auto placed = placements.find(uncut.index);
         const Placement placement = placed == placements.end() ? Placement {} : placed->second;
-        const material::Compiled * displacement = displacementOf(placement.material);
+        const Displaced displaced = displacedOf(uncut, placement);
         const std::vector<float> measure = dicingOf(camera, edgeLength, placement.transform);
-        const std::string print = fingerprintOf(displacement);
+        const std::string print = fingerprintOf(displaced);
         if (cache_ != nullptr) {
             const auto held = cache_->pieces_->byIndex.find(uncut.handle.index);
             if (held != cache_->pieces_->byIndex.end() && held->second.made && held->second.dicing == measure && held->second.displaced == print) {
@@ -707,22 +680,15 @@ void Walk::cutSurfaces() {
             }
         }
         prototypes_.faces.insert(prototypes_.faces.end(), tessellation.faces.begin(), tessellation.faces.end());
-        // an undisplaced surface shades with its limit normals, a displaced one with its own
-        if (displacement == nullptr) {
+        if (!displaced.everywhere()) {
             const std::vector<float> normals = uncut.surface.normals(floatsOf(samples.values.front()), tessellation);
-            Spread spread { .perPrimitive = 3, .values = {} };
-            spread.values.reserve(tessellation.corners.size() * 3U);
-            for (const std::uint32_t corner : tessellation.corners) {
-                const auto from = normals.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(corner) * 3U);
-                spread.values.insert(spread.values.end(), from, from + 3);
-            }
-            addPrimvar(mesh, kernel::surface::kNormal, 3, spread, std::nullopt);
+            addPrimvar(mesh, kernel::surface::kNormal, 3, normalsOf(normals, tessellation, displaced), std::nullopt);
         }
         addPrimvars(uncut.handle, mesh, [&](scene::Interpolation interpolation, const std::vector<float> & values, std::size_t width) {
             return spreadOverSurface(interpolation, values, width, uncut.surface, tessellation);
         });
-        if (displacement != nullptr) {
-            displace(uncut, tessellation, *displacement, placement.transform, mark);
+        if (!displaced.each.empty()) {
+            displace(uncut, tessellation, displaced, placement.transform, mark);
         }
         if (cache_ != nullptr) {
             Piece piece = pieceOf(uncut.index, mark);
@@ -752,8 +718,8 @@ std::map<std::uint32_t, Walk::Placement> Walk::nearest(const kernel::camera::Cam
     const glm::vec3 eye { camera.toWorld * glm::vec4(0.0F, 0.0F, 0.0F, 1.0F) };
     std::map<std::uint32_t, std::pair<float, Placement>> best;
     // every placement of every surface, down the chains of instances a traversal follows. The
-    // innermost instance of a chain that names a material gives it
-    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the chain's material, then its depth
+    // innermost instance of a chain that names materials gives them
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - who names them, then depth
     const auto place = [&](const auto & self, const Group & group, const glm::mat4 & above, std::uint32_t named, std::uint32_t depth) -> void {
         if (depth == kernel::geometry::kInstanceDepth) {
             return;
@@ -761,9 +727,9 @@ std::map<std::uint32_t, Walk::Placement> Walk::nearest(const kernel::camera::Cam
         for (const std::uint32_t index : group.instances) {
             const Instance & instance = prototypes_.instances[index];
             const glm::mat4 placement = above * instance.transform;
-            const std::uint32_t material = instance.material != kernel::surface::kNoMaterial ? instance.material : named;
+            const std::uint32_t naming = instance.materials.empty() ? named : index;
             if (instance.kind == Prototype::Group) {
-                self(self, prototypes_.groups[instance.prototype], placement, material, depth + 1);
+                self(self, prototypes_.groups[instance.prototype], placement, naming, depth + 1);
                 continue;
             }
             const auto box = boxes.find(instance.prototype);
@@ -773,11 +739,11 @@ std::map<std::uint32_t, Walk::Placement> Walk::nearest(const kernel::camera::Cam
             const float distance = distanceTo(eye, box->second, placement);
             const auto held = best.find(instance.prototype);
             if (held == best.end() || distance < held->second.first) {
-                best[instance.prototype] = std::make_pair(distance, Placement { .transform = placement, .material = material });
+                best[instance.prototype] = std::make_pair(distance, Placement { .transform = placement, .naming = naming });
             }
         }
     };
-    place(place, prototypes_.world, glm::mat4(1.0F), kernel::surface::kNoMaterial, 0);
+    place(place, prototypes_.world, glm::mat4(1.0F), kernel::surface::kNoInstance, 0);
     std::map<std::uint32_t, Placement> out;
     for (const auto & [index, held] : best) {
         out.emplace(index, held.second);
@@ -785,26 +751,20 @@ std::map<std::uint32_t, Walk::Placement> Walk::nearest(const kernel::camera::Cam
     return out;
 }
 
-const material::Compiled * Walk::displacementOf(std::uint32_t material) {
-    if (material >= materialHandles_.size()) {
-        return nullptr;
-    }
-    const material::Compiled * out = programs_.displacement(materialHandles_[material].index);
-    if (out == nullptr) {
-        return nullptr;
-    }
-    for (const std::string & message : out->reports) {
-        report(message);
-    }
-    return out->values.empty() ? nullptr : out;
-}
-
-void Walk::displace(const Uncut & uncut, const subdivision::Tessellation & tessellation, const material::Compiled & displacement, const glm::mat4 & placement,
-    const Mark & mark) {
+void Walk::displace(const Uncut & uncut, const subdivision::Tessellation & tessellation, const Displaced & displaced, const glm::mat4 & placement, const Mark & mark) {
     const scene::Samples & samples = scene_.samples(uncut.handle, "P");
     const std::vector<float> normals = uncut.surface.normals(floatsOf(samples.values.front()), tessellation);
-    std::vector<Lift> lifts = liftsOf(device_, config_, scene_, prototypes_.primvarNames, pieceOf(uncut.index, mark), displacement, tessellation.corners, normals,
-        placement, texture::optionsOf(scene_), logger_);
+    const Piece piece = pieceOf(uncut.index, mark);
+    std::vector<Lift> lifts(normals.size() / 3U);
+    for (std::uint32_t each = 0; each < displaced.each.size(); ++each) {
+        std::vector<bool> moved;
+        moved.reserve(tessellation.faces.size());
+        for (const std::uint32_t face : tessellation.faces) {
+            moved.push_back(displaced.of(face) == each);
+        }
+        lift(device_, config_, scene_, prototypes_.primvarNames, piece, *displaced.each[each], tessellation.corners, moved, normals, placement,
+            texture::optionsOf(scene_), logger_, lifts);
+    }
     const float bound = std::max(scene_.value(uncut.handle, "displacementBound").floatArray().front(), 0.0F);
     if (heldWithin(lifts, bound)) {
         std::ostringstream message;

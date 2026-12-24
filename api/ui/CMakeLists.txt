@@ -7,6 +7,7 @@ v3d_add_api_library(ui
 	"Image.h" "Image.cpp"
 	"Images.h" "Images.cpp"
 	"Immediate.h" "Immediate.cpp"
+	"ImmediateColour.cpp"
 	"ImmediatePopups.cpp"
 	"ImmediateTables.cpp"
 	"ImmediateTextField.cpp"
@@ -42,7 +43,9 @@ v3d_add_api_library(ui
 	"component/menu/Bar.h" "component/menu/Bar.cpp"
 	"component/menu/Item.h" "component/menu/Item.cpp"
 	"component/menu/Type.h"
+	"graph/Graph.h" "graph/Graph.cpp"
 	"immediate/Id.h" "immediate/Body.h" "immediate/Field.h" "immediate/Number.h" "immediate/Scrolled.h" "immediate/Tip.h"
+	"immediate/Picker.h" "immediate/Picker.cpp"
 	"immediate/Popup.h" "immediate/Popup.cpp"
 	"immediate/Reaction.h" "immediate/Reaction.cpp"
 	"immediate/Retained.h" "immediate/Retained.cpp"
@@ -77,6 +80,7 @@ v3d_add_api_library(ui
 	"paint/internal/MenuRenderer.h" "paint/internal/MenuRenderer.cpp"
 	"paint/internal/Skin.h" "paint/internal/Skin.cpp"
 	"shell/FileChooser.h" "shell/FileChooser.cpp"
+	"shell/FileDialog.h" "shell/FileDialog.cpp" "shell/internal/PlatformRequest.h"
 	"shell/GameMenu.h" "shell/GameMenu.cpp"
 	"shell/Keyboard.h" "shell/Keyboard.cpp"
 	"shell/Prompt.h" "shell/Prompt.cpp"
@@ -102,7 +106,7 @@ v3d_add_api_library(ui
 # naming a renderer.
 # v3dlib_font: TextRenderer.h holds a font::glyph::Store and a font::text::shaping::Cache.
 # Boost::json: Interface.h names a boost::json::object for the theme it is handed.
-# Boost::filesystem: shell/FileChooser.h names the paths it lists and hands back.
+# Boost::filesystem: shell/FileChooser.h and shell/FileDialog.h name the paths they hand back.
 target_link_libraries(v3dlib_ui PUBLIC
 	v3dlib_log
 	v3dlib_render
@@ -118,9 +122,11 @@ target_link_libraries(v3dlib_ui PUBLIC
 # PRIVATE: v3dlib_input: shell/Keyboard.cpp decodes an SDL key through input::keyName, so that
 # the name a binding is written against and the name a text box receives come from one table. The
 # header names neither the device nor SDL_Event beyond a forward declaration.
-# SDL3::SDL3: shell/Keyboard.cpp reads SDL events and the clipboard through SDL.
-# v3dlib_window: shell/Keyboard.cpp turns text input on and off on the window. Keyboard.h
-# declares the window rather than including it.
+# SDL3::SDL3: shell/Keyboard.cpp reads SDL events and the clipboard through SDL, and
+# shell/FileDialog.cpp opens the platform's file dialogs through it.
+# v3dlib_window: shell/Keyboard.cpp turns text input on and off on the window, and
+# shell/FileDialog.cpp opens a dialog over it. Their headers declare the window rather than
+# including it.
 target_link_libraries(v3dlib_ui PRIVATE v3dlib_input v3dlib_window SDL3::SDL3)
 
 if(V3D_BUILD_TESTS)

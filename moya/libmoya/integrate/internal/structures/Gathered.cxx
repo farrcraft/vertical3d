@@ -5,8 +5,8 @@
 
 #include <moya/libmoya/integrate/internal/structures/Gathered.h>
 
+#include <api/colour/Config.h>
 #include <moya/libmoya/accel/Assembly.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/integrate/Built.h>
@@ -19,7 +19,7 @@
 
 namespace v3d::moya::integrate::internal::structures {
 
-Gathered::Gathered(device::CpuDevice & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
+Gathered::Gathered(device::CpuDevice & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger) :
     assembler_(device, config, logger) {
 }
 

@@ -27,6 +27,9 @@ Encoded Bmp::encode(const boost::shared_ptr<Image>& img) {
     if (!img) {
         return v3d::type::fail("there is no image to encode");
     }
+    if (img->channelType() != Image::ChannelType::Integer8) {
+        return v3d::type::fail("a bmp holds 8 bits in each channel, and the image does not");
+    }
 
     // an 8 bit bmp is palettised, and its pixels are indices into the palette. A grey one
     // carries a ramp whose nth entry is the grey n. That makes the index and the grey

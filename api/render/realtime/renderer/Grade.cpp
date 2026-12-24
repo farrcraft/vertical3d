@@ -224,7 +224,8 @@ resource::TextureHandle Grade::createTable(const std::vector<uint8_t>& texels) {
 /**
  **/
 std::vector<uint8_t> Grade::table(const boost::shared_ptr<image::Image>& strip) {
-    if (!strip || strip->width() != SIZE * SIZE || strip->height() != SIZE || (strip->bpp() != 24 && strip->bpp() != 32)) {
+    if (!strip || strip->width() != SIZE * SIZE || strip->height() != SIZE || strip->channelType() != image::Image::ChannelType::Integer8 ||
+        (strip->bpp() != 24 && strip->bpp() != 32)) {
         return std::vector<uint8_t>();
     }
 

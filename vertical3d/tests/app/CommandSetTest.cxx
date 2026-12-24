@@ -7,8 +7,11 @@
 #include <api/engine/Settings.h>
 #include <api/event/Commands.h>
 #include <api/log/Logger.h>
+#include <api/material/Constant.h>
+#include <api/material/Material.h>
+#include <api/material/tests/Required.h>
 #include <api/type/camera/Profile.h>
-#include <api/ui/shell/FileChooser.h>
+#include <api/ui/shell/FileDialog.h>
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/Controller.h>
 #include <vertical3d/src/app/CommandSet.h>
@@ -43,6 +46,7 @@
 #include <thread>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <boost/filesystem/operations.hpp>
@@ -54,6 +58,7 @@
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -63,7 +68,7 @@ using v3d::editor::script::Journal;
 /**
  * Every command the editor registers, over a document holding a cube in a project in the
  * temporary directory, with no window: no areas, views or pointer, and no render view, file
- * chooser or prompt. A batch runs moya.exe where the build puts it. The commands are registered
+ * dialog or prompt. A batch runs moya.exe where the build puts it. The commands are registered
  * before the document, the batch and the tools are made, as the editor registers them before it
  * starts.
  **/
@@ -73,7 +78,7 @@ struct Headless {
         project(boost::filesystem::temp_directory_path() / "v3d_command_set"),
         logger(boost::make_shared<v3d::log::Logger>()),
         set({ .reporter = reporter, .places = places, .tools = tools, .document = document, .playback = playback, .keys = keys,
-            .curveKey = curveKey, .settings = settings, .profiles = profiles, .renderView = renderView, .batch = batch, .chooser = chooser,
+            .curveKey = curveKey, .settings = settings, .profiles = profiles, .renderView = renderView, .batch = batch, .dialog = dialog,
             .prompt = prompt }) {
         boost::filesystem::remove_all(project);
         set.registerCommands(&table);
@@ -149,7 +154,7 @@ struct Headless {
     boost::shared_ptr<v3d::engine::CameraProfiles> profiles;
     boost::shared_ptr<v3d::editor::control::RenderView> renderView;
     boost::shared_ptr<v3d::editor::render::Batch> batch;
-    boost::shared_ptr<v3d::ui::shell::FileChooser> chooser;
+    boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt;
     v3d::editor::app::CommandSet set;
 };
@@ -212,6 +217,65 @@ BOOST_FIXTURE_TEST_CASE(the_commands_that_need_a_view_refuse_with_none, Headless
     BOOST_CHECK_EQUAL(document->scene()->items().size(), items);
     BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth);
     BOOST_CHECK(table.run("render::stop", boost::json::object()));
+}
+
+/**
+ * A script makes a material by name, sets its base colour and its roughness, and assigns it to an
+ * item. Each is one change in the history. A material or an input that is not there, a colour for a
+ * number, and a workspace with no window to show it in are refused with a notice.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_builds_a_look, Headless) {
+    const std::size_t depth = document->history()->undoDepth();
+    BOOST_REQUIRE(table.run("material::create", { { "name", "Paint" } }));
+    BOOST_REQUIRE(table.run("material::set", { { "material", "Paint" }, { "input", "base_color" }, { "color", { 0.5, 0.25, 0.125 } } }));
+    BOOST_REQUIRE(table.run("material::set", { { "material", "Paint" }, { "input", "specular_roughness" }, { "value", 0.25 } }));
+    BOOST_REQUIRE(table.run("material::assign", { { "items", { document->scene()->items().front()->name() } }, { "material", "Paint" } }));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 4);
+    const boost::shared_ptr<const v3d::material::Material> paint = document->scene()->materialNamed("Paint");
+    BOOST_REQUIRE(paint);
+    const auto& inputs = v3d::material::test::required(paint->surface).inputs;
+    const v3d::material::Constant colour = std::get<v3d::material::Constant>(inputs.at("base_color"));
+    BOOST_CHECK(std::get<glm::vec3>(colour.value) == glm::vec3(0.5F, 0.25F, 0.125F));
+    BOOST_CHECK_EQUAL(colour.colourSpace, "lin_rec709_scene");
+    BOOST_CHECK_EQUAL(std::get<float>(std::get<v3d::material::Constant>(inputs.at("specular_roughness")).value), 0.25F);
+    BOOST_CHECK_EQUAL(document->scene()->wearing(paint->id).size(), 1U);
+
+    BOOST_CHECK(noticed(table.run("material::set", { { "material", "Rust" }, { "input", "base_color" }, { "color", { 1, 0, 0 } } })));
+    BOOST_CHECK(noticed(table.run("material::set", { { "material", "Paint" }, { "input", "shine" }, { "value", 1 } })));
+    BOOST_CHECK(noticed(table.run("material::set", { { "material", "Paint" }, { "input", "specular_roughness" }, { "color", { 1, 0, 0 } } })));
+    BOOST_CHECK(noticed(table.run("material::set", { { "material", "Paint" }, { "input", "specular_roughness" }, { "value", 7 } })));
+    BOOST_CHECK(noticed(table.run("material::assign", { { "material", "Rust" } })));
+    BOOST_CHECK(noticed(table.run("workspace::open", { { "name", "Shading" } })));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 4);
+}
+
+/**
+ * A script builds a pattern: it adds nodes, sets their inputs by what each takes, and links them.
+ * What a material cannot take is refused with a notice.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_builds_a_pattern, Headless) {
+    BOOST_REQUIRE(table.run("material::create", { { "name", "Stone" } }));
+    const std::size_t depth = document->history()->undoDepth();
+    BOOST_REQUIRE(table.run("material::add_node", { { "material", "Stone" }, { "definition", "ND_fractal3d_float" }, { "name", "grain" } }));
+    BOOST_REQUIRE(table.run("material::set", { { "material", "Stone" }, { "node", "grain" }, { "input", "octaves" }, { "value", 5 } }));
+    BOOST_REQUIRE(table.run("material::add_node", { { "material", "Stone" }, { "definition", "ND_displacement_float" } }));
+    BOOST_REQUIRE(table.run("material::link",
+        { { "material", "Stone" }, { "from", "grain" }, { "output", "out" }, { "terminal", "displacement" }, { "input", "displacement" } }));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 4);
+    const boost::shared_ptr<const v3d::material::Material> stone = document->scene()->materialNamed("Stone");
+    BOOST_REQUIRE(stone);
+    BOOST_CHECK_EQUAL(std::get<int>(std::get<v3d::material::Constant>(stone->nodes.at("grain").inputs.at("octaves")).value), 5);
+    BOOST_CHECK(v3d::material::test::required(stone->displacement).inputs.contains("displacement"));
+
+    BOOST_CHECK(noticed(table.run("material::add_node", { { "material", "Stone" } })));
+    BOOST_CHECK(noticed(table.run("material::add_node", { { "material", "Stone" }, { "definition", "ND_nothing" } })));
+    BOOST_CHECK(noticed(table.run("material::set", { { "material", "Stone" }, { "node", "grain" }, { "input", "octaves" }, { "value", 1.5 } })));
+    BOOST_CHECK(noticed(table.run("material::set", { { "material", "Stone" }, { "node", "gone" }, { "input", "octaves" }, { "value", 1 } })));
+    BOOST_CHECK(noticed(table.run("material::link", { { "material", "Stone" }, { "from", "grain" } })));
+    BOOST_CHECK(noticed(table.run("material::link", { { "material", "Stone" }, { "from", "grain" }, { "input", "base_color" } })));
+    BOOST_CHECK(noticed(table.run("material::link",
+        { { "material", "Stone" }, { "from", "grain" }, { "terminal", "light" }, { "input", "base_weight" } })));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 4);
 }
 
 /**

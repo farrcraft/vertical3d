@@ -1,8 +1,9 @@
 # Compiles moya's HIP back end, which renders on AMD GPUs, on Windows with MSVC and on Linux with
-# Clang. ROCm's clang compiles the kernels for every GPU target, and a function a kernel reaches
-# that is not marked for the device fails the build. A hosted runner has no GPU, so the HIP suite
-# skips, and each job checks that it skipped and said why rather than failed. The other workflows
-# build moya with the back end off.
+# Clang. ROCm's clang compiles the kernels for a GPU target of each RDNA generation, and a function
+# a kernel reaches that is not marked for the device fails the build. ctest.yml's cold run compiles
+# them for every GPU a release names, and no other workflow builds the back end. A hosted runner
+# has no GPU, so the HIP suite skips, and each job checks that it skipped and said why rather than
+# failed.
 #
 # ROCm comes from AMD's Python wheels, at the version ROCM_VERSION names, installed on every run.
 # It is 4 GB unpacked, which the cache has no room for.
@@ -26,7 +27,8 @@ env:
   # would leave every package in the feed unread. This makes it always download the versions the
   # baseline's vcpkg pins, as a developer's vcpkg does.
   VCPKG_FORCE_DOWNLOADED_BINARIES: "1"
-  # The ROCm whose clang compiles the kernels. Dependencies.md names the same version.
+  # The ROCm whose clang compiles the kernels. packages.yml, ctest.yml, scripts/portable/build.sh
+  # and Dependencies.md name the same version, and it is moved in all of them at once.
   ROCM_VERSION: "10.2.0"
   ROCM_INDEX: https://stable.repo.amd.com/rocm/whl-next/
 
@@ -72,22 +74,12 @@ jobs:
           $line = 'call "' + $install + '\VC\Auxiliary\Build\vcvars64.bat"'
           Set-Content -Path "$env:RUNNER_TEMP\vcvars.bat" -Value $line -Encoding ascii
 
-      # The wheels install into a virtual environment, and the ROCm is a directory within it. The
-      # devel wheel holds its files packed, and rocm-sdk unpacks them the first time it is asked
-      # for the root, so the root comes from rocm-sdk and never from the directory's name alone.
-      # The build finds it through HIP_PATH.
       - name: Install ROCm
-        shell: pwsh
-        run: |
-          $venv = "$env:RUNNER_TEMP\rocm"
-          python -m venv $venv
-          if ($LASTEXITCODE -ne 0) { throw "python could not make a virtual environment" }
-          & "$venv\Scripts\pip.exe" install --no-cache-dir --disable-pip-version-check --index-url $env:ROCM_INDEX "rocm[devel]==$env:ROCM_VERSION"
-          if ($LASTEXITCODE -ne 0) { throw "pip could not install ROCm $env:ROCM_VERSION" }
-          $rocm = (& "$venv\Scripts\rocm-sdk.exe" path --root | Select-Object -Last 1).Trim()
-          if ($LASTEXITCODE -ne 0 -or -not $rocm) { throw "rocm-sdk could not name the ROCm's root" }
-          if (-not (Test-Path "$rocm\lib\llvm\bin\clang++.exe")) { throw "ROCm's clang is not under $rocm - the wheels' layout has changed" }
-          "HIP_PATH=$rocm" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        id: rocm
+        uses: ./.github/actions/install-rocm
+        with:
+          version: ${{ env.ROCM_VERSION }}
+          index: ${{ env.ROCM_INDEX }}
 
       # The baseline commit alone is checked out and bootstrapped, as ctest.yml does.
       - name: Check vcpkg out at the baseline
@@ -119,9 +111,13 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "VCPKG_BINARY_SOURCES=clear;nuget,$env:V3D_FEED,read;nugettimeout,3600"
           Add-Content -Path $env:GITHUB_ENV -Value "V3D_VCPKG_OPTIONS=-DVCPKG_INSTALL_OPTIONS=--only-binarycaching"
 
+      # The build finds ROCm through HIP_PATH. The preset names one GPU of each RDNA generation,
+      # since the kernels of every GPU a release names would take longer than this job may run.
       - name: Configure
         # vcvars is a batch file, and each command checks its own exit
         shell: cmd  # zizmor: ignore[misfeature]
+        env:
+          HIP_PATH: ${{ steps.rocm.outputs.root }}
         run: |
           call "%RUNNER_TEMP%\vcvars.bat" >nul
           cmake --preset %PRESET% %V3D_VCPKG_OPTIONS% || exit /b 1

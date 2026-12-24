@@ -5,10 +5,10 @@
 
 #include "References.h"
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>  // IWYU pragma: keep
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/film/Channel.h>
@@ -291,7 +291,7 @@ std::string keptName(device::Device & device, const std::string & name) {
 
 /** Writes a render's beauty to data_out/ as a PNG to look at. **/
 void keepPng(const std::string & name, const film::Snapshot & snapshot) {
-    const colour::Config config;
+    const v3d::colour::Config config;
     const std::string display = config.defaultDisplay();
     BOOST_TEST_REQUIRE(output::writePng("data_out/" + name + ".png", snapshot, config.display(display, config.defaultView(display)).value()).has_value());
 }
@@ -360,7 +360,7 @@ film::Snapshot rendered(device::Device & on, const std::string & name, const std
             scene.commit();
             scene.apply();
         }
-        out = integrate::render(on, scene, logger, colour::Config(), {}, nullptr, trails).value();
+        out = integrate::render(on, scene, logger, v3d::colour::Config(), {}, nullptr, trails).value();
     });
     v3d::rib::Reader reader(logger);
     const std::expected<void, v3d::type::Failure> read = reader.read(fileOf(name, ".rib"), &client);
@@ -381,7 +381,7 @@ film::State checkpointed(device::Device & on, const std::string & name, const in
             scene.commit();
             scene.apply();
         }
-        std::ignore = integrate::render(on, scene, logger, colour::Config(), checkpoints).value();
+        std::ignore = integrate::render(on, scene, logger, v3d::colour::Config(), checkpoints).value();
         const std::expected<film::State, v3d::type::Failure> held = output::readCheckpoint(checkpoints.path, {}, integrate::fingerprint(scene, {}));
         BOOST_REQUIRE_MESSAGE(held.has_value(), (held ? std::string() : held.error().describe()));
         out = *held;
@@ -433,6 +433,7 @@ const std::vector<std::string> & pathScenes() {
         "materials-lobes",
         "materials-surfaces",
         "materials-displaced",
+        "materials-faces",
         "volumes-fog",
         "volumes-chromatic",
         "volumes-glass",

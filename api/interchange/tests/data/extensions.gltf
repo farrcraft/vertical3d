@@ -1,0 +1,81 @@
+{
+  "asset": {"version":"2.0","generator":"Written by hand. One material for each part of glTF that Blender does not write"},
+  "extensionsUsed": [
+    "KHR_materials_anisotropy",
+    "KHR_materials_clearcoat",
+    "KHR_materials_diffuse_transmission",
+    "KHR_materials_dispersion",
+    "KHR_materials_emissive_strength",
+    "KHR_materials_ior",
+    "KHR_materials_iridescence",
+    "KHR_materials_retroreflection",
+    "KHR_materials_sheen",
+    "KHR_materials_specular",
+    "KHR_materials_subsurface",
+    "KHR_materials_transmission",
+    "KHR_materials_unlit",
+    "KHR_materials_volume",
+    "KHR_texture_transform"
+  ],
+  "scene": 0,
+  "scenes": [{"nodes":[0]}],
+  "nodes": [{"name":"Tile","mesh":0}],
+  "meshes": [{"name":"Tile","primitives":[{"attributes":{"POSITION":0}},{"attributes":{"POSITION":0},"material":0},{"attributes":{"POSITION":0},"material":1},{"attributes":{"POSITION":0},"material":0}]}],
+  "accessors": [{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],
+  "bufferViews": [{"buffer":0,"byteLength":36}],
+  "buffers": [{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}],
+  "images": [
+    {"uri":"textures/packed.png"},
+    {"uri":"textures/base%2Epng"},
+    {"name":"held:within","uri":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}
+  ],
+  "samplers": [{"magFilter":9728,"wrapS":33648,"wrapT":33071}],
+  "textures": [{"source":0},{"source":1},{"source":2},{"source":1,"sampler":0}],
+  "materials": [
+    {
+      "name": "Film",
+      "extensions": {
+        "KHR_materials_iridescence": {"iridescenceFactor":0.8,"iridescenceTexture":{"index":0},"iridescenceIor":1.4,"iridescenceThicknessMinimum":100,"iridescenceThicknessMaximum":500,"iridescenceThicknessTexture":{"index":0}}
+      }
+    },
+    {"name":"Even film","extensions":{"KHR_materials_iridescence":{"iridescenceFactor":0.6,"iridescenceThicknessMaximum":300}}},
+    {"name":"Weave","extensions":{"KHR_materials_sheen":{"sheenColorFactor":[0.5,0.25,1],"sheenColorTexture":{"index":1},"sheenRoughnessFactor":0.5,"sheenRoughnessTexture":{"index":1}}}},
+    {
+      "name": "Lacquer",
+      "extensions": {
+        "KHR_materials_clearcoat": {"clearcoatFactor":0.7,"clearcoatTexture":{"index":0},"clearcoatRoughnessFactor":0.6,"clearcoatRoughnessTexture":{"index":0},"clearcoatNormalTexture":{"index":0,"scale":0.5}}
+      }
+    },
+    {"name":"Grain","extensions":{"KHR_materials_anisotropy":{"anisotropyStrength":0.6,"anisotropyRotation":0.5,"anisotropyTexture":{"index":0}}}},
+    {"name":"Window","extensions":{"KHR_materials_transmission":{"transmissionFactor":0.9,"transmissionTexture":{"index":0}}}},
+    {
+      "name": "Paper",
+      "pbrMetallicRoughness": {"metallicFactor":0},
+      "extensions": {"KHR_materials_diffuse_transmission":{"diffuseTransmissionFactor":0.6,"diffuseTransmissionTexture":{"index":1},"diffuseTransmissionColorFactor":[0.9,0.8,0.7]}}
+    },
+    {
+      "name": "Prism",
+      "pbrMetallicRoughness": {"metallicFactor":0,"roughnessFactor":0},
+      "extensions": {
+        "KHR_materials_transmission": {"transmissionFactor":1},
+        "KHR_materials_volume": {"thicknessFactor":1,"attenuationDistance":2,"attenuationColor":[0.2,0.4,0.6]},
+        "KHR_materials_ior": {"ior":1.6},
+        "KHR_materials_dispersion": {"dispersion":0.5}
+      }
+    },
+    {"name":"Tint","extensions":{"KHR_materials_specular":{"specularFactor":0.4,"specularTexture":{"index":1},"specularColorFactor":[0.5,0.6,0.7],"specularColorTexture":{"index":1}}}},
+    {"name":"Neon","emissiveFactor":[0.5,1,0.25],"emissiveTexture":{"index":1},"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":5}}},
+    {
+      "name": "Veil",
+      "alphaMode": "BLEND",
+      "pbrMetallicRoughness": {"baseColorFactor":[0.5,0.6,0.7,0.8],"baseColorTexture":{"index":3,"texCoord":1,"extensions":{"KHR_texture_transform":{"offset":[0.25,0.5],"rotation":0.5,"scale":[2,3]}}}}
+    },
+    {"name":"Foil","alphaMode":"MASK","alphaCutoff":0.25,"pbrMetallicRoughness":{"baseColorFactor":[1,1,1,0.5]}},
+    {"name":"Worn","normalTexture":{"index":0,"scale":0.75},"occlusionTexture":{"index":0},"pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":0},"metallicFactor":0.5,"roughnessFactor":0.25}},
+    {"name":"Within","pbrMetallicRoughness":{"baseColorTexture":{"index":2}}},
+    {"name":"Flat","extensions":{"KHR_materials_unlit":{}}},
+    {"name":"Sign","extensions":{"KHR_materials_retroreflection":{"retroreflectionFactor":0.5}}},
+    {"name":"Skin","extensions":{"KHR_materials_subsurface":{"scatterDistance":0.1}}},
+    {}
+  ]
+}

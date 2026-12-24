@@ -5,7 +5,8 @@ own glTF exporter, and finished with what that exporter does not write.
                closed attachment, and the near sleeve is a mesh weighted across the elbow. A
                second skin, armour, gives the body and head other images. The clip wave raises
                the near arm, closes the hand halfway, passes the far arm behind the body
-               halfway, and reddens the body.
+               halfway, and reddens the body. Markers on the timeline key its events, a sound
+               twice and a grab as the hand closes.
   effects.glb  one slot of each blend mode, a dark colour, a mesh with a deform target, a linked
                mesh in a second skin, a sequence, a clipping polygon, a bounding box, a point, a
                path, and a joint with a shear that inherits no rotation. The clip pulse turns a
@@ -17,7 +18,9 @@ and the joints' keys. It writes no node visibility and nothing of the V3D_rig ex
 bones run along their own y. The script then turns each joint a quarter about z so that its x
 runs along the bone, as V3D_rig has it, and writes the rest visibility, the extension, the
 attachments Blender has no object for, and every key that is not a joint's or a deform weight's
-through KHR_animation_pointer.
+through KHR_animation_pointer. It writes each marker on Blender's timeline as an event key, at the
+marker's frame, and the marker's name is the event's. A marker holds nothing else, so the values a
+key overrides are the script's.
 
 Each figure stands in Blender's xz plane facing -y, so it stands in glTF's xy plane facing +z.
 
@@ -107,8 +110,19 @@ FIGURE = {
         ("plain", ["body.plain", "head.plain", "farUpper.plain", "farLower.plain", "sleeve.plain", "open.plain", "closed.plain"]),
         ("armour", ["body.armour", "head.armour"]),
     ],
+    # what the timeline's markers key, by the names V3D_rig gives an event's fields
+    "events": [
+        {"name": "swish", "sound": "sounds/swish.wav", "volume": 0.5, "balance": -0.25},
+        {"name": "grab", "integer": 1, "number": 0.25, "text": "soft"},
+    ],
     "clips": {
         "wave": {
+            # frame, event, and the values the key overrides
+            "markers": [
+                (6, "swish", {}),
+                (12, "grab", {"integer": 3, "text": "firm"}),
+                (18, "swish", {"volume": 0.75, "balance": 0.5}),
+            ],
             # joint, and the frame and angle of each key
             "joints": [
                 ("nearUpper", [(0, 0.0), (12, math.radians(50.0)), (24, math.radians(70.0))]),
@@ -365,6 +379,20 @@ def deform_keys(item, name, frames):
     nla(keys, name, made)
 
 
+def mark(markers):
+    """Markers on the scene's timeline, each named for the event it keys."""
+    for frame, name, _ in markers:
+        bpy.context.scene.timeline_markers.new(name, frame=frame)
+
+
+def event_keys(events, markers):
+    """The timeline's markers as V3D_rig's event keys, in the order of their times."""
+    names = [event["name"] for event in events]
+    overrides = {(frame, name): values for frame, name, values in markers}
+    placed = sorted(bpy.context.scene.timeline_markers, key=lambda marker: marker.frame)
+    return [{"time": marker.frame / FPS, "event": names.index(marker.name), **overrides[(marker.frame, marker.name)]} for marker in placed]
+
+
 def build(figure):
     clear()
     material = atlas(figure["atlas"])
@@ -381,6 +409,7 @@ def build(figure):
         joint_keys(rig, clip, keys["joints"])
         if "deform" in keys:
             deform_keys(objects[keys["deform"][0]], clip, keys["deform"][1])
+        mark(keys.get("markers", []))
     return OUT / figure["file"]
 
 
@@ -687,6 +716,8 @@ def finish(figure, path):
         if "blend" in entry:
             slot["blend"] = entry["blend"]
         rig["slots"].append(slot)
+    if "events" in figure:
+        rig["events"] = figure["events"]
     glb.json.setdefault("extensions", {})[EXTENSION] = {"rigs": [rig]}
     use(glb, EXTENSION)
 
@@ -714,6 +745,10 @@ def finish(figure, path):
             channel(glb, animation, at + "mode", times, [SEQUENCE[frame[1]] for frame in frames], "SCALAR", UNSIGNED_BYTE, step=True)
             channel(glb, animation, at + "frame", times, [frame[2] for frame in frames], "SCALAR", UNSIGNED_BYTE, step=True)
             channel(glb, animation, at + "delay", times, [frame[3] for frame in frames], "SCALAR", step=True)
+        if "markers" in keys:
+            # the timeline is the scene's, so its markers are one clip's only when there is one
+            assert len(figure["clips"]) == 1
+            animation.setdefault("extensions", {})[EXTENSION] = {"rigs": [{"events": event_keys(figure["events"], keys["markers"])}]}
         if any(entry["target"]["path"] == "pointer" for entry in animation["channels"]):
             use(glb, "KHR_animation_pointer")
 

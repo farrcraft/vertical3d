@@ -5,24 +5,30 @@
 
 #pragma once
 
+#include <api/material/Material.h>
+
 #include <vector>
 
 #include "Camera.h"
 #include "Channel.h"
 #include "Curves.h"
+#include "Image.h"
 #include "Light.h"
 #include "Mesh.h"
 #include "Node.h"
 
 /**
  * Scenes read from and written to files in no format's terms: nodes, polygon meshes, cameras,
- * lights, curves and keys.
+ * lights, curves, materials and keys.
  **/
 namespace v3d::interchange {
 
 /**
  * A scene in no format's terms, read from a file or made to be written to one. Up is +y, and
  * every length is in metres.
+ *
+ * materials holds each material as the editor does, with OpenPBR Surface as its surface. Its
+ * textures name a file by its whole path, or one of images by its name.
  **/
 struct Scene {
     /**
@@ -43,6 +49,8 @@ struct Scene {
     std::vector<Light> lights;
     std::vector<Curves> curves;
     std::vector<Channel> channels;
+    std::vector<v3d::material::Material> materials;
+    std::vector<Image> images;
     Timeline timeline;
 };
 

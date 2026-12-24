@@ -26,8 +26,10 @@
 namespace v3d::editor::store {
 
 /**
- * A mesh's payload is "geometry", the id of the geometry record it shows. Every mesh item that
- * shows one BRep names the same record. The mesh writes no blobs.
+ * A mesh's payload is "geometry", the id of the geometry record it shows, and "materials", an
+ * object that gives the id of the material each of the geometry's slots has, by the slot's name.
+ * A slot with no material is left out. Every mesh item that shows one BRep names the same record.
+ * The mesh writes no blobs.
  *
  * A geometry is blobs of little-endian arrays, which encode() makes and decode() reads:
  *
@@ -38,17 +40,19 @@ namespace v3d::editor::store {
  *   Each starts with its domain and its type, two 32 bit codes, and its name, a 32 bit length
  *   and that many bytes of UTF-8. Its values follow, as many as its count: a byte of 0 or 1 for
  *   a Bool, a 32 bit integer for an Int, and one to four floats for the others
+ * - slots: the name of each material slot, in order, a 32 bit length and that many bytes of UTF-8
  *
  * The edges' numbers are not stored. A read numbers them with BRep::numberEdges(), and the
  * values of an attribute on edges are written in the order that gives.
  *
- * A geometry at version 1 has the first three blobs alone, and reads with no attributes. At
- * version 1 of the mesh kind the payload is empty, and the mesh's row holds those three blobs
- * itself, so each mesh item read from it shows geometry of its own.
+ * A geometry at version 1 has the first three blobs alone, and reads with no attributes. One at
+ * version 2 has no slots blob, and reads with no slots. At version 1 of the mesh kind the payload
+ * is empty, and the mesh's row holds the first three blobs itself, so each mesh item read from it
+ * shows geometry of its own. At version 2 the payload has no "materials", and its item has none.
  **/
 class MeshCodec final : public Codec {
  public:
-    static constexpr std::int64_t VERSION = 2;
+    static constexpr std::int64_t VERSION = 3;
 
     scene::item::Item::Kind kind() const noexcept override;
     std::string_view name() const noexcept override;

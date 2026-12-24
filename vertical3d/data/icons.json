@@ -4,9 +4,9 @@
     "select", "move", "rotate", "scale", "extrude", "inset", "split-face", "split-edge", "merge", "maximise",
     "drop", "overlays",
     "editor-viewport", "editor-outliner", "editor-properties", "editor-timeline", "editor-graph", "editor-console",
-    "editor-render-view", "editor-render-settings",
+    "editor-render-view", "editor-render-settings", "editor-materials", "editor-material", "editor-patterns",
     "item-scene", "item-camera", "item-light", "item-mesh", "item-curve", "item-group",
-    "mouse-left", "mouse-middle", "mouse-right", "check", "cross", "logo", "search", "unsaved", "restore", "eye", "eye-closed",
+    "mouse-left", "mouse-middle", "mouse-right", "check", "cross", "logo", "search", "unsaved", "restore", "eye", "eye-closed", "texture",
     "first-frame", "previous-key", "play", "stop", "next-key", "last-frame"
   ]
 }

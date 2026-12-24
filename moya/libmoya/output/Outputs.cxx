@@ -5,11 +5,11 @@
 
 #include <moya/libmoya/output/Outputs.h>
 
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/channel/Channels.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Channel.h>
 #include <moya/libmoya/film/Snapshot.h>
 #include <moya/libmoya/channel/Channel.h>
@@ -169,11 +169,11 @@ Format formatOfFile(const std::string & file) {
     return ending == png ? Format::Png : Format::Exr;
 }
 
-std::expected<void, v3d::type::Failure> write(const Output & output, const film::Snapshot & snapshot, const colour::Config & config,
+std::expected<void, v3d::type::Failure> write(const Output & output, const film::Snapshot & snapshot, const v3d::colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) {
     film::Snapshot written = snapshot;
     if (output.background) {
-        const std::expected<colour::Transform, v3d::type::Failure> input = config.input(output.backgroundSpace);
+        const std::expected<v3d::colour::Transform, v3d::type::Failure> input = config.input(output.backgroundSpace);
         if (!input && logger) {
             logger->get()->warn("the background of {} is read in the working space, because {}", output.file, input.error().reason);
         }
@@ -198,7 +198,7 @@ std::expected<void, v3d::type::Failure> write(const Output & output, const film:
         return writeDeepExr(output.file, written, output.precision, output.compression);
     case Format::Png: {
         const std::string display = config.defaultDisplay();
-        const std::expected<colour::Transform, v3d::type::Failure> shown = config.display(display, config.defaultView(display));
+        const std::expected<v3d::colour::Transform, v3d::type::Failure> shown = config.display(display, config.defaultView(display));
         if (!shown) {
             return std::unexpected(shown.error());
         }

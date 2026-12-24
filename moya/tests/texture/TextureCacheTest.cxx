@@ -4,12 +4,12 @@
  */
 
 #include <api/asset/Writer.h>
+#include <api/colour/Config.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/cpu/Textures.h>
@@ -222,7 +222,7 @@ std::vector<float> squareOf(const std::string & file, std::int32_t memory) {
     scene::Scene held(scene::kinds());
     framedSquare(held, file.empty() ? scene::Handle {} : imaged(held, file, "ND_image_color3"), memory);
     v3d::moya::device::CpuDevice device;
-    return v3d::moya::integrate::render(device, held, logOf(), v3d::moya::colour::Config()).value().values;
+    return v3d::moya::integrate::render(device, held, logOf(), v3d::colour::Config()).value().values;
 }
 
 /** An option of the scene a RIB text gives through the scene client, as text. **/
@@ -248,7 +248,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_cache_of_one_tile_reads_what_any_cache_reads_t
     writeY(picture, 150, 90, ramp(150 * 90));
     texture::Making data;
     data.data = true;
-    BOOST_TEST_REQUIRE(texture::make(picture, made, data, v3d::moya::colour::Config(), logOf()).has_value());
+    BOOST_TEST_REQUIRE(texture::make(picture, made, data, v3d::colour::Config(), logOf()).has_value());
 
     texture::Cache ample(std::size_t { 1 } << 30U);
     texture::Cache small(1);
@@ -277,8 +277,8 @@ BOOST_AUTO_TEST_CASE(moya_texture_cache_gives_a_closed_number_again_test) {
     const std::string bright = sandbox.file("bright.tx");
     writeY(sandbox.file("dark.exr"), 2, 2, std::vector<float>(4, 0.25F));
     writeY(sandbox.file("bright.exr"), 2, 2, std::vector<float>(4, 0.75F));
-    BOOST_TEST_REQUIRE(texture::make(sandbox.file("dark.exr"), dark, data, v3d::moya::colour::Config(), logOf()).has_value());
-    BOOST_TEST_REQUIRE(texture::make(sandbox.file("bright.exr"), bright, data, v3d::moya::colour::Config(), logOf()).has_value());
+    BOOST_TEST_REQUIRE(texture::make(sandbox.file("dark.exr"), dark, data, v3d::colour::Config(), logOf()).has_value());
+    BOOST_TEST_REQUIRE(texture::make(sandbox.file("bright.exr"), bright, data, v3d::colour::Config(), logOf()).has_value());
 
     texture::Cache cache(std::size_t { 1 } << 20U);
     const std::expected<std::uint32_t, v3d::type::Failure> first = cache.open(dark);
@@ -340,7 +340,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_image_is_made_once_and_read_again_test) {
     const std::vector<texture::Request> requests { texture::Request { .file = "grey.png", .colourSpace = "", .colour = true },
         texture::Request { .file = "grey.png", .colourSpace = "", .colour = false }, texture::Request { .file = "grey.png", .colourSpace = "", .colour = true } };
     {
-        const texture::Textures first(device, requests, options, v3d::moya::colour::Config(), logOf());
+        const texture::Textures first(device, requests, options, v3d::colour::Config(), logOf());
         // the colour and data readings are two textures, and the third request shares the first's
         BOOST_TEST(first.cache().textures().size() == 2U);
         const v3d::moya::device::cpu::Textures view = v3d::moya::device::cpuTextures(first);
@@ -349,12 +349,12 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_image_is_made_once_and_read_again_test) {
     BOOST_TEST(filesIn(options.directory) == 2U);
     const boost::filesystem::directory_iterator kept(options.directory);
     const std::time_t written = boost::filesystem::last_write_time(kept->path());
-    const texture::Textures second(device, requests, options, v3d::moya::colour::Config(), logOf());
+    const texture::Textures second(device, requests, options, v3d::colour::Config(), logOf());
     BOOST_TEST(filesIn(options.directory) == 2U);
     BOOST_TEST(boost::filesystem::last_write_time(kept->path()) == written);
 
     // a file not found reads as nothing
-    const texture::Textures absent(device, { texture::Request { .file = "absent.png", .colourSpace = "", .colour = true } }, options, v3d::moya::colour::Config(), logOf());
+    const texture::Textures absent(device, { texture::Request { .file = "absent.png", .colourSpace = "", .colour = true } }, options, v3d::colour::Config(), logOf());
     BOOST_TEST(absent.catalog().tiles[0] == v3d::moya::kernel::texture::kNoTexture);
 }
 
@@ -367,7 +367,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_udim_image_finds_its_tiles_test) {
     options.directory = sandbox.file("made");
     v3d::moya::device::CpuDevice device;
     const texture::Textures held(device, { texture::Request { .file = sandbox.file("paint.<UDIM>.exr"), .colourSpace = "", .colour = false } }, options,
-        v3d::moya::colour::Config(), logOf());
+        v3d::colour::Config(), logOf());
     const v3d::moya::device::cpu::Textures view = v3d::moya::device::cpuTextures(held);
     BOOST_REQUIRE(view.catalog.images.size == 1U);
     BOOST_TEST(view.catalog.images[0].columns == 10U);

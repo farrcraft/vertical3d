@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "format": "v3d-texture-preset",
+  "name": "generic",
+  "description": "The names painters and texture libraries commonly use",
+  "file": "<set>_<image>",
+  "tiled": "<set>_<image>.<UDIM>",
+  "type": "png",
+  "normals": "opengl",
+  "images": [
+    { "name": "BaseColor", "tags": ["Base_Color", "Albedo", "Diffuse", "Diff", "Color", "Colour", "Col"], "channels": [{ "input": "base_color", "colour_space": "srgb_rec709_scene" }] },
+    { "name": "Metallic", "tags": ["Metalness", "Metal", "Mtl"], "channels": [{ "input": "base_metalness" }] },
+    { "name": "Roughness", "tags": ["Rough", "Rgh"], "channels": [{ "input": "specular_roughness" }] },
+    { "name": "Glossiness", "tags": ["Glossy", "Gloss"], "channels": [{ "input": "specular_roughness", "inverted": true }] },
+    { "name": "OcclusionRoughnessMetallic", "tags": ["ORM", "ARM"], "channels": [{ "part": "red", "holds": "ambient occlusion" }, { "part": "green", "input": "specular_roughness" }, { "part": "blue", "input": "base_metalness" }] },
+    { "name": "Normal", "tags": ["Norm", "Nrm", "Nrml", "Nor"], "channels": [{ "input": "geometry_normal" }] },
+    { "name": "Emissive", "tags": ["Emission", "Emit"], "channels": [{ "input": "emission_color", "colour_space": "srgb_rec709_scene" }], "constants": { "emission_luminance": 1 } },
+    { "name": "Opacity", "tags": ["Alpha"], "channels": [{ "input": "geometry_opacity" }] },
+    { "name": "Transmission", "channels": [{ "input": "transmission_weight" }] },
+    { "name": "Specular", "tags": ["Specularity", "Spec", "Spc"], "channels": [{ "holds": "a specular level or colour, which the name does not tell apart" }] },
+    { "name": "Height", "tags": ["Displacement", "Displace", "Disp", "Dsp", "Heightmap"], "channels": [{ "holds": "height" }] },
+    { "name": "Bump", "tags": ["Bmp"], "channels": [{ "holds": "a bump map" }] },
+    { "name": "AO", "tags": ["AmbientOcclusion", "Ambient_Occlusion", "Mixed_AO", "Occlusion", "Ambient"], "channels": [{ "holds": "ambient occlusion" }] }
+  ]
+}

@@ -149,9 +149,9 @@ geometry::Prototypes stacked() {
     kernel::surface::Material cut;
     cut.boundary = 1;
     out.materials.push_back(cut);
-    out.instances.push_back(geometry::Instance { .id = 10, .prototype = 0, .visibility = kernel::geometry::kEveryRay, .material = 0 });
+    out.instances.push_back(geometry::Instance { .id = 10, .prototype = 0, .visibility = kernel::geometry::kEveryRay, .materials = { 0U } });
     out.instances.push_back(geometry::Instance { .id = 11, .prototype = 0, .transform = moved(5.0F, 0.0F, 0.0F), .visibility = kernel::geometry::kEveryRay });
-    out.instances.push_back(geometry::Instance { .id = 12, .prototype = 1, .transform = moved(10.0F, 0.0F, 0.0F), .visibility = kernel::geometry::kEveryRay, .material = 0 });
+    out.instances.push_back(geometry::Instance { .id = 12, .prototype = 1, .transform = moved(10.0F, 0.0F, 0.0F), .visibility = kernel::geometry::kEveryRay, .materials = { 0U } });
     out.world.instances = { 0, 1, 2 };
     out.close = 1.0F;
     return out;

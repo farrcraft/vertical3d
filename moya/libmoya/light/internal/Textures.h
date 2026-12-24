@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/kernel/light/Image.h>
 
 #include <cstdint>
@@ -36,7 +36,7 @@ namespace v3d::moya::light::internal {
 class Textures final {
  public:
     /** The configuration outlives the textures. The logger may be null. **/
-    Textures(const colour::Config & config, boost::shared_ptr<log::Logger> logger);
+    Textures(const v3d::colour::Config & config, boost::shared_ptr<log::Logger> logger);
 
     /** The place among the images of the image a path names, or kNoPrimitive when unread. **/
     std::uint32_t load(const std::string & path);
@@ -95,7 +95,7 @@ class Textures final {
     /** The two ways an image is drawn, found once for each image. **/
     const Ways & waysOf(std::uint32_t image);
 
-    const colour::Config & config_;
+    const v3d::colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     std::map<std::string, std::uint32_t> byPath_;
     std::set<std::string> reported_;

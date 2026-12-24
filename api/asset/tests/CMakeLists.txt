@@ -9,6 +9,7 @@ v3d_add_test(asset
 	"JsonTest.cpp"
 	"JsonReadTest.cpp"
 	"WriterTest.cpp"
+	"HeldFile.h"
 	"MigrationTest.cpp"
 	"TextTest.cpp"
 	"WorkerTest.cpp")

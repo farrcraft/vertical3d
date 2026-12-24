@@ -5,14 +5,14 @@
 
 #include <moya/libmoya/light/internal/Textures.h>
 
+#include <api/colour/Chromaticities.h>
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/light/Image.h>
 #include <moya/libmoya/kernel/spectrum/Acescg.h>
-#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/exr/Image.h>
 
 #include <cmath>
@@ -64,7 +64,7 @@ std::vector<float> summed(const float * weights, std::size_t count) {
 
 };  // namespace
 
-Textures::Textures(const colour::Config & config, boost::shared_ptr<log::Logger> logger) : config_(config), logger_(std::move(logger)) {
+Textures::Textures(const v3d::colour::Config & config, boost::shared_ptr<log::Logger> logger) : config_(config), logger_(std::move(logger)) {
 }
 
 void Textures::report(const std::string & message) {
@@ -85,7 +85,7 @@ std::uint32_t Textures::load(const std::string & path) {
         return kernel::geometry::kNoPrimitive;
     }
     exr::Image & read = *opened;
-    const std::string space = config_.spaceOf(read.interopId.empty() ? exr::kLinearIds[exr::kRec709] : read.interopId);
+    const std::string space = config_.spaceOf(read.interopId.empty() ? v3d::colour::LINEAR_IDS[v3d::colour::REC709] : read.interopId);
     if (read.interopId.empty()) {
         report("the light's texture " + path + " has chromaticities of no space moya knows, so it is read as linear Rec. 709");
     }
@@ -94,7 +94,7 @@ std::uint32_t Textures::load(const std::string & path) {
     image.width = read.width;
     image.height = read.height;
     if (!read.texels.empty()) {
-        const std::expected<colour::Transform, v3d::type::Failure> input = config_.input(space);
+        const std::expected<v3d::colour::Transform, v3d::type::Failure> input = config_.input(space);
         if (!input) {
             report("the light's texture " + path + " is read in the working space, because " + input.error().reason);
         }

@@ -12,6 +12,7 @@
 #include <api/database/Transaction.h>
 #include <api/brep/BRep.h>
 #include <api/log/Logger.h>
+#include <api/material/Material.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -23,6 +24,7 @@
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/internal/Inserts.h>
 #include <vertical3d/src/store/internal/Loaded.h>
+#include <vertical3d/src/store/internal/Materials.h>
 #include <vertical3d/src/store/internal/Writes.h>
 
 #include <algorithm>
@@ -41,6 +43,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -114,6 +117,16 @@ const char* const MIGRATE_FROM_5 =
 "  count INTEGER NOT NULL CHECK (count >= 0),"
 "  data BLOB NOT NULL,"
 "  PRIMARY KEY (geometry, role)) STRICT;";
+
+/**
+ * What takes a document's tables from version 6 to version 7: the materials table.
+ **/
+const char* const MIGRATE_FROM_6 =
+"CREATE TABLE materials ("
+"  id TEXT PRIMARY KEY NOT NULL,"
+"  name TEXT NOT NULL,"
+"  type_version INTEGER NOT NULL,"
+"  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;";
 
 /**
  * The first version of the tables that holds geometry as a record of its own.
@@ -193,14 +206,17 @@ std::expected<void, v3d::type::Failure> header(v3d::database::Database* database
 
 /**
  * Take a document's tables forward to SCHEMA_VERSION, one version at a time.
+ * @param version the version the tables are at, from 1
  **/
 bool migrate(v3d::database::Database* database, std::int32_t version) {
     if (version >= Scene::SCHEMA_VERSION) {
         return true;
     }
-    return (version > 1 || database->execute(MIGRATE_FROM_1)) && (version > 2 || database->execute(MIGRATE_FROM_2)) &&
-        (version > 3 || database->execute(MIGRATE_FROM_3)) && (version > 4 || database->execute(MIGRATE_FROM_4)) &&
-        (version >= GEOMETRY_TABLES || database->execute(MIGRATE_FROM_5)) && database->userVersion(Scene::SCHEMA_VERSION);
+    // the step from each version is at the version less one
+    const std::array steps{ MIGRATE_FROM_1, MIGRATE_FROM_2, MIGRATE_FROM_3, MIGRATE_FROM_4, MIGRATE_FROM_5, MIGRATE_FROM_6 };
+    static_assert(std::tuple_size_v<decltype(steps)> == Scene::SCHEMA_VERSION - 1);
+    return std::ranges::all_of(std::span(steps).subspan(static_cast<std::size_t>(version) - 1),
+        [database](const char* step) { return database->execute(step); }) && database->userVersion(Scene::SCHEMA_VERSION);
 }
 
 /**
@@ -702,6 +718,9 @@ std::expected<void, v3d::type::Failure> store(v3d::database::Database* database,
         return v3d::type::fail(database->error());
     }
     Records records;
+    for (const boost::shared_ptr<const v3d::material::Material>& material : scene.materials()) {
+        records.material(material->id);
+    }
     if (!storeGeometry(&writes, scene, savedGeometry, &records, afterGeometry, written)) {
         return v3d::type::fail(writes.error());
     }
@@ -824,6 +843,7 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     internal::Loaded loaded;
     std::int32_t version = 0;
     const std::expected<void, v3d::type::Failure> understood = header(&database, nullptr, &version)
+        .and_then([&]() { return internal::loadMaterials(&database, version, &loaded); })
         .and_then([&]() { return loadGeometry(&database, version, &loaded); })
         .and_then([&]() { return load(&database, version, &loaded); })
         .and_then([&]() { return loadAnimation(&database, version, &loaded); })
@@ -851,6 +871,13 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     for (const internal::Loaded::Animated& animated : loaded.curves) {
         scene->curve(ids.at(animated.owner), animated.path, animated.curve);
         curves_[std::make_pair(animated.owner, animated.path)] = animated.curve;
+    }
+    // a material whose name another holds is given one of its own as it is added, and the next
+    // write finds it differs from its row
+    materials_.clear();
+    for (const boost::shared_ptr<const v3d::material::Material>& material : loaded.materials) {
+        scene->add(*material);
+        materials_[material->id] = material;
     }
     scene->nextDocumentId(loaded.next);
     scene->timeline(loaded.timeline);
@@ -895,6 +922,7 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
     std::map<std::int64_t, Saved> after;
     SavedCurves animated;
     SavedGeometries geometry;
+    SavedMaterials materials;
     {
         v3d::database::Database database;
         bool fresh = false;
@@ -916,11 +944,12 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
                     (fresh ? database.execute(SCHEMA) && database.applicationId(APPLICATION_ID) &&
                         database.userVersion(SCHEMA_VERSION) : migrate(&database, version)) &&
                     (!what.whole || database.execute("DELETE FROM curves; DELETE FROM buffers; DELETE FROM items; DELETE FROM meta; "
-                        "DELETE FROM geometry_buffers; DELETE FROM geometry;")))
+                        "DELETE FROM geometry_buffers; DELETE FROM geometry; DELETE FROM materials;")))
                 .and_then([&]() {
                     return store(&database, scene, what.whole ? none : saved_, &after, what.whole ? noGeometry : geometries_, &geometry, &what);
                 })
                 .and_then([&]() { return storeAnimation(&database, scene, what.whole ? SavedCurves() : curves_, &animated, &what); })
+                .and_then([&]() { return internal::storeMaterials(&database, scene, what.whole ? SavedMaterials() : materials_, &materials, &what); })
                 .and_then([&]() { return ran(transaction.commit()); });
         }
     }
@@ -935,12 +964,14 @@ std::expected<void, v3d::type::Failure> Scene::write(const std::string& path, co
         saved_.clear();
         curves_.clear();
         geometries_.clear();
+        materials_.clear();
         return v3d::type::fail("Cannot write the scene " + path + ": " + written.error().reason);
     }
     path_ = path;
     saved_ = std::move(after);
     curves_ = std::move(animated);
     geometries_ = std::move(geometry);
+    materials_ = std::move(materials);
     written_ = what;
     logger_->get()->info("wrote {} of {} items to {}", what.rows, scene.count(), path);
     return {};

@@ -8,6 +8,7 @@
 #include <api/animation/rig/Image.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
+#include <api/animation/rig/Solved.h>
 #include <api/animation/rig/attachment/Clipping.h>
 #include <api/animation/rig/attachment/Images.h>
 #include <api/animation/rig/attachment/LinkedMesh.h>
@@ -193,10 +194,10 @@ std::optional<std::int32_t> closeClip(std::uint16_t slot, const std::optional<st
     return std::nullopt;
 }
 
-};  // namespace
-
-void parts(const Rig& rig, const Pose& pose, std::size_t skin, std::vector<Part>* out) {
-    const internal::Figure figure(rig, pose, skin);
+/**
+ * Write the parts of a figure whose joints are placed.
+ **/
+void assemble(const Rig& rig, const Pose& pose, const internal::Figure& figure, std::vector<Part>* out) {
     internal::PartList list(out);
     // the slot the open clip ends after, -1 for the end of the order, or none with no clip open
     std::optional<std::int32_t> clipEnd;
@@ -220,6 +221,16 @@ void parts(const Rig& rig, const Pose& pose, std::size_t skin, std::vector<Part>
         list.next(Part::Kind::ClipEnd, pose.order.empty() ? 0 : pose.order.back());
     }
     list.finish();
+}
+
+};  // namespace
+
+void parts(const Rig& rig, const Pose& pose, std::size_t skin, std::vector<Part>* out) {
+    assemble(rig, pose, internal::Figure(rig, pose, skin), out);
+}
+
+void parts(const Rig& rig, const Solved& solved, std::size_t skin, std::vector<Part>* out) {
+    assemble(rig, solved.pose(), internal::Figure(rig, solved, skin), out);
 }
 
 };  // namespace v3d::animation::rig

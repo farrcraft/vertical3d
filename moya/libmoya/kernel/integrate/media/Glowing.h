@@ -56,12 +56,13 @@ MOYA_KERNEL inline std::uint32_t lightOfVolume(const light::Lights & lights, std
     return volume < lights.glowing.size ? lights.glowing[volume] : geometry::kNoPrimitive;
 }
 
-/** The place of the light of the closed surface of a key, or kNoPrimitive. **/
-MOYA_KERNEL inline std::uint32_t lightOfEnclosure(const light::Lights & lights, std::uint32_t key) {
+/** The place of the light of the closed surface of a key and a material, or kNoPrimitive. **/
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the key, then the material
+MOYA_KERNEL inline std::uint32_t lightOfEnclosure(const light::Lights & lights, std::uint32_t key, std::uint32_t material) {
     for (std::uint32_t i = 0; i < lights.enclosing.size; ++i) {
         const std::uint32_t place = lights.enclosing[i];
         const light::Light & light = lights.lights[place];
-        if (keyOf(light.chain, light.depth) == key) {
+        if (light.material == material && keyOf(light.chain, light.depth) == key) {
             return place;
         }
     }
@@ -227,12 +228,13 @@ MOYA_KERNEL spectrum::SampledSpectrum glowingEmission(const light::Lights & ligh
     const light::Light & light = lights.lights[place];
     glm::mat4 toWorld { 1.0F };
     std::uint32_t placed = 0;
-    std::uint32_t material = surface::kNoMaterial;
-    if (!surfaces.placedBy(light.chain, light.depth, time, toWorld, placed, material)) {
+    std::uint32_t naming = surface::kNoInstance;
+    if (!surfaces.placedBy(light.chain, light.depth, time, toWorld, placed, naming)) {
         return spectrum::SampledSpectrum(0.0F);
     }
     if (light.geometry == geometry::kNoPrimitive) {
-        return material < surfaces.materials.size ? glowOf(table, surfaces.materials[material].medium.emission, wavelengths) : spectrum::SampledSpectrum(0.0F);
+        return light.material < surfaces.materials.size ? glowOf(table, surfaces.materials[light.material].medium.emission, wavelengths)
+                                                        : spectrum::SampledSpectrum(0.0F);
     }
     const glm::vec3 local = glm::vec3(glm::inverse(toWorld) * glm::vec4(point, 1.0F));
     const volume::Medium medium = mediumInside(surfaces, textures, volumes, volumes.volumes[light.geometry], local, toWorld, time);

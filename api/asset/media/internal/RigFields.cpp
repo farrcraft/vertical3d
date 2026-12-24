@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -36,6 +37,20 @@ Read<double> numberOr(const boost::json::object& object, std::string_view key, d
         return v3d::type::fail(what + "'s " + std::string(key) + " is not a number");
     }
     return value->to_number<double>();
+}
+
+Read<std::optional<float>> floatAt(const boost::json::object& object, std::string_view key, const std::string& what) {
+    if (!object.contains(key)) {
+        return std::nullopt;
+    }
+    const Read<double> value = numberOr(object, key, 0.0, what);
+    if (!value) {
+        return std::unexpected(value.error());
+    }
+    if (std::abs(*value) > static_cast<double>(std::numeric_limits<float>::max())) {
+        return v3d::type::fail(what + "'s " + std::string(key) + " is out of range");
+    }
+    return static_cast<float>(*value);
 }
 
 Read<std::int64_t> integerOr(const boost::json::object& object, std::string_view key, std::int64_t fallback, const std::string& what) {

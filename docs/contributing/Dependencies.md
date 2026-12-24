@@ -38,15 +38,20 @@ window, the device or the audio needs goes in that feature.
 OpenUSD is in the manifest's `usd` feature, also a default one, for the same reason: of the api
 libraries only `v3dlib_interchange_usd` uses it, and it is the largest package in the tree. Its
 first install builds TBB and OpenUSD from source, which takes a long time. That feature builds
-OpenUSD without its imaging. The `moya` feature asks for `usd[imaging]`, so a build of moya installs
-OpenUSD with Hydra, and a cold install of the port takes about 33 minutes against 15. moya.exe,
-its Hydra render delegate and the delegate's suite take OpenUSD through that feature.
+OpenUSD without its imaging and with its MaterialX support, and brings MaterialX, which
+`v3dlib_material_materialx` and the glTF and USD readers translate materials with. The `moya`
+feature asks for `usd[imaging,materialx]`, so a build of moya installs OpenUSD with Hydra, and a
+cold install of the port takes about 33 minutes against 15. moya.exe, its Hydra render delegate
+and the delegate's suite take OpenUSD through that feature.
 
 What moya alone uses is in the manifest's `moya` feature, also a default one: oneTBB, OpenEXR,
-Imath, OpenColorIO, OpenSubdiv, MaterialX, OIDN, OpenVDB, and OpenUSD with its imaging. No api
-library uses it, so a consumer of the api leaves it out, and `cmake/v3dDependencies.cmake` looks
-for it only when moya is built. A build of the api libraries with moya, as the Linux clang job is,
-names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
+Imath, OpenSubdiv, OIDN, OpenVDB, and OpenUSD with its imaging. `cmake/v3dDependencies.cmake` looks
+for them only when moya is built. The feature also holds one package for each of three api
+libraries: OpenColorIO for `v3dlib_colour`, OpenImageIO for `v3dlib_image_production`, and MaterialX
+for `v3dlib_material_materialx`. `v3dlib_material_textures` uses the first two of those libraries. A
+consumer of the api that builds none of the four leaves the feature out. A build of the api
+libraries with moya, as the Linux clang job is, names the feature with
+`-DVCPKG_MANIFEST_FEATURES=moya`.
 
 | Port | Notes |
 |---|---|
@@ -62,14 +67,14 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | libjpeg-turbo | |
 | libpng | |
 | llvm | LLVM with Clang's libraries, its tools, and the x86 and NVPTX targets, in the `osl` feature, which `V3D_MOYA_OSL` asks for. **The manifest names it with `default-features: false` itself**, since a port's own dependency does not turn LLVM's default features off, and they add lld, libxml2, zstd and the bindings. vcpkg builds it static, and OSL links it into its own DLLs, so nothing in the tree links it. The Flatpak takes LLVM from the SDK's `llvm23` extension, which is shared, and carries its `libLLVM` and `libclang-cpp`, since the runtime has no LLVM |
-| materialx | MaterialX, in the `moya` feature, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
+| materialx | MaterialX, in the `moya` and `usd` features, with none of its features, so no shader generator or renderer of its own. moya reads material documents through it, as the `MaterialXCore` and `MaterialXFormat` targets, linked PRIVATE because only the material library's source and its internal header include it. Its standard libraries of node definitions are copied into `materialx/` beside moya and its suite, and installed there, without the shader generators' `gen*` folders and `targets`. moya reads them from there alone, not from MaterialX's install or its search path in the environment. Its `open_pbr_surface` is OpenPBR Surface 1.1.1. The Flatpak builds it as a module |
 | nanosvg | `v3dlib_image` rasterises SVG through it, as the `NanoSVG::nanosvg` and `NanoSVG::nanosvgrast` targets of the `NanoSVG` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
-| oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it static. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
-| opencolorio | OpenColorIO, in the `moya` feature. moya converts between colour spaces through it. It is the `OpenColorIO::OpenColorIO` target. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
+| oidn | Intel Open Image Denoise, in the `moya` feature, with its CPU device, in the `hip` feature with its HIP device as well, and in the `cuda` feature with its CUDA device. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), which builds it as the triplet links, so shared on Windows. It is the `OpenImageDenoise` target of the `OpenImageDenoise` config package. The Flatpak builds it as a module |
+| opencolorio | OpenColorIO, in the `moya` feature. `v3dlib_colour` converts between colour spaces through it, for moya and the editor. It is the `OpenColorIO::OpenColorIO` target, linked PRIVATE because no public header includes it. It brings expat, minizip-ng, pystring, yaml-cpp and zlib, which the Flatpak builds as modules, except expat and zlib from the runtime |
 | opensubdiv | OpenSubdiv, in the `moya` feature, with none of its features, so it has no OpenGL or GPU backend. moya evaluates subdivision surfaces through it. vcpkg builds it static on Windows, and it is linked as the `OpenSubdiv::osdCPU_static` target on every platform, PRIVATE because only the subdivision surface's source includes it. Its scheme headers use `M_PI`, so that source is compiled with `_USE_MATH_DEFINES` on MSVC. The Flatpak builds it as a module |
 | openexr | OpenEXR, in the `moya` feature. moya writes its pictures through it. It is the `OpenEXR::OpenEXR` target. It brings libdeflate and OpenJPH, which the Flatpak builds as modules, and zstd, which it takes from the runtime |
-| openimageio | OpenImageIO, in the `osl` feature, with none of its features. OSL's shading system is made with one of its texture systems, and `moya_osl` links it as the `OpenImageIO::OpenImageIO` target. It is OSL's dependency alone: moya reads no image through it. The Flatpak builds it as a module, with each optional format it would find turned off by name |
-| openshadinglanguage | Open Shading Language, in the `osl` feature. It comes from the tree's [overlay port](#the-osl-overlay-port). `moya_osl` links it as the `OSL::oslexec`, `OSL::oslcomp` and `OSL::oslquery` targets of the `OSL` config package, and nothing else in the tree does. moya runs `oslc` and `oslinfo` from the `OSL::oslc` and `OSL::oslinfo` executables the package names, and finds the standard headers in `share/OSL/shaders` below the prefix that holds OSL's headers, which is where vcpkg and OSL's own install both put them. It brings pugixml and robin-map. The Flatpak builds OSL, pugixml and robin-map as modules, OSL with the port's options and patch |
+| openimageio | OpenImageIO, in the `moya` feature, with none of its features. `v3dlib_image_production` reads and writes production image formats through it, for moya's texture maker and imagetool, as [ProductionImages.md](../api/ProductionImages.md) says. It is the `OpenImageIO::OpenImageIO` target, linked PRIVATE because no public header includes it. OSL's shading system is made with one of its texture systems, so `moya_osl` links it too. moya reads its own tiled textures through OpenEXR. It brings libtiff and robin-map. The Flatpak builds it and robin-map as modules, with each optional format it would find turned off by name |
+| openshadinglanguage | Open Shading Language, in the `osl` feature. It comes from the tree's [overlay port](#the-osl-overlay-port). `moya_osl` links it as the `OSL::oslexec`, `OSL::oslcomp` and `OSL::oslquery` targets of the `OSL` config package, and nothing else in the tree does. moya runs `oslc` and `oslinfo` from the `OSL::oslc` and `OSL::oslinfo` executables the package names, and finds the standard headers in `share/OSL/shaders` below the prefix that holds OSL's headers, which is where vcpkg and OSL's own install both put them. It brings pugixml. The Flatpak builds OSL and pugixml as modules, OSL with the port's options and patch |
 | openvdb | OpenVDB 12, in the `moya` feature, with NanoVDB. moya reads grids through OpenVDB and converts them to NanoVDB, whose headers kernel code reads them through. It comes from the tree's [overlay port](#the-openvdb-overlay-port), which builds NanoVDB without CUDA. It is the `OpenVDB::openvdb` and `OpenVDB::nanovdb` targets of `find_package(OpenVDB COMPONENTS openvdb nanovdb)`. OpenVDB installs a find module and no package configuration, so the search is in module mode. vcpkg's wrapper puts that module on the module path, and any other install, such as the Flatpak's, is found through the module it installs under `lib/cmake/OpenVDB`. A source that includes NanoVDB's headers is compiled with `/Zc:__cplusplus` on MSVC, since NanoVDB chooses its type traits by `__cplusplus`, and switches off C4702 around them, which MSVC reports from them once inlined. It brings Blosc and boost's iostreams, which the Flatpak builds as modules |
 | optix | NVIDIA's OptiX headers, in the `cuda` feature, which `V3D_MOYA_CUDA` asks for. moya's CUDA back end compiles its programs and its library against them. It comes from the tree's [overlay port](#the-optix-overlay-port), which builds nothing. It is the `optix::headers` target of the `optix` config package, which also gives their directory as `optix_INCLUDE_DIR` |
 | quickjs-ng | `v3dlib_script` runs scripts on it, as the `qjs` target of the `qjs` config package, linked PRIVATE because no public header includes it. vcpkg builds it static on Windows |
@@ -79,7 +84,7 @@ names the feature with `-DVCPKG_MANIFEST_FEATURES=moya`.
 | sqlite3 | `v3dlib_database` reaches it, as the `unofficial::sqlite3::sqlite3` target of the `unofficial-sqlite3` config package. It is linked PRIVATE because no public header includes it. Its JSON functions are built in |
 | tbb | oneTBB, in the `moya` feature. moya's CPU device schedules its work on it, through the `TBB::tbb` target, linked PRIVATE by `v3dlib_moya` because only the device's source includes it. moya.exe also links it, to limit its threads to `--threads`. OpenUSD needs it too, and the Flatpak builds it as a module for both |
 | thorvg | `v3dlib_font` reads the SVG glyphs of colour fonts through it. It comes from the tree's [overlay port](#the-thorvg-overlay-port), not vcpkg's own. The port installs pkg-config files and no CMake config, so `v3d_find_packages` finds its header and library by name and makes the `thorvg::thorvg` target, linked PRIVATE because no public header includes it. vcpkg builds it as a DLL |
-| usd | OpenUSD. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom`, `usdLux` and `usdShade` targets, linked PRIVATE because no public header includes it. The `usd` feature builds it without its imaging. The `moya` feature builds it with Hydra and no OpenGL, Metal or Vulkan, and `cmake/v3dDependencies.cmake` fails the configure of a build of moya whose OpenUSD has no `hd`, `hdsi` or `usdImaging`. A release installs every library of OpenUSD's with its plugins, since Plug loads them by name. The Flatpak builds it as a module, with Hydra and no OpenGL or Vulkan |
+| usd | OpenUSD. `v3dlib_interchange_usd` reaches it through the `pxr` config package, as the `usd`, `usdGeom`, `usdLux` and `usdShade` targets, linked PRIVATE because no public header includes it. The `usd` feature builds it without its imaging, and both features build it with MaterialX, so a stage can refer to a `.mtlx` file. The `moya` feature builds it with Hydra and no OpenGL, Metal or Vulkan, and `cmake/v3dDependencies.cmake` fails the configure of a build of moya whose OpenUSD has no `hd`, `hdsi` or `usdImaging`. A release installs every library of OpenUSD's with its plugins, since Plug loads them by name. The Flatpak builds it as a module, with Hydra and no OpenGL or Vulkan |
 | vcpkg-tool-ispc | The ISPC compiler, a host tool OIDN's port compiles its CPU device with. It comes from the tree's [overlay port](#the-oidn-and-ispc-overlay-ports), and nothing ships it |
 | vulkan | |
 | vulkan-loader | Linux only. On Windows the loader comes with the GPU driver. **It must have its `wayland`, `xcb` and `xlib` features.** Without them the loader has no surface for a window, and no app can present |
@@ -172,7 +177,7 @@ replace. AddressSanitizer then reports a mismatch on every allocation, and a rep
 
 ### The OpenUSD overlay port
 
-The port in [ports/usd/](../../ports/usd/) is vcpkg's own, from the baseline commit, with two
+The port in [ports/usd/](../../ports/usd/) is vcpkg's own, from the baseline commit, with three
 changes.
 
 **Hydra without OpenGL.** vcpkg's `imaging` feature builds OpenGL, and its `vulkan` feature builds
@@ -188,6 +193,16 @@ moya's render delegate needs only Hydra.
   of `vk_mem_alloc`.
 - When the baseline moves OpenUSD to a new version and the new port is copied over `ports/usd/`,
   make these changes to it again.
+
+**MaterialX without its shader generators.** vcpkg's `materialx` feature asks for MaterialX with its
+GLSL generator and its renderer, which only Storm uses. They need OpenGL.
+
+- The port's `materialx` feature asks for `materialx` with no features. It sets
+  `PXR_ENABLE_MATERIALX_SUPPORT`, which builds `usdMtlx` and `hdMtlx`. Both need MaterialX's core
+  and format libraries alone. The Flatpak's OpenUSD module sets the same option.
+- `usdMtlx` is the plugin that opens a `.mtlx` file as a layer. It is copied beside each program
+  with OpenUSD's other plugins.
+- When the baseline moves OpenUSD to a new version, make the change to the new port again.
 
 **A header Clang cannot build.** OpenUSD's `schemaRegistry.h` holds maps whose values own a
 `unique_ptr` to `UsdPrimDefinition`, a type the header only declares, and looks them up in
@@ -243,13 +258,18 @@ commit of its release tag.
 - **The port patches HIP RT's inverse of a moving frame.** HIP RT 3.2 moves a ray into a moving
   instance's space with the world's z where the instance's own is meant, wherever a frame's
   shear has a last column. The patch uses the instance's own z.
+- **The port adds `hiprtSetHipRuntime(path)`**, which names the HIP runtime HIP RT loads. HIP RT
+  otherwise looks under `HIP_PATH` and `ROCM_PATH` and then by name, and may find another runtime
+  than the one moya runs on. HIP RT loads a runtime once in a process, as it makes its first
+  context, so the call comes before that.
 - **The package is in the manifest's `hip` feature**, which the top-level CMakeLists.txt asks
   for when `V3D_MOYA_HIP` is on. A build that borrows another's install with
   `VCPKG_MANIFEST_INSTALL` off installs the port into a root of its own and names it with
   `-Dhiprt_DIR=<root>/x64-windows/share/hiprt`.
 - To update it, change the port's `version`, the commit and the archive's hash. Compare HIP RT's
   `scripts/bitcodes/compile.py` with the commands in `moya/libmoya/device/hip/CMakeLists.txt`,
-  which repeat it.
+  which repeat it. Change the Flatpak's module to the same commit, and check its options against the
+  port's.
 
 Background: [ADR-0271](../adr/offline/0271-offline-moyas-build-compiles-hip-rts-device-code.md)
 
@@ -268,13 +288,20 @@ for.
   the RT filter's weights, against the tree's oneTBB, with ISPC from the tool port. On arm64,
   Linux and Apple Silicon alike, ISPC compiles the CPU device for NEON. OIDN's Metal device is
   not built.
-- **OIDN is built static.** A shared OIDN loads its CPU device from a module beside its own
-  library while running, a file an executable's imports do not name, so vcpkg would not copy it
-  beside moya. A static OIDN links the device in.
+- **OIDN is linked as the triplet asks**, so it is shared on Windows and static on Linux and macOS.
+  The Flatpak's module builds it shared. A shared OIDN is three libraries: `OpenImageDenoise`, the
+  API that moya imports, `OpenImageDenoise_core`, which holds the 46 MB of trained weights, and
+  `OpenImageDenoise_device_cpu`. moya, the editor and hdMoya then load one copy of the weights
+  rather than each holding its own. A static OIDN links all three into each of them.
+- **OIDN's core loads the CPU device from beside itself**, a file no import names, so vcpkg does not
+  copy it. `v3d_moya_denoiser_libraries` copies it beside an executable or module that denoises,
+  and `v3d_moya_cpu_libraries` calls it. It copies the API and the core too, since a build may take
+  OIDN from an install of its own. `v3d_install_moya_denoiser` installs the device beside the apps.
 - **The port's `hip` feature adds OIDN's HIP device**, which the manifest's `hip` feature asks
-  for when `V3D_MOYA_HIP` is on. The device is a module that OIDN's core loads from beside
-  itself, so with the feature on the core is a shared library, while the CPU device stays linked
-  in. `v3d_moya_hip_libraries` copies the module beside an executable.
+  for when `V3D_MOYA_HIP` is on. The device is a module that OIDN's core loads from beside itself.
+  With the feature on, the core is therefore shared under a static triplet too, while the API and
+  the CPU device stay static there. `v3d_moya_hip_libraries` copies the module beside an
+  executable.
 - **The port compiles the HIP device with the ROCm the build names.** The top-level
   CMakeLists.txt sets the environment variable `V3D_HIP_PATH` from the cache's `V3D_HIP_PATH`,
   or from `HIP_PATH`, and adds it to `VCPKG_KEEP_ENV_VARS`. vcpkg passes it to the port without
@@ -282,7 +309,8 @@ for.
 - **The port patches OIDN's HIP device to be optimised in every configuration.** Its debug build
   compiles the device's kernels without optimisation, and they then fail on the GPU.
 - **The device reaches the HIP runtime moya's HIP library loaded**, by the runtime's file name,
-  which holds HIP's major version. The port installs `OpenImageDenoiseHip.cmake` beside OIDN's
+  which holds HIP's major version. moya does not ask for the device on a runtime of another major
+  version, such as a driver's HIP 6. The port installs `OpenImageDenoiseHip.cmake` beside OIDN's
   config, which gives the major version it was built against. moya's configure stops when the
   ROCm at `V3D_HIP_PATH` holds another. Remove `oidn` and install it again after such a change
   of ROCm.
@@ -434,8 +462,8 @@ installed. [Testing.md](Testing.md#verifying-a-rendering-change) explains how to
 
 ## ROCm
 
-ROCm compiles moya's HIP kernels, and its HIP runtime runs them. It is needed only with
-`V3D_MOYA_HIP` on, and is installed separately, not through vcpkg.
+ROCm compiles moya's HIP kernels, and its HIP runtime runs them in a build tree. It is needed
+only with `V3D_MOYA_HIP` on, and is installed separately, not through vcpkg.
 
 **The ROCm is 10.2, from AMD's Python wheels.** The HIP SDK's installer ships an older clang,
 which MSVC's standard library refuses. Install it into a virtual environment, with no admin
@@ -457,8 +485,17 @@ configure refuses.
 
 On Linux the same wheels install with `pip`, and `rocm-sdk path --root` names and unpacks the
 ROCm in the same way.
-[hip.yml](../../.github/workflows/hip.yml) installs them on each run, at the version its
-`ROCM_VERSION` names, which is moved with the version above.
+
+Each CI job that compiles for HIP installs them on every run.
+[hip.yml](../../.github/workflows/hip.yml), packages.yml, ctest.yml and `scripts/portable/build.sh`
+each name the version, and it is moved in all of them and here at once.
+
+**The Flatpak's manifest names it too**, as the address and SHA-256 of two wheels,
+`rocm_sdk_core` and `rocm_sdk_devel`. flatpak-builder has no network while it builds, so it
+unpacks the wheels itself, and takes from them only what compiles HIP. A test in
+`scripts/tests/flatpak.test.ts` fails when its version is not hip.yml's. A new ROCm may add a
+library to those HIP's runtime links, which the module `hip-runtime` then has to carry with its
+notice, as [Releasing.md](Releasing.md#amds-hip-runtime-in-the-flatpak) describes.
 
 ## The CUDA toolkit
 
@@ -636,13 +673,23 @@ A release shows a licence for everything it ships, in one notices file.
 2. each font family's licence from `data/fonts/`;
 3. the notice of each third-party data table the tree carries in its source, from the file
    `DATA` in `notices.ts` names for it;
-4. the copyright file of each vcpkg package that ships code.
+4. the copyright file of each vcpkg package that ships code;
+5. when the install holds moya's HIP back end, the notices in `scripts/notices/` of what is
+   compiled into it: ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW.
+
+The Flatpak has no notices file. flatpak-builder installs each module's licences under
+`share/licenses/`, and the manifest names those of the data tables, of the HIP back end and of AMD's
+HIP runtime.
+`HIP_RUNTIME` in `notices.ts` gives each library of that runtime with its notices, which are in
+`scripts/notices/hip-runtime/`.
 
 Without `--out` the script is a check, and CI runs it on the Debug build's install. It fails
 when:
 
 - **a package installs code and has no copyright file.** A package that installs files only
   under `share/` ships no code: vcpkg's build helpers and meta-packages are such packages.
+- **a notice of the HIP back end is missing.** `HIP_BACK_END` in `notices.ts` names each.
+- **an install holds the HIP back end and no `hiprt` package is found.**
 - **a data table's notice is missing.** Each entry in `DATA` names a notice file, which has to
   be in the tree. The CIE's tables in `moya/libmoya/kernel/spectrum/` are the only entry.
   [Spectra.md](../offline/Spectra.md#the-cies-tables) says why they are kept apart.
@@ -669,8 +716,8 @@ A package the runtime supplies is installed as its own project installs it, not 
 quickjs-ng both ways, and gives each the target name vcpkg's config package uses, so the link
 lines are the same in both builds.
 
-The thorvg and OpenUSD modules apply the patches in `ports/` by path, so a remade patch applies to
-both builds.
+The thorvg, OpenUSD, OSL, HIP RT and OIDN modules apply the patches in `ports/` by path, so a remade
+patch applies to both builds.
 
 Background: [ADR-0182](../adr/project/0182-releases-the-flatpak-takes-the-runtimes-libraries-and-builds-the-rest.md)
 

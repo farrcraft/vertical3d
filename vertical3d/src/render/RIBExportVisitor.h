@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <api/brep/BRep.h>
 #include <api/rib/Accepted.h>
 #include <api/rib/Handler.h>
 #include <api/rib/Parameters.h>
@@ -21,19 +20,20 @@
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
-#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Visitor.h>
 
 #include <expected>
 #include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
+
+#include "Looks.h"
+#include "Triangles.h"
 
 namespace v3d::editor::render {
 
@@ -45,9 +45,16 @@ namespace v3d::editor::render {
  * LightSource of RI's standard shader for its type, in world space. RI lights only what is
  * declared after a light, so every light is written before every mesh, whatever the scene's
  * order. The scene's cameras are not written as items: the caller passes the one the export
- * renders from. The scene has no materials, so every surface is RI's "matte", which the lights
- * shade. A scene with no light gets a distant light from the camera, shining the way it looks,
- * so that what it sees is lit.
+ * renders from. A scene with no light gets a distant light from the camera, shining the way it
+ * looks, so that what it sees is lit.
+ *
+ * **The materials.** The materials the items wear are written as one MaterialX document, in the
+ * file documentOf() names. The world begins with a block for each, whose Bxdf of type
+ * "materialx" names the document and the material in it, and whose
+ * `Attribute "moya" "string materialName"` names it as the scene does. A dressed item lists the
+ * material of each slot in `Attribute "moya" "string[n] materials"`, and its mesh gives each
+ * triangle its slot in a "uniform int slot". Anything else is listed as having none. A list is
+ * written only where it differs from the one in force.
  *
  * **The picture.** The render settings give the Format, the PixelSamples along each axis, and
  * the device moya renders on, as `Option "moya" "string device"` of `cpu` or `gpu`. No Hider is
@@ -70,15 +77,18 @@ namespace v3d::editor::render {
  * **A mesh is one PointsPolygons**: every vertex of the mesh, and the triangles each face is
  * cut into, since RI draws a polygon only when it is flat and convex. Its normals are a normal
  * N, its first UV attribute a float[2] st and its first colour a color Cs, as Triangles gives
- * them. Each is vertex where every corner at a point holds the same value, and facevarying
- * otherwise. A mesh whose faces are all flat has no N, and RI lights each triangle by its own
- * normal. Creases are not written, since RI reads them only on a subdivision mesh.
+ * them. A dressed item's mesh has no Cs, which would take the place of its materials' colours.
+ * It has the attributes its materials read, each by the name layerPrimvar() gives it. Any other
+ * mesh with no colour, and every curve, has a white Cs. Each is vertex where every corner at a
+ * point holds the same value, and facevarying otherwise. A mesh whose faces are all flat has no
+ * N, and RI lights each triangle by its own normal. Creases are not written, since RI reads
+ * them only on a subdivision mesh.
  *
- * **Geometry several items show is written once.** A geometry that share() names is an object:
- * the block of the first item the walk meets that shows it holds an ObjectBegin, the geometry's
- * PointsPolygons and an ObjectEnd, then an ObjectInstance. The block of each later item that
- * shows it holds an ObjectInstance alone. Objects are numbered from 1 in the order they are
- * written. A geometry one item shows is written in that item's block.
+ * **Geometry several items show is written once.** A shape that two or more items show, as
+ * Looks has it, is an object. The block of the first item the walk meets that shows it holds an
+ * ObjectBegin, the shape's PointsPolygons and an ObjectEnd, then an ObjectInstance. The block of
+ * each later item that shows it holds an ObjectInstance alone. Objects are numbered from 1 in the
+ * order they are written. A shape one item shows is written in that item's block.
  *
  * **A refusal ends the export.** The handler sees no request after the first it refuses, and
  * end() returns the refusal.
@@ -91,16 +101,28 @@ class RIBExportVisitor final : public scene::Visitor {
     explicit RIBExportVisitor(v3d::rib::Handler* handler);
 
     /**
-     * What a render of the export makes: its settings, and where its picture goes.
+     * What a render of the export makes: its settings, and where its picture and its materials
+     * go.
      **/
     struct Output {
         scene::RenderSettings settings;
         /** The file the picture is written to, or empty to keep it in the renderer. **/
         std::string file;
+        /**
+         * The MaterialX document the materials are written to, or empty for the picture's file
+         * with the extension .mtlx.
+         **/
+        std::string materials;
     };
 
     /**
-     * The picture and the camera, sent before any mesh.
+     * The file an export's materials are written to, or empty when its output names none.
+     **/
+    static std::string documentOf(const Output& output);
+
+    /**
+     * The picture, the camera and the materials, sent before any mesh. A material that cannot be
+     * written, or a document that cannot, ends the export as a refusal does.
      *
      * The caller passes the camera the export uses, a view's or one made from a scene
      * camera. Its frame aspect should be the picture's, or the picture is stretched.
@@ -118,8 +140,8 @@ class RIBExportVisitor final : public scene::Visitor {
     /** The name of the light a scene with no light of its own is given. **/
     static constexpr const char* CAMERA_LIGHT = "camera light";
 
-    /** The surface every mesh and curve takes: RI's "matte", which the lights shade. **/
-    static constexpr const char* SURFACE = "matte";
+    /** The colour of a surface that has no material and no colour of its own. **/
+    static constexpr glm::vec3 UNPAINTED{ 1.0F };
 
     /** The name of the display a picture kept in the renderer is sent to. **/
     static constexpr const char* FRAMEBUFFER = "vertical3d";
@@ -153,20 +175,11 @@ class RIBExportVisitor final : public scene::Visitor {
      **/
     void leave(const boost::shared_ptr<scene::item::Item>& item) override;
 
-    /** Geometry, by where it is held. **/
-    using Geometries = std::set<const v3d::brep::BRep*>;
-
     /**
-     * @return the geometry two or more of the mesh items a render of the scene shows have in
-     *         common
+     * What the scene's items wear, and the shapes two or more of them show. Given before begin().
+     * Without it, no item is dressed and each mesh is written in full.
      **/
-    static Geometries shared(const scene::Scene& scene);
-
-    /**
-     * Write each of these geometries once, as an object every mesh item that shows it places.
-     * Given before the scene is visited. Without it, each mesh is written in full.
-     **/
-    void share(const Geometries& geometries);
+    void looks(const Looks& looks);
 
  private:
     /** The version of RIB the export is written in. **/
@@ -183,6 +196,8 @@ class RIBExportVisitor final : public scene::Visitor {
         std::string name;
         glm::mat4x4 local{ 1.0F };
         bool written = false;
+        /** The materials in force in the block, by slot. **/
+        std::vector<std::string> materials;
     };
 
     /**
@@ -194,6 +209,19 @@ class RIBExportVisitor final : public scene::Visitor {
      * Write every block not yet written, outermost first, so a mesh can be written inside.
      **/
     void open();
+
+    /**
+     * Write the document the materials are in, and a block that names each.
+     **/
+    void define(const Output& output);
+
+    /**
+     * List the materials of what the innermost block holds, by slot, unless they are in force.
+     **/
+    void wear(const std::vector<std::string>& materials);
+
+    /** A mesh's parameters: its points, and what a dressed one or any other has beside them. **/
+    static v3d::rib::ParameterList parametersOf(const Triangles& cut, bool dressed);
 
     /** Keep the first refusal, and send every request after it nowhere. **/
     void send(const v3d::rib::Accepted& accepted);
@@ -210,9 +238,9 @@ class RIBExportVisitor final : public scene::Visitor {
     // where the camera is and the way it looks, for the light a scene with none is given
     glm::vec3 eye_{ 0.0F };
     glm::vec3 looks_{ 0.0F, 0.0F, 1.0F };
-    // the geometry written once as an object, and the handle of each object written so far
-    Geometries shared_;
-    std::map<const v3d::brep::BRep*, std::string> objects_;
+    Looks worn_;
+    // the handle of each object written so far, by its shape
+    std::map<Looks::Shape, std::string> objects_;
 };
 
 };  // namespace v3d::editor::render

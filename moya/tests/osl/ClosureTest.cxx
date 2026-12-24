@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/DeepSample.h>
@@ -552,7 +552,7 @@ void stage(scene::Scene & scene, const scene::Handle & held) {
 /** The mean of each channel of a staged scene's picture, rendered on the CPU. **/
 glm::vec3 meanOf(const scene::Scene & scene) {
     device::CpuDevice device(0);
-    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    const integrate::Rendered picture = integrate::render(device, scene, {}, v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     const std::size_t channels = picture->values.size() / static_cast<std::size_t>(kSide * kSide);
     BOOST_TEST_REQUIRE(channels >= 3U);
@@ -585,7 +585,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_layered_surface_renders_as_its_openpbr_twin_test
 /** The mean of each channel of a staged scene's beauty and of its alpha, rendered on the CPU. **/
 glm::vec4 coveredOf(const scene::Scene & scene) {
     device::CpuDevice device(0);
-    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    const integrate::Rendered picture = integrate::render(device, scene, {}, v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     const std::size_t channels = picture->values.size() / static_cast<std::size_t>(kSide * kSide);
     BOOST_TEST_REQUIRE(channels >= 4U);
@@ -626,7 +626,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_holdouts_deep_samples_give_the_beautys_alpha_tes
     scene.set(deep, "format", scene::Value::string("deepexr"));
     stage(scene, surfacedBy(scene, node(scene, "matte", V3D_MOYA_OSL_HOLDOUT, "osl", { { "share", scene::Value::number(0.5F) } })));
     device::CpuDevice device(0);
-    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    const integrate::Rendered picture = integrate::render(device, scene, {}, v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     BOOST_TEST_REQUIRE(picture->deep.size() == static_cast<std::size_t>(kSide * kSide));
     for (std::uint32_t y = 0; y < static_cast<std::uint32_t>(kSide); ++y) {
@@ -675,7 +675,7 @@ float underEmitter(const std::string & strategy, bool half, const std::function<
     scene.commit();
     scene.apply();
     device::CpuDevice device(0);
-    const integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    const integrate::Rendered picture = integrate::render(device, scene, {}, v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     const std::size_t channels = picture->values.size() / static_cast<std::size_t>(kSide * kSide);
     float out = 0.0F;
@@ -808,7 +808,7 @@ film::Snapshot splitBy(const std::vector<std::string> & expressions) {
     scene.set(output, "channels", scene::Value::handles(channels));
     stage(scene, surfacedBy(scene, node(scene, "labelled", V3D_MOYA_OSL_CLOSURES, "osl", { { "kind", scene::Value::integer(17) } })));
     device::CpuDevice device(0);
-    integrate::Rendered picture = integrate::render(device, scene, {}, colour::Config());
+    integrate::Rendered picture = integrate::render(device, scene, {}, v3d::colour::Config());
     BOOST_TEST_REQUIRE(picture.has_value(), (picture.has_value() ? std::string() : picture.error().reason));
     return std::move(*picture);
 }

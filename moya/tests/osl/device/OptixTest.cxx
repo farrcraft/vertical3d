@@ -3,10 +3,10 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <moya/libmoya/camera/Camera.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/cuda/CallablesInput.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/kernel/osl/Group.h>
@@ -553,7 +553,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_optix_device_groups_textures_test) {
     texture::Options options;
     options.directory = (folder / "made").string();
     std::optional<texture::Textures> textures;
-    textures.emplace(device, images, options, v3d::moya::colour::Config(), boost::make_shared<v3d::log::Logger>());
+    textures.emplace(device, images, options, v3d::colour::Config(), boost::make_shared<v3d::log::Logger>());
     scene::Scene scene(scene::kinds());
     placedScene(scene);
     {

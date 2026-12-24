@@ -6,13 +6,13 @@
 #pragma once
 
 #include <api/curve/Curve.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <pxr/base/gf/matrix4d.h>
@@ -41,10 +41,13 @@
 #include <unordered_map>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
+
+#include "Materials.h"
 
 namespace v3d::interchange::usd::internal {
 
@@ -55,7 +58,10 @@ class Reader final {
  public:
     explicit Reader(const pxr::UsdStageRefPtr& stage);
 
-    Imported read();
+    /**
+     * @param materialx the directory of MaterialX's standard libraries
+     **/
+    Imported read(const boost::filesystem::path& materialx);
 
  private:
     /**
@@ -121,11 +127,11 @@ class Reader final {
     /**
      * @return how many parts of a domain a mesh has
      **/
-    static std::size_t partsOf(const Mesh& mesh, Domain domain);
+    static std::size_t partsOf(const Mesh& mesh, mesh::Domain domain);
     /**
      * @return the domain of a primvar's interpolation, or nothing for one USD does not define
      **/
-    static std::optional<Domain> domainOf(const pxr::TfToken& interpolation);
+    static std::optional<mesh::Domain> domainOf(const pxr::TfToken& interpolation);
     /**
      * Put a mesh's UV sets and colours in order: st and displayColor first, as UsdPreviewSurface
      * and the viewers read them, then the rest by name, as the stage gives them.
@@ -195,6 +201,15 @@ class Reader final {
     std::size_t stageNode();
     std::size_t addMesh(const pxr::UsdGeomMesh& source, const std::string& name);
     /**
+     * The mesh of a prim, read once for every instance of its prototype whose materials are the
+     * same. An instance that binds others has a copy of the mesh with its own slots.
+     **/
+    std::size_t meshOf(const pxr::UsdPrim& content, const std::string& name);
+    /**
+     * Whether a prim is a scope that holds materials and nothing else, which makes no group.
+     **/
+    static bool holdsMaterials(const pxr::UsdPrim& prim);
+    /**
      * Read a mesh's normals, UV sets and colours. The normals primvar is read where it is
      * authored, and the normals attribute otherwise, as USD's own readers do. Each texCoord2f
      * primvar is a UV set, and each color3f or color4f primvar a colour, a color3f one opaque.
@@ -210,12 +225,12 @@ class Reader final {
      *         note, when there is not one value for each part of the domain
      **/
     template <typename T, typename Usd, typename Convert>
-    std::optional<Attribute<T>> primvarOf(const pxr::UsdGeomPrimvar& primvar, const Mesh& mesh, Convert convert);
+    std::optional<mesh::Attribute<T>> primvarOf(const pxr::UsdGeomPrimvar& primvar, const Mesh& mesh, Convert convert);
     /**
      * Add an attribute to a list of sets, when there is one.
      **/
     template <typename T, typename Set>
-    static void keep(std::optional<Attribute<T>> attribute, std::vector<Set>* sets);
+    static void keep(std::optional<mesh::Attribute<T>> attribute, std::vector<Set>* sets);
     /**
      * Read a primvar of flags, whole numbers, or one to four floats among a mesh's others.
      *
@@ -249,7 +264,7 @@ class Reader final {
      *         part of the domain
      **/
     template <typename T, typename Usd, typename Convert>
-    std::optional<Attribute<T>> attributeOf(const std::string& name, const pxr::VtArray<Usd>& values, const pxr::TfToken& interpolation,
+    std::optional<mesh::Attribute<T>> attributeOf(const std::string& name, const pxr::VtArray<Usd>& values, const pxr::TfToken& interpolation,
         const Mesh& mesh, Convert convert);
     /**
      * The curves of a BasisCurves prim. A cubic basis other than Bezier, B-spline and Catmull-Rom
@@ -317,13 +332,15 @@ class Reader final {
     double perSecond_;
     double metres_;
     glm::mat4 upright_;
+    Materials materials_;
     Scene scene_;
     std::vector<std::string> notes_;
     std::unordered_map<pxr::SdfPath, std::size_t, pxr::SdfPath::Hash> nodes_;
     /**
-     * The scene's mesh for each Mesh prim read, an instance's by the prim in its prototype.
+     * The scene's meshes for each Mesh prim read, an instance's by the prim in its prototype. There
+     * is one for each way the instances bind materials.
      **/
-    std::unordered_map<pxr::SdfPath, std::size_t, pxr::SdfPath::Hash> meshes_;
+    std::unordered_map<pxr::SdfPath, std::vector<std::size_t>, pxr::SdfPath::Hash> meshes_;
     std::optional<std::size_t> stageGroup_;
 };
 

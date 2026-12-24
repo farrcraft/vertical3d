@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/colour/Inputs.h>
+#include <api/colour/Inputs.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
 #include <moya/libmoya/geometry/ShapedLight.h>
@@ -48,19 +48,19 @@ float coneFactor(float half);
 geometry::Instance placement(const scene::Scene & scene, const scene::Handle & handle);
 
 /** A light with a shape, where its instance places it as the shutter opens. **/
-Made shapedLight(const scene::Scene & scene, const geometry::Prototypes & prototypes, const geometry::ShapedLight & shaped, colour::Inputs & inputs,
+Made shapedLight(const scene::Scene & scene, const geometry::Prototypes & prototypes, const geometry::ShapedLight & shaped, v3d::colour::Inputs & inputs,
     Textures & textures, Profiles & profiles);
 
 /** A sphere light that is a point, where it stands as the shutter opens. **/
-Made pointLight(const scene::Scene & scene, const scene::Handle & handle, float open, colour::Inputs & inputs, Profiles & profiles);
+Made pointLight(const scene::Scene & scene, const scene::Handle & handle, float open, v3d::colour::Inputs & inputs, Profiles & profiles);
 
 /** A distant light. **/
-Made distantLight(const scene::Scene & scene, const scene::Handle & handle, colour::Inputs & inputs);
+Made distantLight(const scene::Scene & scene, const scene::Handle & handle, v3d::colour::Inputs & inputs);
 
 /** A dome light. **/
-Made domeLight(const scene::Scene & scene, const scene::Handle & handle, colour::Inputs & inputs, Textures & textures);
+Made domeLight(const scene::Scene & scene, const scene::Handle & handle, v3d::colour::Inputs & inputs, Textures & textures);
 
 /** What a mesh light emits, before the geometry it names places it. **/
-Made meshLight(const scene::Scene & scene, const scene::Handle & handle, colour::Inputs & inputs);
+Made meshLight(const scene::Scene & scene, const scene::Handle & handle, v3d::colour::Inputs & inputs);
 
 };  // namespace v3d::moya::light::internal

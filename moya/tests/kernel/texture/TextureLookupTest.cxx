@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/cpu/Textures.h>
@@ -234,7 +234,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_lookup_the_cpu_reads_what_the_oracle_holds_tes
     texture::Options options;
     options.directory = (directory / "made").string();
     options.memory = 1;
-    const texture::Textures made(device, { texture::Request { .file = picture, .colourSpace = "", .colour = false } }, options, v3d::moya::colour::Config(),
+    const texture::Textures made(device, { texture::Request { .file = picture, .colourSpace = "", .colour = false } }, options, v3d::colour::Config(),
         boost::make_shared<v3d::log::Logger>());
     const v3d::moya::device::cpu::Textures cpu = v3d::moya::device::cpuTextures(made);
     BOOST_TEST_REQUIRE(cpu.catalog.textures.size == 1U);

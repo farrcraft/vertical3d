@@ -6,6 +6,7 @@
 #include <moya/libmoya/device/hip/internal/RuntimeGpu.h>
 
 #include <hip/hip_runtime_api.h>
+#include <hip/hip_version.h>
 #include <hiprt/hiprt.h>
 #include <hiprt/hiprt_types.h>
 
@@ -15,16 +16,17 @@
 #include <moya/libmoya/device/gpu/Region.h>
 #include <moya/libmoya/device/hip/Hierarchies.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
-#include <moya/libmoya/device/hip/internal/Pointed.h>
 #include <moya/libmoya/device/hip/internal/Runtime.h>
 #include <moya/libmoya/device/hip/internal/RuntimeHierarchies.h>
 
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <ios>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -46,8 +48,39 @@
 
 namespace v3d::moya::device::hip::internal {
 
+namespace {
+
+/** The numbers of the first GPUs of RDNA 3 and RDNA 4, gfx1100 and gfx1200, read in base 16. **/
+constexpr std::uint32_t kRdna3 = 0x1100;
+constexpr std::uint32_t kRdna4 = 0x1200;
+
+/**
+ * The first HIP on which HIP RT lays its hierarchies out for RDNA 4's hardware. On an older one it
+ * lays them out for RDNA 3's, which the kernels compiled for an RDNA 4 GPU do not read.
+ **/
+#ifdef _WIN32
+constexpr int kRdna4Hip = 60400000;
+constexpr const char * kRdna4Named = "6.4";
+#else
+constexpr int kRdna4Hip = 70000000;
+constexpr const char * kRdna4Named = "7.0";
+#endif
+
+/** The number in a GPU's target, such as 0x1032 for gfx1032, or 0 for a target without one. **/
+std::uint32_t numberOf(std::string_view target) {
+    constexpr std::string_view kPrefix = "gfx";
+    std::uint32_t out = 0;
+    if (target.starts_with(kPrefix)) {
+        target.remove_prefix(kPrefix.size());
+        std::from_chars(target.data(), target.data() + target.size(), out, 16);  // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    }
+    return out;
+}
+
+};  // namespace
+
 std::expected<gpu::Gpu *, v3d::type::Failure> RuntimeGpu::start(std::uint32_t index) {
-    const std::expected<Runtime, v3d::type::Failure> & loaded = Runtime::loaded();
+    const std::expected<Runtime, v3d::type::Failure> & loaded = chosen();
     if (!loaded) {
         return std::unexpected(loaded.error());
     }
@@ -63,11 +96,10 @@ std::expected<gpu::Gpu *, v3d::type::Failure> RuntimeGpu::start(std::uint32_t in
     if (const hipError_t result = runtime.device(&device, static_cast<int>(index)); result != hipSuccess) {
         return runtime.failed("finding GPU " + std::to_string(index), result);
     }
-    std::string name(kName, '\0');
-    if (const hipError_t result = runtime.deviceName(name.data(), kName, device); result != hipSuccess) {
-        return runtime.failed("naming the GPU", result);
+    const std::expected<std::string, v3d::type::Failure> name = named(runtime, device);
+    if (!name) {
+        return std::unexpected(name.error());
     }
-    name.resize(name.find('\0') == std::string::npos ? name.size() : name.find('\0'));
     // the runtime's calls act on the thread's GPU, which each of the GPU's calls makes its own
     if (const hipError_t result = runtime.current(device); result != hipSuccess) {
         return runtime.failed("making GPU " + std::to_string(index) + " the thread's", result);
@@ -78,22 +110,72 @@ std::expected<gpu::Gpu *, v3d::type::Failure> RuntimeGpu::start(std::uint32_t in
     if (const hipError_t result = runtime.limit(hipLimitStackSize, kStack); result != hipSuccess) {
         return runtime.failed("setting the GPU's stack", result);
     }
-    const boost::filesystem::path directory = self().parent_path();
-    std::vector<std::string> paths;
-    for (const std::string & file : split(V3D_MOYA_HIP_CODE_OBJECTS)) {
-        paths.push_back((directory / file).string());
-    }
-    const std::expected<gpu::Code *, v3d::type::Failure> kernels = loadFirst(runtime, paths);
+    const std::expected<gpu::Code *, v3d::type::Failure> kernels = loadFirst(runtime, codeObjects());
     if (!kernels) {
-        return v3d::type::fail(name + " runs none of the HIP device's kernels: " + kernels.error().reason);
+        return v3d::type::fail(*name + " runs none of the HIP device's kernels: " + kernels.error().reason);
     }
     const std::expected<hiprtContext, v3d::type::Failure> tracing = trace(runtime, device);
     if (!tracing) {
         static_cast<void>(runtime.unload(static_cast<hipModule_t>((*kernels)->module)));
         delete *kernels;  // NOLINT(cppcoreguidelines-owning-memory)
-        return v3d::type::fail(name + " does not trace through HIP RT: " + tracing.error().reason);
+        return v3d::type::fail(*name + " does not trace through HIP RT: " + tracing.error().reason);
     }
-    return new RuntimeGpu(runtime, name, device, *tracing, *kernels);  // NOLINT(cppcoreguidelines-owning-memory)
+    return new RuntimeGpu(runtime, *name, device, *tracing, *kernels);  // NOLINT(cppcoreguidelines-owning-memory)
+}
+
+const std::expected<Runtime, v3d::type::Failure> & RuntimeGpu::chosen() {
+    static const std::expected<Runtime, v3d::type::Failure> kRuntime = Runtime::first(Runtime::wanted(self().parent_path()), &RuntimeGpu::runs);
+    return kRuntime;
+}
+
+std::expected<void, v3d::type::Failure> RuntimeGpu::runs(const Runtime & runtime, hipDevice_t device) {
+    const std::expected<std::string, v3d::type::Failure> name = named(runtime, device);
+    if (!name) {
+        return std::unexpected(name.error());
+    }
+    hipDeviceProp_t properties {};
+    if (const hipError_t result = runtime.properties(&properties, device); result != hipSuccess) {
+        return runtime.failed("asking which GPU " + *name + " is", result);
+    }
+    int driver = 0;
+    if (const hipError_t result = runtime.driverVersion(&driver); result != hipSuccess) {
+        return runtime.failed("asking the driver's version", result);
+    }
+    const std::string target = static_cast<const char *>(properties.gcnArchName);
+    if (numberOf(target) >= kRdna4 && driver < kRdna4Hip) {
+        return v3d::type::fail(*name + ", " + target + ", renders on HIP " + kRdna4Named + " or later, and this is " + runtime.name() + ", so a newer driver is needed");
+    }
+    if (const hipError_t result = runtime.current(device); result != hipSuccess) {
+        return runtime.failed("making " + *name + " the thread's", result);
+    }
+    const std::expected<gpu::Code *, v3d::type::Failure> kernels = loadFirst(runtime, codeObjects());
+    if (!kernels) {
+        // kernels are compiled for the GPUs of RDNA 2 and later, which an old HIP 6 may not know
+        const bool old = runtime.major() < HIP_VERSION_MAJOR && numberOf(target) >= kRdna3;
+        return v3d::type::fail(*name + ", " + target + ", runs none of the HIP device's kernels" +
+            (old ? ", and may need a newer driver than one with " + runtime.name() : "") + ": " + kernels.error().reason);
+    }
+    static_cast<void>(runtime.unload(static_cast<hipModule_t>((*kernels)->module)));
+    delete *kernels;  // NOLINT(cppcoreguidelines-owning-memory)
+    return {};
+}
+
+std::vector<std::string> RuntimeGpu::codeObjects() {
+    const boost::filesystem::path directory = self().parent_path();
+    std::vector<std::string> out;
+    for (const std::string & file : split(V3D_MOYA_HIP_CODE_OBJECTS)) {
+        out.push_back((directory / file).string());
+    }
+    return out;
+}
+
+std::expected<std::string, v3d::type::Failure> RuntimeGpu::named(const Runtime & runtime, hipDevice_t device) {
+    std::string name(kName, '\0');
+    if (const hipError_t result = runtime.deviceName(name.data(), kName, device); result != hipSuccess) {
+        return runtime.failed("naming the GPU", result);
+    }
+    name.resize(name.find('\0') == std::string::npos ? name.size() : name.find('\0'));
+    return name;
 }
 
 std::expected<hiprtContext, v3d::type::Failure> RuntimeGpu::trace(const Runtime & runtime, hipDevice_t device) {
@@ -103,7 +185,7 @@ std::expected<hiprtContext, v3d::type::Failure> RuntimeGpu::trace(const Runtime 
     }
     const hiprtContextCreationInput input { .ctxt = context, .device = device, .deviceType = hiprtDeviceAMD };
     hiprtContext out = nullptr;
-    const Pointed pointed(runtime.file);
+    hiprtSetHipRuntime(runtime.file.string().c_str());
     if (const hiprtError result = hiprtCreateContext(HIPRT_API_VERSION, input, out); result != hiprtSuccess) {
         static_cast<void>(runtime.unretain(device));
         return v3d::type::fail("HIP RT's context was not made, with HIP RT's error " + std::to_string(static_cast<int>(result)));
@@ -126,7 +208,15 @@ std::string RuntimeGpu::name() const {
     // a code object is named after its source, then its target
     const std::string stem = kernels_->path.stem().string();
     const std::size_t bar = stem.rfind('_');
-    return name_ + ", " + (bar == std::string::npos ? stem : stem.substr(bar + 1));
+    return name_ + ", " + (bar == std::string::npos ? stem : stem.substr(bar + 1)) + ", " + runtime_.name();
+}
+
+std::string RuntimeGpu::undenoised() const {
+    // OIDN's HIP device looks for the runtime of the major version it was built for, by name
+    if (runtime_.major() == HIP_VERSION_MAJOR) {
+        return {};
+    }
+    return "OIDN needs HIP " + std::to_string(HIP_VERSION_MAJOR) + ", and the GPU renders on " + runtime_.name();
 }
 
 std::expected<void *, v3d::type::Failure> RuntimeGpu::allocate(std::size_t bytes) {

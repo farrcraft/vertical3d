@@ -147,6 +147,10 @@ threads do not meet.
     refuses hits. A cut-out stack of triangles, tested in hardware or by moya's own test, is
     passed through where refused, and each of its triangles is asked about once. A solid stack
     is never asked about.
+  - **The runtime cases** give a copy of the HIP library a list of runtimes to choose from, in a
+    directory beside the suite. Some are stand-ins the suite builds, such as one that finds no GPU
+    and one that is an old HIP on a newer GPU. The cases check which is passed over, and the reason
+    given when none serves. They also check that a runtime under `HIP_PATH` is never loaded.
   - **The values case** runs BSDF evaluation and sampling, light sampling and the ZSobol sequence
     on the GPU for fixed inputs, and holds them to the CPU's. A BSDF's value and density and the
     sequence agree exactly. A draw agrees within the rounding of the device's sines and
@@ -167,15 +171,15 @@ threads do not meet.
     reason, in the case's `known`. A listed scene still renders and is logged with its reason,
     and the case fails if it no longer differs, so no entry outlives its difference. Both lists
     are empty.
-  - **The session cases** are moya's own session cases, from `moya/tests/support/Sessions.h`, run on
-    the GPU. Each session is compared with renders on the same device. After each kind of edit, an
-    edited session ends on the bytes of a fresh render of the edited scene. Coarse pictures, growing
-    passes, stops, resumes and checkpoints behave as on the CPU.
-  - **The denoiser cases** are moya's own denoiser cases, from `moya/tests/support/Denoising.h`, run
-    on the GPU. The GPU resolves every kind of channel of a film into the floats a snapshot reads,
-    and OIDN's HIP device denoises the same beauty twice to the same bytes, without falling back to
-    the CPU. The GPU's denoised beauty lies within a root mean square of a hundredth of the
-    picture's mean from the CPU's.
+  - **The session cases** are moya's own session cases, from `moya/tests/support/cases/Sessions.h`,
+    run on the GPU. Each session is compared with renders on the same device. After each kind of
+    edit, an edited session ends on the bytes of a fresh render of the edited scene. Coarse
+    pictures, growing passes, stops, resumes and checkpoints behave as on the CPU.
+  - **The denoiser cases** are moya's own denoiser cases, from
+    `moya/tests/support/cases/Denoising.h`, run on the GPU. The GPU resolves every kind of channel
+    of a film into the floats a snapshot reads, and OIDN's HIP device denoises the same beauty
+    twice to the same bytes, without falling back to the CPU. The GPU's denoised beauty lies within
+    a root mean square of a hundredth of the picture's mean from the CPU's.
   - **The choosing cases** are shared, from `moya/tests/support/gpu/GpuChoosing.h`. They open the
     GPU through `device::Devices` with the back end chosen, and run moya.exe with `--gpu` on a
     reference scene with each `--device`, and with the scene's `Option "moya" "device"` alone. Each
@@ -210,10 +214,10 @@ threads do not meet.
   - **The record cases** are the HIP suite's, from `moya/tests/support/gpu/GpuRecords.h`, with the
     compositing scenes held to their committed renders as on HIP. The case's list of scenes rendered
     otherwise is empty.
-  - **The session cases** are the HIP suite's, from `moya/tests/support/Sessions.h`. A session
+  - **The session cases** are the HIP suite's, from `moya/tests/support/cases/Sessions.h`. A session
     builds OptiX's structures for updating.
-  - **The denoiser cases** are the HIP suite's, from `moya/tests/support/Denoising.h`, denoised by
-    OIDN's CUDA device.
+  - **The denoiser cases** are the HIP suite's, from `moya/tests/support/cases/Denoising.h`,
+    denoised by OIDN's CUDA device.
   - **The choosing cases** are the HIP suite's, from `moya/tests/support/gpu/GpuChoosing.h`, with
     `--gpu cuda`.
   - **The bench cases** are the HIP suite's, from `moya/tests/support/gpu/GpuBench.h`, reading the

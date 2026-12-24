@@ -5,7 +5,8 @@ lights moya already renders: area, dome and mesh lights, light linking and IES p
 gains a sky and a sun keyed together, so a scene can turn from night to dawn.
 
 - **Gated by**: nothing.
-- **Needs**: [M2](m02-Materials.md), since a mesh light and a lit street are judged on materials.
+- **Needs**: [M2](../completed/m02-Materials.md), since a mesh light and a lit street are judged
+  on materials.
 - **Leads to**: nothing.
 
 ## What exists

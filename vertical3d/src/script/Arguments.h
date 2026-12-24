@@ -60,6 +60,12 @@ class Arguments final {
     glm::vec3 vector(std::string_view name, const std::function<glm::vec3()>& fill);
 
     /**
+     * The numbers given for a parameter that takes a list of them, or none when it was left out,
+     * which fills nothing.
+     **/
+    std::vector<float> numbers(std::string_view name) const;
+
+    /**
      * The names given for a parameter of items, parts or keys, or those fill makes.
      **/
     std::vector<std::string> names(std::string_view name, const std::function<std::vector<std::string>()>& fill);

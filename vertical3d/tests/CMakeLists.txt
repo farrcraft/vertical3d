@@ -4,7 +4,9 @@ v3d_add_test(vertical3d
 	"TestMain.cxx"
 	"BindingsTest.cxx"
 	"HeadlessTest.cxx"
+	"support/Dialogs.h"
 	"support/Exports.h" "support/Exports.cxx"
+	"support/Headless.h" "support/Headless.cxx"
 
 	"view/AreaLayoutTest.cxx"
 	"view/AreaViewsTest.cxx"
@@ -20,12 +22,14 @@ v3d_add_test(vertical3d
 	"scene/ComponentsTest.cxx"
 	"scene/CurvePartsTest.cxx"
 	"scene/SceneTest.cxx"
+	"scene/MaterialsTest.cxx"
 	"scene/EvaluationTest.cxx"
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"
 	"scene/ImportTest.cxx"
 	"scene/ImportAttributesTest.cxx"
 	"scene/ExportTest.cxx"
+	"scene/look/ImportedTest.cxx"
 	"script/ArgumentsTest.cxx"
 	"script/TextTest.cxx"
 	"script/DeclarationsTest.cxx"
@@ -33,8 +37,12 @@ v3d_add_test(vertical3d
 	"view/WireframeVisitorTest.cxx"
 	"render/RIBExportVisitorTest.cxx"
 	"render/SceneTranslatorTest.cxx"
+	"render/MaterialsTest.cxx"
+	"render/PatternReferenceTest.cxx"
+	"render/RobotTest.cxx"
 	"store/ProjectTest.cxx"
 	"store/CodecTest.cxx"
+	"store/MaterialsTest.cxx"
 	"store/SceneTest.cxx"
 	"store/SceneChangesTest.cxx"
 	"store/SceneFailuresTest.cxx"
@@ -43,6 +51,9 @@ v3d_add_test(vertical3d
 	"command/ModellingTest.cxx"
 
 	"document/DocumentTest.cxx"
+	"document/ImportMaterialsTest.cxx"
+	"document/RobotFilesTest.cxx"
+	"document/TexturesTest.cxx"
 
 	"control/PlaybackTest.cxx"
 	"control/chrome/PointerTest.cxx"
@@ -60,11 +71,16 @@ v3d_add_test(vertical3d
 	"control/ConsoleEditorTest.cxx"
 	"app/CommandSetTest.cxx"
 	"app/CommandTableTest.cxx"
-	"app/ProjectFilesTest.cxx"
+	"app/MaterialCommandsTest.cxx"
+	"app/project/FileChoiceTest.cxx"
+	"app/project/FilesTest.cxx"
 	"app/ScriptingTest.cxx"
 	"app/PlacesTest.cxx"
-	"app/WorkspaceSwitcherTest.cxx"
+	"app/project/WorkspaceSwitcherTest.cxx"
 	"control/RenderSettingsEditorTest.cxx"
+	"control/shading/MaterialEditorTest.cxx"
+	"control/shading/MaterialsPanelTest.cxx"
+	"control/shading/PatternEditorTest.cxx"
 	"control/RenderViewTest.cxx"
 	"control/chrome/StatusBarTest.cxx"
 	"control/chrome/TopBarTest.cxx"
@@ -80,6 +96,7 @@ v3d_add_test(vertical3d
 	"command/TimelineTest.cxx"
 	"command/SettingsTest.cxx"
 	"command/UnitsTest.cxx"
+	"command/MaterialTest.cxx"
 	"command/ReorderTest.cxx"
 	"command/PlaceTest.cxx"
 
@@ -104,19 +121,30 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_animation
 	v3dlib_asset
 	v3dlib_brep
+	v3dlib_colour
 	v3dlib_curve
 	v3dlib_database
 	v3dlib_engine
 	v3dlib_event
 	v3dlib_image
+	v3dlib_image_production
 	v3dlib_interchange
+	v3dlib_interchange_gltf
 	v3dlib_interchange_usd
 	v3dlib_log
+	v3dlib_material
+	v3dlib_material_textures
 	v3dlib_moya
 	v3dlib_render
 	v3dlib_rib
 	v3dlib_type
-	v3dlib_ui)
+	v3dlib_ui
+	Imath::Imath
+	OpenEXR::OpenEXR)
+
+# the pattern case renders moya's reference scenes and compares them with moya's committed
+# renders, both read where they are kept
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_MOYA_FIXTURES="${V3D_ROOT}/moya/tests/data")
 
 # the batch cases run moya.exe where the build puts it, beside the libraries it loads
 add_dependencies(v3dtest_vertical3d moya)
@@ -170,6 +198,7 @@ target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_brep
 	v3dlib_image
 	v3dlib_log
+	v3dlib_material
 	v3dlib_render
 	v3dlib_type)
 set_tests_properties(vertical3d_device PROPERTIES SKIP_RETURN_CODE 77)

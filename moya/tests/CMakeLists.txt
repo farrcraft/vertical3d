@@ -13,9 +13,9 @@ v3d_test_parts(moya
 	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_session* moya_kept_* moya_assembler_*
 		moya_events_*
 	PART geometry CASES moya_builder_* moya_traversal_* moya_hit_* moya_hitview_* moya_instances_* moya_motion_* moya_shapes_* moya_curves_*
-		moya_subdivision_* moya_displacement_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
+		moya_subdivision_* moya_displacement_* moya_face_materials_* moya_triangulate_* moya_surfaces_* moya_cone_* moya_cuda_layout_*
 	PART materials RENDERS CASES moya_material_* moya_program_* moya_texture_* moya_normal_* moya_shaders_* moya_oslstate_*
-	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_colour_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
+	PART foundation RENDERS CASES moya_foundation_* moya_output_* moya_spectrum_* moya_rgb_* moya_zsobol_* moya_film_*
 		moya_filmcombine_* moya_exr_* moya_compare_* moya_device_* moya_grid_* moya_guide_* moya_checkpoint_*
 	PART tools RENDERS CASES moya_bench_* moya_command_*
 	PART stages RENDERS CASES moya_stages_* moya_blender_*
@@ -34,7 +34,6 @@ v3d_add_test(moya
 	"kernel/bsdf/BurleyTest.cxx"
 	"renders/paths/CausticsTest.cxx"
 	"accel/BuilderTest.cxx"
-	"colour/ColourTest.cxx"
 	"kernel/geometry/ConeTest.cxx"
 	"film/CheckpointTest.cxx"
 	"tools/CommandLineAgreementTest.cxx"
@@ -49,6 +48,8 @@ v3d_add_test(moya
 	"kernel/bsdf/ConductorTest.cxx"
 	"kernel/bsdf/DielectricTest.cxx"
 	"geometry/DisplacementTest.cxx"
+	"geometry/FaceMaterialsTest.cxx"
+	"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 	"kernel/bsdf/FlattenedTest.cxx"
 	"kernel/bsdf/FuzzTest.cxx"
 	"kernel/surface/GeometricNodesTest.cxx"
@@ -104,10 +105,11 @@ v3d_add_test(moya
 	"kernel/bsdf/SchlickTest.cxx"
 	"scene/SceneClientTest.cxx"
 	"scene/SessionTest.cxx"
-	"support/Denoising.h" "support/Denoising.cxx"
+	"support/cases/Denoising.h" "support/cases/Denoising.cxx"
 	"support/References.h" "support/References.cxx"
 	"support/Runs.h" "support/Runs.cxx"
-	"support/Sessions.h" "support/Sessions.cxx"
+	"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
+	"support/cases/Sessions.h" "support/cases/Sessions.cxx"
 	"scene/SceneBuildersTest.cxx"
 	"scene/SceneDescriptionTest.cxx"
 	"scene/SceneGeometryTest.cxx"
@@ -131,6 +133,7 @@ v3d_add_test(moya
 	"geometry/SurfacesTest.cxx"
 	"texture/TextureCacheTest.cxx"
 	"kernel/texture/TextureLookupTest.cxx"
+	"texture/TextureFormatsTest.cxx"
 	"texture/TextureMakerTest.cxx"
 	"renders/volumes/VolumeTest.cxx"
 	"renders/volumes/VolumeLightsTest.cxx"
@@ -145,13 +148,13 @@ v3d_add_test(moya
 # device derives from, through v3dlib_moya_gpu. glm and Boost::filesystem
 # come through the api libraries, as a package does. It launches kernel code on the CPU device,
 # and its main waits for TBB's threads, which libmoya links PRIVATE. It reads back the EXR files
-# libmoya writes through OpenEXR and Imath, and checks colour conversions against OpenColorIO's own,
-# which libmoya links PRIVATE too. It flattens MaterialX documents through MaterialX itself, to
-# check the materials libmoya flattens against MaterialX's own. It denoises through OIDN, which
-# libmoya links PRIVATE. It writes and reads grids through OpenVDB, which libmoya links PRIVATE
-# too, and converts them with NanoVDB's tools, which build from OpenVDB's grids only when told to.
-target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_asset v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
-	Imath::Imath MaterialXCore MaterialXFormat OpenColorIO::OpenColorIO OpenEXR::OpenEXR OpenImageDenoise OpenVDB::openvdb TBB::tbb)
+# libmoya writes through OpenEXR and Imath, and names colour spaces through api/colour. It flattens
+# MaterialX documents through MaterialX itself, to check the materials libmoya flattens against
+# MaterialX's own. It denoises through OIDN, which libmoya links PRIVATE. It writes and reads grids
+# through OpenVDB, which libmoya links PRIVATE too, and converts them with NanoVDB's tools, which
+# build from OpenVDB's grids only when told to.
+target_link_libraries(v3dtest_moya PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_asset v3dlib_colour v3dlib_image v3dlib_log v3dlib_rib v3dlib_type
+	Imath::Imath MaterialXCore MaterialXFormat OpenEXR::OpenEXR OpenImageDenoise OpenVDB::openvdb TBB::tbb)
 target_compile_definitions(v3dtest_moya PRIVATE NANOVDB_USE_OPENVDB)
 
 # The command line cases run the moya executable itself, and the benchmark's case runs
@@ -174,6 +177,10 @@ endif()
 # directory of the executable, so the fixtures are copied beside it.
 v3d_copy_directory(v3dtest_moya fixtures "${CMAKE_CURRENT_SOURCE_DIR}/data" "data")
 
+# An image of each format and depth the texture maker reads, which are the production image
+# library's fixtures.
+v3d_copy_directory(v3dtest_moya image_fixtures "${V3D_ROOT}/api/image/production/tests/data" "production")
+
 # The suite traces through the CPU device, which loads its libraries from beside the executable.
 v3d_moya_cpu_libraries(v3dtest_moya)
 
@@ -181,7 +188,7 @@ v3d_moya_cpu_libraries(v3dtest_moya)
 v3d_moya_materialx_libraries(v3dtest_moya)
 
 # Cases that run kernel code on an AMD GPU through the HIP device, built when the HIP back end is
-# on. Where no HIP device opens, because ROCm's runtime does not load or finds no GPU, the binary
+# on. Where no HIP device opens, because no HIP runtime loads or finds a GPU, the binary
 # exits with 77, which ctest reports as skipped. The kernels its cases launch are compiled by ROCm's
 # clang for every GPU target, and the device loads the first code object the GPU runs.
 if(V3D_MOYA_HIP)
@@ -203,12 +210,15 @@ if(V3D_MOYA_HIP)
 		"support/Tracing.h"
 		"support/gpu/programs/Values.h"
 		"support/Benched.h" "support/Benched.cxx"
-		"support/Denoising.h" "support/Denoising.cxx"
-		"support/Sessions.h" "support/Sessions.cxx"
+		"support/cases/Denoising.h" "support/cases/Denoising.cxx"
+		"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
+		"support/cases/Sessions.h" "support/cases/Sessions.cxx"
+		"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 		"hip/denoise/DenoiserTest.cxx"
 		"hip/DeviceTest.cxx"
 		"hip/renders/PathsTest.cxx"
 		"hip/renders/RecordsTest.cxx"
+		"hip/RuntimeTest.cxx"
 		"hip/scene/SessionTest.cxx"
 		"support/References.h" "support/References.cxx"
 		"hip/texture/TexturesTest.cxx"
@@ -228,9 +238,22 @@ if(V3D_MOYA_HIP)
 	string(REPLACE ";" "|" lookups "${lookups}")
 	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_HIP_VALUES="${values}" V3D_MOYA_HIP_LAUNCHES="${launches}" V3D_MOYA_HIP_FILTERED="${filtered}"
 		V3D_MOYA_HIP_LOOKUPS="${lookups}")
-	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_log v3dlib_rib v3dlib_type
+	target_link_libraries(v3dtest_moya_hip PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_gpu v3dlib_moya_hip v3dlib_moya_kernel v3dlib_colour v3dlib_log v3dlib_rib v3dlib_type
 		Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_hip_libraries(v3dtest_moya_hip)
+	# the runtimes the cases that choose one give the HIP library in place of HIP's: one that finds no
+	# GPU, and a HIP 6.2 with an RDNA 3 and an RDNA 4 GPU
+	foreach(stand_in IN ITEMS no_gpu gfx1100 gfx1201)
+		add_library("v3dtest_moya_hip_${stand_in}" SHARED "hip/support/programs/StandInRuntime.cxx")
+		target_compile_definitions("v3dtest_moya_hip_${stand_in}" PRIVATE __HIP_PLATFORM_AMD__)
+		target_include_directories("v3dtest_moya_hip_${stand_in}" SYSTEM PRIVATE "${V3D_HIP_PATH}/include")
+		set_target_properties("v3dtest_moya_hip_${stand_in}" PROPERTIES PREFIX "" WINDOWS_EXPORT_ALL_SYMBOLS ON)
+		add_dependencies(v3dtest_moya_hip "v3dtest_moya_hip_${stand_in}")
+	endforeach()
+	target_compile_definitions(v3dtest_moya_hip_gfx1100 PRIVATE V3D_STAND_IN_GPU="gfx1100")
+	target_compile_definitions(v3dtest_moya_hip_gfx1201 PRIVATE V3D_STAND_IN_GPU="gfx1201")
+	target_compile_definitions(v3dtest_moya_hip PRIVATE V3D_MOYA_HIP_NO_GPU="$<TARGET_FILE:v3dtest_moya_hip_no_gpu>"
+		V3D_MOYA_HIP_OLD_RDNA3="$<TARGET_FILE:v3dtest_moya_hip_gfx1100>" V3D_MOYA_HIP_OLD_RDNA4="$<TARGET_FILE:v3dtest_moya_hip_gfx1201>")
 	# the cases that choose the device run moya.exe, which loads the HIP library beside itself. The
 	# benchmark's cases run moya_bench, which times the GPU after the CPU. The reference cases
 	# render the fixtures that moya's suite copies into the directory both suites are built in
@@ -254,7 +277,7 @@ if(V3D_MOYA_CUDA)
 		"cuda/support/Cuda.h" "cuda/support/Cuda.cxx"
 		"cuda/support/programs/Filtered.h"
 		"support/Benched.h" "support/Benched.cxx"
-		"support/Denoising.h" "support/Denoising.cxx"
+		"support/cases/Denoising.h" "support/cases/Denoising.cxx"
 		"cuda/denoise/DenoiserTest.cxx"
 		"support/gpu/GpuBench.h" "support/gpu/GpuBench.cxx"
 		"support/gpu/GpuCases.h" "support/gpu/GpuCases.cxx"
@@ -267,7 +290,9 @@ if(V3D_MOYA_CUDA)
 		"support/gpu/programs/Lookups.h"
 		"support/Tracing.h"
 		"support/gpu/programs/Values.h"
-		"support/Sessions.h" "support/Sessions.cxx"
+		"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
+		"support/cases/Sessions.h" "support/cases/Sessions.cxx"
+		"support/cases/FaceMaterials.h" "support/cases/FaceMaterials.cxx"
 		"cuda/CallablesTest.cxx"
 		"cuda/DeviceTest.cxx"
 		"cuda/renders/PathsTest.cxx"
@@ -289,7 +314,7 @@ if(V3D_MOYA_CUDA)
 		V3D_MOYA_CUDA_FILTERED="${filtered}" V3D_MOYA_CUDA_LOOKUPS="${lookups}" V3D_MOYA_CUDA_CALLABLES="${callables}" V3D_MOYA_CUDA_ONE="${one}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a logger.
 	# The pass cases read the reference scenes' RIB, and their committed renders through OpenEXR
-	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_log v3dlib_rib
+	target_link_libraries(v3dtest_moya_cuda PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_cuda v3dlib_moya_gpu v3dlib_moya_kernel v3dlib_colour v3dlib_log v3dlib_rib
 		v3dlib_type Boost::filesystem Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_cuda_libraries(v3dtest_moya_cuda)
 	# the cases that choose the device run moya.exe, which loads the CUDA library beside itself. The
@@ -361,7 +386,7 @@ if(V3D_MOYA_OSL)
 		V3D_MOYA_OSL_MURKY="${murky}" V3D_MOYA_OSL_MESSAGES="${messages}")
 	# the texture cases write their pictures through OpenEXR, and make textures of them with a
 	# logger, and the stage's case reads a picture back by its Imath window
-	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_log v3dlib_rib v3dlib_type Boost::filesystem
+	target_link_libraries(v3dtest_moya_osl PRIVATE v3dlib_moya v3dlib_moya_cpu v3dlib_moya_kernel v3dlib_moya_osl v3dlib_colour v3dlib_log v3dlib_rib v3dlib_type Boost::filesystem
 		Imath::Imath OpenEXR::OpenEXR)
 	v3d_moya_osl_library(v3dtest_moya_osl)
 	# the pattern and RIB cases render on the CPU device, which loads its libraries from beside

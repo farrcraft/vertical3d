@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/CpuDevice.h>
@@ -346,7 +346,7 @@ BOOST_AUTO_TEST_CASE(moya_device_the_cpu_integrates_only_through_the_hierarchy_t
     Device & device = cpu;
     const v3d::moya::geometry::Prototypes prototypes = triangle();
     const v3d::moya::view::Tracing bruteForce(device, prototypes, v3d::moya::view::Tracer::BruteForce, 0.0F);
-    const v3d::moya::texture::Textures textures(device, {}, v3d::moya::texture::Options {}, v3d::moya::colour::Config(),
+    const v3d::moya::texture::Textures textures(device, {}, v3d::moya::texture::Options {}, v3d::colour::Config(),
         boost::make_shared<v3d::log::Logger>());
     BOOST_CHECK_THROW(device.work()->paths(glm::uvec2 { 1, 1 }, v3d::moya::kernel::integrate::PathInputs {}, bruteForce.traversal(), textures, {}, {}),
         std::logic_error);

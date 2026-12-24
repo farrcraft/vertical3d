@@ -20,11 +20,17 @@ struct Picture {
     /** Whether any channel read was held as 32-bit values. **/
     bool floats { false };
 
-    /** Whether it was an EXR file, whose chromaticities name its space. **/
-    bool exr { false };
+    /**
+     * Whether it was of halves or floats, which hold linear values where the file states no
+     * space.
+     **/
+    bool linear { false };
 
-    /** An EXR file's linear space, as exr::linearIdOf() gives it. **/
-    std::string interopId;
+    /** The space the file states, as image::production::Header gives it, or empty. **/
+    std::string space;
+
+    /** Whether the file's chromaticities are of no space with an ID. **/
+    bool unnamedSpace { false };
 };
 
 };  // namespace v3d::moya::texture::internal

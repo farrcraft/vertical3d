@@ -6,6 +6,8 @@
 #pragma once
 
 #include <api/animation/Channel.h>
+#include <api/animation/Event.h>
+#include <api/animation/constraint/Keys.h>
 #include <api/animation/rig/Joint.h>
 
 #include <cstdint>
@@ -135,7 +137,7 @@ struct Clip final {
     };
 
     std::string name;
-    float duration{ 0.0F };  /**< the last key of any track **/
+    float duration{ 0.0F };  /**< the last key of any track, constraint or event **/
     std::vector<JointChannel> joints;
     std::vector<InheritTrack> inherits;
     std::vector<ColourChannel> colours;
@@ -148,6 +150,9 @@ struct Clip final {
      * An empty key is the setup order.
      **/
     Steps<std::vector<std::uint16_t>> order;
+
+    std::vector<Event::Key> events{};  /**< in the order of their times, each naming one of the rig's events **/
+    animation::constraint::Keys constraints{};  /**< the values of the rig's constraints, keyed **/
 };
 
 };  // namespace v3d::animation::rig

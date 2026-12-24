@@ -14,6 +14,7 @@
 #include <api/ui/paint/Dressing.h>
 #include <api/ui/paint/Painter.h>
 #include <api/ui/paint/Palette.h>
+#include <api/ui/paint/Plate.h>
 #include <api/ui/paint/TextRenderer.h>
 #include <api/ui/style/Resolver.h>
 #include <api/ui/style/Theme.h>
@@ -68,6 +69,10 @@ void Immediate::scale(float factor) {
     context_->dressing.resize(paint::Dressing::tools().scaled(factor));
 }
 
+float Immediate::scale() const noexcept {
+    return context_->scale;
+}
+
 paint::Dressing& Immediate::dressing() noexcept {
     return context_->dressing;
 }
@@ -104,11 +109,13 @@ void Immediate::begin(v3d::render::realtime::canvas::Canvas* canvas, const Input
     context_->itemMax = glm::vec2(0.0F, 0.0F);
     context_->itemOwner = 0;
     context_->popup.asked = false;
+    context_->picker.asked = false;
 }
 
 void Immediate::end() {
-    // the open combo's list goes over everything, so it is drawn after everything, and takes
-    // the cursor from whatever it covers
+    // the open picker and the open combo's list go over everything, so they are drawn after
+    // everything, and take the cursor from whatever they cover
+    endPicker();
     context_->drawPopup();
     context_->drawTip();
 
@@ -488,6 +495,7 @@ bool Immediate::sliderFloat(const std::string& label, float* value, float low, f
         const float wanted = low + ((high - low) * along);
         changed = wanted != *value;
         *value = wanted;
+        context_->itemFinished = context_->input.released;
     }
 
     const float span = high - low;
@@ -591,6 +599,31 @@ void Immediate::diamond(const glm::vec2& centre, float radius, const glm::vec4& 
 void Immediate::textAt(const std::string& line, const glm::vec2& at, const glm::vec4& colour) {
     if (context_->canvas != nullptr) {
         context_->label(line, at, glm::vec2(context_->measure(line), context_->dressing.lineHeight), colour);
+    }
+}
+
+void Immediate::disc(const glm::vec2& centre, float radius, const glm::vec4& colour) {
+    if (context_->canvas != nullptr && std::isfinite(radius) && radius > 0.0F) {
+        // a box rounded all the way, whose edge is smoothed
+        paint::fillBox(context_->canvas, centre - glm::vec2(radius), centre + glm::vec2(radius), radius, colour);
+    }
+}
+
+void Immediate::plate(const glm::vec2& min, const glm::vec2& max, const paint::Plate& colours) {
+    if (context_->canvas != nullptr) {
+        paint::plateBox(context_->canvas, min, max, context_->dressing.radius, context_->dressing.borderWidth, colours);
+    }
+}
+
+void Immediate::clip(const glm::vec2& min, const glm::vec2& max) {
+    if (context_->canvas != nullptr) {
+        context_->canvas->clip(min, max);
+    }
+}
+
+void Immediate::unclip() {
+    if (context_->canvas != nullptr) {
+        context_->canvas->unclip();
     }
 }
 

@@ -1,0 +1,45 @@
+# Installs the ROCm whose clang compiles moya's HIP kernels and OIDN's HIP device, on a Windows
+# runner. hip.yml, packages.yml and ctest.yml install it through this action. Each names the version
+# in its own ROCM_VERSION, since the Linux jobs hand the same version to the portable image. The
+# versions are moved together, and with them the one the Flatpak's manifest names.
+#
+# ROCm comes from AMD's Python wheels, and nothing of it is cached: it is 4 GB unpacked, and
+# installs in a minute.
+name: Install ROCm
+description: Installs ROCm from AMD's Python wheels, and gives its root directory
+
+inputs:
+  version:
+    description: The version of ROCm
+    required: true
+  index:
+    description: The address of the package index that holds AMD's wheels
+    required: true
+
+outputs:
+  root:
+    description: The ROCm's root directory, which HIP_PATH or V3D_HIP_PATH names to a build
+    value: ${{ steps.install.outputs.root }}
+
+runs:
+  using: composite
+  steps:
+    # The wheels install into a virtual environment, and the ROCm is a directory within it. The
+    # devel wheel holds its files packed, and rocm-sdk unpacks them the first time it is asked
+    # for the root, so the root comes from rocm-sdk and never from the directory's name alone.
+    - name: Install ROCm
+      id: install
+      shell: pwsh
+      env:
+        ROCM_VERSION: ${{ inputs.version }}
+        ROCM_INDEX: ${{ inputs.index }}
+      run: |
+        $venv = "$env:RUNNER_TEMP\rocm"
+        python -m venv $venv
+        if ($LASTEXITCODE -ne 0) { throw "python could not make a virtual environment" }
+        & "$venv\Scripts\pip.exe" install --no-cache-dir --disable-pip-version-check --index-url $env:ROCM_INDEX "rocm[devel]==$env:ROCM_VERSION"
+        if ($LASTEXITCODE -ne 0) { throw "pip could not install ROCm $env:ROCM_VERSION" }
+        $rocm = (& "$venv\Scripts\rocm-sdk.exe" path --root | Select-Object -Last 1).Trim()
+        if ($LASTEXITCODE -ne 0 -or -not $rocm) { throw "rocm-sdk could not name the ROCm's root" }
+        if (-not (Test-Path "$rocm\lib\llvm\bin\clang++.exe")) { throw "ROCm's clang is not under $rocm - the wheels' layout has changed" }
+        "root=$rocm" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8

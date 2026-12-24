@@ -6,6 +6,7 @@ v3d_add_test(image
 	"ImageReaderTest.cxx"
 	"ImageWriterTest.cxx"
 	"TextureAtlasTest.cxx"
+	"ChannelsTest.cxx"
 	"CropTest.cxx"
 	"PackTest.cxx"
 	"SvgReaderTest.cxx"

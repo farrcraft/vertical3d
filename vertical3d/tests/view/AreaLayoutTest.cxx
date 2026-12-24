@@ -646,8 +646,8 @@ BOOST_AUTO_TEST_CASE(the_metrics_set_the_gap) {
 
 /**
  * Every workspace the editor ships loads. Animation holds the timeline, the graph editor and the
- * console as tabs along its foot, Shading a smooth view beside the properties, and Rendering the
- * render view beside its settings.
+ * console as tabs along its foot. Shading holds a smooth view and a rendered one beside the
+ * materials and the material editor. Rendering holds the render view beside its settings.
  **/
 BOOST_AUTO_TEST_CASE(the_shipped_workspaces_load) {
     const std::ifstream file("data/layout.json");
@@ -673,7 +673,7 @@ BOOST_AUTO_TEST_CASE(the_shipped_workspaces_load) {
     BOOST_CHECK(kinds.at("Modelling").size() == 6U);
     BOOST_CHECK(kinds.at("Perspective") == (Areas{ { "viewport" } }));
     BOOST_CHECK(kinds.at("Animation") == (Areas{ { "viewport" }, { "viewport" }, { "outliner" }, { "properties" }, { "timeline", "graph", "console" } }));
-    BOOST_CHECK(kinds.at("Shading") == (Areas{ { "viewport" }, { "properties" } }));
+    BOOST_CHECK(kinds.at("Shading") == (Areas{ { "viewport" }, { "viewport" }, { "patterns" }, { "materials", "outliner" }, { "material", "properties" } }));
     BOOST_CHECK(kinds.at("Rendering") == (Areas{ { "render-view" }, { "render-settings" } }));
 
     // the foot is a quarter of the window, tall enough for the timeline under its tabs
@@ -681,6 +681,7 @@ BOOST_AUTO_TEST_CASE(the_shipped_workspaces_load) {
     BOOST_CHECK_GE(foot.content.w, 132.0F);
     BOOST_CHECK_LT(foot.region.w, 768.0F / 3.0F);
     BOOST_CHECK_EQUAL(std::string(loaded.at("Shading").areas().front().editor().state.at("shading").as_string()), "smooth");
+    BOOST_CHECK_EQUAL(std::string(loaded.at("Shading").areas()[1].editor().state.at("shading").as_string()), "rendered");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

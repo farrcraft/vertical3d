@@ -1,0 +1,214 @@
+{
+ "blender.glb": {
+  "materials": {
+   "Brass": {
+    "Base Color": [
+     0.9,
+     0.7,
+     0.3
+    ],
+    "Metallic": 1.0,
+    "Roughness": 0.25,
+    "IOR": 1.5,
+    "Alpha": 1.0,
+    "Normal": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "Coat Weight": 0.0,
+    "Coat Roughness": 0.03,
+    "Emission Color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "Emission Strength": 0.0,
+    "Transmission Weight": 0.0
+   },
+   "Coated": {
+    "Base Color": [
+     0.2,
+     0.3,
+     0.4
+    ],
+    "Metallic": 0.0,
+    "Roughness": 0.3,
+    "IOR": 1.4,
+    "Alpha": 0.5,
+    "Normal": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "Coat Weight": 0.75,
+    "Coat Roughness": 0.1,
+    "Emission Color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "Emission Strength": 0.0,
+    "Transmission Weight": 0.0
+   },
+   "Mapped": {
+    "Base Color": "base",
+    "Metallic": "packed",
+    "Roughness": "packed",
+    "IOR": 1.5,
+    "Alpha": 1.0,
+    "Normal": "bumps",
+    "Coat Weight": 0.0,
+    "Coat Roughness": 0.03,
+    "Emission Color": "glow",
+    "Emission Strength": 1.0,
+    "Transmission Weight": 0.0
+   },
+   "Paint": {
+    "Base Color": [
+     0.8,
+     0.1,
+     0.05
+    ],
+    "Metallic": 0.0,
+    "Roughness": 0.4,
+    "IOR": 1.5,
+    "Alpha": 1.0,
+    "Normal": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "Coat Weight": 0.0,
+    "Coat Roughness": 0.03,
+    "Emission Color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "Emission Strength": 0.0,
+    "Transmission Weight": 0.0
+   }
+  },
+  "faces": {
+   "Clear": [
+    "Coated",
+    "Coated"
+   ],
+   "Pair": [
+    "Paint",
+    "Brass"
+   ],
+   "Tile": [
+    "Mapped",
+    "Mapped"
+   ]
+  }
+ },
+ "blender.usda": {
+  "materials": {
+   "Brass": {
+    "Base Color": [
+     0.9,
+     0.7,
+     0.3
+    ],
+    "Metallic": 1.0,
+    "Roughness": 0.25,
+    "IOR": 1.5,
+    "Alpha": 1.0,
+    "Normal": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "Coat Weight": 0.0,
+    "Coat Roughness": 0.03,
+    "Emission Color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "Emission Strength": 0.0,
+    "Transmission Weight": 0.0
+   },
+   "Coated": {
+    "Base Color": [
+     0.2,
+     0.3,
+     0.4
+    ],
+    "Metallic": 0.0,
+    "Roughness": 0.3,
+    "IOR": 1.4,
+    "Alpha": 1.0,
+    "Normal": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "Coat Weight": 0.75,
+    "Coat Roughness": 0.1,
+    "Emission Color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "Emission Strength": 0.0,
+    "Transmission Weight": 0.5
+   },
+   "Mapped": {
+    "Base Color": "base",
+    "Metallic": "packed",
+    "Roughness": "packed",
+    "IOR": 1.5,
+    "Alpha": 1.0,
+    "Normal": "bumps",
+    "Coat Weight": 0.0,
+    "Coat Roughness": 0.03,
+    "Emission Color": "glow",
+    "Emission Strength": 1.0,
+    "Transmission Weight": 0.0
+   },
+   "Paint": {
+    "Base Color": [
+     0.8,
+     0.1,
+     0.05
+    ],
+    "Metallic": 0.0,
+    "Roughness": 0.4,
+    "IOR": 1.5,
+    "Alpha": 1.0,
+    "Normal": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "Coat Weight": 0.0,
+    "Coat Roughness": 0.03,
+    "Emission Color": [
+     1.0,
+     1.0,
+     1.0
+    ],
+    "Emission Strength": 0.0,
+    "Transmission Weight": 0.0
+   }
+  },
+  "faces": {
+   "Clear": [
+    "Coated",
+    "Coated"
+   ],
+   "Pair": [
+    "Paint",
+    "Brass"
+   ],
+   "Tile": [
+    "Mapped",
+    "Mapped"
+   ]
+  }
+ }
+}

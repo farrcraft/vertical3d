@@ -11,6 +11,7 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
+#include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
 #include <api/engine/Settings.h>
 #include <api/event/Commands.h>
@@ -61,6 +62,7 @@
 #include <boost/system/error_code.hpp>
 #include <boost/pointer_cast.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -469,6 +471,36 @@ BOOST_FIXTURE_TEST_CASE(an_attribute_command_takes_its_parts_and_value, Edits) {
     BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::color", boost::json::parse(R"({"parts": ["Cube.e[0]"], "color": [1, 0, 0]})").as_object())),
         "color: Cube.e[0] is not of the kind of part written .v");
     BOOST_CHECK(tools.select->mask() == v3d::editor::selection::SelectMask::Face);
+}
+
+/**
+ * Project UVs takes its faces and its rectangle, which is the whole texture but for the corners
+ * given, and is listed with what it was given.
+ **/
+BOOST_FIXTURE_TEST_CASE(project_uvs_takes_its_faces_and_rectangle, Edits) {
+    const boost::shared_ptr<v3d::brep::BRep> mesh = boost::dynamic_pointer_cast<v3d::editor::scene::item::Mesh>(cube)->geometry();
+    const auto bounds = [&mesh](v3d::brep::Index face) {
+        const std::vector<glm::vec2>& uvs = *mesh->attributes().values<glm::vec2>(v3d::brep::Attributes::UV);
+        glm::vec2 least(2.0F);
+        glm::vec2 most(-2.0F);
+        for (const v3d::brep::Index corner : v3d::brep::faceLoop(*mesh, face)) {
+            least = glm::min(least, uvs[corner]);
+            most = glm::max(most, uvs[corner]);
+        }
+        return std::pair{ least, most };
+    };
+    BOOST_CHECK(table.run("transform::poly::project_uvs", boost::json::parse(R"({"parts": ["Cube.f[1]"], "min": [0.5, 0.25]})").as_object()));
+    BOOST_CHECK(bounds(1) == std::pair(glm::vec2(0.5F, 0.25F), glm::vec2(1.0F)));
+    BOOST_CHECK_EQUAL(table.journal()->entries()[table.journal()->entries().size() - 2].text,
+        R"(transform.poly.project_uvs({ parts: ["Cube.f[1]"], min: [0.5, 0.25] }))");
+    BOOST_CHECK(table.run("transform::poly::project_uvs", boost::json::parse(R"({"parts": ["Cube.f[2]"], "max": [0.5, 0.25]})").as_object()));
+    BOOST_CHECK(bounds(2) == std::pair(glm::vec2(0.0F), glm::vec2(0.5F, 0.25F)));
+    BOOST_CHECK_EQUAL(document->undo().value_or(v3d::editor::document::Done{}).message, "undo project uvs");
+
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::project_uvs", boost::json::parse(R"({"parts": ["Cube.f[1]"], "min": [1, 0]})").as_object())),
+        "project uvs: the rectangle's max is above and to the right of its min");
+    BOOST_CHECK_EQUAL(refusal(table.run("transform::poly::project_uvs", boost::json::parse(R"({"parts": ["Cube.v[1]"]})").as_object())),
+        "project uvs: Cube.v[1] is not of the kind of part written .f");
 }
 
 /**

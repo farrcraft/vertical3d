@@ -22,15 +22,13 @@
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/geometry/slot/CutOuts.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
-#include <moya/libmoya/kernel/surface/Material.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <set>
 #include <stdexcept>
-#include <utility>
 #include <vector>
 
 #include <glm/mat4x4.hpp>
@@ -136,8 +134,8 @@ bool placeMembers(const geometry::Prototypes & prototypes, const geometry::Group
         placed.geometry = shape ? instance.prototype : device::cpu::kGroup;
         placed.id = instance.id;
         placed.visibility = instance.visibility;
-        if (instance.material < prototypes.materials.size()) {
-            placed.cut = prototypes.materials[instance.material].cutOut() ? device::cpu::Cut::Out : device::cpu::Cut::Solid;
+        if (!instance.materials.empty()) {
+            placed.cut = geometry::slot::CutOuts::listed(prototypes, instance) ? device::cpu::Cut::Out : device::cpu::Cut::Solid;
         }
         if (instance.moves()) {
             placed.keys = static_cast<std::uint32_t>(out.keys.size());
@@ -149,28 +147,6 @@ bool placeMembers(const geometry::Prototypes & prototypes, const geometry::Group
     return moving;
 }
 
-std::vector<bool> cutOutGeometries(const geometry::Prototypes & prototypes) {
-    std::vector<bool> out(prototypes.geometries.size(), false);
-    // each group is visited once inside a chain that is cut out and once inside one that is not
-    std::set<std::pair<std::uint32_t, bool>> visited;
-    std::vector<std::pair<const geometry::Group *, bool>> pending { { &prototypes.world, false } };
-    while (!pending.empty()) {
-        const auto [group, inherited] = pending.back();
-        pending.pop_back();
-        for (const std::uint32_t index : group->instances) {
-            const geometry::Instance & instance = prototypes.instances[index];
-            const bool cut = instance.material < prototypes.materials.size() ? prototypes.materials[instance.material].cutOut() : inherited;
-            if (instance.kind == geometry::Prototype::Geometry) {
-                if (instance.prototype < out.size() && cut) {
-                    out[instance.prototype] = true;
-                }
-            } else if (instance.prototype < prototypes.groups.size() && visited.insert({ instance.prototype, cut }).second) {
-                pending.emplace_back(&prototypes.groups[instance.prototype], cut);
-            }
-        }
-    }
-    return out;
-}
 
 Part groupPart(device::CpuDevice & device, const geometry::Prototypes & prototypes, const geometry::Group & members, bool moving,
     const std::vector<LinearBox> & geometryBounds, const std::vector<LinearBox> & groupBounds) {

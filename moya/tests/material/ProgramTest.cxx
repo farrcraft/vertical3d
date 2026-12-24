@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Inputs.h>
+#include <api/colour/Config.h>
+#include <api/colour/Inputs.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/geometry/ConvertedMaterials.h>
@@ -729,10 +729,10 @@ BOOST_AUTO_TEST_CASE(moya_program_a_colour_is_converted_from_its_space_test) {
     connect(scene, mixed, surface, "base_color");
     placeSquare(scene, materialOf(scene, "tagged", surface));
 
-    const colour::Config config;
+    const v3d::colour::Config config;
     const glm::vec3 expected = config.input(space).value().apply(glm::vec3 { 0.5F, 0.2F, 0.1F });
     const geometry::Prototypes prototypes = geometry::gather(scene, {});
-    colour::Inputs inputs(config);
+    v3d::colour::Inputs inputs(config);
     const geometry::ConvertedMaterials converted = geometry::ConvertedMaterials::of(prototypes, inputs);
     BOOST_TEST_REQUIRE(converted.materials.size() == 1U);
     const kernel::surface::Material & made = converted.materials.front();
@@ -751,7 +751,7 @@ kernel::bsdf::Bsdf bsdfOf(const scene::Scene & scene) {
     ray.direction = glm::vec3 { 0.0F, 0.0F, -1.0F };
     v3d::moya::device::CpuDevice device;
     const view::Traced traced = view::trace(device, prototypes, { ray }, view::Tracer::Hierarchy).value();
-    const geometry::Surfaces surfaces(device, prototypes, colour::Config());
+    const geometry::Surfaces surfaces(device, prototypes, v3d::colour::Config());
     const kernel::surface::Surfaces held = surfaces.view();
     const kernel::surface::ShadingPoint point = held.at(traced.nearest.front(), ray);
     BOOST_TEST_REQUIRE(point.found());

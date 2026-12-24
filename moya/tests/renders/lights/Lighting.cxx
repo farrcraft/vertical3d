@@ -5,7 +5,7 @@
 
 #include <moya/tests/renders/lights/Lighting.h>
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -78,7 +78,7 @@ film::Snapshot rendered(scene::Scene & scene) {
     scene.commit();
     scene.apply();
     device::CpuDevice device;
-    return integrate::render(device, scene, {}, colour::Config()).value();
+    return integrate::render(device, scene, {}, v3d::colour::Config()).value();
 }
 
 scene::Handle litPlane(scene::Scene & scene, const char * strategy, std::uint32_t samples, float half) {

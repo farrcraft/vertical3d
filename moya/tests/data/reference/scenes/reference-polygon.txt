@@ -15,7 +15,7 @@ instance "Polygon 1"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "constant"
+    material handle[1] = material "constant"
     priority integer = 0
     prototype handle = mesh "Polygon 1"
     shadow integer = 1
@@ -30,6 +30,7 @@ material "constant"
 mesh "Polygon 1"
     P point[4] = (-0.7, -0.2, 5) (0.3, -0.2, 5) (0.3, 0.8, 5) (-0.7, 0.8, 5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 options "options"
     background colour[0] =

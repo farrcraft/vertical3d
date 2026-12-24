@@ -5,10 +5,10 @@
 
 #pragma once
 
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
 #include <moya/libmoya/integrate/Built.h>
@@ -197,7 +197,7 @@ class Renderer final {
      * @param first whether this is the render's first session, the only one that resumes
      * @return whether another session is needed, or why the session cannot go on
      **/
-    [[nodiscard]] std::expected<bool, v3d::type::Failure> session(bool first, const colour::Transform & display, const std::stop_token & token);
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> session(bool first, const v3d::colour::Transform & display, const std::stop_token & token);
 
     /**
      * Runs the session's passes until the thread is stopped, waiting whenever the render has
@@ -206,7 +206,7 @@ class Renderer final {
      *
      * @return whether another session is needed, or why the session cannot go on
      **/
-    [[nodiscard]] std::expected<bool, v3d::type::Failure> passes(integrate::Session & session, device::Kind kind, const colour::Transform & display,
+    [[nodiscard]] std::expected<bool, v3d::type::Failure> passes(integrate::Session & session, device::Kind kind, const v3d::colour::Transform & display,
         const std::stop_token & token);
 
     /**
@@ -231,7 +231,7 @@ class Renderer final {
     integrate::Pictures picturesOf(bool interactive);
 
     /** Writes every bound buffer from the film, on the render's thread. **/
-    void write(const integrate::Session & session, const colour::Transform & display);
+    void write(const integrate::Session & session, const v3d::colour::Transform & display);
 
     /** Writes the outputs deliver() asked for from the film, on the render's thread. **/
     void writeOutputs(const integrate::Session & session);
@@ -253,7 +253,7 @@ class Renderer final {
 
     scene::Scene & scene_;
     boost::shared_ptr<v3d::log::Logger> logger_;
-    const colour::Config colours_;
+    const v3d::colour::Config colours_;
 
     // held by the render's thread while it writes the buffers, so that a buffer is not unbound
     // during a write. It is taken before the mutex, and never while the mutex is held, since a
@@ -286,7 +286,7 @@ class Renderer final {
 
     // the conversion out of ACEScg the session's making names for a float buffer's beauty, which
     // the render's thread alone reads and writes
-    std::optional<colour::Transform> linear_;
+    std::optional<v3d::colour::Transform> linear_;
     // the version whose denoised picture fills the 8-bit buffers of the beauty, which the
     // render's thread alone reads and writes
     std::optional<std::uint64_t> previewed_;

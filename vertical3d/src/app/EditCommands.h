@@ -88,7 +88,7 @@ class EditCommands final {
 
     /**
      * The commands that set a mesh's attributes on its selected parts: its faces' shading, its
-     * edges' sharpness, its creases and its colours.
+     * edges' sharpness, its creases, its colours and its texture coordinates.
      **/
     void registerAttributes(CommandTable* table) const;
 

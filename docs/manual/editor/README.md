@@ -26,10 +26,11 @@ word in a guide is new to you.
 | [Concepts.md](Concepts.md) | Explanation | Learn the words this manual uses: projects, items, masks, areas, keys |
 | [Modelling.md](Modelling.md) | How-to | Add primitives, select objects and their parts, move them, and split, extrude, inset and merge |
 | [Scene.md](Scene.md) | How-to | Name items, group them, add cameras, lights and curves, and edit their properties |
+| [Materials.md](Materials.md) | How-to | Give meshes and faces materials, change their values, use images on them, and build patterns |
 | [Views.md](Views.md) | How-to | Move a view's camera, choose a fixed view, and change what a view draws |
 | [Animation.md](Animation.md) | How-to | Key properties, edit keys in the timeline and the graph editor, and play the animation |
 | [Rendering.md](Rendering.md) | How-to | Render with moya, change the render settings, and render every frame to files |
-| [Projects.md](Projects.md) | How-to | Create, open and save a project, recover an autosave, import glTF or USD, and export RIB |
+| [Projects.md](Projects.md) | How-to | Create, open and save a project, recover an autosave, import glTF, USD or a texture set, and export glTF, USD or RIB |
 | [Workspace.md](Workspace.md) | How-to | Split and join areas, use tabs, and keep and switch workspaces |
 | [Commands.md](Commands.md) | How-to | Find a command by name, run commands as a script from the console, and run a script with no window |
 | [Menus.md](Menus.md) | Reference | Look up every menu and item, and what each one does |

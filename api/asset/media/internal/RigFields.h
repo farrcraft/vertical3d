@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <boost/json.hpp>
@@ -58,6 +59,11 @@ std::optional<v3d::type::Failure> failed(const Read<T>&... reads) {
 Read<double> numberOr(const boost::json::object& object, std::string_view key, double fallback, const std::string& what);
 
 /**
+ * A number a float can hold, or nothing when the key is absent.
+ **/
+Read<std::optional<float>> floatAt(const boost::json::object& object, std::string_view key, const std::string& what);
+
+/**
  * A whole number, or the fallback when the key is absent.
  **/
 Read<std::int64_t> integerOr(const boost::json::object& object, std::string_view key, std::int64_t fallback, const std::string& what);
@@ -82,5 +88,38 @@ Read<std::optional<std::vector<float>>> numbers(const boost::json::object& objec
  * absent.
  **/
 Read<std::vector<const cgltf_node*>> nodesAt(const cgltf_data& data, const boost::json::object& object, std::string_view key, const std::string& what);
+
+/**
+ * Each object of an array, read by a function, or an empty list when the array is absent.
+ *
+ * @param what names one of the array's items, before its index
+ **/
+template <typename T>
+Read<std::vector<T>> listOf(const boost::json::object& holder, std::string_view key, const std::string& what,
+    Read<T> (*read)(const boost::json::object& object, const std::string& what)) {
+    std::vector<T> found;
+    const boost::json::value* listed = holder.if_contains(key);
+    if (listed == nullptr) {
+        return found;
+    }
+    const boost::json::array* array = listed->if_array();
+    if (array == nullptr) {
+        return v3d::type::fail("its " + std::string(key) + " are not an array");
+    }
+    found.reserve(array->size());
+    for (const boost::json::value& item : *array) {
+        const std::string named = what + " at index " + std::to_string(found.size());
+        const boost::json::object* object = item.if_object();
+        if (object == nullptr) {
+            return v3d::type::fail(named + " is not an object");
+        }
+        Read<T> value = read(*object, named);
+        if (!value) {
+            return std::unexpected(value.error());
+        }
+        found.push_back(std::move(*value));
+    }
+    return found;
+}
 
 };  // namespace v3d::asset::media::internal

@@ -10,6 +10,7 @@
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Light.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
@@ -33,6 +34,11 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Bindings.h"
+#include "Looks.h"
+#include "Primvars.h"
+#include "Textures.h"
+
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -45,8 +51,9 @@ class Writer final {
  public:
     /**
      * @param metresPerUnit how many metres the stage's unit of length is
+     * @param textures where the images of the materials go, which the caller finishes
      **/
-    Writer(const Scene& scene, double metresPerUnit);
+    Writer(const Scene& scene, double metresPerUnit, const MaterialTools& tools, Textures* textures);
 
     /**
      * @return the stage, held in memory, for the caller to save
@@ -112,12 +119,6 @@ class Writer final {
     };
 
     /**
-     * A name a prim or a primvar can take. A name USD takes is kept as it is. Otherwise each
-     * character USD refuses becomes an underscore, and a leading digit gains one before it. An
-     * empty name becomes the fallback.
-     **/
-    static std::string identifierOf(const std::string& name, std::string_view fallback);
-    /**
      * A name for a prim beneath a parent that no other child of it has, made by adding _1, _2
      * and so on.
      **/
@@ -135,11 +136,9 @@ class Writer final {
      **/
     void addPrototypes();
     /**
-     * Write the one surface every mesh is drawn with, beneath the root's _materials scope, and
-     * bind it to the root so each mesh and instance takes it. It is the editor's matte: white,
-     * diffuse only, and coloured by a mesh's displayColor where it has one.
+     * Write each of the scene's materials beneath the root's mtl scope.
      **/
-    void addSurface(const pxr::UsdPrim& root);
+    void addMaterials();
     /**
      * Which of a mesh, a camera, a light and curves a node holds, and its curves' groups.
      **/
@@ -199,29 +198,25 @@ class Writer final {
      * Write the first colour as displayColor, with displayOpacity where any is not opaque, and
      * each other colour as a primvar of its name.
      **/
-    void addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, std::set<std::string>* taken);
+    void addColours(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, const Primvars& names);
     /**
      * Write each of a mesh's other attributes as a primvar of its type.
      **/
-    void addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, std::set<std::string>* taken);
+    void addOthers(const pxr::UsdGeomPrimvarsAPI& primvars, const Mesh& mesh, const Primvars& names);
     static void addCreases(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
     /**
      * Write an attribute as a primvar of a type, its values converted by convert. One on the
      * corners is indexed, so each different value is stored once.
      **/
     template <typename T, typename Usd, typename Convert>
-    void addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const Attribute<T>& attribute,
+    void addPrimvar(const pxr::UsdGeomPrimvarsAPI& primvars, const std::string& name, const mesh::Attribute<T>& attribute,
         const pxr::SdfValueTypeName& type, Convert convert);
     /**
      * Whether an attribute holds one value for each part of its domain. One that does not is
      * noted.
      **/
     template <typename T>
-    bool fits(const Mesh& mesh, const Attribute<T>& attribute);
-    /**
-     * A name for a primvar that the mesh's other primvars do not have.
-     **/
-    static std::string primvarName(const std::string& name, std::set<std::string>* taken);
+    bool fits(const Mesh& mesh, const mesh::Attribute<T>& attribute);
     void addCamera(const pxr::SdfPath& path, std::size_t camera, std::size_t node);
     void addLight(const pxr::SdfPath& path, std::size_t light, std::size_t node);
     /**
@@ -253,6 +248,8 @@ class Writer final {
     const Channel* channelOf(std::size_t node, Channel::Path path) const;
 
     Scene scene_;
+    Looks looks_;
+    Bindings bindings_;
     double metres_;
     double rate_;
     double startCode_;

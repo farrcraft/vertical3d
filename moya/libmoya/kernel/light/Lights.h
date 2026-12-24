@@ -174,8 +174,8 @@ struct Lights {
         const Light & light = lights[place];
         glm::mat4 toWorld { 1.0F };
         std::uint32_t placed = 0;
-        std::uint32_t material = 0;
-        if (!surfaces.chainAt(light.chain, light.depth, time, toWorld, placed, material)) {
+        std::uint32_t naming = 0;
+        if (!surfaces.chainAt(light.chain, light.depth, time, toWorld, placed, naming)) {
             return false;
         }
         point = glm::vec3(glm::inverse(toWorld) * glm::vec4(point, 1.0F));
@@ -195,8 +195,8 @@ struct Lights {
     MOYA_KERNEL bool ownToWorld(const surface::Surfaces & surfaces, std::uint32_t place, float time, glm::mat4 & toWorld) const {
         const Light & light = lights[place];
         std::uint32_t placed = 0;
-        std::uint32_t material = surface::kNoMaterial;
-        if (!surfaces.placedBy(light.chain, light.depth, time, toWorld, placed, material)) {
+        std::uint32_t naming = 0;
+        if (!surfaces.placedBy(light.chain, light.depth, time, toWorld, placed, naming)) {
             return false;
         }
         toWorld = toWorld * light.transform;
@@ -438,8 +438,9 @@ struct Lights {
 
     /**
      * The place of a mesh light whose geometry a hit's chain places, or kNoPrimitive. A chain
-     * makes a mesh light's and its material's, which lie together: the first is found from none,
-     * and the next from the place of the one before.
+     * makes a mesh light's and one for each of its materials that emit, which lie together: the
+     * first is found from none, and the next from the place of the one before. A material's light
+     * is found by a hit on any of the geometry's triangles, though only its own emit.
      **/
     MOYA_KERNEL std::uint32_t emitting(const geometry::Hit & hit, std::uint32_t after = geometry::kNoPrimitive) const {
         if (!hit.found() || hit.depth == 0U || hit.instances[0] >= meshes.size) {
@@ -473,8 +474,8 @@ struct Lights {
         const Light & light = lights[place];
         glm::mat4 toWorld { 1.0F };
         std::uint32_t placed = 0;
-        std::uint32_t material = 0;
-        if (!surfaces.chainAt(light.chain, light.depth, time, toWorld, placed, material)) {
+        std::uint32_t naming = 0;
+        if (!surfaces.chainAt(light.chain, light.depth, time, toWorld, placed, naming)) {
             return false;
         }
         glm::vec3 local[3];

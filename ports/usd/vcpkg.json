@@ -29,15 +29,9 @@
       ]
     },
     "materialx": {
-      "description": "Enable MaterialX support",
+      "description": "Enable MaterialX support: usdMtlx, and hdMtlx with the imaging feature. Neither needs a shader generator or MaterialX's renderer, which only Storm uses",
       "dependencies": [
-        {
-          "name": "materialx",
-          "features": [
-            "glsl-generator",
-            "render"
-          ]
-        }
+        "materialx"
       ]
     },
     "openimageio": {

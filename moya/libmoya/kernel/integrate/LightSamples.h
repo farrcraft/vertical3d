@@ -71,7 +71,8 @@ namespace v3d::moya::kernel::integrate {
  *
  * colliding is the density, by length, with which such a path would then have collided at the
  * ray's end, over the same: its chance times the majorant there. ended is the key of the closed
- * surface whose medium the ray ends in, or media::kNotInside where it ends in none.
+ * surface whose medium the ray ends in, or media::kNotInside where it ends in none, and medium
+ * the material that medium is of.
  **/
 struct Passed {
     float share { 0.0F };
@@ -79,6 +80,7 @@ struct Passed {
     float chance { 1.0F };
     float colliding { 0.0F };
     std::uint32_t ended { media::kNotInside };
+    std::uint32_t medium { surface::kNoMaterial };
 };
 
 /** The power heuristic's weight for a strategy of one density against another. **/
@@ -428,6 +430,7 @@ MOYA_KERNEL inline void endIn(const surface::Surfaces & surfaces, const spectrum
     out.chance = tracked.average();
     out.colliding = (tracked * ending).average();
     out.ended = media.mediumKey();
+    out.medium = media.medium();
 }
 
 /** Sets the media a shadow ray ends in, where a place for them is given. **/
@@ -514,13 +517,14 @@ MOYA_KERNEL glm::vec2 glowDraw(const sample::ZSobol & sampler, const S & state) 
 
 /**
  * Whether the point a shadow ray reached in a light emits: anywhere in any light but a closed
- * surface's, whose point emits where the ray ends in the surface's own medium.
+ * surface's, whose point emits where the ray ends in the surface's own medium of the light's
+ * material.
  **/
 MOYA_KERNEL inline bool inGlow(const light::Light & light, const Passed & passed) {
     if (light.shape != light::Shape::Volume || light.geometry != geometry::kNoPrimitive) {
         return true;
     }
-    return passed.ended != media::kNotInside && passed.ended == media::keyOf(light.chain, light.depth);
+    return passed.ended != media::kNotInside && passed.medium == light.material && passed.ended == media::keyOf(light.chain, light.depth);
 }
 
 /**

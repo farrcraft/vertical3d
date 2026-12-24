@@ -5,6 +5,7 @@
 
 #include "RigReader.h"
 
+#include <api/animation/Event.h>
 #include <api/animation/rig/Image.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Pose.h>
@@ -20,10 +21,12 @@
 #include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/attachment/Vertices.h>
+#include <api/asset/media/internal/EventFields.h>
 #include <api/asset/media/internal/GltfData.h>
 #include <api/asset/media/internal/RigFields.h>
 #include <api/asset/media/internal/RigFile.h>
 #include <api/asset/media/internal/RigNodes.h>
+#include <api/asset/media/internal/constraint/RigConstraints.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
@@ -160,7 +163,7 @@ RigReader::Read<void> RigReader::readRig(const boost::json::object& extension, s
         return std::unexpected(name.error());
     }
     rig_.name = name->value_or(std::string());
-    for (const auto& step : { &RigReader::joints, &RigReader::slots, &RigReader::skins }) {
+    for (const auto& step : { &RigReader::joints, &RigReader::slots, &RigReader::skins, &RigReader::events }) {
         if (const Read<void> done = (this->*step)(extension); !done) {
             return v3d::type::fail("the rig '" + rig_.name + "': " + done.error().reason);
         }
@@ -168,6 +171,12 @@ RigReader::Read<void> RigReader::readRig(const boost::json::object& extension, s
     if (const Read<void> done = links(); !done) {
         return v3d::type::fail("the rig '" + rig_.name + "': " + done.error().reason);
     }
+    // a path constraint reads the slots, the skins and the attachments, so constraints are last
+    Read<constraint::RigConstraints::Found> constraints = constraint::RigConstraints::read(data_, extension, nodes_.joints, &rig_);
+    if (!constraints) {
+        return v3d::type::fail("the rig '" + rig_.name + "': " + constraints.error().reason);
+    }
+    nodes_.constraints = std::move(*constraints);
     file_->rigs.push_back(std::move(rig_));
     file_->nodes.push_back(std::move(nodes_));
     file_->clips.emplace_back();
@@ -906,6 +915,15 @@ RigReader::Read<rig::attachment::Vertices> RigReader::vertices(const Holder& hol
         }
     }
     return found;
+}
+
+RigReader::Read<void> RigReader::events(const boost::json::object& source) {
+    Read<std::vector<v3d::animation::Event>> found = readEvents(source);
+    if (!found) {
+        return std::unexpected(found.error());
+    }
+    rig_.events = std::move(*found);
+    return {};
 }
 
 RigReader::Read<void> RigReader::links() {

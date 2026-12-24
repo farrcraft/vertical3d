@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -60,9 +60,14 @@ struct Kept;
  *   half angle, or pi (2 - sin^2) past a quarter turn, so the irradiance stays the same at any
  *   angle.
  *
+ * - **A material that emits** makes a light of every chain of instances that places a mesh with
+ *   it, as a mesh light does, from the triangles whose faces take it. A mesh whose faces take
+ *   several makes one for each.
  * - **A volume light** emits from a volume whose volume program emits, or from the medium inside a
- *   closed surface, wherever a chain of instances places either. It emits what the medium emits
- *   at each point, a radiance over each unit of length, along every direction. A volume's light
+ *   closed surface, wherever a chain of instances places either. A closed surface whose faces take
+ *   several materials makes one for each that encloses a medium that emits. It emits what the
+ *   medium emits at each point, a radiance over each unit of length, along every direction. A
+ *   volume's light
  *   draws a brick, then a cell, then a point, each by what it emits, and a closed surface's draws
  *   a point uniformly in its box. Shading runs a volume's program over the cells as the shutter
  *   opens.
@@ -99,10 +104,10 @@ struct Kept;
  * - a light of the scene was made, created or removed.
  * - the reach, or the times the shutter opens and closes, changed.
  * - what a geometry's lights are made from changed. That is each chain of instances whose
- *   geometry a mesh light names, whose material emits, or whose material encloses a medium. It
- *   holds the instances' transformations, what the material emits or encloses, and the
- *   geometry's points or dimensions. A material that does not emit, before or after, changes
- *   nothing.
+ *   geometry a mesh light names, or some of whose faces take a material that emits or that
+ *   encloses a medium. It holds the instances' transformations, which materials those are and what
+ *   they emit or enclose, the faces that take each, and the geometry's points or dimensions. A
+ *   material that does not emit, before or after, changes nothing.
  * - the scene has a volume, or a light linked to the instances it names, before or after, and an
  *   object that is not a camera, the options, an output or a channel changed.
  *
@@ -123,14 +128,14 @@ class Lights final {
      * @throws std::runtime_error, from OpenColorIO, when a light's colour names a space the
      *         configuration cannot convert into ACEScg
      **/
-    Lights(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes, const colour::Config & config,
+    Lights(device::Device & device, const scene::Scene & scene, const geometry::Prototypes & prototypes, const v3d::colour::Config & config,
         const Shading & shading, float reach, const boost::shared_ptr<log::Logger> & logger);
 
     /**
      * Lights that hold nothing until the first update. The device and the configuration outlive
      * them. The logger may be null.
      **/
-    Lights(device::Device & device, const colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
+    Lights(device::Device & device, const v3d::colour::Config & config, const boost::shared_ptr<log::Logger> & logger);
     Lights(const Lights &) = delete;
     Lights & operator=(const Lights &) = delete;
     ~Lights();
@@ -180,7 +185,7 @@ class Lights final {
         const std::map<std::uint32_t, scene::Handle> & named);
 
     device::Device & device_;
-    const colour::Config & config_;
+    const v3d::colour::Config & config_;
     boost::shared_ptr<log::Logger> logger_;
     /** The textures and the profiles the lights read, and each light as it was made. **/
     std::unique_ptr<internal::Kept> kept_;

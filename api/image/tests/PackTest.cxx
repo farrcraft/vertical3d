@@ -186,6 +186,16 @@ BOOST_AUTO_TEST_CASE(pack_refuses_sprites_no_sheet_can_hold_test) {
         "a sheet is at least 16 pixels a side, not 8");
 }
 
+/** A sprite whose channels are not 8 bits is refused, even at a depth a sheet has. **/
+BOOST_AUTO_TEST_CASE(pack_refuses_a_sprite_of_wide_channels_test) {
+    using v3d::image::Image;
+    const boost::shared_ptr<Image> wide =
+        boost::make_shared<Image>(glm::uvec2(2, 2), Image::Format::Grey, Image::ChannelType::Float);
+    const v3d::image::Packing packing = v3d::image::pack({{.name = "a", .image = wide}}, 256, logger());
+    BOOST_CHECK(!packing.sheet);
+    BOOST_CHECK_EQUAL(packing.refusal, "the sprite \"a\" does not hold 8 bits in each channel, which a sheet does");
+}
+
 /** A placement outside the sheet is refused with a reason, and nothing is cut. **/
 BOOST_AUTO_TEST_CASE(unpack_refuses_a_placement_outside_the_sheet_test) {
     Painter painter;

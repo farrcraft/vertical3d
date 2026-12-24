@@ -29,7 +29,7 @@ instance "Polygon 1"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material"
+    material handle[1] = material "material"
     priority integer = 0
     prototype handle = mesh "Polygon 1"
     shadow integer = 1
@@ -40,7 +40,7 @@ instance "crystal"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 3"
+    material handle[1] = material "material 3"
     priority integer = 0
     prototype handle = sphere "crystal"
     shadow integer = 1
@@ -51,7 +51,7 @@ instance "glass"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "material 2"
+    material handle[1] = material "material 2"
     priority integer = 0
     prototype handle = sphere "glass"
     shadow integer = 1
@@ -80,6 +80,7 @@ material "material 3"
 mesh "Polygon 1"
     P point[4] = (-4, -1, -3) (4, -1, -3) (4, -1, 4) (-4, -1, 4)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 options "options"
     background colour[0] =

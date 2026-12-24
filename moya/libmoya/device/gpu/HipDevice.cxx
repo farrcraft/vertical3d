@@ -66,7 +66,7 @@ std::string HipDevice::name() const {
 }
 
 Device::Denoising HipDevice::denoising() const {
-    return Denoising { .kind = Denoising::Kind::Hip, .ordinal = static_cast<int>(library()->index()) };
+    return Denoising { .kind = Denoising::Kind::Hip, .ordinal = static_cast<int>(library()->index()), .refused = hip_.undenoised() };
 }
 
 boost::shared_ptr<Traversal> HipDevice::traversal(const geometry::Prototypes & prototypes, const accel::Assembly & /*assembly*/) {

@@ -6,10 +6,12 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <api/material/Id.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <set>
 
 #include <boost/shared_ptr.hpp>
 
@@ -21,6 +23,8 @@ namespace v3d::editor::store {
  * A geometry record is the brep::BRep that one or more mesh items show. A write gives each
  * geometry the scene's mesh items show an id, and a read gives each id the geometry it holds, so
  * every mesh item that refers to one id shows the same BRep.
+ *
+ * A material record is a material of the scene, under its own id.
  **/
 class Records final {
  public:
@@ -44,9 +48,20 @@ class Records final {
      **/
     std::size_t geometries() const noexcept;
 
+    /**
+     * Hold a material's id.
+     **/
+    void material(const v3d::material::Id& id);
+
+    /**
+     * @return whether the document holds a material of an id
+     **/
+    bool holds(const v3d::material::Id& id) const;
+
  private:
     std::map<std::int64_t, boost::shared_ptr<v3d::brep::BRep>> geometry_;
     std::map<const v3d::brep::BRep*, std::int64_t> ids_;
+    std::set<v3d::material::Id> materials_;
 };
 
 };  // namespace v3d::editor::store

@@ -249,3 +249,35 @@ Bxdf "materialx" "painted" "string file" ["C:/renders/painted.mtlx"] "string mat
 A `Pattern` or a `Bxdf` can name a shader written in Open Shading Language in place of a MaterialX
 node, as in `Pattern "mottled" "m1"`, and a USD material can hold one too.
 [Osl.md](Osl.md) says how to write, compile and use one.
+
+## Materials for the faces of a mesh
+
+One mesh can take a different material on each face. Name each material, list the names, and give
+each face a place in the list:
+
+```
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "paint" "color base_color" [0.7 0.08 0.06]
+Attribute "moya" "string materialName" ["paint"]
+AttributeEnd
+AttributeBegin
+Bxdf "ND_open_pbr_surface_surfaceshader" "gold" "color base_color" [0.9 0.6 0.2] "float base_metalness" [1]
+Attribute "moya" "string materialName" ["gold"]
+AttributeEnd
+
+Attribute "moya" "string[2] materials" ["paint" "gold"]
+PointsPolygons [3 3] [0 1 2  0 2 3] "P" [0 0 0  1 0 0  1 1 0  0 1 0]
+    "uniform int slot" [0 1]
+```
+
+- **`"materialName"` names the material in force**, so it comes after the material's `Bxdf` or
+  `Surface`. It has to be inside the world.
+- **`"materials"` lists the materials of the objects that follow**, until the attribute block ends.
+  Its type gives the count of names, as in `string[2]`.
+- **`"slot"` gives each face its material**, counted from 0 in the list. Without it, every face
+  takes the first.
+- **An object placed with `ObjectInstance`** takes the list in force where it is placed, so two
+  copies of one mesh can wear different materials.
+- **A name no material has** is logged, and its faces have no material. An empty name, `""`,
+  gives them none without a line in the log.
+- **In USD**, bind a material to a `GeomSubset` of the mesh's faces.

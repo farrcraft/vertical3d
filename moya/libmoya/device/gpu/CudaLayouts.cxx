@@ -14,12 +14,12 @@
 #include <moya/libmoya/geometry/Group.h>
 #include <moya/libmoya/geometry/Instance.h>
 #include <moya/libmoya/geometry/Prototypes.h>
+#include <moya/libmoya/geometry/slot/CutOuts.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
-#include <moya/libmoya/kernel/surface/Material.h>
 
 #include <algorithm>
 #include <cmath>
@@ -77,17 +77,17 @@ CudaLayout CudaLayouts::layout(const geometry::Prototypes & prototypes, const gl
     for (const geometry::Instance & instance : prototypes.instances) {
         cuda::Placing & placing = layouts.out_.placings[instance.id];
         placing.geometry = instance.kind == geometry::Prototype::Geometry ? instance.prototype : 0U;
-        if (instance.material != kernel::surface::kNoMaterial) {
-            placing.cut = prototypes.materials[instance.material].cutOut() ? cuda::Cut::Out : cuda::Cut::Solid;
+        if (!instance.materials.empty()) {
+            placing.cut = geometry::slot::CutOuts::listed(prototypes, instance) ? cuda::Cut::Out : cuda::Cut::Solid;
         }
     }
-    layouts.reach(kWorld, kernel::geometry::kInstanceDepth, false);
+    layouts.reach(kWorld, kernel::geometry::kInstanceDepth, geometry::slot::CutOuts::kNone);
     layouts.out_.placed = layouts.scene(kWorld, kernel::geometry::kInstanceDepth) != kNothing;
     return std::move(layouts.out_);
 }
 
 CudaLayouts::CudaLayouts(const geometry::Prototypes & prototypes, const glm::vec3 * points, cuda::Building building, const CudaLayout * earlier,
-    std::span<const std::uint32_t> rebuilt) : prototypes_(prototypes), points_(points), earlier_(earlier), rebuilt_(rebuilt.begin(), rebuilt.end()) {
+    std::span<const std::uint32_t> rebuilt) : prototypes_(prototypes), cutOuts_(prototypes), points_(points), earlier_(earlier), rebuilt_(rebuilt.begin(), rebuilt.end()) {
     out_.input.open = prototypes.open;
     out_.input.close = prototypes.close;
     out_.input.building = building;
@@ -184,11 +184,8 @@ bool CudaLayouts::left(const geometry::Instance & instance) {
     return instance.kind == geometry::Prototype::Volume || instance.visibility == 0U;
 }
 
-bool CudaLayouts::cutOut(const geometry::Instance & instance, bool around) const {
-    return instance.material == kernel::surface::kNoMaterial ? around : prototypes_.materials[instance.material].cutOut();
-}
-
-void CudaLayouts::reach(std::uint32_t from, std::uint32_t room, bool around) {
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the group and its room, then the list
+void CudaLayouts::reach(std::uint32_t from, std::uint32_t room, std::uint32_t around) {
     if (!reached_.insert(std::make_tuple(from, room, around)).second) {
         return;
     }
@@ -197,13 +194,13 @@ void CudaLayouts::reach(std::uint32_t from, std::uint32_t room, bool around) {
         if (left(instance)) {
             continue;
         }
-        const bool cut = cutOut(instance, around);
+        const std::uint32_t list = cutOuts_.within(index, around);
         if (instance.kind == geometry::Prototype::Geometry) {
-            if (cut) {
+            if (cutOuts_.reaches(instance.prototype, list)) {
                 filtered_.insert(instance.prototype);
             }
         } else if (room > 1U) {
-            reach(instance.prototype, room - 1U, cut);
+            reach(instance.prototype, room - 1U, list);
         }
     }
 }
@@ -366,7 +363,7 @@ std::uint32_t CudaLayouts::scene(std::uint32_t from, std::uint32_t room) {
         cuda::StructuresInput::Instance placed { .prototype = kNothing, .id = instance.id, .mask = instance.visibility };
         if (instance.kind == geometry::Prototype::Geometry) {
             placed.prototype = geometryOf(instance.prototype);
-            placed.solid = instance.material != kernel::surface::kNoMaterial && !prototypes_.materials[instance.material].cutOut();
+            placed.solid = !instance.materials.empty() && !geometry::slot::CutOuts::listed(prototypes_, instance);
         } else if (room > 1U) {
             placed.prototype = scene(instance.prototype, room - 1U);
             placed.scene = true;

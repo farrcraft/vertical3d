@@ -12,21 +12,23 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
+#include <api/brep/Slots.h>
 #include <api/brep/build/Options.h>
 #include <api/brep/build/Builder.h>
 #include <api/brep/build/Built.h>
 #include <api/brep/build/Polygons.h>
 #include <api/curve/Curve.h>
 #include <api/curve/Curves.h>
-#include <api/interchange/Attribute.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
-#include <api/interchange/Crease.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Crease.h>
+#include <api/interchange/mesh/PointCrease.h>
+#include <api/interchange/mesh/Slot.h>
 #include <api/interchange/Node.h>
-#include <api/interchange/PointCrease.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
@@ -37,6 +39,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/look/Imported.h>
 #include <vertical3d/src/scene/Properties.h>
 
 #include <algorithm>
@@ -51,6 +54,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -78,14 +82,14 @@ namespace {
  * or nothing when it does not hold one value for each part of its domain.
  **/
 template <typename T>
-std::optional<std::vector<T>> spread(const interchange::Mesh& source, const interchange::Attribute<T>& attribute,
+std::optional<std::vector<T>> spread(const interchange::Mesh& source, const interchange::mesh::Attribute<T>& attribute,
     const std::vector<std::size_t>& faceOf) {
     std::size_t wanted = 1;
-    if (attribute.domain == interchange::Domain::Face) {
+    if (attribute.domain == interchange::mesh::Domain::Face) {
         wanted = source.counts.size();
-    } else if (attribute.domain == interchange::Domain::Point) {
+    } else if (attribute.domain == interchange::mesh::Domain::Point) {
         wanted = source.points.size();
-    } else if (attribute.domain == interchange::Domain::Corner) {
+    } else if (attribute.domain == interchange::mesh::Domain::Corner) {
         wanted = source.indices.size();
     }
     if (attribute.values.size() != wanted || wanted == 0) {
@@ -95,19 +99,19 @@ std::optional<std::vector<T>> spread(const interchange::Mesh& source, const inte
     values.reserve(source.indices.size());
     for (std::size_t corner = 0; corner < source.indices.size(); corner++) {
         switch (attribute.domain) {
-            case interchange::Domain::Mesh:
+            case interchange::mesh::Domain::Mesh:
                 values.push_back(attribute.values.front());
                 break;
-            case interchange::Domain::Face:
+            case interchange::mesh::Domain::Face:
                 values.push_back(attribute.values[faceOf[corner]]);
                 break;
-            case interchange::Domain::Point:
+            case interchange::mesh::Domain::Point:
                 if (source.indices[corner] >= wanted) {
                     return std::nullopt;
                 }
                 values.push_back(attribute.values[source.indices[corner]]);
                 break;
-            case interchange::Domain::Corner:
+            case interchange::mesh::Domain::Corner:
                 values.push_back(attribute.values[corner]);
                 break;
         }
@@ -204,7 +208,7 @@ std::size_t addCreases(const interchange::Mesh& source, const v3d::brep::build::
     }
     std::size_t lost = 0;
     std::map<float, std::vector<v3d::brep::Index>> edges;
-    for (const interchange::Crease& crease : source.creases) {
+    for (const interchange::mesh::Crease& crease : source.creases) {
         const auto [low, high] = std::minmax({ vertexOf(crease.from), vertexOf(crease.to) });
         const auto found = edgeOf.find((static_cast<std::uint64_t>(low) << 32U) | high);
         if (high == v3d::brep::INVALID_ID || found == edgeOf.end()) {
@@ -214,7 +218,7 @@ std::size_t addCreases(const interchange::Mesh& source, const v3d::brep::build::
         edges[crease.sharpness].push_back(found->second);
     }
     std::map<float, std::vector<v3d::brep::Index>> points;
-    for (const interchange::PointCrease& crease : source.pointCreases) {
+    for (const interchange::mesh::PointCrease& crease : source.pointCreases) {
         const v3d::brep::Index vertex = vertexOf(crease.point);
         if (vertex == v3d::brep::INVALID_ID) {
             lost++;
@@ -243,6 +247,7 @@ Importer::Importer(const interchange::Scene& scene, float rate) :
 /**
  **/
 Import Importer::run() {
+    import_.materials = look::importMaterials(scene_, &import_.notes);
     // the item each node became, and the turn its item has against the node's own frame
     std::vector<std::size_t> itemOf(scene_.nodes.size(), 0);
     corrections_.assign(scene_.nodes.size(), glm::identity<glm::quat>());
@@ -338,7 +343,9 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
     if (node.mesh) {
         const boost::shared_ptr<v3d::brep::BRep> geometry = mesh(*node.mesh);
         if (geometry) {
-            made.push_back(boost::make_shared<item::Mesh>(geometry));
+            const boost::shared_ptr<item::Mesh> placed = boost::make_shared<item::Mesh>(geometry);
+            placed->materials(wornOn(*node.mesh));
+            made.push_back(placed);
         }
     }
     if (node.camera && *node.camera < scene_.cameras.size()) {
@@ -472,10 +479,49 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
                 import_.notes.push_back("mesh " + source.name + " has " + std::to_string(lost) +
                     " creases at points no edge of it joins, which are left out");
             }
+            addSlots(source, built->mesh.get());
             meshes_[index] = built->mesh;
         }
     }
     return meshes_[index];
+}
+
+/**
+ **/
+item::Mesh::Mapping Importer::wornOn(std::size_t index) const {
+    item::Mesh::Mapping worn;
+    for (const interchange::mesh::Slot& slot : scene_.meshes[index].slots) {
+        if (slot.material && *slot.material < import_.materials.size() && std::ranges::contains(meshes_[index]->slots(), slot.name)) {
+            worn.try_emplace(slot.name, import_.materials[*slot.material].id);
+        }
+    }
+    return worn;
+}
+
+/**
+ **/
+void Importer::addSlots(const interchange::Mesh& source, v3d::brep::BRep* mesh) {
+    const std::vector<std::int32_t>* corners = mesh->attributes().values<std::int32_t>(v3d::brep::Attributes::MATERIAL);
+    if (corners == nullptr) {
+        return;
+    }
+    std::vector<std::vector<v3d::brep::Index>> faces(source.slots.size());
+    for (v3d::brep::Index face = 0; face < mesh->faceCount(); face++) {
+        const std::int32_t slot = (*corners)[mesh->face(face)->edge()];
+        if (slot >= 0 && static_cast<std::size_t>(slot) < faces.size()) {
+            faces[static_cast<std::size_t>(slot)].push_back(face);
+        }
+    }
+    mesh->attributes().remove(v3d::brep::Attributes::MATERIAL);
+    for (std::size_t slot = 0; slot < faces.size(); slot++) {
+        const std::expected<v3d::brep::Index, v3d::type::Failure> added = v3d::brep::addSlot(*mesh, source.slots[slot].name);
+        if (!added) {
+            import_.notes.push_back("a slot of mesh " + source.name + " is left out, because " + added.error().reason);
+            continue;
+        }
+        // the slot and the faces are the mesh's, so this does not refuse
+        std::ignore = v3d::brep::setSlot(*mesh, faces[slot], *added);
+    }
 }
 
 /**
@@ -505,7 +551,7 @@ v3d::brep::build::Polygons Importer::polygonsOf(const interchange::Mesh& source,
     // the first set of each kind takes the name the mesh gives it, and the others keep the file's
     std::set<std::string, std::less<>> taken{ std::string(v3d::brep::Attributes::SHARP), std::string(v3d::brep::Attributes::FLAT),
         std::string(v3d::brep::Attributes::EDGE_CREASE), std::string(v3d::brep::Attributes::POINT_CREASE),
-        std::string(v3d::brep::Attributes::CUSTOM_NORMAL) };
+        std::string(v3d::brep::Attributes::CUSTOM_NORMAL), std::string(v3d::brep::Attributes::MATERIAL) };
     const Corners corners{ .source = source, .faceOf = faceOf, .taken = &taken, .polygons = &polygons, .onPoints = onPoints };
     for (std::size_t set = 0; set < source.uvs.size(); set++) {
         addCorners(corners, source.uvs[set], set == 0 ? v3d::brep::Attributes::UV : source.uvs[set].name, v3d::brep::Type::Uv);
@@ -513,7 +559,7 @@ v3d::brep::build::Polygons Importer::polygonsOf(const interchange::Mesh& source,
     for (std::size_t set = 0; set < source.colors.size(); set++) {
         addCorners(corners, source.colors[set], set == 0 ? v3d::brep::Attributes::COLOR : source.colors[set].name, v3d::brep::Type::Color);
     }
-    for (const interchange::AnyAttribute& other : source.others) {
+    for (const interchange::mesh::AnyAttribute& other : source.others) {
         std::visit(
             [&](const auto& attribute) {
                 using Value = std::decay_t<decltype(attribute.values)>::value_type;
@@ -521,11 +567,24 @@ v3d::brep::build::Polygons Importer::polygonsOf(const interchange::Mesh& source,
             },
             other);
     }
+    if (!source.slots.empty()) {
+        if (source.faceSlots.size() != source.counts.size()) {
+            import_.notes.push_back("mesh " + source.name + " does not say which slot each of its faces is in, so it wears no material");
+            return polygons;
+        }
+        std::vector<std::int32_t> slots;
+        slots.reserve(faceOf.size());
+        for (const std::size_t face : faceOf) {
+            slots.push_back(source.faceSlots[face]);
+        }
+        polygons.corners.push_back({ .name = std::string(v3d::brep::Attributes::MATERIAL), .domain = v3d::brep::Domain::Corner,
+            .type = v3d::brep::Type::Int, .values = std::move(slots) });
+    }
     return polygons;
 }
 
 template <typename T>
-void Importer::addCorners(const Corners& corners, const interchange::Attribute<T>& attribute, std::string_view name, v3d::brep::Type type) {
+void Importer::addCorners(const Corners& corners, const interchange::mesh::Attribute<T>& attribute, std::string_view name, v3d::brep::Type type) {
     const interchange::Mesh& source = corners.source;
     std::optional<std::vector<T>> values = spread(source, attribute, corners.faceOf);
     if (!values) {
@@ -538,7 +597,7 @@ void Importer::addCorners(const Corners& corners, const interchange::Attribute<T
     }
     // an attribute other than a UV set that the file holds on its points, or for the whole mesh,
     // stays on the points
-    if (type != v3d::brep::Type::Uv && (attribute.domain == interchange::Domain::Point || attribute.domain == interchange::Domain::Mesh)) {
+    if (type != v3d::brep::Type::Uv && (attribute.domain == interchange::mesh::Domain::Point || attribute.domain == interchange::mesh::Domain::Mesh)) {
         corners.onPoints->emplace_back(name);
     }
     corners.polygons->corners.push_back({ .name = std::string(name), .domain = v3d::brep::Domain::Corner, .type = type, .values = std::move(*values) });

@@ -6,8 +6,14 @@
 #include "Mesh.h"
 
 #include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/Slots.h>
+#include <api/material/Id.h>
 
 #include <cstdint>
+#include <map>
+#include <optional>
+#include <string>
 
 #include "Item.h"
 
@@ -40,6 +46,34 @@ void Mesh::geometry(const boost::shared_ptr<v3d::brep::BRep>& geometry) {
     released_ += geometry_->changes();
     geometry_ = geometry ? geometry : boost::make_shared<v3d::brep::BRep>();
     changed();
+}
+
+/**
+ **/
+const Mesh::Mapping& Mesh::materials() const noexcept {
+    return materials_;
+}
+
+/**
+ **/
+void Mesh::materials(const Mapping& materials) {
+    materials_ = materials;
+    std::erase_if(materials_, [](const auto& entry) { return entry.second.nil(); });
+    changed();
+}
+
+/**
+ **/
+v3d::material::Id Mesh::material(const std::string& slot) const {
+    const auto found = materials_.find(slot);
+    return found == materials_.end() ? v3d::material::Id() : found->second;
+}
+
+/**
+ **/
+v3d::material::Id Mesh::worn(v3d::brep::Index face) const {
+    const std::optional<v3d::brep::Index> slot = v3d::brep::slotOf(*geometry_, face);
+    return slot ? material(geometry_->slots()[*slot]) : v3d::material::Id();
 }
 
 /**

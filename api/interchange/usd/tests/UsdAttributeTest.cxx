@@ -3,11 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/interchange/Attribute.h>
-#include <api/interchange/Crease.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
-#include <api/interchange/PointCrease.h>
+#include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Crease.h>
+#include <api/interchange/mesh/PointCrease.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
 
@@ -28,18 +28,18 @@
 
 namespace {
 
-using v3d::interchange::Attribute;
-using v3d::interchange::Crease;
-using v3d::interchange::Domain;
 using v3d::interchange::Imported;
+using v3d::interchange::mesh::Attribute;
+using v3d::interchange::mesh::Crease;
+using v3d::interchange::mesh::Domain;
+using v3d::interchange::mesh::PointCrease;
 using v3d::interchange::Mesh;
-using v3d::interchange::PointCrease;
 using v3d::interchange::Read;
 
 const float TOLERANCE = 0.0001F;
 
 Imported readFile(const std::string& path) {
-    const Read read = v3d::interchange::usd::read(path);
+    const Read read = v3d::interchange::usd::read(path, V3D_MATERIALX_LIBRARIES);
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     return *read;
 }

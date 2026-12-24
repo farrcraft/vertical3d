@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/device/CpuTextures.h>
 #include <moya/libmoya/device/cpu/Textures.h>
@@ -249,7 +249,7 @@ BOOST_AUTO_TEST_CASE(moya_kept_textures_open_the_new_and_close_the_unread_test) 
     const std::string three = writtenY("three.exr", 0.75F);
     CpuDevice device;
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    texture::Textures kept(device, { data(one), data(two) }, madeIn(), v3d::moya::colour::Config(), logger);
+    texture::Textures kept(device, { data(one), data(two) }, madeIn(), v3d::colour::Config(), logger);
     BOOST_TEST(kept.cache().opened() == 2U);
     const std::uint32_t second = kept.catalog().tiles[1];
     float texel[4] = { 1.0F, 1.0F, 1.0F, 1.0F };
@@ -262,7 +262,7 @@ BOOST_AUTO_TEST_CASE(moya_kept_textures_open_the_new_and_close_the_unread_test) 
     BOOST_TEST(kept.cache().textures().size() == 3U);
     texture::Cache::fetch(&kept.reader(), second, 0, 0, 0, texel);
     BOOST_TEST(texel[0] == 0.0F);
-    const texture::Textures built(device, { data(three), data(one) }, madeIn(), v3d::moya::colour::Config(), logger);
+    const texture::Textures built(device, { data(three), data(one) }, madeIn(), v3d::colour::Config(), logger);
     BOOST_TEST(sameBytes(texturesRead(kept), texturesRead(built)));
     boost::system::error_code ignored;
     boost::filesystem::remove_all(boost::filesystem::temp_directory_path() / "v3d_kept", ignored);

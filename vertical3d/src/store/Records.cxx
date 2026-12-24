@@ -6,6 +6,7 @@
 #include "Records.h"
 
 #include <api/brep/BRep.h>
+#include <api/material/Id.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,18 @@ std::int64_t Records::idOf(const v3d::brep::BRep& geometry) const {
  **/
 std::size_t Records::geometries() const noexcept {
     return geometry_.size();
+}
+
+/**
+ **/
+void Records::material(const v3d::material::Id& id) {
+    materials_.insert(id);
+}
+
+/**
+ **/
+bool Records::holds(const v3d::material::Id& id) const {
+    return materials_.contains(id);
 }
 
 };  // namespace v3d::editor::store

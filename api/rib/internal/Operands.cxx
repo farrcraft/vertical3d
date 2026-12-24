@@ -189,7 +189,11 @@ void Operands::skipArray(Lexer * lexer) {
     }
 }
 
-bool Operands::values(Lexer * lexer, const Declaration & declaration, unsigned int vertices,
+unsigned int Operands::Elements::of(const Declaration & declaration) const {
+    return declaration.storage() == Declaration::Storage::UNIFORM ? uniforms : declaration.elements(vertices);
+}
+
+bool Operands::values(Lexer * lexer, const Declaration & declaration, const Elements & elements,
     const std::string & name, std::vector<float> * floats, std::vector<std::string> * strings) {
     if (lexer->peek().kind() == Kind::ARRAY_BEGIN) {
         lexer->next();
@@ -210,12 +214,12 @@ bool Operands::values(Lexer * lexer, const Declaration & declaration, unsigned i
 
     // a bare value is not self-delimiting: only the declaration's type says how much of
     // what follows belongs to it
-    const unsigned int elements = declaration.elements(vertices);
-    if (elements == 0) {
-        return fail("parameter '" + name + "' is varying, vertex or facevarying and carries no array, so its length is unknowable",
+    const unsigned int each = elements.of(declaration);
+    if (each == 0) {
+        return fail("parameter '" + name + "' holds a value for each of a count that is not known, and carries no array, so its length is unknowable",
             lexer->peek());
     }
-    const unsigned int wanted = elements * declaration.count();
+    const unsigned int wanted = each * declaration.count();
     if (declaration.textual()) {
         for (unsigned int i = 0; i < wanted; i++) {
             std::string value;
@@ -229,7 +233,7 @@ bool Operands::values(Lexer * lexer, const Declaration & declaration, unsigned i
     return numbers(lexer, wanted * declaration.floats(), floats);
 }
 
-bool Operands::parameters(Lexer * lexer, unsigned int vertices, ParameterList * list) {
+bool Operands::parameters(Lexer * lexer, const Elements & elements, ParameterList * list) {
     while (lexer->peek().kind() == Kind::STRING) {
         const Token token = lexer->next();
         std::string name;
@@ -248,14 +252,14 @@ bool Operands::parameters(Lexer * lexer, unsigned int vertices, ParameterList * 
 
         std::vector<float> floats;
         std::vector<std::string> strings;
-        if (!values(lexer, declaration, vertices, name, &floats, &strings)) {
+        if (!values(lexer, declaration, elements, name, &floats, &strings)) {
             return false;
         }
 
         // check the length when it is known: an array that disagrees with its declaration
         // is an error in the scene
-        if (declaration.elements(vertices) != 0 && !declaration.textual()) {
-            const std::size_t expected = static_cast<std::size_t>(declaration.elements(vertices)) *
+        if (elements.of(declaration) != 0 && !declaration.textual()) {
+            const std::size_t expected = static_cast<std::size_t>(elements.of(declaration)) *
                 declaration.count() * declaration.floats();
             if (floats.size() != expected && reported_.insert("length " + name).second) {
                 logger_->get()->warn("RIB parameter '{}' carries {} values where its declaration asks for {}",

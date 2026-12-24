@@ -3,7 +3,11 @@
 # libtiff, SQLite, zlib, zstd, expat and Vulkan loader. LLVM comes from the SDK's llvm23
 # extension, and the Flatpak carries its shared libraries, since the runtime has none. Each other
 # dependency is a module below, pinned to its source archive at the version vcpkg's baseline
-# builds. thorvg, OpenUSD and OSL carry the patches of their overlay ports in ports/.
+# builds. thorvg, OpenUSD, OSL, HIP RT and OIDN carry the patches of their overlay ports in
+# ports/.
+#
+# moya renders on AMD GPUs with its HIP back end. AMD's ROCm wheels give the compiler, which
+# the build alone uses, and the HIP runtime, which the Flatpak carries beside moya.
 # docs/contributing/Releasing.md says how it is built and published.
 id: com.farrcraft.Vertical3D
 runtime: org.freedesktop.Platform
@@ -17,6 +21,9 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --socket=pulseaudio
+  # the GPU, for Vulkan and for HIP. Flatpak 1.18 and newer give the sandbox /dev/kfd with it, which
+  # HIP's runtime opens. An older Flatpak does not, and there moya finds no GPU and renders on
+  # the CPU
   - --device=dri
   # the editor keeps its projects in the documents folder, and its file chooser lists what the
   # sandbox can see
@@ -290,9 +297,9 @@ modules:
         sha256: 357bcab8877dc9943f355d3a72daba1b053238ba955f50fa81586afb65090219
 
   # OpenImageIO with none of its optional formats and no tools, as vcpkg builds it with none of
-  # its features, for the texture system OSL's shading system is made with. Each optional
-  # package the runtime or a module above holds is turned off by name, since OpenImageIO uses
-  # any package it finds
+  # its features, for the production image library and for the texture system OSL's shading
+  # system is made with. Each optional package the runtime or a module above holds is turned off by
+  # name, since OpenImageIO uses any package it finds
   - name: openimageio
     buildsystem: cmake-ninja
     builddir: true
@@ -421,7 +428,8 @@ modules:
   # moya installs the standard libraries beside itself, so the prefix's copy is removed, with the
   # documents MaterialX installs at the prefix's root. MaterialX installs the standard libraries
   # only when it builds a shader generator, so post-install copies them as that install would,
-  # without their CMakeLists.txt files. moya's configure reads them from the prefix
+  # without their CMakeLists.txt files. moya's configure reads them from the prefix, and so does
+  # OpenUSD's, which installs a copy of its own with usdMtlx, so this module comes before openusd's
   - name: materialx
     buildsystem: cmake-ninja
     cleanup:
@@ -469,27 +477,250 @@ modules:
         only-arches:
           - x86_64
 
-  # OIDN with its CPU device alone, static as the tree's overlay port builds it, from the
-  # release's source archive, which holds the trained weights. It builds out of source: built
-  # in its source tree, it writes the C++ generated from the weights to the filesystem root.
-  - name: oidn
+  # HIP RT's host library, with the sources of its device code, which moya's build compiles for each
+  # GPU. It is built as the overlay port in ports/hiprt builds it, before ROCm is there: its
+  # configure puts the ROCm it finds in the names of the files it loads. moya's install copies the
+  # library beside moya, so the one here is dropped.
+  - name: hiprt
     buildsystem: cmake-ninja
     builddir: true
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
+      - -DFORCE_DISABLE_CUDA=ON
+      - -DBITCODE=ON
+      - -DGENERATE_BAKE_KERNEL=OFF
+      - -DBAKE_KERNEL=OFF
+      - -DBAKE_COMPILED_KERNEL=OFF
+      - -DPRECOMPILE=OFF
+      - -DHIPRTEW=OFF
+      - -DNO_UNITTEST=ON
+    # HIP RT installs its library to bin/, and its port's configuration looks for it in lib/
+    post-install:
+      - |
+        set -e
+        library=$(basename "${FLATPAK_DEST}"/bin/libhiprt*64.so .so)
+        install -Dm755 "${FLATPAK_DEST}/bin/$library.so" "${FLATPAK_DEST}/lib/$library.so"
+        rm "${FLATPAK_DEST}/bin/$library.so"
+        mkdir -p "${FLATPAK_DEST}/share/hiprt"
+        sed "s/@HIPRT_NAME@/${library#lib}/g" "${FLATPAK_BUILDER_BUILDDIR}/hiprt-config.cmake.in" > "${FLATPAK_DEST}/share/hiprt/hiprt-config.cmake"
+    license-files:
+      - license.txt
+    cleanup:
+      - /lib/libhiprt*
+      - /share/hiprt
+    sources:
+      - type: archive
+        url: https://github.com/GPUOpen-LibrariesAndSDKs/HIPRT/archive/0629d08568fff39f9a36bf9ee800fc7bac5bb096.tar.gz
+        sha256: fa46a53fe1beb6195e707b2a0f1243b8c58bdda26268ce94dca22a2c7514dc15
+      - type: patch
+        path: ../ports/hiprt/srt-inverse-shear.patch
+      - type: patch
+        path: ../ports/hiprt/named-runtime.patch
+      - type: file
+        path: ../ports/hiprt/hiprt-config.cmake.in
+
+  # ROCm's clang, its device libraries and HIP's headers and CMake files, which compile moya's HIP
+  # kernels and OIDN's HIP device. The build alone uses them, and the final cleanup drops them. The
+  # version is the ROCM_VERSION of the workflows, and is moved with it.
+  #
+  # The core wheel holds the files. The devel wheel holds a packed tree: a link to each file of the
+  # core wheel, the CMake files, and the links that make a whole ROCm. clang follows links to its
+  # own program and looks for ROCm around the file it finds. Run through the packed tree's link, it
+  # would find the core wheel, which has no amdgcn directory at its root, and no device libraries.
+  # The two are therefore laid out as one ROCm: the core wheel's files, with what the devel wheel
+  # adds to them. Each is unpacked in part, since the rest is gigabytes.
+  #
+  # clang reads HIP's version from share/hip/version. Without it, clang takes HIP for 3.5 and leaves
+  # out the device's math functions. The last command compiles and links a kernel that calls one,
+  # with no option that names the ROCm, as OIDN's build does.
+  - name: rocm
+    buildsystem: simple
+    build-options:
+      no-debuginfo: true
+    build-commands:
+      - mkdir -p "${FLATPAK_DEST}/tools"
+      - |
+        cmake -E chdir "${FLATPAK_DEST}/tools" cmake -E tar xf "$PWD/rocm_sdk_core.whl" \
+          _rocm_sdk_core/bin/hipcc \
+          _rocm_sdk_core/bin/hipconfig \
+          _rocm_sdk_core/include/amd_comgr \
+          _rocm_sdk_core/include/hip \
+          _rocm_sdk_core/include/hsa \
+          _rocm_sdk_core/lib/.hipInfo \
+          _rocm_sdk_core/lib/libamd_comgr.so.3 \
+          _rocm_sdk_core/lib/libamdhip64.so.7 \
+          _rocm_sdk_core/lib/libhsa-runtime64.so.1 \
+          _rocm_sdk_core/lib/librocm_kpack.so.0 \
+          _rocm_sdk_core/lib/librocprofiler-register.so.0 \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib \
+          _rocm_sdk_core/lib/llvm/amdgcn \
+          '_rocm_sdk_core/lib/llvm/bin/*.cfg' \
+          _rocm_sdk_core/lib/llvm/bin/clang \
+          _rocm_sdk_core/lib/llvm/bin/clang++ \
+          _rocm_sdk_core/lib/llvm/bin/clang-24 \
+          _rocm_sdk_core/lib/llvm/bin/clang-linker-wrapper \
+          _rocm_sdk_core/lib/llvm/bin/clang-offload-bundler \
+          _rocm_sdk_core/lib/llvm/bin/ld.lld \
+          _rocm_sdk_core/lib/llvm/bin/lld \
+          _rocm_sdk_core/lib/llvm/bin/llvm-link \
+          _rocm_sdk_core/lib/llvm/bin/llvm-objcopy \
+          _rocm_sdk_core/lib/llvm/bin/llvm-offload-binary \
+          _rocm_sdk_core/lib/llvm/lib/clang/24/include \
+          _rocm_sdk_core/lib/llvm/lib/clang/24/lib/amdgcn-amd-amdhsa \
+          _rocm_sdk_core/lib/llvm/lib/clang/24/lib/x86_64-unknown-linux-gnu/libclang_rt.builtins.a \
+          _rocm_sdk_core/lib/llvm/lib/libLLVM.so.24.0git \
+          _rocm_sdk_core/lib/llvm/lib/libclang-cpp.so.24.0git \
+          _rocm_sdk_core/share/hip/version
+      - mv "${FLATPAK_DEST}/tools/_rocm_sdk_core" "${FLATPAK_DEST}/tools/rocm"
+      - cmake -E tar xf rocm_sdk_devel.whl rocm_sdk_devel/_devel.tar
+      # no link to a file of the core wheel, which would take the file's place
+      - |
+        cmake -E tar xf rocm_sdk_devel/_devel.tar \
+          _rocm_sdk_devel/amdgcn \
+          _rocm_sdk_devel/lib/cmake/AMDDeviceLibs \
+          _rocm_sdk_devel/lib/cmake/amd_comgr \
+          _rocm_sdk_devel/lib/cmake/hip \
+          _rocm_sdk_devel/lib/cmake/hsa-runtime64 \
+          _rocm_sdk_devel/lib/libamd_comgr.so \
+          '_rocm_sdk_devel/lib/libamd_comgr.so.3.*' \
+          _rocm_sdk_devel/lib/libamdhip64.so \
+          '_rocm_sdk_devel/lib/libamdhip64.so.7.*' \
+          _rocm_sdk_devel/lib/libhsa-runtime64.so \
+          '_rocm_sdk_devel/lib/libhsa-runtime64.so.1.*' \
+          _rocm_sdk_devel/lib/llvm/lib/cmake/AMDDeviceLibs \
+          _rocm_sdk_devel/llvm
+      - rm rocm_sdk_devel/_devel.tar
+      - cp -dR _rocm_sdk_devel/. "${FLATPAK_DEST}/tools/rocm/"
+      - ${FLATPAK_DEST}/tools/rocm/lib/llvm/bin/clang++ --version
+      - |
+        set -e
+        printf '#include <cmath>\n#include <hip/hip_runtime.h>\n__global__ void probe(float* x) { *x = std::sqrt(*x); }\n' > probe.cpp
+        "${FLATPAK_DEST}/tools/rocm/lib/llvm/bin/clang++" -x hip --offload-arch=gfx1030 -O2 -fPIC -shared -o probe.so probe.cpp
+    cleanup:
+      - '*'
+    sources:
+      - type: file
+        url: https://stable.repo.amd.com/rocm/core/whl-next/rocm-sdk-core/rocm_sdk_core-10.2.0-py3-none-linux_x86_64.whl
+        sha256: 0245a694c7551a317a78666f2fc518c87b40d9fb64e2d76f1f0efa165e579428
+        dest-filename: rocm_sdk_core.whl
+      - type: file
+        url: https://stable.repo.amd.com/rocm/core/whl-next/rocm-sdk-devel/rocm_sdk_devel-10.2.0-py3-none-linux_x86_64.whl
+        sha256: 181a2c0dbf7d99bbdffc6b75540c165931d3246aa0657d09699c9f3a61c304c7
+        dest-filename: rocm_sdk_devel.whl
+
+  # AMD's HIP runtime, beside moya, whose HIP library loads the runtime it finds beside itself. The
+  # Freedesktop runtime holds none. These are every library the runtime links, from the wheel the
+  # kernels are compiled with, as AMD built them. The libraries it opens by name when they are there
+  # are left out: they serve AMD's profiler, WSL and silicon that is not sold.
+  #
+  # libnuma is under the LGPL 2.1, and libelf under the LGPL 3. The Flatpak carries the source of
+  # both, with the scripts AMD builds them by, beside the libraries.
+  - name: hip-runtime
+    buildsystem: simple
+    build-options:
+      no-debuginfo: true
+    build-commands:
+      - |
+        cmake -E tar xf rocm_sdk_core.whl \
+          _rocm_sdk_core/lib/libamd_comgr.so.3 \
+          _rocm_sdk_core/lib/libamdhip64.so.7 \
+          _rocm_sdk_core/lib/libhsa-runtime64.so.1 \
+          _rocm_sdk_core/lib/librocm_kpack.so.0 \
+          _rocm_sdk_core/lib/librocprofiler-register.so.0 \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_bz2.so \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_drm.so.2 \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_drm_amdgpu.so.1 \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_elf.so.1 \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_liblzma.so.5 \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_numa.so.1 \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_z.so.1 \
+          _rocm_sdk_core/lib/rocm_sysdeps/lib/librocm_sysdeps_zstd.so.1
+      - install -Dm755 -t "${FLATPAK_DEST}/lib/vertical3d" _rocm_sdk_core/lib/*.so.*
+      - install -Dm755 -t "${FLATPAK_DEST}/lib/vertical3d/rocm_sysdeps/lib" _rocm_sdk_core/lib/rocm_sysdeps/lib/*.so*
+      - |
+        set -e
+        sources="${FLATPAK_DEST}/lib/vertical3d/rocm_sysdeps/source"
+        install -Dm644 -t "$sources" elfutils-0.195.tar.bz2 numactl-2.0.19.tar.gz
+        for library in elfutils numactl; do
+          install -Dm644 -t "$sources/$library" "therock/third-party/sysdeps/linux/$library"/*
+        done
+        install -Dm644 -t "$sources/numactl" therock/patches/third-party/numactl/*.patch
+      - |
+        set -e
+        licences="${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/hip-runtime"
+        install -Dm644 -t "$licences" notices/*.txt
+        tar --no-same-owner -xf numactl-2.0.19.tar.gz numactl-2.0.19/LICENSE.LGPL2.1
+        install -m644 numactl-2.0.19/LICENSE.LGPL2.1 "$licences/numactl.txt"
+        tar --no-same-owner -xf elfutils-0.195.tar.bz2 elfutils-0.195/COPYING elfutils-0.195/COPYING-LGPLV3
+        cat elfutils-0.195/COPYING-LGPLV3 elfutils-0.195/COPYING > "$licences/elfutils.txt"
+        chmod 644 "$licences/elfutils.txt"
+    sources:
+      - type: file
+        url: https://stable.repo.amd.com/rocm/core/whl-next/rocm-sdk-core/rocm_sdk_core-10.2.0-py3-none-linux_x86_64.whl
+        sha256: 0245a694c7551a317a78666f2fc518c87b40d9fb64e2d76f1f0efa165e579428
+        dest-filename: rocm_sdk_core.whl
+      - type: file
+        url: https://github.com/numactl/numactl/releases/download/v2.0.19/numactl-2.0.19.tar.gz
+        sha256: f2672a0381cb59196e9c246bf8bcc43d5568bc457700a697f1a1df762b9af884
+      - type: file
+        url: https://sourceware.org/elfutils/ftp/0.195/elfutils-0.195.tar.bz2
+        sha256: 37629fdf7f1f3dc2818e138fca2b8094177d6c2d0f701d3bb650a561218dc026
+      - type: archive
+        url: https://github.com/ROCm/TheRock/archive/refs/tags/therock-10.2.tar.gz
+        sha256: 40c907b4f1746c1f73a4ddac1c530e0271df6123f2ad86768504d0aa55dfd12e
+        dest: therock
+      - type: dir
+        path: ../scripts/notices/hip-runtime
+        dest: notices
+
+  # OIDN with its CPU and HIP devices, from the release's source archive, which holds the trained
+  # weights. It is built shared, so that the editor, moya and hdMoya load one copy of the weights,
+  # and its core loads each device from beside itself. It builds out of source: built
+  # in its source tree, it writes the C++ generated from the weights to the filesystem root.
+  #
+  # ROCm's clang compiles the HIP device with the build's C++ flags. The SDK's flags protect the
+  # processor's control flow, which clang refuses for a GPU, so this module sets its own.
+  - name: oidn
+    buildsystem: cmake-ninja
+    builddir: true
+    build-options:
+      cxxflags: -O2
+      cxxflags-override: true
+      env:
+        # HIP's CMake files ask which vendor's GPUs they compile for
+        HIP_PLATFORM: amd
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
       - -DCMAKE_POSITION_INDEPENDENT_CODE=ON
-      - -DOIDN_STATIC_LIB=ON
+      - -DOIDN_STATIC_LIB=OFF
       - -DOIDN_DEVICE_CPU=ON
+      - -DOIDN_DEVICE_HIP=ON
+      - -DROCM_PATH=/app/tools/rocm
+      - -DOIDN_DEVICE_HIP_COMPILER=/app/tools/rocm/lib/llvm/bin/clang++
+      - -DOIDN_INSTALL_DEPENDENCIES=OFF
       - -DOIDN_FILTER_RT=ON
       - -DOIDN_FILTER_RTLIGHTMAP=OFF
       - -DOIDN_APPS=OFF
       - -DISPC_EXECUTABLE=/app/tools/ispc/bin/ispc
+    # the file the port writes for moya's build, which names the HIP device and the HIP it was
+    # compiled against. OIDN's CMake files are a directory deeper here than the port's
+    post-install:
+      - |
+        set -e
+        major=$(sed -n 's/^#define HIP_VERSION_MAJOR //p' /app/tools/rocm/include/hip/hip_version.h)
+        sed -e "s/@hip_major@/$major/" -e 's|/\.\./\.\."|/../../.."|' "${FLATPAK_BUILDER_BUILDDIR}/OpenImageDenoiseHip.cmake.in" \
+          > "${FLATPAK_DEST}/lib/cmake/OpenImageDenoise-2.5.1/OpenImageDenoiseHip.cmake"
     license-files:
       - LICENSE.txt
+      - third-party-programs.txt
     sources:
       - type: archive
         url: https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.src.tar.gz
         sha256: e71fd043a70f1cc80e301d1b90df6c1f536098c4dd94baa612742f6db3369c36
+      - type: patch
+        path: ../ports/oidn/hip-device-optimised.patch
+      - type: file
+        path: ../ports/oidn/OpenImageDenoiseHip.cmake.in
 
   # blosc asks for a CMake older than 3.5, which the SDK's CMake no longer accepts, so the policy
   # minimum is raised, as vcpkg raises it for every port
@@ -542,6 +773,10 @@ modules:
         url: https://github.com/AcademySoftwareFoundation/openvdb/archive/v12.0.1.tar.gz
         sha256: a3c8724ecadabaf558b6e1bd6f1d695e93b82a7cfdf144b8551e5253340ddce0
 
+  # OpenUSD with Hydra and MaterialX, as vcpkg's port is built. usdMtlx opens the .mtlx files a
+  # stage refers to. It and usdUI, which it loads, are libraries in lib/, and Plug finds usdMtlx
+  # by its plugInfo.json in lib/usd/. MaterialX's static libraries hide their symbols, so usdMtlx,
+  # hdMtlx and moya each hold a copy that no other sees
   - name: openusd
     buildsystem: cmake-ninja
     config-opts:
@@ -555,7 +790,7 @@ modules:
       - -DPXR_BUILD_USD_IMAGING=ON
       - -DPXR_ENABLE_GL_SUPPORT=OFF
       - -DPXR_ENABLE_VULKAN_SUPPORT=OFF
-      - -DPXR_ENABLE_MATERIALX_SUPPORT=OFF
+      - -DPXR_ENABLE_MATERIALX_SUPPORT=ON
       - -DPXR_ENABLE_OPENVDB_SUPPORT=OFF
       - -DPXR_ENABLE_PTEX_SUPPORT=OFF
       - -DPXR_ENABLE_PYTHON_SUPPORT=OFF
@@ -574,11 +809,22 @@ modules:
       - -DCMAKE_BUILD_TYPE=Release
       - -DV3D_BUILD_TESTS=OFF
       - -DV3D_MOYA_OSL=ON
+      - -DV3D_MOYA_HIP=ON
+      - -DV3D_HIP_PATH=/app/tools/rocm
       # the runtime's libraries are other versions than vcpkg's, and a warning in one of their
       # headers must not stop the build
       - -DV3D_WARNINGS_AS_ERRORS=OFF
-    # post-install runs in the build directory, so it starts from the source's root. flatpak-builder
-    # installs LICENSE itself
+    # the project's own, the CIE's for the tables in moya's source, and those of what the HIP
+    # kernels and moya's HIP library have compiled into them
+    license-files:
+      - LICENSE
+      - moya/libmoya/kernel/spectrum/CIE-NOTICE.txt
+      - scripts/notices/Clang-Wrappers.txt
+      - scripts/notices/HIP.txt
+      - scripts/notices/HIPEW.txt
+      - scripts/notices/Orochi.txt
+      - scripts/notices/ROCm-Device-Libs.txt
+    # post-install runs in the build directory, so it starts from the source's root
     post-install:
       - |
         cd "${FLATPAK_BUILDER_BUILDDIR}"

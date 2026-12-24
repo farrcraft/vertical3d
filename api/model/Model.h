@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/animation/Clip.h>
+#include <api/animation/Event.h>
 #include <api/animation/Skeleton.h>
 
 #include <cstdint>
@@ -18,7 +19,7 @@
 #include <glm/vec4.hpp>
 
 /**
- * The geometry, materials, skeleton and clips a model file gives.
+ * The geometry, materials, skeleton, clips and events a model file gives.
  **/
 namespace v3d::model {
 
@@ -123,6 +124,12 @@ class Model final {
     const std::vector<animation::Clip>& clips() const noexcept;
 
     /**
+     * What the clips' event keys name, each by a name of its own.
+     **/
+    std::vector<animation::Event>& events() noexcept;
+    const std::vector<animation::Event>& events() const noexcept;
+
+    /**
      * @return the vertex array's size in bytes, which is the size of its device buffer
      **/
     std::size_t vertexBytes() const noexcept;
@@ -140,6 +147,7 @@ class Model final {
     animation::Skeleton skeleton_;
     std::vector<Influence> influences_;
     std::vector<animation::Clip> clips_;
+    std::vector<animation::Event> events_;
 };
 
 };  // namespace v3d::model

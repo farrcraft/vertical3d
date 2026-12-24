@@ -5,7 +5,6 @@
 
 #include "SceneTranslator.h"
 
-#include <api/brep/BRep.h>
 #include <api/curve/Basis.h>
 #include <api/curve/Curves.h>
 #include <api/rib/requests/ScreenWindow.h>
@@ -37,6 +36,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -45,6 +45,9 @@
 #include <vector>
 
 #include "Aim.h"
+#include "Layers.h"
+#include "Looks.h"
+#include "Networks.h"
 #include "RIBExportVisitor.h"
 #include "Runs.h"
 #include "Shot.h"
@@ -94,8 +97,17 @@ moya::Declaration primvarOf(const std::string& name, const Varying<T>& varying, 
         .interpolation = varying.corners ? moya::Interpolation::FaceVarying : moya::Interpolation::Vertex };
 }
 
-/** A mesh's normals, texture coordinates and colours as N, st and Cs, as the export sends them. **/
-std::vector<moya::Declaration> primvarsOf(const Triangles& cut) {
+/** The colour of what has no material and no colour of its own, as a Cs. **/
+moya::Declaration unpainted() {
+    const moya::Value white = moya::Value::colours({ RIBExportVisitor::UNPAINTED });
+    return moya::Declaration{ .name = "Cs", .type = white.type(), .count = moya::Declaration::kAny, .fallback = white };
+}
+
+/**
+ * A mesh's normals, texture coordinates and colours as N, st and Cs, and the attributes a dressed
+ * one's materials read, as the export sends them.
+ **/
+std::vector<moya::Declaration> primvarsOf(const Triangles& cut, bool dressed) {
     std::vector<moya::Declaration> made;
     if (cut.normals) {
         made.push_back(primvarOf("N", *cut.normals, moya::Value::normals(cut.normals->values)));
@@ -108,7 +120,19 @@ std::vector<moya::Declaration> primvarsOf(const Triangles& cut) {
         }
         made.push_back(primvarOf("st", *cut.uvs, moya::Value::floats(floats), 2));
     }
-    if (cut.colors) {
+    if (dressed) {
+        for (const Triangles::Named& named : cut.named) {
+            std::vector<glm::vec3> colours;
+            for (std::size_t at = 0; named.colour && at < named.floats.size(); at += named.width) {
+                colours.emplace_back(named.floats[at], named.floats[at + 1], named.floats[at + 2]);
+            }
+            const moya::Value value = named.colour ? moya::Value::colours(colours) : moya::Value::floats(named.floats);
+            const Varying<float> spread{ .corners = named.corners };
+            made.push_back(primvarOf(layerPrimvar(named.name), spread, value, named.colour ? 1U : named.width));
+        }
+    } else if (!cut.colors) {
+        made.push_back(unpainted());
+    } else {
         made.push_back(primvarOf("Cs", *cut.colors, moya::Value::colours(cut.colors->values)));
     }
     return made;
@@ -122,7 +146,7 @@ bool same(const moya::Declaration& left, const moya::Declaration& right) {
 
 };  // namespace
 
-SceneTranslator::Walk::Walk(SceneTranslator* translator, RIBExportVisitor::Geometries shared) : translator_(translator), shared_(std::move(shared)) {
+SceneTranslator::Walk::Walk(SceneTranslator* translator, Looks looks) : translator_(translator), looks_(std::move(looks)) {
 }
 
 unsigned int SceneTranslator::Walk::lights() const {
@@ -134,38 +158,39 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Mesh>& it
     if (!item) {
         return;
     }
-    if (shared_.contains(item->geometry().get())) {
-        const moya::Handle placing = group(*item->geometry(), item->name());
+    const Looks::Shape shape = looks_.shape(*item);
+    if (looks_.shared(shape)) {
+        const moya::Handle placing = group(shape, item->name());
         if (placing.valid()) {
-            place(placing, item->name(), placed);
+            place(placing, item->name(), placed, looks_.worn(*item));
         }
         return;
     }
-    const Triangles cut = Triangles::of(*item->geometry());
+    const Triangles cut = Triangles::of(*item->geometry(), looks_.layers(shape));
     if (cut.indices.empty()) {
         return;
     }
-    place(translator_->mesh(item->name(), cut), item->name(), placed);
+    place(translator_->mesh(item->name(), cut, shape.dressed), item->name(), placed, looks_.worn(*item));
 }
 
-v3d::moya::scene::Handle SceneTranslator::Walk::group(const v3d::brep::BRep& geometry, const std::string& name) {
-    const auto found = groups_.find(&geometry);
+v3d::moya::scene::Handle SceneTranslator::Walk::group(const Looks::Shape& shape, const std::string& name) {
+    const auto found = groups_.find(shape);
     if (found != groups_.end()) {
         return found->second;
     }
-    const Triangles cut = Triangles::of(geometry);
+    const Triangles cut = Triangles::of(*shape.geometry, looks_.layers(shape));
     if (cut.indices.empty()) {
-        groups_.emplace(&geometry, moya::Handle());
+        groups_.emplace(shape, moya::Handle());
         return {};
     }
     // the group, its mesh, then the mesh's instance, in the order moya's RIB client names them
     const moya::Handle made = translator_->object("group", translator_->unique("group", name));
-    const moya::Handle mesh = translator_->mesh(name, cut);
+    const moya::Handle mesh = translator_->mesh(name, cut, shape.dressed);
     const moya::Handle held = translator_->object("instance", translator_->unique("instance", name));
     // the mesh's instance takes no material, since each instance that places the group gives one
     translator_->assign(held, { { "prototype", moya::Value::handle(mesh) }, { "group", moya::Value::handle(made) },
         { "transform", moya::Value::matrix(glm::mat4(1.0F)) }, { "doubleSided", moya::Value::integer(1) } });
-    groups_.emplace(&geometry, made);
+    groups_.emplace(shape, made);
     return made;
 }
 
@@ -199,14 +224,14 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Curve>& c
             vertices.push_back(static_cast<std::int32_t>(each.points.size()));
             points.insert(points.end(), each.points.begin(), each.points.end());
         }
-        const moya::Handle prototype = translator_->object("curves", translator_->unique("curves", curve->name()));
+        const moya::Handle prototype = translator_->declared("curves", translator_->unique("curves", curve->name()), { unpainted() });
         translator_->assign(prototype, build::Curves{ .points = moya::Value::points(points),
             .vertices = vertices,
             .cubic = first.basis != v3d::curve::Basis::Linear,
             .periodic = first.periodic,
             .basis = bases_.back(),
             .constantWidth = curve->style().width }.parameters());
-        place(prototype, curve->name(), placed);
+        place(prototype, curve->name(), placed, { std::string() });
     }
 }
 
@@ -233,11 +258,17 @@ void SceneTranslator::Walk::leave(const boost::shared_ptr<scene::item::Item>& it
     }
 }
 
-void SceneTranslator::Walk::place(const moya::Handle& prototype, const std::string& name, const scene::Placed& placed) {
+void SceneTranslator::Walk::place(const moya::Handle& prototype, const std::string& name, const scene::Placed& placed, const std::vector<std::string>& worn) {
+    std::vector<moya::Handle> materials;
+    materials.reserve(worn.size());
+    for (const std::string& material : worn) {
+        const auto found = translator_->materials_.find(material);
+        materials.push_back(found == translator_->materials_.end() ? moya::Handle() : found->second);
+    }
     const moya::Handle instance = translator_->object("instance", translator_->unique("instance", name));
     // two-sided, as RI's default Sides is, since the RIB export names no Sides
     translator_->assign(instance, { { "prototype", moya::Value::handle(prototype) }, { "transform", moya::Value::matrix(placed.world) },
-        { "material", moya::Value::handle(translator_->material()) }, { "doubleSided", moya::Value::integer(1) } });
+        { "material", moya::Value::handles(materials) }, { "doubleSided", moya::Value::integer(1) } });
 }
 
 SceneTranslator::SceneTranslator(v3d::moya::scene::Scene* scene, bool guides) : scene_(scene), guides_(guides) {
@@ -288,24 +319,22 @@ void SceneTranslator::assign(const v3d::moya::scene::Handle& object, const v3d::
     }
 }
 
-v3d::moya::scene::Handle SceneTranslator::mesh(const std::string& name, const Triangles& cut) {
-    const std::pair<std::string, std::string> key("mesh", unique("mesh", name));
-    const std::vector<moya::Declaration> wanted = primvarsOf(cut);
-    moya::Handle made = object(key.first, key.second);
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the kind, then the name, as in object()
+v3d::moya::scene::Handle SceneTranslator::declared(const std::string& kind, const std::string& name, const std::vector<v3d::moya::scene::Declaration>& primvars) {
+    moya::Handle made = object(kind, name);
     std::vector<moya::Declaration>* held = &primvars_[{ made.index, made.generation }];
-    // a scene takes no primvar back, so a mesh that loses one is made again
-    const bool lost = std::ranges::any_of(*held, [&wanted](const moya::Declaration& declared) {
-        return std::ranges::none_of(wanted, [&declared](const moya::Declaration& primvar) { return primvar.name == declared.name; });
+    // a scene takes no primvar back, so an object that loses one is made again
+    const bool lost = std::ranges::any_of(*held, [&primvars](const moya::Declaration& before) {
+        return std::ranges::none_of(primvars, [&before](const moya::Declaration& primvar) { return primvar.name == before.name; });
     });
     if (lost) {
         forget(made);
-        objects_.erase(key);
-        made = object(key.first, key.second);
+        objects_.erase({ kind, name });
+        made = object(kind, name);
         held = &primvars_[{ made.index, made.generation }];
     }
-    assign(made, meshOf(cut));
-    for (const moya::Declaration& primvar : wanted) {
-        const auto found = std::ranges::find_if(*held, [&primvar](const moya::Declaration& declared) { return declared.name == primvar.name; });
+    for (const moya::Declaration& primvar : primvars) {
+        const auto found = std::ranges::find_if(*held, [&primvar](const moya::Declaration& before) { return before.name == primvar.name; });
         if (found != held->end() && same(*found, primvar)) {
             continue;
         }
@@ -317,6 +346,16 @@ v3d::moya::scene::Handle SceneTranslator::mesh(const std::string& name, const Tr
         }
         changed_ = true;
     }
+    return made;
+}
+
+v3d::moya::scene::Handle SceneTranslator::mesh(const std::string& name, const Triangles& cut, bool dressed) {
+    const moya::Handle made = declared("mesh", unique("mesh", name), primvarsOf(cut, dressed));
+    build::Parameters parameters = meshOf(cut);
+    if (dressed) {
+        parameters.emplace_back("slot", moya::Value::integers(cut.slots));
+    }
+    assign(made, parameters);
     return made;
 }
 
@@ -334,19 +373,46 @@ void SceneTranslator::light(const v3d::moya::scene::build::Light& terms, const s
     assign(made, parameters);
 }
 
-v3d::moya::scene::Handle SceneTranslator::material() {
-    const bool made = !objects_.contains({ "shader", RIBExportVisitor::SURFACE });
-    const moya::Handle surface = object("shader", RIBExportVisitor::SURFACE);
-    if (made) {
-        // the colour and opacity RI's state gives a surface that names neither
-        for (const char* input : { "Cs", "Os" }) {
-            scene_->declare(surface, moya::Declaration{ .name = input, .type = moya::Type::Colour, .fallback = moya::Value::colour(glm::vec3(1.0F)) });
+void SceneTranslator::networks(const scene::Materials& worn) {
+    if (worn != worn_) {
+        worn_ = worn;
+        networks_ = Networks::of(worn);
+    }
+    materials_.clear();
+    for (const Networks::Network& network : networks_.all()) {
+        materials_.emplace(network.material, material(network));
+    }
+}
+
+v3d::moya::scene::Handle SceneTranslator::material(const Networks::Network& network) {
+    std::vector<moya::Handle> nodes;
+    nodes.reserve(network.nodes.size());
+    for (const Networks::Node& node : network.nodes) {
+        const moya::Handle made = declared("shader", unique("shader", node.name), node.inputs);
+        assign(made, { { "shader", moya::Value::string(node.definition) }, { "language", moya::Value::string("materialx") } });
+        nodes.push_back(made);
+    }
+    for (const Networks::Link& link : network.links) {
+        build::Parameters ends{ { "from", moya::Value::handle(nodes[link.from]) }, { "to", moya::Value::handle(nodes[link.to]) },
+            { "input", moya::Value::string(link.input) } };
+        if (!link.output.empty()) {
+            ends.emplace_back("output", moya::Value::string(link.output));
+        }
+        assign(object("connection", unique("connection", link.name)), ends);
+    }
+    build::Parameters terminals;
+    for (const auto& [terminal, node] : { std::pair("surface", network.surface), std::pair("displacement", network.displacement), std::pair("volume", network.volume) }) {
+        if (node) {
+            terminals.emplace_back(terminal, moya::Value::handle(nodes[*node]));
         }
     }
-    assign(surface, { { "shader", moya::Value::string(RIBExportVisitor::SURFACE) }, { "language", moya::Value::string("ri") } });
-    const moya::Handle material = object("material", RIBExportVisitor::SURFACE);
-    assign(material, { { "surface", moya::Value::handle(surface) } });
-    return material;
+    const moya::Handle made = object("material", unique("material", network.material));
+    assign(made, terminals);
+    return made;
+}
+
+std::vector<std::string> SceneTranslator::faults() const {
+    return networks_.faults();
 }
 
 bool SceneTranslator::update(const scene::Scene& scene, const scene::Evaluation& evaluation, const v3d::type::camera::Profile& from,
@@ -380,7 +446,9 @@ bool SceneTranslator::update(const scene::Scene& scene, const scene::Evaluation&
     written.emplace_back("channels", moya::Value::handles({}));
     assign(object("output", file), written);
 
-    Walk walk(this, RIBExportVisitor::shared(scene));
+    const Looks looks = Looks::of(scene);
+    networks(looks.materials());
+    Walk walk(this, looks);
     scene.accept(&walk, evaluation, scene::Scene::Showing::Renders);
     if (walk.lights() == 0) {
         const glm::vec3 eye = profile.eye();

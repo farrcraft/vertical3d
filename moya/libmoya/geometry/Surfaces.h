@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <moya/libmoya/colour/Config.h>
+#include <api/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/geometry/Prototypes.h>
@@ -29,7 +29,7 @@ namespace v3d::moya::geometry {
  **/
 class Surfaces final {
  public:
-    Surfaces(device::Device & device, const Prototypes & prototypes, const colour::Config & config);
+    Surfaces(device::Device & device, const Prototypes & prototypes, const v3d::colour::Config & config);
 
     /** The surfaces, as kernel code reads them. **/
     kernel::surface::Surfaces view() const;
@@ -52,6 +52,8 @@ class Surfaces final {
     boost::shared_ptr<device::Buffer> instances_;
     boost::shared_ptr<device::Buffer> byId_;
     boost::shared_ptr<device::Buffer> primvars_;
+    boost::shared_ptr<device::Buffer> faceSlots_;
+    boost::shared_ptr<device::Buffer> slotMaterials_;
     boost::shared_ptr<device::Buffer> materials_;
     boost::shared_ptr<device::Buffer> instructions_;
     boost::shared_ptr<device::Buffer> programValues_;

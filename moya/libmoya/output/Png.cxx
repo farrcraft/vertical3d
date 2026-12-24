@@ -6,11 +6,11 @@
 #include <moya/libmoya/output/Png.h>
 
 #include <api/asset/Writer.h>
+#include <api/colour/Transform.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
 #include <api/image/Writer.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Transform.h>
 #include <moya/libmoya/film/Snapshot.h>
 
 #include <algorithm>
@@ -36,11 +36,11 @@ constexpr float kLargest = 255.0F;
 
 };  // namespace
 
-std::vector<std::uint8_t> displayed(const film::Snapshot & snapshot, const colour::Transform & display) {
+std::vector<std::uint8_t> displayed(const film::Snapshot & snapshot, const v3d::colour::Transform & display) {
     return displayed(snapshot, 0, display);
 }
 
-std::vector<std::uint8_t> displayed(const film::Snapshot & snapshot, std::uint32_t offset, const colour::Transform & display) {
+std::vector<std::uint8_t> displayed(const film::Snapshot & snapshot, std::uint32_t offset, const v3d::colour::Transform & display) {
     const std::size_t pixels = static_cast<std::size_t>(snapshot.resolution.x) * snapshot.resolution.y;
     std::vector<float> colour(pixels * 3);
     for (std::size_t pixel = 0; pixel < pixels; ++pixel) {
@@ -71,7 +71,7 @@ std::vector<std::uint8_t> directions(const film::Snapshot & snapshot, std::uint3
     return out;
 }
 
-std::expected<void, v3d::type::Failure> writePng(const std::string & path, const film::Snapshot & snapshot, const colour::Transform & display) {
+std::expected<void, v3d::type::Failure> writePng(const std::string & path, const film::Snapshot & snapshot, const v3d::colour::Transform & display) {
     const std::vector<std::uint8_t> bytes = displayed(snapshot, display);
     const auto image = boost::make_shared<image::Image>(glm::uvec2(snapshot.resolution.x, snapshot.resolution.y), 24);
     if (!bytes.empty()) {

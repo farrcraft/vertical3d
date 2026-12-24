@@ -33,12 +33,14 @@ namespace v3d::moya::ri::internal::primitives {
 
 /**
  * The shape of each RI primitive request: the scene kind it becomes, and its parameters as that
- * kind names them. A request's points are its `"P"`, or its `"Pw"` divided out.
+ * kind names them. A request's points are its `"P"`, or its `"Pw"` divided out. A polygon's, a
+ * mesh's and a subdivision mesh's `"uniform int slot"` gives each face its slot, and one that holds
+ * no integers is logged and left out.
  **/
 class Shapes final {
  public:
-    static Shape polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters);
-    static Shape mesh(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters);
+    static Shape polygon(unsigned int vertices, const v3d::rib::ParameterList & parameters, Warnings * warnings);
+    static Shape mesh(const v3d::rib::requests::PointsPolygons & request, const v3d::rib::ParameterList & parameters, Warnings * warnings);
     /**
      * A curves primitive, with its `"width"` or `"constantwidth"`.
      *
@@ -90,6 +92,9 @@ class Shapes final {
 
     /** Add a request's `"width"` and `"constantwidth"` to a shape, as the kind names them. **/
     static void widths(const v3d::rib::ParameterList & parameters, Shape * shape);
+
+    /** Add a request's `"slot"`, the slot of each face, to a shape of faces. **/
+    static void slots(const v3d::rib::ParameterList & parameters, Warnings * warnings, Shape * shape);
 
     /** A quadric, whose parameters are its request's dimensions alone. **/
     static Shape quadric(const std::string & kind, const std::string & request, const v3d::rib::ParameterList & parameters,

@@ -5,7 +5,7 @@
 
 #include <moya/libmoya/exr/Header.h>
 
-#include <moya/libmoya/exr/Chromaticities.h>
+#include <api/colour/Chromaticities.h>
 #include <Imath/ImathVec.h>
 #include <OpenEXR/ImfChannelList.h>
 #include <OpenEXR/ImfChromaticities.h>
@@ -42,17 +42,17 @@ std::optional<std::vector<std::string>> pictureChannelsOf(const Imf::Header & he
 
 std::string interopOf(const Imf::Header & header) {
     if (!Imf::hasChromaticities(header)) {
-        return exr::kLinearIds[exr::kRec709];
+        return v3d::colour::LINEAR_IDS[v3d::colour::REC709];
     }
     const Imf::Chromaticities & given = Imf::chromaticities(header);
     const float xy[4][2] = {
         { given.red.x, given.red.y }, { given.green.x, given.green.y }, { given.blue.x, given.blue.y }, { given.white.x, given.white.y },
     };
-    return exr::linearIdOf(xy);
+    return v3d::colour::linearIdOf(xy);
 }
 
 void addPrimaries(Imf::Header & header, std::size_t space) {
-    const auto & xy = exr::kLinearPrimaries[space];
+    const auto & xy = v3d::colour::LINEAR_PRIMARIES[space];
     Imf::addChromaticities(header, Imf::Chromaticities(Imath::V2f(xy[0][0], xy[0][1]), Imath::V2f(xy[1][0], xy[1][1]), Imath::V2f(xy[2][0], xy[2][1]),
         Imath::V2f(xy[3][0], xy[3][1])));
 }

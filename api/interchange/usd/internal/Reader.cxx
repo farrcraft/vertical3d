@@ -9,7 +9,7 @@
 
 #include <api/curve/Curve.h>
 #include <api/curve/Nurbs.h>
-#include <api/interchange/Attribute.h>
+#include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/Placement.h>
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Camera.h>
@@ -73,6 +73,7 @@
 #include <utility>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
@@ -93,14 +94,17 @@ Reader::Reader(const pxr::UsdStageRefPtr& stage) :
     rest_(stage->HasAuthoredTimeCodeRange() ? pxr::UsdTimeCode(stage->GetStartTimeCode()) : pxr::UsdTimeCode::Default()),
     perSecond_(stage->GetTimeCodesPerSecond()),
     metres_(pxr::UsdGeomGetStageMetersPerUnit(stage)),
-    upright_(1.0F) {
+    upright_(1.0F),
+    materials_(stage, rest_) {
     if (pxr::UsdGeomGetStageUpAxis(stage) == pxr::UsdGeomTokens->z) {
         // a quarter turn about x takes z up to y up, as glTF's exporters turn it
         upright_ = glm::rotate(upright_, -glm::half_pi<float>(), glm::vec3(1.0F, 0.0F, 0.0F));
     }
 }  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
 
-Imported Reader::read() {
+Imported Reader::read(const boost::filesystem::path& materialx) {
+    // a slot is named after its material, so the materials are read before the meshes
+    materials_.read(materialx);
     if (perSecond_ > 0.0 && stage_->HasAuthoredTimeCodeRange()) {
         scene_.timeline.rate = static_cast<float>(perSecond_);
         scene_.timeline.start = static_cast<float>(stage_->GetStartTimeCode() / perSecond_);
@@ -111,17 +115,13 @@ Imported Reader::read() {
     const pxr::UsdPrimRange range = pxr::UsdPrimRange::Stage(stage_, pxr::UsdTraverseInstanceProxies());
     for (auto prim = range.begin(); prim != range.end(); ++prim) {
         if (!prim->IsA<pxr::UsdGeomXformable>() && !prim->IsA<pxr::UsdGeomScope>()) {
-            if (prim->IsA<pxr::UsdShadeMaterial>()) {
-                notes_.push_back("material " + prim->GetPath().GetString() + " is left out with its shaders, since the scene holds no materials");
-            }
             prim.PruneChildren();
             continue;
         }
         if (generatedRoot(*prim)) {
             continue;
         }
-        const pxr::VtValue surface = prim->GetCustomDataByKey(pxr::TfToken(std::string(SURFACE)));
-        if (prim->IsA<pxr::UsdGeomScope>() && surface.IsHolding<bool>() && surface.UncheckedGet<bool>()) {
+        if (holdsMaterials(*prim)) {
             prim.PruneChildren();
             continue;
         }
@@ -129,6 +129,9 @@ Imported Reader::read() {
             prim.PruneChildren();
         }
     }
+    scene_.materials = std::move(materials_.materials());
+    scene_.images = std::move(materials_.images());
+    notes_.insert(notes_.end(), materials_.notes().begin(), materials_.notes().end());
     // every length is read in the stage's unit and put into metres once, so a node keeps its own
     // placement and no scale is added above it
     rescale(&scene_, static_cast<float>(metres_));
@@ -178,16 +181,16 @@ glm::mat4 Reader::localAt(const pxr::UsdGeomXformable& xformable, pxr::UsdTimeCo
 
 void Reader::reverseFaces(Mesh* mesh) {
     reverseRuns(mesh->counts, &mesh->indices);
-    if (mesh->normals && mesh->normals->domain == Domain::Corner) {
+    if (mesh->normals && mesh->normals->domain == mesh::Domain::Corner) {
         reverseRuns(mesh->counts, &mesh->normals->values);
     }
-    for (Attribute<glm::vec2>& uv : mesh->uvs) {
-        if (uv.domain == Domain::Corner) {
+    for (mesh::Attribute<glm::vec2>& uv : mesh->uvs) {
+        if (uv.domain == mesh::Domain::Corner) {
             reverseRuns(mesh->counts, &uv.values);
         }
     }
-    for (Attribute<glm::vec4>& colour : mesh->colors) {
-        if (colour.domain == Domain::Corner) {
+    for (mesh::Attribute<glm::vec4>& colour : mesh->colors) {
+        if (colour.domain == mesh::Domain::Corner) {
             reverseRuns(mesh->counts, &colour.values);
         }
     }
@@ -206,33 +209,33 @@ void Reader::reverseRuns(const std::vector<std::uint32_t>& counts, std::vector<T
     }
 }
 
-std::size_t Reader::partsOf(const Mesh& mesh, Domain domain) {
+std::size_t Reader::partsOf(const Mesh& mesh, mesh::Domain domain) {
     switch (domain) {
-    case Domain::Mesh:
+    case mesh::Domain::Mesh:
         return 1;
-    case Domain::Face:
+    case mesh::Domain::Face:
         return mesh.counts.size();
-    case Domain::Point:
+    case mesh::Domain::Point:
         return mesh.points.size();
-    case Domain::Corner:
+    case mesh::Domain::Corner:
         return mesh.indices.size();
     }
     return 0;
 }
 
-std::optional<Domain> Reader::domainOf(const pxr::TfToken& interpolation) {
+std::optional<mesh::Domain> Reader::domainOf(const pxr::TfToken& interpolation) {
     if (interpolation == pxr::UsdGeomTokens->constant) {
-        return Domain::Mesh;
+        return mesh::Domain::Mesh;
     }
     if (interpolation == pxr::UsdGeomTokens->uniform) {
-        return Domain::Face;
+        return mesh::Domain::Face;
     }
     // varying differs from vertex only on a subdivided mesh, which is read as its polygons
     if (interpolation == pxr::UsdGeomTokens->vertex || interpolation == pxr::UsdGeomTokens->varying) {
-        return Domain::Point;
+        return mesh::Domain::Point;
     }
     if (interpolation == pxr::UsdGeomTokens->faceVarying) {
-        return Domain::Corner;
+        return mesh::Domain::Corner;
     }
     return std::nullopt;
 }
@@ -303,14 +306,21 @@ std::optional<pxr::UsdPrim> Reader::contentOf(const pxr::UsdPrim& prim) const {
     if (holdsContent(prim)) {
         return prim;
     }
-    if (!prim.IsInstance() || childrenOf(prim) != 1) {
+    if (!prim.IsInstance()) {
         return std::nullopt;
     }
-    pxr::UsdPrim held = *prim.GetFilteredChildren(pxr::UsdTraverseInstanceProxies()).begin();
-    if (holdsContent(held) && placesNothing(held) && !hidden(held)) {
-        return held;
+    std::optional<pxr::UsdPrim> held;
+    for (const pxr::UsdPrim& child : prim.GetFilteredChildren(pxr::UsdTraverseInstanceProxies())) {
+        // a prototype can hold the materials its content wears beside it
+        if (holdsMaterials(child)) {
+            continue;
+        }
+        if (held) {
+            return std::nullopt;
+        }
+        held = child;
     }
-    return std::nullopt;
+    return held && holdsContent(*held) && placesNothing(*held) && !hidden(*held) ? held : std::nullopt;
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
@@ -413,11 +423,7 @@ bool Reader::addPrim(const pxr::UsdPrim& prim) {
 void Reader::addContent(const pxr::UsdPrim& content, std::size_t node) {
     const std::string name = content.GetName().GetString();
     if (content.IsA<pxr::UsdGeomMesh>()) {
-        // an instance's mesh is the one in its prototype, read once for every instance
-        const pxr::SdfPath source = content.IsInstanceProxy() ? content.GetPrimInPrototype().GetPath() : content.GetPath();
-        const auto found = meshes_.find(source);
-        const std::size_t mesh = found != meshes_.end() ? found->second : addMesh(pxr::UsdGeomMesh(content), name);
-        meshes_.emplace(source, mesh);
+        const std::size_t mesh = meshOf(content, name);
         scene_.nodes[node].mesh = mesh;
     } else if (content.IsA<pxr::UsdGeomCamera>()) {
         const std::size_t camera = addCamera(pxr::UsdGeomCamera(content), name);
@@ -453,6 +459,44 @@ std::size_t Reader::stageNode() {
         scene_.nodes.push_back(std::move(node));
     }
     return *stageGroup_;
+}
+
+bool Reader::holdsMaterials(const pxr::UsdPrim& prim) {
+    if (!prim.IsA<pxr::UsdGeomScope>()) {
+        return false;
+    }
+    bool held = false;
+    for (const pxr::UsdPrim& child : prim.GetFilteredChildren(pxr::UsdTraverseInstanceProxies())) {
+        if (!child.IsA<pxr::UsdShadeMaterial>()) {
+            return false;
+        }
+        held = true;
+    }
+    return held;
+}
+
+std::size_t Reader::meshOf(const pxr::UsdPrim& content, const std::string& name) {
+    const pxr::SdfPath source = content.IsInstanceProxy() ? content.GetPrimInPrototype().GetPath() : content.GetPath();
+    std::vector<std::size_t>& read = meshes_[source];
+    if (read.empty()) {
+        read.push_back(addMesh(pxr::UsdGeomMesh(content), name));
+        materials_.addSlots(content, &scene_.meshes[read.front()]);
+        return read.front();
+    }
+    Mesh slotted;
+    slotted.counts = scene_.meshes[read.front()].counts;
+    materials_.addSlots(content, &slotted);
+    for (const std::size_t mesh : read) {
+        if (scene_.meshes[mesh].slots == slotted.slots && scene_.meshes[mesh].faceSlots == slotted.faceSlots) {
+            return mesh;
+        }
+    }
+    Mesh copy = scene_.meshes[read.front()];
+    copy.slots = std::move(slotted.slots);
+    copy.faceSlots = std::move(slotted.faceSlots);
+    scene_.meshes.push_back(std::move(copy));
+    read.push_back(scene_.meshes.size() - 1);
+    return read.back();
 }
 
 std::size_t Reader::addMesh(const pxr::UsdGeomMesh& source, const std::string& name) {
@@ -498,7 +542,7 @@ void Reader::addPrimvars(const pxr::UsdGeomMesh& source, Mesh* mesh) {
     const auto toVector4 = [](const pxr::GfVec4f& value) { return glm::vec4(value[0], value[1], value[2], value[3]); };
     const auto opaque = [](const pxr::GfVec3f& value) { return glm::vec4(value[0], value[1], value[2], 1.0F); };
     const auto toVector2 = [](const pxr::GfVec2f& value) { return glm::vec2(value[0], value[1]); };
-    std::optional<Attribute<float>> opacity;
+    std::optional<mesh::Attribute<float>> opacity;
     for (const pxr::UsdGeomPrimvar& primvar : pxr::UsdGeomPrimvarsAPI(source.GetPrim()).GetPrimvarsWithAuthoredValues()) {
         const std::string name = primvar.GetPrimvarName().GetString();
         const pxr::SdfValueTypeName type = primvar.GetTypeName();
@@ -540,7 +584,7 @@ void Reader::addPrimvars(const pxr::UsdGeomMesh& source, Mesh* mesh) {
 }
 
 template <typename T, typename Usd, typename Convert>
-std::optional<Attribute<T>> Reader::primvarOf(const pxr::UsdGeomPrimvar& primvar, const Mesh& mesh, Convert convert) {
+std::optional<mesh::Attribute<T>> Reader::primvarOf(const pxr::UsdGeomPrimvar& primvar, const Mesh& mesh, Convert convert) {
     pxr::VtArray<Usd> values;
     if (!primvar.ComputeFlattened(&values, rest_)) {
         return std::nullopt;
@@ -549,7 +593,7 @@ std::optional<Attribute<T>> Reader::primvarOf(const pxr::UsdGeomPrimvar& primvar
 }
 
 template <typename T, typename Set>
-void Reader::keep(std::optional<Attribute<T>> attribute, std::vector<Set>* sets) {
+void Reader::keep(std::optional<mesh::Attribute<T>> attribute, std::vector<Set>* sets) {
     if (attribute) {
         sets->push_back(std::move(*attribute));
     }
@@ -651,15 +695,15 @@ void Reader::addPointCreases(const pxr::UsdGeomMesh& source, Mesh* mesh) {
 }
 
 template <typename T, typename Usd, typename Convert>
-std::optional<Attribute<T>> Reader::attributeOf(const std::string& name, const pxr::VtArray<Usd>& values, const pxr::TfToken& interpolation,
+std::optional<mesh::Attribute<T>> Reader::attributeOf(const std::string& name, const pxr::VtArray<Usd>& values, const pxr::TfToken& interpolation,
     const Mesh& mesh, Convert convert) {
-    const std::optional<Domain> domain = domainOf(interpolation);
+    const std::optional<mesh::Domain> domain = domainOf(interpolation);
     if (!domain || values.size() != partsOf(mesh, *domain)) {
         notes_.push_back("mesh " + mesh.name + " has " + name + " whose values do not match its " + interpolation.GetString() +
             " parts, and it is left out");
         return std::nullopt;
     }
-    Attribute<T> attribute{ .name = name, .domain = *domain, .values = {} };
+    mesh::Attribute<T> attribute{ .name = name, .domain = *domain, .values = {} };
     attribute.values.reserve(values.size());
     for (const Usd& value : values) {
         attribute.values.push_back(convert(value));

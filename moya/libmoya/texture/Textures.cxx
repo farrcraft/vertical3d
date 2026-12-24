@@ -5,16 +5,16 @@
 
 #include <moya/libmoya/texture/Textures.h>
 
+#include <api/colour/Chromaticities.h>
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Buffer.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/exr/Header.h>
 #include <moya/libmoya/kernel/texture/Catalog.h>
 #include <moya/libmoya/kernel/texture/Image.h>
 #include <moya/libmoya/kernel/texture/Texture.h>
-#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/texture/Cache.h>
 #include <moya/libmoya/texture/Maker.h>
@@ -119,7 +119,7 @@ bool readyAs(const std::string & path, const Request & request) {
     if (!request.colour) {
         return true;
     }
-    return Imf::hasChromaticities(header) && exr::interopOf(header) == exr::kLinearIds[exr::kAp1];
+    return Imf::hasChromaticities(header) && exr::interopOf(header) == v3d::colour::LINEAR_IDS[v3d::colour::AP1];
 }
 
 /**
@@ -162,7 +162,7 @@ std::optional<Shape> shapeOf(const Request & request, const Options & options) {
     return std::nullopt;
 }
 
-Textures::Textures(device::Device & device, const std::vector<Request> & images, const Options & options, const colour::Config & config,
+Textures::Textures(device::Device & device, const std::vector<Request> & images, const Options & options, const v3d::colour::Config & config,
     const boost::shared_ptr<log::Logger> & logger) :
     options_(options), config_(config), logger_(logger), cache_(boost::make_shared<Cache>(options.memory)) {
     update(device, images);

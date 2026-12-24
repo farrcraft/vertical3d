@@ -5,17 +5,31 @@
 
 #include "Document.h"
 #include "Counted.h"
+#include "HeldImages.h"
 
 #include "Outcome.h"
 
 #include <api/animation/Curve.h>
 #include <api/brep/Primitives.h>
-#include <api/interchange/Gltf.h>
+#include <api/colour/Config.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
+#include <api/interchange/MaterialTools.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
+#include <api/material/Composition.h>
+#include <api/material/Id.h>
+#include <api/material/Input.h>
+#include <api/material/textures/Compose.h>
+#include <api/material/textures/Find.h>
+#include <api/material/textures/Found.h>
+#include <api/material/textures/Preset.h>
+#include <api/material/textures/Presets.h>
+#include <api/material/textures/Set.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <moya/libmoya/Executable.h>
+#include <moya/libmoya/material/Library.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Create.h>
@@ -25,16 +39,21 @@
 #include <vertical3d/src/command/Key.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Keys.h>
+#include <vertical3d/src/command/Look.h>
+#include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Parent.h>
+#include <vertical3d/src/command/Pattern.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Settings.h>
 #include <vertical3d/src/command/Show.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Timeline.h>
 #include <vertical3d/src/command/Unique.h>
 #include <vertical3d/src/command/Units.h>
+#include <vertical3d/src/command/Uvs.h>
 #include <vertical3d/src/command/Vertex.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
@@ -67,6 +86,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -78,6 +98,9 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::document {
+
+const char* const Document::TEXTURES = "assets/textures";
+const char* const Document::TEXTURE_PRESETS = "presets/textures";
 
 Document::Document(const boost::shared_ptr<v3d::log::Logger>& logger, const boost::filesystem::path& project) :
     logger_(logger),
@@ -223,33 +246,94 @@ Outcome Document::importScene(const boost::filesystem::path& file) {
     std::string extension = file.extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
         [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+    // the renders' own libraries, which a file's materials are translated against
+    const boost::filesystem::path materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory;
     v3d::interchange::Read read;
     if (extension == ".gltf" || extension == ".glb") {
-        read = v3d::interchange::readGltf(file.string());
+        read = v3d::interchange::gltf::read(file.string(), materialx);
     } else if (extension == ".usd" || extension == ".usda" || extension == ".usdc" || extension == ".usdz") {
-        read = v3d::interchange::usd::read(file.string());
+        read = v3d::interchange::usd::read(file.string(), materialx);
     } else {
         return v3d::type::fail("import: " + name + " is neither glTF nor USD");
     }
     if (!read) {
         return v3d::type::fail("import: " + read.error().describe());
     }
-    const scene::Import imported = scene::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
+    scene::Import imported = scene::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
     for (const std::string& note : read->notes) {
         logger_->get()->warn("import {}: {}", name, note);
     }
     for (const std::string& note : imported.notes) {
         logger_->get()->warn("import {}: {}", name, note);
     }
-    if (imported.items.empty()) {
+    if (imported.items.empty() && imported.materials.empty()) {
         return v3d::type::fail("import: " + name + " holds nothing to import");
     }
-    std::string message = "imported " + items(imported.items.size()) + " from " + name;
+    if (const std::expected<void, v3d::type::Failure> kept = keepImages(read->scene.images, project_->directory() / TEXTURES, &imported.materials); !kept) {
+        return v3d::type::fail("import: " + kept.error().describe());
+    }
+    std::string message = "imported " + items(imported.items.size());
+    if (!imported.materials.empty()) {
+        message += " and " + counted(imported.materials.size(), "material", "materials");
+    }
+    message += " from " + name;
     const std::size_t left = read->notes.size() + imported.notes.size();
     if (left > 0) {
         message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
     }
     return commit(boost::make_shared<command::Import>(scene_, imported, name), message);
+}
+
+Outcome Document::readTextures(const boost::filesystem::path& from, const Textures& textures) {
+    const std::string said = "read texture set: ";
+    v3d::material::textures::Presets presets;
+    for (const std::string& fault : presets.add(project_->directory() / TEXTURE_PRESETS)) {
+        logger_->get()->warn("{}{}", said, fault);
+    }
+    std::vector<v3d::material::textures::Preset> turn = presets.defaults();
+    if (!textures.preset.empty()) {
+        const v3d::material::textures::Preset* const named = presets.named(textures.preset);
+        if (named == nullptr) {
+            return v3d::type::fail(said + "there is no preset " + textures.preset + ", among " + joined(presets.names()));
+        }
+        turn = { *named };
+    }
+    const std::expected<v3d::material::textures::Found, v3d::type::Failure> found = v3d::material::textures::find(from, turn, v3d::colour::Config());
+    if (!found) {
+        return v3d::type::fail(said + found.error().describe());
+    }
+    const std::vector<v3d::material::textures::Set>& sets = found->sets;
+    auto set = sets.begin();
+    if (!textures.set.empty() || sets.size() > 1) {
+        set = std::ranges::find(sets, textures.set, &v3d::material::textures::Set::name);
+    }
+    if (set == sets.end()) {
+        std::vector<std::string> names;
+        names.reserve(sets.size());
+        for (const v3d::material::textures::Set& each : sets) {
+            names.push_back(each.name);
+        }
+        return v3d::type::fail(said + (textures.set.empty() ? "one set is named" : "there is no set " + textures.set) + ", among " + joined(names));
+    }
+    const command::TextureSet::Made made = command::TextureSet::read(scene_, *set, textures.into);
+    if (!made) {
+        return v3d::type::fail(said + made.error().reason);
+    }
+    std::vector<std::string> notes = set->notes;
+    notes.insert(notes.end(), found->notes.begin(), found->notes.end());
+    for (const std::string& note : notes) {
+        logger_->get()->warn("{}{}", said, note);
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = said + "the material holds " + set->name + " already", .undoable = false };
+    }
+    return commit(*made, [&]() {
+        std::string message = "read the texture set " + set->name + " into " + scene_->material((*made)->material())->name + ", by the preset " + set->preset;
+        if (!notes.empty()) {
+            message += " - " + counted(notes.size(), "note", "notes") + ", which the log lists";
+        }
+        return message;
+    });
 }
 
 Outcome Document::key(const scene::Items& items, int frame) {
@@ -568,6 +652,102 @@ Outcome Document::colour(scene::item::Component kind, const glm::vec3& colour) {
     return record(history_.get(), command::colour(scene_, kind, colour), {.name = "color", .done = "painted the selected " + parts});
 }
 
+Outcome Document::projectUvs(const command::UvRect& rect) {
+    return record(history_.get(), command::projectUvs(scene_, rect), {.name = "project uvs", .done = "projected the UVs of the selected faces"});
+}
+
+Outcome Document::createMaterial(const std::string& name) {
+    const boost::shared_ptr<command::Material> made = command::Material::create(scene_, name);
+    return commit(made, [this, &made]() { return "created the material " + scene_->material(made->id())->name; });
+}
+
+Outcome Document::duplicateMaterial(const v3d::material::Id& material) {
+    return alter(command::Material::duplicate(scene_, material), {.name = "duplicate material", .done = "duplicated the material"}, "");
+}
+
+Outcome Document::renameMaterial(const v3d::material::Id& material, const std::string& name) {
+    if (name.empty()) {
+        return v3d::type::fail("rename material: a name is given");
+    }
+    return alter(command::Material::rename(scene_, material, name), {.name = "rename material", .done = "renamed the material " + name},
+        "it has that name already");
+}
+
+Outcome Document::deleteMaterial(const v3d::material::Id& material) {
+    return alter(command::Material::remove(scene_, material), {.name = "delete material", .done = "deleted the material"}, "");
+}
+
+Outcome Document::setMaterialInput(const v3d::material::Id& material, const command::Material::Address& address,
+    const std::optional<v3d::material::Input>& input) {
+    return alter(command::Material::set(scene_, material, address, input),
+        {.name = "set material input", .done = (input ? "set " : "cleared ") + address.input}, address.input + " is as it was asked to be already");
+}
+
+Outcome Document::addPatternNode(const v3d::material::Id& material, const command::Pattern::Node& node) {
+    return alter(command::Pattern::add(scene_, material, node), {.name = "add node", .done = "added a node of " + node.definition}, "");
+}
+
+Outcome Document::removePatternNodes(const v3d::material::Id& material, const std::vector<command::Pattern::Address>& nodes) {
+    return alter(command::Pattern::remove(scene_, material, nodes),
+        {.name = "delete nodes", .done = "deleted " + counted(nodes.size(), "node", "nodes")}, "no node is given");
+}
+
+Outcome Document::renamePatternNode(const v3d::material::Id& material, const std::string& node, const std::string& name) {
+    return alter(command::Pattern::rename(scene_, material, node, name), {.name = "rename node", .done = "renamed the node " + node},
+        "it has that name already");
+}
+
+Outcome Document::movePatternNodes(const v3d::material::Id& material, const std::vector<command::Pattern::Place>& places) {
+    return alter(command::Pattern::move(scene_, material, places),
+        {.name = "move nodes", .done = "moved " + counted(places.size(), "node", "nodes")}, "they are there already");
+}
+
+Outcome Document::linkPatterns(const v3d::material::Id& material, const command::Pattern::Links& links) {
+    return alter(command::Pattern::link(scene_, material, links),
+        {.name = "link nodes", .done = links.fed ? "linked " + links.fed->input : std::string("unlinked the input")}, "the links are as they were asked to be");
+}
+
+Outcome Document::alter(const command::Material::Made& made, const Said& said, const std::string& unchanged) {
+    if (!made) {
+        return v3d::type::fail(said.name + ": " + made.error().reason);
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = said.name + ": " + unchanged, .undoable = false };
+    }
+    return commit(*made, said.done);
+}
+
+Outcome Document::assignMaterial(const scene::Items& items, const v3d::material::Id& material) {
+    const std::string name = material.nil() ? "clear material" : "assign material";
+    return wear(command::Look::assign(scene_, items, material), {.name = name, .done = "changed the material of the given meshes"},
+        "everything given wears that already");
+}
+
+Outcome Document::assignMaterialToFaces(const v3d::material::Id& material) {
+    const std::string name = material.nil() ? "clear material" : "assign material";
+    return wear(command::Look::assignFaces(scene_, material), {.name = name, .done = "changed the material of the selected faces"},
+        "the selected faces wear that already");
+}
+
+Outcome Document::renameSlot(const boost::shared_ptr<scene::item::Mesh>& item, const command::Look::Renaming& renaming) {
+    return wear(command::Look::renameSlot(scene_, item, renaming), {.name = "rename material slot", .done = "renamed the material slot " + renaming.slot},
+        renaming.slot + " has that name already");
+}
+
+Outcome Document::removeSlot(const boost::shared_ptr<scene::item::Mesh>& item, const std::string& slot) {
+    return wear(command::Look::removeSlot(scene_, item, slot), {.name = "remove material slot", .done = "removed the material slot " + slot}, "");
+}
+
+Outcome Document::wear(const command::Look::Made& made, const Said& said, const std::string& unchanged) {
+    if (!made) {
+        return v3d::type::fail(said.name + ": " + made.error().reason);
+    }
+    if ((*made)->empty()) {
+        return Done{ .message = said.name + ": " + unchanged, .undoable = false };
+    }
+    return commit(*made, said.done);
+}
+
 Outcome Document::undo() {
     const boost::shared_ptr<command::Command> command = history_->undo();
     if (!command) {
@@ -687,9 +867,13 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     boost::system::error_code made;
     boost::filesystem::create_directories(file.parent_path(), made);
     const scene::Export exported = scene::exportScene(*scene_);
+    const auto colours = boost::make_shared<const v3d::colour::Config>();
+    const v3d::interchange::MaterialTools tools{ .materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory,
+        .convert = [colours](const glm::vec3& colour, const std::string& space) { return v3d::material::textures::toRec709(colour, space, *colours); },
+        .compose = [colours](const v3d::material::Composition& composition) { return v3d::material::textures::compose(composition, *colours); } };
     const std::expected<std::vector<std::string>, v3d::type::Failure> written = gltf
-        ? v3d::interchange::writeGltf(exported.scene, file.string())
-        : v3d::interchange::usd::write(exported.scene, file.string(), scene::metres(scene_->length()));
+        ? v3d::interchange::gltf::write(exported.scene, file.string(), tools)
+        : v3d::interchange::usd::write(exported.scene, file.string(), scene::metres(scene_->length()), tools);
     if (!written) {
         return v3d::type::fail("export: " + written.error().describe());
     }
@@ -705,6 +889,14 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
         message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
     }
     return Done{ .message = message };
+}
+
+std::string Document::joined(const std::vector<std::string>& names) {
+    std::string made;
+    for (const std::string& name : names) {
+        made += (made.empty() ? "" : ", ") + name;
+    }
+    return made;
 }
 
 std::string Document::items(std::size_t count) {

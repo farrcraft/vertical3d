@@ -4,6 +4,10 @@
  */
 
 #include <api/asset/Writer.h>
+#include <api/asset/tests/HeldFile.h>
+#include <api/colour/Chromaticities.h>
+#include <api/colour/Config.h>
+#include <api/colour/Transform.h>
 #include <api/image/Factory.h>
 #include <api/image/Image.h>
 #include <api/image/Writer.h>
@@ -11,9 +15,6 @@
 #include <api/rib/Sampling.h>
 #include <api/rib/Reader.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Transform.h>
-#include <moya/libmoya/exr/Chromaticities.h>
 #include <moya/libmoya/ri/SceneClient.h>
 #include <moya/libmoya/scene/Kinds.h>
 #include <moya/libmoya/scene/Scene.h>
@@ -39,6 +40,7 @@
 #include <OpenEXR/ImfTiledInputFile.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -324,7 +326,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_data_texture_keeps_its_values_test) {
     making.swrap = texture::Wrap::Periodic;
     making.twrap = texture::Wrap::Clamp;
     making.colourSpace = "Raw";
-    BOOST_TEST_REQUIRE(texture::make(picture, made, making, v3d::moya::colour::Config(), logOf()).has_value());
+    BOOST_TEST_REQUIRE(texture::make(picture, made, making, v3d::colour::Config(), logOf()).has_value());
 
     BOOST_REQUIRE(boost::filesystem::exists(made));
     BOOST_TEST(!boost::filesystem::exists(made + ".partial"));
@@ -350,11 +352,11 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_data_texture_keeps_its_values_test) {
 // a colour image is converted into ACEScg before its levels are filtered, and its alpha is kept
 BOOST_AUTO_TEST_CASE(moya_texture_a_colour_texture_is_converted_into_acescg_test) {
     const Sandbox sandbox("colour");
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     const std::string picture = sandbox.file("colour.exr");
     const std::string made = sandbox.file("colour.tx");
     // linear Rec. 709 by its chromaticities, two texels of R, G, B and A
-    const auto & xy = v3d::moya::exr::kLinearPrimaries[v3d::moya::exr::kRec709];
+    const auto & xy = v3d::colour::LINEAR_PRIMARIES[v3d::colour::REC709];
     const Imf::Chromaticities rec709(Imath::V2f(xy[0][0], xy[0][1]), Imath::V2f(xy[1][0], xy[1][1]), Imath::V2f(xy[2][0], xy[2][1]),
         Imath::V2f(xy[3][0], xy[3][1]));
     writeSource(picture, 2, 1, { "R", "G", "B", "A" }, { 1.0F, 0.0F, 0.0F, 0.5F, 0.0F, 0.0F, 1.0F, 1.0F }, Imf::HALF, rec709);
@@ -365,11 +367,11 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_colour_texture_is_converted_into_acescg_test
     BOOST_TEST(wrapmodesOf(read.header) == "black,black");
     BOOST_REQUIRE(Imf::hasChromaticities(read.header));
     const Imf::Chromaticities & held = Imf::chromaticities(read.header);
-    const auto & ap1 = v3d::moya::exr::kLinearPrimaries[v3d::moya::exr::kAp1];
+    const auto & ap1 = v3d::colour::LINEAR_PRIMARIES[v3d::colour::AP1];
     BOOST_TEST(held.red.x == ap1[0][0]);
     BOOST_TEST(held.white.y == ap1[3][1]);
 
-    const v3d::moya::colour::Transform toAcescg = config.input(config.spaceOf(v3d::moya::exr::kLinearIds[v3d::moya::exr::kRec709])).value();
+    const v3d::colour::Transform toAcescg = config.input(config.spaceOf(v3d::colour::LINEAR_IDS[v3d::colour::REC709])).value();
     const glm::vec3 red = toAcescg.apply(glm::vec3(1.0F, 0.0F, 0.0F));
     const glm::vec3 blue = toAcescg.apply(glm::vec3(0.0F, 0.0F, 1.0F));
     BOOST_REQUIRE_EQUAL(read.levels.size(), 2U);
@@ -387,7 +389,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_a_colour_texture_is_converted_into_acescg_test
 // an 8-bit image is read in sRGB, and a grey one is red, green and blue, as data or as colour
 BOOST_AUTO_TEST_CASE(moya_texture_an_8_bit_image_is_read_in_srgb_test) {
     const Sandbox sandbox("srgb");
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     const std::string picture = sandbox.file("grey.png");
     writePng(picture, 2, 2, 1, { 0, 64, 128, 255 });
 
@@ -425,7 +427,7 @@ bool refusedFor(const std::expected<void, v3d::type::Failure> & made, const std:
 // no texture
 BOOST_AUTO_TEST_CASE(moya_texture_make_refuses_what_it_cannot_read_test) {
     const Sandbox sandbox("refused");
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     const std::string made = sandbox.file("refused.tx");
     BOOST_TEST(refusedFor(texture::make(sandbox.file("absent.png"), made, texture::Making(), config, logOf()), "absent.png cannot be read as an image"));
 
@@ -441,12 +443,35 @@ BOOST_AUTO_TEST_CASE(moya_texture_make_refuses_what_it_cannot_read_test) {
 // a texture that cannot be written gives why, naming it, and leaves no partial file
 BOOST_AUTO_TEST_CASE(moya_texture_make_says_why_a_texture_cannot_be_written_test) {
     const Sandbox sandbox("unwritten");
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     const std::string picture = sandbox.file("colour.exr");
     writeSource(picture, 1, 1, { "R", "G", "B" }, { 1.0F, 1.0F, 1.0F }, Imf::HALF, std::nullopt);
     const std::string unwritten = sandbox.file("absent/refused.tx");
     BOOST_TEST(refusedFor(texture::make(picture, unwritten, texture::Making(), config, logOf()), "cannot write the texture " + unwritten));
     BOOST_TEST(!boost::filesystem::exists(unwritten + ".partial"));
+}
+
+// a texture another program holds open for a moment is replaced once that program closes it, and
+// the partial file is gone
+BOOST_AUTO_TEST_CASE(moya_texture_make_replaces_a_texture_held_for_a_moment_test) {
+    const Sandbox sandbox("held");
+    const v3d::colour::Config config;
+    const std::string picture = sandbox.file("height.exr");
+    const std::string made = sandbox.file("height.tx");
+    texture::Making making;
+    making.colourSpace = "Raw";
+    writeSource(picture, 1, 1, { "Y" }, { 0.25F }, Imf::FLOAT, std::nullopt);
+    BOOST_TEST_REQUIRE(texture::make(picture, made, making, config, logOf()).has_value());
+    writeSource(picture, 1, 1, { "Y" }, { 0.75F }, Imf::FLOAT, std::nullopt);
+    {
+        const v3d::asset::test::HeldFile held(made, std::chrono::milliseconds(200));
+        const std::expected<void, v3d::type::Failure> written = texture::make(picture, made, making, config, logOf());
+        BOOST_TEST_REQUIRE(written.has_value(), (written ? std::string() : written.error().reason));
+    }
+    BOOST_TEST(!boost::filesystem::exists(made + ".partial"));
+    const Made read = readMade(made, { "Y" });
+    BOOST_TEST_REQUIRE(read.levels.size() == 1U);
+    BOOST_TEST(read.levels[0].values == std::vector<float>({ 0.75F }), boost::test_tools::per_element());
 }
 
 // RIB's MakeTexture makes the texture through the scene client, with its colour space parameter
@@ -522,7 +547,7 @@ BOOST_AUTO_TEST_CASE(moya_texture_an_images_shape_is_its_textures_test) {
         texture::Making making;
         making.data = each.data;
         const std::string made = sandbox.file(std::string(each.data ? "data-" : "colour-") + boost::filesystem::path(each.picture).stem().string() + ".tx");
-        BOOST_TEST_REQUIRE(texture::make(each.picture, made, making, v3d::moya::colour::Config(), logOf()).has_value());
+        BOOST_TEST_REQUIRE(texture::make(each.picture, made, making, v3d::colour::Config(), logOf()).has_value());
         const std::expected<std::uint32_t, v3d::type::Failure> opened = cache.open(made);
         BOOST_TEST_REQUIRE(opened.has_value());
         BOOST_TEST(cache.channels(*opened) == each.channels, made);

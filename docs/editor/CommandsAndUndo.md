@@ -31,7 +31,8 @@ one: `1 item`, `3 keys`. The status bar counts the same way.
   pending edit to a keyed property, and records nothing.
 
 Opening, saving, the autosave and recovery are on the document too. What asks the user first,
-the file chooser and the save prompt, is in `ProjectFiles` in `src/app/`.
+the file dialog and the save prompt, is in `project::Files` and
+`project::FileChoice` in `src/app/project/`.
 
 ## Undo
 
@@ -55,6 +56,48 @@ let go, a field gives up the keyboard, or a choice is made. It holds the item's 
 lens, emission and style from the start and the end of the edit, and undo and redo write either
 end back whole. An edit that changed nothing records nothing.
 
+A change to a material records one `command::Material`. It holds the whole material from before the
+change and from after it, and undo and redo put either in the scene. Its functions `create()`,
+`duplicate()`, `rename()`, `remove()` and `set()` each make one and leave the scene as it is, and
+`redo()` makes the change.
+
+- **`set()` sets or clears one input**, named by a `command::Material::Address`: a terminal's shader
+  or a pattern node, and the input's name there. Clearing an input lets it take its definition's
+  default.
+- **A change that cannot be made is a `type::Failure`** that says why. The scene may have no such
+  material, or the material no such shader or node. An input is refused when it would give the
+  material a fault that `material::check()` finds or, once it has pattern nodes, one that
+  `materialx::check()` finds against MaterialX's definitions.
+  A fault the material has already does not stop another input being set.
+- **A change that changes nothing is a command whose `empty()` is true**, such as a rename to the
+  name the material has.
+- **Undoing a deletion gives the material back to the slots that had it.**
+- **A drag in the material editor is one change.** Each step of it is written into the scene, and
+  one command holds the material from the drag's start and its end.
+
+`command::Pattern` makes the changes to a material's pattern nodes, each a `command::Material` made
+and refused the same way:
+
+- **`add()`** adds a node of a MaterialX definition, or a displacement to a material with none. A
+  node with no name given is called after its definition's category. A name is made of letters,
+  digits and underscores, and takes a number when another node has it.
+- **`remove()`** deletes nodes, the displacement or the volume, and clears each input that read
+  them. The surface cannot be deleted.
+- **`rename()`** renames a node, and what reads it reads it by the new name.
+- **`link()`** clears inputs and feeds one from a node's output, as one change.
+- **`move()`** sets where a graph shows nodes. It changes nothing a render reads.
+
+A change to which materials meshes wear records one `command::Look`. Its functions `assign()`,
+`assignFaces()`, `renameSlot()` and `removeSlot()` each make one and leave the scene as it is.
+They refuse and report no change as those of `command::Material` do. The command holds each
+changed geometry's slots and attributes, and each changed item's materials, from before the change
+and from after it. No part is renumbered, so the component selection is kept.
+[Scene.md](Scene.md#materials) says what an assignment does.
+
+A texture set read into a material records one `command::TextureSet`. It holds the
+`command::Material` that sets the inputs, and the `command::Look` that gives the material to the
+items that are to wear it. Undo takes back the look and then the material.
+
 While auto key is on, a `command::Transform` or a `command::Edit` is recorded inside a
 `command::Keyed` with the key it set, as [Animation.md](Animation.md#auto-key) describes.
 Undo takes back the key and then the edit, and redo makes the edit and then the key.
@@ -70,7 +113,8 @@ The rules:
 - **A command puts back what a removal takes.** Removing an item takes its links and its curves
   with it. A `command::Import` therefore holds the imported items' parents and curves, and sets
   them again each time it is redone. Undoing it removes the items at the top of the import,
-  and everything beneath them goes too.
+  and everything beneath them goes too. It holds the imported materials as well. A redo adds them
+  before the items that wear them, and an undo removes them after the items.
 - **Every path out of a drag records it.** `tool::Transform::commit()` runs on release and on a
   mode change. It pushes only if the placement actually changed, so a handle grabbed and
   released without moving records nothing.
@@ -150,11 +194,12 @@ what several classes read from a script's arguments: the items, the parts, the k
 | Class | Commands |
 |---|---|
 | `EditCommands` | `create::*`, `timeline::set`, `timeline::delete_keys`, `timeline::auto_key`, `transform::poly::*`, `edit::undo` and `edit::redo` |
+| `MaterialCommands` | `material::*` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*` and the fixed views |
 | `AreaCommands` | `area::*` |
-| `WorkspaceSwitcher` | `workspace::*` |
-| `ProjectFiles` | `project::*`, with the file chooser's and the prompt's |
+| `project::WorkspaceSwitcher` | `workspace::*` |
+| `project::Files` | `project::*`, with the prompt's |
 | `PlaybackCommands` | `timeline::playback::*` |
 | `RenderCommands` | `render::*` |
 | `Controller` | `search::open`, `search::run` and `view::drag` |
@@ -197,7 +242,7 @@ would.
 
 1. `Controller::onEvent()` receives the raw SDL event first. While the command search is up it
    takes the up and down arrows and Escape. The editor passes the other keyboard events to
-   `ui::shell::Keyboard`, so a focused text box (such as the file chooser's name box) takes its
+   `ui::shell::Keyboard`, so a focused text box (such as the outliner's filter) takes its
    keys. An event either takes never reaches the bindings.
 2. A key or button is published as an `event::Source` to every listener on `sink<Source>`. The
    editor does not listen there.

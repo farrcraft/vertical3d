@@ -1,8 +1,8 @@
 # Working with the scene
 
-How to find and name items, hide them, group them, add cameras, lights and curves, and edit
-their values.
-[Concepts.md](Concepts.md) defines items and parents.
+How to find and name items, hide them, group them, add cameras, lights and curves, and edit their
+values. [Concepts.md](Concepts.md) defines items and parents, and [Materials.md](Materials.md) says
+how to give a mesh a material.
 
 ## Find an item in the outliner
 
@@ -16,6 +16,9 @@ its name.
 - **Type in the Filter field** at the top to show only the rows whose names hold every word you
   type, in any case. Each row that matches is shown with the rows above it.
 - **Click the eye** at the end of a row to hide its item from the views, or show it again.
+
+The scene's materials are listed by name under a **Materials** row beneath the items. A click on one
+selects nothing.
 
 Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a
 light yellow and a group a darker grey. A mesh that shares its shape with other items says how

@@ -32,13 +32,17 @@ struct Export final {
  * Each item becomes one node, parents before their children, keeping its name, its flags, its
  * placement and its rotation order. A mesh item's node names a mesh, a camera's a camera, a
  * light's a light and a curve item's curves, and a group's names nothing. Items that share a
- * geometry name one mesh. An editor camera or light points along +z, and a file's along -z, so
- * each one is turned half a turn about its own y, and its children are turned back.
+ * geometry and wear the same materials name one mesh. An editor camera or light points along +z,
+ * and a file's along -z, so each one is turned half a turn about its own y, and its children are
+ * turned back.
  *
  * A mesh's faces are wound counter-clockwise. Each corner carries the normal it is lit by. Each
  * UV and colour layer is carried on the part it is held on, the first of each kind first, and
  * the creases on the edges and points that hold them. Every other layer on points, faces or
  * corners is carried among the mesh's others, and one on edges is left out with a note.
+ *
+ * Every material of the scene is written, with each texture's file by its whole path. A mesh has
+ * its geometry's slots, each with the material the item gives it, and each face is in its own.
  *
  * A camera's lens is given for a picture of the render's size. Its angle of view runs from the
  * bottom of the picture to the top, and an orthographic one sees the render's width.

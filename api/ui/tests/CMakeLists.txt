@@ -21,6 +21,8 @@ v3d_add_test(ui
 	"component/menu/MenuBarKeyboardTest.cpp"
 	"component/menu/MenuBarPointerTest.cpp"
 	"component/menu/MenuItemsTest.cpp"
+	"graph/GraphTest.cpp"
+	"immediate/ImmediateColourTest.cpp"
 	"immediate/ImmediateInputTest.cpp"
 	"immediate/ImmediatePanelTest.cpp"
 	"immediate/ImmediatePopupTest.cpp"
@@ -38,6 +40,7 @@ v3d_add_test(ui
 	"paint/PaletteTest.cpp"
 	"paint/TextRendererTest.cpp"
 	"shell/FileChooserTest.cpp"
+	"shell/FileDialogTest.cpp"
 	"shell/GameMenuTest.cpp"
 	"shell/PromptTest.cpp"
 	"shell/ScreenTest.cpp"
@@ -86,7 +89,8 @@ target_link_libraries(v3dtest_ui_device PRIVATE
 	v3dlib_render
 	v3dlib_image
 	v3dlib_asset
-	v3dlib_log)
+	v3dlib_log
+	v3dlib_type)
 set_tests_properties(ui_device PROPERTIES SKIP_RETURN_CODE 77)
 
 # The text is drawn from the faces in the shared data directory.
@@ -96,6 +100,7 @@ v3d_add_shared_data(v3dtest_ui_device)
 # no window can be made, or nothing can present to it, the binary exits with 77.
 v3d_add_test(ui_window
 	"window/TestMain.cpp"
+	"window/FileDialogTest.cpp"
 	"window/ScreenTest.cpp"
 
 	"../../render/tests/window/Windowed.cpp")

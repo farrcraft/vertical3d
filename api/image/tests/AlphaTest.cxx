@@ -7,11 +7,15 @@
 
 #include <api/image/Image.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <span>
 
 #include <boost/test/unit_test.hpp>
 
+#include <glm/gtc/packing.hpp>
 #include <glm/vec2.hpp>
 
 namespace {
@@ -73,6 +77,63 @@ BOOST_AUTO_TEST_CASE(unpremultiply_divides_each_colour_by_its_alpha_test) {
     BOOST_TEST(image[8] == 255);
     BOOST_TEST(image[12] == 0);
     BOOST_TEST(image[15] == 0);
+}
+
+/** 16 bit channels are multiplied and divided in their own range, up to the largest value. **/
+BOOST_AUTO_TEST_CASE(premultiply_takes_16_bit_channels_test) {
+    using v3d::image::Image;
+    Image image(glm::uvec2(3, 1), Image::Format::RGBA, Image::ChannelType::Integer16);
+    const std::array<std::uint16_t, 12> given = { 65535, 1000, 0, 65535, 65535, 40000, 3, 32768, 500, 600, 700, 0 };
+    const std::span<std::uint16_t> values = image.values<std::uint16_t>();
+    std::ranges::copy(given, values.begin());
+
+    v3d::image::premultiply(&image);
+    BOOST_TEST((image.alpha() == Image::Alpha::Premultiplied));
+    const std::array<std::uint16_t, 12> multiplied = { 65535, 1000, 0, 65535, 32768, 20000, 2, 32768, 0, 0, 0, 0 };
+    BOOST_CHECK_EQUAL_COLLECTIONS(values.begin(), values.end(), multiplied.begin(), multiplied.end());
+
+    values[6] = 40000;  // above its alpha, so it comes back as white
+    v3d::image::unpremultiply(&image);
+    BOOST_TEST((image.alpha() == Image::Alpha::Straight));
+    const std::array<std::uint16_t, 12> divided = { 65535, 1000, 0, 65535, 65535, 39999, 65535, 32768, 0, 0, 0, 0 };
+    BOOST_CHECK_EQUAL_COLLECTIONS(values.begin(), values.end(), divided.begin(), divided.end());
+}
+
+/** Float channels are multiplied and divided as they are, and a colour above 1 is kept. **/
+BOOST_AUTO_TEST_CASE(premultiply_takes_float_channels_test) {
+    using v3d::image::Image;
+    Image image(glm::uvec2(2, 1), Image::Format::RGBA, Image::ChannelType::Float);
+    const std::array<float, 8> given = { 4.0F, 0.5F, -1.0F, 0.25F, 2.0F, 3.0F, 4.0F, 0.0F };
+    const std::span<float> values = image.values<float>();
+    std::ranges::copy(given, values.begin());
+
+    v3d::image::premultiply(&image);
+    const std::array<float, 8> multiplied = { 1.0F, 0.125F, -0.25F, 0.25F, 0.0F, 0.0F, 0.0F, 0.0F };
+    BOOST_CHECK_EQUAL_COLLECTIONS(values.begin(), values.end(), multiplied.begin(), multiplied.end());
+
+    v3d::image::unpremultiply(&image);
+    const std::array<float, 8> divided = { 4.0F, 0.5F, -1.0F, 0.25F, 0.0F, 0.0F, 0.0F, 0.0F };
+    BOOST_CHECK_EQUAL_COLLECTIONS(values.begin(), values.end(), divided.begin(), divided.end());
+}
+
+/** Half channels are changed as floats, and one too large for a half is held to the largest. **/
+BOOST_AUTO_TEST_CASE(premultiply_takes_half_channels_test) {
+    using v3d::image::Image;
+    Image image(glm::uvec2(1, 1), Image::Format::RGBA, Image::ChannelType::Half);
+    const std::span<std::uint16_t> values = image.values<std::uint16_t>();
+    const std::array<float, 4> given = { 4.0F, 0.5F, 60000.0F, 0.25F };
+    std::ranges::transform(given, values.begin(), [](float value) { return glm::packHalf1x16(value); });
+
+    v3d::image::premultiply(&image);
+    BOOST_TEST(glm::unpackHalf1x16(values[0]) == 1.0F);
+    BOOST_TEST(glm::unpackHalf1x16(values[1]) == 0.125F);
+    BOOST_TEST(glm::unpackHalf1x16(values[3]) == 0.25F);
+
+    values[2] = glm::packHalf1x16(60000.0F);
+    v3d::image::unpremultiply(&image);
+    BOOST_TEST(glm::unpackHalf1x16(values[0]) == 4.0F);
+    BOOST_TEST(glm::unpackHalf1x16(values[1]) == 0.5F);
+    BOOST_TEST(glm::unpackHalf1x16(values[2]) == 65504.0F);
 }
 
 /** An image with no alpha channel is straight, and neither call changes it. **/

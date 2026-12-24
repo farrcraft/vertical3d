@@ -11,12 +11,12 @@
 #include <api/brep/Topology.h>
 #include <api/brep/Triangulation.h>
 #include <api/brep/Vertex.h>
-#include <api/interchange/Attribute.h>
-#include <api/interchange/Crease.h>
-#include <api/interchange/Gltf.h>
+#include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
-#include <api/interchange/PointCrease.h>
+#include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Crease.h>
+#include <api/interchange/mesh/PointCrease.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
 #include <vertical3d/src/scene/Import.h>
@@ -53,7 +53,7 @@ const float TOLERANCE = 0.0001F;
  **/
 v3d::interchange::Imported readFixture(const std::string& name) {
     const std::string path = (boost::filesystem::path(V3D_INTERCHANGE_DATA) / name).string();
-    const v3d::interchange::Read read = name.ends_with(".usda") ? v3d::interchange::usd::read(path) : v3d::interchange::readGltf(path);
+    const v3d::interchange::Read read = name.ends_with(".usda") ? v3d::interchange::usd::read(path, {}) : v3d::interchange::gltf::read(path, {});
     BOOST_REQUIRE_MESSAGE(read, (read ? std::string() : read.error().describe()));
     return *read;
 }
@@ -126,11 +126,11 @@ std::vector<std::size_t> fileCorners(const v3d::interchange::Mesh& file, const B
  * An attribute's value at one of a file's corners, read on its domain.
  **/
 template <typename T>
-T fileValue(const v3d::interchange::Mesh& file, const v3d::interchange::Attribute<T>& attribute, std::size_t corner) {
+T fileValue(const v3d::interchange::Mesh& file, const v3d::interchange::mesh::Attribute<T>& attribute, std::size_t corner) {
     switch (attribute.domain) {
-        case v3d::interchange::Domain::Mesh:
+        case v3d::interchange::mesh::Domain::Mesh:
             return attribute.values.front();
-        case v3d::interchange::Domain::Face: {
+        case v3d::interchange::mesh::Domain::Face: {
             std::size_t first = 0;
             for (std::size_t face = 0; face < file.counts.size(); face++) {
                 if (corner < first + file.counts[face]) {
@@ -140,9 +140,9 @@ T fileValue(const v3d::interchange::Mesh& file, const v3d::interchange::Attribut
             }
             break;
         }
-        case v3d::interchange::Domain::Point:
+        case v3d::interchange::mesh::Domain::Point:
             return attribute.values[file.indices[corner]];
-        case v3d::interchange::Domain::Corner:
+        case v3d::interchange::mesh::Domain::Corner:
             return attribute.values[corner];
     }
     return T{};
@@ -271,7 +271,7 @@ BOOST_AUTO_TEST_CASE(a_left_handed_mesh_keeps_its_values_and_a_custom_normal) {
     // each crease is on the edge between its points, and a crease at a point the mesh does not
     // have is noted
     const std::vector<float>& edges = *mesh->attributes().values<float>(Attributes::EDGE_CREASE);
-    for (const v3d::interchange::Crease& crease : file.creases) {
+    for (const v3d::interchange::mesh::Crease& crease : file.creases) {
         const glm::vec3 one = file.points[crease.from];
         const glm::vec3 other = file.points[crease.to];
         bool seen = false;
@@ -287,7 +287,7 @@ BOOST_AUTO_TEST_CASE(a_left_handed_mesh_keeps_its_values_and_a_custom_normal) {
         }
         BOOST_CHECK(seen);
     }
-    const bool lost = std::ranges::any_of(file.pointCreases, [&file](const v3d::interchange::PointCrease& crease) { return crease.point >= file.points.size(); });
+    const bool lost = std::ranges::any_of(file.pointCreases, [&file](const v3d::interchange::mesh::PointCrease& crease) { return crease.point >= file.points.size(); });
     BOOST_CHECK_EQUAL(std::ranges::any_of(imported.notes, [](const std::string& note) { return note.find("creases") != std::string::npos; }), lost);
 }
 
@@ -320,9 +320,9 @@ BOOST_AUTO_TEST_CASE(an_attribute_that_does_not_fit_is_noted) {
     square.points = { glm::vec3(0, 0, 0), glm::vec3(1, 0, 0), glm::vec3(1, 1, 0), glm::vec3(0, 1, 0) };
     square.counts = { 4 };
     square.indices = { 0, 1, 2, 3 };
-    square.uvs.push_back({ .name = "st", .domain = v3d::interchange::Domain::Point, .values = { glm::vec2(0.0F) } });
-    square.colors.push_back({ .name = "tint", .domain = v3d::interchange::Domain::Face, .values = { glm::vec4(1.0F) } });
-    square.colors.push_back({ .name = "color", .domain = v3d::interchange::Domain::Face, .values = { glm::vec4(0.5F) } });
+    square.uvs.push_back({ .name = "st", .domain = v3d::interchange::mesh::Domain::Point, .values = { glm::vec2(0.0F) } });
+    square.colors.push_back({ .name = "tint", .domain = v3d::interchange::mesh::Domain::Face, .values = { glm::vec4(1.0F) } });
+    square.colors.push_back({ .name = "color", .domain = v3d::interchange::mesh::Domain::Face, .values = { glm::vec4(0.5F) } });
     scene.meshes.push_back(square);
     scene.nodes.emplace_back();
     scene.nodes.back().mesh = 0;

@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
@@ -150,7 +150,7 @@ BOOST_AUTO_TEST_CASE(moya_osl_a_hip_session_names_each_material_without_its_osl_
     device::Device & hip = devices.chosen(device::Kind::Gpu);
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
     const v3d::moya::handling::Heard heard(logger->get());
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     integrate::Session session(hip, made, logger, config);
     BOOST_TEST_REQUIRE(session.advance().value());
     BOOST_TEST(session.lastBuild().withoutOsl == std::vector<std::string> { "ramped" }, boost::test_tools::per_element());

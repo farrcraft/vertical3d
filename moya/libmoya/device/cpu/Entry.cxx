@@ -190,7 +190,7 @@ const Node & nodeAt(const Traversal & traversal, std::uint32_t index, bool movin
     return scratch;
 }
 
-/** Enters an instance: the chain gains it, and its surfaces are cut out as its material says. **/
+/** Enters an instance: the chain gains it, and its surfaces are cut out as its materials say. **/
 template <typename F>
 bool enter(internal::Search<F> & search, const Instance & instance) {
     const bool around = search.chain.cutOut;

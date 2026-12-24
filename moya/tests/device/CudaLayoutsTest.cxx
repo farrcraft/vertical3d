@@ -79,12 +79,12 @@ std::uint32_t sphereOf(geometry::Prototypes & prototypes, const std::vector<floa
 }
 
 /** Adds an instance of a prototype to a group, or to the world, and gives its index. **/
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - prototype, group, then material
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the prototype, then the group
 std::uint32_t placed(geometry::Prototypes & prototypes, geometry::Prototype kind, std::uint32_t prototype, std::uint32_t group = geometry::Group::kWorld,
-    std::uint32_t material = kernel::surface::kNoMaterial) {
+    const std::vector<std::uint32_t> & materials = {}) {
     const auto out = static_cast<std::uint32_t>(prototypes.instances.size());
     prototypes.instances.push_back(
-        geometry::Instance { .id = out, .kind = kind, .prototype = prototype, .visibility = kernel::geometry::kEveryRay, .material = material });
+        geometry::Instance { .id = out, .kind = kind, .prototype = prototype, .visibility = kernel::geometry::kEveryRay, .materials = materials });
     (group == geometry::Group::kWorld ? prototypes.world : prototypes.groups[group]).instances.push_back(out);
     return out;
 }
@@ -296,8 +296,8 @@ BOOST_AUTO_TEST_CASE(moya_cuda_layout_cut_out_chains_run_any_hit_test) {
     const std::uint32_t solidMesh = meshOf(prototypes, { triangle(1.0F) });
     const std::uint32_t inner = groupOf(prototypes);
     const std::uint32_t inherits = placed(prototypes, geometry::Prototype::Geometry, cutMesh, inner);
-    const std::uint32_t carrier = placed(prototypes, geometry::Prototype::Group, inner, geometry::Group::kWorld, 0);
-    const std::uint32_t solid = placed(prototypes, geometry::Prototype::Geometry, solidMesh, geometry::Group::kWorld, 1);
+    const std::uint32_t carrier = placed(prototypes, geometry::Prototype::Group, inner, geometry::Group::kWorld, { 0U });
+    const std::uint32_t solid = placed(prototypes, geometry::Prototype::Geometry, solidMesh, geometry::Group::kWorld, { 1U });
     const std::uint32_t plain = placed(prototypes, geometry::Prototype::Geometry, solidMesh);
     const CudaLayout layout = laidOut(prototypes);
 
@@ -319,6 +319,28 @@ BOOST_AUTO_TEST_CASE(moya_cuda_layout_cut_out_chains_run_any_hit_test) {
     BOOST_TEST(world.instances[1].solid);
     BOOST_TEST(!world.instances[2].solid);
     BOOST_TEST(world.instances[2].mask == kernel::geometry::kEveryRay);
+}
+
+// a mesh runs the any-hit program where one of its faces takes a cut-out material, and not where
+// its instance lists one that none of them takes. The instance itself is cut out either way
+BOOST_AUTO_TEST_CASE(moya_cuda_layout_a_cut_out_face_runs_any_hit_test) {
+    geometry::Prototypes prototypes = shuttered();
+    kernel::surface::Material cut;
+    cut.boundary = 1;
+    prototypes.materials.push_back(cut);
+    prototypes.materials.push_back(kernel::surface::Material {});
+    const std::uint32_t faced = meshOf(prototypes, { triangle(0.0F) });
+    const std::uint32_t unfaced = meshOf(prototypes, { triangle(1.0F) });
+    prototypes.slots = { 1U, 0U };
+    prototypes.geometries[faced].slots = 0U;
+    prototypes.geometries[unfaced].slots = 1U;
+    const std::uint32_t first = placed(prototypes, geometry::Prototype::Geometry, faced, geometry::Group::kWorld, { 1U, 0U });
+    const std::uint32_t second = placed(prototypes, geometry::Prototype::Geometry, unfaced, geometry::Group::kWorld, { 1U, 0U });
+    const CudaLayout layout = laidOut(prototypes);
+    BOOST_TEST(inputOf(layout, faced).anyHit);
+    BOOST_TEST(!inputOf(layout, unfaced).anyHit);
+    BOOST_TEST((layout.placings[first].cut == cuda::Cut::Out));
+    BOOST_TEST((layout.placings[second].cut == cuda::Cut::Out));
 }
 
 // a group is a scene for each depth a chain places it at, and an instance a chain would hold

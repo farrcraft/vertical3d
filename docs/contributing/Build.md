@@ -32,7 +32,7 @@ configured with. Each preset builds into `out/build/<preset name>`:
 | `asan` | `V3D_SANITIZE=ON` | AddressSanitizer ([Testing.md](Testing.md#sanitizers)) |
 | `ci` | the vcpkg that `VCPKG_INSTALLATION_ROOT` names, and one link at a time | the Windows CI job |
 | `ci-release` | `ci`, in Release | the Windows CI job's Release build |
-| `ci-hip` | `ci`, with moya alone and `V3D_MOYA_HIP=ON` | the Windows half of the hip CI job |
+| `ci-hip` | `ci`, with moya alone and `V3D_MOYA_HIP=ON` for one GPU of each RDNA generation | the Windows half of the hip CI job |
 | `ci-cuda` | `ci`, with moya alone and `V3D_MOYA_CUDA=ON` | the Windows half of the cuda CI job |
 | `blender` | `x64-Release`, with moya alone and Blender's libraries and executable from the environment | moya's add-on for Blender ([Hydra.md](../offline/Hydra.md#blender)) |
 | `ci-blender` | `ci`, in Release, with moya alone and Blender's libraries and executable from the environment | the blender CI job |
@@ -253,8 +253,9 @@ long checks, on a pull request with the label `long-checks` and on every push to
   under `V3D_SANITIZE`, so their suites run under both sanitizers. See
   [Testing.md](Testing.md#sanitizers).
   [scripts/portable/build.sh](../../scripts/portable/build.sh) holds the list: asset,
-  asset_media, brep, curve, database, ecs, event, font, grid, image, interchange, log, rib
-  and type. It configures with `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which
+  asset_media, brep, curve, database, ecs, event, font, grid, image, interchange,
+  interchange_gltf, log, material, material_materialx, rib and type. It configures with
+  `-DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON`, which
   leaves out the manifest's `platform` and `usd` features. The script has four stages, and
   the job runs each on a runner of its own. `libraries` builds the libraries and runs their
   suites, `moya` builds moya and runs its suite, `rgb` does the same for moya's RGB build, and
@@ -334,9 +335,9 @@ than an imported target, so it never appears in a link line.
 | `V3D_BUILD_TESTS` | top level | The Boost.Test suites and their ctest entries |
 | `V3D_BUILD_MOYA` | `OFF` | moya and its suite in a build whose `V3D_BUILD_APPS` is off. See [Kernel.md](../offline/Kernel.md#building-moya-without-the-apps) |
 | `V3D_MOYA_RGB` | `OFF` | moya's colour as three ACEScg channels rather than four wavelengths. See [Spectra.md](../offline/Spectra.md#the-rgb-build) |
-| `V3D_MOYA_HIP` | `OFF` | moya's HIP back end, which needs ROCm at `V3D_HIP_PATH`. See [Devices.md](../offline/Devices.md#the-hip-back-end) |
+| `V3D_MOYA_HIP` | `OFF` | moya's HIP back end, which needs ROCm at `V3D_HIP_PATH`. `V3D_MOYA_HIP_TARGETS` lists the GPUs its kernels are compiled for. See [Devices.md](../offline/Devices.md#the-hip-back-end) |
 | `V3D_MOYA_CUDA` | `OFF` | moya's CUDA back end, which needs the CUDA toolkit at `V3D_CUDA_PATH`. See [Devices.md](../offline/Devices.md#the-cuda-back-end) |
-| `V3D_MOYA_OSL` | `OFF` | moya's support for shaders written in Open Shading Language, which installs OSL, LLVM and OpenImageIO through the manifest's `osl` feature. With `V3D_MOYA_CUDA` on too, it asks for the `osl-cuda` feature, which builds OSL's OptiX support. See [Dependencies.md](Dependencies.md#the-osl-overlay-port) |
+| `V3D_MOYA_OSL` | `OFF` | moya's support for shaders written in Open Shading Language, which installs OSL and LLVM through the manifest's `osl` feature. With `V3D_MOYA_CUDA` on too, it asks for the `osl-cuda` feature, which builds OSL's OptiX support. See [Dependencies.md](Dependencies.md#the-osl-overlay-port) |
 | `V3D_BLENDER_LIBRARIES` | empty | A checkout of Blender's prebuilt libraries for Windows, which moya's add-on for Blender is built against. Release only. See [Dependencies.md](Dependencies.md#blenders-libraries) |
 | `V3D_BLENDER` | empty | Blender's executable, which moya's suite renders through with the add-on. See [Hydra.md](../offline/Hydra.md#testing) |
 | `V3D_RELEASE` | `OFF` | A release build, whose version is the bare number. See [api/engine/README.md](../api/engine/README.md#the-version) |
@@ -435,10 +436,15 @@ A release ships the install tree. `cmake --install out/build/x64-Release` writes
 - hdMoya, moya's Hydra render delegate, with its `plugInfo.json` in `hdMoya/`, where moya
   registers it with Plug;
 - MaterialX's standard libraries in `materialx/`, beside moya, where it reads them;
+- OIDN's CPU device, `OpenImageDenoise_device_cpu.dll`, which OIDN's core loads from beside itself
+  when moya, the editor or hdMoya denoises;
 - with `V3D_MOYA_OSL` on, `moya_osl` beside moya, which moya loads while running, OSL's standard
   headers in `osl/`, where moya finds `stdosl.h` to compile a shader's source, and in a Release
   install `oslc` and `oslinfo`. A build copies `moya_osl` and the headers beside moya and its suites
   the same way;
+- with `V3D_MOYA_HIP` on, `moya_hip`, a code object for each GPU it is compiled for, HIP RT's
+  library and its two files of kernels, and OIDN's HIP device. moya, the editor and hdMoya load
+  them from beside the apps. An install with the option off holds none of them;
 - `NOTICES.txt`, which [scripts/notices.ts](../../scripts/notices.ts) writes as the tree is
   installed. Installing needs Node on the `PATH` for it.
 
@@ -448,15 +454,21 @@ The rules are in [cmake/v3dInstall.cmake](../../cmake/v3dInstall.cmake):
   forgets it is missing from a release.
 - **The DLLs are found from the installed apps**, by
   [cmake/v3dInstallDependencies.cmake](../../cmake/v3dInstallDependencies.cmake), once every app
-  is in place. In the build, vcpkg copies each DLL beside every app that loads it. Beside the
-  installed apps there is none, so each DLL resolves to vcpkg's own copy. A module in a
+  is in place. The scan reads the apps and modules this install put in place from a directory of
+  the build's, `install-scan`, that holds nothing else. Each DLL therefore resolves to vcpkg's own
+  copy, whatever the install directory held before. A module in a
   directory of its own, such as hdMoya, loads its DLLs from beside the apps, so they are found
-  from it too. They are found from moya's own libraries beside the apps too, such as `moya_osl`.
+  from it too. They are found too from each library beside the apps that is loaded while running,
+  such as `moya_osl`, `moya_hip` and OIDN's devices.
 - **Every library of OpenUSD's is installed with its plugins.** Plug loads a library when a plugin
   it holds is asked for. usdImaging loads each of its scene index plugins when a stage's scene
   index is made, so the libraries the apps link are not all it needs.
-- **The system's DLLs and the Vulkan loader are left out.** The loader comes with the GPU
-  driver. A DLL the apps load that vcpkg does not hold stops the install.
+- **The system's DLLs, the Vulkan loader and AMD's HIP runtime are left out.** The loader and the
+  runtime come with the GPU driver. A DLL the apps load that vcpkg does not hold stops the install.
+- **An install over an earlier one replaces its files.** It removes none, so a file that only the
+  earlier install had stays. Install into an empty directory to get exactly what a release ships.
+- **`moya_hip_runtimes.txt` is never installed.** It names the ROCm a build tree was compiled with.
+  An install without it uses [the driver's runtime](../offline/Devices.md#the-hip-runtime).
 - The engine finds `data/` beside its executable, and the editor finds moya beside itself, so an
   app runs from the install as it does from the build. CI installs the Release build and runs
   every app from the install with `--capture`, and moya renders a RIB file and a USD file from
@@ -475,6 +487,9 @@ the version `ctest.yml` pins.
   `v3d_install_app`. moya and imagetool are run from a console, and get none.
 - **It registers no file types.**
 - **It ships hdMoya** in `hdMoya/`, as the install tree holds it.
+- **It compresses every file as one stream**, with LZMA and a dictionary of 64 MB. moya's kernels
+  are nearly the same file for each GPU, so each is stored as little more than its difference from
+  the one before. The installer takes as much memory as the dictionary to unpack them.
 - **Each app carries a version resource**, which `v3d_install_app` writes and Windows shows in
   the file's properties: its name, and the release's version as the configure knew it.
 
@@ -489,6 +504,9 @@ holds:
 
 - every app's executable in `lib/vertical3d/`, with `data/` and `hdMoya/` beside it, and with
   `V3D_MOYA_OSL` on, `moya_osl`, `oslc`, `oslinfo` and `osl/`, laid out as on Windows;
+- with `V3D_MOYA_HIP` on, `moya_hip`, its code objects, and HIP RT's library and kernels in
+  `lib/vertical3d/` too. `moya_hip` finds HIP RT's library beside itself. OIDN's HIP device is left
+  out, since OIDN's own install holds it beside OIDN's core;
 - a relative link to each executable in `bin/`, so the apps are on the `PATH`.
 
 An app run through its link resolves it to the executable, so it reads `data/` from
@@ -648,8 +666,9 @@ to a temporary.
   new packages, run `ninja -C out/build/<config> -t clean`, configure again and build. It
   deletes the build's outputs and leaves `vcpkg_installed/` alone.
 - **cgltf has no CMake config.** It is a single header. `cmake/v3dDependencies.cmake` finds it with
-  `find_path(V3D_CGLTF_INCLUDE_DIR ...)`, and `v3dlib_interchange` and `v3dlib_asset_media` each
-  add that directory to their own include path. Its implementation is compiled once for every
+  `find_path(V3D_CGLTF_INCLUDE_DIR ...)`, and `v3dlib_interchange`,
+  `v3dlib_interchange_gltf` and `v3dlib_asset_media` each add that directory to their own include
+  path. Its implementation is compiled once for every
   program, in
   [api/interchange/CgltfImpl.cxx](../../api/interchange/CgltfImpl.cxx). That file is
   excluded from both static analysers.

@@ -29,7 +29,7 @@ instance "unitcube"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "defaultsurface"
+    material handle[1] = material "defaultsurface"
     priority integer = 0
     prototype handle = mesh "unitcube"
     shadow integer = 1
@@ -40,7 +40,7 @@ instance "unitcube 2"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "defaultsurface"
+    material handle[1] = material "defaultsurface"
     priority integer = 0
     prototype handle = mesh "unitcube 2"
     shadow integer = 1
@@ -51,7 +51,7 @@ instance "unitcube 3"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "defaultsurface"
+    material handle[1] = material "defaultsurface"
     priority integer = 0
     prototype handle = mesh "unitcube 3"
     shadow integer = 1
@@ -62,7 +62,7 @@ instance "unitcube 4"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "defaultsurface"
+    material handle[1] = material "defaultsurface"
     priority integer = 0
     prototype handle = mesh "unitcube 4"
     shadow integer = 1
@@ -73,7 +73,7 @@ instance "unitcube 5"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "defaultsurface"
+    material handle[1] = material "defaultsurface"
     priority integer = 0
     prototype handle = mesh "unitcube 5"
     shadow integer = 1
@@ -84,7 +84,7 @@ instance "unitcube 6"
     doubleSided integer = 1
     group handle = none
     indirect integer = 1
-    material handle = material "defaultsurface"
+    material handle[1] = material "defaultsurface"
     priority integer = 0
     prototype handle = mesh "unitcube 6"
     shadow integer = 1
@@ -99,26 +99,32 @@ material "defaultsurface"
 mesh "unitcube"
     P point[4] = (0.5, 0.5, 0.5) (-0.5, 0.5, 0.5) (-0.5, -0.5, 0.5) (0.5, -0.5, 0.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "unitcube 2"
     P point[4] = (0.5, 0.5, 0.5) (-0.5, 0.5, 0.5) (-0.5, -0.5, 0.5) (0.5, -0.5, 0.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "unitcube 3"
     P point[4] = (0.5, 0.5, 0.5) (-0.5, 0.5, 0.5) (-0.5, -0.5, 0.5) (0.5, -0.5, 0.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "unitcube 4"
     P point[4] = (0.5, 0.5, 0.5) (-0.5, 0.5, 0.5) (-0.5, -0.5, 0.5) (0.5, -0.5, 0.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "unitcube 5"
     P point[4] = (0.5, 0.5, 0.5) (-0.5, 0.5, 0.5) (-0.5, -0.5, 0.5) (0.5, -0.5, 0.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 mesh "unitcube 6"
     P point[4] = (0.5, 0.5, 0.5) (-0.5, 0.5, 0.5) (-0.5, -0.5, 0.5) (0.5, -0.5, 0.5)
     indices integer[4] = 0 1 2 3
+    slot integer[0] =
     vertices integer[1] = 4
 options "options"
     background colour[0] =

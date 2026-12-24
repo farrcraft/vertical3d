@@ -2,16 +2,20 @@
 # rather than each compiling their own.
 add_library("v3dlib_editor"
 	"src/Controller.h" "src/Controller.cxx"
+	"src/PanelSet.h" "src/PanelSet.cxx"
 	"src/Windows.h" "src/Windows.cxx"
 
 	"src/app/AreaCommands.h" "src/app/AreaCommands.cxx"
 	"src/app/CommandSet.h" "src/app/CommandSet.cxx"
 	"src/app/CommandTable.h" "src/app/CommandTable.cxx"
 	"src/app/EditCommands.h" "src/app/EditCommands.cxx"
+	"src/app/MaterialCommands.h" "src/app/MaterialCommands.cxx"
+	"src/app/MaterialInputs.h" "src/app/MaterialInputs.cxx"
+	"src/app/project/FileChoice.h" "src/app/project/FileChoice.cxx"
 	"src/HeadlessRun.h" "src/HeadlessRun.cxx"
 	"src/app/PlaybackCommands.h" "src/app/PlaybackCommands.cxx"
 	"src/app/Places.h" "src/app/Places.cxx"
-	"src/app/ProjectFiles.h" "src/app/ProjectFiles.cxx"
+	"src/app/project/Files.h" "src/app/project/Files.cxx"
 	"src/app/RenderCommands.h" "src/app/RenderCommands.cxx"
 	"src/app/Reporter.h" "src/app/Reporter.cxx"
 	"src/app/Scripting.h" "src/app/Scripting.cxx"
@@ -19,12 +23,13 @@ add_library("v3dlib_editor"
 	"src/app/ToolCommands.h" "src/app/ToolCommands.cxx"
 	"src/app/Tools.h" "src/app/Tools.cxx"
 	"src/app/ViewCommands.h" "src/app/ViewCommands.cxx"
-	"src/app/WorkspaceSwitcher.h" "src/app/WorkspaceSwitcher.cxx"
+	"src/app/project/WorkspaceSwitcher.h" "src/app/project/WorkspaceSwitcher.cxx"
 	"src/Renderer.h" "src/Renderer.cxx"
 
 	"src/document/Document.h" "src/document/Document.cxx"
 	"src/document/Outcome.h"
 	"src/document/Counted.h" "src/document/Counted.cxx"
+	"src/document/HeldImages.h" "src/document/HeldImages.cxx"
 
 	"src/control/Playback.h" "src/control/Playback.cxx"
 	"src/control/chrome/Area.h" "src/control/chrome/Area.cxx"
@@ -42,6 +47,15 @@ add_library("v3dlib_editor"
 	"src/control/TimelineEditor.h" "src/control/TimelineEditor.cxx"
 	"src/control/GraphEditor.h" "src/control/GraphEditor.cxx"
 	"src/control/RenderSettingsEditor.h" "src/control/RenderSettingsEditor.cxx"
+	"src/control/shading/InputEdit.h" "src/control/shading/InputEdit.cxx"
+	"src/control/shading/InputRows.h" "src/control/shading/InputRows.cxx"
+	"src/control/shading/InputWidgets.h" "src/control/shading/InputWidgets.cxx"
+	"src/control/shading/PatternEditor.h" "src/control/shading/PatternEditor.cxx"
+	"src/control/shading/PatternGraph.h" "src/control/shading/PatternGraph.cxx"
+	"src/control/shading/PatternList.h" "src/control/shading/PatternList.cxx"
+	"src/control/shading/MaterialEditor.h" "src/control/shading/MaterialEditor.cxx"
+	"src/control/shading/MaterialsPanel.h" "src/control/shading/MaterialsPanel.cxx"
+	"src/control/shading/NameField.h" "src/control/shading/NameField.cxx"
 	"src/control/RenderView.h" "src/control/RenderView.cxx"
 	"src/control/chrome/StatusBar.h" "src/control/chrome/StatusBar.cxx"
 	"src/control/chrome/Status.h"
@@ -79,6 +93,10 @@ add_library("v3dlib_editor"
 	"src/scene/Import.h" "src/scene/Import.cxx"
 	"src/scene/Into.h"
 	"src/scene/Importer.h" "src/scene/Importer.cxx"
+	"src/scene/look/Choices.h"
+	"src/scene/look/EachInput.h" "src/scene/look/EachInput.cxx"
+	"src/scene/look/Imported.h" "src/scene/look/Imported.cxx"
+	"src/scene/look/Libraries.h" "src/scene/look/Libraries.cxx"
 	"src/scene/Export.h" "src/scene/Export.cxx"
 	"src/scene/Exporter.h" "src/scene/Exporter.cxx"
 	"src/scene/Evaluation.h" "src/scene/Evaluation.cxx"
@@ -102,14 +120,19 @@ add_library("v3dlib_editor"
 	"src/view/Picture.h"
 	"src/view/WireframeVisitor.h" "src/view/WireframeVisitor.cxx"
 	"src/render/Aim.h" "src/render/Aim.cxx"
+	"src/render/Layers.h" "src/render/Layers.cxx"
+	"src/render/Looks.h" "src/render/Looks.cxx"
+	"src/render/Networks.h" "src/render/Networks.cxx"
 	"src/render/RIBExportVisitor.h" "src/render/RIBExportVisitor.cxx"
 	"src/render/Runs.h" "src/render/Runs.cxx"
 	"src/render/SceneTranslator.h" "src/render/SceneTranslator.cxx"
+	"src/render/DisplayColours.h" "src/render/DisplayColours.cxx"
 	"src/render/Triangles.h" "src/render/Triangles.cxx" "src/render/Varying.h"
 	"src/store/Project.h" "src/store/Project.cxx"
 	"src/store/Scene.h" "src/store/Scene.cxx"
 	"src/store/internal/Loaded.h"
 	"src/store/internal/Inserts.h"
+	"src/store/internal/Materials.h" "src/store/internal/Materials.cxx"
 	"src/store/internal/Writes.h"
 	"src/store/Bytes.h" "src/store/Bytes.cxx"
 	"src/store/Blob.h"
@@ -119,6 +142,7 @@ add_library("v3dlib_editor"
 	"src/store/Records.h" "src/store/Records.cxx"
 	"src/store/Buffer.h"
 	"src/store/MeshCodec.h" "src/store/MeshCodec.cxx"
+	"src/store/MaterialCodec.h" "src/store/MaterialCodec.cxx"
 	"src/store/CameraCodec.h" "src/store/CameraCodec.cxx"
 	"src/store/LightCodec.h" "src/store/LightCodec.cxx"
 	"src/store/GroupCodec.h" "src/store/GroupCodec.cxx"
@@ -146,11 +170,16 @@ add_library("v3dlib_editor"
 	"src/command/Keyed.h" "src/command/Keyed.cxx"
 	"src/command/Settings.h" "src/command/Settings.cxx"
 	"src/command/Units.h" "src/command/Units.cxx"
+	"src/command/Material.h" "src/command/Material.cxx"
+	"src/command/Pattern.h" "src/command/Pattern.cxx"
+	"src/command/Look.h" "src/command/Look.cxx"
+	"src/command/TextureSet.h" "src/command/TextureSet.cxx"
 	"src/command/Placement.h" "src/command/Placement.cxx"
 	"src/command/Transform.h" "src/command/Transform.cxx"
 	"src/command/Vertex.h" "src/command/Vertex.cxx"
 	"src/command/Topology.h" "src/command/Topology.cxx"
 	"src/command/Unique.h" "src/command/Unique.cxx"
+	"src/command/Uvs.h" "src/command/Uvs.cxx"
 	"src/command/Reorder.h" "src/command/Reorder.cxx"
 	"src/command/Place.h" "src/command/Place.cxx"
 
@@ -159,6 +188,7 @@ add_library("v3dlib_editor"
 	"src/tool/CameraControl.h" "src/tool/CameraControl.cxx"
 	"src/tool/CameraLock.h" "src/tool/CameraLock.cxx"
 	"src/selection/ChosenCurveKey.h" "src/selection/ChosenCurveKey.cxx"
+	"src/selection/ChosenMaterial.h" "src/selection/ChosenMaterial.cxx"
 	"src/selection/ChosenKeys.h" "src/selection/ChosenKeys.cxx"
 	"src/selection/SelectMask.h" "src/selection/SelectMask.cxx"
 	"src/tool/Select.h" "src/tool/Select.cxx"
@@ -177,12 +207,16 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_animation
 	v3dlib_asset
 	v3dlib_brep
+	v3dlib_colour
 	v3dlib_curve
 	v3dlib_engine
 	v3dlib_event
 	v3dlib_image
 	v3dlib_interchange
 	v3dlib_log
+	v3dlib_material
+	v3dlib_material_materialx
+	v3dlib_material_textures
 	v3dlib_moya
 	v3dlib_render
 	v3dlib_rib
@@ -193,11 +227,11 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_window)
 
 # PRIVATE: what only the editor's sources use. The renderer loads the ui's images, the project
-# store writes through the database, the document imports USD, and the controller reads the
-# mouse's held buttons and shows the version. moya is PUBLIC, since the moya delegate's header
-# holds moya's scene
-target_link_libraries("v3dlib_editor" PRIVATE v3dlib_asset_media v3dlib_database v3dlib_input v3dlib_interchange_usd
-	v3dlib_version)
+# store writes through the database, and the document imports glTF and USD. The controller reads
+# the mouse's held buttons and shows the version. moya is PUBLIC, since the moya delegate's header
+# holds moya's scene, and so is the MaterialX library, whose definitions a header gives
+target_link_libraries("v3dlib_editor" PRIVATE v3dlib_asset_media v3dlib_database v3dlib_input v3dlib_interchange_gltf
+	v3dlib_interchange_usd v3dlib_version)
 
 # the shaded pass's own stages, which a view draws its meshes' surfaces with
 v3d_add_shader("v3dlib_editor" "shaders/shaded.vert")

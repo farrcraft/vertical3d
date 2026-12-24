@@ -11,8 +11,9 @@
 
 # Every api library, by the name that follows v3dlib_ and v3d::.
 set(V3D_API_LIBRARIES
-	animation asset asset_media audio brep curve database ecs engine event font grid image input
-	interchange interchange_usd log model render rib script shell type ui version window)
+	animation asset asset_media audio brep colour curve database ecs engine event font grid image
+	image_production input interchange interchange_gltf interchange_usd log material material_materialx material_textures model render
+	rib script shell type ui version window)
 
 # PATH is the directory under api/ holding the library, which is the name except where a
 # library sits under another one's directory. REQUIRES is the api libraries it links;
@@ -23,7 +24,7 @@ set(V3D_API_LIBRARIES
 # unconditionally.
 
 set(V3D_API_animation_PATH "animation")
-set(V3D_API_animation_REQUIRES type)
+set(V3D_API_animation_REQUIRES curve type)
 set(V3D_API_animation_PACKAGES glm)
 
 set(V3D_API_asset_PATH "asset")
@@ -43,6 +44,12 @@ set(V3D_API_audio_PACKAGES SDL3_mixer EnTT glm)
 set(V3D_API_brep_PATH "brep")
 set(V3D_API_brep_REQUIRES type)
 set(V3D_API_brep_PACKAGES glm)
+
+# Colour spaces, by OpenColorIO, which comes from the manifest's moya feature. The one api library
+# that links OpenColorIO, and no header includes it.
+set(V3D_API_colour_PATH "colour")
+set(V3D_API_colour_REQUIRES type)
+set(V3D_API_colour_PACKAGES OpenColorIO glm)
 
 set(V3D_API_curve_PATH "curve")
 set(V3D_API_curve_REQUIRES type)
@@ -80,28 +87,60 @@ set(V3D_API_image_PATH "image")
 set(V3D_API_image_REQUIRES log type)
 set(V3D_API_image_PACKAGES PNG JPEG NanoSVG glm)
 
+# Under api/image but a separate library: the formats production tools exchange, read and written
+# through OpenImageIO, which comes from the manifest's moya feature. The one api library that links
+# OpenImageIO, and no header includes it. colour for the linear spaces an EXR file names.
+set(V3D_API_image_production_PATH "image/production")
+set(V3D_API_image_production_REQUIRES colour image type)
+set(V3D_API_image_production_PACKAGES OpenImageIO glm)
+
 set(V3D_API_input_PATH "input")
 set(V3D_API_input_REQUIRES event type)
 set(V3D_API_input_PACKAGES SDL3 glm EnTT)
 
-# Scenes read from and written to interchange formats, in no format's terms. It owns cgltf's
-# implementation. asset only for readFile and writeFile, which every file the api reads and
-# writes goes through, so that one function decides how a file is opened. A leaf library holding
-# them would save interchange only log and Boost.Filesystem. brep for the ear clipping that cuts a
-# polygon into the triangles glTF holds.
+# A scene in no format's terms, and the glTF file a game's models are opened through. It owns
+# cgltf's implementation. asset only for readFile, which every file the api reads goes through, so
+# that one function decides how a file is opened. A leaf library holding it would save interchange
+# only log and Boost.Filesystem.
 set(V3D_API_interchange_PATH "interchange")
-set(V3D_API_interchange_REQUIRES asset brep curve type)
+set(V3D_API_interchange_REQUIRES asset curve material type)
 set(V3D_API_interchange_PACKAGES cgltf glm)
 
-# Under api/interchange but a separate library: the USD reader, the one library that links
-# OpenUSD. The package comes from the manifest's usd feature.
+# Under api/interchange but a separate library: scenes read from and written to glTF. It translates
+# materials through MaterialX, which a game that opens a model does without. brep for the ear
+# clipping that cuts a polygon into the triangles glTF holds.
+set(V3D_API_interchange_gltf_PATH "interchange/gltf")
+set(V3D_API_interchange_gltf_REQUIRES asset brep interchange material material_materialx type)
+set(V3D_API_interchange_gltf_PACKAGES cgltf glm)
+
+# Under api/interchange but a separate library: the USD reader and writer, the one library that
+# links OpenUSD. The package comes from the manifest's usd feature.
 set(V3D_API_interchange_usd_PATH "interchange/usd")
-set(V3D_API_interchange_usd_REQUIRES interchange curve type)
+set(V3D_API_interchange_usd_REQUIRES asset interchange curve material material_materialx type)
 set(V3D_API_interchange_usd_PACKAGES glm pxr)
 
 set(V3D_API_log_PATH "log")
 set(V3D_API_log_REQUIRES)
 set(V3D_API_log_PACKAGES spdlog)
+
+# A material as plain data: OpenPBR's inputs, textures and patterns. It links no MaterialX, so a
+# game reads a material without it.
+set(V3D_API_material_PATH "material")
+set(V3D_API_material_REQUIRES)
+set(V3D_API_material_PACKAGES glm)
+
+# Under api/material but a separate library: materials as MaterialX documents, checked against
+# MaterialX's definitions, and other surfaces translated onto OpenPBR. The one api library that
+# links MaterialX, which comes from the manifest's moya and usd features.
+set(V3D_API_material_materialx_PATH "material/materialx")
+set(V3D_API_material_materialx_REQUIRES material type)
+set(V3D_API_material_materialx_PACKAGES MaterialX glm)
+
+# Under api/material but a separate library: texture sets read into materials and written from them
+# by presets. It reads and writes the images through image_production, so no game links it.
+set(V3D_API_material_textures_PATH "material/textures")
+set(V3D_API_material_textures_REQUIRES asset colour image image_production material type)
+set(V3D_API_material_textures_PACKAGES glm)
 
 set(V3D_API_model_PATH "model")
 set(V3D_API_model_REQUIRES animation)
@@ -168,6 +207,10 @@ set(V3D_PACKAGE_TARGETS
 	"spdlog::spdlog=spdlog"
 	"unofficial::sqlite3::sqlite3=unofficial-sqlite3"
 	"qjs=qjs"
+	"OpenColorIO::OpenColorIO=OpenColorIO"
+	"OpenImageIO::OpenImageIO=OpenImageIO"
+	"MaterialXCore=MaterialX"
+	"MaterialXFormat=MaterialX"
 	"usd=pxr"
 	"usdGeom=pxr"
 	"usdLux=pxr")

@@ -3,12 +3,12 @@
  * Copyright(c) 2022 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/rib/Sampling.h>
 #include <api/rib/Reader.h>
 #include <api/type/Failure.h>
 #include <api/version/Version.h>
-#include <moya/libmoya/colour/Config.h>
 #include <moya/libmoya/device/Choosing.h>
 #include <moya/libmoya/device/Device.h>
 #include <moya/libmoya/device/Devices.h>
@@ -403,7 +403,7 @@ int render(const boost::program_options::variables_map& var_map, const std::stri
     notice();
     v3d::moya::device::Devices devices(choosingOf(var_map));
     bool warned = false;
-    const v3d::moya::colour::Config config;
+    const v3d::colour::Config config;
     v3d::moya::integrate::Checkpoints kept = checkpointsOf(var_map);
     const bool denoising = var_map.count("denoise") != 0;
     std::string unrendered;
@@ -491,7 +491,7 @@ int makeTexture(const boost::program_options::variables_map& var_map) {
         making.colourSpace = var_map["colorspace"].as<std::string>();
     }
     const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    if (const std::expected<void, v3d::type::Failure> made = v3d::moya::texture::make(files[0], files[1], making, v3d::moya::colour::Config(), logger);
+    if (const std::expected<void, v3d::type::Failure> made = v3d::moya::texture::make(files[0], files[1], making, v3d::colour::Config(), logger);
         !made) {
         std::cout << "error making the texture - " << made.error().describe() << "\n";
         return EXIT_FAILURE;

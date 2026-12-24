@@ -4,7 +4,7 @@
  */
 
 #include <moya/libmoya/device/CpuDevice.h>
-#include <moya/tests/support/Denoising.h>
+#include <moya/tests/support/cases/Denoising.h>
 
 #include <cmath>
 #include <cstddef>
@@ -52,7 +52,7 @@ std::vector<float> denoised(const std::vector<float> & colour, std::size_t size,
     return output;
 }
 
-// OIDN is built static with its CPU device alone, so a device of the default type is the CPU's
+// the suite's OIDN has its CPU device alone, so a device of the default type is the CPU's
 BOOST_AUTO_TEST_CASE(moya_denoiser_the_default_device_is_the_cpu_test) {
     oidn::DeviceRef device = oidn::newDevice(oidn::DeviceType::Default);
     device.commit();
@@ -124,12 +124,12 @@ BOOST_AUTO_TEST_CASE(moya_denoiser_the_filter_gives_one_picture_on_any_count_of_
 
 BOOST_AUTO_TEST_CASE(moya_denoiser_resolves_pictures_as_a_snapshot_reads_them_test) {
     v3d::moya::device::CpuDevice device;
-    v3d::moya::tracing::denoising::resolvedAsASnapshotReads(device);
+    v3d::moya::tracing::cases::denoising::resolvedAsASnapshotReads(device);
 }
 
 BOOST_AUTO_TEST_CASE(moya_denoiser_denoised_twice_is_the_same_test) {
     v3d::moya::device::CpuDevice device;
-    v3d::moya::tracing::denoising::denoisedTwiceIsTheSame(device);
+    v3d::moya::tracing::cases::denoising::denoisedTwiceIsTheSame(device);
 }
 
 };  // namespace

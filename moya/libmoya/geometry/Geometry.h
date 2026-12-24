@@ -8,6 +8,7 @@
 #include <moya/libmoya/kernel/geometry/Motion.h>
 #include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/geometry/Sampled.h>
+#include <moya/libmoya/kernel/surface/Geometry.h>
 
 #include <cstdint>
 
@@ -38,6 +39,12 @@ struct Geometry {
     kernel::geometry::Sampled quadric;
     kernel::geometry::Sampled controls;
     std::uint32_t ends { 0 };
+
+    /**
+     * The first of its primitives' slots among the prototypes', or kernel::surface::kNoSlots where
+     * every one is in slot 0.
+     **/
+    std::uint32_t slots { kernel::surface::kNoSlots };
 
     /** The first of its primvars among the prototypes', and how many it has. **/
     std::uint32_t primvars { 0 };

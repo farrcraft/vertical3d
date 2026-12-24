@@ -3,8 +3,8 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <moya/libmoya/colour/Config.h>
-#include <moya/libmoya/colour/Inputs.h>
+#include <api/colour/Config.h>
+#include <api/colour/Inputs.h>
 #include <moya/libmoya/colour/RgbTables.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Snapshot.h>
@@ -158,7 +158,7 @@ film::Snapshot pictured(std::int32_t samples, F && build) {
     scene.commit();
     scene.apply();
     CpuDevice device;
-    return integrate::render(device, scene, {}, v3d::moya::colour::Config()).value();
+    return integrate::render(device, scene, {}, v3d::colour::Config()).value();
 }
 
 /** The mean of each component of a picture's beauty, over every pixel. **/
@@ -474,8 +474,8 @@ BOOST_AUTO_TEST_CASE(moya_subsurface_the_media_take_their_colours_in_acescg_test
                 { "transmission_depth", scene::Value::number(2.0F) } }));
     scene.commit();
     scene.apply();
-    const v3d::moya::colour::Config config;
-    v3d::moya::colour::Inputs inputs(config);
+    const v3d::colour::Config config;
+    v3d::colour::Inputs inputs(config);
     const geometry::ConvertedMaterials converted = geometry::ConvertedMaterials::of(geometry::gather(scene, {}), inputs);
     const auto skin = std::ranges::find_if(converted.materials, [](const kernel::surface::Material & material) { return material.subsurfaces != 0U; });
     BOOST_TEST_REQUIRE((skin != converted.materials.end()));

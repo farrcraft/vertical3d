@@ -32,14 +32,12 @@ function(v3d_add_api_library name)
 	target_link_libraries(${target} PUBLIC Boost::headers)
 endfunction()
 
-# Compile every static library of the tree's that a shared library or a module links, directly or
-# through another, position independent. A shared library links the tree's static libraries in,
-# and on Linux those have to be compiled position independent, which they are not by default.
-# vcpkg's packages already are, so imported targets are left alone. Call it once the target's
-# libraries are linked.
+# Every target of the tree's that a target links, directly or through another. vcpkg's packages are
+# imported targets, which are left out. Call it once the target's libraries are linked.
 #
-# @param target the shared library or module
-function(v3d_position_independent target)
+# @param target the target
+# @param out_var set to the targets it links, by their own names rather than their aliases
+function(v3d_link_closure target out_var)
 	set(pending "${target}")
 	set(seen "")
 	while(pending)
@@ -72,12 +70,40 @@ function(v3d_position_independent target)
 			endif()
 			list(APPEND seen "${library}")
 			list(APPEND pending "${library}")
-			get_target_property(kind ${library} TYPE)
-			if(kind STREQUAL "STATIC_LIBRARY" OR kind STREQUAL "OBJECT_LIBRARY")
-				set_target_properties(${library} PROPERTIES POSITION_INDEPENDENT_CODE ON)
-			endif()
 		endforeach()
 	endwhile()
+	set(${out_var} "${seen}" PARENT_SCOPE)
+endfunction()
+
+# Compile every static library of the tree's that a shared library or a module links, directly or
+# through another, position independent. A shared library links the tree's static libraries in,
+# and on Linux those have to be compiled position independent, which they are not by default.
+# vcpkg's packages already are, so imported targets are left alone. Call it once the target's
+# libraries are linked.
+#
+# @param target the shared library or module
+function(v3d_position_independent target)
+	v3d_link_closure(${target} libraries)
+	foreach(library IN LISTS libraries)
+		get_target_property(kind ${library} TYPE)
+		if(kind STREQUAL "STATIC_LIBRARY" OR kind STREQUAL "OBJECT_LIBRARY")
+			set_target_properties(${library} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+		endif()
+	endforeach()
+endfunction()
+
+# Fail the configure when a target links any of the libraries named, directly or through another.
+# Call it once the target's libraries are linked.
+#
+# @param target the target
+# @param ARGN the libraries it may not link
+function(v3d_refuse_links target)
+	v3d_link_closure(${target} libraries)
+	foreach(refused IN LISTS ARGN)
+		if(refused IN_LIST libraries)
+			message(FATAL_ERROR "${target} links ${refused}, directly or through another library, and may not.")
+		endif()
+	endforeach()
 endfunction()
 
 # Copy a directory into a directory beside a target's executable, as a build rule that the
@@ -163,10 +189,20 @@ endfunction()
 # bin/usd, which is copied whole. The source is found from the imported usd target, so a Debug
 # build copies the debug plugins.
 #
+# usdMtlx is a plugin whose library is one of OpenUSD's own, which it loads to open a .mtlx file.
+# A program that does not import it has no copy from vcpkg, so it is copied here with usdUI, which
+# it loads. An OpenUSD built without MaterialX has no such target.
+#
 # @param target the executable that links v3dlib_interchange_usd, directly or not
 function(v3d_copy_usd_plugins target)
+	set(libraries)
+	if(WIN32 AND TARGET usdMtlx)
+		set(libraries COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:usdMtlx>" "$<TARGET_FILE:usdUI>"
+			"$<TARGET_FILE_DIR:${target}>")
+	endif()
 	add_custom_command(TARGET ${target} POST_BUILD
 		COMMAND ${CMAKE_COMMAND} -E copy_directory "$<TARGET_FILE_DIR:usd>/usd" "$<TARGET_FILE_DIR:${target}>/usd"
+		${libraries}
 		COMMENT "Copying OpenUSD's plugins for ${target}"
 		VERBATIM)
 endfunction()

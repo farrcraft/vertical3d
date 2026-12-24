@@ -52,6 +52,8 @@ How input reaches a component is in [Input.md](Input.md), and the immediate laye
 | `component::Taken` | [component/Taken.h](../../../api/ui/component/Taken.h) | what a strip did with a press or a key: whether it took it, and the item it chose |
 | `Immediate` | [Immediate.h](../../../api/ui/Immediate.h) | the immediate-mode layer: only what an app calls |
 | `immediate::Context` | [immediate/Context.h](../../../api/ui/immediate/Context.h) | everything an `Immediate` holds, and the layout, hit testing and drawing its widgets share. What it keeps for a window, a row, a table and each other kind of widget has a header of its own in [immediate/](../../../api/ui/immediate) |
+| `graph::Graph` | [graph/Graph.h](../../../api/ui/graph/Graph.h) | nodes and links drawn into an immediate surface, and the edits a person makes to them |
+| `shell::FileDialog` | [shell/FileDialog.h](../../../api/ui/shell/FileDialog.h) | the platform's file dialogs, whose answer waits for the app's thread |
 | `shell::Screen` | [shell/Screen.h](../../../api/ui/shell/Screen.h) | builds the text renderer, component renderer, overlay and immediate layer over an `WindowRenderer` |
 | `shell::Keyboard` | [shell/Keyboard.h](../../../api/ui/shell/Keyboard.h) | SDL adapter for `input::Keys`, and for an immediate layer's text field |
 | `shell::Tooltip` | [shell/Tooltip.h](../../../api/ui/shell/Tooltip.h) | when the tooltip of what the cursor rests on is due; the screen draws it |
@@ -66,7 +68,8 @@ Boundaries the split keeps:
   joined by an `Arranger::Paint` callback. The renderer contains no layout arithmetic, and
   the arranger names no renderer.
 - **No `api/ui` header names a Vulkan or SDL type.** `shell::Screen` declares `WindowRenderer`
-  rather than including it. `shell::Keyboard` declares `SDL_Event`. `GlyphPages` takes its
+  rather than including it. `shell::Keyboard` declares `SDL_Event`. `shell::FileDialog`
+  keeps SDL's filters in `shell/internal/`. `GlyphPages` takes its
   uploads as callbacks. The clipboard and the text measure are callbacks. This keeps
   the library testable without a window or a device.
 - **`v3dlib_ui` links `v3dlib_render` and `v3dlib_input`.** `shell::Screen` therefore cannot

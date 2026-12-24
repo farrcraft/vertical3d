@@ -19,6 +19,7 @@ add_executable(moya "moya.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cx
 target_link_libraries(moya
 	PRIVATE
 	v3dlib_moya
+	v3dlib_colour
 	v3dlib_log
 	v3dlib_rib
 	v3dlib_type
@@ -71,6 +72,10 @@ if(V3D_BUILD_APPS)
 	if(V3D_MOYA_OSL)
 		v3d_install_moya_osl()
 	endif()
+	if(V3D_MOYA_HIP)
+		v3d_install_moya_hip()
+	endif()
+	v3d_install_moya_denoiser()
 	v3d_install_moya_hydra()
 	v3d_install_usd_plugins()
 endif()

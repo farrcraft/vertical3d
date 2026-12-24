@@ -44,6 +44,9 @@ std::string unpackable(const std::vector<v3d::image::Sprite> & sprites) {
         if (!names.insert(sprite.name).second) {
             return "two sprites are named \"" + sprite.name + "\"";
         }
+        if (sprite.image->channelType() != v3d::image::Image::ChannelType::Integer8) {
+            return "the sprite \"" + sprite.name + "\" does not hold 8 bits in each channel, which a sheet does";
+        }
         if (sprite.image->bpp() != sprites.front().image->bpp()) {
             return "the sprite \"" + sprite.name + "\" is " + std::to_string(sprite.image->bpp()) + " bits a pixel and \"" +
                 sprites.front().name + "\" is " + std::to_string(sprites.front().image->bpp());

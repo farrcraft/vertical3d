@@ -34,9 +34,10 @@ struct Device;
  * The device's work resolves each picture OIDN reads from the film into the device's own memory,
  * as a snapshot reads it, and OIDN filters it there. Each is filtered by OIDN's RT filter, guided
  * by the albedo and the normal the film's channels hold, of the input scale scaleOf() gives the
- * snapshot's picture. A picture with no albedo is filtered alone. When OIDN cannot make its device
- * for a GPU, the reason is reported and OIDN's CPU device filters host copies of the pictures. A
- * filter that fails is reported, and gives the noisy picture.
+ * snapshot's picture. A picture with no albedo is filtered alone. When the
+ * device refuses OIDN's device for a GPU, or OIDN cannot make it, the reason is reported and OIDN's
+ * CPU device filters host copies of the pictures. A filter that fails is reported, and gives the
+ * noisy picture.
  *
  * One thread uses a denoiser at a time, and the device and its work outlive it.
  **/

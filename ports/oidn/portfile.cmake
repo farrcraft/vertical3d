@@ -1,6 +1,8 @@
-# A shared build loads its CPU device from a module beside the library at run time, which an
-# executable's dependencies do not name. A static build links the device in.
-vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
+# OIDN follows the triplet's linkage. A shared build is three libraries: the API, the core, which
+# holds the trained weights, and the CPU device, a module that the core loads from beside itself. An
+# executable's imports do not name the module, so whatever carries the core carries it too. A static
+# build links all three in.
+string(COMPARE EQUAL "${VCPKG_LIBRARY_LINKAGE}" "static" static_lib)
 
 # The release's source archive holds the trained weights, which the repository keeps in a
 # submodule that GitHub's archive of a tag leaves out.
@@ -17,8 +19,8 @@ vcpkg_extract_source_archive(SOURCE_PATH
         hip-device-optimised.patch
 )
 
-# OIDN's HIP device is a module that OIDN's core loads from beside itself, so the core becomes a
-# shared library while the CPU device stays linked in. ROCm's clang compiles the module. vcpkg
+# OIDN's HIP device is a module that OIDN's core loads from beside itself, so the core is a shared
+# library under every triplet. A static triplet keeps the API and the CPU device static. ROCm's clang compiles the module. vcpkg
 # hands a port no ROCm, so the build that asks for the feature passes its own ROCm's path in
 # V3D_HIP_PATH, through VCPKG_KEEP_ENV_VARS. vcpkg does not track that path, so the port records
 # the major version of HIP's runtime it was built against, which names the runtime's library, and
@@ -64,7 +66,7 @@ endif()
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
     OPTIONS
-        -DOIDN_STATIC_LIB=ON
+        "-DOIDN_STATIC_LIB=${static_lib}"
         -DOIDN_DEVICE_CPU=ON
         -DOIDN_DEVICE_SYCL=OFF
         -DOIDN_DEVICE_METAL=OFF
