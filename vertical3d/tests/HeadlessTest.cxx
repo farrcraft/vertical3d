@@ -28,6 +28,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/render/Batch.h>
 #include <vertical3d/src/render/Process.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -66,6 +67,7 @@
 #include <boost/system/error_code.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/common.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -706,7 +708,9 @@ std::size_t unmatched(const std::vector<Corner>& from, const std::vector<Corner>
  * Blender imports the robot's glTF and USD exports and exports each again, and the editor reads
  * back what Blender wrote. Every part keeps its positions, normals and UVs through both. The
  * robot's rise and fall and its head's turn keep their values on every frame through both. The
- * camera's angle and the body's creases keep theirs through USD, as glTF holds no creases.
+ * camera's angle and the body's creases keep theirs through USD, as glTF holds no creases. The
+ * antenna's tip, well above the origin, stays where it was in the world, so the scene is the
+ * same way up and the same size.
  **/
 BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
     const Scratch scratch("robot_blender");
@@ -729,6 +733,12 @@ BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
         return found->second.sample(frame);
     };
 
+    const auto place = [](const v3d::editor::scene::Scene& scene, const char* name) {
+        const boost::shared_ptr<v3d::editor::scene::item::Item> item = scene.named(name);
+        BOOST_REQUIRE_MESSAGE(item, name);
+        return glm::vec3(scene.evaluate(1.0F).placed(item->id()).world[3]);
+    };
+
     for (const char* const file : { "blender_robot.glb", "blender_robot.usda" }) {
         BOOST_TEST_CONTEXT(file) {
             v3d::editor::document::Document read(boost::make_shared<v3d::log::Logger>(), scratch.project() / file);
@@ -743,6 +753,10 @@ BOOST_AUTO_TEST_CASE(the_robot_keeps_its_attributes_and_keys_through_blender) {
                     BOOST_TEST(unmatched(back, made) == 0U);
                 }
             }
+            const glm::vec3 was = place(ours, "Tip");
+            const glm::vec3 is = place(theirs, "Tip");
+            BOOST_TEST(was.y > 1.0F);
+            BOOST_CHECK_MESSAGE(glm::distance(was, is) < 1.0e-3F, "the tip is at " << is.x << ", " << is.y << ", " << is.z << ", not " << was.x << ", " << was.y << ", " << was.z);
             for (const float frame : { 1.0F, 7.0F, 13.0F, 25.0F, 37.0F, 49.0F }) {
                 BOOST_TEST_CONTEXT("frame " << frame) {
                     BOOST_TEST(std::fabs(value(theirs, "Robot", "translation.y", frame) - value(ours, "Robot", "translation.y", frame)) < 1.0e-3F);

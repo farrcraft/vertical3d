@@ -146,7 +146,7 @@ class Reader final {
     bool hidden(const pxr::UsdPrim& prim) const;
     /**
      * Whether a prim is a root an exporter made to hold the scene, which places nothing and
-     * is marked as GENERATED says.
+     * is marked as GENERATED or BLENDER_GENERATED says.
      **/
     static bool generatedRoot(const pxr::UsdPrim& prim);
     /**

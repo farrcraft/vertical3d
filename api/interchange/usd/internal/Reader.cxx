@@ -68,6 +68,7 @@
 #include <pxr/usd/usdSkel/root.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -285,8 +286,10 @@ bool Reader::generatedRoot(const pxr::UsdPrim& prim) {
     if (!prim.GetParent().IsPseudoRoot() || !prim.IsA<pxr::UsdGeomXform>() || !placesNothing(prim)) {
         return false;
     }
-    const pxr::VtValue mark = prim.GetCustomDataByKey(pxr::TfToken(std::string(GENERATED)));
-    return mark.IsHolding<bool>() && mark.UncheckedGet<bool>();
+    return std::ranges::any_of(std::array{ GENERATED, BLENDER_GENERATED }, [&prim](std::string_view key) {
+        const pxr::VtValue mark = prim.GetCustomDataByKey(pxr::TfToken(std::string(key)));
+        return mark.IsHolding<bool>() && mark.UncheckedGet<bool>();
+    });
 }
 
 bool Reader::holdsContent(const pxr::UsdPrim& prim) {

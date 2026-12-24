@@ -753,15 +753,18 @@ BOOST_AUTO_TEST_CASE(usd_refuses_what_it_cannot_write_test) {
 }
 
 /**
- * The root the writer makes is marked as Blender marks its own, and is not read as a node.
+ * The root the writer makes is marked as its own, and is not read as a node. It has no mark of
+ * Blender's, since Blender's importer drops a root with one and leaves the stage unturned.
  **/
 BOOST_AUTO_TEST_CASE(usd_marks_its_root_as_made_by_the_writer_test) {
     const std::string path = writtenPath("root.usda");
     writeFile(everything(), path);
     const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
     BOOST_REQUIRE(stage);
-    const pxr::VtValue mark = stage->GetPrimAtPath(pxr::SdfPath("/root")).GetCustomDataByKey(pxr::TfToken("Blender:generated"));
+    const pxr::UsdPrim root = stage->GetPrimAtPath(pxr::SdfPath("/root"));
+    const pxr::VtValue mark = root.GetCustomDataByKey(pxr::TfToken("vertical3d:generated"));
     BOOST_CHECK(mark.IsHolding<bool>() && mark.UncheckedGet<bool>());
+    BOOST_CHECK(!root.HasCustomDataKey(pxr::TfToken("Blender:generated")));
     const Scene read = readFile(path).scene;
     BOOST_CHECK(std::ranges::none_of(read.nodes, [](const Node& node) { return node.name == "root"; }));
 }

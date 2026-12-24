@@ -13,8 +13,8 @@ has for each mesh of those, by the name of its object
 
   keys       the names of its shape keys.
   points     where each of its points is, in the axes of the scene that was written, at the frames
-             the case checks. Blender turns glTF from y up to its own z up, so those are turned
-             back. It leaves a stage beneath the root the writer adds in the stage's own axes.
+             the case checks. Blender turns both formats from y up to its own z up, so the points
+             are turned back.
 
 Run the case, and then Blender 5.3 from the root of the tree:
   blender --background --factory-startup --python api/interchange/tests/data/read_exports.py -- \
@@ -86,12 +86,12 @@ def scene_of(path):
     return {"materials": {name: material_of(bpy.data.materials[name]) for name in names}, "faces": faces}
 
 
-def points_of(shown, graph, turned):
+def points_of(shown, graph):
     """The points of an object as Blender shows them, in the scene's axes."""
     seen = shown.evaluated_get(graph)
     places = [seen.matrix_world @ vertex.co for vertex in seen.data.vertices]
     # the sum gives a zero with no sign
-    return [[round(each, 5) + 0.0 for each in ((place.x, place.z, -place.y) if turned else place)] for place in places]
+    return [[round(each, 5) + 0.0 for each in (place.x, place.z, -place.y)] for place in places]
 
 
 def shapes_of(path):
@@ -105,7 +105,7 @@ def shapes_of(path):
         bpy.context.scene.frame_set(frame)
         graph = bpy.context.evaluated_depsgraph_get()
         for name, each in shown.items():
-            read[name]["points"][str(frame)] = points_of(each, graph, path.suffix == ".glb")
+            read[name]["points"][str(frame)] = points_of(each, graph)
     return read
 
 

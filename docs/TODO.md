@@ -354,9 +354,3 @@ are where to start.
 [] **NURBS surfaces.** The editor models polygon meshes only. A NURBS surface kind of item
 would be made by revolving, lofting or sweeping curves, and trimmed by curves on it. It needs an
 ADR on how it relates to meshes, and moya's `NuPatch` and `TrimCurve` have empty bodies.
-
-[] **A USD export lies on its back in Blender.** The stages the editor writes have y up, and
-Blender's USD importer does not turn them upright. The likely cause, not yet confirmed, is that
-Blender turns only top-level prims and drops the root the writer adds. Clearing the
-`Blender:generated` mark does not help. `read_exports.py` and `blender_shapes.json` in
-`api/interchange/tests/data` record the axes as they come in now, so redo both with the fix.

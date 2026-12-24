@@ -32,13 +32,14 @@ namespace v3d::interchange::usd {
  * half turn is a spot light. Any other prim that cannot be placed is left out with everything
  * beneath it. A Scope that holds materials alone makes no node.
  *
- * A root that places nothing and whose customData marks it Blender:generated is an exporter's
- * own, and is left out: its children are the roots. A mesh, camera, light or curves prim can be
- * part of its parent's node. It must place nothing and be shown, and its parent must be an Xform
- * that carries nothing else. It must also be its parent's only child, as Blender writes an
- * object's data, or be marked vertical3d:holdsParent in its customData, as write() marks one.
- * An instance whose prototype holds one such prim carries it, and every instance of a prototype
- * shares its one mesh. A node's rotation order is its rotate operation's.
+ * A root that places nothing and whose customData marks it vertical3d:generated, as write()
+ * marks its own, or Blender:generated is an exporter's own, and is left out: its children are
+ * the roots. A mesh, camera, light or curves prim can be part of its parent's node. It must
+ * place nothing and be shown, and its parent must be an Xform that carries nothing else. It must
+ * also be its parent's only child, as Blender writes an object's data, or be marked
+ * vertical3d:holdsParent in its customData, as write() marks one. An instance whose prototype
+ * holds one such prim carries it, and every instance of a prototype shares its one mesh. A
+ * node's rotation order is its rotate operation's.
  *
  * The timeline is the stage's frames a second and its start and end codes, when the stage
  * gives them.
@@ -104,10 +105,11 @@ namespace v3d::interchange::usd {
  * a second, over the time its keys span.
  *
  * Every node is a prim beneath one root, named root and marked as made by the writer, which
- * read() and Blender's importer leave out. A name USD refuses has each character it refuses
- * written as an underscore, and siblings of the same name gain _1, _2 and so on. A node is
- * placed by a translate, the rotate of its order and a scale. A node that is not seen is
- * invisible, and one seen and not rendered is a guide.
+ * read() leaves out. Blender imports it as an empty that turns and scales the scene to its own
+ * axes and metres. A name USD refuses has each character it refuses written as an underscore,
+ * and siblings of the same name gain _1, _2 and so on. A node is placed by a translate, the
+ * rotate of its order and a scale. A node that is not seen is invisible, and one seen and not
+ * rendered is a guide.
  *
  * A node's prim holds its mesh, camera, light or curves itself where it can. A mesh or curves
  * with children of their own, and a mesh more than one node holds, go in a child prim marked

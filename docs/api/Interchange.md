@@ -388,8 +388,8 @@ What it reads:
   placing. A `Scope` that holds materials alone makes no node. Any other prim that cannot be
   placed is left out with everything beneath it.
 - **The root an exporter adds.** A root that places nothing and whose `customData` marks it
-  `Blender:generated` is the exporter's own, and is left out, so its children are the roots.
-  Blender marks its root so, and so does `write()`.
+  `vertical3d:generated` or `Blender:generated` is the exporter's own, and is left out, so its
+  children are the roots. `write()` marks its root the first way, and Blender the second.
 - **Data in a prim of its own.** A `Mesh`, camera, light or curves prim is part of its parent's
   node when it places nothing and is shown, and its parent is an `Xform` that carries nothing
   else. It must also be its parent's only child, as Blender writes an object's data, or be
@@ -536,12 +536,14 @@ What it writes:
   time codes per second are the timeline's rate, a code is a frame, and the start and end codes
   are the timeline's first and last frames. A scene with no rate is written at 24 frames a
   second over the time its keys span, with a note.
-- **Nodes.** Every node is a prim beneath one root `Xform`, `root`, which is the default prim
-  and is marked `Blender:generated` in its `customData`. `read()` and Blender's importer both
-  leave it out. A name USD refuses has each character it refuses written as an underscore, and
-  siblings of the same name gain `_1`, `_2` and so on. A node is placed by a translate, the
-  rotate of its order and a scale, so the order reads back. A node that is not seen is
-  `invisible`, and one seen and not rendered has the `guide` purpose.
+- **Nodes.** Every node is a prim beneath one root `Xform`, `root`, which is the default prim and
+  is marked `vertical3d:generated` in its `customData`. `read()` leaves it out. Blender imports it
+  as an empty named `root`, which turns the scene to Blender's z up and scales it to metres. It
+  must not have Blender's own mark: Blender drops a root with that, whatever its value, and the
+  scene is then left on its back and unscaled. A name USD refuses has each character it refuses
+  written as an underscore, and siblings of the same name gain `_1`, `_2` and so on. A node is
+  placed by a translate, the rotate of its order and a scale, so the order reads back. A node that
+  is not seen is `invisible`, and one seen and not rendered has the `guide` purpose.
 - **Where the data goes.** A node's prim is its mesh, camera, light or curves where it can be.
   It cannot be when the mesh or curves are a gprim with children, which USD's validators refuse,
   or when the mesh is shared. That data goes in a child prim marked `vertical3d:holdsParent`,

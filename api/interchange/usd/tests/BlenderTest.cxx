@@ -171,7 +171,8 @@ BOOST_AUTO_TEST_CASE(blender_reads_what_is_written_test) {
 /**
  * What Blender shows of a mesh that deforms, as read_exports.py recorded it, is what the scene
  * holds: the names of its shape keys, and every point at the first, the middle and the last frame.
- * The USD has a mesh whose points are keyed as well. Blender names what it makes of a SkelRoot's
+ * The USD has a mesh whose points are keyed as well, and is in centimetres, which Blender scales to
+ * its own metres as it turns the stage to its own z up. Blender names what it makes of a SkelRoot's
  * mesh after the mesh, and any other object after its node.
  **/
 BOOST_AUTO_TEST_CASE(blender_shows_what_deforms_test) {
@@ -184,7 +185,7 @@ BOOST_AUTO_TEST_CASE(blender_shows_what_deforms_test) {
     BOOST_CHECK(gltf->empty());
     scene.meshes.push_back(keyed("FlagMesh"));
     scene.nodes.push_back(holding("Flag", scene.meshes.size() - 1, {}, 3.0F));
-    const auto usd = v3d::interchange::usd::write(scene, "written/blender_shapes.usda");
+    const auto usd = v3d::interchange::usd::write(scene, "written/blender_shapes.usda", 0.01);
     BOOST_REQUIRE(usd.has_value());
     BOOST_CHECK(usd->empty());
 

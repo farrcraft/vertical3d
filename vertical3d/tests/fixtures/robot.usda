@@ -11,7 +11,7 @@
 
 def Xform "root" (
     customData = {
-        dictionary Blender = {
+        dictionary vertical3d = {
             bool generated = 1
         }
     }
