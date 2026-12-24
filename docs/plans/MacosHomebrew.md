@@ -129,7 +129,7 @@ the options before the record is drafted. Projects worth reading:
 | [2](#step-2--the-record-the-portability-driver) | The record: the portability driver | `docs/adr` | **0305** | accepted |
 | [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0309** | accepted |
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
-| [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | in progress |
+| [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | done |
 | [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | in progress |
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | in progress |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | open |
@@ -262,7 +262,7 @@ the state note. If the cold build does not fit in 6 hours, the step records it. 
 builds the packages in a job of their own that hands them on, as ctest's `release-packages` job
 does on Windows.
 
-**State, 2026-12-17.** Written, and not yet run on a Mac.
+**State, 2026-12-23.** Done. Both macOS sets build on the runner.
 
 * **The triplets.** `arm64-osx` and `arm64-osx-release` name the compilers by their versions as
   `x64-linux` does, build static libraries, and set the deployment target to macOS 26.
@@ -281,7 +281,13 @@ does on Windows.
   LLVM's clang++ found no `<cstddef>`. OSL passes `-isysroot` to it only when
   `CMAKE_OSX_SYSROOT` is set, and vcpkg leaves it empty, so OSL's port now sets it to the SDK
   that `xcrun` names on macOS. On the other platforms the port configures as before.
-* **Left.** A run of the OSL set with the port's fix, with its time recorded here.
+* **The OSL set with the fix, 2026-12-18 to 2026-12-23, read from the logs.** With LLVM and the
+  other packages restored from the feed, OSL built in 3 min on 2026-12-18 and the job passed
+  (packages run 50396881835). With the 2 h 16 min before it, a cold OSL set takes about 2 h 20 min,
+  which fits in 6 hours. No single run has built the whole set cold with the fix. Pull request 40
+  rebuilt OpenUSD in 42 min and OIDN in 1.1 min, with the job at 46 min (run 51394393619). Its last
+  run restored all 120 packages, OSL's among them, in under 3 min (run 51459794907).
+* **Left.** Nothing.
 
 ### Step 6 — The platform-free libraries with Apple Clang
 
@@ -322,7 +328,7 @@ faster. The libraries' extension follows the platform. The step checks the arm64
 the x86 ones with moya's statistical oracle, on GitHub's arm64 Linux runner, which costs a public
 repository nothing.
 
-**State, 2026-12-17.** Written, and not yet run on an arm64 runner.
+**State, 2026-12-23.** Built and tested on the arm64 runner. The faster box test is not yet chosen.
 
 * **The instruction sets.** `cpu::Isa` holds each architecture's own sets: SSE4.2, AVX2 and
   AVX-512 on x86-64, and `Neon` alone on arm64. `cpu::kIsas`, `kOldestIsa` and `kNewestIsa`
@@ -345,9 +351,28 @@ repository nothing.
   verify tree is clean.
 * **Run on pull request 39, 2026-12-18.** packages.yml's `linux-arm64` job built moya's
   packages cold in 1 h 25 min.
-* **Left.** A run of portable's `arm64` job from those packages, with its time recorded here and
-  moya's suite passing against the x86-64 references. moya_bench on the arm64 runner, timing this
-  branch against one written with NEON intrinsics, with the faster kept.
+* **Run on pull request 40, 2026-12-23, read from the logs.** portable's `arm64` job passed twice,
+  from the feed's packages, with Clang 20.1.8 and under both sanitizers. All 14 of moya's suites
+  passed, against the references the x86-64 jobs check. The job took 26 min 40 s, of which the
+  suites took 11 min 32 s (portable run 51459794796, and run 51443267238 before it). The packages
+  job took under 4 min with everything restored.
+* **The two box tests, 2026-12-23.** `Boxes.h` has a second arm64 branch, written with NEON
+  intrinsics, which only `MOYA_CPU_NEON_INTRINSICS` builds. moya still ships the branch without
+  intrinsics. `moya_bench_boxes` (`moya/bench/boxes`) times builds of the CPU library against
+  one another over three scenes, and `scripts/portable/boxes.sh` builds both branches and runs
+  it. It stands in for moya_bench, which needs all of libmoya and OpenUSD. libmoya cannot find its
+  libraries on macOS until step 8, since `executableDirectory()` reads `/proc/self/exe`.
+* **Checked locally.** Under qemu, with Clang 23, the two branches give the same children at equal
+  distances over two million random nodes, with zero and negative-zero directions, origins on
+  planes and empty children. boxes.sh ran whole there on fewer rays, and every library found the
+  same hits. Its rates under qemu mean nothing.
+* **Left.** One run on the owner's M1 Pro Mac: `bash scripts/portable/boxes.sh`. It takes a few
+  minutes, prints a table and keeps it in `out/build/boxes/boxes.md`. The last lines give the rate
+  of the intrinsics, and that of a second copy of the branch without them, which is the noise.
+  Keep the intrinsics if their rate is above 1 by more than the copy's differs from 1, and the
+  branch without them otherwise. Then delete the slower branch, `MOYA_CPU_NEON_INTRINSICS`,
+  `moya_bench_boxes` and `boxes.sh`, and make
+  [Traversal.md](../offline/Traversal.md#the-cpus-traversal) state the branch kept.
 
 ### Step 8 — The whole tree on macOS
 

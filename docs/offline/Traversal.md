@@ -792,6 +792,12 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
 - **`moya/bench/Baseline.md` holds a run** on one machine, so a later change is measured against
   it on the same machine. Two runs differ by up to a tenth in their rates.
 
+`moya_bench_boxes`, in `moya/bench/boxes/`, times builds of the CPU library against one another,
+over three scenes of triangles and on one thread. It fails when they find different hits.
+`scripts/portable/boxes.sh` builds it on an arm64 machine, with a second box test written with
+Advanced SIMD's intrinsics, and times that against the one moya is built with. It needs none of
+libmoya, and its hierarchies are its own, so its rates are not `moya_bench`'s.
+
 ### Against Embree
 
 Embree's own papers give its numbers in a renderer, with shading and sampling counted, on the

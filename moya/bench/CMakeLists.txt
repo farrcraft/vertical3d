@@ -45,3 +45,8 @@ if(V3D_MOYA_HIP)
 	target_compile_definitions(moya_bench PRIVATE V3D_MOYA_BENCH_HIP)
 	v3d_moya_hip_libraries(moya_bench)
 endif()
+
+# It times builds of the CPU's library against one another, over hierarchies of its own, and links
+# none of libmoya. scripts/portable/boxes.sh builds the same sources on an arm64 machine.
+add_executable(moya_bench_boxes "boxes/Boxes.cxx" "boxes/Hierarchy.h" "boxes/Hierarchy.cxx" "boxes/Loaded.h" "boxes/Totals.h" "boxes/Traced.h" "boxes/Triangles.h" "Rays.h" "Rays.cxx")
+target_link_libraries(moya_bench_boxes PRIVATE v3dlib_moya_cpu v3dlib_moya_kernel)
