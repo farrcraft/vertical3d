@@ -259,7 +259,8 @@ long checks, on a pull request with the label `long-checks` and on every push to
   leaves out the manifest's `platform` and `usd` features. The script has four stages, and
   the job runs each on a runner of its own. `libraries` builds the libraries and runs their
   suites, `moya` builds moya and runs its suite, `rgb` does the same for moya's RGB build, and
-  `fuzz` builds the fuzz targets alone and fuzzes each. The four install the same packages, and
+  `fuzz` builds the fuzz targets alone and fuzzes each. A suite that hangs is stopped and fails,
+  after 5 minutes in `libraries` and 30 in `moya` and `rgb`. The four install the same packages, and
   only `libraries` saves them to the cache. [CI.md](CI.md#the-jobs) lists each job's time.
 - **The `macos` job runs the `libraries` stage on macOS, with Apple's Clang and libc++.** The
   Linux jobs compile against libstdc++, so they miss what libc++ lacks. No image runs on macOS,
@@ -289,6 +290,12 @@ long checks, on a pull request with the label `long-checks` and on every push to
   checkout and the binary cache live in the Docker volume `v3d-portable`, apart from the Windows
   build, so a second run reuses them. The first run of each compiler builds every dependency from
   source. `docker volume rm v3d-portable` starts again from cold.
+- **`scripts/portable/mac.sh` runs one library's suite on a Mac**, under the same sanitizers as
+  the `macos` job. It builds the packages the suite needs on the Mac, so it needs no account, no
+  feed and no particular version of Xcode. Name the library, then the vcpkg ports it needs
+  besides Boost and glm: `bash scripts/portable/mac.sh material_materialx materialx`. It needs
+  Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
+  sanitizers reported, with the functions named.
 - Clang's GNU driver on Windows is no substitute. It rejects MSVC's flag spellings, but it
   compiles against MSVC's standard library and the Windows headers, so it misses what only Linux
   shows.

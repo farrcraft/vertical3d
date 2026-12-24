@@ -290,7 +290,7 @@ with Apple's Clang and libc++. Each fault found is fixed in the library, not by 
 Apple. ADR-0160's oldest Clang is checked against the version Apple's toolchain on the runner
 matches.
 
-**State, 2026-12-18.** Written, and not yet run on a Mac.
+**State, 2026-12-23.** Built on the runner. One suite of 21 hangs there.
 
 * **The job.** portable.yml's `macos` job runs build.sh's `libraries` stage on `macos-26`,
   with Apple's Clang and libc++, under both sanitizers, from the `arm64-osx` packages that step
@@ -300,9 +300,15 @@ matches.
   comes from `getconf` in place of `nproc`, which macOS lacks.
 * **The oldest Clang.** Xcode 26.4 and later ship Apple Clang 21, which libc++ treats as newer
   than Clang 20, so ADR-0160's floor holds. The job prints the version it builds with.
-* **Checked locally.** Nothing here runs macOS, and no C++ changed.
-* **Left.** A run of the job once the feed holds the `arm64-osx` packages, each fault it finds
-  fixed in the library, and the version it prints and its time recorded here.
+* **Run on pull request 40, 2026-12-23.** The packages came from the feed, and the build took
+  about 10 minutes with Apple Clang 21.0.0 (clang-2100.1.1.101), from Xcode 26.6. 20 suites
+  passed. `material_materialx` hung in both runs whose logs were read, until the job's
+  60-minute limit, with `atos` running beside it. `atos` is what a sanitizer's report is
+  symbolized with, so a report is likely, but none reached the log. build.sh now gives ctest a
+  timeout, so a suite that hangs fails in minutes.
+* **Left.** The report from `material_materialx`, read on the owner's Mac with
+  `bash scripts/portable/mac.sh material_materialx materialx`, the fault it names fixed, and a
+  run of the job that passes, with its time recorded here.
 
 ### Step 7 — moya's CPU device on arm64
 
