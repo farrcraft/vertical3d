@@ -255,9 +255,11 @@ reads it.
   left out.
 - **A constant primvar in moya's namespace sets moya's parameter of its name**, one UsdGeom has
   no term for, as a light's inputs in that namespace do. `int primvars:moya:priority = 1` sets
-  the instance's `priority`, which decides which of two nested media a ray is in,
-  `int primvars:moya:caster = 1` makes the instance a caustic caster, and
-  `string primvars:moya:profile = "flat"` makes curves ribbons that face the ray. It sets the
+  the instance's `priority`, which decides which of two nested media a ray is in, and
+  `int primvars:moya:caster = 1` makes the instance a caustic caster. `int primvars:moya:figure = 1`
+  and `int primvars:moya:order = 3` make it a part of a cut-out figure, as
+  [Traversal.md](Traversal.md#figures) says. `string primvars:moya:profile = "flat"` makes curves
+  ribbons that face the ray. Such a primvar sets the
   parameter of the instance that places the prim, when an instance has one. Otherwise it sets the
   parameter of each object the prim makes whose kind has one, in place of what the prim's schema
   gave. It is no primvar of the geometry, and its value is read at the frame. A primvar is logged
@@ -397,6 +399,8 @@ in its `instancedBy` schema.
 - **An instancer places its instances while it is visible and of a purpose included**, and each
   instance only while the instancer's mask leaves it in. A point instancer's `invisibleIds` reach
   the delegate as that mask.
+- **The parts of a cut-out figure stay one figure within one prototype.** Parts that are
+  instanced apart are placed by different instances, so each is a figure of its own.
 - **Instancers nest.** An instancer that lies in another's prototype places its instances in that
   prototype's group, from its own transform there, as a geometry prim in the prototype is placed.
 - **A prim is not placed when the walk holds no instancer of its `instancedBy`**, or when that

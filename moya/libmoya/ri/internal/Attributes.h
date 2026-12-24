@@ -48,6 +48,10 @@ struct Attributes {
     /** Whether an instance is a caustic caster, which a manifold walk crosses. **/
     bool caster { false };
 
+    /** The figure an instance is a part of, or zero for none, and its number in the order. **/
+    std::int32_t figure { 0 };
+    std::int32_t order { 0 };
+
     /** The Pattern and Bxdf requests in force, in the order they came. **/
     std::vector<shading::Network::Node> network{};
 

@@ -77,11 +77,13 @@ CudaLayout CudaLayouts::layout(const geometry::Prototypes & prototypes, const gl
     for (const geometry::Instance & instance : prototypes.instances) {
         cuda::Placing & placing = layouts.out_.placings[instance.id];
         placing.geometry = instance.kind == geometry::Prototype::Geometry ? instance.prototype : 0U;
+        placing.figure = instance.figure;
+        placing.order = instance.order;
         if (!instance.materials.empty()) {
             placing.cut = geometry::slot::CutOuts::listed(prototypes, instance) ? cuda::Cut::Out : cuda::Cut::Solid;
         }
     }
-    layouts.reach(kWorld, kernel::geometry::kInstanceDepth, geometry::slot::CutOuts::kNone);
+    layouts.reach(kWorld, kernel::geometry::kInstanceDepth, geometry::slot::CutOuts::kNone, false);
     layouts.out_.placed = layouts.scene(kWorld, kernel::geometry::kInstanceDepth) != kNothing;
     return std::move(layouts.out_);
 }
@@ -185,8 +187,8 @@ bool CudaLayouts::left(const geometry::Instance & instance) {
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the group and its room, then the list
-void CudaLayouts::reach(std::uint32_t from, std::uint32_t room, std::uint32_t around) {
-    if (!reached_.insert(std::make_tuple(from, room, around)).second) {
+void CudaLayouts::reach(std::uint32_t from, std::uint32_t room, std::uint32_t around, bool drawn) {
+    if (!reached_.insert(std::make_tuple(from, room, around, drawn)).second) {
         return;
     }
     for (const std::uint32_t index : group(from).instances) {
@@ -195,12 +197,16 @@ void CudaLayouts::reach(std::uint32_t from, std::uint32_t room, std::uint32_t ar
             continue;
         }
         const std::uint32_t list = cutOuts_.within(index, around);
+        const bool part = drawn || instance.figure != 0;
         if (instance.kind == geometry::Prototype::Geometry) {
-            if (cutOuts_.reaches(instance.prototype, list)) {
+            if (part || cutOuts_.reaches(instance.prototype, list)) {
                 filtered_.insert(instance.prototype);
             }
+            if (part) {
+                drawn_.insert(instance.prototype);
+            }
         } else if (room > 1U) {
-            reach(instance.prototype, room - 1U, list);
+            reach(instance.prototype, room - 1U, list, part);
         }
     }
 }
@@ -363,7 +369,7 @@ std::uint32_t CudaLayouts::scene(std::uint32_t from, std::uint32_t room) {
         cuda::StructuresInput::Instance placed { .prototype = kNothing, .id = instance.id, .mask = instance.visibility };
         if (instance.kind == geometry::Prototype::Geometry) {
             placed.prototype = geometryOf(instance.prototype);
-            placed.solid = !instance.materials.empty() && !geometry::slot::CutOuts::listed(prototypes_, instance);
+            placed.solid = !instance.materials.empty() && !geometry::slot::CutOuts::listed(prototypes_, instance) && !drawn_.contains(instance.prototype);
         } else if (room > 1U) {
             placed.prototype = scene(instance.prototype, room - 1U);
             placed.scene = true;

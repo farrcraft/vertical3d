@@ -267,7 +267,9 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * logged, and changes nothing.
      *
      * `"moya"`'s `"caster"` makes the instances made after it in the attribute block caustic
-     * casters, for any number but 0.
+     * casters, for any number but 0. Its `"figure"` makes them parts of the figure of that number,
+     * and of none for 0, and its `"order"` is their number in the figure's order. Each drops any
+     * fraction, and is logged and not used beyond what an integer holds.
      *
      * `"trace"`'s `"bias"` is passed over, since a ray leaving a surface starts off it by the
      * core's own rule. `"light"`'s `"nsamples"` is passed over, since a path samples one light at
@@ -341,6 +343,12 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * outside the world is logged and not kept.
      **/
     void nameMaterials(const v3d::rib::ParameterList & parameters);
+
+    /**
+     * Read a parameter's number into an integer, with any fraction dropped. A number beyond what
+     * an integer holds is logged by what it is, and leaves the integer as it was.
+     **/
+    void whole(const v3d::rib::ParameterList & parameters, const std::string & name, const std::string & what, std::int32_t & out);
 
     /**
      * Keep a displacement bound in the attribute state, taken into object space from the

@@ -104,9 +104,10 @@ class CudaLayouts final {
 
     /**
      * Marks each geometry that is cut out where a chain reaches it from a group with room for more
-     * instances, inside a chain that takes its materials from a list, as CutOuts numbers it.
+     * instances, inside a chain that takes its materials from a list, as CutOuts numbers it. A
+     * geometry is also marked where the chain names a figure. drawn is whether it does already.
      **/
-    void reach(std::uint32_t from, std::uint32_t room, std::uint32_t around);
+    void reach(std::uint32_t from, std::uint32_t room, std::uint32_t around, bool drawn);
 
     /** Every time a geometry is sampled at, rising, each once. **/
     std::vector<float> timesOf(const geometry::Geometry & held) const;
@@ -153,8 +154,11 @@ class CudaLayouts final {
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> earlierScenes_;
 
     CudaLayout out_;
-    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t>> reached_;
+    std::set<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, bool>> reached_;
     std::set<std::uint32_t> filtered_;
+
+    /** The geometries some chain places as parts of figures, which are filtered too. **/
+    std::set<std::uint32_t> drawn_;
     std::map<std::uint32_t, std::uint32_t> geometries_;
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> scenes_;
 };

@@ -131,6 +131,20 @@ BOOST_AUTO_TEST_CASE(moya_cuda_a_cut_out_surface_refused_everywhere_is_passed_th
     cases::aCutOutSurfaceRefusedEverywhereIsPassedThrough(refused);
 }
 
+BOOST_AUTO_TEST_CASE(moya_cuda_the_hierarchy_meets_figures_by_their_order_test) {
+    CpuDevice host(0);
+    cases::theHierarchyMeetsFiguresByTheirOrder(*opened(host));
+}
+
+BOOST_AUTO_TEST_CASE(moya_cuda_a_figures_parts_ask_the_filter_test) {
+    cases::aFiguresPartsAskTheFilter(refused);
+}
+
+BOOST_AUTO_TEST_CASE(moya_cuda_an_edit_makes_a_mesh_a_part_test) {
+    CpuDevice host(0);
+    cases::anEditMakesAMeshAPart(*opened(host), builtOf);
+}
+
 BOOST_AUTO_TEST_CASE(moya_cuda_an_edit_rebuilds_only_what_it_touched_test) {
     CpuDevice host(0);
     cases::anEditRebuildsOnlyWhatItTouched(*opened(host), builtOf);

@@ -64,9 +64,11 @@ instance "Polygon 1"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 1"
     shadow integer = 1
@@ -75,9 +77,11 @@ instance "Sphere 1"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "material 2"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 1"
     shadow integer = 1
@@ -86,9 +90,11 @@ instance "Sphere 2"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "material 3"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 2"
     shadow integer = 1
@@ -97,9 +103,11 @@ instance "Sphere 3"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "material 4"
+    order integer = 0
     priority integer = 0
     prototype handle = sphere "Sphere 3"
     shadow integer = 1

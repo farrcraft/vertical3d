@@ -15,6 +15,7 @@
 #include <moya/libmoya/device/hip/Counted.h>
 #include <moya/libmoya/device/hip/HierarchiesInput.h>
 #include <moya/libmoya/device/hip/Traversal.h>
+#include <moya/libmoya/kernel/geometry/figure/Front.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
 #include <moya/libmoya/kernel/geometry/Primitives.h>
@@ -59,6 +60,7 @@ __device__ inline Chain chainOf(const Traversal & traversal, const hiprtHit & hi
         const Slot & slot = traversal.slots[traversal.scenes[scene] + id];
         out.instances[level] = slot.id;
         out.depth = level + 1U;
+        out.part.enter(slot.figure, slot.order, level);
         out.cutOut = slot.cut == Cut::Inherited ? out.cutOut : slot.cut == Cut::Out;
         out.geometry = slot.geometry;
         scene = slot.scene;
@@ -79,6 +81,20 @@ __device__ inline kernel::geometry::Hit hitOf(const Chain & chain, std::uint32_t
     }
     out.depth = chain.depth;
     return out;
+}
+
+/**
+ * Whether a hit is one a search for the nearest keeps in its front, which this then offers it. HIP
+ * RT is told to refuse such a hit, whatever the front makes of it.
+ **/
+__device__ inline bool offered(const Asking & asking, const Chain & chain, const kernel::geometry::Hit & hit) {
+    if (asking.front == nullptr || !chain.part.placed()) {
+        return false;
+    }
+    asking.front->offer(chain.part, hit, [&](const kernel::geometry::Hit & part) {
+        return asking.counts(asking.filter, part);
+    });
+    return true;
 }
 
 /**
@@ -115,7 +131,11 @@ __device__ inline bool intersect(const Asking & asking, const hiprtRay & ray, hi
         return traversal.primitives.meets(shear, chain.geometry, primitive, own, from, to, out);
     };
     const auto accepts = [&](const kernel::geometry::primitive::ShapeHit & found) {
-        return !chain.cutOut || asking.counts(asking.filter, hitOf(chain, primitive, found.distance, found.uv, asking.time));
+        if (!chain.cutOut && !chain.part.placed()) {
+            return true;
+        }
+        const kernel::geometry::Hit met = hitOf(chain, primitive, found.distance, found.uv, asking.time);
+        return !offered(asking, chain, met) && (!chain.cutOut || asking.counts(asking.filter, met));
     };
     kernel::geometry::primitive::ShapeHit found;
     if (!kernel::geometry::primitive::nearestAccepted(held.form, own.start, own.end, meets, accepts, found)) {
@@ -127,13 +147,17 @@ __device__ inline bool intersect(const Asking & asking, const hiprtRay & ray, hi
     return true;
 }
 
-/** Whether a filter refuses a hit on a triangle, which it is asked about where cut out. **/
+/**
+ * Whether a hit on a triangle is refused: one on a figure's part by a search for the nearest, and
+ * one on a cut-out surface where the filter refuses it.
+ **/
 __device__ inline bool refuses(const Asking & asking, const hiprtHit & hit) {
     const Chain chain = chainOf(*asking.traversal, hit);
-    if (!chain.cutOut) {
+    if (!chain.cutOut && !chain.part.placed()) {
         return false;
     }
-    return !asking.counts(asking.filter, hitOf(chain, hit.primID, hit.t, glm::vec2 { hit.uv.x, hit.uv.y }, asking.time));
+    const kernel::geometry::Hit met = hitOf(chain, hit.primID, hit.t, glm::vec2 { hit.uv.x, hit.uv.y }, asking.time);
+    return offered(asking, chain, met) || (chain.cutOut && !asking.counts(asking.filter, met));
 }
 
 /**
@@ -161,10 +185,25 @@ MOYA_KERNEL kernel::geometry::Hit Traversal::nearest(const kernel::geometry::Ray
     if (scene == nullptr) {
         return out;
     }
-    Asking asking { .traversal = this, .time = ray.time, .held = heldOf(*this, ray.time), .filter = erased(filter), .counts = &countsBy<F> };
-    hiprtSceneTraversalClosest traced(static_cast<hiprtScene>(scene), rayOf(ray), ray.kind, hiprtTraversalHintDefault, &asking,
-        static_cast<hiprtFuncTable>(functions), 0, asking.held);
-    const hiprtHit hit = traced.getNextHit();
+    kernel::geometry::figure::Front front;
+    Asking asking {
+        .traversal = this, .time = ray.time, .held = heldOf(*this, ray.time), .filter = erased(filter), .counts = &countsBy<F>, .front = &front
+    };
+    kernel::geometry::Ray looked = ray;
+    hiprtHit hit;
+    do {
+        hiprtSceneTraversalClosest traced(static_cast<hiprtScene>(scene), rayOf(looked), ray.kind, hiprtTraversalHintDefault, &asking,
+            static_cast<hiprtFuncTable>(functions), 0, asking.held);
+        // a second look ends at the hit of the first, so it finds none but a figure's
+        const hiprtHit met = traced.getNextHit();
+        if (met.hasHit()) {
+            hit = met;
+            looked.end = met.t;
+        }
+    } while (front.again(looked.end));
+    if (front.found()) {
+        return front.hit();
+    }
     if (!hit.hasHit()) {
         return out;
     }

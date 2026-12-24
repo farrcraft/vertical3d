@@ -155,6 +155,22 @@ void aCutOutSurfaceAsksTheFilter(const Refusing & refusing);
 void aCutOutSurfaceRefusedEverywhereIsPassedThrough(const Refusing & refusing);
 
 /**
+ * Figures are met by their parts' numbers as on the CPU and as by brute force. Some cross each
+ * other and other surfaces, in a group placed twice, and one has 200 parts in one plane.
+ **/
+void theHierarchyMeetsFiguresByTheirOrder(GpuDevice & gpu);
+
+/**
+ * A ray through a figure meets the part in front of those the filter counts, though the parts are
+ * solid. A part the filter refuses does not count, and any hit on a solid part ends a shadow ray
+ * with no question asked.
+ **/
+void aFiguresPartsAskTheFilter(const Refusing & refusing);
+
+/** A mesh edited into a part of a figure, then out of it, is met as on the CPU each time. **/
+void anEditMakesAMeshAPart(GpuDevice & gpu, const Counting & counting);
+
+/**
  * Each edit builds again the geometry it changed, and the scenes that place what changed. It keeps
  * the rest, and the kept traversal meets every ray as the CPU's hierarchy of the edited scene does.
  **/

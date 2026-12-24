@@ -14,6 +14,7 @@
 #include <moya/libmoya/kernel/guide/Guidance.h>
 #include <moya/libmoya/kernel/integrate/Dimensions.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
+#include <moya/libmoya/kernel/integrate/figure/Onward.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/manifold/Walk.h>
 #include <moya/libmoya/kernel/integrate/media/Collisions.h>
@@ -446,7 +447,8 @@ MOYA_KERNEL inline void keep(media::Media * left, const media::Media & ended) {
  *
  * A ray from a light whose shadow link leaves instances out passes through each of those, from
  * just past where it met it. One that meets more than kMostPassed surfaces, left out or cut out,
- * is taken as blocked.
+ * is taken as blocked. It passes the parts of a figure in their order, as figure::Onward does, and
+ * no medium lies between them.
  *
  * Where any material encloses a medium, the ray carries a copy of media, those of the path it
  * leaves, and passes by the surfaces passedBy() names, entering and leaving their media as a path
@@ -457,7 +459,7 @@ MOYA_KERNEL inline void keep(media::Media * left, const media::Media & ended) {
  **/
 template <geometry::Traversal T, texture::Texels X>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the state, then the media it starts in
-MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light, geometry::Ray shadow, const shadow::State & state, const media::Media & from,
+MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light, const geometry::Ray & shadow, const shadow::State & state, const media::Media & from,
     media::Media * left = nullptr) {
     Passed out;
     if (paths.surfaces.media == 0U && !paths.volumes.any() && !light.shadowLinked) {
@@ -471,20 +473,20 @@ MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light
     spectrum::SampledSpectrum shadowed = MOYA_PATH(state, chances);
     std::uint32_t collisions = media::kShadowCollisions;
     const float length = glm::length(shadow.direction);
-    geometry::EveryHit every;
+    figure::Onward onward { .ray = shadow };
     float through = 1.0F;
     spectrum::SampledSpectrum ending(0.0F);
-    for (std::uint32_t passed = 0; passed < kMostPassed; ++passed) {
-        const geometry::Hit hit = paths.traversal.nearest(shadow, every);
+    while (onward.met < kMostPassed) {
+        const geometry::Hit hit = onward.next(paths.traversal, paths.surfaces);
         const float reached = hit.found() ? hit.distance : shadow.end;
-        if (paths.surfaces.media != 0U) {
-            attenuate(paths.surfaces, paths.table, media, (reached - shadow.start) * length, MOYA_PATH(state, wavelengths), out, tracked);
+        if (paths.surfaces.media != 0U && !onward.within()) {
+            attenuate(paths.surfaces, paths.table, media, (reached - onward.ray.start) * length, MOYA_PATH(state, wavelengths), out, tracked);
             if (out.through.black()) {
                 return Passed {};
             }
         }
-        if (paths.volumes.any() &&
-            !passVolumes(paths.surfaces, paths.textures, paths.volumes, paths.table, paths.sampler, state, shadow, reached, out, tracked, shadowed, collisions, ending)) {
+        if (paths.volumes.any() && !onward.within() &&
+            !passVolumes(paths.surfaces, paths.textures, paths.volumes, paths.table, paths.sampler, state, onward.ray, reached, out, tracked, shadowed, collisions, ending)) {
             return Passed {};
         }
         if (!hit.found()) {
@@ -501,7 +503,7 @@ MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light
                 return Passed {};
             }
         }
-        shadow.start = std::fmax(hit.distance * (1.0F + kShadowShort), hit.distance + std::numeric_limits<float>::min());
+        onward.pass(paths.surfaces);
     }
     return Passed {};
 }

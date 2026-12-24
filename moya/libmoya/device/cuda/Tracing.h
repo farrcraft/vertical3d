@@ -17,6 +17,7 @@
 #include <moya/libmoya/device/cuda/Placing.h>
 #include <moya/libmoya/device/cuda/Traversal.h>
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/geometry/figure/Front.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Primitives.h>
 #include <moya/libmoya/kernel/geometry/primitive/ShapeHit.h>
@@ -98,6 +99,7 @@ __device__ Chain chainOf(const kernel::Array<Placing> & placings, unsigned int s
         }
         const std::uint32_t id = optixGetInstanceIdFromHandle(each);
         const Placing & placing = placings[id];
+        out.part.enter(placing.figure, placing.order, out.depth);
         out.instances[out.depth] = id;
         ++out.depth;
         out.cutOut = placing.cut == Cut::Inherited ? out.cutOut : placing.cut == Cut::Out;
@@ -128,6 +130,21 @@ __device__ inline kernel::geometry::Hit hitOf(const Chain & chain, std::uint32_t
     return out;
 }
 
+/**
+ * Whether a hit is one a search for the nearest keeps in its front, which this then offers it.
+ * OptiX is told to ignore such a hit, whatever the front makes of it.
+ **/
+template <typename... F>
+__device__ bool offered(const Asking<F...> & asking, const Chain & chain, const kernel::geometry::Hit & hit) {
+    if (asking.front == nullptr || !chain.part.placed()) {
+        return false;
+    }
+    asking.front->offer(chain.part, hit, [&](const kernel::geometry::Hit & part) {
+        return countsBy<F...>(asking.kind, asking.filter, part);
+    });
+    return true;
+}
+
 template <typename... F>
 MOYA_KERNEL void Traversal<F...>::intersection() {
 #if defined(__CUDA_ARCH__)
@@ -148,7 +165,11 @@ MOYA_KERNEL void Traversal<F...>::intersection() {
         return traversal.primitives.meets(shear, chain.geometry, primitive, own, from, to, out);
     };
     const auto accepts = [&](const kernel::geometry::primitive::ShapeHit & found) {
-        return !chain.cutOut || countsBy<F...>(asking.kind, asking.filter, hitOf(chain, primitive, found.distance, found.uv, asking.time));
+        if (!chain.cutOut && !chain.part.placed()) {
+            return true;
+        }
+        const kernel::geometry::Hit met = hitOf(chain, primitive, found.distance, found.uv, asking.time);
+        return !offered(asking, chain, met) && (!chain.cutOut || countsBy<F...>(asking.kind, asking.filter, met));
     };
     kernel::geometry::primitive::ShapeHit found;
     const kernel::geometry::primitive::Form form = traversal.primitives.geometries[chain.geometry].form;
@@ -163,11 +184,12 @@ MOYA_KERNEL void Traversal<F...>::anyHit() {
 #if defined(__CUDA_ARCH__)
     const Asking<F...> & asking = asked<F...>();
     const Chain chain = chainHere(asking.traversal->placings);
-    if (!chain.cutOut) {
+    if (!chain.cutOut && !chain.part.placed()) {
         return;
     }
     const float2 uv = optixGetTriangleBarycentrics();
-    if (!countsBy<F...>(asking.kind, asking.filter, hitOf(chain, optixGetPrimitiveIndex(), optixGetRayTmax(), glm::vec2 { uv.x, uv.y }, asking.time))) {
+    const kernel::geometry::Hit met = hitOf(chain, optixGetPrimitiveIndex(), optixGetRayTmax(), glm::vec2 { uv.x, uv.y }, asking.time);
+    if (offered(asking, chain, met) || (chain.cutOut && !countsBy<F...>(asking.kind, asking.filter, met))) {
         optixIgnoreIntersection();
     }
 #endif
@@ -205,20 +227,32 @@ MOYA_KERNEL kernel::geometry::Hit Traversal<F...>::nearest(const kernel::geometr
     if (handle == 0U) {
         return out;
     }
-    const Asking<F...> asking { .traversal = this, .time = ray.time, .held = heldOf(*this, ray.time), .filter = erased(filter), .kind = kKindOf<G, F...> };
-    traverse(asking, handle, ray, OPTIX_RAY_FLAG_NONE);
-    if (!optixHitObjectIsHit()) {
-        return out;
-    }
-    const Chain chain = chainOf(placings, optixHitObjectGetTransformListSize(), [](unsigned int i) {
-        return optixHitObjectGetTransformListHandle(i);
-    });
-    glm::vec2 uv { __uint_as_float(optixHitObjectGetAttribute_0()), __uint_as_float(optixHitObjectGetAttribute_1()) };
-    if (optixGetPrimitiveType(optixHitObjectGetHitKind()) == OPTIX_PRIMITIVE_TYPE_TRIANGLE) {
-        const float2 barycentrics = optixHitObjectGetTriangleBarycentrics();
-        uv = glm::vec2 { barycentrics.x, barycentrics.y };
-    }
-    return hitOf(chain, optixHitObjectGetPrimitiveIndex(), optixHitObjectGetRayTmax(), uv, ray.time);
+    kernel::geometry::figure::Front front;
+    const Asking<F...> asking { .traversal = this,
+        .time = ray.time,
+        .held = heldOf(*this, ray.time),
+        .filter = erased(filter),
+        .kind = kKindOf<G, F...>,
+        .front = &front };
+    kernel::geometry::Ray looked = ray;
+    do {
+        traverse(asking, handle, looked, OPTIX_RAY_FLAG_NONE);
+        // a second look ends at the hit of the first, so it finds none but a figure's
+        if (!optixHitObjectIsHit()) {
+            continue;
+        }
+        const Chain chain = chainOf(placings, optixHitObjectGetTransformListSize(), [](unsigned int i) {
+            return optixHitObjectGetTransformListHandle(i);
+        });
+        glm::vec2 uv { __uint_as_float(optixHitObjectGetAttribute_0()), __uint_as_float(optixHitObjectGetAttribute_1()) };
+        if (optixGetPrimitiveType(optixHitObjectGetHitKind()) == OPTIX_PRIMITIVE_TYPE_TRIANGLE) {
+            const float2 barycentrics = optixHitObjectGetTriangleBarycentrics();
+            uv = glm::vec2 { barycentrics.x, barycentrics.y };
+        }
+        out = hitOf(chain, optixHitObjectGetPrimitiveIndex(), optixHitObjectGetRayTmax(), uv, ray.time);
+        looked.end = out.distance;
+    } while (front.again(looked.end));
+    return front.found() ? front.hit() : out;
 #else
     return out;
 #endif

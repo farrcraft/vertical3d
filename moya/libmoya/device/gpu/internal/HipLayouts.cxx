@@ -43,7 +43,7 @@ namespace v3d::moya::device::gpu::internal {
 
 HipLayout HipLayouts::layout(const geometry::Prototypes & prototypes, const glm::vec3 * points, const HipLayout * earlier, std::span<const std::uint32_t> rebuilt) {
     HipLayouts layouts(prototypes, points, earlier, rebuilt);
-    layouts.reach(kWorld, kernel::geometry::kInstanceDepth, geometry::slot::CutOuts::kNone);
+    layouts.reach(kWorld, kernel::geometry::kInstanceDepth, geometry::slot::CutOuts::kNone, false);
     layouts.out_.placed = layouts.scene(kWorld, kernel::geometry::kInstanceDepth) != kNothing;
     return std::move(layouts.out_);
 }
@@ -111,8 +111,8 @@ bool HipLayouts::left(const geometry::Instance & instance) {
 }
 
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the group and its room, then the list
-void HipLayouts::reach(std::uint32_t from, std::uint32_t room, std::uint32_t around) {
-    if (!reached_.insert(std::make_tuple(from, room, around)).second) {
+void HipLayouts::reach(std::uint32_t from, std::uint32_t room, std::uint32_t around, bool drawn) {
+    if (!reached_.insert(std::make_tuple(from, room, around, drawn)).second) {
         return;
     }
     for (const std::uint32_t index : group(from).instances) {
@@ -121,12 +121,13 @@ void HipLayouts::reach(std::uint32_t from, std::uint32_t room, std::uint32_t aro
             continue;
         }
         const std::uint32_t list = cutOuts_.within(index, around);
+        const bool part = drawn || instance.figure != 0;
         if (instance.kind == geometry::Prototype::Geometry) {
-            if (cutOuts_.reaches(instance.prototype, list)) {
+            if (part || cutOuts_.reaches(instance.prototype, list)) {
                 filtered_.insert(instance.prototype);
             }
         } else if (room > 1U) {
-            reach(instance.prototype, room - 1U, list);
+            reach(instance.prototype, room - 1U, list, part);
         }
     }
 }
@@ -214,7 +215,7 @@ std::uint32_t HipLayouts::scene(std::uint32_t from, std::uint32_t room) {
             continue;
         }
         hip::HierarchiesInput::Instance placed { .prototype = kNothing, .scene = false, .mask = instance.visibility, .frame = 0, .frames = 1 };
-        hip::Slot slot { .id = instance.id, .scene = hip::kNoScene, .geometry = 0, .cut = hip::Cut::Inherited };
+        hip::Slot slot { .id = instance.id, .scene = hip::kNoScene, .geometry = 0, .cut = hip::Cut::Inherited, .figure = instance.figure, .order = instance.order };
         if (!instance.materials.empty()) {
             slot.cut = geometry::slot::CutOuts::listed(prototypes_, instance) ? hip::Cut::Out : hip::Cut::Solid;
         }

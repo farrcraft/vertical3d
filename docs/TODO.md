@@ -110,6 +110,10 @@ whole mesh has no weights. A point whose weights are all zero should follow the 
 
 Open work on moya. [offline/](offline/README.md) describes it.
 
+[] **`out/build/cuda` does not link `hdMoya`.** The tree reads the headers of x64-Debug's dynamic
+OIDN before those of the static OIDN it links, so `v3dtest_moya_cuda` cannot be built there. Give
+the static headers the first place.
+
 [] **Two statements about varying emission are out of date.** `docs/offline/Materials.md` and the
 comment on the compiler in `moya/libmoya/material/Compile.h` say that an emission input that varies
 over a surface gives its default. `docs/offline/Lights.md` says it is shaded where it is met, and a

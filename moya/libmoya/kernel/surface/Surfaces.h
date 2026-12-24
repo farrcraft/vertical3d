@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/Array.h>
+#include <moya/libmoya/kernel/geometry/figure/Part.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 #include <moya/libmoya/kernel/geometry/Key.h>
 #include <moya/libmoya/kernel/geometry/Motion.h>
@@ -108,6 +109,9 @@ struct Surfaces {
 
     /** One when an instance is marked as a caster. **/
     std::uint32_t casters { 0 };
+
+    /** One when an instance is a part of a figure. **/
+    std::uint32_t figures { 0 };
 
     /** A time held to the shutter, as a traversal holds a ray's. **/
     MOYA_KERNEL float held(float time) const {
@@ -229,6 +233,29 @@ struct Surfaces {
             }
         }
         return false;
+    }
+
+    /** The part of a figure a hit lies on, placed when an instance of its chain names one. **/
+    MOYA_KERNEL geometry::figure::Part partOf(const geometry::Hit & hit) const {
+        geometry::figure::Part out;
+        for (std::uint32_t level = 0; level < hit.depth && level < geometry::kInstanceDepth; ++level) {
+            const std::uint32_t id = hit.instances[level];
+            if (id < byId.size && byId[id] != geometry::kNoPrimitive) {
+                out.enter(instances[byId[id]].figure, instances[byId[id]].order, level);
+            }
+        }
+        return out;
+    }
+
+    /** Whether two hits lie on parts of one figure. **/
+    MOYA_KERNEL bool together(const geometry::Hit & one, const geometry::Hit & other) const {
+        const geometry::figure::Part part = partOf(one);
+        return part.placed() && geometry::figure::together(part, one, partOf(other), other);
+    }
+
+    /** Whether one hit is drawn over another of the same figure. **/
+    MOYA_KERNEL bool over(const geometry::Hit & one, const geometry::Hit & other) const {
+        return geometry::figure::over(partOf(one), one, partOf(other), other);
     }
 
     /**

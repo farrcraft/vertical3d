@@ -40,6 +40,8 @@ struct Fixed {
  * - curves: 32768 round cubic b-spline curves of six vertices, standing like grass.
  * - instances: a rippled patch of 20000 triangles, four to a group and the group 256 times, so
  *   one patch is placed 1024 times through two levels.
+ * - cards: 200 rectangles that overlap in one plane, about fifty under the middle of the box.
+ * - figure: the same rectangles, each a part of one figure with a number of its own.
  * - motion: a grid of about 130000 triangles that rises over the shutter, and 64 patches whose
  *   instances move across it.
  *

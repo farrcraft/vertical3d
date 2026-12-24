@@ -19,12 +19,14 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <fstream>
 #include <ios>
 #include <istream>
 #include <iterator>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/filesystem.hpp>
@@ -724,6 +726,38 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_a_caster_is_marked_by_attribute_moya_test)
     BOOST_TEST(!read.heard("Attribute \"moya\""));
 }
 
+// Attribute "moya" "figure" and "order" make each instance made after them in their block a part of
+// that figure, a later 0 ends it, and a number beyond what an integer holds changes nothing
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_part_of_a_figure_is_named_by_attribute_moya_test) {
+    const Read read(world(
+        "AttributeBegin\n"
+        "Attribute \"moya\" \"int figure\" [2] \"int order\" [-4]\n"
+        "Attribute \"identifier\" \"name\" \"arm\"\n"
+        "Sphere 1 -1 1 360\n"
+        "Attribute \"moya\" \"int order\" [5]\n"
+        "Attribute \"identifier\" \"name\" \"hand\"\n"
+        "Sphere 1 -1 1 360\n"
+        "Attribute \"moya\" \"float order\" [1e12]\n"
+        "Attribute \"identifier\" \"name\" \"glove\"\n"
+        "Sphere 1 -1 1 360\n"
+        "Attribute \"moya\" \"int figure\" [0]\n"
+        "Attribute \"identifier\" \"name\" \"hat\"\n"
+        "Sphere 1 -1 1 360\n"
+        "AttributeEnd\n"
+        "Attribute \"identifier\" \"name\" \"floor\"\n"
+        "Sphere 1 -1 1 360\n"));
+    const std::vector<std::tuple<std::string, std::int32_t, std::int32_t>> parts { { "arm", 2, -4 }, { "hand", 2, 5 }, { "glove", 2, 5 }, { "hat", 0, 0 },
+        { "floor", 0, 0 } };
+    for (const auto & [name, figure, order] : parts) {
+        BOOST_TEST_CONTEXT(name) {
+            BOOST_TEST((read.value("instance", name, "figure") == scene::Value::integer(figure)));
+            BOOST_TEST((read.value("instance", name, "order") == scene::Value::integer(order)));
+        }
+    }
+    BOOST_TEST(read.heard("beyond what an integer holds"));
+    BOOST_TEST(!read.heard("Attribute \"moya\""));
+}
+
 BOOST_AUTO_TEST_CASE(moya_sceneclient_a_primitive_outside_the_world_is_not_drawn_test) {
     const Read read(std::string("Sphere 1 -1 1 360\nWorldBegin\nWorldEnd\n"));
     BOOST_TEST(read.scene().objects("sphere").empty());
@@ -745,7 +779,7 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_every_test_scene_reads_as_committed_test) 
         BOOST_TEST(read.described() == expected, file.filename().string());
         scenes++;
     }
-    BOOST_TEST(scenes == 51U);
+    BOOST_TEST(scenes == 52U);
 }
 
 /** Where an instance's transformation takes a point. **/

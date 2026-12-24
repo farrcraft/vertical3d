@@ -178,7 +178,7 @@ All seven are accepted. Each record's step holds what its research found.
 |---|---|---|---|---|
 | [1](#step-1--the-record-what-a-figure-is) | The record: what a figure is | `docs/adr` | **0338** | done |
 | [2](#step-2--the-record-a-figures-images) | The record: a figure's images | `docs/adr` | **0339** | done |
-| [3a](#step-3--the-2d-joint) | The 2D joint in the scene and the document | `api/animation/rig`, `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | open |
+| [3a](#step-3--the-2d-joint) | The 2D joint in the scene and the document | `api/animation/rig`, `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
 | [3b](#step-3--the-2d-joint) | The 2D joint posed in the views | `src/view`, `src/tool`, `src/manipulator` | — | open |
 | [4a](#step-4--slots-and-regions) | Slots and regions in the scene and the document | `src/scene`, `src/store` | 0338, 0339 | open |
 | [4b](#step-4--slots-and-regions) | The commands that build a figure | `src/command`, `src/document`, `src/app` | 0338, 0339 | open |
@@ -201,7 +201,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [16b](#step-16--the-records-a-figure-in-a-render) | The record: a figure's light | `docs/adr` | **0343** | done |
 | [16c](#step-16--the-records-a-figure-in-a-render) | The record: blend modes in a render | `docs/adr` | **0344** | done |
 | [17](#step-17--a-figure-as-geometry-and-materials) | A figure as geometry and materials | `src/scene/figure`, `api/animation/rig` | 0342, 0343, 0344 | open |
-| [18a](#step-18--what-moya-gains) | The order of a figure's parts in moya | `moya/libmoya` | 0342 | open |
+| [18a](#step-18--what-moya-gains) | The order of a figure's parts in moya | `moya/libmoya` | 0342 | done |
 | [18b](#step-18--what-moya-gains) | The blend modes in moya | `moya/libmoya` | 0344 | open |
 | [18c](#step-18--what-moya-gains) | A surface that is seen and lights nothing | `moya/libmoya` | 0343 | open |
 | [19a](#step-19--figures-rendered) | Figures in the interactive render | `src/render`, `src/view` | 0342 | open |
@@ -561,6 +561,33 @@ beside the files. What the research found:
 Cases hold a posed chain to `rig::world()` for each choice of what is inherited, with shears,
 mirrored parents and a figure turned in the world. They reparent, undo, save and read one, and key
 an angle through more than a full turn.
+
+**State, 2026-12-24: 3a is done.** The rules are under 2D joints in
+[Scene.md](../editor/Scene.md#2d-joints). `v3dtest_animation`, `v3dtest_vertical3d` and
+`v3dtest_vertical3d_device` pass. What later steps need to know:
+
+* **The joint is `item::flat::Joint`**, in `src/scene/item/flat/`, of `Item::Kind::Joint2D`. The
+  figure of step 4a can go beside it. `item::Bone` now holds only the length and the tip, and the
+  3D joint holds its own rest, because the two rests are not one type.
+* **Its numbers are a `flat::Pose`**, in place of the item's placement, which nothing reads. The
+  paths are `translation.x`, `translation.y`, `rotation`, `scale.x`, `scale.y`, `shear.x` and
+  `shear.y`. Angles are degrees in the editor and radians in the engine.
+* **`rig::compose()` and `rig::localise()`** are public, in `api/animation/rig/Compose.h`.
+  `flat::localise()` adds what a drag needs: the nearest angle, the same axis mirrored and the same
+  shear of x.
+* **`evaluation::Placed::flat`** gives the world matrix of the figure's space and the joint's
+  matrix in it. `evaluation::planeOf()` is the one place that finds the space, so step 4a changes
+  it there.
+* **A joint outside a figure** lies in the space of the nearest item above that is not a 2D joint,
+  or in the world's. The 2D joints of one such space count as one figure, and their rig names are
+  kept unique. `scene/RigNames.h` holds that rule, which step 4a narrows to the figure item.
+* **`create::joint_2d` makes the first joint**, and either command makes a 2D joint beneath one. A
+  menu item runs a command with no arguments, so the 2D kind is a command and not an argument.
+* **`joint::inherit` and `joint::rig_name`** set the other two. The rig name follows the item's name
+  until one is given.
+* **For step 3b.** `manipulator::Target` leaves 2D joints out. They are drawn and picked as 3D
+  joints are, through `Figures::enter()`. `command::Transform::Change::flat` already records a
+  drag.
 
 **3b. Posed in the views.**
 
@@ -1334,6 +1361,31 @@ What records 0342, 0343 and 0344 ask of moya, and nothing else.
 * **The cost is measured** for a figure of 200 parts that overlap, which record 0342 leaves open.
 * **RIB names the figure and the number** by an attribute moya's client reads, and constant
   primvars in the `moya:` namespace name them in USD.
+
+**State, 2026-12-24: 18a is done.** An instance has a `figure` and an `order`, in the scene, in RIB
+as `Attribute "moya" "int figure" [1] "int order" [3]`, and in USD as `primvars:moya:figure` and
+`primvars:moya:order`. [Traversal.md](../offline/Traversal.md#figures) and
+[Integrator.md](../offline/Integrator.md#through-the-parts-of-a-figure) state the rules.
+
+* **`kernel/geometry/figure`** holds `Part` and `Front`, which keep the hit in front for the CPU,
+  brute force, HIP and CUDA. The CPU compiles its search twice, so a scene without a figure does
+  none of the work.
+* **`kernel/integrate/figure`** takes a ray on below a part, for the path, shadow rays and caustics.
+  The path calls `goOn()` where it passes a surface, and a shadow ray passes one in `passing()`.
+  Those are the places where step 18b tints the ray.
+* **The cost for 200 parts, about fifty deep**, as whole renders against parts a small gap apart. On
+  the CPU an opaque figure takes 1.7 times as long, one of half opacity the same, and one of a
+  tenth 0.6 times. On the RX 6600 they take 2.9, 1.3 and 0.8 times. The numbers are in
+  `moya/bench/Baseline.md`. That leaves record 0342 standing.
+* **A scene without a figure** renders to the same bytes on the CPU and the GPU, in ten references,
+  and takes no longer.
+* **Limits.** A ray that scatters or transmits at a part leaves the figure, and does not meet the
+  parts below it. There is no medium between parts. Parts under native instances of their own in
+  USD are parts of separate figures. An emissive part under another still has light samples drawn
+  on it, which is for step 18c.
+* **OptiX's cases** are written and compiled, and join those MoyaOptix runs. The `cuda` tree does
+  not link at present, since it takes the headers of `x64-Debug`'s own OIDN before those of the
+  static OIDN it links.
 
 **18b. The blend modes.** Record 0344 asks for a surface that adds light and passes a share of each
 colour.

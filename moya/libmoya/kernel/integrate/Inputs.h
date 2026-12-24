@@ -18,6 +18,7 @@
 #include <moya/libmoya/kernel/integrate/Covered.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
 #include <moya/libmoya/kernel/integrate/Expressions.h>
+#include <moya/libmoya/kernel/integrate/figure/Onward.h>
 #include <moya/libmoya/kernel/integrate/FirstHit.h>
 #include <moya/libmoya/kernel/integrate/media/Enclosure.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
@@ -61,7 +62,8 @@ inline constexpr float kFeaturedShare = 0.5F;
 
 /**
  * The most surfaces a ray passes. A shadow ray from a light with a shadow link is blocked past
- * them. A path ends past them, and a camera ray stops looking for the media it starts in.
+ * them. A path ends past them, and a camera ray stops looking for the media it starts in. The parts
+ * of one figure count as one.
  **/
 inline constexpr std::uint32_t kMostPassed = 256;
 
@@ -286,14 +288,14 @@ MOYA_KERNEL void firstHit(const Paths<T, X> & paths, const S & state, const geom
  * as bsdf::enclosedAt() gives it. It looks at most kMostPassed hits, and tells apart at most kMostSeen surfaces.
  **/
 template <geometry::Traversal T, texture::Texels X>
-MOYA_KERNEL media::Media around(const Paths<T, X> & paths, geometry::Ray probe) {
+MOYA_KERNEL media::Media around(const Paths<T, X> & paths, const geometry::Ray & probe) {
     media::Enclosure inside[media::kMediaDepth];
     std::uint32_t found = 0;
     std::uint32_t seen[kMostSeen] {};
     std::uint32_t known = 0;
-    const geometry::EveryHit every;
-    for (std::uint32_t passed = 0; passed < kMostPassed; ++passed) {
-        const geometry::Hit hit = paths.traversal.nearest(probe, every);
+    figure::Onward onward { .ray = probe };
+    while (onward.met < kMostPassed) {
+        const geometry::Hit hit = onward.next(paths.traversal, paths.surfaces);
         if (!hit.found()) {
             break;
         }
@@ -315,7 +317,7 @@ MOYA_KERNEL media::Media around(const Paths<T, X> & paths, geometry::Ray probe) 
                 }
             }
         }
-        probe.start = std::fmax(hit.distance * (1.0F + kShadowShort), hit.distance + std::numeric_limits<float>::min());
+        onward.pass(paths.surfaces);
     }
     media::Media out;
     for (std::uint32_t i = found; i > 0U; --i) {

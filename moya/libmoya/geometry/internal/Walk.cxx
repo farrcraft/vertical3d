@@ -277,6 +277,8 @@ std::optional<std::uint32_t> Walk::instance(const scene::Handle & handle, const 
     out.doubleSided = scene_.value(handle, "doubleSided").integerArray().front() != 0;
     out.priority = scene_.value(handle, "priority").integerArray().front();
     out.caster = scene_.value(handle, "caster").integerArray().front() != 0;
+    out.figure = scene_.value(handle, "figure").integerArray().front();
+    out.order = scene_.value(handle, "order").integerArray().front();
     out.materials = materials(handle);
     const std::string & kind = scene_.schema().kind(prototype.kind).name;
     const scene::Category category = scene_.schema().category(prototype.kind);

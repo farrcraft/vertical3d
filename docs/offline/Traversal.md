@@ -42,7 +42,8 @@ A stage that traces rays takes its traversal as a template parameter, and each d
 instantiates the stages with its own. The concept `Traversal` names what one provides:
 
 - **`nearest(ray, filter)`**: the hit nearest the ray's start within its interval that the
-  filter counts, or a hit that found nothing.
+  filter counts, or a hit that found nothing. Among the parts of one figure it is the part in
+  front, as [Figures](#figures) says.
 - **`any(ray, filter)`**: whether a hit the filter counts lies within the interval. It stops at
   the first, as a shadow ray needs.
 
@@ -61,10 +62,45 @@ as [Integrator.md](Integrator.md#surfaces-that-are-cut-out) says.
 - **A traversal asks about the places beyond one the filter refuses.** A ray that passes the near
   side of a cut-out sphere, quadric or curve is asked about its far side, so the far side shows
   and casts its shadow. `primitive::nearestAccepted()` holds the rule, and both traversals call it.
-- **A traversal asks about each place on a primitive at most once for each ray**, so a filter that
-  gathers sees each surface the ray crosses once.
+- **`any()` asks about each place on a primitive at most once for each ray**, so a filter that
+  gathers sees each surface the ray crosses once. `nearest()` may ask about a hit on a figure's
+  part twice, so a filter it is given gathers nothing.
 
 Background: [ADR-0204](../adr/offline/0204-offline-stages-take-their-traversal-as-a-type.md)
+
+## Figures
+
+A cut-out figure is a drawing whose parts lie in one plane, so their distances along a ray say
+nothing about which is in front. An instance names the figure it is a part of by a whole number
+other than 0, and its place in the figure's order by another, as [Scene.md](Scene.md) says. Every
+device's `nearest()` follows these rules, which `kernel/geometry/figure/` holds.
+
+- **Among one figure's parts, the highest number a ray meets is in front**, whatever the distances
+  are, and from either side of the plane. Of two parts with one number, the instance the scene
+  made later is in front, and within a part the later triangle is.
+- **A figure stands where the nearest of its hits that count lies.** The nearest figure is met
+  first, and the hit given is its part in front, with that part's own distance. Two figures at
+  one distance have no order that a client can rely on.
+- **A surface that is no part of the figure hides what lies behind it.** Only the parts nearer than
+  the nearest such surface are compared, so a ball halfway through a figure covers what it is in
+  front of.
+- **A hit's part is that of the innermost instance of its chain that names a figure.** Everything
+  that instance places is in the part. Parts are of one figure only where the instances around
+  them are the same too, so a figure in a group that is placed twice is two figures.
+- **A `figure::Front` keeps the hit in front as a traversal finds hits in any order.** The
+  traversal offers it every hit on a part, and does not end the ray at one, so no part hides
+  another before it is seen. The front asks the filter only about a hit that would change what it
+  keeps.
+- **A ray is traced a second time in two cases**: where the part in front lies behind another
+  surface, and where hits of the figure were let go while another figure was the nearest. The
+  second look takes that figure's hits alone, up to the surface. Parts in one plane need it only
+  where a ray meets more than one figure.
+- **`any()` takes no notice of figures**, since it gives no hit.
+
+A ray that passes a part goes on to the part below it, as
+[Integrator.md](Integrator.md#through-the-parts-of-a-figure) says.
+
+Background: [ADR-0342](../adr/offline/0342-offline-a-figures-parts-are-ordered-by-number.md)
 
 ## Triangles
 
@@ -317,8 +353,9 @@ gathers.
 run of points, quadrics or curves. It is slow, and it is the reference every other traversal is
 compared with. Its `nearest()` keeps the nearest hit within the ray's interval that the filter
 counts, and its `any()` stops at the first the filter counts. It asks the filter about every hit,
-and tests each primitive once. A run hidden from the ray's kind is passed over. It traces the
-triangles as they were placed, so it is right for a ray at the time they were placed at.
+and tests each primitive once in one look over them. A run hidden from the ray's kind is passed
+over. It traces the triangles as they were placed, so it is right for a ray at the time they were
+placed at.
 
 ## The hit view
 
@@ -517,6 +554,10 @@ x86 instructions do, so every instruction set reaches the same children at the s
   face's own material, and counts a hit on a solid face. The ray carries the
   answer of the innermost instance that names one as it enters instances, so a solid surface
   costs no more than before.
+- **A search follows figures only in a scene that has one.** `Traversal::figures` says whether any
+  instance is a part. The search is compiled twice, and the one without figures does none of
+  their work. In the other, a chain carries the part of a figure it places. A hit on a part goes
+  to the search's front, and does not shorten the ray. `any()` always takes the one without.
 - **A leaf of a geometry's hierarchy tests each primitive by the geometry's form**: a triangle,
   a round or flat point, the quadric, or a segment of curves, as it stands at the ray's time.
   The test is `kernel::geometry::Primitives::meets()`, over every primitive's values at each
@@ -580,6 +621,10 @@ RT has no use for the CPU's assembly.
   has none. A custom function asks the filter itself, through `nearestAccepted()`, so the far side
   of a cut-out sphere is met. Either asks only when the hit's chain is cut out, and asks about
   each place once.
+- **A mesh a figure's chain reaches has a filter function too**, solid or not. In a search for the
+  nearest hit, it and the custom function give a hit on a part to the front and refuse it. HIP RT
+  then goes on to the parts behind it. The slots hold each instance's figure and
+  number.
 - **A hit is filled from HIP RT's**: its distance, primitive and uv, and the ray's own time. Each
   level's instance ID is its index among its HIP RT scene's instances. A table of slots for each
   scene maps it to the instance's index in the scene, and the depth counts the levels a hit
@@ -648,6 +693,9 @@ builds it from the prototypes alone.
   chain gives a cut-out material calls any-hit once for each triangle a ray crosses. A custom
   primitive asks the filter in its intersection program, through `nearestAccepted()`, and reports
   the place accepted, so its geometry turns any-hit off. Opacity micromaps are not used.
+- **A mesh a figure's chain reaches runs the any-hit program too**, and no instance of it turns
+  any-hit off. In a search for the nearest hit, the any-hit and intersection programs give a hit
+  on a part to the front and ignore it. The placings hold each instance's figure and number.
 - **A hit is filled from OptiX's**: the distance, the primitive's index within its geometry, its
   barycentrics or the `uv` the intersection program reported, and the ray's own time.
 - **What a change rebuilds depends on the render.** A render the editor's session drives builds
@@ -664,7 +712,7 @@ Background: [ADR-0193](../adr/offline/0193-offline-moya-owns-its-ray-acceleratio
 
 ## Speed
 
-`moya_bench`, in `moya/bench/`, times the hierarchies over five fixed scenes and prints one
+`moya_bench`, in `moya/bench/`, times the hierarchies over seven fixed scenes and prints one
 Markdown table. Its numbers mean something only in a Release build:
 
 ```
@@ -673,11 +721,13 @@ out/build/x64-Release/moya/bench/moya_bench.exe --isa avx2 # one
 out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alone, with a GPU back end
 ```
 
-- **There are five scenes**, each the same on every run:
+- **There are seven scenes**, each the same on every run:
   - a rippled grid of about a million small triangles.
   - 32 large triangles that cross one another.
   - 32768 round cubic curves.
   - a patch of 20000 triangles, placed 1024 times through two levels of instances.
+  - 200 rectangles that overlap in one plane, about fifty of them under the middle.
+  - the same 200 rectangles as the parts of one figure, which shows what the order costs.
   - a grid of 130000 triangles that rises over the shutter, and 64 patches whose instances move
     across it.
 - **It times each scene's gather and its build**, the build at each instruction set, and counts

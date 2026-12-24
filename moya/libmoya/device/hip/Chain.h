@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <moya/libmoya/kernel/geometry/figure/Part.h>
 #include <moya/libmoya/kernel/geometry/Hit.h>
 
 #include <cstdint>
@@ -17,6 +18,7 @@ struct Chain {
     std::uint32_t depth { 0 };
     bool cutOut { false };
     std::uint32_t geometry { 0 };
+    kernel::geometry::figure::Part part;
 };
 
 };  // namespace v3d::moya::device::hip

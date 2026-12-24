@@ -30,7 +30,8 @@ namespace v3d::moya::device::hip {
  *
  * A ray's time is held to the shutter, its kind masks the instances it meets, and a hit's chain is
  * read from the scenes' slots. The filter is asked about a hit only when the chain's material is
- * cut out.
+ * cut out, or the chain places a part of a figure. nearest() never accepts a hit on a part, since
+ * HIP RT would then pass over the parts behind it. It keeps them in a figure::Front.
  *
  * Only the HIP device's kernels define nearest() and any(). libmoya fills the traversal and passes
  * it to a kernel, and never calls either.

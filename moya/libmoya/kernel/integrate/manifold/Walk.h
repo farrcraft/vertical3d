@@ -13,6 +13,7 @@
 #include <moya/libmoya/kernel/geometry/Offset.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/geometry/Traversal.h>
+#include <moya/libmoya/kernel/integrate/figure/Onward.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/manifold/Chain.h>
 #include <moya/libmoya/kernel/integrate/manifold/Chained.h>
@@ -189,10 +190,10 @@ template <geometry::Traversal T, texture::Texels X, typename O>
 MOYA_KERNEL bool seeded(const Paths<T, X> & paths, const light::Light & light, const Origin & origin, const End & end, float time,
     const spectrum::SampledWavelengths & wavelengths, std::uint32_t most, const O & outside, Chain & out) {
     out.count = 0;
-    geometry::Ray ray = leavingOrigin(origin, end.point, end.afar, time);
-    const geometry::EveryHit every;
-    for (std::uint32_t passed = 0; passed < kMostPassed; ++passed) {
-        const geometry::Hit hit = paths.traversal.nearest(ray, every);
+    const geometry::Ray ray = leavingOrigin(origin, end.point, end.afar, time);
+    figure::Onward onward { .ray = ray };
+    while (onward.met < kMostPassed) {
+        const geometry::Hit hit = onward.next(paths.traversal, paths.surfaces);
         if (!hit.found()) {
             break;
         }
@@ -219,7 +220,7 @@ MOYA_KERNEL bool seeded(const Paths<T, X> & paths, const light::Light & light, c
             vertex.smooth = closure.singular();
             ++out.count;
         }
-        ray.start = std::fmax(hit.distance * (1.0F + kShadowShort), hit.distance + std::numeric_limits<float>::min());
+        onward.pass(paths.surfaces);
     }
     return out.count != 0U;
 }

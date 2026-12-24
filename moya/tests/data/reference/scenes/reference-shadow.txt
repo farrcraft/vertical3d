@@ -43,9 +43,11 @@ instance "Polygon 1"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "matte"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 1"
     shadow integer = 1
@@ -54,9 +56,11 @@ instance "Polygon 2"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "plastic"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "Polygon 2"
     shadow integer = 1

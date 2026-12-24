@@ -274,6 +274,11 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   attribute block, for any number but 0. A 0 ends it. An object's instance takes the attribute
   where it is placed. An instance that is not a caster is not given one, so it keeps the scene's
   0.
+- **`Attribute "moya" "int figure" [1] "int order" [3]` makes each later instance a part of a
+  cut-out figure**, to the end of its attribute block. `figure` is the figure's number, and `order`
+  the part's number in it, where the highest a ray meets is in front, as
+  [Traversal.md](Traversal.md#figures) says. Each may be given alone. A `figure` of 0 ends it. Any
+  fraction is dropped, and a number beyond a RIB integer is logged and changes nothing.
 - **`Attribute "moya" "string materialName"` names the material in force**, the one the attribute
   state's shading makes, and the scene's material has that name. The name lasts as long as the
   world. A name given again is the later material's from then on. An empty name names nothing,

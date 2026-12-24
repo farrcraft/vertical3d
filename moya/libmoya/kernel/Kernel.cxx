@@ -52,6 +52,8 @@
 #include <moya/libmoya/kernel/geometry/Between.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/BruteForce.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Cone.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/geometry/figure/Front.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/geometry/figure/Part.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Hit.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Key.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/geometry/Motion.h>  // IWYU pragma: keep
@@ -84,6 +86,9 @@
 #include <moya/libmoya/kernel/guide/Weight.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Covered.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Dimensions.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/figure/Beneath.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/figure/Onward.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/figure/Past.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Event.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/Expressions.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/FirstHit.h>  // IWYU pragma: keep

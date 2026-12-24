@@ -79,6 +79,15 @@ constexpr float kLean = 0.05F;
 constexpr float kCurveHeight = 0.3F;
 constexpr float kCurveWidth = 0.003F;
 
+/** The cards: how many, the shortest and the longest side of one, and the box around them. **/
+constexpr std::int32_t kCards = 200;
+constexpr float kShortestCard = 0.5F;
+constexpr float kLongestCard = 1.5F;
+constexpr float kCardsBox = 0.5F;
+
+/** A step through the cards' numbers that is prime to how many there are, so each has its own. **/
+constexpr std::int32_t kCardStride = 77;
+
 /** How many tiles to a side the instanced patches make, and how many moving patches. **/
 constexpr std::int32_t kTileSide = 16;
 constexpr std::int32_t kMovingSide = 8;
@@ -291,8 +300,8 @@ scene::Handle grid(scene::Scene & scene, const std::string & name, std::int32_t 
     return out;
 }
 
-/** An instance of a prototype in a group, or in the world, at its placements over the shutter. **/
-void place(scene::Scene & scene, const std::string & name, const scene::Handle & prototype, const scene::Handle & group,
+/** Places a prototype in a group, or in the world, over the shutter, and gives the instance. **/
+scene::Handle place(scene::Scene & scene, const std::string & name, const scene::Handle & prototype, const scene::Handle & group,
     const std::vector<glm::mat4> & placements) {
     const scene::Handle instance = scene.create("instance", name);
     scene.set(instance, "prototype", scene::Value::handle(prototype));
@@ -301,7 +310,7 @@ void place(scene::Scene & scene, const std::string & name, const scene::Handle &
     }
     if (placements.size() == 1) {
         scene.set(instance, "transform", scene::Value::matrix(placements.front()));
-        return;
+        return instance;
     }
     std::vector<float> times;
     std::vector<scene::Value> values;
@@ -310,6 +319,7 @@ void place(scene::Scene & scene, const std::string & name, const scene::Handle &
         values.push_back(scene::Value::matrix(placements[sample]));
     }
     scene.set(instance, "transform", times, values);
+    return instance;
 }
 
 /** A placement that scales by a factor and then moves by an offset. **/
@@ -403,6 +413,32 @@ Fixed instances(float scale) {
         for (std::int32_t column = 0; column < kTileSide; ++column) {
             const float half = 1.0F / static_cast<float>(kTileSide);
             place(made, "tile " + std::to_string(row) + " " + std::to_string(column), tile, {}, { placed(middleOf(column, row, kTileSide, 0.0F), half) });
+        }
+    }
+    return out;
+}
+
+/** The cards in one plane, as parts of one figure or of none. **/
+Fixed cards(const std::string & name, bool figure) {
+    Fixed out = empty(name, -kCardsBox, kCardsBox);
+    scene::Scene & made = *out.scene;
+    // NOLINTNEXTLINE(bugprone-random-generator-seed) - every run builds the same scene
+    std::mt19937 random(kSeed);
+    std::uniform_real_distribution<float> size(kShortestCard, kLongestCard);
+    std::uniform_real_distribution<float> share(0.0F, 1.0F);
+    for (std::int32_t card = 0; card < kCards; ++card) {
+        const glm::vec2 side { size(random), size(random) };
+        const glm::vec2 low = glm::vec2 { -1.0F } + ((glm::vec2 { 2.0F } - side) * glm::vec2 { share(random), share(random) });
+        const std::string named = "card " + std::to_string(card);
+        const scene::Handle mesh = made.create("mesh", named);
+        made.set(mesh, "P",
+            scene::Value::points({ { low.x, low.y, 0.0F }, { low.x + side.x, low.y, 0.0F }, { low.x + side.x, low.y + side.y, 0.0F }, { low.x, low.y + side.y, 0.0F } }));
+        made.set(mesh, "vertices", scene::Value::integers({ 4 }));
+        made.set(mesh, "indices", scene::Value::integers({ 0, 1, 2, 3 }));
+        const scene::Handle placed = place(made, named, mesh, {}, { glm::mat4(1.0F) });
+        if (figure) {
+            made.set(placed, "figure", scene::Value::integer(1));
+            made.set(placed, "order", scene::Value::integer((card * kCardStride) % kCards));
         }
     }
     return out;
@@ -921,7 +957,7 @@ boost::shared_ptr<scene::Scene> hairLock(float scale, std::uint32_t side, std::u
 }
 
 std::vector<Fixed> scenes(float scale) {
-    std::vector<Fixed> out { smallTriangles(scale), largeTriangles(), curves(scale), instances(scale), motion(scale) };
+    std::vector<Fixed> out { smallTriangles(scale), largeTriangles(), curves(scale), instances(scale), cards("cards", false), cards("figure", true), motion(scale) };
     for (const Fixed & fixed : out) {
         fixed.scene->commit();
         fixed.scene->apply();

@@ -152,6 +152,32 @@ At AVX2 in the same run, the CPU's first picture came 1966.6 ms after nothing. I
 change. Its volumes took no time. The GPU's take about 31 ms after each edit that makes the
 surfaces again, in a room with no volume.
 
+## The parts of a figure
+
+200 rectangles that overlap in one plane, first as cards and then as the parts of one figure. About
+fifty lie under the middle. They were run in the `hip-release` build on the same machine, with
+nothing else running.
+
+| scene | device | primitives | coherent Mrays/s | hit % | incoherent Mrays/s | hit % |
+|---|---|---:|---:|---:|---:|---:|
+| cards | CPU, avx2 | 400 | 7.83 | 97.8 | 16.61 | 32.1 |
+| figure | CPU, avx2 | 400 | 1.14 | 97.8 | 2.93 | 32.1 |
+| cards | HIP on AMD Radeon RX 6600, gfx1032 | 400 | 1.66 | 97.8 | 1.04 | 32.1 |
+| figure | HIP on AMD Radeon RX 6600, gfx1032 | 400 | 1.09 | 97.8 | 0.65 | 32.1 |
+
+A ray through the figure looks at every part it meets, so its cost grows with the depth of the
+stack.
+
+The same rectangles were rendered under a dome, in front of a floor, at 512 by 512 pixels and 64
+samples. As a figure they lie in one plane, and as cards each stands 0.0001 behind the one before.
+Each time is the faster of two whole runs of `moya`, in seconds.
+
+| opacity | CPU, figure | CPU, cards | HIP, figure | HIP, cards |
+|---:|---:|---:|---:|---:|
+| 1 | 14.3 | 8.3 | 18.3 | 6.2 |
+| 0.5 | 17.3 | 18.0 | 25.5 | 19.0 |
+| 0.1 | 20.5 | 32.4 | 34.0 | 44.3 |
+
 ## Sorting on the GPU
 
 The painted room and the mixed room on the GPU, shaded unsorted and sorted by material. They

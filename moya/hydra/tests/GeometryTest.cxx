@@ -558,6 +558,8 @@ BOOST_AUTO_TEST_CASE(hydra_a_primvar_in_moyas_namespace_sets_its_parameter_test)
     string primvars:moya:profile = "flat"
     int primvars:moya:priority = 2
     bool primvars:moya:camera = 0
+    int primvars:moya:figure = 7
+    int primvars:moya:order = -3
 }
 def BasisCurves "wrong" {
     uniform token type = "linear"
@@ -588,6 +590,8 @@ def Mesh "flat" {
     holds(described, "curves \"/lock\"", "profile string = \"flat\"");
     holds(described, "instance \"/lock\"", "priority integer = 2");
     holds(described, "instance \"/lock\"", "camera integer = 0");
+    holds(described, "instance \"/lock\"", "figure integer = 7");
+    holds(described, "instance \"/lock\"", "order integer = -3");
     holds(described, "curves \"/wrong\"", "profile string = \"round\"");
     holds(described, "instance \"/wrong\"", "priority integer = 0");
     holds(described, "sphere \"/ball\"", "radius float = 2");

@@ -334,7 +334,7 @@ v3d::rib::Accepted SceneClient::motionEnd() {
 v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "identifier", { "name" } },
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
-        { "shade", { "intersectpriority" } }, { "moya", { "caster", "materialName", "materials" } } };
+        { "shade", { "intersectpriority" } }, { "moya", { "caster", "figure", "materialName", "materials", "order" } } };
     const auto read = kRead.find(name);
     state_->warnings.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
@@ -345,14 +345,13 @@ v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::r
         displacementBound(parameters);
     }
     if (name == "shade" && parameters.has("intersectpriority")) {
-        const float given = parameters.number("intersectpriority", 0.0F);
-        const std::optional<std::int32_t> priority = v3d::type::toInteger(given, v3d::rib::integerRange);
-        if (!priority) {
-            state_->warnings.once("priority " + std::to_string(given),
-                "an intersection priority of " + std::to_string(given) + " is beyond what an integer holds, and is not used");
-        } else {
-            state_->current.priority = *priority;
-        }
+        whole(parameters, "intersectpriority", "an intersection priority", state_->current.priority);
+    }
+    if (name == "moya" && parameters.has("figure")) {
+        whole(parameters, "figure", "a figure", state_->current.figure);
+    }
+    if (name == "moya" && parameters.has("order")) {
+        whole(parameters, "order", "an order in a figure", state_->current.order);
     }
     if (name == "moya" && parameters.has("caster")) {
         state_->current.caster = parameters.number("caster", 0.0F) != 0.0F;
@@ -361,6 +360,16 @@ v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::r
         nameMaterials(parameters);
     }
     return {};
+}
+
+void SceneClient::whole(const v3d::rib::ParameterList & parameters, const std::string & name, const std::string & what, std::int32_t & out) {
+    const float given = parameters.number(name, 0.0F);
+    const std::optional<std::int32_t> held = v3d::type::toInteger(given, v3d::rib::integerRange);
+    if (!held) {
+        state_->warnings.once(name + " " + std::to_string(given), what + " of " + std::to_string(given) + " is beyond what an integer holds, and is not used");
+        return;
+    }
+    out = *held;
 }
 
 void SceneClient::nameMaterials(const v3d::rib::ParameterList & parameters) {
@@ -481,6 +490,10 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
     }
     if (state_->current.caster) {
         scene_.set(placed, "caster", scene::Value::integer(1));
+    }
+    if (state_->current.figure != 0) {
+        scene_.set(placed, "figure", scene::Value::integer(state_->current.figure));
+        scene_.set(placed, "order", scene::Value::integer(state_->current.order));
     }
     if (state_->current.group.valid()) {
         // an object's geometry takes the material in force where the object is placed

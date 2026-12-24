@@ -65,6 +65,13 @@ struct Instance {
     /** Whether it is marked as a caster, whose refracted caustics manifold walks find. **/
     bool caster { false };
 
+    /**
+     * The figure it is a part of, or zero for none, and its number in the figure's order. Of two
+     * parts a ray meets, the one of the higher number is in front.
+     **/
+    std::int32_t figure { 0 };
+    std::int32_t order { 0 };
+
     /** The material of a slot, or kernel::surface::kNoMaterial for one its list has none for. **/
     std::uint32_t materialOf(std::uint32_t slot) const {
         return slot < materials.size() ? materials[slot] : kernel::surface::kNoMaterial;

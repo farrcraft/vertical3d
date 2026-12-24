@@ -88,8 +88,11 @@ Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const
             .materials = static_cast<std::uint32_t>(slotMaterials.size()),
             .materialCount = static_cast<std::uint32_t>(instance.materials.size()),
             .priority = instance.priority,
-            .caster = instance.caster ? 1U : 0U });
+            .caster = instance.caster ? 1U : 0U,
+            .figure = instance.figure,
+            .order = instance.order });
         casters_ = casters_ || instance.caster;
+        figures_ = figures_ || instance.figure != 0;
         slotMaterials.insert(slotMaterials.end(), instance.materials.begin(), instance.materials.end());
         keys.insert(keys.end(), instance.keys.begin(), instance.keys.end());
         most = instance.id + 1U > most ? instance.id + 1U : most;
@@ -146,7 +149,8 @@ kernel::surface::Surfaces Surfaces::view() const {
         .open = open_,
         .close = close_,
         .media = media_ ? 1U : 0U,
-        .casters = casters_ ? 1U : 0U };
+        .casters = casters_ ? 1U : 0U,
+        .figures = figures_ ? 1U : 0U };
 }
 
 };  // namespace v3d::moya::geometry

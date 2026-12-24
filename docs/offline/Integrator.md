@@ -311,6 +311,28 @@ passes any number of them in one traversal, with no limit on how many.
 
 Background: [ADR-0227](../adr/offline/0227-offline-opacity-is-tested-inside-the-traversal.md)
 
+### Through the parts of a figure
+
+The parts of a cut-out figure lie in one plane, and a ray meets the one in front by its number, as
+[Traversal.md](Traversal.md#figures) says.
+
+- **A part that a filter does not keep is not met.** A camera or an indirect ray meets the highest
+  number it keeps. A shadow ray carries what every part of the figure lets through.
+- **A path that passes a hit by goes on from the same place to the parts below it.** It passes one
+  by where a material has no surface, or at the boundary of a medium. `figure::Beneath` counts no
+  hit of the figure that is not below the part passed last. The path leaves the figure when it
+  meets something else, and then starts just past the farthest part it passed.
+- **`figure::Onward` does the same for a search that passes surfaces one at a time.** Such a search
+  finds the media a ray starts in, and the chain of a caustic. A shadow ray makes one in a scene
+  with media or under a light with a shadow link.
+- **No medium lies between two parts**, so a ray is not tracked from one to the next. The parts of
+  one figure count as one surface towards the most a ray passes.
+- **A path that scatters off a part leaves the figure.** A bounce, a transmission and a light
+  sample start off the surface, so they do not meet the figure's other parts at that place. A
+  part casts no shadow on another of its figure, and glass does not show the part below it.
+
+Background: [ADR-0342](../adr/offline/0342-offline-a-figures-parts-are-ordered-by-number.md)
+
 ## Media
 
 A path carries the media it is inside, and along each ray it tracks through them at its four

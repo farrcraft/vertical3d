@@ -42,10 +42,11 @@ BOOST_AUTO_TEST_CASE(moya_stages_the_guiding_scenes_agree_with_their_rib_files_t
 
 /**
  * The paths scenes in USD: RI's matte surface under a dome, RI's standard lights, UsdLux's lights
- * of every shape, an IES profile, light linking and mesh lights.
+ * of every shape, an IES profile, light linking, mesh lights and a figure of parts in one plane.
  *
  * Passes before the change: the delegate has read every light the scenes use since it first read
- * lights. The case holds what it reads to what the RIB client reads from the same scenes.
+ * lights, and reads every primvar in moya's namespace. The case holds what it reads to what the
+ * RIB client reads from the same scenes.
  **/
 BOOST_AUTO_TEST_CASE(moya_stages_the_paths_scenes_agree_with_their_rib_files_test) {
     holdEach(pathsStages());
@@ -90,6 +91,14 @@ const std::vector<Stage> & guidingStages() {
 /** The paths scenes. **/
 const std::vector<Stage> & pathsStages() {
     static const std::vector<Stage> stages {
+        Stage { .name = "paths-figure",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sun", "light 1" }, { "/backdrop", "floor" },
+                { "/part1", "scarf" }, { "/part2", "head" }, { "/part3", "body" }, { "/part4", "arm" }, { "/part5", "cape" },
+                { "/roller", "ball" }, { "/Looks/grey", "material" }, { "/Looks/grey/surface", "grey" },
+                { "/Looks/scarf", "material 2" }, { "/Looks/scarf/surface", "scarf" }, { "/Looks/head", "material 3" },
+                { "/Looks/head/surface", "head" }, { "/Looks/body", "material 4" }, { "/Looks/body/surface", "body" },
+                { "/Looks/arm", "material 5" }, { "/Looks/arm/surface", "arm" }, { "/Looks/cape", "material 6" },
+                { "/Looks/cape/surface", "cape" } } },
         Stage { .name = "paths-furnace",
             .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sphere", "Sphere 1" }, { "/Looks/matte", "matte" },
                 { "/Looks/matte/surface", "matte" } } },

@@ -16,6 +16,7 @@
 #include <moya/libmoya/kernel/integrate/Covered.h>
 #include <moya/libmoya/kernel/integrate/Dimensions.h>
 #include <moya/libmoya/kernel/integrate/Event.h>
+#include <moya/libmoya/kernel/integrate/figure/Past.h>
 #include <moya/libmoya/kernel/integrate/Inputs.h>
 #include <moya/libmoya/kernel/integrate/LightSamples.h>
 #include <moya/libmoya/kernel/integrate/manifold/Caustics.h>
@@ -154,6 +155,9 @@ MOYA_KERNEL bool scatter(const Paths<T, X> & paths, const surface::ShadingPoint 
         MOYA_PATH(state, throughput) /= survival;
     }
     MOYA_PATH(state, ray) = leavingRay(point, drawn.incoming, MOYA_PATH(state, ray).time, geometry::kIndirectRay);
+    if (paths.surfaces.figures != 0U) {
+        MOYA_PATH(state, within) = 0.0F;
+    }
     return true;
 }
 
@@ -240,15 +244,15 @@ MOYA_KERNEL spectrum::SampledSpectrum leaving(const Paths<T, X> & paths, const g
 
 /**
  * Whether a path passes by the surface a hit met, as no bounce, as passesBy() says. It goes on
- * from just past the hit.
+ * from just past the hit, or from the same place where the hit is on a part of a figure.
  **/
 template <texture::Texels X, typename S>
 MOYA_KERNEL bool passedBy(const surface::Surfaces & surfaces, const X & textures, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point) {
     if (!passesBy(surfaces, textures, MOYA_PATH(state, media), hit, point)) {
         return false;
     }
-    geometry::Ray & ray = MOYA_PATH(state, ray);
-    ray.start = std::fmax(hit.distance * (1.0F + kShadowShort), hit.distance + std::numeric_limits<float>::min());
+    MOYA_PATH(state, passes) += MOYA_PATH(state, within) > 0.0F ? 0U : 1U;
+    figure::goOn(surfaces, hit, MOYA_PATH(state, ray), MOYA_PATH(state, within));
     return true;
 }
 
@@ -427,19 +431,26 @@ MOYA_KERNEL Stage reached(const S & state) {
 /**
  * The intersect stage: the path's ray traced to its nearest hit. A ray passes through a surface
  * that is cut out with a chance of one minus its opacity, drawn from the bounce's own draw. In a
- * scene a path is tracked through, the path goes to the medium stage next.
+ * scene a path is tracked through, the path goes to the medium stage next. A path within a figure
+ * meets the parts beneath the one it passed last, and leaves the figure when it meets none.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL Stage intersect(const Paths<T, X> & paths, S & state) {
-    const geometry::Ray & ray = MOYA_PATH(state, ray);
+    geometry::Ray & ray = MOYA_PATH(state, ray);
+    const bool within = paths.surfaces.figures != 0U && MOYA_PATH(state, within) > 0.0F;
+    const geometry::Hit passed = within ? MOYA_PATH(state, hit) : geometry::Hit {};
     const opacity::Keeping<X> filter { .surfaces = paths.surfaces,
         .textures = paths.textures,
         .ray = ray,
         .sampler = paths.sampler,
         .pixel = MOYA_PATH(state, pixel),
         .sample = MOYA_PATH(state, sample),
-        .dimension = bounceDimension(MOYA_PATH(state, bounces), kOpacity) };
+        .dimension = bounceDimension(MOYA_PATH(state, bounces), kOpacity),
+        .passed = within ? &passed : nullptr };
     MOYA_PATH(state, hit) = paths.traversal.nearest(ray, filter);
+    if (within) {
+        figure::leave(paths.surfaces, passed, MOYA_PATH(state, hit), ray, MOYA_PATH(state, within));
+    }
     return tracks(paths) ? Stage::Medium : reached(state);
 }
 
@@ -447,11 +458,15 @@ MOYA_KERNEL Stage intersect(const Paths<T, X> & paths, S & state) {
  * The medium stage: track() tracks the path through the medium it is in, along its ray up to the
  * hit, or to the ray's end when it met nothing. A path that scatters in the medium traces its new
  * ray next, and one the medium absorbs ends. A camera ray's collision in a medium is its first
- * hit, as tracking records it.
+ * hit, as tracking records it. Nothing lies between two parts of a figure, so a path that passes
+ * from one to the next is not tracked.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL Stage shadeMedium(const Paths<T, X> & paths, S & state) {
     const geometry::Hit & hit = MOYA_PATH(state, hit);
+    if (paths.surfaces.figures != 0U && MOYA_PATH(state, within) > 0.0F) {
+        return reached(state);
+    }
     const std::uint64_t mark = texture::started(paths.textures);
     const media::Tracked tracked = media::track(paths, state, hit.found() ? hit.distance : MOYA_PATH(state, ray).end, MOYA_PATH(state, collisions));
     texture::finished(paths.textures, texture::Work::Tracking, mark);
@@ -498,7 +513,6 @@ MOYA_KERNEL Stage shadeSurface(const Paths<T, X> & paths, S & state) {
     if (met == geometry::kNoPrimitive) {
         point = paths.surfaces.at(hit, ray);
         if (passedBy(paths.surfaces, paths.textures, state, hit, point)) {
-            ++MOYA_PATH(state, passes);
             return MOYA_PATH(state, passes) >= kMostPassed ? Stage::Ended : Stage::Intersect;
         }
     }

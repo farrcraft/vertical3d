@@ -321,6 +321,36 @@ BOOST_AUTO_TEST_CASE(moya_cuda_layout_cut_out_chains_run_any_hit_test) {
     BOOST_TEST(world.instances[2].mask == kernel::geometry::kEveryRay);
 }
 
+// a mesh that places a part of a figure runs the any-hit program, and no instance that places it
+// turns that off, whatever solid material it names. The placings carry the figure and the number
+BOOST_AUTO_TEST_CASE(moya_cuda_layout_a_figures_parts_run_any_hit_test) {
+    geometry::Prototypes prototypes = shuttered();
+    prototypes.materials.push_back(kernel::surface::Material {});
+    const std::uint32_t drawn = meshOf(prototypes, { triangle(0.0F) });
+    const std::uint32_t plain = meshOf(prototypes, { triangle(1.0F) });
+    const std::uint32_t inner = groupOf(prototypes);
+    const std::uint32_t inside = placed(prototypes, geometry::Prototype::Geometry, drawn, inner, { 0U });
+    const std::uint32_t carrier = placed(prototypes, geometry::Prototype::Group, inner);
+    const std::uint32_t alone = placed(prototypes, geometry::Prototype::Geometry, drawn, geometry::Group::kWorld, { 0U });
+    placed(prototypes, geometry::Prototype::Geometry, plain, geometry::Group::kWorld, { 0U });
+    prototypes.instances[carrier].figure = 3;
+    prototypes.instances[carrier].order = -2;
+    const CudaLayout layout = laidOut(prototypes);
+
+    BOOST_TEST(inputOf(layout, drawn).anyHit);
+    BOOST_TEST(!inputOf(layout, plain).anyHit);
+    BOOST_TEST(layout.placings[carrier].figure == 3);
+    BOOST_TEST(layout.placings[carrier].order == -2);
+    BOOST_TEST(layout.placings[inside].figure == 0);
+    BOOST_TEST(layout.placings[alone].figure == 0);
+    BOOST_REQUIRE(layout.input.scenes.size() == 2U);
+    BOOST_TEST(!layout.input.scenes.front().instances[0].solid);
+    const cuda::StructuresInput::Scene & world = layout.input.scenes.back();
+    BOOST_REQUIRE(world.instances.size() == 3U);
+    BOOST_TEST(!world.instances[1].solid);
+    BOOST_TEST(world.instances[2].solid);
+}
+
 // a mesh runs the any-hit program where one of its faces takes a cut-out material, and not where
 // its instance lists one that none of them takes. The instance itself is cut out either way
 BOOST_AUTO_TEST_CASE(moya_cuda_layout_a_cut_out_face_runs_any_hit_test) {

@@ -38,7 +38,7 @@ const Run & shortPass() {
 BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_every_scene_test) {
     const Run & run = shortPass();
     BOOST_TEST_REQUIRE(run.succeeded, run.printed);
-    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "motion" }) {
+    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "cards", "figure", "motion" }) {
         const std::vector<std::vector<std::string>> rows = rowsOf(run.printed, scene);
         BOOST_TEST_REQUIRE(rows.size() == 1U, scene);
         // the cells after the leading bar: scene, isa, primitives, gather, build, bytes, coherent
@@ -200,7 +200,7 @@ BOOST_AUTO_TEST_CASE(moya_bench_a_short_pass_times_the_delegate_over_stages_test
         }
         return out;
     };
-    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "motion", "painted room" }) {
+    for (const char * scene : { "small triangles", "large triangles", "curves", "instances", "cards", "figure", "motion", "painted room" }) {
         const std::vector<std::vector<std::string>> rows = ofSize(scene, true);
         BOOST_TEST_REQUIRE(rows.size() == 1U, scene << " has " << rows.size() << " rows in:\n" << run.printed);
         BOOST_TEST(std::stod(rows.front()[2]) > 0.0, scene);

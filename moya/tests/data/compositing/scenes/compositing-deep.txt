@@ -29,9 +29,11 @@ instance "card"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "material 3"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "card"
     shadow integer = 1
@@ -40,9 +42,11 @@ instance "pane"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "material 2"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "pane"
     shadow integer = 1
@@ -51,9 +55,11 @@ instance "wall"
     camera integer = 1
     caster integer = 0
     doubleSided integer = 1
+    figure integer = 0
     group handle = none
     indirect integer = 1
     material handle[1] = material "material"
+    order integer = 0
     priority integer = 0
     prototype handle = mesh "wall"
     shadow integer = 1

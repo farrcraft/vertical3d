@@ -26,7 +26,8 @@ namespace v3d::moya::device::gpu {
  *   for every time it is sampled at. A moving mesh's points at each key are its points then, held
  *   in moving until they are placed in the GPU's memory. A box at a key bounds its primitive from
  *   the key before to the key after.
- * - **A mesh some cut-out chain reaches runs the any-hit program**, and every other turns it off.
+ * - **A mesh runs the any-hit program** where some cut-out chain, or one that places a part of a
+ *   figure, reaches it. Every other turns it off.
  * - **A group is one scene for each depth its instances are placed at.** An instance that would
  *   be deeper in a chain than kernel::geometry::kInstanceDepth is left out. An instance visible
  *   to no kind of ray, an instance of a volume, and an instance of what places nothing are too.
