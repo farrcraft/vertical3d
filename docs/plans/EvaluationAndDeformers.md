@@ -394,6 +394,71 @@ Cases render, pick and export a mesh with the tests' deformer. They check that t
 uploads nothing for a frame that changed nothing. moya's motion blur of a deforming mesh is not in
 this step: [M12](../roadmap/production/m12-Caches.md) brings motion blur from the editor.
 
+**State, 2026-12-23: the owner chose option A for ADR-0333, and the record is not yet drafted.**
+Nothing else of the step is started. The options, weighed:
+
+* **A. Keep what the format can hold and bake the rest.** Blend shapes stay named targets
+  with keyed weights. A lattice or wrap that does not move is written as the mesh's shape.
+  One that moves becomes points at each frame in USD, and in glTF the fewest targets that keep
+  every point within a set distance. A note names what was baked. A blend shape beneath a moving
+  lattice loses its own weight, and baked glTF normals are approximate.
+* **B. As A, with one glTF target for each frame.** It is exact, normals included, and takes 119
+  targets where fitting needed 8. Bevy allows 256.
+* **C. Bake everything, blend shapes included.** One rule, but a game cannot set an expression.
+* **D. One frame, with a note.** The motion is lost.
+* **E. Leave the deformers out, with a note.** The file shows a shape the editor never showed.
+* **F. Refuse the export until the artist bakes.** It stops exports that could be right.
+* **G. Convert the motion to joints and a skin.** The engine's games play only this today. It is
+  approximate, needs M7, and suits a command of its own later.
+
+**What the tree does today:**
+
+* **`api/interchange`'s neutral scene** has no targets, weight channels or keyed points. The glTF
+  reader notes morph targets and drops them. The USD reader reads keyed points at rest, with a
+  note, so baked USD points read back at rest until it takes them.
+* **`api/asset/media`** drops a model's morph weights and reports nothing, because `Model` has no
+  targets. A 3D game shows the rest shape of any file that uses them. Cut-out rigs read both.
+* **hdMoya** samples keyed points over the shutter. It does not read UsdSkel, so blend shapes
+  written that way render undeformed. OpenUSD's `HdSiExtComputationPrimvarPruningSceneIndex` may
+  present them as points, and has to be tried. Step 9 brings this or says it is missing.
+
+**What Blender 5.3 writes**, checked by a script on a sheet over 24 frames. It warned of no loss.
+
+| Stack | glTF | glTF, Apply Modifiers | USD |
+|---|---|---|---|
+| Shape keys | Named targets and weights | The same | `BlendShape` with a one-joint skeleton |
+| Keyed lattice | Undeformed mesh | The first frame's shape | Points and normals at each frame |
+| Both | Targets, lattice lost | Not settled | `BlendShape`, lattice lost |
+
+* **It holds an imported weight between 0 and 1.** A fitted direction that needs a negative weight
+  has to be written as two targets.
+* **A USD mesh cannot be relied on to hold baked points and blend shapes together.** OpenUSD's
+  `BakeSkinning` ignored keyed points on a mesh with blend shapes, and moved nothing without a
+  bound skeleton.
+
+**How many targets a baked motion needs**, on a rod of 320 points over 120 frames, to 0.001 of its
+height, before splitting for sign:
+
+| Motion | Kept frames, blended in pairs | Fitted targets | Worst normal error |
+|---|---|---|---|
+| One eased pose | 1 | 1 | 1.0 degrees |
+| Sway of three control layers | 119 | 4 | 2.6 degrees |
+| A bulge travelling along it | 79 | 12 | 5.6 degrees |
+
+The sway took 522 KB with 119 targets and 43 KB with 8 split ones, positions only. The normals were
+fitted from the points' weights alone.
+
+**Other tools**, from their documents and source:
+
+* **[glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)** sets no limit on
+  targets, and asks a client for four with normals. It applies targets before a skin.
+* **[Houdini](https://www.sidefx.com/docs/houdini/nodes/out/gltf-.html)** writes a glTF target for
+  each frame.
+* **Maya's USD writer**, in its
+  [source](https://github.com/Autodesk/maya-usd/blob/dev/lib/usd/translators/meshWriter.cpp), fails
+  on another deformer beside a blend shape and asks for a bake.
+* **Not checked**: Houdini's USD export, and how Unity, Unreal and Godot import many targets.
+
 ### Step 7 — Results cached by time
 
 * **A kept result is found by its inputs and its time.** Playing a range again computes nothing.
