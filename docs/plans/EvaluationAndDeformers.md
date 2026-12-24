@@ -85,7 +85,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | done |
 | [6a](#step-6--every-reader-takes-evaluated-geometry) | The views, the picker and the renders take evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render` | 0331 | done |
 | [6b](#step-6--every-reader-takes-evaluated-geometry) | Targets, weights and keyed points in the neutral scene | `api/interchange` | **0333** | done |
-| [6c](#step-6--every-reader-takes-evaluated-geometry) | The exports take evaluated geometry | `src/scene/exchange` | 0333 | open |
+| [6c](#step-6--every-reader-takes-evaluated-geometry) | The exports take evaluated geometry | `src/scene/exchange` | 0333 | done |
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | open |
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | open |
 | [9](#step-9--blend-shapes) | Blend shapes | `src/scene`, `src/command`, `api/interchange` | 0331, 0333 | open |
@@ -421,13 +421,9 @@ Cases render, pick and export a mesh with the tests' deformer. They check that t
 uploads nothing for a frame that changed nothing. moya's motion blur of a deforming mesh is not in
 this step: [M12](../roadmap/production/m12-Caches.md) brings motion blur from the editor.
 
-**State, 2026-12-23: the record is accepted, and no code of the step is started.** The owner chose
-option A, and
+**State, 2026-12-24: done, in the three parts below. M7 can start.** The owner chose option A, and
 [ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) records
-it. The rest of the step is left: every reader, and the section of
-[Files.md](../editor/Files.md#the-scene-an-export-writes) on the scene an export writes, which
-states the record's rule once the exports follow it. This step sets the distance a baked glTF point
-may be off by. The owner also chose what a blend shape beneath a still lattice or wrap is written
+it. The owner also chose what a blend shape beneath a still lattice or wrap is written
 as. It keeps its weight if it stays within that distance at every frame, and is baked if not.
 
 The options, weighed:
@@ -455,7 +451,8 @@ The options, weighed:
   targets. A 3D game shows the rest shape of any file that uses them. Cut-out rigs read both.
 * **hdMoya** samples keyed points over the shutter. It does not read UsdSkel, so blend shapes
   written that way render undeformed. OpenUSD's `HdSiExtComputationPrimvarPruningSceneIndex` may
-  present them as points, and has to be tried. Step 9 brings this or says it is missing.
+  present them as points, and has to be tried. Step 15 of
+  [JointsAndSkins](JointsAndSkins.md) brings this.
 
 **What Blender 5.3 writes**, checked by a script on a sheet over 24 frames. It warned of no loss.
 
@@ -540,6 +537,34 @@ with its placement, so `scene::Visitor` changed, and every visitor with it.
 * **`batch_deforms_each_frame_test` compares pictures.** The suite had read them as text, which ends
   at a PNG's eighth byte, so its other picture comparison had compared nothing. It passes now that
   the pictures are read whole.
+
+**State of 6c, 2026-12-24: done.** glTF and USD exports write a deformed mesh as ADR-0333 says, and
+[Files.md](../editor/Files.md#deformed-meshes) states the rule. The code is in
+`vertical3d/src/scene/exchange/`: `Deformation` sorts and bakes one item's deformers, `Fit` fits
+targets to a motion, and `Baking` tells them what a format holds. The cases are
+`ExportDeformedTest`, `FitTest` and one in `DocumentTest`. Their deformers are the tests' own, a
+blend shape among them.
+
+* **A baked glTF point may be off by a 2,000th of the mesh's size, and a normal by five degrees.**
+  The size is that of the box round the points the item holds, from corner to corner. The points
+  and the normals are fitted together.
+* **How many targets that takes**, split for sign, on a rod of 320 points over 120 frames:
+
+  | Motion | Points alone | With normals to 5 degrees | To 2 degrees |
+  |---|---|---|---|
+  | One eased pose | 1 | 1 | 1 |
+  | Sway of three control layers | 8 | 14 | 20 |
+  | A bulge travelling along it | 23 | 23 | 26 |
+
+* **Step 9 says which kind is a blend shape.** `Baking::blends` asks it of a kind, and
+  `Document::exportScene()` leaves it empty, since the editor has none. Once `deform::Kind` answers
+  it, the exporter can ask the kind, and the function goes. The exporter takes each number of a
+  blend shape as the weight of an offset. A blend shape that is off is left out with no note.
+* **Step 9 also checks files made from a real blend shape**, in a reader that is not ours, with one
+  carried through a bend among them.
+* **Steps 10 and 11 tell `Deformation` when a deformer moves.** It runs the stack itself, from the
+  numbers and the points the item holds, and takes a deformer to move when its numbers do. A lattice
+  or a wrap moves with another item as well.
 
 ### Step 7 — Results cached by time
 

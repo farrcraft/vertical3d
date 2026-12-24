@@ -151,6 +151,10 @@ changes nothing in the project.
   as a curve or a crease in glTF, is left out. The notice says
   how many things were left out, and the log lists them. A USD file keeps the scene's unit of
   length, and a glTF file is in metres.
+- **Deformers** are baked, since neither format has them. The file holds the mesh as the editor
+  shows it. If a deformer is keyed, USD holds the mesh's points at each frame. glTF holds shapes to
+  blend between, which can differ from the editor by about a pixel when the mesh fills the picture.
+  The notice says how many deformers were baked, and the log lists them.
 - **RIB** is the scene format moya reads. A file of the same name ending in `.mtlx`, beside it,
   holds the materials when a mesh wears one. The file renders the current frame, as a render
   would, with the same render settings, from the selected camera, else from the view. Rendering it

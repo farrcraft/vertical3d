@@ -11,6 +11,8 @@
 #include <string>
 #include <vector>
 
+#include "Baking.h"
+
 namespace v3d::editor::scene::exchange {
 
 /**
@@ -22,6 +24,10 @@ struct Export final {
      * What the scene held that the interchange scene cannot, one line each.
      **/
     std::vector<std::string> notes;
+    /**
+     * The deformers that were baked, one line each.
+     **/
+    std::vector<std::string> baked{};
 };
 
 /**
@@ -57,8 +63,14 @@ struct Export final {
  * channel is the part's value on every frame from its first key to its last, as linear keys. A
  * rotation is a quaternion, which turns the short way between frames.
  *
+ * A mesh item's deformers are written as Deformation says. A blend shape is a target with its
+ * weight where it can be. Any other is baked into the mesh, into its points at each frame or into
+ * fitted targets, and the item then has a mesh of its own.
+ *
  * Every length is put into metres from the scene's unit.
+ *
+ * @param baking what the format that is written can hold of a deformation
  **/
-Export exportScene(const Scene& scene);
+Export exportScene(const Scene& scene, const Baking& baking);
 
 };  // namespace v3d::editor::scene::exchange

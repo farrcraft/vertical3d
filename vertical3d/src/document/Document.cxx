@@ -61,6 +61,7 @@
 #include <vertical3d/src/render/Shot.h>
 #include <vertical3d/src/scene/CurveKey.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/exchange/Baking.h>
 #include <vertical3d/src/scene/exchange/Export.h>
 #include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/FrameKey.h>
@@ -879,7 +880,8 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     // makes it
     boost::system::error_code made;
     boost::filesystem::create_directories(file.parent_path(), made);
-    const scene::exchange::Export exported = scene::exchange::exportScene(*scene_);
+    const scene::exchange::Export exported = scene::exchange::exportScene(*scene_,
+        { .motion = gltf ? scene::exchange::Baking::Motion::Targets : scene::exchange::Baking::Motion::Points });
     const auto colours = boost::make_shared<const v3d::colour::Config>();
     const v3d::interchange::MaterialTools tools{ .materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory,
         .convert = [colours](const glm::vec3& colour, const std::string& space) { return v3d::material::textures::toRec709(colour, space, *colours); },
@@ -896,10 +898,16 @@ Outcome Document::exportScene(const boost::filesystem::path& file) {
     for (const std::string& note : *written) {
         logger_->get()->warn("export {}: {}", name, note);
     }
+    for (const std::string& note : exported.baked) {
+        logger_->get()->warn("export {}: {}", name, note);
+    }
+    std::string lost = exported.baked.empty() ? "" : counted(exported.baked.size(), "deformer", "deformers") + " baked";
+    if (const std::size_t left = exported.notes.size() + written->size(); left > 0) {
+        lost += (lost.empty() ? "" : " and ") + counted(left, "thing", "things") + " left out";
+    }
     std::string message = "exported " + items(scene_->count()) + " to " + name;
-    const std::size_t left = exported.notes.size() + written->size();
-    if (left > 0) {
-        message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
+    if (!lost.empty()) {
+        message += " - " + lost + ", which the log lists";
     }
     return Done{ .message = message };
 }

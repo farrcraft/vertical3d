@@ -199,7 +199,7 @@ BOOST_AUTO_TEST_CASE(items_become_nodes) {
     made.parent(leftId, rigId);
     made.parent(rightId, rigId);
 
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
 
     const v3d::interchange::Scene& written = exported.scene;
     BOOST_REQUIRE_EQUAL(written.nodes.size(), 6U);
@@ -258,7 +258,7 @@ BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_slots_and_their_materials) {
     place("Two", brass.id, brass.id);
     place("Three", paint.id, brass.id);
 
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
 
     BOOST_CHECK(exported.notes.empty());
     const v3d::interchange::Scene& written = exported.scene;
@@ -294,7 +294,7 @@ BOOST_AUTO_TEST_CASE(a_mesh_keeps_its_attributes) {
     scene::Scene made;
     made.add(boost::make_shared<item::Mesh>(cube));
 
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
 
     BOOST_REQUIRE_EQUAL(exported.scene.meshes.size(), 1U);
     const v3d::interchange::Mesh& mesh = exported.scene.meshes.front();
@@ -369,7 +369,7 @@ BOOST_AUTO_TEST_CASE(keys_are_kept_when_a_channel_holds_them) {
     made.curve(lampId, "emission.delta", Curve({ key(1, 0.1F, Curve::Interpolation::Linear), bezier(7, 0.2F, 0.005F, -0.01F), key(13, 0.1F, Curve::Interpolation::Linear) }));
     made.curve(lampId, "emission.intensity", Curve({ bezier(1, 1.0F, 0.0F, 0.5F), bezier(7, 4.0F, 0.0F, 0.0F) }));
 
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
 
     const float rate = made.timeline().rate;
     const Channel* move = find(exported.scene, 0, Channel::Path::Translation);
@@ -420,7 +420,7 @@ BOOST_AUTO_TEST_CASE(other_keys_are_sampled_on_every_frame) {
     made.curve(boxId, "scale.y", Curve({ key(1, 1, Curve::Interpolation::Linear), key(5, 2, Curve::Interpolation::Linear) }));
     made.curve(boxId, "rotation.y", Curve({ key(2, 0, Curve::Interpolation::Linear), key(6, 270, Curve::Interpolation::Linear) }));
 
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
 
     const float rate = made.timeline().rate;
     const Channel* move = find(exported.scene, 0, Channel::Path::Translation);
@@ -460,7 +460,7 @@ BOOST_AUTO_TEST_CASE(a_lens_angle_is_from_bottom_to_top) {
         const unsigned int shotId = made.add(shot);
         made.curve(shotId, "lens.fov", Curve({ key(1, 30, Curve::Interpolation::Linear), key(4, 60, Curve::Interpolation::Linear) }));
 
-        const scene::exchange::Export exported = scene::exchange::exportScene(made);
+        const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
 
         const float aspect = static_cast<float>(size.x) / static_cast<float>(size.y);
         BOOST_REQUIRE_EQUAL(exported.scene.cameras.size(), 1U);
@@ -489,7 +489,7 @@ BOOST_AUTO_TEST_CASE(lengths_are_in_metres) {
     const auto shot = boost::make_shared<item::Camera>();
     made.add(shot);
 
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
 
     const v3d::interchange::Scene& written = exported.scene;
     BOOST_CHECK_SMALL(written.nodes[0].placement.position.x - 1.0F, TOLERANCE);
@@ -598,7 +598,7 @@ void checkPlayedAlike(const scene::Scene& made, const scene::Scene& back, bool e
 BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
     scene::Scene made;
     fillRoundTrip(&made);
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
     BOOST_CHECK(exported.notes.empty());
     const scene::exchange::Import imported = scene::exchange::importScene(exported.scene, { .rate = 30.0F, .metres = scene::metres(scene::Length::Centimetre) });
     BOOST_CHECK(imported.notes.empty());
@@ -612,7 +612,7 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
 
     // the geometry is shared again, and written again as it was
     BOOST_CHECK(item::as<item::Mesh>(named(back, "held"))->geometry() == item::as<item::Mesh>(named(back, "twin"))->geometry());
-    const scene::exchange::Export again = scene::exchange::exportScene(back);
+    const scene::exchange::Export again = scene::exchange::exportScene(back, {});
     BOOST_REQUIRE_EQUAL(again.scene.meshes.size(), 1U);
     const v3d::interchange::Mesh& first = exported.scene.meshes.front();
     const v3d::interchange::Mesh& second = again.scene.meshes.front();
@@ -644,7 +644,7 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_imports_as_it_was) {
 BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_gltf) {
     scene::Scene made;
     fillRoundTrip(&made);
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
     boost::filesystem::create_directories("written");
     const auto written = v3d::interchange::gltf::write(exported.scene, "written/round trip.glb");
     BOOST_REQUIRE_MESSAGE(written, (written ? std::string() : written.error().describe()));
@@ -666,7 +666,7 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_gltf) {
     // every corner written again carries a position, a normal, a UV and a colour a corner had
     // before, and the faces cover the same area
     BOOST_CHECK(item::as<item::Mesh>(named(back, "held"))->geometry() == item::as<item::Mesh>(named(back, "twin"))->geometry());
-    const scene::exchange::Export again = scene::exchange::exportScene(back);
+    const scene::exchange::Export again = scene::exchange::exportScene(back, {});
     BOOST_REQUIRE_EQUAL(again.scene.meshes.size(), 1U);
     const v3d::interchange::Mesh& first = exported.scene.meshes.front();
     const v3d::interchange::Mesh& second = again.scene.meshes.front();
@@ -735,7 +735,7 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_gltf) {
 BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_usd) {
     scene::Scene made;
     fillRoundTrip(&made);
-    const scene::exchange::Export exported = scene::exchange::exportScene(made);
+    const scene::exchange::Export exported = scene::exchange::exportScene(made, {});
     boost::filesystem::create_directories("written");
     const auto written = v3d::interchange::usd::write(exported.scene, "written/round trip.usda", 0.01);
     BOOST_REQUIRE_MESSAGE(written, (written ? std::string() : written.error().describe()));
@@ -755,7 +755,7 @@ BOOST_AUTO_TEST_CASE(an_exported_scene_reads_back_from_usd) {
     checkPlayedAlike(made, back, false, false);
 
     BOOST_CHECK(item::as<item::Mesh>(named(back, "held"))->geometry() == item::as<item::Mesh>(named(back, "twin"))->geometry());
-    const scene::exchange::Export again = scene::exchange::exportScene(back);
+    const scene::exchange::Export again = scene::exchange::exportScene(back, {});
     BOOST_REQUIRE_EQUAL(again.scene.meshes.size(), 1U);
     const v3d::interchange::Mesh& first = exported.scene.meshes.front();
     const v3d::interchange::Mesh& second = again.scene.meshes.front();

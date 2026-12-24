@@ -685,14 +685,15 @@ as an `evaluation::Shape`:
 
 **What reads the shape.** The views, a pick of a whole mesh, the interactive render, the RIB
 export and a batch show each mesh's shape. What they keep from one frame to the next, they key by
-its source and its revision. Three kinds of code read the geometry the item holds:
+its source and its revision. The glTF and USD exports write the shape at every frame the deformers
+are keyed over, as [Files.md](Files.md#deformed-meshes) describes. Two kinds of code read the
+geometry the item holds:
 
 - **An edit.** The commands and the manipulators change the points the artist gave. While a deformed
   mesh's parts are picked, a view draws them where that geometry has them, as
   [Component selection](PickingAndManipulators.md#component-selection) describes.
 - **What describes or saves the item.** The panels count its parts and name its slots, and the
   document writes it.
-- **The glTF and USD exports**, which write a deformed mesh as it is held.
 
 Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 

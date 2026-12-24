@@ -28,8 +28,9 @@
 #include <api/material/Input.h>
 #include <api/material/Material.h>
 #include <api/material/Texture.h>
-#include <api/type/Checked.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/deform/Deformer.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -55,7 +56,12 @@
 #include <variant>
 #include <vector>
 
+#include "Baking.h"
+#include "Corners.h"
+#include "Deformation.h"
+#include "Deformed.h"
 #include "Export.h"
+#include "Keys.h"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/shared_ptr.hpp>
@@ -120,15 +126,13 @@ std::optional<interchange::mesh::Domain> domainOf(v3d::brep::Domain domain) {
  * @return the half edge of each corner, in the order of the mesh's indices
  **/
 std::vector<v3d::brep::Index> addFaces(const v3d::brep::BRep& geometry, interchange::Mesh* made, Ends* ends) {
-    // a face's loop runs clockwise seen from outside, so its corners are taken from its last
-    std::vector<v3d::brep::Index> corners;
+    const std::vector<v3d::brep::Index> corners = cornersOf(geometry);
+    for (const v3d::brep::Index corner : corners) {
+        made->indices.push_back(static_cast<std::uint32_t>(geometry.edge(corner)->vertex()));
+    }
     for (v3d::brep::Index face = 0; face < geometry.faceCount(); face++) {
         const std::vector<v3d::brep::Index> loop = v3d::brep::faceLoop(geometry, face);
         made->counts.push_back(static_cast<std::uint32_t>(loop.size()));
-        for (auto corner = loop.rbegin(); corner != loop.rend(); ++corner) {
-            made->indices.push_back(static_cast<std::uint32_t>(geometry.edge(*corner)->vertex()));
-            corners.push_back(*corner);
-        }
         for (std::size_t at = 0; at < loop.size(); at++) {
             const v3d::brep::HalfEdge* half = geometry.edge(loop[at]);
             const v3d::brep::Index before = geometry.edge(loop[(at + loop.size() - 1) % loop.size()])->vertex();
@@ -211,76 +215,6 @@ std::map<std::string, float> sampleAll(const Curves& curves, float frame) {
     return found;
 }
 
-/**
- * Whether curves are keyed on the same frames.
- **/
-bool sameFrames(const Moving& moving) {
-    const std::vector<v3d::animation::Curve::Key>& reference = moving.front().second->keys();
-    return std::ranges::all_of(moving, [&reference](const auto& each) {
-        const std::vector<v3d::animation::Curve::Key>& keys = each.second->keys();
-        return keys.size() == reference.size() && std::ranges::equal(keys, reference, [](const auto& one, const auto& other) {
-            return std::fabs(one.frame - other.frame) < v3d::animation::Curve::SAME_FRAME;
-        });
-    });
-}
-
-/**
- * The interpolation of a channel that holds curves' keys exactly, or none when no channel does.
- *
- * The curves are keyed on the same frames. A step is held only by a step channel, and holds no
- * line or cubic. A line is held by a linear channel, or by a cubic spline whose tangents run
- * along it, so a mix of lines and cubics is a cubic spline.
- **/
-std::optional<interchange::Channel::Interpolation> interpolationOf(const Moving& moving) {
-    using Interpolation = v3d::animation::Curve::Interpolation;
-    if (!sameFrames(moving)) {
-        return std::nullopt;
-    }
-    std::size_t steps = 0;
-    std::size_t cubics = 0;
-    std::size_t segments = 0;
-    for (const auto& [path, curve] : moving) {
-        const std::vector<v3d::animation::Curve::Key>& keys = curve->keys();
-        for (std::size_t key = 0; key + 1 < keys.size(); key++) {
-            segments++;
-            steps += keys[key].interpolation == Interpolation::Step ? 1U : 0U;
-            cubics += keys[key].interpolation == Interpolation::Bezier ? 1U : 0U;
-        }
-    }
-    if (steps == segments) {
-        return interchange::Channel::Interpolation::Step;
-    }
-    if (steps > 0) {
-        return std::nullopt;
-    }
-    if (cubics > 0) {
-        return interchange::Channel::Interpolation::CubicSpline;
-    }
-    return interchange::Channel::Interpolation::Linear;
-}
-
-/**
- * The slope a curve arrives at or leaves a key with, in value per frame. A Bezier key has its
- * own, and a line's runs along it. There is none before the first key, after the last or along
- * a step.
- **/
-float slopeOf(const std::vector<v3d::animation::Curve::Key>& keys, std::size_t key, bool arriving) {
-    if ((arriving && key == 0) || (!arriving && key + 1 >= keys.size())) {
-        return 0.0F;
-    }
-    // the segment the slope belongs to
-    const std::size_t from = arriving ? key - 1 : key;
-    switch (keys[from].interpolation) {
-        case v3d::animation::Curve::Interpolation::Bezier:
-            return arriving ? keys[key].in : keys[key].out;
-        case v3d::animation::Curve::Interpolation::Linear:
-            return (keys[from + 1].value - keys[from].value) / (keys[from + 1].frame - keys[from].frame);
-        case v3d::animation::Curve::Interpolation::Step:
-            break;
-    }
-    return 0.0F;
-}
-
 glm::vec4 asVector(const glm::quat& rotation) {
     return { rotation.x, rotation.y, rotation.z, rotation.w };
 }
@@ -289,8 +223,9 @@ glm::vec4 asVector(const glm::quat& rotation) {
 
 /**
  **/
-Exporter::Exporter(const Scene& scene) :
+Exporter::Exporter(const Scene& scene, const Baking& baking) :
     scene_(scene),
+    baking_(baking),
     rate_(scene.timeline().rate),
     aspect_(static_cast<float>(scene.renderSettings().size.x) / static_cast<float>(scene.renderSettings().size.y)) {
 }
@@ -406,7 +341,7 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
 
     switch (item.kind()) {
         case item::Item::Kind::Mesh:
-            node.mesh = mesh(static_cast<const item::Mesh&>(item));
+            addMesh(static_cast<const item::Mesh&>(item), made.nodes.size(), &node);
             break;
         case item::Item::Kind::Camera:
             node.camera = made.cameras.size();
@@ -448,7 +383,23 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
 
 /**
  **/
-std::size_t Exporter::mesh(const item::Mesh& item) {
+void Exporter::addMesh(const item::Mesh& item, std::size_t index, interchange::Node* node) {
+    Deformed deformed{ .rest = item.geometry() };
+    if (std::ranges::any_of(item.deformers().deformers(), &deform::Deformer::on)) {
+        deformed = Deformation(item, scene_.curves(item.id()), baking_, rate_).run();
+    }
+    export_.baked.insert(export_.baked.end(), deformed.baked.begin(), deformed.baked.end());
+    node->weights = std::move(deformed.weights);
+    if (deformed.weightKeys) {
+        deformed.weightKeys->node = index;
+        export_.scene.weightKeys.push_back(std::move(*deformed.weightKeys));
+    }
+    node->mesh = mesh(item, std::move(deformed));
+}
+
+/**
+ **/
+std::size_t Exporter::mesh(const item::Mesh& item, Deformed deformed) {
     const v3d::brep::BRep& geometry = *item.geometry();
     std::vector<interchange::mesh::Slot> slots;
     for (const std::string& slot : geometry.slots()) {
@@ -456,12 +407,17 @@ std::size_t Exporter::mesh(const item::Mesh& item) {
         slots.push_back({ .name = slot, .material = found == materials_.end() ? std::nullopt : std::optional<std::size_t>(found->second) });
     }
     std::vector<Made>& made = meshes_[&geometry];
-    const auto found = std::ranges::find(made, slots, &Made::slots);
-    if (found != made.end()) {
+    const bool shared = deformed.baked.empty();
+    const auto found = std::ranges::find_if(made, [&](const Made& each) {
+        return each.slots == slots && export_.scene.meshes[each.mesh].targets == deformed.targets;
+    });
+    if (shared && found != made.end()) {
         return found->mesh;
     }
     const std::size_t index = export_.scene.meshes.size();
-    interchange::Mesh mesh = meshOf(geometry, item.name(), made.empty());
+    interchange::Mesh mesh = meshOf(*deformed.rest, item.name(), noted_.insert(&geometry).second);
+    mesh.targets = std::move(deformed.targets);
+    mesh.pointKeys = std::move(deformed.pointKeys);
     if (!slots.empty()) {
         mesh.slots = slots;
         for (v3d::brep::Index face = 0; face < geometry.faceCount(); face++) {
@@ -470,7 +426,9 @@ std::size_t Exporter::mesh(const item::Mesh& item) {
         }
     }
     export_.scene.meshes.push_back(std::move(mesh));
-    made.push_back({ .slots = std::move(slots), .mesh = index });
+    if (shared) {
+        made.push_back({ .slots = std::move(slots), .mesh = index });
+    }
     return index;
 }
 
@@ -632,23 +590,9 @@ glm::vec4 Exporter::tangent(const item::Item& item, const Curves& curves, const 
 /**
  **/
 interchange::Channel Exporter::sampled(const item::Item& item, const Curves& curves, const Part& part, float first, float last) const {
-    std::vector<float> frames{ first };
-    // the whole frames strictly between the first key and the last
-    constexpr v3d::type::Range<std::int32_t> FRAMES{ .minimum = std::numeric_limits<std::int32_t>::min(),
-        .maximum = std::numeric_limits<std::int32_t>::max() };
-    const std::optional<std::int32_t> from = v3d::type::toInteger(std::floor(first) + 1.0F, FRAMES);
-    const std::optional<std::int32_t> to = v3d::type::toInteger(std::ceil(last) - 1.0F, FRAMES);
-    if (from && to) {
-        for (std::int32_t frame = *from; frame <= *to; frame++) {
-            frames.push_back(static_cast<float>(frame));
-        }
-    }
-    if (last - first >= v3d::animation::Curve::SAME_FRAME) {
-        frames.push_back(last);
-    }
     interchange::Channel made;
     made.path = part.path;
-    for (const float frame : frames) {
+    for (const float frame : framesOver(first, last)) {
         glm::vec4 value = part.of(poseAt(item, curves, frame));
         // a quaternion and its negative are one rotation, and the one nearer the last turns the
         // short way to it

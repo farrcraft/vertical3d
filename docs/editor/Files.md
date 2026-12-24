@@ -543,10 +543,45 @@ the document's items back, where they were at every frame.
   keys a linear one, and any mix of linear and Bezier keys a cubic spline, a linear key's tangents
   along its line. Otherwise the channel is the part's value on every frame from its first key to
   its last, as linear keys, and a rotation is always so, as a quaternion.
+- **Deformers.** What a mesh's deformers do is written as [below](#deformed-meshes).
 - **Units.** Every length is scaled into metres from the document's unit.
 
 Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md),
 [ADR-0296](../adr/scene/0296-interchange-the-usd-writer-is-the-reader-reversed.md)
+
+### Deformed meshes
+
+No format holds the editor's deformers. An export keeps what the format can hold of what they do,
+and bakes the rest. `Deformation` in `src/scene/exchange/` works it out for each mesh item with a
+deformer on. It runs the deformers itself, and does not evaluate the scene.
+
+- **A blend shape is a target**, under its deformer's name, and its weight is the node's. The weight
+  keeps its curve's keys as a channel does, and is sampled on each frame where keys cannot hold it.
+- **Any other deformer is baked.** One that does not move is part of the mesh's points and normals.
+  What moves is, in USD, the points and normals at each frame, from the first key of the deformers'
+  curves to the last. In glTF it is fitted targets, named `baked`, whose weights are keyed on each
+  of those frames. The mesh at rest is the shape at the first frame.
+- **A blend shape with another deformer after it** is kept when no such deformer moves and every
+  point then stays within reach of its place at every frame. Its target is the offset as those
+  deformers bend it. Otherwise it is baked with them. In USD a mesh with points at each frame keeps
+  no blend shape, since a reader need not play both.
+- **An item with a baked deformer has a mesh of its own.** Items that show one geometry with the
+  same targets and materials share a mesh, each with its own weights.
+
+**Reach** is how far a point may be from where the editor shows it: `Deformation::POINT`, a 2,000th
+of the size of the box round the geometry the item holds, from corner to corner. A mesh that fills a
+picture of 2,000 pixels is then off by a pixel at most. A normal may be off by five degrees, which
+is `Deformation::NORMAL`. The points alone would leave the normals of a strong sway off by eleven.
+Holding them to two degrees takes nearly half as many targets again.
+
+**The fit** is `fit()` in `Fit.h`, a principal component analysis of the motion. It keeps the
+directions that hold the most, and as few as both distances allow. A direction the motion follows
+both ways is two targets, because Blender holds an imported weight between 0 and 1.
+
+`Baking` tells the exporter which of the two a format takes, and which kinds of deformer are blend
+shapes. The editor has no such kind, so it gives none.
+
+Background: [ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md)
 
 ## Exporting
 
@@ -569,7 +604,7 @@ MaterialX's libraries, and the colour conversion and the images of `api/material
 images of a `.gltf` or a stage go in a folder beside it, named after it with `_textures`. A glTF
 file is written in metres, and a stage in the scene's unit of length. What the scene holds that the
 file cannot, such as a curve in glTF, is logged as a warning, one line each, and the notice counts
-it.
+it. Each deformer that was baked is logged and counted the same way.
 
 ## RIB export
 

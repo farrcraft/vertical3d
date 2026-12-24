@@ -33,6 +33,8 @@ v3d_add_test(vertical3d
 	"scene/exchange/ImportTest.cxx"
 	"scene/exchange/ImportAttributesTest.cxx"
 	"scene/exchange/ExportTest.cxx"
+	"scene/exchange/ExportDeformedTest.cxx"
+	"scene/exchange/FitTest.cxx"
 	"scene/graph/GraphTest.cxx"
 	"scene/look/ImportedTest.cxx"
 	"script/ArgumentsTest.cxx"

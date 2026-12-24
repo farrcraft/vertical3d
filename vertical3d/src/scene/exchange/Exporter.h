@@ -26,10 +26,13 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
-#include <utility>
+#include <unordered_set>
 #include <vector>
 
+#include "Baking.h"
+#include "Deformed.h"
 #include "Export.h"
+#include "Keys.h"
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/vec4.hpp>
@@ -37,17 +40,12 @@
 namespace v3d::editor::scene::exchange {
 
 /**
- * The curves of more than one key that drive one part of an item, each by its path.
- **/
-using Moving = std::vector<std::pair<std::string, const v3d::animation::Curve*>>;
-
-/**
  * Makes an interchange scene from a scene, its geometry once each, as exportScene() describes.
  * An exporter runs once.
  **/
 class Exporter final {
  public:
-    explicit Exporter(const Scene& scene);
+    Exporter(const Scene& scene, const Baking& baking);
 
     Export run();
 
@@ -94,10 +92,17 @@ class Exporter final {
     void addMaterials();
 
     /**
-     * The index of an item's mesh, made the first time an item shows its geometry with its
-     * materials.
+     * Give an item's node its mesh, with the weights of the mesh's targets and their keys.
+     *
+     * @param index the node's place in the scene, where it is put next
      **/
-    std::size_t mesh(const item::Mesh& item);
+    void addMesh(const item::Mesh& item, std::size_t index, v3d::interchange::Node* node);
+
+    /**
+     * The index of the mesh an item shows, made the first time an item shows its geometry with its
+     * materials and its targets. An item with a baked deformer has a mesh of its own.
+     **/
+    std::size_t mesh(const item::Mesh& item, Deformed deformed);
 
     /**
      * A geometry as an interchange mesh with no slots, its faces wound counter-clockwise.
@@ -146,9 +151,11 @@ class Exporter final {
     static Pose poseAt(const item::Item& item, const Curves& curves, float frame);
 
     const Scene& scene_;
+    Baking baking_;
     float rate_;
     float aspect_;
     std::unordered_map<const v3d::brep::BRep*, std::vector<Made>> meshes_;
+    std::unordered_set<const v3d::brep::BRep*> noted_;
     std::map<v3d::material::Id, std::size_t> materials_;
     Export export_;
 };

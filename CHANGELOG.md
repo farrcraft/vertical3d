@@ -25,11 +25,21 @@ that section to its version, and the section becomes the release's notes.
   before.
 - The editor's views, picking, renders, RIB export and batches show a mesh as its deformers leave
   it. While a deformed mesh's parts are picked, they are drawn and moved where the mesh itself holds
-  them. The glTF and USD exports still write the mesh without its deformers.
+  them.
+- glTF and USD exports write a mesh as its deformers leave it. A keyed deformer becomes points at
+  each frame in USD and fitted targets with keyed weights in glTF, and the notice counts the
+  deformers that were baked.
 - A USD object with shape keys from Blender imports as one object, where it came as a group, a mesh
   and a skeleton.
 - Scene documents are at schema version 8. A version 7 document is read, and migrated on its first
   write.
+
+### Fixed
+
+- A USD export comes into Blender upright and in metres. The writer marked the stage's root as
+  Blender's own, and Blender drops such a root along with its turn to z up and its scale. The root
+  is now marked `vertical3d:generated`, and files with the old mark still read. Blender shows the
+  root as an empty named `root`.
 
 ## [0.3.0] - 2026-12-23
 

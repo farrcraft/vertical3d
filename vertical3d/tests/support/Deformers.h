@@ -86,11 +86,66 @@ class Turn final : public scene::deform::Kind {
 };
 
 /**
+ * A kind of deformer that bends a mesh sideways by the square of each point's height, so how far it
+ * moves a point depends on where the deformers before it left it.
+ **/
+class Bow final : public scene::deform::Kind {
+ public:
+    const std::string& name() const noexcept override {
+        return name_;
+    }
+
+    const std::vector<Setting>& settings() const noexcept override {
+        return settings_;
+    }
+
+    void apply(const Given& given, std::span<glm::vec3> points) const override {
+        for (glm::vec3& point : points) {
+            point.x += given.numbers.at("amount") * point.y * point.y;
+        }
+    }
+
+ private:
+    const std::string name_ = "bow";
+    const std::vector<Setting> settings_ = { { .name = "amount", .initial = 0.5F, .minimum = -10.0F, .maximum = 10.0F } };
+};
+
+/**
+ * A blend shape that raises the points the item holds above its middle.
+ **/
+class Blend final : public scene::deform::Kind {
+ public:
+    static constexpr float RISE = 0.5F;     /**< how far a weight of one raises them **/
+
+    const std::string& name() const noexcept override {
+        return name_;
+    }
+
+    const std::vector<Setting>& settings() const noexcept override {
+        return settings_;
+    }
+
+    void apply(const Given& given, std::span<glm::vec3> points) const override {
+        for (std::size_t each = 0; each < points.size(); each++) {
+            if (given.geometry.vertex(static_cast<v3d::brep::Index>(each))->point().y > 0.0F) {
+                points[each].y += RISE * given.numbers.at("weight");
+            }
+        }
+    }
+
+ private:
+    const std::string name_ = "blend";
+    const std::vector<Setting> settings_ = { { .name = "weight" } };
+};
+
+/**
  * Give a scene the kinds the cases deform with.
  **/
 inline void deformable(scene::Scene* scene) {
     scene->kinds().add(boost::make_shared<Offset>());
     scene->kinds().add(boost::make_shared<Turn>());
+    scene->kinds().add(boost::make_shared<Bow>());
+    scene->kinds().add(boost::make_shared<Blend>());
 }
 
 /**
