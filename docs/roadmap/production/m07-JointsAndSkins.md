@@ -4,6 +4,7 @@ Milestone 7 of the [production suite roadmap](../ProductionSuite.md). The editor
 skins and weight painting, running on the evaluator of [M6](m06-EvaluationAndDeformers.md). A
 character skinned in the editor reaches a game as a glTF skin and a film as UsdSkel.
 
+- **Plan**: [JointsAndSkins](../../plans/JointsAndSkins.md).
 - **Gated by**: nothing. Where the editor's skins live is decided.
 - **Needs**: [M6](m06-EvaluationAndDeformers.md).
 - **Leads to**: [M8](m08-ConstraintsIkAndClips.md), [M14](m14-Grooming.md) and
@@ -47,6 +48,9 @@ games half.
   [ADR-0332](../../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md).
   Joints are scene items, weights are named groups on the geometry, and the editor translates them
   into `api/animation`'s records.
+- **How a geometry holds its weights** is decided by
+  [ADR-0335](../../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md).
+  They are one attribute on the points, and its value is a list of groups and weights.
 
 ## Beside this milestone
 

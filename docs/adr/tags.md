@@ -93,6 +93,7 @@ reported, so the table lists only tags in use.
 | [0331](editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md) | Editor: a graph between items, a deformer stack on each |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
 | [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
+| [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
 
 ### apps
 
@@ -317,6 +318,8 @@ reported, so the table lists only tags in use.
 | [0331](editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md) | Editor: a graph between items, a deformer stack on each |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
 | [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
+| [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
+| [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
 
 ### files
 
@@ -331,6 +334,7 @@ reported, so the table lists only tags in use.
 | [0294](editor/0294-editor-a-mesh-holds-named-attributes-on-its-parts.md) | Editor: a mesh holds named attributes on its parts |
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 | [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
+| [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
 
 ### frames
 
@@ -734,6 +738,8 @@ reported, so the table lists only tags in use.
 | [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
+| [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
+| [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
 
 ### swapchain
 

@@ -102,9 +102,10 @@ answers, the orchestrator removes the entry. The ADR is drafted after the owner 
 ## ADR numbers
 
 A plan reserves a block of ADR numbers when it is drafted, and lists them in its Decisions table.
-A step takes numbers only from its own plan's block. The "next record" line of the
-[ADR index](../adr/README.md) gives the first number after every reserved block. A reserved number
-that a later step shows is not needed stays in the index as a number with no record.
+A step takes numbers only from its own plan's block. The "next record" line of the [ADR
+index](../adr/README.md) counts only the records that are written, so a new plan starts its block
+after the last number any open plan reserves. A reserved number that a later step shows is not
+needed stays in the index as a number with no record.
 
 ## The shared tree
 

@@ -61,7 +61,10 @@ shear and a choice of what each inherits, slots, attachments, skins and the draw
 shows them, the views draw a posed rig through the world canvas, and a draw order view reorders
 slots. Every change
 is a named command with undo. `api/interchange` reads and writes the engine's rig extension. A
-rig made in Blender reads in, and every rig writes out.
+rig made in Blender reads in, and every rig writes out. The setup pose is the rest each joint holds,
+and a joint's keys are measured from it, as
+[ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
+decides.
 
 - **Gated by**: nothing. The rig is the editor's own records, translated into `api/animation`'s, as
   [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) decides.
@@ -92,6 +95,10 @@ A mesh binds to joints. Automatic weights follow the mesh's shape rather than st
 artist paints weights with add, remove and replace brushes, smooths them, prunes small ones and
 limits the joints a vertex follows. Two meshes that meet are welded to the same weights along their
 edge. The painting tools are M7's, used on a 2D mesh.
+
+A mesh can be bound at a pose other than the setup pose, and keeps where its joints stood then. The
+engine's `rig::attachment::Vertices` holds points at the setup pose alone, so this section gives
+those points a bind of their own, which the glTF reader and writer carry.
 
 - **Gated by**: nothing beyond M7.
 - **Needs**: section 3 and M7's weight painting.
