@@ -18,6 +18,7 @@
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -74,6 +75,11 @@ class CountingVisitor final : public v3d::editor::scene::Visitor {
     void visit(const boost::shared_ptr<v3d::editor::scene::item::Curve>& curve, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
         visited.push_back(curve->id());
         kinds += "u";
+    }
+
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Joint>& joint, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
+        visited.push_back(joint->id());
+        kinds += "j";
     }
 
     void leave(const boost::shared_ptr<v3d::editor::scene::item::Item>& item) override {

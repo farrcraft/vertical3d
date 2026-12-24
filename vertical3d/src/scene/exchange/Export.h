@@ -36,7 +36,8 @@ struct Export final {
  *
  * Each item becomes one node, parents before their children, keeping its name, its flags, its
  * placement and its rotation order. A mesh item's node names a mesh, a camera's a camera, a
- * light's a light and a curve item's curves, and a group's names nothing. Items that share a
+ * light's a light and a curve item's curves, and a group's and a joint's name nothing.
+ * A joint's node stands where its rest and its pose put it, and so do its keys. Items that share a
  * geometry and wear the same materials name one mesh. An editor camera or light points along +z,
  * and a file's along -z, so each one is turned half a turn about its own y, and its children are
  * turned back.

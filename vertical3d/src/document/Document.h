@@ -20,6 +20,7 @@
 #include <vertical3d/src/command/Modelling.h>
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
+#include <vertical3d/src/command/Rest.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Topology.h>
@@ -105,6 +106,19 @@ class Document final {
      * Make one curve of a type at the origin.
      **/
     Outcome createCurve(scene::item::CurveType type);
+
+    /**
+     * Make a joint, at a rest measured in its parent's space.
+     * @param parent the item it goes beneath, or none
+     **/
+    Outcome createJoint(const boost::shared_ptr<scene::item::Item>& parent, const glm::vec3& translation);
+
+    /**
+     * Make the pose joints have at the current frame their rest, as one change. A joint with keys
+     * keeps either its keys, which are then measured from the new rest, or its motion. Joints that
+     * stand at their rest already change nothing, and that is not a refusal.
+     **/
+    Outcome rest(const scene::Items& items, command::Rest::Keep keep);
 
     /**
      * Gather items beneath a new group.

@@ -13,7 +13,7 @@
 
 #include <boost/json.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 /**
  * Writes and reads what a material's row holds beside its id and its name, as a JSON payload.
@@ -49,4 +49,4 @@ class MaterialCodec final {
     [[nodiscard]] static std::expected<v3d::material::Material, v3d::type::Failure> decode(std::int64_t version, const boost::json::object& payload);
 };
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

@@ -18,6 +18,9 @@ that section to its version, and the section becomes the release's notes.
 - `api/interchange` reads and writes a mesh's morph targets and their keyed weights in glTF and
   USD, and a mesh's points at each time in USD. The editor's imports still read such a mesh at rest,
   with a note.
+- The editor has joints. Create > Joint adds one at the end of the selected joint's bone, and
+  `create::joint` and `joint::rest` make one and set its rest from a script. A joint is posed and
+  keyed from its rest. An older build does not open a scene that holds a joint.
 
 ### Changed
 

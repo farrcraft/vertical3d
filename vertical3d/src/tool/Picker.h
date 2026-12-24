@@ -14,6 +14,7 @@
 #include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -36,8 +37,8 @@ namespace v3d::editor::tool {
  * on the screen holds.
  *
  * A mesh or a face is hit when the ray meets a triangle of the mesh. A vertex, an edge, a curve,
- * a curve's control point or handle, or a camera's, light's or group's glyph is hit when it is
- * drawn within a few pixels of the cursor. Everything is tested where the scene's evaluation
+ * a curve's control point or handle, or a camera's, light's, group's or joint's glyph is hit when
+ * it is drawn within a few pixels of the cursor. Everything is tested where the scene's evaluation
  * puts it. An item the views do not show is never hit, and nor is one the view clicked in does
  * not draw, as its view::ViewPort::Visible says.
  *
@@ -131,6 +132,7 @@ class Picker final : public scene::Visitor {
     void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) override;
     void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) override;
 
  private:
     /**
@@ -141,8 +143,8 @@ class Picker final : public scene::Visitor {
 
     /**
      * An item drawn in lines in its own space and placed by a model matrix: a curve, or a
-     * camera's, a light's or a group's glyph. It is hit when a segment is within tolerance of
-     * the cursor, and inside a rectangle when every point of it is.
+     * camera's, a light's, a group's or a joint's glyph. It is hit when a segment is
+     * within tolerance of the cursor, and inside a rectangle when every point of it is.
      **/
     void lines(const scene::item::Item& item, const glm::mat4& model, const v3d::render::realtime::canvas::Line& drawn);
 

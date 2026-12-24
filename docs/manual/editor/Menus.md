@@ -67,6 +67,7 @@ Each item makes a new item, selects it, and selects nothing else. One undo remov
 | Curve > Bezier, NURBS, Catmull-Rom, Poly | | Adds a curve of that type at the centre of the scene |
 | Camera > Perspective, Orthographic | | Adds a camera at the view's eye, looking the way the view looks |
 | Light > Point, Distant, Spot | | Adds a light at the view's eye, shining the way the view looks |
+| Joint | | Adds a joint at the end of the selected joint, or at the origin when no one joint is selected |
 | Group | | Puts the selected items under a new group |
 
 [Modelling.md](Modelling.md#add-a-primitive) and [Scene.md](Scene.md) describe them.

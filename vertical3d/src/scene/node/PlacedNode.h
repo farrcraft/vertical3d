@@ -13,8 +13,8 @@
 namespace v3d::editor::scene::node {
 
 /**
- * Makes an item's Placed: its pose's matrix in the space of its parent, or of the world when it
- * has none.
+ * Makes an item's Placed: where its pose stands, as a matrix in the space of its parent, or of the
+ * world when it has none.
  **/
 class PlacedNode final : public graph::Node {
  public:

@@ -82,6 +82,8 @@ dialog's button.
 | `deform::set` | `item`, `deformer`, `setting`, `value` | [Deformers](#deformers) |
 | `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
+| `create::joint` | `parent`, `translation` | [Scene.md](Scene.md#joints) |
+| `joint::rest` | `items`, `keep_motion` | [Scene.md](Scene.md#joints) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
@@ -176,7 +178,10 @@ command is refused.
 **The space.** `space` is `"parent"` by default, or `"scene"`.
 
 - **In the parent's space** the values are the item's own placement. They are the numbers the
-  properties editor shows and a key holds.
+  properties editor shows and a key holds. A joint's own placement is measured from
+  [its rest](Scene.md#joints), so for a joint the values are where it stands in its parent's space.
+  The command sets the placement that puts it there, and leaves its rest alone. `edit::set` sets a
+  joint's own numbers.
 - **In the scene's space** the values say where the item stands, how it is turned and how large
   it is in the scene. The command sets the placement in the parent's space that puts it there. A
   value left out keeps the item's own. An item is placed after the items above it that are

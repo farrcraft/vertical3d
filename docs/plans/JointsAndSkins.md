@@ -125,9 +125,9 @@ drafted.
 |---|---|---|---|---|
 | [1](#step-1--the-record-rest-and-bind-poses) | The record: rest and bind poses | `docs/adr` | **0334** | done |
 | [2](#step-2--the-record-weights-on-a-geometry) | The record: weights on a geometry | `docs/adr` | **0335** | done |
-| [3a](#step-3--joints-as-items) | Joints in the scene and the document | `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | open |
+| [3a](#step-3--joints-as-items) | Joints in the scene and the document | `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
 | [3b](#step-3--joints-as-items) | Joints drawn and picked as bones | `src/view`, `src/tool`, `src/manipulator` | — | open |
-| [4](#step-4--weight-groups-on-a-mesh) | Weight groups on a mesh | `api/brep` | 0335 | open |
+| [4](#step-4--weight-groups-on-a-mesh) | Weight groups on a mesh | `api/brep` | 0335 | done |
 | [5](#step-5--weight-groups-in-the-document) | Weight groups in the document | `src/store`, `src/command`, `src/app` | 0335 | open |
 | [6a](#step-6--the-skin) | The skin evaluated | `src/scene` | **0336**, 0331, 0332, 0334 | open |
 | [6b](#step-6--the-skin) | The skin saved, and the commands that bind | `src/store`, `src/command`, `src/app` | 0332, 0334 | open |
@@ -453,6 +453,28 @@ Cases create, parent, key, undo and save a chain of joints. They hold a posed ch
 matrices to `animation::Skeleton`'s, for each rotation order. Cut-Out Authoring's first section
 can start once 3a is committed.
 
+**State, 2026-12-24: 3a is done, and Cut-Out Authoring can start.** The rules are under Joints in
+`docs/editor/Scene.md`.
+
+* **Files.** `Bone` and `Joint` are in `src/scene/item`, `JointCodec` in `src/store/codec`, where
+  every codec now is, and `Rest` and `Rekeyed` in `src/command`. The commands are in `src/app/rig`,
+  and `Document`'s part is `src/document/Joints.cxx`. The visitors, the outliner and the exporter
+  gained a case each.
+* **`transform::place` on a joint** sets where it stands in its parent's space or the scene's, and
+  keeps its rest. ADR-0219 holds as it is. `edit::set` sets the joint's own numbers.
+* **A new parent, or a group, changes a joint's rest** and leaves its pose and its keys alone.
+* **`joint::rest` takes the pose as the rest**, keeping the keys or the motion. No menu has it, and
+  nothing yet sets a joint's length or axis but a document.
+* **For Cut-Out Authoring**: `item::Bone` is the base class a 2D joint shares, with a rest and a
+  length. `asBone()` lists the kinds that are bones. A rest is a `type::Transform`, so the 2D kind
+  adds its own shear.
+* **For 3b**: `src/manipulator/Target.cxx` reads `Pose::placement` as where an item stands in its
+  parent. For a joint with a rest that is `Pose::stands()`, and what it writes back has to go
+  through `item::fromRest()`. Until then a turn, a pivot or the local axes of
+  such a joint are wrong in the views.
+* **For step 16**: the properties editor shows a joint's own numbers under Transform, and has
+  nothing for its rest, length and axis. The outliner shows it with a group's icon.
+
 **3b. As bones.**
 
 * **A joint is drawn as a bone**: a glyph at the joint, and a shape to each child joint. Joints
@@ -484,6 +506,28 @@ manipulator.
 Cases run each operation on a weighted mesh and check each point's groups, and hold each function
 to worked examples. The limit of influences and the normalising are what the glTF writer and the
 preview use, so all three agree.
+
+**State, 2026-12-24: done.** `v3dtest_brep` and `v3dtest_vertical3d` pass. The rules are in the
+Weights part of the Meshes section of `docs/editor/Scene.md`.
+
+* **Files.** The code is in `api/brep/weight/` and its cases in `api/brep/tests/weight/`.
+  `Attributes`, `Layer`, `BRep` and `Operations` in `api/brep` changed as well. In the editor,
+  `MeshCodec`, `Triangles` and `Exporter` skip the new type, and `Importer` needed no change.
+* **For step 5**:
+  * `MeshCodec` leaves weights out of a save and does not read them, and the names of the groups are
+    not saved either.
+  * `command::Attribute` keeps a mesh's attributes for an undo and not its groups, so a command that
+    adds, removes or orders groups has to keep both.
+  * `set()`, `add()` and `scale()` leave a point's sum as it falls. A command calls `normalize()`
+    after them with the group it changed among the locked ones.
+  * A file's attribute that is named `weights` and holds numbers makes the functions that change
+    weights refuse the mesh. `Importer` can number such a name, as it does the other names
+    `api/brep` defines.
+* **For step 8**: every function gives one amount to all its points. A brush with a falloff calls
+  `set()` for each point, and `smooth()` needs a strength for each.
+* **For step 9**: `weight::oppositeOf()` turns the side in a name.
+* **For steps 10 and 14**: `weight::largest()` and then `weight::normalized()` give the influences a
+  format of four holds.
 
 ### Step 5 — Weight groups in the document
 

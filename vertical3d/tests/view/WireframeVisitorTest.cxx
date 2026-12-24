@@ -26,6 +26,7 @@
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -322,6 +323,24 @@ BOOST_AUTO_TEST_CASE(wireframe_no_canvas_test) {
     // a view that is not drawing meshes hands nothing to draw into
     wireframe.visit(quad(), at(quad()), undeformed(quad()));
     wireframe.visit(boost::shared_ptr<v3d::editor::scene::item::Mesh>(), at(boost::shared_ptr<v3d::editor::scene::item::Mesh>()), {});
+}
+
+/**
+ * A joint is drawn as a group is, where its rest and its pose put it, and whatever else is hidden.
+ **/
+BOOST_AUTO_TEST_CASE(wireframe_joint_test) {
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
+    joint->rest({ .position = glm::vec3(4.0F, 0.0F, 0.0F) });
+    joint->translation(glm::vec3(1.0F, 0.0F, 0.0F));
+    scene.add(joint);
+    v3d::render::realtime::canvas::Line canvas;
+    v3d::editor::view::WireframeVisitor wireframe(&canvas, { .meshes = false, .cameras = false, .lights = false });
+    scene.accept(&wireframe);
+    BOOST_REQUIRE_EQUAL(canvas.vertices().size(), 24U);
+    for (const v3d::render::realtime::canvas::Line::Vertex& vertex : canvas.vertices()) {
+        BOOST_CHECK_SMALL(std::abs(vertex.position.x - 5.0F) - v3d::editor::view::GROUP_REACH, 0.0001F);
+    }
 }
 
 BOOST_AUTO_TEST_CASE(wireframe_beneath_test) {

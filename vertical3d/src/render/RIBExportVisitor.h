@@ -18,6 +18,7 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -65,10 +66,10 @@ namespace v3d::editor::render {
  * **The hierarchy is kept.** Each item is an AttributeBegin block holding its local matrix and
  * an identifier of its name, and the blocks of the items beneath it nest inside. A light, which
  * is written at world level, has its identifier set there before it. A block is written only
- * when a mesh or a curve that renders is inside it, so a group with neither beneath it, a camera
- * and a light write none. A light's
- * own LightSource is written at world level from its world matrix, because RI turns off a
- * light declared in a block when that block ends.
+ * when a mesh or a curve that renders is inside it, so a group or a joint with neither beneath
+ * it, a camera and a light write none. A light's own LightSource is written at world level
+ * from its world matrix, because RI turns off a light declared in a block when that block
+ * ends.
  *
  * **A curve item renders only when its style says so.** Its curves are converted to basis
  * curves, and each run of curves with the same basis and wrap is one Curves request of that
@@ -165,12 +166,13 @@ class RIBExportVisitor final : public scene::Visitor {
     /**
      * A camera is not written. A light is written at once, as a LightSource with "from"
      * where it is and, for a distant or spot light, "to" one unit along its +z axis. A group
-     * has only its block.
+     * and a joint have only their blocks.
      **/
     void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) override;
     void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) override;
     void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) override;
 
     /**
      * Close the item's block, if a mesh inside it opened it.

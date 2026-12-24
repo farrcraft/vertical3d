@@ -212,6 +212,8 @@ std::string name(Item::Kind kind) {
             return "Group";
         case Item::Kind::Curve:
             return "Curve";
+        case Item::Kind::Joint:
+            return "Joint";
     }
     return std::string();
 }

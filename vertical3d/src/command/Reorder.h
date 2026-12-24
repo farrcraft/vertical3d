@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <api/animation/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -15,6 +14,7 @@
 #include <vector>
 
 #include "Command.h"
+#include "Rekeyed.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
@@ -62,15 +62,6 @@ class Reorder final : public Command {
 
  private:
     /**
-     * One rotation curve of an item, before and after. An empty curve is no curve.
-     **/
-    struct Curve final {
-        std::string path;
-        v3d::animation::Curve before;
-        v3d::animation::Curve after;
-    };
-
-    /**
      * One item, its order and rotation before and after, and its rotation curves.
      **/
     struct Entry final {
@@ -78,14 +69,8 @@ class Reorder final : public Command {
         scene::item::Item::Order before;
         glm::quat from;
         glm::quat to;
-        std::vector<Curve> curves;
+        std::vector<Rekeyed> curves;
     };
-
-    /**
-     * The rotation curves an item has after its keys are given the angles of its pose in another
-     * order, or none when it has no rotation keys.
-     **/
-    static std::vector<Curve> rekeyed(const scene::Scene& scene, const scene::item::Item& item, scene::item::Item::Order order);
 
     boost::shared_ptr<scene::Scene> scene_;
     scene::item::Item::Order order_;

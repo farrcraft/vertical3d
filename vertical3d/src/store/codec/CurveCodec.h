@@ -11,6 +11,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/store/Blob.h>
 #include <vertical3d/src/store/Cursor.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -20,13 +21,12 @@
 #include <vector>
 
 #include "Codec.h"
-#include "Records.h"
 
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 /**
  * A curve item's payload is its style and resolution: "renders", a boolean, "width", a number
@@ -139,4 +139,4 @@ class CurveCodec final : public Codec {
     [[nodiscard]] static std::expected<void, v3d::type::Failure> decode(const Blobs& blobs, v3d::curve::Curves* curves);
 };
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

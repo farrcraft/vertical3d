@@ -19,7 +19,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/store/Blob.h>
 #include <vertical3d/src/store/Buffer.h>
-#include <vertical3d/src/store/Codec.h>
+#include <vertical3d/src/store/codec/Codec.h>
 #include <vertical3d/src/store/Records.h>
 
 #include <cstddef>
@@ -43,9 +43,9 @@ namespace {
 /**
  * An item's blobs as a document's row would hold them.
  **/
-v3d::editor::store::Blobs blobsOf(const v3d::editor::scene::item::Item& item) {
-    v3d::editor::store::Blobs blobs;
-    for (const v3d::editor::store::Buffer& buffer : v3d::editor::store::codecOf(item.kind()).buffers(item)) {
+v3d::editor::store::codec::Blobs blobsOf(const v3d::editor::scene::item::Item& item) {
+    v3d::editor::store::codec::Blobs blobs;
+    for (const v3d::editor::store::Buffer& buffer : v3d::editor::store::codec::codecOf(item.kind()).buffers(item)) {
         blobs[buffer.role] = v3d::editor::store::Blob{ .count = static_cast<std::int64_t>(buffer.count), .data = buffer.data };
     }
     return blobs;
@@ -67,15 +67,15 @@ v3d::editor::store::Records recordsOf(const v3d::editor::scene::item::Item& item
  * An item's payload as a document's row would hold it.
  **/
 boost::json::object payloadOf(const v3d::editor::scene::item::Item& item) {
-    return boost::json::parse(boost::json::serialize(v3d::editor::store::codecOf(item.kind()).payload(item, recordsOf(item)))).as_object();
+    return boost::json::parse(boost::json::serialize(v3d::editor::store::codec::codecOf(item.kind()).payload(item, recordsOf(item)))).as_object();
 }
 
 /**
  * Read a row of a kind at its codec's version, with no records.
  **/
-v3d::editor::store::Decoded readRow(v3d::editor::scene::item::Item::Kind kind, const boost::json::object& payload,
-    const v3d::editor::store::Blobs& blobs) {
-    const v3d::editor::store::Codec& codec = v3d::editor::store::codecOf(kind);
+v3d::editor::store::codec::Decoded readRow(v3d::editor::scene::item::Item::Kind kind, const boost::json::object& payload,
+    const v3d::editor::store::codec::Blobs& blobs) {
+    const v3d::editor::store::codec::Codec& codec = v3d::editor::store::codec::codecOf(kind);
     return codec.read(codec.version(), payload, blobs, v3d::editor::store::Records());
 }
 
@@ -83,8 +83,8 @@ v3d::editor::store::Decoded readRow(v3d::editor::scene::item::Item::Kind kind, c
  * Write an item through its kind's codec and read it back, as a document's row would hold it.
  **/
 boost::shared_ptr<v3d::editor::scene::item::Item> roundTrip(const v3d::editor::scene::item::Item& item) {
-    const v3d::editor::store::Codec& codec = v3d::editor::store::codecOf(item.kind());
-    const v3d::editor::store::Decoded read = codec.read(codec.version(), payloadOf(item), blobsOf(item), recordsOf(item));
+    const v3d::editor::store::codec::Codec& codec = v3d::editor::store::codec::codecOf(item.kind());
+    const v3d::editor::store::codec::Decoded read = codec.read(codec.version(), payloadOf(item), blobsOf(item), recordsOf(item));
     BOOST_REQUIRE_MESSAGE(read.has_value(), (read.has_value() ? std::string() : read.error().reason));
     return *read;
 }
@@ -92,7 +92,7 @@ boost::shared_ptr<v3d::editor::scene::item::Item> roundTrip(const v3d::editor::s
 /**
  * @return why a codec refused a row, or nothing when it read one
  **/
-std::string refusal(const v3d::editor::store::Decoded& read) {
+std::string refusal(const v3d::editor::store::codec::Decoded& read) {
     return read.has_value() ? std::string() : read.error().reason;
 }
 
@@ -134,25 +134,26 @@ BOOST_AUTO_TEST_CASE(codec_every_kind_test) {
     // every kind has one codec, under a name no other has, and the name finds it again. The list
     // of every codec holds each kind's, in the order of the kinds
     std::set<std::string_view> names;
-    const std::vector<const v3d::editor::store::Codec*>& all = v3d::editor::store::codecs();
+    const std::vector<const v3d::editor::store::codec::Codec*>& all = v3d::editor::store::codec::codecs();
     for (const v3d::editor::scene::item::Item::Kind kind : { v3d::editor::scene::item::Item::Kind::Mesh, v3d::editor::scene::item::Item::Kind::Camera,
-        v3d::editor::scene::item::Item::Kind::Light, v3d::editor::scene::item::Item::Kind::Group, v3d::editor::scene::item::Item::Kind::Curve }) {
-        const v3d::editor::store::Codec& codec = v3d::editor::store::codecOf(kind);
+        v3d::editor::scene::item::Item::Kind::Light, v3d::editor::scene::item::Item::Kind::Group, v3d::editor::scene::item::Item::Kind::Curve,
+        v3d::editor::scene::item::Item::Kind::Joint }) {
+        const v3d::editor::store::codec::Codec& codec = v3d::editor::store::codec::codecOf(kind);
         BOOST_CHECK(codec.kind() == kind);
         BOOST_CHECK(names.insert(codec.name()).second);
-        BOOST_CHECK(v3d::editor::store::codecNamed(codec.name()) == &codec);
+        BOOST_CHECK(v3d::editor::store::codec::codecNamed(codec.name()) == &codec);
         BOOST_CHECK_GT(codec.version(), 0);
         BOOST_REQUIRE_LT(names.size() - 1, all.size());
         BOOST_CHECK(all[names.size() - 1] == &codec);
     }
     BOOST_CHECK_EQUAL(all.size(), names.size());
-    BOOST_CHECK(v3d::editor::store::codecNamed("spline") == nullptr);
+    BOOST_CHECK(v3d::editor::store::codec::codecNamed("spline") == nullptr);
 
     // only a mesh and a curve have rows that hold blobs, a mesh's only at version 1
-    BOOST_CHECK(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Mesh).buffered());
-    BOOST_CHECK(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Mesh).buffers(v3d::editor::scene::item::Mesh(v3d::brep::cube())).empty());
-    BOOST_CHECK(v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Curve).buffered());
-    BOOST_CHECK(!v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Light).buffered());
+    BOOST_CHECK(v3d::editor::store::codec::codecOf(v3d::editor::scene::item::Item::Kind::Mesh).buffered());
+    BOOST_CHECK(v3d::editor::store::codec::codecOf(v3d::editor::scene::item::Item::Kind::Mesh).buffers(v3d::editor::scene::item::Mesh(v3d::brep::cube())).empty());
+    BOOST_CHECK(v3d::editor::store::codec::codecOf(v3d::editor::scene::item::Item::Kind::Curve).buffered());
+    BOOST_CHECK(!v3d::editor::store::codec::codecOf(v3d::editor::scene::item::Item::Kind::Light).buffered());
 }
 
 BOOST_AUTO_TEST_CASE(codec_round_trip_test) {
@@ -223,7 +224,7 @@ BOOST_AUTO_TEST_CASE(codec_refuses_test) {
     extra["colour"] = 1.0;
     BOOST_CHECK_EQUAL(refusal(readRow(v3d::editor::scene::item::Item::Kind::Group, extra, {})),
         "its payload has a field its version does not define");
-    const v3d::editor::store::Codec& mesh = v3d::editor::store::codecOf(v3d::editor::scene::item::Item::Kind::Mesh);
+    const v3d::editor::store::codec::Codec& mesh = v3d::editor::store::codec::codecOf(v3d::editor::scene::item::Item::Kind::Mesh);
     BOOST_CHECK_EQUAL(refusal(mesh.read(1, boost::json::object(), {}, v3d::editor::store::Records())),
         "it does not have its vertices, edges and faces");
 
@@ -238,7 +239,7 @@ BOOST_AUTO_TEST_CASE(codec_refuses_test) {
     BOOST_CHECK_EQUAL(refusal(mesh.read(mesh.version(), refers, {}, records)), "its geometry is not one the document holds");
     refers["geometry"] = 1;
     BOOST_CHECK(mesh.read(mesh.version(), refers, {}, records).has_value());
-    v3d::editor::store::Blobs blobs;
+    v3d::editor::store::codec::Blobs blobs;
     blobs["vertices"] = v3d::editor::store::Blob{};
     BOOST_CHECK_EQUAL(refusal(mesh.read(mesh.version(), refers, blobs, records)), "it has blobs its version does not define");
     BOOST_CHECK_EQUAL(refusal(mesh.read(mesh.version(), boost::json::object(), {}, records)), "its payload has no geometry");
@@ -264,7 +265,7 @@ BOOST_AUTO_TEST_CASE(codec_curve_refuses_test) {
     const v3d::editor::scene::item::Curve& written = *made;
 
     // a points blob one point short of what the curves hold
-    v3d::editor::store::Blobs blobs = blobsOf(written);
+    v3d::editor::store::codec::Blobs blobs = blobsOf(written);
     blobs["points"].count--;
     blobs["points"].data.resize(blobs["points"].data.size() - (3 * sizeof(float)));
     BOOST_CHECK_EQUAL(refusal(readRow(written.kind(), payloadOf(written), blobs)),

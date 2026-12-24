@@ -15,6 +15,12 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/store/Blob.h>
+#include <vertical3d/src/store/Buffer.h>
+#include <vertical3d/src/store/Bytes.h>
+#include <vertical3d/src/store/Cursor.h>
+#include <vertical3d/src/store/Payload.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cmath>
 #include <cstddef>
@@ -27,20 +33,14 @@
 #include <variant>
 #include <vector>
 
-#include "Blob.h"
-#include "Buffer.h"
-#include "Bytes.h"
 #include "Codec.h"
-#include "Records.h"
-#include "Cursor.h"
-#include "Payload.h"
 
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 /**
  **/
@@ -329,4 +329,4 @@ Decoded CurveCodec::read(std::int64_t /*version*/, const boost::json::object& pa
     return curve;
 }
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

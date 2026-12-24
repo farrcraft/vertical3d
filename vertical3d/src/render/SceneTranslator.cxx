@@ -31,6 +31,7 @@
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -203,6 +204,12 @@ void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Camera>& 
 
 void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) {
     (void)group;
+    (void)placed;
+    bases_.push_back(bases_.back());
+}
+
+void SceneTranslator::Walk::visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) {
+    (void)joint;
     (void)placed;
     bases_.push_back(bases_.back());
 }

@@ -6,24 +6,24 @@
 #pragma once
 
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cstdint>
 #include <string>
 #include <string_view>
 
 #include "Codec.h"
-#include "Records.h"
 
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 /**
- * A light's payload is its emission: its type, its colour and intensity, and a spot light's cone
- * and soft edge. An emission a read finds out of range is refused.
+ * A camera's payload is its lens: its projection, its angle of view, its orthographic extent and
+ * its two clipping distances. A lens a read finds out of range is refused.
  **/
-class LightCodec final : public Codec {
+class CameraCodec final : public Codec {
  public:
     static constexpr std::int64_t VERSION = 2;
 
@@ -34,4 +34,4 @@ class LightCodec final : public Codec {
     Decoded read(std::int64_t version, const boost::json::object& payload, const Blobs& blobs, const Records& records) const override;
 };
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

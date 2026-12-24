@@ -45,6 +45,7 @@ bool hasKind(const Item& item, Component kind) {
         case Item::Kind::Camera:
         case Item::Kind::Light:
         case Item::Kind::Group:
+        case Item::Kind::Joint:
             break;
     }
     return false;

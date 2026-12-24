@@ -40,8 +40,9 @@ for each part of its domain.
   holds what `Float2` does and `Color` what `Float4` does, and the type says what the values
   mean, as USD's `texCoord2f` and `color4f` roles do. `values<T>(name)` gives the values as
   `std::vector<T>`, with `bool` for `Bool`, `std::int32_t` for `Int` and `glm::vec2` for a
-  `Uv`, or null when the name or the element type does not match.
-- **Names.** A name is unique across every domain. Eight names have a meaning brep defines, each
+  `Uv`, or null when the name or the element type does not match. `Weights` is a list and not a
+  fixed count of numbers, as [Weights](#weights) describes.
+- **Names.** A name is unique across every domain. Nine names have a meaning brep defines, each
   a constant on `Attributes`:
   - `sharp`, a `Bool` on edges
   - `flat`, a `Bool` on faces
@@ -52,6 +53,7 @@ for each part of its domain.
   - `uv`, the first texture coordinate set
   - `color`, the first colour
   - `material`, an `Int` on faces, the material slot each face is in
+  - `weights`, a `Weights` on points, the weight groups each point is in
 - **Material slots.** `BRep::slots()` is an ordered list of names, and `material` holds the place
   in it of each face's slot. Names are not empty and no two are the same, which `validate()`
   checks. A face is in no slot when its number names none, such as `NO_SLOT`, which is -1. Every
@@ -64,14 +66,15 @@ for each part of its domain.
   floats.
 - **Order.** The layers keep the order they were added in. A writer numbers a format's sets in
   that order, and the first `Uv` or `Color` layer is the one a view draws.
-- **New parts.** Adding a vertex, half edge, face or numbered edge gives every layer on its
-  domain the type's zero: `false`, 0, or a vector of zeros. An operation then gives the part its
-  values, as **Changing topology** below lists. Code that changes a layer's values
-  in place calls `touch()`.
+- **New parts.** Adding a vertex, half edge, face or numbered edge gives every layer on its domain
+  the type's zero: `false`, 0, a vector of zeros, or an empty list. An operation then gives the
+  part its values, as **Changing topology** below lists. Code that changes a layer's values in
+  place calls `touch()`.
 - **Blending.** `copyPart()` copies every layer's value on a domain from one part to another.
   `blend()` makes parts' values from other parts' on the same domain, each a list of parts and
   weights. A `Float`, a vector, a `Uv` or a `Color` is the weighted sum. A `Bool` or an `Int`
-  takes the value of the part with the most weight, the first of those that tie. Every value is
+  takes the value of the part with the most weight, the first of those that tie. A `Weights` is
+  mixed: the part is in every group any of the others is in. Every value is
   made from the values as they were before the call, so a part can be blended into and from at
   once.
 
@@ -158,11 +161,12 @@ append exactly what they are given, which an operation on a mesh uses. The one e
   - two faces run along one edge in the same direction. This happens where three or more faces
     meet at an edge, or where neighbouring faces disagree about which side is outside.
 
-**Validation.** `BRep::validate()` checks that every reference points at a part the
-mesh holds: a half edge's vertex and numbered edge always, its face, pair and next unless they
-are `INVALID_ID`, and a face's edge always. Every attribute must hold one value for each part
-of its domain, of the alternative its type holds. A `next` chain that does not close is
-allowed, because an unfinished modelling operation can leave one. A scene document is read
+**Validation.** `BRep::validate()` checks that every reference points at a part the mesh holds: a
+half edge's vertex and numbered edge always, its face, pair and next unless they are `INVALID_ID`,
+and a face's edge always. Every attribute must hold one value for each part of its domain, of the
+alternative its type holds. Material slots and weight groups must each have a name of their own,
+and every point's weights must be as [Weights](#weights) says. A `next` chain that does not close
+is allowed, because an unfinished modelling operation can leave one. A scene document is read
 against this rule.
 
 **Strict validation.** `BRep::validateStrict()` is the check a topology change is tested
@@ -196,9 +200,9 @@ yourself:
 current. Each costs time in proportion to the whole mesh.
 
 **Snapshots.** `BRep::snapshot()` copies the three arrays, the number of numbered edges, the
-material slots and the attributes as they stand, and `BRep::restore()` puts a snapshot back
-whole, so an undo restores the attributes with the shape. A topology command keeps one from before
-an operation and one from after it.
+material slots, the weight groups and the attributes as they stand. `BRep::restore()` puts a
+snapshot back whole, so an undo restores the attributes with the shape. A topology command keeps
+one from before an operation and one from after it.
 
 **Counting changes.** `BRep::changes()` counts the mesh's changes, and never goes down. Adding a
 part and `restore()` each count one, so every function in `Operations.h` counts, because they work
@@ -279,6 +283,79 @@ and the scene item that holds it places it. `v3dlib_brep` depends on `v3dlib_typ
 `BRep` can be copied, and the copy is a separate mesh with the same parts. A `BRep` holds no
 selection; [PickingAndManipulators.md](PickingAndManipulators.md#component-selection) describes
 where it lives.
+
+### Weights
+
+A mesh holds **weight groups**: names, each with a weight for every point in it. A skin moves a
+point with the joints its groups stand for, and the mesh does not say which joints those are.
+
+- **The names** are `BRep::groups()`, an ordered list. A name is not empty, and no other group has
+  it. A material slot may have the same one.
+- **The weights** are the `weights` attribute, of the type `Weights` on points. A point's value is
+  a `brep::weight::Influences`: a list of the groups it is in, by place in the names, with its
+  weight in each. The list is in group order and has each group once. A weight is above 0 and at
+  most 1, and a point whose weight would be 0 is not in the group.
+- **A mesh has one set of weights.** `Attributes::add()` refuses a `Weights` of any other name or
+  domain.
+- **Weights are kept as they were set**, and need not sum to one. What reads them divides them by
+  their sum, so a point in one group follows it wholly however small its weight.
+- **Operations carry them as they carry any point value.** A point made from others is in every
+  group they are in. Its weight there is the sum of theirs, each times that point's share, where a
+  point not in the group counts as 0.
+
+The functions are in `api/brep/weight/`, in `v3d::brep::weight`. Each that changes a mesh returns
+why it refused, and a refusal changes nothing.
+
+**The groups**, in `Groups.h`:
+
+| Function | Does |
+|---|---|
+| `groupNamed(mesh, name)` | The place of the group of a name, or nothing |
+| `addGroup(mesh, name)` | Adds a group after the others, with no point in it. Returns its place |
+| `renameGroup(mesh, group, name)` | Gives a group another name. No point changes |
+| `reorderGroups(mesh, order)` | Puts the groups in another order, given as every group once. Each point stays in its groups |
+| `removeGroup(mesh, group)` | Takes a group out, and its points out of it. Their other weights stay. The `weights` attribute goes with the last group |
+| `oppositeOf(name)` | The name with its side turned, or nothing where it has none. The side is the first whole word that is `l`, `left`, `r` or `right`, in small letters, in capitals or with a first capital. `arm.L` gives `arm.R` and `LeftFoot` gives `RightFoot`. A single letter before a digit is not a side |
+
+**The weights**, in `Edit.h`. Each function is given the points to change and the groups that are
+locked. It leaves every other point and the weights of the locked groups as they are. It returns
+whether anything changed.
+
+| Function | Does |
+|---|---|
+| `weightOf(mesh, point, group)` | A point's weight in a group, 0 when it is not in it |
+| `set(mesh, points, group, weight, locked)` | Gives the points a weight in a group, clamped to 0 to 1. 0 takes them out |
+| `add(mesh, points, group, amount, locked)` | Adds an amount, which may be negative, held within 0 to 1 |
+| `scale(mesh, points, group, factor, locked)` | Multiplies the weights of the points that are in the group, held to at most 1 |
+| `normalize(mesh, points, locked)` | Makes each point's weights sum to one. The unlocked groups share what the locked ones leave, in the proportions they had. Where the locked ones leave nothing, the point leaves the others. A point in no unlocked group stays as it is |
+| `limit(mesh, points, count, locked)` | Keeps the `count` influences of each point with the most weight, the earlier group of those that tie. Locked groups stay, and count |
+| `prune(mesh, points, below, locked)` | Takes each point out of the groups its weight is below a limit in. It can leave a point in no group |
+| `smooth(mesh, points, group, strength, locked)` | Moves each point's weights towards the average of the points an edge joins it to, for one group or for every unlocked one. All are made from the weights before the call |
+
+Only `normalize()` restores a sum. To change one group and keep the sum at one, call `set()`,
+`add()` or `scale()`, then `normalize()` with that group among the locked ones. The point's other
+groups then take the difference.
+
+**From a surface**, in `Transfer.h`. Both take a point's weights from the nearest place on a
+surface, mixed from the three points of the triangle it is in:
+
+| Function | Does |
+|---|---|
+| `transfer(mesh, points, from, toSource, locked)` | Gives points the weights of another mesh. `toSource` takes a point from the mesh's space to the other's. Groups match by name, and those the mesh does not have are added. Each point leaves every unlocked group its new weights are not in |
+| `mirror(mesh, points, from, to, plane, locked)` | Gives points, in one group, the weight another group has at their reflection in a plane. With one group for both, the points given take the other side's weights |
+
+**One point's list**, in `Lists.h`. A writer or a preview that is held to a few influences uses
+these, so that each keeps the same ones:
+
+| Function | Does |
+|---|---|
+| `largest(influences, count)` | The influences with the most weight, as `limit()` keeps them |
+| `normalized(influences)` | Each weight over the sum of them all |
+| `mixed(held, from)` | The list of a point made from others, by the rule for operations |
+
+A scene document does not hold weights, and neither does an export. A render gives a shader no value
+for them. Background:
+[ADR-0335](../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md)
 
 ## Modelling operations
 
@@ -362,7 +439,7 @@ order. `Scene::add` appends. It also holds the hierarchy, which [Hierarchy](#hie
 
 **Items.** A scene item is a `v3d::editor::scene::item::Item`. It has an id unique within one run
 of the editor, a placement that is a `type::Transform`, and the object selection flag. There are
-five kinds:
+six kinds:
 
 | Kind | Class | Holds |
 |---|---|---|
@@ -371,6 +448,7 @@ five kinds:
 | Light | `Light` | An `Emission`: a point, distant or spot light, its colour and intensity, and a spot light's cone and soft edge in radians, with RI's standard shaders' defaults. A distant or spot light shines along its own +z axis |
 | Group | `Group` | Nothing of its own. It is a parent where no other item is to be one, and is drawn and picked as a box `GROUP_REACH` from its origin along each axis |
 | Curve | `Curve` | A shared `curve::Curves`, any number of curves each of its own type, which its transform places, and a `Style`: whether a render draws it, off by default, and the width it is rendered at. It is drawn and picked through its evaluated points. [Curves.md](../api/Curves.md) describes the types |
+| Joint | `Joint` | A rest pose, and a bone's length and axis, as [Joints](#joints) describes. It is drawn and picked as a group is |
 
 - **Identity.** Each item has two ids.
   - `Node` gives each item an id from a process-wide counter. It is unique within one run, is
@@ -401,6 +479,7 @@ five kinds:
   them as translation × rotation × scale, which is the item's local matrix. Where the item is in
   the world comes from the scene's evaluation. `translation(v)` sets the position, and
   `translate(v)` adds an offset to it. A camera and a light ignore their scale.
+  A joint's placement is measured from its rest, as [Joints](#joints) describes.
   - **A placement is set to values by one command.** `transform::place` takes `items`, the
     selection by default, and `translation`, `rotation` and `scale`, each three numbers. Each value
     left out keeps what the current frame shows of each item. The rotation is three angles in
@@ -444,7 +523,8 @@ five kinds:
 
   Background: [ADR-0168](../adr/editor/0168-editor-an-item-is-shown-in-views-and-renders-by-two-flags.md)
 - **Revision.** `Item::revision()` moves whenever anything a document saves of the item changes:
-  its name, its placement, its lens, emission or style, a mesh's or a curve's geometry, and the
+  its name, its placement and what its kind holds. That is a camera's lens, a light's emission, a
+  curve's style, a joint's rest, length and axis, a mesh's or a curve's geometry, and the
   materials and the deformers a mesh has. It is the item's own count of changes, which the name's
   setter, every placement setter and every setter of what its kind holds adds one to. A mesh adds
   `BRep::changes()` to it, and a curve `Curves::changes()`. A setter that writes what is already
@@ -475,9 +555,9 @@ five kinds:
   the scene puts it. Every `visit` is pure, so a new kind does not compile until each visitor
   handles it. The walk is depth first: an item, then everything beneath it, then `leave()` for
   it. `WireframeVisitor`, `RIBExportVisitor` and `Picker` work this way. The wireframe draws a
-  camera, a light or a group as its glyph, the picker picks it by that glyph, and the export
-  writes each light. A curve is drawn and picked as lines between its evaluated points, through
-  its world matrix, and always drawn, whichever kinds a view hides.
+  camera, a light, a group or a joint as its glyph, the picker picks it by that glyph, and the
+  export writes each light. A curve is drawn and picked as lines between its evaluated points,
+  through its world matrix, and always drawn, whichever kinds a view hides.
 - **Not the views' cameras.** Each viewport owns its camera. `engine::CameraProfiles` holds the
   camera profiles read from `data/cameras.json`, and the layout names one profile per view. A
   camera item is part of the document.
@@ -574,12 +654,13 @@ share one `BRep`.
   items with no parent. Siblings come in the scene's order.
 - **The evaluation.** `Scene::evaluate()` finds where every item is. An item's local matrix
   is its placement, after any curve on it, which [Animation.md](Animation.md#evaluating-a-frame)
-  describes. Its world matrix is its parent's world matrix times its local matrix, and an item
-  with no parent has the identity as its parent's. The result is an `Evaluation`, which gives
-  each item's `Placed`: the parent's world matrix, the local matrix and the world matrix. It
-  also gives each item's `Pose`: its placement, a camera's lens, a light's emission and the numbers
-  of a mesh's deformers. For a mesh it gives the `Shape` too, as [Deformers](#deformers) describes.
-  It is a copy, so an edit made after it shows only in a later evaluation.
+  describes. A joint's is that placement measured from its rest, which `Pose::stands()` gives. Its
+  world matrix is its parent's world matrix times its local matrix, and an item with no parent has
+  the identity as its parent's. The result is an `Evaluation`, which gives each item's `Placed`:
+  the parent's world matrix, the local matrix and the world matrix. It also gives each item's
+  `Pose`: its placement, a joint's rest, a camera's lens, a light's emission and the numbers of a
+  mesh's deformers. For a mesh it gives the `Shape` too, as [Deformers](#deformers) describes. It
+  is a copy, so an edit made after it shows only in a later evaluation.
 - **The scene keeps its latest evaluation.** It is kept with its frame, whether it shows the
   pending edits, and the revision it was made at. An evaluation of the same frame, the same way,
   at the same revision is that one again, so the views, the passes and the tools of one frame
@@ -616,12 +697,14 @@ share one `BRep`.
   the mean of the items' origins, with no rotation or scale. When the items all have the same
   parent the group goes beneath it, and has no parent otherwise. Each item's placement changes so
   that it stays where it was in the world. That is exact for an item that keeps its parent's
-  space. An item taken from beneath a sheared parent loses the shear. Undo moves the items back
+  space. An item taken from beneath a sheared parent loses the shear. A joint keeps its
+  placement and its keys, and its rest changes instead. Undo moves the items back
   to their parents and placements, removes the group, and leaves the items selected.
 - **Reparenting.** The properties editor's Parent combo moves one item beneath another, or out
   from under its parent, through `Document::reparent()` and a `command::Parent`. The item's
   placement changes so that it stays where it was in the world, and loses any shear its world
-  matrix holds. An item cannot go beneath itself or anything beneath it. Undo gives it back its
+  matrix holds. A joint keeps its placement and its keys, and its rest changes instead. An item
+  cannot go beneath itself or anything beneath it. Undo gives it back its
   parent and its placement.
 
 Background: [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md)
@@ -642,6 +725,50 @@ loop does, so a texture is not mirrored seen from outside:
   the bottom half. u falls from 1 to 0 as the angle round y rises, so the seam is at angle zero.
 - the cone's side is a disc of radius a quarter about (0.25, 0.75), with the apex at its centre,
   where Blender puts the base beside it.
+
+### Joints
+
+A `Joint` places and turns whatever is beneath it. A skeleton is not an item. It is a topmost joint
+and every joint beneath it. Any item may be a joint's parent, and a joint may be any item's.
+
+- **The rest.** `rest()` is a `type::Transform` measured in the parent's space: where the joint
+  stands when nothing poses it. The joint's placement, and every key of it, is measured from the
+  rest, part by part. The translation is added to the rest's along the parent's axes. The rotation
+  turns the joint about the axes the rest gives it. The scale multiplies the rest's. A joint whose
+  translation and angles are 0 and whose scale is 1 stands at its rest, and a change of the rest
+  carries its keys with it. A rest with a scale of zero on an axis is refused, since no placement
+  can be measured from it. No curve drives the rest.
+- **The bone.** `length()` is how far the bone runs from the joint, zero or more, and `axis()` which
+  of the joint's own axes it runs along: x, y or z, either way. A new joint's runs 1 along +x.
+  `tip()` is where it ends. A change of either turns nothing.
+- **The base class.** `Bone` holds the rest and the length, and is what each kind of joint has in
+  common. `Joint` adds the axis. `posed()`, `fromRest()` and `restFor()` in `scene/item/Bone.h` go
+  between a rest, a placement and where a bone stands. `asBone()` gives an item as a bone, or null.
+- **Reading where a joint is.** A reader takes a joint's world matrix from an evaluation, as it does
+  any item's. In the parent's space, `Pose::stands()` is where any item stands and
+  `Pose::placement` holds its own numbers. The two differ only for a joint.
+- **Making one.** Create > Joint (`create::joint`) makes a joint beneath the one selected joint, at
+  the end of its bone, and selects it, so running it again grows a chain. With no one joint selected
+  the new one has no parent. A script gives the `parent` by name, an item of any kind or `""` for
+  none, and the `translation` of the rest in the parent's space. Left out, that is the end of the
+  bone when the parent is a joint, and zeros otherwise.
+- **Taking the pose as the rest.** `joint::rest` makes the pose that joints show at the current
+  frame their rest, through a `command::Rest`. It takes `items`, the selection by default. Each
+  joint's own numbers are then those of a joint at rest, and one with no keys stays where it is. An
+  edit pending on a keyed number goes into the rest too. `keep_motion` says what a joint with keys
+  keeps:
+  - false, the default, leaves its keys as they are. They are measured from the new rest, so the
+    whole animation is moved, turned and scaled by what the rest took.
+  - true measures its keys again, so the joint stands where it stood at each of them. Its
+    translation and scale keep their curves' shape. Its three angles are each keyed on every frame
+    any of them had a key on, so its rotation can differ between keys.
+
+  It is one change, named `rest`. An item that is not a joint is refused, and so is a joint scaled
+  to zero on an axis. Joints that stand at their rest already change nothing.
+- **Export.** A joint is written to glTF and USD as a node that names nothing, where its rest and
+  its pose put it, with its keys measured in its parent's space. RIB holds its matrix in a block.
+
+Background: [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 
 ### Deformers
 
@@ -1082,9 +1209,9 @@ removed too, and is made again after the new view's, so the ui is always drawn l
 **Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT` and
 `SHOW_HANDLE` all start on. The show commands (`view::show::grid`, `mesh`, `camera`, `light` and
 `handle`) toggle them on the *active view*, which is the view under the cursor. `SHOW_HANDLE`
-covers both the manipulator's handles and a selected curve's Bezier handles. Groups and curves
-are always drawn. `ViewPort::visible()` turns the flags into a `ViewPort::Visible`, which says what
-the view draws and so what a click in it can pick.
+covers both the manipulator's handles and a selected curve's Bezier handles. Groups, joints and
+curves are always drawn. `ViewPort::visible()` turns the flags into a `ViewPort::Visible`, which
+says what the view draws and so what a click in it can pick.
 
 **Glyphs.** A camera or a light is drawn in lines, in its own space, on the scene canvas. A glyph
 is placed by its item's translation and rotation, and not its scale. It is `GLYPH_LENGTH` (one
@@ -1285,7 +1412,8 @@ in `src/control/` draws it.
   selects nothing.
 - A row shows an icon for its item's kind, tinted the kind's colour, then the item's name, or
   its kind when it has none, indented a line for each level. A camera is grey, a light yellow, a
-  mesh orange, a curve green and a group a darker grey. Siblings come in the scene's order.
+  mesh orange, a curve green, and a group and a joint a darker grey, with one
+  icon between them. Siblings come in the scene's order.
 - A row with children has a mark before its label. A click on the mark folds the row, hiding
   everything beneath it, or opens it.
 - Each item's row ends in an eye, open while the item itself is shown in the views and closed
@@ -1311,8 +1439,8 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   are. With one, it shows that item under tabs.
 - The Item tab has three headings, and a click on one folds what is under it. Transform holds
   the placement. The kind's name, Camera, Light or Curve, holds what that kind has of its own, and
-  a mesh and a group have no such heading. Item holds the name and the parent. Each properties
-  editor keeps its own folds while the editor runs, and they are not saved.
+  a mesh, a group and a joint have no such heading. Item holds the name and the parent. Each
+  properties editor keeps its own folds while the editor runs, and they are not saved.
 - Each number a curve can drive is under a group's name: Translation, Rotation and Scale under
   Transform, Lens under Camera and Emission under Light. Each is shown as the current frame shows
   it, so a keyed number follows playback. A rotation is shown as Euler angles in degrees, kept

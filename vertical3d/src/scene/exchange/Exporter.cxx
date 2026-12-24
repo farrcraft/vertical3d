@@ -14,6 +14,7 @@
 #include <api/brep/Slots.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Triangulation.h>
+#include <api/brep/weight/Influence.h>
 #include <api/curve/Curves.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
@@ -145,14 +146,14 @@ std::vector<v3d::brep::Index> addFaces(const v3d::brep::BRep& geometry, intercha
 /**
  * Put a layer onto an interchange mesh: a UV set, a colour or any other layer on the part it is
  * held on, or the creases on their edges and points. The layers that say how the mesh is lit are
- * carried by its normals.
+ * carried by its normals. Weights are left out.
  *
  * @return whether the layer is one the mesh carries, which is every layer but one on edges that
  *         is not a crease
  **/
 bool carry(const v3d::brep::Layer& layer, const std::vector<v3d::brep::Index>& corners, const Ends& ends, interchange::Mesh* made) {
     if (layer.name == v3d::brep::Attributes::SHARP || layer.name == v3d::brep::Attributes::FLAT ||
-        layer.name == v3d::brep::Attributes::CUSTOM_NORMAL) {
+        layer.name == v3d::brep::Attributes::CUSTOM_NORMAL || layer.type == v3d::brep::Type::Weights) {
         return true;
     }
     const auto* sharpness = std::get_if<std::vector<float>>(&layer.values);
@@ -191,8 +192,10 @@ bool carry(const v3d::brep::Layer& layer, const std::vector<v3d::brep::Index>& c
     std::visit(
         [&](const auto& values) {
             using Value = std::decay_t<decltype(values)>::value_type;
-            made->others.emplace_back(interchange::mesh::Attribute<Value>{ .name = layer.name, .domain = *domain,
-                .values = ordered(values, layer.domain, corners) });
+            if constexpr (!std::is_same_v<Value, v3d::brep::weight::Influences>) {
+                made->others.emplace_back(interchange::mesh::Attribute<Value>{ .name = layer.name, .domain = *domain,
+                    .values = ordered(values, layer.domain, corners) });
+            }
         },
         layer.values);
     return true;
@@ -334,7 +337,7 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
     // the reverse of the importer's turn: the parent's node is turned by above against its item,
     // and this node by own against this item
     const glm::quat own = turned(item) ? halfTurn() : glm::identity<glm::quat>();
-    const v3d::type::Transform& placement = item.placement();
+    const v3d::type::Transform placement = pose(item).stands();
     node.placement.position = above * placement.position;
     node.placement.rotation = glm::normalize(above * placement.rotation * glm::inverse(own));
     node.placement.scale = placement.scale;
@@ -364,6 +367,7 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
             break;
         }
         case item::Item::Kind::Group:
+        case item::Item::Kind::Joint:
             break;
     }
     const std::size_t index = made.nodes.size();
@@ -480,12 +484,12 @@ std::vector<Exporter::Part> Exporter::parts(const item::Item& item, const glm::q
     using Path = interchange::Channel::Path;
     std::vector<Part> made{
         { .path = Path::Translation, .paths = { "translation.x", "translation.y", "translation.z" },
-            .of = [above](const Pose& pose) { return glm::vec4(above * pose.placement.position, 0.0F); }, .exact = true },
+            .of = [above](const Pose& pose) { return glm::vec4(above * pose.stands().position, 0.0F); }, .exact = true },
         { .path = Path::Rotation, .paths = { "rotation.x", "rotation.y", "rotation.z" },
-            .of = [above, own](const Pose& pose) { return asVector(glm::normalize(above * pose.placement.rotation * glm::inverse(own))); },
+            .of = [above, own](const Pose& pose) { return asVector(glm::normalize(above * pose.stands().rotation * glm::inverse(own))); },
             .exact = false },
         { .path = Path::Scale, .paths = { "scale.x", "scale.y", "scale.z" },
-            .of = [](const Pose& pose) { return glm::vec4(pose.placement.scale, 0.0F); }, .exact = true },
+            .of = [](const Pose& pose) { return glm::vec4(pose.stands().scale, 0.0F); }, .exact = true },
     };
     const float aspect = aspect_;
     const bool tall = aspect > 0.0F && aspect < 1.0F;

@@ -6,8 +6,9 @@
 #include "Properties.h"
 
 #include <api/type/Transform.h>
-#include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/item/Bone.h>
+#include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -149,6 +150,7 @@ std::span<const Pose::Property> added(item::Item::Kind kind) {
         case item::Item::Kind::Mesh:
         case item::Item::Kind::Group:
         case item::Item::Kind::Curve:
+        case item::Item::Kind::Joint:
             break;
     }
     return {};
@@ -168,6 +170,7 @@ const std::vector<std::string>& properties(item::Item::Kind kind) {
         case item::Item::Kind::Mesh:
         case item::Item::Kind::Group:
         case item::Item::Kind::Curve:
+        case item::Item::Kind::Joint:
             break;
     }
     return plain;
@@ -194,8 +197,17 @@ bool declares(const item::Item& item, const std::string& path) {
 
 /**
  **/
+v3d::type::Transform Pose::stands() const {
+    return rest ? item::posed(*rest, placement) : placement;
+}
+
+/**
+ **/
 Pose pose(const item::Item& item) {
     Pose found{ .placement = item.placement(), .order = item.order() };
+    if (const item::Bone* bone = item::asBone(item)) {
+        found.rest = bone->rest();
+    }
     if (item.kind() == item::Item::Kind::Camera) {
         found.lens = static_cast<const item::Camera&>(item).lens();
     } else if (item.kind() == item::Item::Kind::Light) {

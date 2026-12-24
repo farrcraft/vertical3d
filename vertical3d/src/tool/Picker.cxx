@@ -20,6 +20,7 @@
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -228,6 +229,17 @@ void Picker::visit(const boost::shared_ptr<scene::item::Group>& group, const sce
     v3d::render::realtime::canvas::Line drawn;
     view::drawGroup(glm::vec4(1.0F), &drawn);
     lines(*group, view::glyphPlacement(placed.world), drawn);
+}
+
+/**
+ **/
+void Picker::visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) {
+    if (!joint || camera_ == nullptr || !visible_.item(*joint) || !takes(mask_, scene::item::Item::Kind::Joint)) {
+        return;
+    }
+    v3d::render::realtime::canvas::Line drawn;
+    view::drawGroup(glm::vec4(1.0F), &drawn);
+    lines(*joint, view::glyphPlacement(placed.world), drawn);
 }
 
 /**

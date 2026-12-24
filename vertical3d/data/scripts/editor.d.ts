@@ -7,6 +7,7 @@ declare namespace console {
 
 declare namespace create {
     function group(args?: { items?: string[] }): void;
+    function joint(args?: { parent?: string; translation?: [number, number, number] }): void;
 }
 
 declare namespace create.curve {
@@ -56,6 +57,10 @@ declare namespace edit {
     function set(args?: { items?: string[]; path?: string; value?: number }): void;
     function show_all(): void;
     function undo(): void;
+}
+
+declare namespace joint {
+    function rest(args?: { items?: string[]; keep_motion?: boolean }): void;
 }
 
 declare namespace material {

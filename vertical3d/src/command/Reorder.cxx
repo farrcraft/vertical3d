@@ -5,34 +5,21 @@
 
 #include "Reorder.h"
 
-#include <api/animation/Curve.h>
-#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
-#include <array>
-#include <cmath>
 #include <cstddef>
-#include <iterator>
 #include <string>
-#include <vector>
+
+#include "Rekeyed.h"
 
 #include <boost/shared_ptr.hpp>
-#include <glm/ext/quaternion_float.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::command {
-
-namespace {
-
-/**
- * The paths of a rotation's three angles, in the order of the axes.
- **/
-constexpr std::array<const char*, 3> ANGLES = { "rotation.x", "rotation.y", "rotation.z" };
-
-};  // namespace
 
 /**
  **/
@@ -48,7 +35,7 @@ Reorder::Reorder(const boost::shared_ptr<scene::Scene>& scene, const scene::Item
         if (keep == Keep::Angles) {
             entry.to = scene::fromEuler(scene::eulerNear(entry.from, glm::vec3(0.0F), entry.before), order);
         } else {
-            entry.curves = rekeyed(*scene, *item, order);
+            entry.curves = rekeyedRotation(*scene, *item, order, glm::identity<glm::quat>());
         }
         entries_.push_back(entry);
     }
@@ -56,38 +43,9 @@ Reorder::Reorder(const boost::shared_ptr<scene::Scene>& scene, const scene::Item
 
 /**
  **/
-std::vector<Reorder::Curve> Reorder::rekeyed(const scene::Scene& scene, const scene::item::Item& item, scene::item::Item::Order order) {
-    const scene::Curves curves = scene.curves(item.id());
-    std::vector<Curve> changed;
-    std::vector<float> frames;
-    for (const char* path : ANGLES) {
-        const auto found = curves.find(path);
-        const v3d::animation::Curve before = found == curves.end() ? v3d::animation::Curve() : found->second;
-        changed.push_back({ .path = path, .before = before, .after = before });
-        std::ranges::transform(before.keys(), std::back_inserter(frames), &v3d::animation::Curve::Key::frame);
-    }
-    if (frames.empty()) {
-        return {};
-    }
-    std::ranges::sort(frames);
-    const auto repeated = std::ranges::unique(frames, [](float first, float second) { return std::abs(second - first) < v3d::animation::Curve::SAME_FRAME; });
-    frames.erase(repeated.begin(), repeated.end());
-
-    glm::vec3 near(0.0F);
-    for (const float frame : frames) {
-        near = scene::eulerNear(scene.evaluate(frame).pose(item).placement.rotation, near, order);
-        for (std::size_t axis = 0; axis < ANGLES.size(); axis++) {
-            changed[axis].after.set(frame, near[static_cast<glm::length_t>(axis)]);
-        }
-    }
-    return changed;
-}
-
-/**
- **/
 void Reorder::undo() {
     for (const Entry& entry : entries_) {
-        for (const Curve& curve : entry.curves) {
+        for (const Rekeyed& curve : entry.curves) {
             scene_->curve(entry.item->id(), curve.path, curve.before);
         }
         scene_->order(entry.item->id(), entry.before, entry.from);
@@ -99,7 +57,7 @@ void Reorder::undo() {
 void Reorder::redo() {
     for (const Entry& entry : entries_) {
         scene_->order(entry.item->id(), order_, entry.to);
-        for (const Curve& curve : entry.curves) {
+        for (const Rekeyed& curve : entry.curves) {
             scene_->curve(entry.item->id(), curve.path, curve.after);
         }
     }

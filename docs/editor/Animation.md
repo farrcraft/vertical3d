@@ -30,6 +30,10 @@ document stores the number at, and how to read it from a `Pose` and write it int
 so a new number is one entry. A field of one number is stored as that number, and a field of
 several, such as a lens's `clipping`, as an array.
 
+**A joint's keys are measured from its rest.** A joint with a translation and angles of 0 and a
+scale of 1 stands at [its rest](Scene.md#joints), so a change of the rest carries the animation with
+it. The rest, the length and the axis are not keyed.
+
 **A rotation is keyed as three Euler angles, in degrees,** one about each axis, turned in the
 item's order. `rotation.x` is the angle about x in every order. In `XYZ` the item turns about x
 first, then y, then z, and in `ZXY` about z first, then x, then y.

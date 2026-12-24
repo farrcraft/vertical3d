@@ -6,6 +6,9 @@
 #include "Placement.h"
 
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/item/Bone.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 
 #include <cmath>
 
@@ -48,6 +51,31 @@ bool same(const v3d::type::Transform& first, const v3d::type::Transform& second)
     return close(first.position, second.position) &&
         close(first.rotation, second.rotation) &&
         close(first.scale, second.scale);
+}
+
+/**
+ **/
+Stand standOf(const scene::item::Item& item) {
+    const scene::Pose held = scene::pose(item);
+    return { .placement = held.placement, .rest = held.rest };
+}
+
+/**
+ **/
+Stand moved(const scene::item::Item& item, const scene::Pose& pose, const v3d::type::Transform& stands) {
+    if (!pose.rest) {
+        return { .placement = stands };
+    }
+    return { .placement = item.placement(), .rest = scene::item::restFor(*pose.rest, pose.placement, stands) };
+}
+
+/**
+ **/
+void stand(scene::item::Item* item, const Stand& stand) {
+    item->placement(stand.placement);
+    if (scene::item::Bone* bone = scene::item::asBone(item); bone != nullptr && stand.rest) {
+        bone->rest(*stand.rest);
+    }
 }
 
 };  // namespace v3d::editor::command

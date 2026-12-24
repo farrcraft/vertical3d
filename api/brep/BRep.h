@@ -50,6 +50,10 @@ namespace v3d::brep {
  * face of a mesh with no such attribute. The mesh does not hold a slot's material: each item that
  * shows the mesh does. Slots.h has the functions that change the list and keep the faces' numbers
  * with it.
+ *
+ * It has a list of named weight groups. The WEIGHTS attribute holds which of them each point is in,
+ * by place in the list, and the point's weight in each. The mesh does not say what a group stands
+ * for. weight/Groups.h has the functions that change the list and keep the points' numbers with it.
  **/
 class BRep {
  public:
@@ -75,7 +79,8 @@ class BRep {
          * pair and next may also be INVALID_ID. A next chain that does not close is allowed:
          * an unfinished modelling operation leaves one, and faceLoop() stops on it. Every
          * attribute must hold one value for each part of its domain, and every slot must have a
-         * name that no other has. A face's slot number may name no slot.
+         * name that no other has. A face's slot number may name no slot. Every weight group must
+         * have a name that no other has too, and a point may be in no group the mesh does not hold.
          *
          * @return nothing, or what is wrong, for a caller to report
          **/
@@ -96,9 +101,10 @@ class BRep {
         v3d::type::geometry::AABBox bound(void) const;
 
         /**
-         * The mesh's parts, attributes and slots as they stand. A topology command keeps one from
-         * before an operation and one from after it, and puts either back whole, so an undo
-         * restores the numbering, the attributes and the slots as well as the shape.
+         * The mesh's parts, attributes, slots and weight groups as they stand. A topology command
+         * keeps one from before an operation and one from after it, and puts either back whole. An
+         * undo therefore restores the numbering, the attributes, the slots and the groups as well
+         * as the shape.
          **/
         struct Snapshot {
             std::vector<Vertex> vertices;
@@ -107,12 +113,13 @@ class BRep {
             std::size_t fullEdges = 0;
             Attributes attributes;
             std::vector<std::string> slots;
+            std::vector<std::string> groups;
         };
 
         Snapshot snapshot(void) const;
 
         /**
-         * Replace the parts, the attributes and the slots with a snapshot's.
+         * Replace the parts, the attributes, the slots and the groups with a snapshot's.
          **/
         void restore(const Snapshot & snapshot);
 
@@ -171,7 +178,26 @@ class BRep {
         const std::vector<std::string> & slots(void) const noexcept;
         std::vector<std::string> & slots(void) noexcept;
 
+        /**
+         * The names of the weight groups, in order. Code that changes them through this calls
+         * touch().
+         **/
+        const std::vector<std::string> & groups(void) const noexcept;
+        std::vector<std::string> & groups(void) noexcept;
+
  private:
+        /**
+         * Whether every name of a list is there and is its own.
+         *
+         * @param kind what the names are of, for the reason
+         **/
+        static std::expected<void, v3d::type::Failure> namesSound(const std::vector<std::string> & names, const std::string & kind);
+
+        /**
+         * Whether every point's list names weight groups the mesh holds.
+         **/
+        std::expected<void, v3d::type::Failure> groupsHeld(void) const;
+
         /**
          * Whether a reference is to something there are this many of, or is the sentinel where one
          * may be absent.
@@ -197,6 +223,7 @@ class BRep {
         std::size_t fullEdges_ = 0;
         Attributes attributes_;
         std::vector<std::string> slots_;
+        std::vector<std::string> groups_;
         std::uint64_t changes_ = 0;
 };
 

@@ -146,8 +146,9 @@ void PropertiesEditor::itemTab(v3d::ui::Immediate* ui, const boost::shared_ptr<s
     if (heading(ui, "Transform")) {
         numbers(ui, item, shown, scene->length(), placed);
     }
-    // what a kind has of its own is headed by the kind's name. A mesh and a group have nothing
-    if (kind != scene::item::Item::Kind::Mesh && kind != scene::item::Item::Kind::Group) {
+    // what a kind has of its own is headed by the kind's name. A mesh, a group and a joint have
+    // nothing
+    if (kind != scene::item::Item::Kind::Mesh && kind != scene::item::Item::Kind::Group && kind != scene::item::Item::Kind::Joint) {
         ui->separator();
         if (heading(ui, scene::item::name(kind))) {
             numbers(ui, item, shown, scene->length(), own);
@@ -467,6 +468,7 @@ void PropertiesEditor::settings(v3d::ui::Immediate* ui, const boost::shared_ptr<
         }
         case scene::item::Item::Kind::Mesh:
         case scene::item::Item::Kind::Group:
+        case scene::item::Item::Kind::Joint:
             break;
     }
     // a choice is a whole edit, which ends as it is made
@@ -577,6 +579,7 @@ bool PropertiesEditor::valid(const scene::item::Item& item, const command::Edit:
             return values.style.valid();
         case scene::item::Item::Kind::Mesh:
         case scene::item::Item::Kind::Group:
+        case scene::item::Item::Kind::Joint:
             break;
     }
     return true;

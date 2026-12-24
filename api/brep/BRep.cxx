@@ -5,6 +5,7 @@
 
 #include "BRep.h"
 
+#include <api/brep/weight/Influence.h>
 #include <api/type/Failure.h>
 #include <api/type/geometry/AABBox.h>
 
@@ -145,16 +146,47 @@ std::expected<void, v3d::type::Failure> BRep::validate(void) const {
             return v3d::type::fail("face " + std::to_string(id) + " names an edge the mesh does not hold");
         }
     }
+    if (auto named = namesSound(slots_, "material slot"); !named) {
+        return named;
+    }
+    if (auto named = namesSound(groups_, "weight group"); !named) {
+        return named;
+    }
+    if (auto valid = attributes_.validate(counts()); !valid) {
+        return valid;
+    }
+    return groupsHeld();
+}
+
+std::expected<void, v3d::type::Failure> BRep::namesSound(const std::vector<std::string>& names, const std::string& kind) {
     std::set<std::string> named;
-    for (const std::string & slot : slots_) {
-        if (slot.empty()) {
-            return v3d::type::fail("a material slot has no name");
+    for (const std::string& name : names) {
+        if (name.empty()) {
+            return v3d::type::fail("a " + kind + " has no name");
         }
-        if (!named.insert(slot).second) {
-            return v3d::type::fail("two material slots are named " + slot);
+        if (!named.insert(name).second) {
+            std::string reason = "two ";
+            reason.append(kind).append("s are named ").append(name);
+            return v3d::type::fail(reason);
         }
     }
-    return attributes_.validate(counts());
+    return {};
+}
+
+std::expected<void, v3d::type::Failure> BRep::groupsHeld(void) const {
+    const std::vector<weight::Influences>* lists = attributes_.values<weight::Influences>(Attributes::WEIGHTS);
+    if (lists == nullptr) {
+        return {};
+    }
+    for (std::size_t point = 0; point < lists->size(); point++) {
+        // the list is in group order, so its last group is its greatest
+        const weight::Influences& list = (*lists)[point];
+        if (!list.empty() && list.back().group >= groups_.size()) {
+            return v3d::type::fail("vertex " + std::to_string(point) + " is in weight group " + std::to_string(list.back().group) +
+                ", which the mesh does not hold");
+        }
+    }
+    return {};
 }
 
 size_t BRep::vertexCount(void) const {
@@ -249,6 +281,14 @@ std::vector<std::string>& BRep::slots(void) noexcept {
     return slots_;
 }
 
+const std::vector<std::string>& BRep::groups(void) const noexcept {
+    return groups_;
+}
+
+std::vector<std::string>& BRep::groups(void) noexcept {
+    return groups_;
+}
+
 std::uint64_t BRep::changes(void) const noexcept {
     return changes_;
 }
@@ -265,6 +305,7 @@ BRep::Snapshot BRep::snapshot(void) const {
     snapshot.fullEdges = fullEdges_;
     snapshot.attributes = attributes_;
     snapshot.slots = slots_;
+    snapshot.groups = groups_;
     return snapshot;
 }
 
@@ -276,6 +317,7 @@ void BRep::restore(const Snapshot& snapshot) {
     fullEdges_ = snapshot.fullEdges;
     attributes_ = snapshot.attributes;
     slots_ = snapshot.slots;
+    groups_ = snapshot.groups;
 }
 
 std::expected<void, v3d::type::Failure> BRep::validateStrict(void) const {

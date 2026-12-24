@@ -26,7 +26,8 @@ namespace v3d::editor::command {
  * goes beneath the items' parent when they all have the same one, and has no parent
  * otherwise. Each item's placement is changed so that it stays where it was in the world.
  * That is exact for an item that keeps its parent's space. An item moved out from under a
- * sheared parent loses the shear, because a placement cannot hold one.
+ * sheared parent loses the shear, because a placement cannot hold one. A joint keeps its placement
+ * and takes a rest instead, as moved() says.
  *
  * Everything is worked out when the command is made, from the scene as it stands then, and
  * redo() and undo() only apply it.
@@ -54,12 +55,12 @@ class Group final : public Command {
     bool empty() const noexcept;
 
  private:
-    /** One item grouped, its parent before, and its placement before and after. **/
+    /** One item grouped, its parent before, and where it stands before and after. **/
     struct Member {
         boost::shared_ptr<scene::item::Item> item;
         boost::shared_ptr<scene::item::Item> parent;
-        v3d::type::Transform before;
-        v3d::type::Transform after;
+        Stand before;
+        Stand after;
     };
 
     boost::shared_ptr<scene::Scene> scene_;

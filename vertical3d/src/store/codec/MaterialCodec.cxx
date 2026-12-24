@@ -16,6 +16,7 @@
 #include <api/material/Type.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/look/Choices.h>
+#include <vertical3d/src/store/Payload.h>
 
 #include <array>
 #include <cstddef>
@@ -31,14 +32,12 @@
 #include <variant>
 #include <vector>
 
-#include "Payload.h"
-
 #include <boost/json.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 namespace {
 
@@ -385,4 +384,4 @@ std::expected<v3d::material::Material, v3d::type::Failure> MaterialCodec::decode
     return material;
 }
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

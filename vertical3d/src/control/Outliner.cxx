@@ -52,6 +52,7 @@ Outliner::Mark Outliner::mark(scene::item::Item::Kind kind) {
         case scene::item::Item::Kind::Light:
             return { .icon = "icon:item-light", .colour = LIGHT };
         case scene::item::Item::Kind::Group:
+        case scene::item::Item::Kind::Joint:
             return { .icon = "icon:item-group", .colour = GROUP };
         case scene::item::Item::Kind::Curve:
             return { .icon = "icon:item-curve", .colour = CURVE };

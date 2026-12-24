@@ -8,6 +8,7 @@
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -85,7 +86,7 @@ glm::mat4 parentWorld(const scene::Scene& scene, const scene::evaluation::Evalua
 }
 
 /**
- * A placement with the values given set as its own, the rotation turned in an order.
+ * Where an item stands, with the values given set as they are and the rotation turned in an order.
  **/
 v3d::type::Transform taken(v3d::type::Transform placement, const Placing& placing, scene::item::Item::Order order) {
     if (placing.translation) {
@@ -101,8 +102,31 @@ v3d::type::Transform taken(v3d::type::Transform placement, const Placing& placin
 }
 
 /**
+ * An item's own placement once it stands somewhere else in its parent's space. A bone's is measured
+ * from its rest. Each part no value was given for keeps the item's own numbers.
+ * @param pose the item's pose as the scene shows it
+ **/
+v3d::type::Transform ownOf(const scene::Pose& pose, const Placing& placing, const v3d::type::Transform& stands) {
+    if (!pose.rest) {
+        return stands;
+    }
+    const v3d::type::Transform measured = scene::item::fromRest(*pose.rest, stands);
+    v3d::type::Transform own = pose.placement;
+    if (placing.translation) {
+        own.position = measured.position;
+    }
+    if (placing.rotation) {
+        own.rotation = measured.rotation;
+    }
+    if (placing.scale) {
+        own.scale = measured.scale;
+    }
+    return own;
+}
+
+/**
  * The placement in the parent's space that puts an item where values in the scene's space say.
- * @param own the item's placement with the values given set as its own
+ * @param own where the item stands in the parent's space, with the values given set as they are
  * @return the placement, or why the parent's world matrix cannot hold the values
  **/
 std::expected<v3d::type::Transform, v3d::type::Failure> inScene(const scene::item::Item& item, const glm::mat4& parent, const Placing& placing,
@@ -150,8 +174,9 @@ std::expected<boost::shared_ptr<Command>, v3d::type::Failure> place(const boost:
     std::vector<v3d::type::Transform> was;
     bool moved = false;
     for (const boost::shared_ptr<scene::item::Item>& item : ordered) {
-        const v3d::type::Transform from = shown.pose(*item).placement;
-        v3d::type::Transform to = taken(from, placing, item->order());
+        const scene::Pose pose = shown.pose(*item);
+        const v3d::type::Transform from = pose.placement;
+        v3d::type::Transform to = taken(pose.stands(), placing, item->order());
         if (placing.space == Placing::Space::Scene) {
             const glm::mat4 parent = parentWorld(*scene, shown, *item, placed);
             const std::expected<v3d::type::Transform, v3d::type::Failure> local = inScene(*item, parent, placing, to);
@@ -161,6 +186,7 @@ std::expected<boost::shared_ptr<Command>, v3d::type::Failure> place(const boost:
             to = *local;
             placed[item->id()] = parent * to.matrix();
         }
+        to = ownOf(pose, placing, to);
         moved = moved || !same(from, to);
         changes.push_back({ .item = item, .before = item->placement(), .after = to });
         was.push_back(from);

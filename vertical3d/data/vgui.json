@@ -107,6 +107,7 @@
                     { "label": "Spot", "type": "action", "context": "create", "command": "light::spot" }
                   ]
                 },
+                { "label": "Joint", "type": "action", "context": "create", "command": "joint" },
                 { "type": "separator" },
                 { "label": "Group", "type": "action", "context": "create", "command": "group" }
               ]

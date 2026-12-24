@@ -9,6 +9,7 @@
 #include <api/brep/Layer.h>
 #include <api/brep/Operations.h>
 #include <api/brep/Primitives.h>
+#include <api/brep/weight/Influence.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
@@ -337,7 +338,7 @@ BOOST_AUTO_TEST_CASE(store_attributes_round_trip_test) {
                     values[part] = static_cast<std::int32_t>(part) - 7;
                 } else if constexpr (std::is_same_v<Element, float>) {
                     values[part] = value;
-                } else {
+                } else if constexpr (!std::is_same_v<Element, v3d::brep::weight::Influences>) {
                     values[part] = Element(value);
                     values[part][0] = -value;
                 }

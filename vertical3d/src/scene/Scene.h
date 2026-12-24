@@ -9,6 +9,7 @@
 #include <api/brep/BRep.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
+#include <api/type/Transform.h>
 #include <vertical3d/src/scene/deform/Kinds.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
@@ -217,6 +218,33 @@ class Scene final {
      * @return false, changing nothing, when the item is not in the scene
      **/
     bool order(unsigned int id, item::Item::Order order, const glm::quat& rotation);
+
+    /**
+     * A bone's rest and the placement it holds, which is measured from that rest.
+     *
+     * settled is the values of its properties that no edit is pending against. With none, no edit
+     * is pending on the bone.
+     **/
+    struct Resting final {
+        v3d::type::Transform rest;
+        v3d::type::Transform placement;
+        std::optional<std::map<std::string, float>> settled{};
+    };
+
+    /**
+     * @return a bone's rest, its placement and its settled values, which rest() puts back, or
+     *         nothing when the scene holds no bone of that id
+     **/
+    std::optional<Resting> resting(unsigned int id) const;
+
+    /**
+     * Give a bone a rest and a placement. Its curves are left alone, so they are measured from the
+     * new rest.
+     *
+     * @return false, changing nothing, when the scene holds no bone of that id or Bone::valid()
+     *         refuses the rest
+     **/
+    bool rest(unsigned int id, const Resting& resting);
 
     /**
      * Give a mesh item its deformers. A curve that drives a number of a deformer it no longer has

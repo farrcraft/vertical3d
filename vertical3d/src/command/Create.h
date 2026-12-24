@@ -27,10 +27,11 @@ class Create final : public Command {
  public:
     /**
      * @param kind what the item is called, which is the name the command reports
+     * @param parent the item it goes beneath, or none
      **/
     Create(const boost::shared_ptr<scene::Scene>& scene,
         const boost::shared_ptr<scene::item::Item>& item,
-        const std::string& kind);
+        const std::string& kind, const boost::shared_ptr<scene::item::Item>& parent = {});
 
     void undo() override;
     void redo() override;
@@ -40,6 +41,7 @@ class Create final : public Command {
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<scene::item::Item> item_;
     std::string kind_;
+    boost::shared_ptr<scene::item::Item> parent_;
 };
 
 };  // namespace v3d::editor::command

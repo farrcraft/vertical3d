@@ -11,6 +11,11 @@ v3d_add_test(brep
 	"TriangulationTest.cxx"
 	"FaceTest.cxx"
 	"HalfEdgeTest.cxx"
-	"VertexTest.cxx")
+	"VertexTest.cxx"
+	"weight/CarryTest.cxx"
+	"weight/EditTest.cxx"
+	"weight/GroupsTest.cxx"
+	"weight/ListsTest.cxx"
+	"weight/TransferTest.cxx")
 
 target_link_libraries(v3dtest_brep PRIVATE v3dlib_brep v3dlib_type)

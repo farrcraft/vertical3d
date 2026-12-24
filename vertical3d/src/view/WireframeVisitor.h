@@ -14,6 +14,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Visitor.h>
@@ -30,8 +31,8 @@ namespace v3d::editor::view {
 
 /**
  * Draws a scene in lines, onto one line canvas: every mesh as a wireframe, every curve through
- * its evaluated points, and every camera, light and group as its glyph. It draws what the
- * ViewPort::Visible it is made with says a view draws.
+ * its evaluated points, and every camera, light and group as its glyph, with a joint as a
+ * group's. It draws what the ViewPort::Visible it is made with says a view draws.
  *
  * A mesh is drawn through its world matrix, so the canvas carries the placement, not the
  * geometry. Each edge is drawn once, by the half edge ownsEdge() picks. A glyph is drawn
@@ -90,6 +91,7 @@ class WireframeVisitor final : public scene::Visitor {
      * Append one item's curves, through its world matrix.
      **/
     void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) override;
 
  private:
     /**

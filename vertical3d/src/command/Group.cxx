@@ -9,12 +9,15 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cstddef>
 #include <string>
 #include <vector>
+
+#include "Placement.h"
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -58,8 +61,8 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
     glm::vec3 centre(0.0F);
     std::vector<v3d::type::Transform> shown;
     for (const boost::shared_ptr<scene::item::Item>& item : gathered) {
-        const Member member{ .item = item, .parent = scene_->parent(item->id()), .before = item->placement() };
-        shown.push_back(evaluation.pose(*item).placement);
+        const Member member{ .item = item, .parent = scene_->parent(item->id()), .before = standOf(*item), .after = {} };
+        shown.push_back(evaluation.pose(*item).stands());
         centre += member.parent == parent_ ? shown.back().position : glm::vec3(evaluation.placed(item->id()).world[3]);
         members_.push_back(member);
     }
@@ -68,14 +71,16 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
 
     for (std::size_t index = 0; index < members_.size(); index++) {
         Member& member = members_[index];
-        member.after = shown[index];
+        const scene::Pose pose = evaluation.pose(*member.item);
         if (member.parent == parent_) {
             // the group only moves the origin, so the rest of the placement carries over exactly
-            member.after.position -= centre;
+            shown[index].position -= centre;
+            member.after = moved(*member.item, pose, shown[index]);
             continue;
         }
         // the world matrix less the group's offset, taken apart. Any shear it holds is lost
-        member.after = scene::evaluation::placement(glm::translate(glm::mat4(1.0F), -centre) * evaluation.placed(member.item->id()).world);
+        member.after = moved(*member.item, pose,
+            scene::evaluation::placement(glm::translate(glm::mat4(1.0F), -centre) * evaluation.placed(member.item->id()).world));
     }
 }
 
@@ -90,7 +95,7 @@ void Group::redo() {
     scene_->parent(group_->id(), parent_ ? parent_->id() : 0);
     for (const Member& member : members_) {
         scene_->parent(member.item->id(), group_->id());
-        member.item->placement(member.after);
+        stand(member.item.get(), member.after);
     }
     group_->selected(true);
 }
@@ -104,7 +109,7 @@ void Group::undo() {
     // the items are moved out before the group goes, since removing it would take them too
     for (const Member& member : members_) {
         scene_->parent(member.item->id(), member.parent ? member.parent->id() : 0);
-        member.item->placement(member.before);
+        stand(member.item.get(), member.before);
         member.item->selected(true);
     }
     group_->selected(false);

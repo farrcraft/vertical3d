@@ -8,6 +8,9 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/store/Blob.h>
+#include <vertical3d/src/store/Buffer.h>
+#include <vertical3d/src/store/Bytes.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -17,14 +20,13 @@
 #include <string_view>
 #include <vector>
 
-#include "Buffer.h"
-#include "Bytes.h"
-#include "Records.h"
-
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::store {
+/**
+ * How each kind of item, and each material, is written as a payload and read back.
+ **/
+namespace v3d::editor::store::codec {
 
 /**
  * A kind's blobs as a document reads them, by role.
@@ -116,4 +118,4 @@ const std::vector<const Codec*>& codecs();
  **/
 const Codec* codecNamed(std::string_view name);
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

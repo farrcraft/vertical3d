@@ -25,6 +25,7 @@
 #include <vertical3d/src/scene/item/CurveHandle.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
@@ -206,6 +207,18 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Group>& group,
     canvas_->push();
     canvas_->transform(glyphPlacement(placed.world));
     drawGroup(group->selected() ? object_ : glyph_, canvas_);
+    canvas_->pop();
+}
+
+/**
+ **/
+void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Joint>& joint, const scene::evaluation::Placed& placed) {
+    if (canvas_ == nullptr || !joint || !visible_.item(*joint)) {
+        return;
+    }
+    canvas_->push();
+    canvas_->transform(glyphPlacement(placed.world));
+    drawGroup(joint->selected() ? object_ : glyph_, canvas_);
     canvas_->pop();
 }
 

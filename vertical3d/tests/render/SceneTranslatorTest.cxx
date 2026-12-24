@@ -29,6 +29,7 @@
 #include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -175,8 +176,18 @@ BOOST_AUTO_TEST_CASE(translator_a_scene_of_every_kind_describes_as_the_rib_expor
     hair->style({ .renders = true, .width = 0.25F });
     editor.add(hair);
 
+    // a joint moves the mesh beneath it, and writes nothing of its own
+    const boost::shared_ptr<scene::item::Joint> joint = boost::make_shared<scene::item::Joint>();
+    const boost::shared_ptr<scene::item::Mesh> worn = boost::make_shared<scene::item::Mesh>(v3d::brep::cube());
+    joint->rest({ .position = glm::vec3(0.0F, 77.0F, 0.0F) });
+    joint->translation(glm::vec3(0.0F, 2.0F, 0.0F));
+    editor.add(joint);
+    editor.add(worn);
+    editor.parent(worn->id(), joint->id());
+
     const std::string direct = translated(editor);
     BOOST_TEST(direct == exported(editor));
+    BOOST_TEST(direct.find("79") != std::string::npos);
     BOOST_TEST(direct.find("camera light") == std::string::npos);
     BOOST_TEST(direct.find("curves \"" + hair->name() + " 2\"") != std::string::npos);
 }

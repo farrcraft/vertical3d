@@ -30,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <set>
 #include <string>
 #include <tuple>
@@ -64,11 +65,18 @@ bool same(const v3d::type::Transform& first, const v3d::type::Transform& second)
 }
 
 /**
+ * Whether two rests hold the same numbers, or neither item has one.
+ **/
+bool same(const std::optional<v3d::type::Transform>& first, const std::optional<v3d::type::Transform>& second) {
+    return first && second ? same(*first, *second) : first.has_value() == second.has_value();
+}
+
+/**
  * Whether two poses of one kind of item hold the same values.
  **/
 bool same(item::Item::Kind kind, const Pose& first, const Pose& second) {
     return first.order == second.order && first.lens == second.lens && first.emission == second.emission &&
-        same(first.placement, second.placement) &&
+        same(first.placement, second.placement) && same(first.rest, second.rest) &&
         std::ranges::all_of(added(kind), [&](const Pose::Property& property) { return same(property.read(first), property.read(second)); });
 }
 

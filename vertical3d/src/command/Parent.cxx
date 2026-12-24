@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <string>
 
+#include "Placement.h"
+
 #include <boost/shared_ptr.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
@@ -41,10 +43,10 @@ Parent::Parent(const boost::shared_ptr<scene::Scene>& scene, const Move& move) :
         }
     }
     empty_ = false;
-    placedBefore_ = item_->placement();
+    placedBefore_ = standOf(*item_);
     const scene::evaluation::Evaluation evaluation = scene_->evaluate();
     const glm::mat4 under = after_ ? evaluation.placed(after_->id()).world : glm::mat4(1.0F);
-    placedAfter_ = scene::evaluation::placement(glm::inverse(under) * evaluation.placed(item_->id()).world);
+    placedAfter_ = moved(*item_, evaluation.pose(*item_), scene::evaluation::placement(glm::inverse(under) * evaluation.placed(item_->id()).world));
 }
 
 /**
@@ -54,7 +56,7 @@ void Parent::redo() {
         return;
     }
     scene_->parent(item_->id(), after_ ? after_->id() : 0);
-    item_->placement(placedAfter_);
+    stand(item_.get(), placedAfter_);
 }
 
 /**
@@ -64,7 +66,7 @@ void Parent::undo() {
         return;
     }
     scene_->parent(item_->id(), before_ ? before_->id() : 0);
-    item_->placement(placedBefore_);
+    stand(item_.get(), placedBefore_);
 }
 
 /**

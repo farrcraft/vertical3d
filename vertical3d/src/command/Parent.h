@@ -12,6 +12,7 @@
 #include <string>
 
 #include "Command.h"
+#include "Placement.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -22,7 +23,8 @@ namespace v3d::editor::command {
  *
  * The item's placement is changed so that it stays where it was in the world, and its
  * children move with it. That is exact unless the item's world matrix holds a shear, which a
- * placement cannot hold and so is lost.
+ * placement cannot hold and so is lost. A joint keeps its placement and takes a rest instead, as
+ * moved() says.
  *
  * Everything is worked out when the command is made, from the scene as it stands then, and
  * redo() and undo() only apply it.
@@ -55,8 +57,8 @@ class Parent final : public Command {
     // the item's parent before and after, each empty for none
     boost::shared_ptr<scene::item::Item> before_;
     boost::shared_ptr<scene::item::Item> after_;
-    v3d::type::Transform placedBefore_;
-    v3d::type::Transform placedAfter_;
+    Stand placedBefore_;
+    Stand placedAfter_;
     bool empty_ = true;
 };
 

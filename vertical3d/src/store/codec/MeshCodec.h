@@ -8,6 +8,8 @@
 #include <api/brep/BRep.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/store/Buffer.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -16,14 +18,12 @@
 #include <string_view>
 #include <vector>
 
-#include "Buffer.h"
 #include "Codec.h"
-#include "Records.h"
 
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 /**
  * A mesh's payload is "geometry", the id of the geometry record it shows, and "materials", an
@@ -84,4 +84,4 @@ class MeshCodec final : public Codec {
     static constexpr std::size_t FACE_SIZE = (3 * sizeof(float)) + sizeof(std::uint32_t);
 };
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

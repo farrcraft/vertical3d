@@ -6,20 +6,21 @@
 #include "Codec.h"
 
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/store/Buffer.h>
 
 #include <algorithm>
 #include <string_view>
 #include <type_traits>
 #include <vector>
 
-#include "Buffer.h"
 #include "CameraCodec.h"
 #include "CurveCodec.h"
 #include "GroupCodec.h"
+#include "JointCodec.h"
 #include "LightCodec.h"
 #include "MeshCodec.h"
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 namespace {
 
@@ -35,6 +36,7 @@ const Codec* codecNumbered(Number number) {
     static const LightCodec light;
     static const GroupCodec group;
     static const CurveCodec curve;
+    static const JointCodec joint;
     switch (static_cast<scene::item::Item::Kind>(number)) {
         case scene::item::Item::Kind::Mesh:
             return &mesh;
@@ -46,6 +48,8 @@ const Codec* codecNumbered(Number number) {
             return &group;
         case scene::item::Item::Kind::Curve:
             return &curve;
+        case scene::item::Item::Kind::Joint:
+            return &joint;
     }
     return nullptr;
 }
@@ -91,4 +95,4 @@ const Codec* codecNamed(std::string_view name) {
     return found == all.end() ? nullptr : *found;
 }
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

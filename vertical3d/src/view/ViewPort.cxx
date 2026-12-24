@@ -223,6 +223,7 @@ bool ViewPort::Visible::item(const scene::item::Item& item) const noexcept {
         return lights;
     case scene::item::Item::Kind::Group:
     case scene::item::Item::Kind::Curve:
+    case scene::item::Item::Kind::Joint:
         return true;
     }
     return false;

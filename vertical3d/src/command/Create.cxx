@@ -18,10 +18,11 @@ namespace v3d::editor::command {
  **/
 Create::Create(const boost::shared_ptr<scene::Scene>& scene,
     const boost::shared_ptr<scene::item::Item>& item,
-    const std::string& kind) :
+    const std::string& kind, const boost::shared_ptr<scene::item::Item>& parent) :
     scene_(scene),
     item_(item),
-    kind_(kind) {
+    kind_(kind),
+    parent_(parent) {
 }
 
 /**
@@ -34,6 +35,9 @@ void Create::redo() {
     scene_->deselect();
     item_->selected(true);
     scene_->add(item_);
+    if (parent_) {
+        scene_->parent(item_->id(), parent_->id());
+    }
 }
 
 /**

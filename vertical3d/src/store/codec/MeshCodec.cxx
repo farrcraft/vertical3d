@@ -12,10 +12,17 @@
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/brep/Vertex.h>
+#include <api/brep/weight/Influence.h>
 #include <api/material/Id.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/store/Blob.h>
+#include <vertical3d/src/store/Buffer.h>
+#include <vertical3d/src/store/Bytes.h>
+#include <vertical3d/src/store/Cursor.h>
+#include <vertical3d/src/store/Payload.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <algorithm>
 #include <array>
@@ -32,13 +39,7 @@
 #include <variant>
 #include <vector>
 
-#include "Blob.h"
-#include "Buffer.h"
-#include "Bytes.h"
 #include "Codec.h"
-#include "Cursor.h"
-#include "Payload.h"
-#include "Records.h"
 
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
@@ -47,7 +48,7 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 namespace {
 
 /**
@@ -93,24 +94,41 @@ std::size_t valueSize(v3d::brep::Type type) {
 }
 
 /**
- * Write one value of each element in an order.
+ * Write one value of each element in an order. Weights have no fixed size, and are not written.
  **/
 void putValues(std::vector<std::byte>* bytes, const v3d::brep::Values& values, const std::vector<v3d::brep::Index>& order) {
     std::visit([&](const auto& held) {
         using Element = std::decay_t<decltype(held)>::value_type;
-        for (const v3d::brep::Index at : order) {
-            const Element value = held[at];
-            if constexpr (std::is_same_v<Element, bool>) {
-                put(bytes, static_cast<std::uint8_t>(value ? 1 : 0));
-            } else if constexpr (std::is_same_v<Element, std::int32_t> || std::is_same_v<Element, float>) {
-                put(bytes, value);
-            } else {
-                for (glm::length_t component = 0; component < Element::length(); component++) {
-                    put(bytes, value[component]);
+        if constexpr (!std::is_same_v<Element, v3d::brep::weight::Influences>) {
+            for (const v3d::brep::Index at : order) {
+                const Element value = held[at];
+                if constexpr (std::is_same_v<Element, bool>) {
+                    put(bytes, static_cast<std::uint8_t>(value ? 1 : 0));
+                } else if constexpr (std::is_same_v<Element, std::int32_t> || std::is_same_v<Element, float>) {
+                    put(bytes, value);
+                } else {
+                    for (glm::length_t component = 0; component < Element::length(); component++) {
+                        put(bytes, value[component]);
+                    }
                 }
             }
         }
     }, values);
+}
+
+/**
+ * Read a vector's components.
+ * @return whether every one read is finite. The first that is not ends the read
+ **/
+template <typename Vector>
+bool readVector(Cursor* cursor, Vector* value) {
+    for (glm::length_t component = 0; component < Vector::length(); component++) {
+        (*value)[component] = cursor->next<float>();
+        if (!std::isfinite((*value)[component])) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
@@ -135,13 +153,12 @@ std::expected<void, v3d::type::Failure> readValues(Cursor* cursor, std::size_t c
                     return v3d::type::fail("a value is not finite");
                 }
                 held.push_back(value);
+            } else if constexpr (std::is_same_v<Element, v3d::brep::weight::Influences>) {
+                return v3d::type::fail("weights are not read");
             } else {
                 Element value(0.0F);
-                for (glm::length_t component = 0; component < Element::length(); component++) {
-                    value[component] = cursor->next<float>();
-                    if (!std::isfinite(value[component])) {
-                        return v3d::type::fail("a value is not finite");
-                    }
+                if (!readVector(cursor, &value)) {
+                    return v3d::type::fail("a value is not finite");
                 }
                 held.push_back(value);
             }
@@ -321,10 +338,13 @@ std::vector<Buffer> MeshCodec::encode(const v3d::brep::BRep& mesh) {
     };
     const v3d::brep::Attributes::Counts counts = mesh.counts();
     const std::vector<v3d::brep::Index> numbered = readOrder(mesh);
-    const std::vector<v3d::brep::Layer>& layers = mesh.attributes().layers();
-    for (std::size_t place = 0; place < layers.size(); place++) {
-        const v3d::brep::Layer& layer = layers[place];
-        buffers.push_back(encodeAttribute(place, layer,
+    std::size_t place = 0;
+    for (const v3d::brep::Layer& layer : mesh.attributes().layers()) {
+        // a mesh's weights are left out until a geometry's blobs hold its weight groups
+        if (layer.type == v3d::brep::Type::Weights) {
+            continue;
+        }
+        buffers.push_back(encodeAttribute(place++, layer,
             layer.domain == v3d::brep::Domain::Edge ? numbered : identity(counts.at(static_cast<std::size_t>(layer.domain)))));
     }
     Buffer slots{ .role = "slots", .count = mesh.slots().size() };
@@ -481,4 +501,4 @@ Decoded MeshCodec::read(std::int64_t version, const boost::json::object& payload
     return mesh;
 }
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

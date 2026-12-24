@@ -14,6 +14,7 @@
 
 #include <cstddef>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -56,6 +57,9 @@ bool declares(const item::Item& item, const std::string& path);
  *
  * order is the item's rotation order, which no curve drives. values() and posed() read and set
  * the rotation's angles in it.
+ *
+ * The placement is measured in the parent's space, or from the rest of an item that has one, which
+ * no curve drives either. stands() is in the parent's space for every item.
  **/
 struct Pose {
     /**
@@ -89,11 +93,18 @@ struct Pose {
     item::Camera::Lens lens;
     item::Light::Emission emission;
     std::vector<Setting> deformers{};     /**< in the order the deformers run **/
+    std::optional<v3d::type::Transform> rest{};     /**< a bone's rest, and nothing for any other item **/
+
+    /**
+     * @return where the item stands in its parent's space: a bone's placement taken from its rest,
+     *         and any other item's placement as it is
+     **/
+    v3d::type::Transform stands() const;
 };
 
 /**
  * @return the numbers a kind adds to its placement, in the order properties() lists them. A
- *         mesh, a group and a curve add none
+ *         mesh, a group, a curve and a joint add none
  **/
 std::span<const Pose::Property> added(item::Item::Kind kind);
 

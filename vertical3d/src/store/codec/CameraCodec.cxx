@@ -9,6 +9,8 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
+#include <vertical3d/src/store/Payload.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cstdint>
 #include <expected>
@@ -18,14 +20,12 @@
 #include <vector>
 
 #include "Codec.h"
-#include "Records.h"
-#include "Payload.h"
 
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 /**
  **/
@@ -85,4 +85,4 @@ Decoded CameraCodec::read(std::int64_t /*version*/, const boost::json::object& p
     return camera;
 }
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

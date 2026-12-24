@@ -22,6 +22,7 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -239,6 +240,16 @@ BOOST_AUTO_TEST_CASE(picker_beneath_test) {
     BOOST_CHECK(box.valid);
     BOOST_CHECK_EQUAL(box.item, group->id());
     BOOST_CHECK(!picker.pick(scene, *view, edge, v3d::editor::selection::SelectMask::Mesh).valid);
+
+    // a joint is picked by the same box, where its rest and its pose put it
+    const boost::shared_ptr<v3d::editor::scene::item::Joint> joint = boost::make_shared<v3d::editor::scene::item::Joint>();
+    joint->rest({ .position = glm::vec3(0.0F, -0.5F, 0.0F) });
+    joint->translation(glm::vec3(-0.5F, 0.0F, 0.0F));
+    scene.add(joint);
+    const v3d::editor::tool::Picker::Hit bone = picker.pick(scene, *view,
+        screen(view, glm::vec3(-0.5F - v3d::editor::view::GROUP_REACH, -0.5F, 0.0F)), v3d::editor::selection::SelectMask::Object);
+    BOOST_CHECK(bone.valid);
+    BOOST_CHECK_EQUAL(bone.item, joint->id());
 }
 
 BOOST_AUTO_TEST_CASE(picker_face_test) {

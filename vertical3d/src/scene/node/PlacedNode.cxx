@@ -38,7 +38,7 @@ graph::Value PlacedNode::compute(const graph::Reads& reads) const {
     if (declaration().inputs.size() > 1) {
         placed.parent = reads.get<evaluation::Placed>(1).world;
     }
-    placed.local = reads.get<Pose>(0).placement.matrix();
+    placed.local = reads.get<Pose>(0).stands().matrix();
     placed.world = placed.parent * placed.local;
     return graph::Value::of(placed);
 }

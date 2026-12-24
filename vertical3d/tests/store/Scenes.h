@@ -18,6 +18,7 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -204,6 +205,16 @@ inline void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, 
             for (std::size_t index = 0; index < expected.geometry()->size(); index++) {
                 BOOST_CHECK(expected.geometry()->curve(index) == actual.geometry()->curve(index));
             }
+            break;
+        }
+        case v3d::editor::scene::item::Item::Kind::Joint: {
+            const v3d::editor::scene::item::Joint& expected = *v3d::editor::scene::item::as<v3d::editor::scene::item::Joint>(left);
+            const v3d::editor::scene::item::Joint& actual = *v3d::editor::scene::item::as<v3d::editor::scene::item::Joint>(right);
+            BOOST_CHECK(expected.rest().position == actual.rest().position);
+            BOOST_CHECK(expected.rest().rotation == actual.rest().rotation);
+            BOOST_CHECK(expected.rest().scale == actual.rest().scale);
+            BOOST_CHECK_EQUAL(expected.length(), actual.length());
+            BOOST_CHECK(expected.axis() == actual.axis());
             break;
         }
     }

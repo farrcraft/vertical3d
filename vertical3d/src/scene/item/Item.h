@@ -21,7 +21,7 @@
 namespace v3d::editor::scene::item {
 
 /**
- * One thing the scene holds: a mesh, a camera, a light, a group or curves.
+ * One thing the scene holds: a mesh, a camera, a light, a group, curves or a joint.
  *
  * Every kind has two ids, a name, a placement, where it is shown, and an object selection flag.
  * id() is unique within one run of the editor, and a selection names an item by it. The document
@@ -29,7 +29,8 @@ namespace v3d::editor::scene::item {
  * names it by that.
  *
  * The placement is local: it is measured in the space of the item's parent, which the scene
- * holds. Where the item is in the world comes from the scene's evaluation.
+ * holds. A bone is the exception: its placement is measured from the rest pose it holds. Where the
+ * item is in the world comes from the scene's evaluation.
  *
  * An item cannot be copied, because a copy would share its id.
  **/
@@ -38,7 +39,7 @@ class Item {
     /**
      * Which class an item is. as() checks it before it casts.
      **/
-    enum class Kind : std::uint8_t { Mesh, Camera, Light, Group, Curve };
+    enum class Kind : std::uint8_t { Mesh, Camera, Light, Group, Curve, Joint };
 
     /**
      * The order an item's rotation turns about its three axes, read from the first letter to
@@ -93,7 +94,8 @@ class Item {
     void order(Order order) noexcept;
 
     /**
-     * @return translation * rotation * scale, the placement as a matrix in the parent's space
+     * @return translation * rotation * scale, the placement as a matrix. For any item but a bone
+     *         that is in the parent's space
      **/
     glm::mat4 matrix() const;
 
@@ -189,7 +191,7 @@ std::optional<Item::Order> orderNamed(std::string_view text) noexcept;
 /**
  * An item as one kind, or an empty pointer when it is another kind or there is no item.
  *
- * T is Mesh, Camera, Light, Group or Curve, each of which names its own kind as T::KIND.
+ * T is Mesh, Camera, Light, Group, Curve or Joint, each of which names its own kind as T::KIND.
  **/
 template <typename T>
 boost::shared_ptr<T> as(const boost::shared_ptr<Item>& item) {

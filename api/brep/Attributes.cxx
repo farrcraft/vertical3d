@@ -5,6 +5,8 @@
 
 #include "Attributes.h"
 
+#include <api/brep/weight/Influence.h>
+#include <api/brep/weight/Lists.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
@@ -30,12 +32,19 @@ namespace v3d::brep {
 namespace {
 
 /**
+ * Why a Weights attribute is refused when it is not the mesh's one set of weights.
+ **/
+const char* const MISPLACED = "a mesh has one attribute of weights, on its points and named weights";
+
+/**
  * One blended value of a type: a weighted sum, or for a Bool or an Int, the value of the part
- * with the most weight.
+ * with the most weight. A list of influences is mixed.
  **/
 template <typename T, typename Held>
 T blended(const Held& held, const std::vector<Attributes::Weight>& from) {
-    if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, std::int32_t>) {
+    if constexpr (std::is_same_v<T, weight::Influences>) {
+        return weight::mixed(held, from);
+    } else if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, std::int32_t>) {
         const auto heaviest = std::max_element(from.begin(), from.end(),
             [](const Attributes::Weight& left, const Attributes::Weight& right) { return left.weight < right.weight; });
         return heaviest == from.end() ? T(0) : T(held[heaviest->part]);
@@ -68,6 +77,8 @@ std::size_t Attributes::alternative(Type type) {
         case Type::Float4:
         case Type::Color:
             return QUADS;
+        case Type::Weights:
+            return LISTS;
     }
     return FLOATS;
 }
@@ -128,6 +139,9 @@ std::expected<Layer*, v3d::type::Failure> Attributes::add(std::string_view name,
         }
         return existing;
     }
+    if (type == Type::Weights && (name != WEIGHTS || domain != Domain::Point)) {
+        return v3d::type::fail(MISPLACED);
+    }
     layers_.push_back(Layer{ .name = std::string(name), .domain = domain, .type = type, .values = zeros(type, count) });
     return &layers_.back();
 }
@@ -148,7 +162,7 @@ bool Attributes::remove(std::string_view name) {
 void Attributes::grow(Domain domain) {
     for (Layer& layer : layers_) {
         if (layer.domain == domain) {
-            std::visit([](auto& held) { held.push_back(typename std::decay_t<decltype(held)>::value_type(0)); }, layer.values);
+            std::visit([](auto& held) { held.push_back(typename std::decay_t<decltype(held)>::value_type{}); }, layer.values);
         }
     }
 }
@@ -224,6 +238,33 @@ std::expected<void, v3d::type::Failure> Attributes::validate(const Counts& count
             return v3d::type::fail("attribute " + layer.name + " has " + std::to_string(layer.size()) + " values for " +
                 std::to_string(expected) + " " + domainName(layer.domain));
         }
+        if (layer.type == Type::Weights) {
+            if (auto sound = weightsSound(layer); !sound) {
+                return sound;
+            }
+        }
+    }
+    return {};
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Attributes::weightsSound(const Layer& layer) {
+    if (layer.name != WEIGHTS || layer.domain != Domain::Point) {
+        return v3d::type::fail(MISPLACED);
+    }
+    const auto& lists = std::get<std::vector<weight::Influences>>(layer.values);
+    for (std::size_t point = 0; point < lists.size(); point++) {
+        const weight::Influences& list = lists[point];
+        for (std::size_t entry = 0; entry < list.size(); entry++) {
+            if (entry > 0 && list[entry].group <= list[entry - 1].group) {
+                return v3d::type::fail("the weight groups of vertex " + std::to_string(point) + " are not in order, each once");
+            }
+            const bool within = list[entry].weight > 0.0F && list[entry].weight <= 1.0F;
+            if (!within) {
+                return v3d::type::fail("a weight of vertex " + std::to_string(point) + " is not above 0 and at most 1");
+            }
+        }
     }
     return {};
 }
@@ -242,6 +283,8 @@ Values Attributes::zeros(Type type, std::size_t count) {
             return std::vector<glm::vec3>(count, glm::vec3(0.0F));
         case QUADS:
             return std::vector<glm::vec4>(count, glm::vec4(0.0F));
+        case LISTS:
+            return std::vector<weight::Influences>(count);
         default:
             return std::vector<float>(count, 0.0F);
     }

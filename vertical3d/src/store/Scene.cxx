@@ -22,6 +22,8 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/store/codec/Codec.h>
+#include <vertical3d/src/store/codec/MeshCodec.h>
 #include <vertical3d/src/store/internal/Deformers.h>
 #include <vertical3d/src/store/internal/Inserts.h>
 #include <vertical3d/src/store/internal/Loaded.h>
@@ -51,9 +53,7 @@
 #include "Blob.h"
 #include "Buffer.h"
 #include "Bytes.h"
-#include "Codec.h"
 #include "Cursor.h"
-#include "MeshCodec.h"
 #include "Payload.h"
 #include "Records.h"
 
@@ -225,16 +225,16 @@ bool migrate(v3d::database::Database* database, std::int32_t version) {
  * it read are added to read, and its id to loaded's older ones when its kind's version is
  * earlier than this build writes.
  **/
-Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version, const boost::json::object& payload,
+codec::Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version, const boost::json::object& payload,
     v3d::database::Statement* buffers, std::size_t* read, internal::Loaded* loaded) {
-    const Codec* codec = codecNamed(kind);
-    if (codec == nullptr) {
+    const codec::Codec* reader = codec::codecNamed(kind);
+    if (reader == nullptr) {
         return v3d::type::fail("its kind, " + kind + ", is not one this build reads");
     }
-    if (auto known = current(kind, version, codec->version()); !known) {
+    if (auto known = current(kind, version, reader->version()); !known) {
         return std::unexpected(std::move(known.error()));
     }
-    if (version < codec->version()) {
+    if (version < reader->version()) {
         loaded->older.insert(id);
     }
     // from version 2 every kind's payload holds the rotation order, and an item from before it
@@ -252,8 +252,8 @@ Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version,
         }
         fields.erase(found);
     }
-    Blobs blobs;
-    if (codec->buffered()) {
+    codec::Blobs blobs;
+    if (reader->buffered()) {
         if (!buffers->reset() || !buffers->bindInteger(1, id)) {
             return v3d::type::fail(buffers->error());
         }
@@ -266,7 +266,7 @@ Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version,
         }
     }
     *read += blobs.size();
-    Decoded decoded = codec->read(version, fields, blobs, loaded->records);
+    codec::Decoded decoded = reader->read(version, fields, blobs, loaded->records);
     if (decoded) {
         (*decoded)->order(*order);
     }
@@ -276,7 +276,7 @@ Decoded readKind(std::int64_t id, const std::string& kind, std::int64_t version,
 /**
  * The item a row of the items table describes, whole.
  **/
-Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement* buffers, std::int64_t* parent,
+codec::Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement* buffers, std::int64_t* parent,
     std::size_t* read, internal::Loaded* loaded) {
     Columns row(rows);
     const std::int64_t id = row.integer();
@@ -300,7 +300,7 @@ Decoded readItem(const v3d::database::Statement& rows, v3d::database::Statement*
     if (error || !parsed.is_object()) {
         return v3d::type::fail("its payload is not an object");
     }
-    Decoded decoded = readKind(id, kind, version, parsed.as_object(), buffers, read, loaded);
+    codec::Decoded decoded = readKind(id, kind, version, parsed.as_object(), buffers, read, loaded);
     if (!decoded) {
         return decoded;
     }
@@ -368,7 +368,7 @@ std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* da
         if (!buffers.reset() || !buffers.bindInteger(1, id)) {
             return v3d::type::fail(buffers.error());
         }
-        Blobs blobs;
+        codec::Blobs blobs;
         while (buffers.step() == v3d::database::Statement::Step::Row) {
             Columns row(buffers);
             const std::string role = row.text();
@@ -378,7 +378,7 @@ std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* da
         }
         read += blobs.size();
         const boost::shared_ptr<v3d::brep::BRep> geometry = boost::make_shared<v3d::brep::BRep>();
-        if (auto decoded = MeshCodec::decode(geometryVersion, blobs, geometry.get()); !decoded) {
+        if (auto decoded = codec::MeshCodec::decode(geometryVersion, blobs, geometry.get()); !decoded) {
             return failed(decoded.error().reason);
         }
         loaded->records.geometry(id, geometry);
@@ -431,7 +431,7 @@ std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, 
     v3d::database::Statement::Step step = rows.step();
     for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
         std::int64_t above = 0;
-        const Decoded decoded = readItem(rows, &buffers, &above, &blobs, loaded);
+        const codec::Decoded decoded = readItem(rows, &buffers, &above, &blobs, loaded);
         if (!decoded) {
             return v3d::type::fail("item " + std::to_string(rows.integer(0)) + ": " + decoded.error().reason);
         }
@@ -631,21 +631,21 @@ std::expected<void, v3d::type::Failure> loadSettings(v3d::database::Database* da
  **/
 bool storeItem(internal::Inserts* inserts, const Records& records, const boost::shared_ptr<scene::item::Item>& item, std::int64_t position,
     std::int64_t parent) {
-    const Codec& codec = codecOf(item->kind());
-    boost::json::object fields = codec.payload(*item, records);
+    const codec::Codec& writer = codec::codecOf(item->kind());
+    boost::json::object fields = writer.payload(*item, records);
     fields["order"] = std::string(scene::item::name(item->order()));
     const std::string payload = boost::json::serialize(fields);
     const glm::vec3 translation = item->translation();
     const glm::quat rotation = item->rotation();
     const glm::vec3 scale = item->scale();
-    if (!Binder(&inserts->item).integer(item->documentId()).integer(position).text(std::string(codec.name()))
-        .integer(codec.version())
+    if (!Binder(&inserts->item).integer(item->documentId()).integer(position).text(std::string(writer.name()))
+        .integer(writer.version())
         .reals({ translation.x, translation.y, translation.z, rotation.x, rotation.y, rotation.z, rotation.w })
         .reals({ scale.x, scale.y, scale.z }).text(payload).integer(reference(parent)).text(item->name())
         .integer(item->shown().views ? 1 : 0).integer(item->shown().renders ? 1 : 0).run()) {
         return false;
     }
-    return internal::storeDeformers(inserts, *item) && std::ranges::all_of(codec.buffers(*item), [&](const Buffer& buffer) {
+    return internal::storeDeformers(inserts, *item) && std::ranges::all_of(writer.buffers(*item), [&](const Buffer& buffer) {
         return Binder(&inserts->buffer).integer(item->documentId()).text(buffer.role)
             .integer(static_cast<std::int64_t>(buffer.count)).blob(buffer.data).run();
     });
@@ -686,7 +686,7 @@ bool storeGeometry(internal::Writes* writes, const scene::Scene& scene, const Sc
         // a deleted geometry's row takes its blobs with it
         const bool ran = (!known || Binder(&writes->removeGeometry).integer(id).run()) &&
             Binder(&writes->inserts.geometry).integer(id).integer(Scene::GEOMETRY_VERSION).run() &&
-            std::ranges::all_of(MeshCodec::encode(*geometry), [&](const Buffer& buffer) {
+            std::ranges::all_of(codec::MeshCodec::encode(*geometry), [&](const Buffer& buffer) {
                 return Binder(&writes->inserts.geometryBuffer).integer(id).text(buffer.role)
                     .integer(static_cast<std::int64_t>(buffer.count)).blob(buffer.data).run();
             });

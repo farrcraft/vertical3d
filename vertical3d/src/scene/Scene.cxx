@@ -17,7 +17,9 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
@@ -33,6 +35,7 @@
 #include <cstdint>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -71,6 +74,9 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
             break;
         case item::Item::Kind::Curve:
             visitor->visit(boost::static_pointer_cast<item::Curve>(item), placed);
+            break;
+        case item::Item::Kind::Joint:
+            visitor->visit(boost::static_pointer_cast<item::Joint>(item), placed);
             break;
     }
     const auto beneath = walk.tree.find(item->documentId());
@@ -297,6 +303,31 @@ bool Scene::order(unsigned int id, item::Item::Order order, const glm::quat& rot
             settled->second[path] = now.at(path);
         }
     }
+    return true;
+}
+
+/**
+ **/
+std::optional<Scene::Resting> Scene::resting(unsigned int id) const {
+    const boost::shared_ptr<item::Item> found = item(id);
+    const item::Bone* bone = found ? item::asBone(*found) : nullptr;
+    if (bone == nullptr) {
+        return std::nullopt;
+    }
+    return Resting{ .rest = bone->rest(), .placement = bone->placement(), .settled = settled_.at(bone->documentId()) };
+}
+
+/**
+ **/
+bool Scene::rest(unsigned int id, const Resting& resting) {
+    const boost::shared_ptr<item::Item> found = item(id);
+    item::Bone* bone = item::asBone(found.get());
+    if (bone == nullptr || !item::Bone::valid(resting.rest)) {
+        return false;
+    }
+    bone->rest(resting.rest);
+    bone->placement(resting.placement);
+    settled_[bone->documentId()] = resting.settled ? *resting.settled : values(*bone, glm::vec3(0.0F));
     return true;
 }
 

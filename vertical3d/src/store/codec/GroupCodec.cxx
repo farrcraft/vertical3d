@@ -7,6 +7,8 @@
 
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/store/Payload.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cstdint>
 #include <expected>
@@ -14,14 +16,12 @@
 #include <string_view>
 
 #include "Codec.h"
-#include "Records.h"
-#include "Payload.h"
 
 #include <boost/json.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 
-namespace v3d::editor::store {
+namespace v3d::editor::store::codec {
 
 /**
  **/
@@ -54,4 +54,4 @@ Decoded GroupCodec::read(std::int64_t /*version*/, const boost::json::object& pa
     return exactly(payload, {}).transform([]() -> boost::shared_ptr<scene::item::Item> { return boost::make_shared<scene::item::Group>(); });
 }
 
-};  // namespace v3d::editor::store
+};  // namespace v3d::editor::store::codec

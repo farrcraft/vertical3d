@@ -23,7 +23,9 @@ namespace v3d::editor::command {
  * The values place() sets items' placements to. A value left empty keeps what each item shows.
  *
  * The rotation is three angles in degrees, turned in each item's own order. In the parent's space
- * the values are the item's own placement, as the properties editor shows it and a key holds it.
+ * the values are the item's own placement, as the properties editor shows it and a key holds it. A
+ * bone's own placement is measured from its rest, so for a bone the values are where it stands in
+ * its parent, and place() sets the placement that puts it there.
  * In the scene's space they are where the item stands, how it is turned and how large it is in
  * the scene, and place() sets the placement in the parent's space that puts it there.
  **/
