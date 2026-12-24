@@ -24,7 +24,9 @@
 #include <string_view>
 #include <vector>
 
+#include "Buffer.h"
 #include "Looks.h"
+#include "SkinWriter.h"
 
 #include <boost/json.hpp>
 
@@ -99,25 +101,6 @@ class Writer final {
 
     /** Triangles, each of three of a mesh's corners. **/
     using Triangles = std::vector<std::array<std::size_t, 3>>;
-
-    /**
-     * Append bytes to the buffer, at a multiple of four, as a view of their own.
-     *
-     * @param target the kind of data the view holds, as glTF numbers it, when it is a mesh's
-     * @return the view's index
-     **/
-    std::size_t addView(std::string_view data, std::optional<std::int64_t> target);
-
-    /**
-     * Add an accessor of floats, width to an element.
-     *
-     * @param bounds whether to give the least and greatest of each number, which a position
-     *        and an animation's times require
-     * @return the accessor's index
-     **/
-    std::size_t addFloats(const std::vector<float>& values, std::size_t width, std::optional<std::int64_t> target, bool bounds);
-
-    std::size_t addIndices(const std::vector<std::uint32_t>& indices);
 
     void addNodes();
 
@@ -274,7 +257,8 @@ class Writer final {
     const Scene& scene_;
     Looks looks_;
     boost::json::object document_;
-    std::string bytes_;
+    Buffer buffer_;
+    SkinWriter skins_;
     std::vector<std::string> notes_;
     std::vector<std::optional<std::size_t>> meshes_;
     std::vector<std::vector<float>> meshWeights_;

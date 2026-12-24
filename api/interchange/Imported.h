@@ -19,8 +19,8 @@ namespace v3d::interchange {
  * What a reader made of a file.
  *
  * notes lists, one line each, what the file held that the scene cannot describe and was left out,
- * such as a skin or a mesh of lines. It also names each mesh with targets or keyed points and each
- * node with keyed weights, for a caller that shows a mesh at rest.
+ * such as a mesh of lines. It also names each mesh with targets or keyed points, and each node with
+ * a skin or keyed weights, for a caller that shows a mesh at rest.
  **/
 struct Imported {
     Scene scene;

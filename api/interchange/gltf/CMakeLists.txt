@@ -1,10 +1,14 @@
 v3d_add_api_library(interchange_gltf
 	"Gltf.h" "Gltf.cxx"
+	"internal/Buffer.h" "internal/Buffer.cxx"
 	"internal/Images.h" "internal/Images.cxx"
 	"internal/Look.h" "internal/Look.cxx"
 	"internal/Looks.h" "internal/Looks.cxx"
+	"internal/Marks.h" "internal/Marks.cxx"
 	"internal/Materials.h" "internal/Materials.cxx"
 	"internal/Reader.h" "internal/Reader.cxx"
+	"internal/SkinReader.h" "internal/SkinReader.cxx"
+	"internal/SkinWriter.h" "internal/SkinWriter.cxx"
 	"internal/Tangents.h" "internal/Tangents.cxx"
 	"internal/Uri.h" "internal/Uri.cxx"
 	"internal/Writer.h" "internal/Writer.cxx")
@@ -15,7 +19,8 @@ target_link_libraries(v3dlib_interchange_gltf PUBLIC v3dlib_interchange v3dlib_t
 
 # PRIVATE: the reader and the writer translate materials onto OpenPBR through material_materialx,
 # whose headers no header here includes. The writer writes its files through asset::writeFile and
-# cuts each face into triangles through brep::triangulatePolygon. glm, for the points and values.
+# cuts each face into triangles through brep::triangulatePolygon. It keeps the largest influences
+# of each point through brep::weight. glm, for the points and values.
 target_link_libraries(v3dlib_interchange_gltf PRIVATE v3dlib_material v3dlib_material_materialx v3dlib_asset v3dlib_brep glm::glm)
 
 # PRIVATE: the reader parses the JSON text cgltf keeps for an extension it has no struct for, and

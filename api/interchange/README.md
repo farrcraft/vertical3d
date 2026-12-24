@@ -8,6 +8,7 @@ Its CMake target is `v3dlib_interchange`. A project outside the tree links it as
 
 - [api/Interchange.md](../../docs/api/Interchange.md) describes how to use it.
 - Its classes and functions are in the [API reference](https://farrcraft.github.io/vertical3d/reference/namespacev3d_1_1interchange.html).
-- `mesh/` (`v3d::interchange::mesh`) holds the parts of a `Mesh`: its attributes, creases and
-  material slots.
+- `mesh/` (`v3d::interchange::mesh`) holds the parts of a `Mesh`: its attributes, creases,
+  material slots and influences.
+- `skin/` (`v3d::interchange::skin`) holds the skins that move meshes with nodes.
 - [api/README.md](../../docs/api/README.md) lists every library and what each one links.

@@ -50,12 +50,13 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-#include "Looks.h"
+#include "Marks.h"
 #include "Materials.h"
+#include "SkinReader.h"
 
 namespace v3d::interchange::gltf::internal {
 
-Reader::Reader(const cgltf_data& data, boost::filesystem::path directory) : data_(data), materials_(data, std::move(directory)) {
+Reader::Reader(const cgltf_data& data, boost::filesystem::path directory) : data_(data), materials_(data, std::move(directory)), skins_(data) {
 }
 
 Imported Reader::read(const boost::filesystem::path& materialx) {
@@ -71,6 +72,7 @@ Imported Reader::read(const boost::filesystem::path& materialx) {
         addAnimation(data_.animations[index]);
     }
     joinPointers();
+    skins_.finish(nodes_, &scene_, &notes_);
     Imported imported;
     imported.scene = std::move(scene_);
     imported.notes = std::move(notes_);
@@ -103,7 +105,7 @@ void Reader::addTree(const cgltf_node& root) {
         if (nodes_.contains(node)) {
             continue;
         }
-        const std::size_t index = addNode(*node, parent);
+        const std::optional<std::size_t> index = fold(*node) ? parent : addNode(*node, parent);
         // pushed last to first, so that children are added in the file's order
         for (cgltf_size child = node->children_count; child > 0; child--) {
             pending.emplace_back(node->children[child - 1], index);
@@ -129,29 +131,51 @@ bool Reader::visibleOf(const cgltf_node& source) {
     return true;
 }
 
+bool Reader::fold(const cgltf_node& source) {
+    if (!madeByWriter(data_)) {
+        return false;
+    }
+    if (marked(source.extras, GENERATED)) {
+        return true;
+    }
+    const std::optional<std::size_t> owner = markedIndex(source.extras, HOLDS);
+    if (!owner || *owner >= data_.nodes_count || !nodes_.contains(&data_.nodes[*owner])) {
+        return false;
+    }
+    const std::size_t index = nodes_.at(&data_.nodes[*owner]);
+    nodes_.emplace(&source, index);
+    hold(source, index, &scene_.nodes[index]);
+    return true;
+}
+
+void Reader::hold(const cgltf_node& source, std::size_t index, Node* node) {
+    if (source.mesh == nullptr) {
+        return;
+    }
+    node->mesh = mesh(*source.mesh);
+    node->weights = weightsOf(source);
+    if (source.skin != nullptr) {
+        skins_.wear(index, *source.skin);
+    }
+}
+
 std::size_t Reader::addNode(const cgltf_node& source, std::optional<std::size_t> parent) {
     Node node;
     node.name = nameOf(source.name);
     node.parent = parent;
     node.placement = placementOf(source);
-    if (source.mesh != nullptr) {
-        node.mesh = mesh(*source.mesh);
-        node.weights = weightsOf(source);
-    }
+    const std::size_t index = scene_.nodes.size();
+    hold(source, index, &node);
     if (source.camera != nullptr) {
         node.camera = camera(*source.camera);
     }
     if (source.light != nullptr) {
         node.light = light(*source.light);
     }
-    if (source.skin != nullptr) {
-        notes_.push_back("node " + node.name + " is skinned, and its mesh is read at rest");
-    }
     if (!visibleOf(source)) {
         node.visible = false;
         node.renders = false;
     }
-    const std::size_t index = scene_.nodes.size();
     nodes_.emplace(&source, index);
     scene_.nodes.push_back(std::move(node));
     return index;
@@ -166,7 +190,7 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     mesh.name = nameOf(source.name);
     mesh.triangulated = true;
     Tally tally;
-    tally.derived = data_.asset.generator != nullptr && std::string_view(data_.asset.generator) == GENERATOR;
+    tally.derived = madeByWriter(data_);
     // a file that cgltf validated gives every primitive the same targets, and all or none a name
     for (cgltf_size index = 0; source.primitives_count > 0 && index < source.primitives[0].targets_count; index++) {
         mesh::addTarget(&mesh.targets, { .name = index < source.target_names_count ? nameOf(source.target_names[index]) : std::string() });
@@ -258,6 +282,7 @@ void Reader::addPrimitive(const cgltf_primitive& primitive, Mesh* mesh, Tally* t
         mesh->indices.push_back(base + corner);
     }
     mesh->counts.resize(mesh->indices.size() / 3, 3);
+    SkinReader::addInfluences(primitive, positions->count, mesh);
     addTargets(primitive, positions->count, mesh, tally);
     addSlots(primitive, tally, mesh);
     // an attribute this primitive did not have is now short of the mesh's points
@@ -368,8 +393,8 @@ void Reader::addAttribute(const cgltf_attribute& source, cgltf_size count, std::
         }
         return;
     default:
-        // a position is the primitive's points, and joints and weights are its skin, which is
-        // noted on its node
+        // a position is the primitive's points, and joints and weights are read with
+        // them
         return;
     }
 }

@@ -13,13 +13,13 @@ namespace v3d::interchange {
  * Multiply every length a scene holds by a factor, so a scene read in metres can be put into a
  * scene measured in another unit, and one measured in another unit put into metres.
  *
- * The lengths are a mesh's points, its targets' offsets and its keyed points, and a node's
- * position. They are the values and tangents of a translation, a magnification or a clipping
- * channel. They are a curve's points, handles and width, and a camera's clipping planes and
- * orthographic extent. They are a material's transmission depth and subsurface radius, set as a
- * value or a texture, and how far it displaces. One of the first two that a pattern gives is
- * kept. Rotations, scales, angles, targets' weights, a NURBS curve's weights and knots, and a
- * light's power are not lengths, and are kept.
+ * The lengths are a mesh's points, its targets' offsets and its keyed points, a node's position,
+ * and the translation of a skin's matrices at the bind. They are the values and tangents of a
+ * translation, a magnification or a clipping channel. They are a curve's points, handles and
+ * width, and a camera's clipping planes and orthographic extent. They are a material's
+ * transmission depth and subsurface radius, set as a value or a texture, and how far it displaces.
+ * One of the first two that a pattern gives is kept. Rotations, scales, angles, targets' weights,
+ * a NURBS curve's weights and knots, and a light's power are not lengths, and are kept.
  **/
 void rescale(Scene* scene, float factor);
 

@@ -11,6 +11,7 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/tests/Shapes.h>
+#include <api/interchange/tests/Skins.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/material/Material.h>
 #include <api/material/tests/Required.h>
@@ -51,6 +52,7 @@ using v3d::interchange::test::blended;
 using v3d::interchange::test::checkNear;
 using v3d::interchange::test::checkWeights;
 using v3d::interchange::test::deforming;
+using v3d::interchange::test::following;
 using v3d::interchange::test::frameTimes;
 using v3d::interchange::test::holding;
 using v3d::interchange::test::keyed;
@@ -310,6 +312,19 @@ BOOST_AUTO_TEST_CASE(usd_notes_what_it_cannot_write_of_a_shape_test) {
     BOOST_CHECK(meshOf(read, "Both").targets.empty());
     BOOST_CHECK_EQUAL(meshOf(read, "Both").pointKeys.size(), 3U);
     BOOST_CHECK(meshOf(read, "Torn").pointKeys.empty());
+}
+
+/**
+ * A skin is left out with a note, and the mesh that wears it is written with its targets.
+ **/
+BOOST_AUTO_TEST_CASE(usd_notes_a_skin_it_leaves_out_test) {
+    const std::vector<std::string> notes = writeFile(following(), "written/unskinned.usda");
+
+    BOOST_CHECK_EQUAL(notes.size(), 1U);
+    BOOST_CHECK_EQUAL(notesWith(notes, "node Body wears a skin, which is left out"), 1U);
+    const Scene read = readFile("written/unskinned.usda").scene;
+    BOOST_CHECK(read.skins.empty());
+    BOOST_CHECK_EQUAL(meshOf(read, "Body").targets.size(), 2U);
 }
 
 /**

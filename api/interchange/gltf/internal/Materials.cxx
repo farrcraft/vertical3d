@@ -29,11 +29,10 @@
 #include <vector>
 
 #include "Looks.h"
+#include "Marks.h"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
-#include <boost/json.hpp>
-#include <boost/system/error_code.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -151,16 +150,7 @@ std::optional<std::size_t> Materials::placeOf(const cgltf_material& source) cons
 }
 
 bool Materials::plain(const cgltf_material& source) {
-    if (source.extras.data == nullptr) {
-        return false;
-    }
-    boost::system::error_code error;
-    const boost::json::value extras = boost::json::parse(source.extras.data, error);
-    if (error || !extras.is_object()) {
-        return false;
-    }
-    const boost::json::value* const marked = extras.as_object().if_contains(PLAIN);
-    return marked != nullptr && marked->is_bool() && marked->as_bool();
+    return marked(source.extras, PLAIN);
 }
 
 bool Materials::tinted(const cgltf_material& source) const {

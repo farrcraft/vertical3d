@@ -16,9 +16,15 @@ has for each mesh of those, by the name of its object
              the case checks. Blender turns both formats from y up to its own z up, so the points
              are turned back.
 
-Run the case, and then Blender 5.3 from the root of the tree:
+The case in api/interchange/gltf/tests/SkinTest.cxx writes blender_skins.glb, whose mesh follows
+joints, and blender_skins.json has the same for it.
+
+Each of these is recorded from the directory given when it holds the exports. Run the cases, and then
+Blender 5.3 from the root of the tree, once for each directory:
   blender --background --factory-startup --python api/interchange/tests/data/read_exports.py -- \
       out/build/x64-Debug/api/interchange/usd/tests/written
+  blender --background --factory-startup --python api/interchange/tests/data/read_exports.py -- \
+      out/build/x64-Debug/api/interchange/gltf/tests/written
 """
 
 import json
@@ -96,7 +102,10 @@ def points_of(shown, graph):
 
 def shapes_of(path):
     load(path)
-    shown = {each.name: each for each in sorted(bpy.data.objects, key=lambda each: each.name) if each.type == "MESH"}
+    # the importer adds a mesh to draw its bones with
+    shapes = {bone.custom_shape for each in bpy.data.objects if each.pose for bone in each.pose.bones}
+    meshes = [each for each in bpy.data.objects if each.type == "MESH" and each not in shapes]
+    shown = {each.name: each for each in sorted(meshes, key=lambda each: each.name)}
     read = {}
     for name, each in shown.items():
         keys = each.data.shape_keys
@@ -109,10 +118,14 @@ def shapes_of(path):
     return read
 
 
-def record(name, read):
-    (HERE / name).write_text(json.dumps(read, indent=1) + "\n", encoding="utf-8", newline="\n")
+def record(name, read, exports):
+    if not all((folder / export).exists() for export in exports):
+        return
+    recorded = {export: read(folder / export) for export in exports}
+    (HERE / name).write_text(json.dumps(recorded, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 folder = pathlib.Path(sys.argv[sys.argv.index("--") + 1]).resolve()
-record("blender_reads.json", {name: scene_of(folder / name) for name in ("blender.glb", "blender.usda")})
-record("blender_shapes.json", {name: shapes_of(folder / name) for name in ("blender_shapes.glb", "blender_shapes.usda")})
+record("blender_reads.json", scene_of, ("blender.glb", "blender.usda"))
+record("blender_shapes.json", shapes_of, ("blender_shapes.glb", "blender_shapes.usda"))
+record("blender_skins.json", shapes_of, ("blender_skins.glb",))

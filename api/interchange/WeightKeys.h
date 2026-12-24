@@ -32,6 +32,7 @@ struct WeightKeys {
 };
 
 /**
+ * @param keys the keys to check
  * @param targets how many targets the node's mesh has
  * @return whether some keys hold a weight for each target at each time, and tangents too when they
  *         are a spline

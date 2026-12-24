@@ -7,6 +7,7 @@
 
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/mesh/Crease.h>
+#include <api/interchange/mesh/Influence.h>
 #include <api/interchange/mesh/PointCrease.h>
 #include <api/interchange/mesh/PointKey.h>
 #include <api/interchange/mesh/Slot.h>
@@ -43,6 +44,10 @@ namespace v3d::interchange {
  * writer notes a mesh that has both. pointKeys holds where every point is at each of some times,
  * rising. The points run straight from one key to the next, and hold the first key's places before
  * it and the last key's after it.
+ *
+ * influences holds the joints that move each point, one list for each point, of any length. It is
+ * empty when no skin moves the mesh. The joints are those of the skin of the node that holds the
+ * mesh, and a point whose list is empty stays with that node.
  **/
 struct Mesh {
     static constexpr std::int32_t NO_SLOT = -1;
@@ -66,6 +71,7 @@ struct Mesh {
     std::vector<std::int32_t> faceSlots;
     std::vector<mesh::Target> targets {};
     std::vector<mesh::PointKey> pointKeys {};
+    std::vector<mesh::Influences> influences {};
 };
 
 };  // namespace v3d::interchange

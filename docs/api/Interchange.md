@@ -24,7 +24,7 @@ Background: [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral
 
 ## The scene
 
-`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds nine
+`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds ten
 lists and a timeline. Up is +y, and every length is in metres. A reader fills one, and the
 editor fills one to export. Each list holds one kind of record, and each kind has a header of
 its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
@@ -77,6 +77,23 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
     the normals there, or none when they do not change. The points move in a straight line between
     two keys, and hold the first and last outside them. A mesh has targets or keyed points, not
     both.
+  - **Influences.** `influences` holds, for each point, a list of the joints that move it and their
+    weights. A list has any length, names each joint once, by its place in the skin's joints, and is
+    in that order. A weight is above zero, and a point's weights need not sum to one.
+    `mesh::addInfluence()` keeps a list so. A mesh no skin moves has no lists.
+- **Skins.** A `skin::Skin` ([api/interchange/skin/Skin.h](../../api/interchange/skin/Skin.h)) has
+  a name and a list of joints. Each joint is a node of the scene, with the matrix that takes a point
+  from the mesh's space to the joint's as they stood when the mesh was bound. A node with a mesh
+  names the skin the mesh wears in `Node::skin`, so two nodes can hold one mesh with two skins, and
+  two skins can bind one node at two poses.
+  - A point stands in the scene at the sum, over its influences, of its share times the joint's
+    placement in the scene, times the joint's matrix, times the point. A share is a weight over the
+    sum of the point's weights.
+  - The node that holds the mesh does not move such a point. It places a point with no influence, as
+    it does one of a mesh with no skin.
+  - A mesh's targets move a point before its joints do.
+  - `skin::fits()` says whether a skin can move a mesh. Each joint must be a node of the scene and
+    be there once, and the mesh must have a list for each point that names no other joint.
 - **Materials.** Each is a `material::Material`, as [Materials.md](Materials.md) describes one, with
   OpenPBR Surface as its surface. Its textures name a file by its whole path, or one of the
   scene's images by its name.
@@ -117,18 +134,19 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   not.
 
 Both readers give a scene in metres. `interchange::rescale(scene, factor)` in `Rescale.h`
-multiplies every length by a factor, so a caller that measures in another unit can scale the
-scene into it, and the editor scales a scene the other way to export it. The lengths of a
-mesh are its points, its targets' offsets and its keyed points. The others are node positions, the
-keys and tangents of a translation, a magnification or a clipping, curve points, handles and
-widths, and a camera's clipping planes and orthographic extent. A material's transmission depth,
-subsurface radius and displacement are lengths too, and a depth or a radius that a pattern gives
-is kept. Rotations, scales, angles, targets' weights, a NURBS curve's weights and knots, and a
-light's power are kept.
+multiplies every length by a factor, so a caller that measures in another unit can scale the scene
+into it, and the editor scales a scene the other way to export it. The lengths of a mesh are its
+points, its targets' offsets and its keyed points. Node positions and the translation of a skin's
+matrices are lengths. The rest are the keys and tangents of a translation, a magnification or a
+clipping, curve points, handles and widths, and a camera's clipping planes and orthographic extent.
+A material's transmission depth, subsurface radius and displacement are lengths too, and a depth or
+a radius that a pattern gives is kept. Rotations, scales, angles, targets' weights, a NURBS curve's
+weights and knots, and a light's power are kept.
 
 Both readers also note each mesh that has targets or keyed points, and each node that has keyed
-weights. A caller that shows a mesh only at rest, as the editor's import does, so tells its user
-what it leaves out.
+weights. The glTF reader notes each node that wears a skin, and the USD reader gives no skins. A
+caller that shows a mesh only at rest, as the editor's import does, so tells its user what it leaves
+out.
 
 ## Reading glTF
 
@@ -170,6 +188,10 @@ What it reads:
   numbered. A node's weights are its own `weights`, or its mesh's when it has none. A `weights`
   channel, or a `KHR_animation_pointer` to `/nodes/n/weights`, is keys of the node's weights with
   the interpolation the file gives.
+- **Skins.** Each skin a read node wears, once. A mesh's influences come from every `JOINTS_n` and
+  `WEIGHTS_n` it has, so a point can have more than four. A weight of zero adds none, and two
+  weights of one joint add. A skin with no `inverseBindMatrices` binds each joint by the
+  identity. A skin's `skeleton` is not read, since it moves nothing.
 - **Visibility.** A node `KHR_node_visibility` makes invisible is neither seen nor rendered.
 - **Cameras and lights.** Lights come from `KHR_lights_punctual`. A directional light is a
   distant one. glTF gives a light in candela or lux, which the reader divides by 683 lumens per
@@ -187,7 +209,8 @@ What it reads:
 Left out, each with a note:
 
 - a primitive of points or lines, or one with no positions
-- a skin, whose mesh is read at rest
+- a skin that does not fit its mesh, that has a joint outside the scene that is read, or that has
+  fewer matrices than joints. The mesh is read at rest
 - a mesh's tangents, with those of its targets, its material variants, and an attribute of its own
   that holds matrices
 - an attribute that some of a mesh's primitives have and others do not
@@ -287,6 +310,22 @@ What it writes:
   A target that turns the normals has offsets for them. The normals a mesh without any is given are
   its faces', so its targets turn them to those of the faces they make. Each node that holds the
   mesh has its own `weights`, and the mesh has the first node's, for a reader that takes only those.
+- **Skins.** Each skin a node wears, with its joints and their matrices. `JOINTS_0` and `WEIGHTS_0`
+  hold the four largest influences of each point, with weights that sum to one, since many readers
+  take one set alone. A note says how many of a mesh's points had more. glTF asks for three things a
+  scene does not have, and the writer adds each only where it is needed:
+  - glTF places a skinned mesh by its joints alone. A node that has a parent, or a placement that
+    is keyed or is not the identity, therefore stays where it is without its mesh. A node added at
+    the top of the scene has the mesh, the skin and the weights.
+  - glTF gives a point whose weights are all zero no place. A mesh with such a point has the node
+    that holds it as one more joint, which moves the point as that node would.
+  - glTF requires a skin's joints to have an ancestor in common. Joints that have none are put
+    beneath one node, `skeletons`, which does not move them.
+
+  The three are marked in `extras` as `vertical3d:holds`, `vertical3d:still` and
+  `vertical3d:generated`. `read()` takes them out again, but only from a file whose `generator` is
+  `Vertical3D`, since another tool can keep `extras` and number the nodes anew. Blender, a game and
+  any other reader take them as the nodes and the joint they are.
 - **Cameras.** A perspective camera's `yfov`, its `aspectRatio` when it has one, and `znear`,
   with `zfar` when it has a far plane. An orthographic camera's `xmag`, `ymag`, `znear` and
   `zfar`.
@@ -305,6 +344,8 @@ Left out, each with a note:
 - a mesh's keyed points, which glTF has no form for. The mesh is written at rest
 - a target that does not hold one offset for each point, which is written as one that moves nothing
 - keyed weights that do not match the targets of a mesh their node holds
+- a skin that does not fit its node's mesh, whose mesh is written at rest, a skin no node wears, and
+  the influences of a mesh whose nodes wear none
 - that a node is seen and not rendered, which is written as rendered
 - a flag or a whole number, which is written as floats
 - a mesh whose faces do not match its points, or that has no face of three corners
@@ -599,6 +640,7 @@ What it writes:
 
 Left out, each with a note:
 
+- a skin, whose mesh is written at rest
 - a closed NURBS curve other than a uniform cubic B-spline
 - an attribute whose values do not match its parts
 - the targets of a mesh that has keyed points too, since a reader need not play both

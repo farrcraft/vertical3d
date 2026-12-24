@@ -45,15 +45,19 @@ namespace v3d::interchange::gltf {
  * are its own, or else its mesh's. A channel that keys them, or a pointer to all of a node's
  * weights, is read as keys of the node's weights. The mesh and the node each have a note.
  *
+ * A skin that a node wears is one of the scene's, with every set of JOINTS_n and WEIGHTS_n its mesh
+ * has. A skin without inverse bind matrices binds each joint by the identity. The node has a note.
+ *
  * Every material is read, and each is OpenPBR Surface, translated as moya translates glTF's own
  * surface to render it. The mesh has a slot for each material its primitives name, and a face is
  * in the slot of its primitive. An image the file holds within itself is one of the scene's, and
  * any other is named where it is. A surface that transmits with no thickness is thin walled.
  *
- * Left out, each with a note: primitives of points or lines, skins, and a
- * pointer to anything else. A second channel for a part of a node that an earlier channel already
- * keys is left out too. A material leaves out what OpenPBR has no counterpart of,
- * such as an occlusion, and every extension Khronos has not ratified or cgltf does not read.
+ * Left out, each with a note: primitives of points or lines, a skin that does not fit its mesh or
+ * names a node outside the scene, and a pointer to anything else. A second channel for a part of a
+ * node that an earlier channel already keys is left out too. A material leaves out what OpenPBR has
+ * no counterpart of, such as an occlusion, and every extension Khronos has not ratified or
+ * cgltf does not read.
  *
  * @param path the file to read
  * @param materialx the directory of MaterialX's standard libraries, which a file with materials is
@@ -82,6 +86,12 @@ namespace v3d::interchange::gltf {
  * and its keyed ones are a weights channel. A mesh without normals is given targets that turn each
  * face's normal to that of the face they make. Points a target parts are kept apart.
  *
+ * A skin is written with the four largest influences of each point, whose weights sum to one, and a
+ * note says how many points had more. The writer adds what glTF needs and a scene does not. A node
+ * at the top holds a skinned mesh whose own node is placed. A node stands above joints with no
+ * ancestor in common. A joint moves the points that follow none. Each is marked in extras, and
+ * read() leaves it out.
+ *
  * A light's intensity is multiplied by 683 lumens per watt. Each channel is written with its
  * keys and its interpolation. One that keys a camera's lens or a light's emission is written
  * through KHR_animation_pointer, a channel for each property it keys.
@@ -108,7 +118,8 @@ namespace v3d::interchange::gltf {
  * the base's, with a note.
  *
  * Left out, each with a note: creases, curves, a mesh with no face to write, a mesh's keyed points,
- * and keys on a camera, a light or targets the node does not have. A node that is seen and not
+ * and keys on a camera, a light or targets the node does not have. A skin that does not fit its
+ * node's mesh, or that no node wears, is left out too. A node that is seen and not
  * rendered is written as rendered, with a note.
  *
  * @param scene the scene to write

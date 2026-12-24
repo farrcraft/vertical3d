@@ -9,6 +9,7 @@ v3d_add_api_library(interchange
 	"Mesh.h"
 	"mesh/Attribute.h"
 	"mesh/Crease.h"
+	"mesh/Influence.h" "mesh/Influence.cxx"
 	"mesh/PointCrease.h"
 	"mesh/PointKey.h"
 	"mesh/Slot.h" "mesh/Slot.cxx"
@@ -19,6 +20,7 @@ v3d_add_api_library(interchange
 	"Scene.h"
 	"Placement.h" "Placement.cxx"
 	"Rescale.h" "Rescale.cxx"
+	"skin/Skin.h" "skin/Skin.cxx"
 	"WeightKeys.h" "WeightKeys.cxx"
 	"GltfFile.h" "GltfFile.cxx"
 	"CgltfImpl.cxx")

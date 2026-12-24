@@ -5,10 +5,14 @@
 
 #include <api/interchange/Channel.h>
 #include <api/interchange/Image.h>
+#include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Influence.h>
 #include <api/interchange/mesh/Slot.h>
 #include <api/interchange/mesh/Target.h>
+#include <api/interchange/skin/Skin.h>
 #include <api/interchange/WeightKeys.h>
 
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -95,6 +99,43 @@ BOOST_AUTO_TEST_CASE(keyed_weights_play_test) {
     BOOST_CHECK(!v3d::interchange::fits(keys, 3));
     // halfway along two seconds, a tangent of one adds an eighth of them
     BOOST_CHECK(at(2.0F) == std::vector<float>({ 0.75F, 0.5F }));
+}
+
+/**
+ * A point's influences are in the order of the joints, each once. A weight that is nothing, or no
+ * number, adds none.
+ **/
+BOOST_AUTO_TEST_CASE(a_points_influences_are_in_order_test) {
+    v3d::interchange::mesh::Influences influences;
+    v3d::interchange::mesh::addInfluence(&influences, { .joint = 4, .weight = 0.25F });
+    v3d::interchange::mesh::addInfluence(&influences, { .joint = 1, .weight = 0.5F });
+    v3d::interchange::mesh::addInfluence(&influences, { .joint = 4, .weight = 0.5F });
+    v3d::interchange::mesh::addInfluence(&influences, { .joint = 2, .weight = 0.0F });
+    v3d::interchange::mesh::addInfluence(&influences, { .joint = 2, .weight = -1.0F });
+    v3d::interchange::mesh::addInfluence(&influences, { .joint = 2, .weight = std::numeric_limits<float>::quiet_NaN() });
+
+    BOOST_CHECK(influences == v3d::interchange::mesh::Influences({ { .joint = 1, .weight = 0.5F }, { .joint = 4, .weight = 0.75F } }));
+}
+
+/**
+ * A skin fits a mesh when each of its joints is a node of the scene, there once, and the mesh's
+ * points name no other joint.
+ **/
+BOOST_AUTO_TEST_CASE(a_skin_fits_the_mesh_its_joints_move_test) {
+    using v3d::interchange::skin::fits;
+    using v3d::interchange::skin::Skin;
+    v3d::interchange::Mesh mesh;
+    mesh.points.resize(2);
+    mesh.influences = { { { .joint = 1, .weight = 1.0F } }, {} };
+    const Skin skin{ .name = "rig", .joints = { { .node = 2 }, { .node = 0 } } };
+
+    BOOST_CHECK(fits(skin, mesh, 3));
+    BOOST_CHECK(!fits(skin, mesh, 2));
+    BOOST_CHECK(!fits({ .joints = { { .node = 2 } } }, mesh, 3));
+    BOOST_CHECK(!fits({ .joints = { { .node = 2 }, { .node = 2 } } }, mesh, 3));
+    BOOST_CHECK(!fits({}, mesh, 3));
+    mesh.influences.pop_back();
+    BOOST_CHECK(!fits(skin, mesh, 3));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

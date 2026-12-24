@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/interchange/skin/Skin.h>
 #include <api/material/Material.h>
 
 #include <vector>
@@ -20,7 +21,7 @@
 
 /**
  * Scenes read from and written to files in no format's terms: nodes, polygon meshes, cameras,
- * lights, curves, materials, keys and the shapes a mesh deforms to.
+ * lights, curves, materials, keys, skins and the shapes a mesh deforms to.
  **/
 namespace v3d::interchange {
 
@@ -49,6 +50,7 @@ struct Scene {
 
     std::vector<Node> nodes;
     std::vector<Mesh> meshes;
+    std::vector<skin::Skin> skins {};
     std::vector<Camera> cameras;
     std::vector<Light> lights;
     std::vector<Curves> curves;

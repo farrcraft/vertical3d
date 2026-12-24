@@ -219,6 +219,9 @@ pxr::UsdStageRefPtr Writer::run() {
         if (node.parent && *node.parent < parents_.size()) {
             parents_[*node.parent] = true;
         }
+        if (node.skin) {
+            notes_.push_back("node " + node.name + " wears a skin, which is left out, so its mesh is written at rest");
+        }
     }
     addPrototypes();
     for (std::size_t index = 0; index < scene_.nodes.size(); index++) {

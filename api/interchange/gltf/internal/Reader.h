@@ -9,6 +9,7 @@
 #include <api/interchange/Imported.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/type/Transform.h>
 
@@ -26,6 +27,7 @@
 #include <vector>
 
 #include "Materials.h"
+#include "SkinReader.h"
 
 #include <boost/filesystem/path.hpp>
 #include <glm/vec3.hpp>
@@ -85,6 +87,21 @@ class Reader final {
      * a malformed file can do, is not added again.
      **/
     void addTree(const cgltf_node& root);
+
+    /**
+     * Take a node the writer added back out of the scene. One that holds the mesh and the skin of
+     * another gives it both, and one that is only a parent leaves its children where it stood.
+     *
+     * @return whether the node is one of those, and so is not a node of the scene
+     **/
+    bool fold(const cgltf_node& source);
+
+    /**
+     * Give a node of the scene the mesh of one of the file, with its weights and its skin.
+     *
+     * @param index the index the node has in the scene
+     **/
+    void hold(const cgltf_node& source, std::size_t index, Node* node);
 
     std::size_t addNode(const cgltf_node& source, std::optional<std::size_t> parent);
 
@@ -296,6 +313,7 @@ class Reader final {
 
     const cgltf_data& data_;
     Materials materials_;
+    SkinReader skins_;
     Scene scene_;
     std::vector<std::string> notes_;
     std::unordered_map<const cgltf_node*, std::size_t> nodes_;

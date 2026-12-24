@@ -24,7 +24,9 @@
 #include <variant>
 
 #include <boost/test/unit_test.hpp>
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -70,8 +72,12 @@ BOOST_AUTO_TEST_CASE(every_length_is_scaled_and_nothing_else) {
     light.intensity = 30.0F;
     scene.lights.push_back(light);
 
+    scene.skins = { { .name = "rig", .joints = { { .node = 0, .inverseBind = glm::translate(glm::scale(glm::mat4(1.0F), glm::vec3(2.0F)), glm::vec3(0.5F, 1.0F, 0.0F)) } } } };
+
     v3d::interchange::rescale(&scene, 100.0F);
 
+    // a bind keeps its turn and its scale, and only what it moves by is a length
+    BOOST_CHECK(scene.skins[0].joints[0].inverseBind == glm::translate(glm::scale(glm::mat4(1.0F), glm::vec3(2.0F)), glm::vec3(50.0F, 100.0F, 0.0F)));
     BOOST_CHECK(scene.meshes[0].points[0] == glm::vec3(100.0F, 200.0F, 300.0F));
     BOOST_CHECK(scene.meshes[0].targets[0].points[0] == glm::vec3(50.0F));
     BOOST_CHECK(scene.meshes[0].targets[0].normals[0] == glm::vec3(0.25F));

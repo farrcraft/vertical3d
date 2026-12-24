@@ -50,6 +50,10 @@ struct Node {
      * weight is zero, or the mesh has no targets.
      **/
     std::vector<float> weights {};
+    /**
+     * The skin the node's mesh wears, by its index in the scene. A node with no mesh has none.
+     **/
+    std::optional<std::size_t> skin {};
     std::optional<std::size_t> camera;
     std::optional<std::size_t> light;
     std::optional<std::size_t> curves;
