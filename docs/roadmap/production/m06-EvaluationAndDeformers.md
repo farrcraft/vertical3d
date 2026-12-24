@@ -5,7 +5,7 @@ that computes one item from others, and the first deformers that run on it: a la
 shapes and a wrap. Every later character and effects milestone runs on this evaluator.
 
 - **Plan**: [EvaluationAndDeformers](../../plans/EvaluationAndDeformers.md).
-- **Gated by**: how the editor evaluates.
+- **Gated by**: nothing. How the editor evaluates is decided.
 - **Needs**: [M1](../completed/m01-MeshAttributesAndExport.md), because a deformer moves a
   mesh's points and its attributes with them.
 - **Leads to**: [M7](m07-JointsAndSkins.md), [M13](m13-ParticlesAndRain.md),
@@ -62,10 +62,9 @@ describe the evaluation and the hierarchy.
 
 ## Decisions
 
-- **How the editor evaluates**: a full dependency graph, a stack of modifiers on each item, or a
-  graph between items and a stack on each. The
-  [survey](../ProductionSuiteSurvey.md#composition-and-evaluation) points to the hybrid. ADR-0104
-  is amended or superseded by it.
+- **How the editor evaluates** is decided by
+  [ADR-0331](../../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md):
+  a graph between items, and an ordered stack of deformers on each mesh.
 
 ## Done when
 

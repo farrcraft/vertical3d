@@ -63,8 +63,8 @@ slots. Every change
 is a named command with undo. `api/interchange` reads and writes the engine's rig extension. A
 rig made in Blender reads in, and every rig writes out.
 
-- **Gated by**: where the editor's rig lives. M7 asks the same question of skins: `api/animation`'s
-  records extended, or the editor's own translated on export.
+- **Gated by**: nothing. The rig is the editor's own records, translated into `api/animation`'s, as
+  [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) decides.
 - **Needs**: M7's joints.
 
 ### 2. Images in

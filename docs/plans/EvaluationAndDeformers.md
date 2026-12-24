@@ -79,7 +79,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | | What | Where | ADR | State |
 |---|---|---|---|---|
 | [1](#step-1--the-record-how-the-editor-evaluates) | The record: how the editor evaluates | `docs/adr` | **0331** | done |
-| [2](#step-2--the-record-where-rigs-and-skins-live) | The record: where rigs and skins live | `docs/adr` | **0332** | researched, waits on the owner |
+| [2](#step-2--the-record-where-rigs-and-skins-live) | The record: where rigs and skins live | `docs/adr` | **0332** | done |
 | [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | open |
 | [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | open |
 | [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | open |
@@ -114,11 +114,6 @@ stack whose only deformers are the tests' own, and steps 9 to 11 bring the real 
 cannot be judged until the readers show it. The cache and the threads change how a result is
 reached and not what it is, so they can land beside the deformers. Threads follow the cache, since
 both decide who may write a kept result.
-
-## Waiting on the owner
-
-* **ADR-0332**: choose where rigs and skins live, from the options in
-  [step 2](#step-2--the-record-where-rigs-and-skins-live). M7 waits.
 
 ## How every step is verified
 
@@ -221,7 +216,9 @@ The record weighs:
   slots, attachments, skins and a draw order.
 * What a round trip through the engine's glTF extension and through Blender keeps.
 
-**State, 2026-12-23: researched.** The record is drafted once the owner chooses.
+**State, 2026-12-23: done.** The owner accepted
+[ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md).
+[Scene.md](../editor/Scene.md) states its rule as M7 builds it.
 
 **What the engine's records are.** `Skeleton`, `rig::Rig` and `Model::Influence` are what a game
 loads: whole, and unchanged while it plays.
