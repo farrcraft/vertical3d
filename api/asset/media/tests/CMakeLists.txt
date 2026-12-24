@@ -7,6 +7,7 @@ v3d_add_test(asset_media
 	"GltfTest.cpp"
 	"GltfConstraintsTest.cpp"
 	"GltfEventsTest.cpp"
+	"GltfRigBindTest.cpp"
 	"GltfRigConstraintsTest.cpp"
 	"GltfRigTest.cpp"
 	"MediaTest.cpp"

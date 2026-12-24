@@ -21,7 +21,6 @@
 #include <api/asset/media/internal/RigNodes.h>
 #include <api/type/Failure.h>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -135,24 +134,9 @@ class RigReader final {
     static Read<std::vector<std::uint16_t>> trianglesOf(const Holder& holder, const cgltf_primitive& primitive, std::size_t count);
 
     /**
-     * Each point of a mesh into the rig's space at the setup pose: by its weights as glTF skins
-     * it, or with its slot's joint when it has none.
-     *
-     * @param influences set to each point's joints and weights, or left empty for a mesh with none
+     * A mesh's deform targets, each offset turned as its points are placed.
      **/
-    Read<std::vector<glm::mat3>> placings(const Holder& holder, const cgltf_primitive& primitive, std::size_t count,
-        std::vector<std::vector<v3d::animation::rig::attachment::Vertices::Influence>>* influences) const;
-
-    /**
-     * One skinned point into the rig's space, and the rig's joints that weight it.
-     **/
-    Read<glm::mat3> skinnedPoint(const Holder& holder, const std::array<cgltf_uint, 4>& which, const std::array<float, 4>& shares,
-        std::vector<v3d::animation::rig::attachment::Vertices::Influence>* influences) const;
-
-    /**
-     * A mesh's deform targets, each offset turned as its point is placed.
-     **/
-    static Read<std::vector<std::vector<glm::vec2>>> targetsOf(const Holder& holder, const cgltf_primitive& primitive, const std::vector<glm::mat3>& placed);
+    static Read<std::vector<std::vector<glm::vec2>>> targetsOf(const Holder& holder, const cgltf_primitive& primitive, const glm::mat3& place, std::size_t count);
     Read<void> links();
 
     /**
@@ -195,6 +179,7 @@ class RigReader final {
     bool spaced_{ false };                       /**< whether a root joint has set space_ **/
     glm::mat4 fromScene_{ 1.0F };                /**< the scene's space to the rig's **/
     std::vector<glm::mat3> setup_;               /**< by joint, in the rig's space **/
+    std::vector<glm::mat4> placed_;              /**< by joint, its node in the rig's space, without the joint's shear and inheritance **/
     std::vector<const cgltf_node*> jointNodes_;
     std::vector<std::string> slotAttachments_;  /**< by slot: the name it shows at rest, or empty **/
     std::vector<bool> slotShows_;               /**< by slot: whether it shows one at rest **/

@@ -26,7 +26,7 @@ class Solved;
 namespace v3d::animation::rig::internal {
 
 /**
- * A figure posed: each joint in the rig's space, what moves a point from its setup place to
+ * A figure posed: each joint in the rig's space, what moves a point bound at the setup pose to
  * where it stands now, and which joints the skin shows.
  **/
 class Figure final {
@@ -64,13 +64,14 @@ class Figure final {
     std::optional<std::uint32_t> attachment(std::uint16_t slot, std::int32_t name) const;
 
     /**
-     * Vertices moved by the joints that weight them, after offsets added to their setup places.
+     * Vertices moved by the joints that weight them, after offsets added to their positions.
      *
-     * @param vertices the setup places and their weights
+     * @param vertices the positions, their weights and their binds
      * @param joint the slot's joint, which moves vertices without weights
      * @param offsets one for each vertex, or null for none
      * @param out the places, in the rig's space
-     * @return false when an influence names a joint the rig lacks, or the counts do not match
+     * @return false when an influence or a bind names a joint the rig lacks, or the counts do not
+     *         match
      **/
     bool place(const attachment::Vertices& vertices, std::uint16_t joint, const std::vector<glm::vec2>* offsets, std::vector<glm::vec2>* out) const;
 

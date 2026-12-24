@@ -102,9 +102,22 @@ one slot, `rig::sample()` keeps the last channel's weights, whichever mesh the s
 mesh is drawn without its deform, and so it is under a slider. Found by reading the code, and no
 test shows it yet.
 
+[] **A point with no weight in a weighted mesh lands at the rig's origin.** `docs/api/Animation.md`
+says that a point with no influences moves with its slot's joint. The code does so only when the
+whole mesh has no weights. A point whose weights are all zero should follow the slot's joint too.
+
 ## Offline rendering
 
 Open work on moya. [offline/](offline/README.md) describes it.
+
+[] **Two statements about varying emission are out of date.** `docs/offline/Materials.md` and the
+comment on the compiler in `moya/libmoya/material/Compile.h` say that an emission input that varies
+over a surface gives its default. `docs/offline/Lights.md` says it is shaded where it is met, and a
+test render with a ramp agrees. Check the code, and correct the two.
+
+[] **A render cannot choose its display view.** `moya` writes a picture through the default view,
+which shows white paint as 180 of 255. The colour configuration has a view named "Un-tone-mapped"
+that shows paint as it is, which a flat 2D film needs.
 
 [] **The spectrum table is in four binaries.** The table that turns RGB into spectra is 9.4 MB, and
 `moya.exe`, `hdMoya.dll` and the editor's two executables each link a copy. Ship it once.
@@ -300,6 +313,10 @@ Open work on the editor app. [editor/](editor/README.md) describes the editor. E
 the menu has a handler. Each group below is a piece of work of its own, in any order.
 [MoyaRebuild](roadmap/MoyaRebuild.md#9-interactive-rendering) holds taking an edit into a render
 that is running.
+
+[] **Moving a mirrored item flattens it.** `manipulator::Target::move()` holds each scale at 0.01 or
+above, on every move and turn. An item with a scale of -1 on an axis therefore gets 0.01 there when
+it is moved. Found by reading the code, and no test shows it yet.
 
 [] **The editor once did not exit after its window closed.** One of 66 scripted runs that asked for
 the platform's file dialog was still running 15 seconds after it logged "Shutting down engine...".

@@ -26,11 +26,11 @@
 #include <api/asset/media/internal/RigFields.h>
 #include <api/asset/media/internal/RigFile.h>
 #include <api/asset/media/internal/RigNodes.h>
+#include <api/asset/media/internal/attachment/Skinning.h>
 #include <api/asset/media/internal/constraint/RigConstraints.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -209,6 +209,10 @@ RigReader::Read<void> RigReader::joints(const boost::json::object& source) {
         rig_.joints.push_back(std::move(*joint));
     }
     rig::world(rig_, rig::rest(rig_), &setup_);
+    placed_.reserve(jointNodes_.size());
+    for (const cgltf_node* node : jointNodes_) {
+        placed_.push_back(fromScene_ * worldOf(node));
+    }
     return {};
 }
 
@@ -620,13 +624,8 @@ RigReader::Read<rig::attachment::Images> RigReader::images(const Holder& holder,
 }
 
 glm::mat3 RigReader::setupOf(const Holder& holder) const {
-    const glm::mat4 local = glm::inverse(worldOf(holder.joint)) * worldOf(holder.node);
     // the node's xy plane into the joint's, and the joint's into the rig's at the setup pose
-    glm::mat3 flat(1.0F);
-    flat[0] = glm::vec3(local[0].x, local[0].y, 0.0F);
-    flat[1] = glm::vec3(local[1].x, local[1].y, 0.0F);
-    flat[2] = glm::vec3(local[3].x, local[3].y, 1.0F);
-    return setup_[nodes_.joints.at(holder.joint)] * flat;
+    return setup_[nodes_.joints.at(holder.joint)] * attachment::Skinning::flat(glm::inverse(worldOf(holder.joint)) * worldOf(holder.node));
 }
 
 RigReader::Read<rig::attachment::Region> RigReader::region(const Holder& holder, const boost::json::object& fields) {
@@ -712,15 +711,27 @@ RigReader::Read<rig::attachment::Mesh> RigReader::mesh(const Holder& holder, con
     mesh.images = std::move(*shown);
     mesh.colour = colourOf(holder);
 
-    const Read<std::vector<glm::mat3>> placed = placings(holder, primitive, count, &mesh.vertices.influences);
-    if (!placed) {
-        return std::unexpected(placed.error());
-    }
-    mesh.vertices.positions.reserve(count);
+    // a skinned mesh's points stay in its own space, which its binds are measured from. Any other
+    // mesh moves with its slot's joint
+    const cgltf_accessor* joints = attributeOf(primitive, cgltf_attribute_type_joints);
+    const cgltf_accessor* weights = attributeOf(primitive, cgltf_attribute_type_weights);
+    const bool skinned = holder.node->skin != nullptr && joints != nullptr && weights != nullptr;
+    const glm::mat3 place = skinned ? glm::mat3(1.0F) : setupOf(holder);
+    rig::attachment::Vertices points;
+    points.positions.reserve(count);
     for (std::size_t point = 0; point < count; point++) {
-        mesh.vertices.positions.emplace_back((*placed)[point] * glm::vec3(positions[point * 3], positions[(point * 3) + 1], 1.0F));
+        points.positions.emplace_back(place * glm::vec3(positions[point * 3], positions[(point * 3) + 1], 1.0F));
     }
-    Read<std::vector<std::vector<glm::vec2>>> targets = targetsOf(holder, primitive, *placed);
+    if (skinned) {
+        const attachment::Skinning skinning(data_, nodes_.joints, placed_, setup_);
+        Read<rig::attachment::Vertices> weighted = skinning.skinned(std::move(points), *holder.node->skin, { .joints = joints, .weights = weights }, holder.what);
+        if (!weighted) {
+            return std::unexpected(weighted.error());
+        }
+        points = std::move(*weighted);
+    }
+    mesh.vertices = std::move(points);
+    Read<std::vector<std::vector<glm::vec2>>> targets = targetsOf(holder, primitive, place, count);
     if (!targets) {
         return std::unexpected(targets.error());
     }
@@ -750,91 +761,21 @@ RigReader::Read<std::vector<std::uint16_t>> RigReader::trianglesOf(const Holder&
     return triangles;
 }
 
-RigReader::Read<std::vector<glm::mat3>> RigReader::placings(const Holder& holder, const cgltf_primitive& primitive, std::size_t count,
-    std::vector<std::vector<rig::attachment::Vertices::Influence>>* influences) const {
-    // a point with no weights moves with its slot's joint
-    std::vector<glm::mat3> placed(count, setupOf(holder));
-    const cgltf_accessor* joints = attributeOf(primitive, cgltf_attribute_type_joints);
-    const cgltf_accessor* weights = attributeOf(primitive, cgltf_attribute_type_weights);
-    if (holder.node->skin == nullptr || joints == nullptr || weights == nullptr) {
-        return placed;
-    }
-    if (joints->count != count || weights->count != count) {
-        return v3d::type::fail(holder.what + "'s mesh has a different number of weights and points");
-    }
-    influences->resize(count);
-    for (std::size_t point = 0; point < count; point++) {
-        std::array<cgltf_uint, 4> which{};
-        std::array<float, 4> shares{};
-        cgltf_accessor_read_uint(joints, point, which.data(), which.size());
-        cgltf_accessor_read_float(weights, point, shares.data(), shares.size());
-        const Read<glm::mat3> skinned = skinnedPoint(holder, which, shares, &(*influences)[point]);
-        if (!skinned) {
-            return std::unexpected(skinned.error());
-        }
-        placed[point] = *skinned;
-    }
-    return placed;
-}
-
-RigReader::Read<glm::mat3> RigReader::skinnedPoint(const Holder& holder, const std::array<cgltf_uint, 4>& which, const std::array<float, 4>& shares,
-    std::vector<rig::attachment::Vertices::Influence>* influences) const {
-    const cgltf_skin& skin = *holder.node->skin;
-    glm::mat4 skinned(0.0F);
-    float total = 0.0F;
-    for (std::size_t influence = 0; influence < which.size(); influence++) {
-        if (shares[influence] <= 0.0F) {
-            continue;
-        }
-        if (which[influence] >= skin.joints_count) {
-            return v3d::type::fail(holder.what + " is weighted to a joint its skin does not hold");
-        }
-        const cgltf_node* node = skin.joints[which[influence]];
-        const auto joint = nodes_.joints.find(node);
-        if (joint == nodes_.joints.end()) {
-            return v3d::type::fail(holder.what + " is weighted to " + called(data_, *node) + ", which is not one of the rig's joints");
-        }
-        glm::mat4 bind(1.0F);
-        if (skin.inverse_bind_matrices != nullptr) {
-            if (which[influence] >= skin.inverse_bind_matrices->count) {
-                return v3d::type::fail(holder.what + "'s skin has no inverse bind matrix for each joint");
-            }
-            cgltf_accessor_read_float(skin.inverse_bind_matrices, which[influence], glm::value_ptr(bind), 16);
-        }
-        skinned += shares[influence] * (worldOf(node) * bind);
-        total += shares[influence];
-        const auto same = std::find_if(influences->begin(), influences->end(), [&joint](const auto& known) { return known.joint == joint->second; });
-        if (same != influences->end()) {
-            same->weight += shares[influence];
-        } else {
-            influences->push_back({ .joint = joint->second, .weight = shares[influence] });
-        }
-    }
-    if (total <= 0.0F) {
-        return v3d::type::fail(holder.what + " has a point no joint weights");
-    }
-    for (rig::attachment::Vertices::Influence& influence : *influences) {
-        influence.weight /= total;
-    }
-    // into the rig's space, as glTF skins the point at the setup pose
-    const glm::mat4 inRig = fromScene_ * (skinned / total);
-    return glm::mat3(glm::vec3(inRig[0].x, inRig[0].y, 0.0F), glm::vec3(inRig[1].x, inRig[1].y, 0.0F), glm::vec3(inRig[3].x, inRig[3].y, 1.0F));
-}
-
-RigReader::Read<std::vector<std::vector<glm::vec2>>> RigReader::targetsOf(const Holder& holder, const cgltf_primitive& primitive, const std::vector<glm::mat3>& placed) {
+RigReader::Read<std::vector<std::vector<glm::vec2>>> RigReader::targetsOf(const Holder& holder, const cgltf_primitive& primitive, const glm::mat3& place,
+    std::size_t count) {
     std::vector<std::vector<glm::vec2>> targets;
     targets.reserve(primitive.targets_count);
     for (cgltf_size index = 0; index < primitive.targets_count; index++) {
         const cgltf_accessor* moved = targetPositions(primitive.targets[index]);
-        if (moved == nullptr || moved->count != placed.size()) {
+        if (moved == nullptr || moved->count != count) {
             return v3d::type::fail(holder.what + "'s deform target " + std::to_string(index) + " does not move each of its points");
         }
         // an offset turns with its point, and does not move with it
         const std::vector<float> offsets = floats(*moved);
         std::vector<glm::vec2> target;
-        target.reserve(placed.size());
-        for (std::size_t point = 0; point < placed.size(); point++) {
-            target.emplace_back(placed[point] * glm::vec3(offsets[point * 3], offsets[(point * 3) + 1], 0.0F));
+        target.reserve(count);
+        for (std::size_t point = 0; point < count; point++) {
+            target.emplace_back(place * glm::vec3(offsets[point * 3], offsets[(point * 3) + 1], 0.0F));
         }
         targets.push_back(std::move(target));
     }
@@ -869,7 +810,8 @@ RigReader::Read<rig::attachment::Vertices> RigReader::vertices(const Holder& hol
     const Read<std::int64_t> positions = integerOr(fields, "vertices", -1, holder.what);
     const Read<std::int64_t> joints = integerOr(fields, "joints", -1, holder.what);
     const Read<std::int64_t> weights = integerOr(fields, "weights", -1, holder.what);
-    if (const std::optional<v3d::type::Failure> failure = failed(positions, joints, weights)) {
+    const Read<std::int64_t> binds = integerOr(fields, "inverseBindMatrices", -1, holder.what);
+    if (const std::optional<v3d::type::Failure> failure = failed(positions, joints, weights, binds)) {
         return std::unexpected(*failure);
     }
     const auto accessorAt = [&](std::int64_t index) {
@@ -881,40 +823,25 @@ RigReader::Read<rig::attachment::Vertices> RigReader::vertices(const Holder& hol
     }
     rig::attachment::Vertices found;
     const std::vector<float> values = floats(*points);
-    const glm::mat3 setup = setupOf(holder);
     const bool weighted = *joints >= 0 || *weights >= 0;
-    // weighted points are placed in the rig's space as the file places them, as skinned points are
-    const glm::mat4 node = fromScene_ * worldOf(holder.node);
+    const bool bound = *binds >= 0;
+    if (bound && !weighted) {
+        return v3d::type::fail(what + "inverseBindMatrices bind points that no joint weights");
+    }
+    // points with binds stay in the space the binds are measured from. Other weighted points are
+    // placed in the rig's space by their node, and the rest move with the slot's joint
+    glm::mat3 place(1.0F);
+    if (!bound) {
+        place = weighted ? attachment::Skinning::flat(fromScene_ * worldOf(holder.node)) : setupOf(holder);
+    }
     for (std::size_t point = 0; point < points->count; point++) {
-        const glm::vec2 at(values[point * 2], values[(point * 2) + 1]);
-        found.positions.emplace_back(weighted ? glm::vec2(node * glm::vec4(at, 0.0F, 1.0F)) : glm::vec2(setup * glm::vec3(at, 1.0F)));
+        found.positions.emplace_back(place * glm::vec3(values[point * 2], values[(point * 2) + 1], 1.0F));
     }
     if (!weighted) {
         return found;
     }
-    const cgltf_accessor* which = accessorAt(*joints);
-    const cgltf_accessor* shares = accessorAt(*weights);
-    if (which == nullptr || shares == nullptr || which->type != cgltf_type_vec4 || shares->type != cgltf_type_vec4 ||
-        which->count != points->count || shares->count != points->count) {
-        return v3d::type::fail(what + "joints and weights do not give four of each to every vertex");
-    }
-    found.influences.resize(points->count);
-    for (std::size_t point = 0; point < points->count; point++) {
-        std::array<cgltf_uint, 4> joint{};
-        std::array<float, 4> weight{};
-        cgltf_accessor_read_uint(which, point, joint.data(), joint.size());
-        cgltf_accessor_read_float(shares, point, weight.data(), weight.size());
-        for (std::size_t influence = 0; influence < joint.size(); influence++) {
-            if (weight[influence] <= 0.0F) {
-                continue;
-            }
-            if (joint[influence] >= rig_.joints.size()) {
-                return v3d::type::fail(what + "joints name a joint the rig does not hold");
-            }
-            found.influences[point].push_back({ .joint = static_cast<std::uint16_t>(joint[influence]), .weight = weight[influence] });
-        }
-    }
-    return found;
+    const attachment::Skinning skinning(data_, nodes_.joints, placed_, setup_);
+    return skinning.listed(std::move(found), { .joints = accessorAt(*joints), .weights = accessorAt(*weights), .binds = accessorAt(*binds) }, bound, holder.what);
 }
 
 RigReader::Read<void> RigReader::events(const boost::json::object& source) {

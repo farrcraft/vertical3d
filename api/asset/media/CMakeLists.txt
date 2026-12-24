@@ -24,6 +24,7 @@ v3d_add_api_library(asset_media
 	"internal/RigReader.h" "internal/RigReader.cpp"
 	"internal/Sampled.h" "internal/Sampled.cpp"
 	"internal/Span.h"
+	"internal/attachment/Skinning.h" "internal/attachment/Skinning.cpp"
 	"internal/constraint/Fields.h" "internal/constraint/Fields.cpp"
 	"internal/constraint/Joints.h" "internal/constraint/Joints.cpp"
 	"internal/constraint/Keying.h" "internal/constraint/Keying.cpp"

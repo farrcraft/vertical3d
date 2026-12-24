@@ -27,7 +27,7 @@ struct Mesh final {
 
     /**
      * Offsets a deform track weights, each holding one offset for each vertex, added to the
-     * setup positions before the joints move them.
+     * vertices' positions before the joints move them.
      **/
     std::vector<std::vector<glm::vec2>> targets;
     Images images;

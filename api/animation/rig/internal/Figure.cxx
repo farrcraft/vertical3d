@@ -91,6 +91,18 @@ bool Figure::place(const attachment::Vertices& vertices, std::uint16_t joint, co
     if ((weighted && vertices.influences.size() != count) || joint >= moves_.size() || (offsets != nullptr && offsets->size() != count)) {
         return false;
     }
+    // a joint with no bind of its own is bound at its setup pose
+    std::vector<glm::mat3> bound;
+    if (weighted && !vertices.binds.empty()) {
+        bound = moves_;
+        for (const attachment::Vertices::Bind& bind : vertices.binds) {
+            if (bind.joint >= bound.size()) {
+                return false;
+            }
+            bound[bind.joint] = world_[bind.joint] * bind.matrix;
+        }
+    }
+    const std::vector<glm::mat3>& moves = bound.empty() ? moves_ : bound;
     out->resize(count);
     for (std::size_t vertex = 0; vertex < count; vertex++) {
         const glm::vec3 at(vertices.positions[vertex] + (offsets != nullptr ? (*offsets)[vertex] : glm::vec2(0.0F)), 1.0F);
@@ -100,10 +112,10 @@ bool Figure::place(const attachment::Vertices& vertices, std::uint16_t joint, co
         }
         glm::vec2 sum(0.0F);
         for (const attachment::Vertices::Influence& influence : vertices.influences[vertex]) {
-            if (influence.joint >= moves_.size()) {
+            if (influence.joint >= moves.size()) {
                 return false;
             }
-            sum += influence.weight * glm::vec2(moves_[influence.joint] * at);
+            sum += influence.weight * glm::vec2(moves[influence.joint] * at);
         }
         (*out)[vertex] = sum;
     }

@@ -8,14 +8,17 @@
 #include <cstdint>
 #include <vector>
 
+#include <glm/mat3x3.hpp>
 #include <glm/vec2.hpp>
 
 namespace v3d::animation::rig::attachment {
 
 /**
- * Points that move with the rig's joints, as a skinned mesh's do. Each position is in the rig's
- * space with every joint in its setup pose. A point moves by each joint's change from its setup
- * pose, weighted.
+ * Points that move with the rig's joints, as a skinned mesh's do. A weighted point moves by each
+ * joint's change from its bind, weighted.
+ *
+ * Without binds, each position is in the rig's space with every joint in its setup pose, which is
+ * then the bind. With them, the positions are in the space the binds are measured from.
  **/
 struct Vertices final {
     /**
@@ -26,6 +29,14 @@ struct Vertices final {
         float weight{ 1.0F };
     };
 
+    /**
+     * Where a joint stood when the points were bound to it.
+     **/
+    struct Bind final {
+        std::uint16_t joint{ 0 };
+        glm::mat3 matrix{ 1.0F };  /**< from the positions' space to the joint's own, as a glTF inverse bind matrix is **/
+    };
+
     std::vector<glm::vec2> positions;
 
     /**
@@ -33,6 +44,13 @@ struct Vertices final {
      * move with the slot's joint alone.
      **/
     std::vector<std::vector<Influence>> influences;
+
+    /**
+     * One for each joint that weights a point, or empty for points bound at the setup pose. A
+     * joint with none moves points as though they were bound to it at its setup pose. Points with
+     * no influences do not use them.
+     **/
+    std::vector<Bind> binds;
 };
 
 };  // namespace v3d::animation::rig::attachment

@@ -61,11 +61,13 @@ shear and a choice of what each inherits, slots, attachments, skins and the draw
 shows them, the views draw a posed rig through the world canvas, and a draw order view reorders
 slots. Every change
 is a named command with undo. `api/interchange` reads and writes the engine's rig extension. A
-rig made in Blender reads in, and every rig writes out. The setup pose is the rest each joint holds,
-and a joint's keys are measured from it, as
+rig made in Blender reads in, and every rig writes out. A figure also appears in moya's renders,
+interactive and batch, and in the RIB and USD exports, with its parts in their draw order. The setup
+pose is the rest each joint holds, and a joint's keys are measured from it, as
 [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 decides.
 
+- **Plan**: [CutOutRigs](../plans/CutOutRigs.md).
 - **Gated by**: nothing. The rig is the editor's own records, translated into `api/animation`'s, as
   [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) decides.
 - **Needs**: M7's joints.
@@ -97,8 +99,9 @@ limits the joints a vertex follows. Two meshes that meet are welded to the same 
 edge. The painting tools are M7's, used on a 2D mesh.
 
 A mesh can be bound at a pose other than the setup pose, and keeps where its joints stood then. The
-engine's `rig::attachment::Vertices` holds points at the setup pose alone, so this section gives
-those points a bind of their own, which the glTF reader and writer carry.
+engine's `rig::attachment::Vertices` holds points at the setup pose alone. [The plan of section
+1](../plans/CutOutRigs.md#step-6--points-with-a-bind) gives those points a bind of their own, which
+the glTF reader and writer carry.
 
 - **Gated by**: nothing beyond M7.
 - **Needs**: section 3 and M7's weight painting.
@@ -148,6 +151,7 @@ packing. A script exports every rig of a project headless, as the editor's other
 
 A figure painted as a layered image is read into the editor. It is given a mesh sleeve and weights,
 and keyed with a hand swap, a change of draw order and a tint. It is given IK on its legs and
-physics on its hair, and exported with its atlas. A demo plays it as the editor's preview does.
+physics on its hair, and exported with its atlas. A demo plays it as the editor's preview does, and
+moya renders it in a scene with 3D items.
 Nothing in the work opens Blender. The same figure exported from the editor reads into Blender,
 and one made in Blender reads into the editor.

@@ -227,6 +227,11 @@ type.
 - **`vertices`** is an accessor of `VEC2` floats in the node's xy plane. Optional `joints` and
   `weights` accessors weight them, four to a vertex, as `JOINTS_0` and `WEIGHTS_0` do, with
   `joints` indexing the rig's `joints`.
+- **`inverseBindMatrices`** binds weighted `vertices` in a pose of their own, as a skin's matrices
+  bind a mesh. It is an accessor of `MAT4` floats, one for each of the rig's `joints` in their
+  order. The vertices are then in the space the matrices are measured from, and the node's
+  transform does not move them. Without it they are placed by their node, and bound at the setup
+  pose.
 - **`sequence`** holds `frames`, each a `texture` index with the `min` and `max` of its rectangle
   in uvs. `frame` is the frame shown at rest, `mode` how the frames run, and `delay` the seconds
   each is shown. The modes are 0 hold, 1 once, 2 loop, 3 pingpong, 4 once reversed, 5 loop
@@ -270,10 +275,15 @@ const auto& figure = loaded.value()->figures()[0];   // .rig, .clips
   its parent joint's or of the rig's space, and the transform between the two otherwise. Only the
   first form plays the node's keys. The keys of a joint with a node between it and its parent
   are left out, and noted.
-- **Every point is in the rig's space at the setup pose.** A skinned mesh's points are skinned as
-  glTF skins them. Any other point, and a region or a point attachment, is placed in its slot's
-  joint's space by the file, and that space is the joint's as the rig sets it up, shear
-  included. A deform target's offsets turn with their points.
+- **A skinned mesh keeps its skin's binds.** Its points and its deform targets' offsets are as the
+  file has them, and each joint that weights a point has [a bind](Animation.md#cut-out-rigs) from
+  the skin's inverse bind matrix. The points stand at the setup pose where glTF skins them, whatever
+  pose they were bound in. A joint's shear and what it inherits are not in its node, so its bind
+  takes up the difference they make at the setup pose. The same holds for `vertices` with
+  `inverseBindMatrices`.
+- **Any other point is in the rig's space at the setup pose.** One with no weights, and a region or
+  a point attachment, is placed in its slot's joint's space by the file, and that space is the
+  joint's as the rig sets it up, shear included. A deform target's offsets turn with their points.
 - **A region's image is the rectangle its quad's uvs span.** The quad's least x and greatest y
   show the image's top left, as a texture's rows run down, and a region whose uvs run another way
   is refused. A mesh's image is the rectangle its uvs span, and each point's uvs run from 0 to 1
@@ -310,6 +320,8 @@ A file is refused with the reason, and loads as nothing, when:
   positions and uvs
 - a mesh's triangles, weights or targets do not match its points, or it is weighted to a node
   that is not a joint. A count that does not match is found by the file's own check first.
+- `inverseBindMatrices` are given with no weights, or do not give a matrix to each of the rig's
+  joints
 - a linked mesh's source is not one of the rig's meshes
 - a sequence shows a texture the file lacks, or at rest a frame it lacks
 - a key names a slot or a node the file lacks, or keys `V3D_rig` on a node that is not a joint

@@ -94,6 +94,9 @@ reported, so the table lists only tags in use.
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
 | [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
+| [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig |
+| [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
+| [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
 
 ### apps
 
@@ -120,6 +123,7 @@ reported, so the table lists only tags in use.
 | [0318](scene/0318-animation-constraints-solve-in-listed-order-into-a-solved-pose.md) | Animation: constraints solve in listed order into a solved pose |
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 | [0330](scene/0330-animation-a-rigs-solved-pose-holds-everything-a-clip-poses.md) | Animation: a rig's solved pose holds everything a clip poses |
+| [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
 
 ### audio
 
@@ -320,6 +324,12 @@ reported, so the table lists only tags in use.
 | [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
+| [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig |
+| [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
+| [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
+| [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
+| [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
+| [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
 
 ### files
 
@@ -335,6 +345,8 @@ reported, so the table lists only tags in use.
 | [0322](editor/0322-editor-shots-reference-published-documents-and-override-them.md) | Editor: shots reference published documents and override them |
 | [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
+| [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
+| [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 
 ### frames
 
@@ -356,6 +368,7 @@ reported, so the table lists only tags in use.
 | ADR | Decision |
 |---|---|
 | [0324](scene/0324-images-production-formats-through-openimageio-colour-apart.md) | Images: production formats through OpenImageIO, colour apart |
+| [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
 
 ### includes
 
@@ -412,6 +425,10 @@ reported, so the table lists only tags in use.
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
 | [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
+| [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig |
+| [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
+| [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
+| [0344](offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) | Offline: a blend mode adds light and passes each colour |
 
 ### lighting
 
@@ -436,6 +453,7 @@ reported, so the table lists only tags in use.
 | [0299](offline/0299-offline-a-guided-bounce-mixes-field-and-bsdf-evenly.md) | Offline: a guided bounce mixes field and BSDF evenly |
 | [0301](offline/0301-offline-mnee-finds-refracted-caustics-through-marked-casters.md) | Offline: MNEE finds refracted caustics through marked casters |
 | [0303](offline/0303-offline-a-guided-closure-mixes-the-field-with-its-own-lobe.md) | Offline: a guided closure mixes the field with its own lobe |
+| [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
 
 ### lit
 
@@ -467,6 +485,8 @@ reported, so the table lists only tags in use.
 | [0325](scene/0325-materials-texture-sets-are-read-and-written-by-presets.md) | Materials: texture sets are read and written by presets |
 | [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 | [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
+| [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
+| [0344](offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) | Offline: a blend mode adds light and passes each colour |
 
 ### memory
 
@@ -621,6 +641,9 @@ reported, so the table lists only tags in use.
 | [0326](scene/0326-interchange-files-carry-the-editors-openpbr-materials.md) | Interchange: files carry the editor's OpenPBR materials |
 | [0327](offline/0327-offline-an-instance-lists-the-materials-of-its-slots.md) | Offline: an instance lists the materials of its slots |
 | [0329](project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md) | Releases: Windows uses the driver's HIP, the Flatpak carries AMD's |
+| [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
+| [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
+| [0344](offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) | Offline: a blend mode adds light and passes each colour |
 
 ### particles
 
@@ -740,6 +763,7 @@ reported, so the table lists only tags in use.
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
+| [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 
 ### swapchain
 

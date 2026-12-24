@@ -795,9 +795,16 @@ the turn and any mirroring, or all but the scale, or all but the scale and any m
 turns the joint's x and y axes on their own, after its angle.
 
 **Vertices.** A mesh's, clipping polygon's, bounding box's and path's points are in the rig's space
-with every joint in its setup pose, as a glTF skinned mesh's are. A point with no influences moves
-with its slot's joint. A weighted point moves by each joint's change from its setup pose, times
-its weight. A region and a point stand in their joint's space.
+with every joint in its setup pose. Points with no influences move with their slot's joint. A
+weighted point moves by each joint's change from its setup pose, times its weight. A region and a
+point stand in their joint's space.
+
+**Binds.** Weighted points can be bound to their joints in another pose than the setup, with
+`Vertices::binds`. Each `Bind` holds a joint and a matrix from the space the points are in to that
+joint's own at the bind, as a glTF inverse bind matrix is. A point is then moved by each joint's
+matrix in the rig's space times its bind, by weight. A joint with no bind moves the points as one
+bound at its setup pose. A deform's offsets are in the points' own space, and are added before the
+joints move them. A mesh so bound has its modelled shape at the bind, and not at the setup pose.
 
 **Sampling.** Joint, colour and deform channels are step, linear or cubic spline, as glTF's are.
 Angles are lerped as they are, so a key a full turn from the last turns a full turn. Inheritance,
