@@ -26,19 +26,38 @@ using Frame = std::vector<glm::vec3>;
 constexpr int FRAMES = 120;
 constexpr int RINGS = 20;
 constexpr int SIDES = 16;
-constexpr std::size_t POINTS = RINGS * SIDES;
+constexpr std::size_t POINTS = static_cast<std::size_t>(RINGS) * SIDES;
 
 /**
- * Where a point of a rod's side is: up it from 0 to 1, round it from 0 to 1, and time from 0 to 1.
+ * A point of a rod's side at a time: up it from 0 to 1, round it from 0 to 1, and time from 0 to 1.
  **/
-using Motion = std::function<glm::vec3(float up, float round, float time)>;
+struct At {
+    float up;
+    float round;
+    float time;
+};
+
+/** Where a point of a rod's side is. **/
+using Motion = std::function<glm::vec3(const At& at)>;
+
+/** The things from one up to another, which is left out. **/
+struct Things {
+    std::size_t from;
+    std::size_t to;
+};
+
+/** What a fit of a motion is held to: how far off a normal may be, and the most shapes. **/
+struct Held {
+    float normal;
+    std::size_t shapes;
+};
 
 /**
  * The side of a rod one unit high, with no motion.
  **/
-glm::vec3 rod(float up, float round, float radius) {
-    const float angle = round * glm::two_pi<float>();
-    return { std::cos(angle) * radius, up, std::sin(angle) * radius };
+glm::vec3 rod(const At& at, float radius) {
+    const float angle = at.round * glm::two_pi<float>();
+    return { std::cos(angle) * radius, at.up, std::sin(angle) * radius };
 }
 
 /**
@@ -55,9 +74,10 @@ std::vector<Frame> play(const Motion& motion) {
                 const float up = static_cast<float>(ring) / static_cast<float>(RINGS - 1);
                 const float round = static_cast<float>(side) / static_cast<float>(SIDES);
                 constexpr float STEP = 0.001F;
-                points.push_back(motion(up, round, time));
-                normals.push_back(glm::normalize(glm::cross(motion(up + STEP, round, time) - motion(up - STEP, round, time),
-                    motion(up, round + STEP, time) - motion(up, round - STEP, time))));
+                points.push_back(motion({ .up = up, .round = round, .time = time }));
+                const glm::vec3 upwards = motion({ .up = up + STEP, .round = round, .time = time }) - motion({ .up = up - STEP, .round = round, .time = time });
+                const glm::vec3 around = motion({ .up = up, .round = round + STEP, .time = time }) - motion({ .up = up, .round = round - STEP, .time = time });
+                normals.push_back(glm::normalize(glm::cross(upwards, around)));
             }
         }
         points.insert(points.end(), normals.begin(), normals.end());
@@ -75,10 +95,10 @@ std::vector<Frame> play(const Motion& motion) {
 /**
  * The furthest a fit puts any of some things from its place, at any frame.
  **/
-float worst(const std::vector<Frame>& frames, const std::vector<Fitted>& fitted, std::size_t from, std::size_t to) {
+float worst(const std::vector<Frame>& frames, const std::vector<Fitted>& fitted, const Things& things) {
     float most = 0.0F;
     for (std::size_t frame = 0; frame < frames.size(); frame++) {
-        for (std::size_t each = from; each < to; each++) {
+        for (std::size_t each = things.from; each < things.to; each++) {
             glm::vec3 made(0.0F);
             for (const Fitted& shape : fitted) {
                 made += shape.offsets[each] * shape.weights[frame];
@@ -90,22 +110,25 @@ float worst(const std::vector<Frame>& frames, const std::vector<Fitted>& fitted,
 }
 
 /** One pose, eased into. **/
-glm::vec3 pose(float up, float round, float time) {
-    return rod(up, round, 0.05F) + glm::vec3(up * up * 0.3F * time * time * (3.0F - (2.0F * time)), 0.0F, 0.0F);
+glm::vec3 pose(const At& at) {
+    const auto [up, round, time] = at;
+    return rod(at, 0.05F) + glm::vec3(up * up * 0.3F * time * time * (3.0F - (2.0F * time)), 0.0F, 0.0F);
 }
 
 /** The two layers above a still one each going their own way. **/
-glm::vec3 sway(float up, float round, float time) {
+glm::vec3 sway(const At& at) {
+    const auto [up, round, time] = at;
     const float turn = time * glm::two_pi<float>();
     const glm::vec3 middle(0.2F * std::sin(turn * 2.0F), 0.0F, 0.15F * std::sin(turn * 3.0F));
     const glm::vec3 top(0.3F * std::sin(turn), 0.0F, 0.2F * (std::cos(turn) - 1.0F));
-    return rod(up, round, 0.05F) + (middle * (2.0F * up * (1.0F - up))) + (top * (up * up));
+    return rod(at, 0.05F) + (middle * (2.0F * up * (1.0F - up))) + (top * (up * up));
 }
 
 /** A bulge that travels from below the rod to above it. **/
-glm::vec3 bulge(float up, float round, float time) {
+glm::vec3 bulge(const At& at) {
+    const auto [up, round, time] = at;
     const float along = (up - ((time * 1.4F) - 0.2F)) / 0.12F;
-    return rod(up, round, 0.05F * (1.0F + (0.8F * std::exp(-along * along))));
+    return rod(at, 0.05F * (1.0F + (0.8F * std::exp(-along * along))));
 }
 
 BOOST_AUTO_TEST_SUITE(fit_test)
@@ -115,22 +138,22 @@ BOOST_AUTO_TEST_SUITE(fit_test)
  * of a few layers takes few shapes, though no two of its frames are alike.
  **/
 BOOST_AUTO_TEST_CASE(a_motion_is_held_within_the_distances) {
-    const auto check = [](const Motion& motion, float normal, std::size_t shapes) {
+    const auto check = [](const Motion& motion, const Held& held) {
         const std::vector<Frame> frames = play(motion);
-        const std::vector<Fitted> fitted = fit(frames, { .points = POINTS, .point = 0.0005F, .normal = normal });
-        BOOST_CHECK_LE(worst(frames, fitted, 0, POINTS), 0.0005F);
-        BOOST_CHECK_LE(worst(frames, fitted, POINTS, 2 * POINTS), normal);
-        BOOST_CHECK_LE(fitted.size(), shapes);
+        const std::vector<Fitted> fitted = fit(frames, { .points = POINTS, .point = 0.0005F, .normal = held.normal });
+        BOOST_CHECK_LE(worst(frames, fitted, { .from = 0, .to = POINTS }), 0.0005F);
+        BOOST_CHECK_LE(worst(frames, fitted, { .from = POINTS, .to = 2 * POINTS }), held.normal);
+        BOOST_CHECK_LE(fitted.size(), held.shapes);
         for (const Fitted& shape : fitted) {
             const auto [least, most] = std::ranges::minmax(shape.weights);
             BOOST_CHECK_GE(least, 0.0F);
             BOOST_CHECK_EQUAL(most, 1.0F);
         }
     };
-    check(pose, 0.0872F, 1);
-    check(sway, 1.0F, 8);
-    check(sway, 0.0872F, 14);
-    check(bulge, 0.0872F, 26);
+    check(pose, { .normal = 0.0872F, .shapes = 1 });
+    check(sway, { .normal = 1.0F, .shapes = 8 });
+    check(sway, { .normal = 0.0872F, .shapes = 14 });
+    check(bulge, { .normal = 0.0872F, .shapes = 26 });
 }
 
 /**

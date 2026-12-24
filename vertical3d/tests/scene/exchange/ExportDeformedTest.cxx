@@ -66,10 +66,6 @@ constexpr float ROUNDING = 1e-5F;
 // the cases' own blend shape is the only one there is
 const auto BLENDS = [](const scene::deform::Kind& kind) { return kind.name() == "blend"; };
 
-/** How glTF is written, and how USD is. **/
-const Baking TARGETS{ .motion = Baking::Motion::Targets, .blends = BLENDS };
-const Baking POINTS{ .motion = Baking::Motion::Points, .blends = BLENDS };
-
 /**
  * A scene holding one cube, which plays 24 frames a second.
  **/
@@ -91,6 +87,7 @@ struct Bench {
     void drive(std::int64_t id, const std::string& setting, const std::vector<std::pair<float, float>>& values,
         Curve::Interpolation interpolation = Curve::Interpolation::Bezier) {
         std::vector<Curve::Key> keys;
+        keys.reserve(values.size());
         for (const auto& [frame, value] : values) {
             keys.push_back({ .frame = frame, .value = value, .interpolation = interpolation });
         }
@@ -100,6 +97,28 @@ struct Bench {
     scene::Scene scene;
     boost::shared_ptr<scene::item::Mesh> cube = boost::make_shared<scene::item::Mesh>(v3d::brep::cube());
 };
+
+/** A node of a scene, and a time to play it at. **/
+struct Moment {
+    std::size_t node;
+    float time;
+};
+
+/** How far off a played point and a played normal may each be. **/
+struct Within {
+    float point;
+    float normal;
+};
+
+/** How glTF is written. **/
+Baking asTargets() {
+    return { .motion = Baking::Motion::Targets, .blends = BLENDS };
+}
+
+/** How USD is written. **/
+Baking asPoints() {
+    return { .motion = Baking::Motion::Points, .blends = BLENDS };
+}
 
 Points pointsOf(const v3d::brep::BRep& geometry) {
     Points points;
@@ -132,7 +151,8 @@ float apart(const Points& one, const Points& other) {
  * A node's points and normals at a time as a reader plays them, by its mesh's targets or its keyed
  * points. A time has to be a key's when the points are keyed.
  **/
-std::pair<Points, Points> play(const interchange::Scene& scene, std::size_t node, float time) {
+std::pair<Points, Points> play(const interchange::Scene& scene, const Moment& moment) {
+    const auto [node, time] = moment;
     const interchange::Mesh& mesh = scene.meshes[scene.nodes[node].mesh.value_or(0)];
     if (!mesh.pointKeys.empty()) {
         const auto key = std::ranges::find_if(mesh.pointKeys, [time](const interchange::mesh::PointKey& each) { return std::fabs(each.time - time) < ROUNDING; });
@@ -161,26 +181,27 @@ std::pair<Points, Points> play(const interchange::Scene& scene, std::size_t node
  * Check that an exported cube plays as the editor shows it on whole frames, its points and its
  * normals each within a distance.
  **/
-void checkPlayed(const Bench& bench, const Export& exported, float point, float normal, std::size_t node = 0) {
+void checkPlayed(const Bench& bench, const Export& exported, const Within& within, std::size_t node = 0) {
     for (int frame = 0; frame <= 14; frame++) {
         BOOST_TEST_CONTEXT("frame " << frame) {
             const boost::shared_ptr<const v3d::brep::BRep> shown = bench.scene.evaluate(static_cast<float>(frame)).shape(*bench.cube).geometry;
             // points are keyed from frame 1 to frame 11, and hold still outside them
             const float time = static_cast<float>(std::clamp(frame, 1, 11)) / 24.0F;
-            const auto [points, normals] = play(exported.scene, node, time);
-            BOOST_CHECK_LE(apart(points, pointsOf(*shown)), point);
-            BOOST_CHECK_LE(apart(normals, normalsOf(*shown)), normal);
+            const auto [points, normals] = play(exported.scene, { .node = node, .time = time });
+            BOOST_CHECK_LE(apart(points, pointsOf(*shown)), within.point);
+            BOOST_CHECK_LE(apart(normals, normalsOf(*shown)), within.normal);
         }
     }
 }
 
 /** How far a baked point of a bench's cube may be off. **/
 float reach(const Bench& bench) {
-    return Deformation(*bench.cube, bench.scene.curves(bench.cube->id()), TARGETS, 24.0F).reach();
+    return Deformation(*bench.cube, bench.scene.curves(bench.cube->id()), asTargets(), 24.0F).reach();
 }
 
 std::vector<std::string> targetsOf(const interchange::Mesh& mesh) {
     std::vector<std::string> names;
+    names.reserve(mesh.targets.size());
     for (const interchange::mesh::Target& target : mesh.targets) {
         names.push_back(target.name);
     }
@@ -195,7 +216,7 @@ BOOST_AUTO_TEST_SUITE(export_deformed_test)
  * does nothing. The scene is as it was.
  **/
 BOOST_AUTO_TEST_CASE(a_still_deformer_is_part_of_the_mesh) {
-    for (const Baking& each : { TARGETS, POINTS }) {
+    for (const Baking& each : { asTargets(), asPoints() }) {
         Bench bench;
         bench.bend<Bow>(3, "Bow", "amount", 0.4F);
         bench.bend<Offset>(4, "Aside", "x", 5.0F);
@@ -215,7 +236,7 @@ BOOST_AUTO_TEST_CASE(a_still_deformer_is_part_of_the_mesh) {
         BOOST_REQUIRE_EQUAL(exported.scene.meshes.size(), 2U);
         BOOST_CHECK(exported.scene.meshes[0].targets.empty() && exported.scene.meshes[0].pointKeys.empty());
         BOOST_CHECK(exported.scene.weightKeys.empty());
-        checkPlayed(bench, exported, 0.0F, ROUNDING);
+        checkPlayed(bench, exported, { .point = 0.0F, .normal = ROUNDING });
         BOOST_CHECK_EQUAL(apart(exported.scene.meshes[1].points, pointsOf(*twin->geometry())), 0.0F);
         BOOST_CHECK_GT(apart(exported.scene.meshes[0].points, pointsOf(*twin->geometry())), 0.05F);
     }
@@ -230,14 +251,14 @@ BOOST_AUTO_TEST_CASE(a_moving_deformer_is_points_at_each_frame) {
     bench.bend<Turn>(3, "Turn", "angle", 0.0F);
     bench.drive(3, "angle", { { 1.0F, 0.0F }, { 11.0F, 90.0F } });
 
-    const Export exported = scene::exchange::exportScene(bench.scene, POINTS);
+    const Export exported = scene::exchange::exportScene(bench.scene, asPoints());
 
     BOOST_CHECK((exported.baked == std::vector<std::string>{ "deformer Turn of mesh Cube is baked into its points at each frame" }));
     BOOST_REQUIRE_EQUAL(exported.scene.meshes.size(), 1U);
     BOOST_CHECK_EQUAL(exported.scene.meshes[0].pointKeys.size(), 11U);
     BOOST_CHECK(exported.scene.meshes[0].targets.empty());
     BOOST_CHECK(exported.scene.weightKeys.empty());
-    checkPlayed(bench, exported, 0.0F, ROUNDING);
+    checkPlayed(bench, exported, { .point = 0.0F, .normal = ROUNDING });
 }
 
 /**
@@ -247,7 +268,7 @@ BOOST_AUTO_TEST_CASE(a_moving_deformer_is_points_at_each_frame) {
  **/
 BOOST_AUTO_TEST_CASE(a_moving_deformer_is_fitted_with_targets) {
     const auto check = [](const Bench& bench, std::size_t targets) {
-        const Export exported = scene::exchange::exportScene(bench.scene, TARGETS);
+        const Export exported = scene::exchange::exportScene(bench.scene, asTargets());
         BOOST_REQUIRE_EQUAL(exported.baked.size(), 1U);
         BOOST_CHECK(exported.baked.front().ends_with(targets == 1 ? "is baked into 1 target" : "is baked into " + std::to_string(targets) + " targets"));
         BOOST_REQUIRE_EQUAL(exported.scene.meshes.size(), 1U);
@@ -255,7 +276,7 @@ BOOST_AUTO_TEST_CASE(a_moving_deformer_is_fitted_with_targets) {
         BOOST_CHECK_EQUAL(exported.scene.meshes[0].targets.size(), targets);
         BOOST_REQUIRE_EQUAL(exported.scene.weightKeys.size(), 1U);
         BOOST_CHECK(std::ranges::all_of(exported.scene.weightKeys[0].values, [](float weight) { return weight >= 0.0F && weight <= 1.0F; }));
-        checkPlayed(bench, exported, reach(bench), Deformation::NORMAL);
+        checkPlayed(bench, exported, { .point = reach(bench), .normal = Deformation::NORMAL });
     };
     Bench grows;
     grows.bend<Bow>(3, "Bow", "amount", 0.0F);
@@ -277,7 +298,7 @@ BOOST_AUTO_TEST_CASE(a_moving_deformer_is_fitted_with_targets) {
  * at two weights share the mesh.
  **/
 BOOST_AUTO_TEST_CASE(a_blend_shape_keeps_its_name_and_weight) {
-    for (const Baking& each : { TARGETS, POINTS }) {
+    for (const Baking& each : { asTargets(), asPoints() }) {
         Bench bench;
         bench.bend<Blend>(3, "Smile", "weight", 0.25F);
         bench.drive(3, "weight", { { 1.0F, 0.0F }, { 4.0F, 1.0F }, { 11.0F, 0.5F } });
@@ -298,7 +319,7 @@ BOOST_AUTO_TEST_CASE(a_blend_shape_keeps_its_name_and_weight) {
         BOOST_REQUIRE_EQUAL(exported.scene.weightKeys.size(), 1U);
         BOOST_CHECK(exported.scene.weightKeys[0].interpolation == interchange::Channel::Interpolation::CubicSpline);
         BOOST_CHECK((exported.scene.weightKeys[0].values == std::vector<float>{ 0.0F, 1.0F, 0.5F }));
-        checkPlayed(bench, exported, ROUNDING, ROUNDING);
+        checkPlayed(bench, exported, { .point = ROUNDING, .normal = ROUNDING });
     }
 }
 
@@ -312,18 +333,18 @@ BOOST_AUTO_TEST_CASE(weights_no_keys_hold_are_sampled) {
     bench.bend<Blend>(4, "Frown", "weight", 0.0F);
     bench.drive(3, "weight", { { 1.0F, 0.0F }, { 11.0F, 1.0F } });
     bench.drive(4, "weight", { { 3.0F, 0.0F }, { 8.0F, 1.0F } });
-    const Export apart = scene::exchange::exportScene(bench.scene, TARGETS);
+    const Export apart = scene::exchange::exportScene(bench.scene, asTargets());
     BOOST_REQUIRE_EQUAL(apart.scene.weightKeys.size(), 1U);
     BOOST_CHECK_EQUAL(apart.scene.weightKeys[0].times.size(), 11U);
     BOOST_CHECK((targetsOf(apart.scene.meshes[0]) == std::vector<std::string>{ "Smile", "Frown" }));
-    checkPlayed(bench, apart, ROUNDING, 0.01F);
+    checkPlayed(bench, apart, { .point = ROUNDING, .normal = 0.01F });
 
     Bench past;
     past.bend<Blend>(3, "Smile", "weight", 0.0F);
     BOOST_REQUIRE(past.scene.curve(past.cube->id(), Stack::path(3, "weight"),
         Curve({ { .frame = 1.0F, .value = 1.0F, .in = 1.0F, .out = 1.0F, .automatic = false },
             { .frame = 11.0F, .value = 1.0F, .in = -1.0F, .out = -1.0F, .automatic = false } })));
-    const Export held = scene::exchange::exportScene(past.scene, TARGETS);
+    const Export held = scene::exchange::exportScene(past.scene, asTargets());
     BOOST_REQUIRE_EQUAL(held.scene.weightKeys.size(), 1U);
     BOOST_CHECK(held.scene.weightKeys[0].values == std::vector<float>(11, 1.0F));
 }
@@ -333,7 +354,7 @@ BOOST_AUTO_TEST_CASE(weights_no_keys_hold_are_sampled) {
  * weight, while every point stays within reach. A deeper bend takes it further, and it is baked.
  **/
 BOOST_AUTO_TEST_CASE(a_blend_shape_beneath_a_still_bend_is_kept_within_reach) {
-    for (const Baking& each : { TARGETS, POINTS }) {
+    for (const Baking& each : { asTargets(), asPoints() }) {
         for (const bool deep : { false, true }) {
             Bench bench;
             bench.bend<Blend>(3, "Smile", "weight", 0.0F);
@@ -347,7 +368,7 @@ BOOST_AUTO_TEST_CASE(a_blend_shape_beneath_a_still_bend_is_kept_within_reach) {
             BOOST_CHECK_EQUAL(exported.baked.size(), deep ? 2U : 1U);
             BOOST_CHECK_EQUAL(std::ranges::contains(targetsOf(mesh), "Smile"), !deep);
             BOOST_CHECK_EQUAL(mesh.pointKeys.empty(), !deep || each.motion == Baking::Motion::Targets);
-            checkPlayed(bench, exported, reach(bench), Deformation::NORMAL);
+            checkPlayed(bench, exported, { .point = reach(bench), .normal = Deformation::NORMAL });
         }
     }
 }
@@ -365,18 +386,18 @@ BOOST_AUTO_TEST_CASE(a_moving_bend_takes_the_blend_shapes_beneath_it) {
     bench.drive(4, "angle", { { 1.0F, 0.0F }, { 11.0F, 40.0F } });
     bench.drive(5, "weight", { { 1.0F, 0.2F }, { 6.0F, 1.0F } });
 
-    const Export gltf = scene::exchange::exportScene(bench.scene, TARGETS);
+    const Export gltf = scene::exchange::exportScene(bench.scene, asTargets());
     BOOST_REQUIRE_EQUAL(gltf.scene.meshes.size(), 1U);
     BOOST_CHECK_EQUAL(gltf.baked.size(), 2U);
     BOOST_CHECK_EQUAL(targetsOf(gltf.scene.meshes[0]).front(), "Frown");
     BOOST_CHECK(!std::ranges::contains(targetsOf(gltf.scene.meshes[0]), "Smile"));
     BOOST_CHECK_GT(gltf.scene.meshes[0].targets.size(), 1U);
-    checkPlayed(bench, gltf, reach(bench), 0.05F);
+    checkPlayed(bench, gltf, { .point = reach(bench), .normal = 0.05F });
 
-    const Export usd = scene::exchange::exportScene(bench.scene, POINTS);
+    const Export usd = scene::exchange::exportScene(bench.scene, asPoints());
     BOOST_CHECK_EQUAL(usd.baked.size(), 3U);
     BOOST_CHECK(usd.scene.meshes[0].targets.empty() && usd.scene.weightKeys.empty());
-    checkPlayed(bench, usd, 0.0F, ROUNDING);
+    checkPlayed(bench, usd, { .point = 0.0F, .normal = ROUNDING });
 }
 
 /**
@@ -396,7 +417,7 @@ BOOST_AUTO_TEST_CASE(a_baked_mesh_reads_back_from_its_file) {
         BOOST_REQUIRE_EQUAL(read->scene.nodes.size(), 1U);
         // a reader may split a point the file holds twice, so the box round the points is compared
         for (int frame = 1; frame <= 11; frame++) {
-            const auto [points, normals] = play(read->scene, 0, static_cast<float>(frame) / 24.0F);
+            const auto [points, normals] = play(read->scene, { .node = 0, .time = static_cast<float>(frame) / 24.0F });
             BOOST_REQUIRE(!points.empty());
             const Points shown = pointsOf(*bench.scene.evaluate(static_cast<float>(frame)).shape(*bench.cube).geometry);
             for (int axis = 0; axis < 3; axis++) {
@@ -406,14 +427,14 @@ BOOST_AUTO_TEST_CASE(a_baked_mesh_reads_back_from_its_file) {
             }
         }
     };
-    const auto gltf = interchange::gltf::write(scene::exchange::exportScene(bench.scene, TARGETS).scene, "written/deformed.glb");
+    const auto gltf = interchange::gltf::write(scene::exchange::exportScene(bench.scene, asTargets()).scene, "written/deformed.glb");
     BOOST_REQUIRE_MESSAGE(gltf, (gltf ? std::string() : gltf.error().describe()));
     BOOST_CHECK(gltf->empty());
     const interchange::Read fromGltf = interchange::gltf::read("written/deformed.glb", {});
     check(fromGltf);
     BOOST_CHECK_EQUAL(targetsOf(fromGltf->scene.meshes.at(0)).front(), "Smile");
 
-    const auto usd = interchange::usd::write(scene::exchange::exportScene(bench.scene, POINTS).scene, "written/deformed.usda", 0.01);
+    const auto usd = interchange::usd::write(scene::exchange::exportScene(bench.scene, asPoints()).scene, "written/deformed.usda", 0.01);
     BOOST_REQUIRE_MESSAGE(usd, (usd ? std::string() : usd.error().describe()));
     BOOST_CHECK(usd->empty());
     check(interchange::usd::read("written/deformed.usda", {}));
