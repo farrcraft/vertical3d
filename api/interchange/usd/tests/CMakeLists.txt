@@ -6,15 +6,16 @@ v3d_add_test(interchange_usd
 	"UsdTest.cxx"
 	"UsdAttributeTest.cxx"
 	"UsdMaterialTest.cxx"
+	"UsdShapeTest.cxx"
 	"UsdWriteMaterialTest.cxx"
 	"UsdWriteTest.cxx"
 	"Validate.h" "Validate.cxx")
 
 # OpenUSD itself, for the write cases to open what they wrote and validate it with the geometry,
-# light, shading and utility validators. Boost.Filesystem makes the directory they write into,
-# and asset puts a file there to be replaced.
+# light, shading, skeleton and utility validators. Boost.Filesystem makes the directory they write
+# into, and asset puts a file there to be replaced.
 target_link_libraries(v3dtest_interchange_usd PRIVATE v3dlib_interchange_usd v3dlib_interchange_gltf v3dlib_interchange v3dlib_asset v3dlib_curve v3dlib_material v3dlib_type
-	plug sdf usd usdGeom usdLux usdShade usdValidation usdGeomValidators usdLuxValidators usdShadeValidators usdUtilsValidators Boost::filesystem Boost::json)
+	plug sdf usd usdGeom usdLux usdShade usdSkel usdValidation usdGeomValidators usdLuxValidators usdShadeValidators usdSkelValidators usdUtilsValidators Boost::filesystem Boost::json)
 target_compile_definitions(v3dtest_interchange_usd PRIVATE V3D_MATERIALX_LIBRARIES="${MATERIALX_STDLIB_DIR}")
 # The plugin that defines UsdPreviewSurface's nodes, which the shader validator holds a shader to.
 # OpenUSD installs it apart from the plugins of its libraries.
@@ -27,9 +28,10 @@ endif()
 v3d_copy_usd_plugins(v3dtest_interchange_usd)
 
 # The fixtures are the glTF suite's too: make_scene_fixture.py writes scene.usda beside
-# scene.glb, make_attributes_fixture.py attributes.usda beside attributes.glb, and
-# make_materials_fixture.py materials.usda beside materials.gltf, so both readers are checked
-# against one scene. keyed_root.usda, curves.usda, networks.usda with looks.mtlx, osl_material.usda
+# scene.glb, make_attributes_fixture.py attributes.usda beside attributes.glb,
+# make_shapes_fixture.py shapes.usda beside shapes.glb, and make_materials_fixture.py
+# materials.usda beside materials.gltf, so both readers are checked against one scene.
+# keyed_root.usda, curves.usda, shape_forms.usda, networks.usda with looks.mtlx, osl_material.usda
 # and primvars.usda are written by hand. blender_reads.json is what Blender read from the files
 # BlenderTest.cxx writes, which read_exports.py records.
 v3d_copy_directory(v3dtest_interchange_usd fixtures "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/data" "data")

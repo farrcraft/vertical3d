@@ -12,6 +12,7 @@
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 
@@ -86,12 +87,14 @@ class Writer final {
 
     /**
      * One attribute of a glTF primitive: its name, how many numbers each value has, and the
-     * numbers of each corner's value, one corner after another.
+     * numbers of each corner's value, one corner after another. target is the index of the morph
+     * target it is an attribute of, or nothing for one of the primitive's own.
      **/
     struct Column {
         std::string name;
         std::size_t width = 0;
         std::vector<float> numbers;
+        std::optional<std::size_t> target {};
     };
 
     /** Triangles, each of three of a mesh's corners. **/
@@ -124,9 +127,10 @@ class Writer final {
     boost::json::object nodeOf(const Node& node);
 
     /**
+     * @param index the mesh's index in the scene
      * @return the index of the glTF mesh, or none when the mesh has no face to write
      **/
-    std::optional<std::size_t> addMesh(const Mesh& mesh);
+    std::optional<std::size_t> addMesh(std::size_t index);
 
     /**
      * Give each corner the value of its part for each attribute of a mesh, positions and
@@ -172,6 +176,31 @@ class Writer final {
         Convert convert, std::vector<Column>* columns);
 
     /**
+     * Add the columns of a mesh's targets, whose offsets are POSITION and NORMAL. Every target has
+     * normals when any has, or when the mesh is lit flat and its faces turn. A target that does not
+     * hold one offset for each point moves nothing, with a note.
+     *
+     * @param columns the mesh's own columns, positions and normals first
+     **/
+    void addTargets(const Mesh& mesh, const std::vector<std::size_t>& faceOf, std::vector<Column>* columns);
+
+    /**
+     * @return how far a target turns the normal of each corner
+     **/
+    static std::vector<float> turned(const Mesh& mesh, const mesh::Target& target, const std::vector<std::size_t>& faceOf, const Column& normals);
+
+    /**
+     * @return a node's weights, one for each target of its mesh, which are zeros when it gives none
+     **/
+    std::vector<float> weightsOf(const Node& node) const;
+
+    /**
+     * Give a glTF mesh the names of a mesh's targets, and the weights of the first node that holds
+     * it. A tool that does not read a node's own weights shows the mesh by these.
+     **/
+    void nameTargets(std::size_t mesh, boost::json::object* written);
+
+    /**
      * @return each face's own normal at each of its corners
      **/
     static Column flatNormals(const Mesh& mesh);
@@ -209,6 +238,11 @@ class Writer final {
     void addAnimation();
 
     /**
+     * Add a channel for the keyed weights of each node.
+     **/
+    void addWeightKeys(boost::json::array* samplers, boost::json::array* channels);
+
+    /**
      * Where a channel's numbers go when it keys a camera or a light, or nothing when the node
      * has no camera or light that holds the property.
      **/
@@ -243,6 +277,7 @@ class Writer final {
     std::string bytes_;
     std::vector<std::string> notes_;
     std::vector<std::optional<std::size_t>> meshes_;
+    std::vector<std::vector<float>> meshWeights_;
 };
 
 };  // namespace v3d::interchange::gltf::internal

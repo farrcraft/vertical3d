@@ -14,6 +14,7 @@
 #include <api/interchange/Mesh.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/usd/internal/shape/ShapeWriter.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/types.h>
 #include <pxr/usd/sdf/path.h>
@@ -32,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Bindings.h"
@@ -128,6 +130,11 @@ class Writer final {
      **/
     std::vector<double> frames() const;
     /**
+     * The times of the first and last key of every kind the scene has, or nothing when nothing is
+     * keyed.
+     **/
+    std::optional<std::pair<float, float>> keyedSpan() const;
+    /**
      * Set the stage's axes, unit and timeline.
      **/
     void addMetadata();
@@ -181,19 +188,21 @@ class Writer final {
      **/
     static void show(const pxr::UsdPrim& prim, const Node& node);
     /**
-     * Write a node's mesh at a path, or a reference to its prototype when it is shared.
+     * Write a node's mesh at a path, or a reference to its prototype when it is shared. A mesh with
+     * blend shapes is beneath a skeleton's root at the path.
      **/
-    void addMeshPrim(const pxr::SdfPath& path, std::size_t mesh, bool holder);
+    void addMeshPrim(const pxr::SdfPath& path, std::size_t node, bool holder);
+    /**
+     * Write a mesh with blend shapes and the skeleton they need beneath a skeleton's root.
+     *
+     * @param prototype the root's path when it is a prototype, or an empty path
+     **/
+    void addBlended(const pxr::SdfPath& root, const Mesh& mesh, const pxr::SdfPath& prototype);
     void fillMesh(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
     /**
-     * Write each of a mesh's normals, UV sets, colours and other attributes as a primvar, or as
-     * the normals attribute.
+     * Write each of a mesh's UV sets, colours and other attributes as a primvar.
      **/
     void addPrimvars(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
-    /**
-     * Write the normals attribute, on the points where every corner of a point agrees.
-     **/
-    static void addNormals(const pxr::UsdGeomMesh& prim, const Mesh& mesh);
     /**
      * Write the first colour as displayColor, with displayOpacity where any is not opaque, and
      * each other colour as a primvar of its name.
@@ -260,6 +269,7 @@ class Writer final {
     std::uint32_t steps_ = 0;
     pxr::UsdStageRefPtr stage_;
     std::vector<std::string> notes_;
+    shape::ShapeWriter shapes_;
     std::vector<pxr::SdfPath> paths_;
     std::vector<std::size_t> users_;
     std::vector<pxr::SdfPath> prototypes_;

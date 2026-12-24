@@ -24,7 +24,7 @@ Background: [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral
 
 ## The scene
 
-`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds eight
+`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds nine
 lists and a timeline. Up is +y, and every length is in metres. A reader fills one, and the
 editor fills one to export. Each list holds one kind of record, and each kind has a header of
 its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
@@ -68,6 +68,15 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   - **Slots.** `slots` holds the materials its faces take: each `Slot` has a name, unique in the
     mesh, and its material's index in the scene. `faceSlots` holds each face's index in `slots`,
     or `Mesh::NO_SLOT` for a face that takes no material. It is empty when the mesh has no slot.
+  - **Targets.** `targets` holds the shapes the mesh blends toward. Each `Target` has a name,
+    unique in the mesh, how far it moves each point, and how far it turns each normal. The second
+    is empty, or has one offset for each value of `normals`. At a weight of one a target adds its
+    offsets whole, and the targets add up.
+  - **Keyed points.** `pointKeys` holds the mesh's points at each of some rising times, for a
+    motion no targets describe. Each `PointKey` has a time in seconds, a place for each point, and
+    the normals there, or none when they do not change. The points move in a straight line between
+    two keys, and hold the first and last outside them. A mesh has targets or keyed points, not
+    both.
 - **Materials.** Each is a `material::Material`, as [Materials.md](Materials.md) describes one, with
   OpenPBR Surface as its surface. Its textures name a file by its whole path, or one of the
   scene's images by its name.
@@ -98,18 +107,28 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   - Interpolation is step, linear or cubic spline. A linear rotation turns the short way. A cubic
     spline key also has a tangent on each side, in value per second. It runs to the next key as
     the cubic Hermite curve of its out tangent and the next key's in tangent.
+- **Weights.** A node's `weights` are how far its mesh is toward each of the mesh's targets at
+  rest, so two nodes can hold one mesh at different weights. An empty list is all zeros.
+  `weightKeys` holds their keys, one `WeightKeys` at most for a node. Its `values` have one weight
+  for each target at each time, and a cubic spline has as many tangents on each side. `fits()` says
+  whether the keys match a number of targets, and `sample()` gives the weights at a time.
 - **The timeline.** `timeline` holds the frames a second the keys were set on, and the times of
   the first and last frame in seconds. The rate is zero when the file does not say, as glTF does
   not.
 
 Both readers give a scene in metres. `interchange::rescale(scene, factor)` in `Rescale.h`
 multiplies every length by a factor, so a caller that measures in another unit can scale the
-scene into it, and the editor scales a scene the other way to export it. The lengths are mesh
-points, node positions, the keys and tangents of a translation, a magnification or a clipping,
-curve points, handles and widths, and a camera's clipping planes and orthographic extent. A
-material's transmission depth, subsurface radius and displacement are lengths too, and a depth or
-a radius that a pattern gives is kept.
-Rotations, scales, angles, a NURBS curve's weights and knots, and a light's power are kept.
+scene into it, and the editor scales a scene the other way to export it. The lengths of a
+mesh are its points, its targets' offsets and its keyed points. The others are node positions, the
+keys and tangents of a translation, a magnification or a clipping, curve points, handles and
+widths, and a camera's clipping planes and orthographic extent. A material's transmission depth,
+subsurface radius and displacement are lengths too, and a depth or a radius that a pattern gives
+is kept. Rotations, scales, angles, targets' weights, a NURBS curve's weights and knots, and a
+light's power are kept.
+
+Both readers also note each mesh that has targets or keyed points, and each node that has keyed
+weights. A caller that shows a mesh only at rest, as the editor's import does, so tells its user
+what it leaves out.
 
 ## Reading glTF
 
@@ -146,6 +165,11 @@ What it reads:
 - **Materials.** Every material of the file, in its order, as [below](#materials-in-gltf). A mesh
   has a slot for each material its primitives name, and a face is in the slot of its primitive.
   The faces of a primitive with no material are in none.
+- **Morph targets.** Each of a mesh's targets, with the offsets of its points and normals and the
+  name `extras.targetNames` gives it. One without a name is `target`, and a name that is taken is
+  numbered. A node's weights are its own `weights`, or its mesh's when it has none. A `weights`
+  channel, or a `KHR_animation_pointer` to `/nodes/n/weights`, is keys of the node's weights with
+  the interpolation the file gives.
 - **Visibility.** A node `KHR_node_visibility` makes invisible is neither seen nor rendered.
 - **Cameras and lights.** Lights come from `KHR_lights_punctual`. A directional light is a
   distant one. glTF gives a light in candela or lux, which the reader divides by 683 lumens per
@@ -163,12 +187,14 @@ What it reads:
 Left out, each with a note:
 
 - a primitive of points or lines, or one with no positions
-- a skin, whose mesh is read at rest, and morph targets and their keyed weights
-- a mesh's tangents and its material variants, and an attribute of its own that holds matrices
+- a skin, whose mesh is read at rest
+- a mesh's tangents, with those of its targets, its material variants, and an attribute of its own
+  that holds matrices
 - an attribute that some of a mesh's primitives have and others do not
 - a second channel for a part of a node that an earlier channel already keys, and the second of
   a pair of numbers keyed at other times than the first
-- a pointer to anything else, and one whose keys do not each have a value
+- a pointer to anything else, such as one of a node's weights or a mesh's, and one whose keys do not
+  each have a value
 
 ```cpp
 const v3d::interchange::Read read = v3d::interchange::gltf::read("scene.glb", v3d::moya::runtimeDirectory() / "materialx");
@@ -256,6 +282,11 @@ What it writes:
   wears reads the first as its base colour, since glTF multiplies the two. On any other mesh with a
   material a colour is one of the others, with a note. Each of the others is written as floats,
   under its name with an underscore before it, and a flag is 0 or 1.
+- **Targets.** Each of a mesh's targets is a morph target of every primitive, with the mesh's
+  `extras.targetNames` naming them. Two points in one place that a target parts are two glTF points.
+  A target that turns the normals has offsets for them. The normals a mesh without any is given are
+  its faces', so its targets turn them to those of the faces they make. Each node that holds the
+  mesh has its own `weights`, and the mesh has the first node's, for a reader that takes only those.
 - **Cameras.** A perspective camera's `yfov`, its `aspectRatio` when it has one, and `znear`,
   with `zfar` when it has a far plane. An orthographic camera's `xmag`, `ymag`, `znear` and
   `zfar`.
@@ -264,12 +295,16 @@ What it writes:
 - **Animation.** One animation holds every channel, each with its keys and its interpolation. A
   channel on a camera's lens or a light's emission is written through `KHR_animation_pointer`,
   one channel for each property it keys. `Magnification` is `xmag` and `ymag`, `Clipping` is
-  `znear` and `zfar`, and `Cone` is the outer and inner cone angles.
+  `znear` and `zfar`, and `Cone` is the outer and inner cone angles. A node's keyed weights are a
+  `weights` channel with their own interpolation.
 
 Left out, each with a note:
 
 - creases, which glTF cannot hold
 - curves
+- a mesh's keyed points, which glTF has no form for. The mesh is written at rest
+- a target that does not hold one offset for each point, which is written as one that moves nothing
+- keyed weights that do not match the targets of a mesh their node holds
 - that a node is seen and not rendered, which is written as rendered
 - a flag or a whole number, which is written as floats
 - a mesh whose faces do not match its points, or that has no face of three corners
@@ -363,6 +398,15 @@ What it reads:
   materials beside it, carries it, and every instance
   of a prototype shares its one mesh. Instances that bind different materials each have a mesh of
   their own. Other instanced prims are read as copies.
+- **Blend shapes.** A mesh's UsdSkel blend shapes are its targets, in the order the mesh names them.
+  The weights of the `SkelAnimation` that plays them are its node's, keyed at every time the stage
+  samples them. UsdSkel plays a blend shape only on a mesh bound to a skeleton, so a file whose
+  meshes have no bones still has one. A skeleton of one joint or none that a mesh of blend shapes is
+  bound to makes no node, and the primvars that bind the mesh to it are not among its others. A
+  `SkelRoot` that holds one mesh, and otherwise only such a skeleton, an animation or materials, is
+  one node with the mesh, as Blender writes an object with shape keys.
+- **Keyed points.** A mesh whose `points` the stage samples at several times has a key at each, with
+  the normals there. Its points at rest are those at the start time.
 - **Up and units.** The scene is y up and in metres. A stage in another unit has every length
   scaled into metres, as `rescale()` scales them. A z up stage is turned at its top. A still
   prim at the top takes the turn into its own placement. A keyed one goes beneath a group named
@@ -424,7 +468,10 @@ What it reads:
 Left out, each with a note:
 
 - a light of any other kind, whose prim becomes a node that only groups
-- a mesh's keyed points, which are read at rest
+- a mesh's keyed points when its faces, or how many points it has, change over time. It is read at
+  rest
+- a blend shape's shapes in between, and one whose offsets do not match the mesh's points, which is
+  read as a target that moves nothing
 - a mesh's subdivision scheme, other than `none`, which is read as its polygons. A mesh that
   names none is subdivided by `catmullClark`, as USD has it
 - a mesh's holes, which are read as faces
@@ -511,6 +558,16 @@ What it writes:
   other sets and every other attribute are primvars of their own names. An attribute on the
   corners is indexed, so each different value is stored once. Creases on edges are
   `creaseIndices`, `creaseLengths` and `creaseSharpnesses`, and creases on points are corners.
+- **Targets.** Each is a UsdSkel `BlendShape` beneath the mesh, and the mesh names them all in
+  `skel:blendShapes` by their own names. UsdSkel plays them only on a mesh beneath a `SkelRoot` and
+  bound to a `Skeleton`, so the writer adds both, with one joint that does not move. The node's
+  prim is the `SkelRoot` when the node has no children and nothing else to hold. Otherwise the
+  `SkelRoot` is a marked child. The node's weights are a `SkelAnimation`, sampled on every frame of
+  the timeline when they are keyed. The prototype of a shared mesh is a `SkelRoot`, and each
+  instance is bound to an animation of its own beside it.
+- **Keyed points.** `points` is sampled at each key's own time, with the `extent`, and with the
+  `normals` where the key has them. The normals are at `vertex` interpolation only when the corners
+  of every point agree at every key.
 - **Materials.** Every material, worn or not, in the `Scope` `root/mtl`, as
   [below](#materials-written-as-usd). A scene with none has no such scope, and a mesh with none is
   bound to nothing.
@@ -542,12 +599,19 @@ Left out, each with a note:
 
 - a closed NURBS curve other than a uniform cubic B-spline
 - an attribute whose values do not match its parts
+- the targets of a mesh that has keyed points too, since a reader need not play both
+- how a target turns normals that differ at the corners of a point, since a blend shape has one
+  offset for each point. The target moves the points alone
+- a target that does not hold one offset for each point, which is written as one that moves nothing,
+  and keyed points that do not match the mesh's
+- keyed weights that do not match the targets of a mesh their node holds
 - keys on a camera or light the node does not have, or on a lens its camera does not have, such
   as the extent of a perspective camera
 - a second of a mesh, a camera, a light and curves on one node, which is written as a marked
   child, and so reads back as a node of its own beneath it
 
-The stages the tests write are checked by OpenUSD's geometry, light, shading and utility validators,
+The stages the tests write are checked by OpenUSD's geometry, light, shading, skeleton and utility
+validators,
 as [Testing.md](../contributing/Testing.md) describes.
 
 ```cpp

@@ -8,6 +8,14 @@ BlenderTest.cxx writes in its written directory. For each, blender_reads.json ha
              the name of its image.
   faces      the name of the material on each face of each mesh, by the name of its object.
 
+The exports whose meshes deform are blender_shapes.glb and blender_shapes.usda, and blender_shapes.json
+has for each mesh of those, by the name of its object
+
+  keys       the names of its shape keys.
+  points     where each of its points is, in the axes of the scene that was written, at the frames
+             the case checks. Blender turns glTF from y up to its own z up, so those are turned
+             back. It leaves a stage beneath the root the writer adds in the stage's own axes.
+
 Run the case, and then Blender 5.3 from the root of the tree:
   blender --background --factory-startup --python api/interchange/tests/data/read_exports.py -- \
       out/build/x64-Debug/api/interchange/usd/tests/written
@@ -24,6 +32,7 @@ INPUTS = [
     "Base Color", "Metallic", "Roughness", "IOR", "Alpha", "Normal", "Coat Weight", "Coat Roughness",
     "Emission Color", "Emission Strength", "Transmission Weight",
 ]
+FRAMES = [0, 18, 24]
 
 
 def clear():
@@ -58,12 +67,16 @@ def material_of(material):
     return {name: value_of(surface.inputs[name]) for name in INPUTS}
 
 
-def scene_of(path):
+def load(path):
     clear()
     if path.suffix == ".glb":
         bpy.ops.import_scene.gltf(filepath=str(path))
     else:
         bpy.ops.wm.usd_import(filepath=str(path))
+
+
+def scene_of(path):
+    load(path)
     faces = {}
     for each in sorted(bpy.data.objects, key=lambda each: each.name):
         if each.type == "MESH":
@@ -73,6 +86,33 @@ def scene_of(path):
     return {"materials": {name: material_of(bpy.data.materials[name]) for name in names}, "faces": faces}
 
 
+def points_of(shown, graph, turned):
+    """The points of an object as Blender shows them, in the scene's axes."""
+    seen = shown.evaluated_get(graph)
+    places = [seen.matrix_world @ vertex.co for vertex in seen.data.vertices]
+    # the sum gives a zero with no sign
+    return [[round(each, 5) + 0.0 for each in ((place.x, place.z, -place.y) if turned else place)] for place in places]
+
+
+def shapes_of(path):
+    load(path)
+    shown = {each.name: each for each in sorted(bpy.data.objects, key=lambda each: each.name) if each.type == "MESH"}
+    read = {}
+    for name, each in shown.items():
+        keys = each.data.shape_keys
+        read[name] = {"keys": [key.name for key in keys.key_blocks] if keys else [], "points": {}}
+    for frame in FRAMES:
+        bpy.context.scene.frame_set(frame)
+        graph = bpy.context.evaluated_depsgraph_get()
+        for name, each in shown.items():
+            read[name]["points"][str(frame)] = points_of(each, graph, path.suffix == ".glb")
+    return read
+
+
+def record(name, read):
+    (HERE / name).write_text(json.dumps(read, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
 folder = pathlib.Path(sys.argv[sys.argv.index("--") + 1]).resolve()
-read = {name: scene_of(folder / name) for name in ("blender.glb", "blender.usda")}
-(HERE / "blender_reads.json").write_text(json.dumps(read, indent=1) + "\n", encoding="utf-8", newline="\n")
+record("blender_reads.json", {name: scene_of(folder / name) for name in ("blender.glb", "blender.usda")})
+record("blender_shapes.json", {name: shapes_of(folder / name) for name in ("blender_shapes.glb", "blender_shapes.usda")})

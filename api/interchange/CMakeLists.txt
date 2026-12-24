@@ -10,12 +10,16 @@ v3d_add_api_library(interchange
 	"mesh/Attribute.h"
 	"mesh/Crease.h"
 	"mesh/PointCrease.h"
+	"mesh/PointKey.h"
 	"mesh/Slot.h" "mesh/Slot.cxx"
+	"mesh/Target.h" "mesh/Target.cxx"
+	"internal/Span.h" "internal/Span.cxx"
 	"Node.h"
 	"Opacity.h" "Opacity.cxx"
 	"Scene.h"
 	"Placement.h" "Placement.cxx"
 	"Rescale.h" "Rescale.cxx"
+	"WeightKeys.h" "WeightKeys.cxx"
 	"GltfFile.h" "GltfFile.cxx"
 	"CgltfImpl.cxx")
 

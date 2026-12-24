@@ -10,9 +10,14 @@ v3d_add_api_library(interchange_usd
 	"internal/Reader.h" "internal/Reader.cxx"
 	"internal/Rotation.h" "internal/Rotation.cxx"
 	"internal/Marks.h"
+	"internal/shape/CreaseReader.h" "internal/shape/CreaseReader.cxx"
+	"internal/shape/Points.h" "internal/shape/Points.cxx"
+	"internal/shape/ShapeReader.h" "internal/shape/ShapeReader.cxx"
+	"internal/shape/ShapeWriter.h" "internal/shape/ShapeWriter.cxx"
 	"internal/Materials.h" "internal/Materials.cxx"
 	"internal/Textures.h" "internal/Textures.cxx"
 	"internal/Unpacked.h" "internal/Unpacked.cxx"
+	"internal/Values.h"
 	"internal/Writer.h" "internal/Writer.cxx")
 
 # PUBLIC: the reader returns an interchange::Scene, the writer takes one, and the writer says why
@@ -25,7 +30,7 @@ target_link_libraries(v3dlib_interchange_usd PUBLIC v3dlib_interchange v3dlib_ty
 # a shader's types. Usd.h names no OpenUSD type. internal/Reader.h
 # and internal/Writer.h do, and only this library's own sources include them. usdUtils packages
 # a .usdz. asset puts each image in place of the one before it.
-target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_asset v3dlib_curve v3dlib_material v3dlib_material_materialx ar sdf usd usdGeom usdLux usdShade usdUtils)
+target_link_libraries(v3dlib_interchange_usd PRIVATE v3dlib_asset v3dlib_curve v3dlib_material v3dlib_material_materialx ar sdf usd usdGeom usdLux usdShade usdSkel usdUtils)
 
 # OpenUSD's headers include libstdc++'s deprecated <ext/hash_set> under GCC, whose #warning stops
 # a build that treats warnings as errors. The warning is OpenUSD's, so it is off for this library.

@@ -3,8 +3,11 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/interchange/Channel.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/mesh/Slot.h>
+#include <api/interchange/mesh/Target.h>
+#include <api/interchange/WeightKeys.h>
 
 #include <optional>
 #include <string>
@@ -13,6 +16,8 @@
 #include <boost/test/unit_test.hpp>
 
 namespace {
+
+using v3d::interchange::WeightKeys;
 
 BOOST_AUTO_TEST_SUITE(scene_test)
 
@@ -49,6 +54,47 @@ BOOST_AUTO_TEST_CASE(a_slot_has_a_name_of_its_own_test) {
     BOOST_CHECK_EQUAL(slots[1].name, "Paint_1");
     BOOST_CHECK(slots[1].material == 5U);
     BOOST_CHECK_EQUAL(slots[2].name, "material");
+}
+
+/**
+ * A target keeps its name, and one whose name is taken is numbered.
+ **/
+BOOST_AUTO_TEST_CASE(a_target_has_a_name_of_its_own_test) {
+    std::vector<v3d::interchange::mesh::Target> targets;
+
+    BOOST_CHECK_EQUAL(v3d::interchange::mesh::addTarget(&targets, { .name = "Smile" }), 0U);
+    BOOST_CHECK_EQUAL(v3d::interchange::mesh::addTarget(&targets, { .name = "Smile" }), 1U);
+    BOOST_CHECK_EQUAL(v3d::interchange::mesh::addTarget(&targets, {}), 2U);
+    BOOST_CHECK_EQUAL(targets[0].name, "Smile");
+    BOOST_CHECK_EQUAL(targets[1].name, "Smile_1");
+    BOOST_CHECK_EQUAL(targets[2].name, "target");
+}
+
+/**
+ * Weights play as their interpolation says, and hold the first key's before it and the last key's
+ * after it. Keys without a weight for each target at each time give none.
+ **/
+BOOST_AUTO_TEST_CASE(keyed_weights_play_test) {
+    WeightKeys keys{ .times = { 1.0F, 3.0F }, .values = { 0.0F, 1.0F, 1.0F, 0.0F } };
+    const auto at = [&keys](float time) { return v3d::interchange::sample(keys, time); };
+
+    BOOST_CHECK(at(0.0F) == std::vector<float>({ 0.0F, 1.0F }));
+    BOOST_CHECK(at(1.5F) == std::vector<float>({ 0.25F, 0.75F }));
+    BOOST_CHECK(at(3.0F) == std::vector<float>({ 1.0F, 0.0F }));
+    BOOST_CHECK(at(9.0F) == std::vector<float>({ 1.0F, 0.0F }));
+
+    keys.interpolation = v3d::interchange::Channel::Interpolation::Step;
+    BOOST_CHECK(at(2.9F) == std::vector<float>({ 0.0F, 1.0F }));
+
+    keys.interpolation = v3d::interchange::Channel::Interpolation::CubicSpline;
+    BOOST_CHECK(!v3d::interchange::fits(keys, 2));
+    BOOST_CHECK(at(2.0F).empty());
+    keys.inTangents.assign(4, 0.0F);
+    keys.outTangents = { 1.0F, 0.0F, 0.0F, 0.0F };
+    BOOST_CHECK(v3d::interchange::fits(keys, 2));
+    BOOST_CHECK(!v3d::interchange::fits(keys, 3));
+    // halfway along two seconds, a tangent of one adds an eighth of them
+    BOOST_CHECK(at(2.0F) == std::vector<float>({ 0.75F, 0.5F }));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

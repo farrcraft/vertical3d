@@ -15,6 +15,8 @@
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/PointKey.h>
+#include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/material/Constant.h>
@@ -107,6 +109,12 @@ void rescale(Scene* scene, float factor) {
     }
     for (Mesh& mesh : scene->meshes) {
         scalePoints(&mesh.points, factor);
+        for (mesh::Target& target : mesh.targets) {
+            scalePoints(&target.points, factor);
+        }
+        for (mesh::PointKey& key : mesh.pointKeys) {
+            scalePoints(&key.points, factor);
+        }
     }
     for (Node& node : scene->nodes) {
         node.placement.position *= factor;

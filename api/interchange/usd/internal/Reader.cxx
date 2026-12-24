@@ -10,6 +10,7 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Nurbs.h>
 #include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/PointKey.h>
 #include <api/interchange/Placement.h>
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Camera.h>
@@ -21,6 +22,8 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/internal/Marks.h>
+#include <api/interchange/usd/internal/shape/CreaseReader.h>
+#include <api/interchange/usd/internal/Values.h>
 #include <api/type/Transform.h>
 #include <pxr/base/gf/camera.h>
 #include <pxr/base/gf/matrix4d.h>
@@ -62,6 +65,7 @@
 #include <pxr/usd/usdLux/shapingAPI.h>
 #include <pxr/usd/usdLux/sphereLight.h>
 #include <pxr/usd/usdShade/material.h>
+#include <pxr/usd/usdSkel/root.h>
 
 #include <algorithm>
 #include <cmath>
@@ -95,7 +99,8 @@ Reader::Reader(const pxr::UsdStageRefPtr& stage) :
     perSecond_(stage->GetTimeCodesPerSecond()),
     metres_(pxr::UsdGeomGetStageMetersPerUnit(stage)),
     upright_(1.0F),
-    materials_(stage, rest_) {
+    materials_(stage, rest_),
+    shapes_(stage, rest_, &notes_) {
     if (pxr::UsdGeomGetStageUpAxis(stage) == pxr::UsdGeomTokens->z) {
         // a quarter turn about x takes z up to y up, as glTF's exporters turn it
         upright_ = glm::rotate(upright_, -glm::half_pi<float>(), glm::vec3(1.0F, 0.0F, 0.0F));
@@ -121,7 +126,7 @@ Imported Reader::read(const boost::filesystem::path& materialx) {
         if (generatedRoot(*prim)) {
             continue;
         }
-        if (holdsMaterials(*prim)) {
+        if (holdsMaterials(*prim) || shapes_.supports(*prim)) {
             prim.PruneChildren();
             continue;
         }
@@ -160,15 +165,6 @@ std::vector<glm::vec3> Reader::toGlm(const pxr::VtArray<pxr::GfVec3f>& points, s
     return converted;
 }
 
-template <typename T>
-T Reader::valueOf(const pxr::UsdAttribute& attribute, pxr::UsdTimeCode time, const T& fallback) {
-    T value = fallback;
-    if (attribute && attribute.Get(&value, time)) {
-        return value;
-    }
-    return fallback;
-}
-
 bool Reader::constant(const std::vector<glm::vec4>& values) {
     return std::all_of(values.begin(), values.end(), [&values](const glm::vec4& value) { return value == values.front(); });
 }
@@ -192,6 +188,11 @@ void Reader::reverseFaces(Mesh* mesh) {
     for (mesh::Attribute<glm::vec4>& colour : mesh->colors) {
         if (colour.domain == mesh::Domain::Corner) {
             reverseRuns(mesh->counts, &colour.values);
+        }
+    }
+    for (mesh::PointKey& key : mesh->pointKeys) {
+        if (mesh->normals && mesh->normals->domain == mesh::Domain::Corner) {
+            reverseRuns(mesh->counts, &key.normals);
         }
     }
 }
@@ -306,13 +307,14 @@ std::optional<pxr::UsdPrim> Reader::contentOf(const pxr::UsdPrim& prim) const {
     if (holdsContent(prim)) {
         return prim;
     }
-    if (!prim.IsInstance()) {
+    if (!prim.IsInstance() && !prim.IsA<pxr::UsdSkelRoot>()) {
         return std::nullopt;
     }
     std::optional<pxr::UsdPrim> held;
     for (const pxr::UsdPrim& child : prim.GetFilteredChildren(pxr::UsdTraverseInstanceProxies())) {
-        // a prototype can hold the materials its content wears beside it
-        if (holdsMaterials(child)) {
+        // a prototype can hold the materials its content wears beside it, and a skeleton's root
+        // what its content's blend shapes need
+        if (holdsMaterials(child) || shapes_.supports(child)) {
             continue;
         }
         if (held) {
@@ -332,7 +334,8 @@ std::optional<std::size_t> Reader::holderOf(const pxr::UsdPrim& prim, const pxr:
     }
     const pxr::VtValue mark = prim.GetCustomDataByKey(pxr::TfToken(std::string(HOLDS_PARENT)));
     const bool marked = mark.IsHolding<bool>() && mark.UncheckedGet<bool>();
-    if (!marked && childrenOf(parent) != 1) {
+    // a skeleton's root is a mesh's own object, whose placement and name are kept
+    if (!marked && (childrenOf(parent) != 1 || prim.IsA<pxr::UsdSkelRoot>())) {
         return std::nullopt;
     }
     const Node& holder = scene_.nodes[found->second];
@@ -425,6 +428,7 @@ void Reader::addContent(const pxr::UsdPrim& content, std::size_t node) {
     if (content.IsA<pxr::UsdGeomMesh>()) {
         const std::size_t mesh = meshOf(content, name);
         scene_.nodes[node].mesh = mesh;
+        shapes_.addWeights(content, node, &scene_);
     } else if (content.IsA<pxr::UsdGeomCamera>()) {
         const std::size_t camera = addCamera(pxr::UsdGeomCamera(content), name);
         scene_.nodes[node].camera = camera;
@@ -516,15 +520,13 @@ std::size_t Reader::addMesh(const pxr::UsdGeomMesh& source, const std::string& n
         mesh.indices.push_back(index < 0 ? static_cast<std::uint32_t>(mesh.points.size()) : static_cast<std::uint32_t>(index));
     }
     addPrimvars(source, &mesh);
-    addCreases(source, &mesh);
-    addPointCreases(source, &mesh);
+    shape::CreaseReader(rest_, &notes_).read(source, &mesh);
+    shapes_.addPointKeys(source, &mesh);
     const pxr::TfToken orientation = valueOf(source.GetOrientationAttr(), rest_, pxr::UsdGeomTokens->rightHanded);
     if (orientation == pxr::UsdGeomTokens->leftHanded) {
         reverseFaces(&mesh);
     }
-    if (source.GetPointsAttr().ValueMightBeTimeVarying()) {
-        notes_.push_back("mesh " + name + " has keyed points, and is read at rest");
-    }
+    shapes_.addTargets(source, &mesh);
     // the fallback is catmullClark, so a mesh that names no scheme is subdivided
     const pxr::TfToken scheme = valueOf(source.GetSubdivisionSchemeAttr(), rest_, pxr::UsdGeomTokens->catmullClark);
     if (scheme != pxr::UsdGeomTokens->none) {
@@ -546,6 +548,9 @@ void Reader::addPrimvars(const pxr::UsdGeomMesh& source, Mesh* mesh) {
     for (const pxr::UsdGeomPrimvar& primvar : pxr::UsdGeomPrimvarsAPI(source.GetPrim()).GetPrimvarsWithAuthoredValues()) {
         const std::string name = primvar.GetPrimvarName().GetString();
         const pxr::SdfValueTypeName type = primvar.GetTypeName();
+        if (shape::ShapeReader::binds(primvar)) {
+            continue;
+        }
         if (primvar.GetElementSize() != 1) {
             notes_.push_back("mesh " + mesh->name + " has primvar " + name + " with several values for each part, and it is left out");
         } else if (name == pxr::UsdGeomTokens->normals.GetString() && type == pxr::SdfValueTypeNames->Normal3fArray) {
@@ -623,75 +628,6 @@ bool Reader::addOther(const pxr::UsdGeomPrimvar& primvar, Mesh* mesh) {
         return false;
     }
     return true;
-}
-
-float Reader::sharpnessOf(float sharpness) {
-    return std::clamp(sharpness, 0.0F, SHARPEST);
-}
-
-bool Reader::hasPoint(const Mesh& mesh, int index) {
-    return index >= 0 && static_cast<std::size_t>(index) < mesh.points.size();
-}
-
-void Reader::addCreases(const pxr::UsdGeomMesh& source, Mesh* mesh) {
-    const pxr::VtArray<int> indices = valueOf(source.GetCreaseIndicesAttr(), rest_, pxr::VtArray<int>());
-    const pxr::VtArray<int> lengths = valueOf(source.GetCreaseLengthsAttr(), rest_, pxr::VtArray<int>());
-    const pxr::VtArray<float> sharpnesses = valueOf(source.GetCreaseSharpnessesAttr(), rest_, pxr::VtArray<float>());
-    if (lengths.empty()) {
-        return;
-    }
-    std::size_t edges = 0;
-    std::size_t total = 0;
-    for (const int length : lengths) {
-        edges += static_cast<std::size_t>(std::max(length - 1, 0));
-        total += static_cast<std::size_t>(std::max(length, 0));
-    }
-    // one sharpness for each crease, or one for each edge along the creases
-    const bool perEdge = sharpnesses.size() == edges;
-    if (total != indices.size() || (sharpnesses.size() != lengths.size() && !perEdge)) {
-        notes_.push_back("mesh " + mesh->name + " has creases whose points or sharpnesses do not match them, and they are left out");
-        return;
-    }
-    std::size_t first = 0;
-    std::size_t edge = 0;
-    bool outside = false;
-    for (std::size_t crease = 0; crease < lengths.size(); crease++) {
-        const auto length = static_cast<std::size_t>(std::max(lengths[crease], 0));
-        for (std::size_t along = first; along + 1 < first + length; along++) {
-            const float sharpness = sharpnesses[perEdge ? edge : crease];
-            edge++;
-            if (!hasPoint(*mesh, indices[along]) || !hasPoint(*mesh, indices[along + 1])) {
-                outside = true;
-                continue;
-            }
-            mesh->creases.push_back({ .from = static_cast<std::uint32_t>(indices[along]), .to = static_cast<std::uint32_t>(indices[along + 1]),
-                .sharpness = sharpnessOf(sharpness) });
-        }
-        first += length;
-    }
-    if (outside) {
-        notes_.push_back("mesh " + mesh->name + " has creases along points it does not have, and they are left out");
-    }
-}
-
-void Reader::addPointCreases(const pxr::UsdGeomMesh& source, Mesh* mesh) {
-    const pxr::VtArray<int> corners = valueOf(source.GetCornerIndicesAttr(), rest_, pxr::VtArray<int>());
-    const pxr::VtArray<float> sharpnesses = valueOf(source.GetCornerSharpnessesAttr(), rest_, pxr::VtArray<float>());
-    if (corners.size() != sharpnesses.size()) {
-        notes_.push_back("mesh " + mesh->name + " has corners whose sharpnesses do not match them, and they are left out");
-        return;
-    }
-    bool outside = false;
-    for (std::size_t corner = 0; corner < corners.size(); corner++) {
-        if (!hasPoint(*mesh, corners[corner])) {
-            outside = true;
-            continue;
-        }
-        mesh->pointCreases.push_back({ .point = static_cast<std::uint32_t>(corners[corner]), .sharpness = sharpnessOf(sharpnesses[corner]) });
-    }
-    if (outside) {
-        notes_.push_back("mesh " + mesh->name + " has corners at points it does not have, and they are left out");
-    }
 }
 
 template <typename T, typename Usd, typename Convert>

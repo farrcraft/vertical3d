@@ -10,15 +10,18 @@
 #include <api/interchange/Node.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/tests/Looks.h>
+#include <api/interchange/tests/Shapes.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/material/Material.h>
 #include <api/material/tests/Required.h>
 #include <api/material/Texture.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -26,6 +29,8 @@
 #include <boost/filesystem/path.hpp>
 #include <boost/json.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/geometric.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -36,9 +41,14 @@ using v3d::interchange::Scene;
 using v3d::interchange::mesh::Domain;
 using v3d::interchange::test::channel;
 using v3d::interchange::test::colour;
+using v3d::interchange::test::deforming;
+using v3d::interchange::test::holding;
 using v3d::interchange::test::image;
 using v3d::interchange::test::Inputs;
+using v3d::interchange::test::keyed;
+using v3d::interchange::test::nodeCalled;
 using v3d::interchange::test::number;
+using v3d::interchange::test::pointsAt;
 using v3d::material::Material;
 using v3d::material::test::required;
 using Channel = v3d::material::Texture::Channel;
@@ -153,6 +163,55 @@ BOOST_AUTO_TEST_CASE(blender_reads_what_is_written_test) {
             for (const auto& [input, name] : { std::pair("Base Color", "base"), std::pair("Metallic", "packed"), std::pair("Roughness", "packed"),
                      std::pair("Normal", "bumps"), std::pair("Emission Color", "glow") }) {
                 BOOST_CHECK_MESSAGE(mapped.at(input) == boost::json::value(name), input << " is " << boost::json::serialize(mapped.at(input)));
+            }
+        }
+    }
+}
+
+/**
+ * What Blender shows of a mesh that deforms, as read_exports.py recorded it, is what the scene
+ * holds: the names of its shape keys, and every point at the first, the middle and the last frame.
+ * The USD has a mesh whose points are keyed as well. Blender names what it makes of a SkelRoot's
+ * mesh after the mesh, and any other object after its node.
+ **/
+BOOST_AUTO_TEST_CASE(blender_shows_what_deforms_test) {
+    Scene scene = deforming();
+    scene.nodes.resize(1);
+    scene.weightKeys.resize(1);
+    boost::filesystem::create_directories("written");
+    const auto gltf = v3d::interchange::gltf::write(scene, "written/blender_shapes.glb");
+    BOOST_REQUIRE(gltf.has_value());
+    BOOST_CHECK(gltf->empty());
+    scene.meshes.push_back(keyed("FlagMesh"));
+    scene.nodes.push_back(holding("Flag", scene.meshes.size() - 1, {}, 3.0F));
+    const auto usd = v3d::interchange::usd::write(scene, "written/blender_shapes.usda");
+    BOOST_REQUIRE(usd.has_value());
+    BOOST_CHECK(usd->empty());
+
+    std::ifstream stream("data/blender_shapes.json");
+    const std::string text{ std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>() };
+    const boost::json::object recorded = boost::json::parse(text).as_object();
+    for (const auto& [file, object] : { std::pair("blender_shapes.glb", "Face"), std::pair("blender_shapes.usda", "FaceMesh"), std::pair("blender_shapes.usda", "Flag") }) {
+        BOOST_TEST_CONTEXT(file << " " << object) {
+            const boost::json::object& read = recorded.at(file).as_object().at(object).as_object();
+            const std::string name = std::string_view(object) == "FaceMesh" ? "Face" : object;
+            const std::size_t node = nodeCalled(scene, name);
+            const v3d::interchange::Mesh& mesh = scene.meshes[*scene.nodes[node].mesh];
+            if (!mesh.targets.empty()) {
+                BOOST_CHECK(read.at("keys") == boost::json::value({ "Basis", "Smile", "Frown" }));
+            }
+            for (const auto& [frame, key] : { std::pair("0", std::size_t(0)), std::pair("18", std::size_t(1)), std::pair("24", std::size_t(2)) }) {
+                const boost::json::array& points = read.at("points").as_object().at(frame).as_array();
+                BOOST_REQUIRE_EQUAL(points.size(), mesh.points.size());
+                const std::vector<glm::vec3> expected =
+                    mesh.pointKeys.empty() ? pointsAt(scene, name, std::stof(frame) / 24.0F) : mesh.pointKeys[key].points;
+                for (std::size_t point = 0; point < mesh.points.size(); point++) {
+                    const glm::vec3 place = scene.nodes[node].placement.position + expected[point];
+                    BOOST_CHECK_MESSAGE(std::ranges::any_of(points, [&place](const boost::json::value& each) {
+                        const boost::json::array& at = each.as_array();
+                        return glm::length(glm::vec3(at[0].to_number<float>(), at[1].to_number<float>(), at[2].to_number<float>()) - place) < 0.001F;
+                    }), "no point is at " << place.x << ", " << place.y << ", " << place.z << " on frame " << frame);
+                }
             }
         }
     }

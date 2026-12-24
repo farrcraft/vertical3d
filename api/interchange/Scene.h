@@ -16,10 +16,11 @@
 #include "Light.h"
 #include "Mesh.h"
 #include "Node.h"
+#include "WeightKeys.h"
 
 /**
  * Scenes read from and written to files in no format's terms: nodes, polygon meshes, cameras,
- * lights, curves, materials and keys.
+ * lights, curves, materials, keys and the shapes a mesh deforms to.
  **/
 namespace v3d::interchange {
 
@@ -29,6 +30,9 @@ namespace v3d::interchange {
  *
  * materials holds each material as the editor does, with OpenPBR Surface as its surface. Its
  * textures name a file by its whole path, or one of images by its name.
+ *
+ * weightKeys holds the keyed weights of a mesh's targets, once at most for a node, apart from
+ * channels, since a node has as many weights as its mesh has targets.
  **/
 struct Scene {
     /**
@@ -49,6 +53,7 @@ struct Scene {
     std::vector<Light> lights;
     std::vector<Curves> curves;
     std::vector<Channel> channels;
+    std::vector<WeightKeys> weightKeys;
     std::vector<v3d::material::Material> materials;
     std::vector<Image> images;
     Timeline timeline;

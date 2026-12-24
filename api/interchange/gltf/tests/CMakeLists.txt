@@ -4,6 +4,7 @@ v3d_add_test(interchange_gltf
 	"AttributeTest.cxx"
 	"MaterialTest.cxx"
 	"ReadTest.cxx"
+	"ShapeTest.cxx"
 	"TangentTest.cxx"
 	"WriteMaterialTest.cxx"
 	"WriteTest.cxx")
@@ -16,6 +17,7 @@ target_compile_definitions(v3dtest_interchange_gltf PRIVATE V3D_MATERIALX_LIBRAR
 v3d_validate_gltf(interchange_gltf)
 
 # The fixtures are the USD suite's too. make_scene_fixture.py generates scene.glb with Blender,
-# make_attributes_fixture.py attributes.glb and make_materials_fixture.py materials.glb and
-# materials.gltf. extensions.gltf, nodes.gltf, visibility.gltf and uneven.gltf are written by hand.
+# make_attributes_fixture.py attributes.glb, make_shapes_fixture.py shapes.glb and
+# make_materials_fixture.py materials.glb and materials.gltf. extensions.gltf, morphs.gltf,
+# nodes.gltf, visibility.gltf and uneven.gltf are written by hand.
 v3d_copy_directory(v3dtest_interchange_gltf fixtures "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/data" "data")

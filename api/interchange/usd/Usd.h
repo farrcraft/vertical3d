@@ -64,6 +64,13 @@ namespace v3d::interchange::usd {
  * and that times its surface area otherwise. A distant light's intensity is watts per square
  * metre.
  *
+ * A mesh's UsdSkel blend shapes are its targets, and the weights of the animation that plays them
+ * its node's, keyed at each time the stage samples them. A skeleton of one joint or none, which a
+ * mesh of blend shapes needs to be played, makes no node. A SkelRoot that holds one mesh, and
+ * otherwise only such a skeleton, an animation or materials, carries the mesh. A mesh whose points
+ * are keyed is read at rest and at each time the stage samples them, with its normals. The mesh and
+ * the node each have a note.
+ *
  * Every material is read, bound or not, from its network in the mtlx render context or else the
  * universal one. Its surface is one of MaterialX's definitions, as a .mtlx file the stage refers
  * to gives, or a UsdPreviewSurface, and becomes OpenPBR Surface, translated as moya translates it
@@ -72,10 +79,11 @@ namespace v3d::interchange::usd {
  * materialBind family, by the binding for a full render or else for every purpose. An image
  * within a .usdz is one of the scene's, and any other is named where it is.
  *
- * Left out, each with a note: a light of any other kind, a mesh whose points are keyed, and a
- * prim that discards its parent's placement, which is placed beneath its parent anyway. A
- * material leaves out a surface for another render context, one written in a language of its own
- * such as OSL, and a node that is not one of these. It leaves out what OpenPBR has no counterpart
+ * Left out, each with a note: a light of any other kind, a blend shape's shapes in between, and
+ * keyed points of a mesh whose faces or count of points change. A prim that discards its parent's
+ * placement is placed beneath its parent anyway, with a note. A material leaves out a surface for
+ * another render context, one written in a language of its own such as OSL, and a node that is not
+ * one of these. It leaves out what OpenPBR has no counterpart
  * of too, such as an occlusion.
  *
  * @param path the stage to read
@@ -113,6 +121,13 @@ namespace v3d::interchange::usd {
  * where any colour is not opaque. The other sets and every other attribute are primvars of their
  * names. An attribute on the corners is indexed, so each different value is stored once.
  *
+ * A mesh with targets is written with a UsdSkel blend shape for each. UsdSkel plays those only
+ * beneath a SkelRoot, on a mesh bound to a skeleton. The node's prim, or the child that holds its
+ * mesh, is therefore a SkelRoot, with a skeleton of one still joint. The node's weights are a
+ * SkelAnimation, sampled on every frame when they are keyed. Each instance of a shared mesh is
+ * bound to an animation of its own. A mesh's keyed points are samples of its points, its normals
+ * and its extent at each key's own time.
+ *
  * A perspective camera's angle of view is its focal length over a vertical aperture, and an
  * orthographic camera's extent its apertures. A camera with no far plane has one infinitely far
  * away. A point light is a sphere light of no radius treated as a point, whose intensity is four
@@ -137,11 +152,12 @@ namespace v3d::interchange::usd {
  * close to the frame before, so they turn the short way.
  *
  * Left out, each with a note: a closed NURBS curve other than a uniform cubic B-spline, and an
- * attribute whose values do not match its parts. Keys on a missing camera or light are left
- * out with a note too, and so are keys on a lens the camera does not have, such as the extent
- * of a perspective camera. A node that holds more than one of a mesh, a camera, a light and
- * curves holds the first itself, and the others read back as nodes of their own beneath it,
- * with a note.
+ * attribute whose values do not match its parts. A mesh that has keyed points and targets is
+ * written without its targets, with a note. How a target turns normals that differ at a point's
+ * corners is left out with a note as well. Keys on a missing camera, light or targets are left out
+ * with a note too, and so are keys on a lens the camera does not have, such as the extent of a
+ * perspective camera. A node that holds more than one of a mesh, a camera, a light and curves
+ * holds the first itself, and the others read back as nodes of their own beneath it, with a note.
  *
  * @param scene the scene to write
  * @param path the file to write, whose extension is .usda, .usdc, .usd or .usdz

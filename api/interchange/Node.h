@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace v3d::interchange {
 
@@ -44,6 +45,11 @@ struct Node {
      **/
     Order order = Order::XYZ;
     std::optional<std::size_t> mesh;
+    /**
+     * The weight at rest of each of the mesh's targets, in their order. It is empty when every
+     * weight is zero, or the mesh has no targets.
+     **/
+    std::vector<float> weights {};
     std::optional<std::size_t> camera;
     std::optional<std::size_t> light;
     std::optional<std::size_t> curves;

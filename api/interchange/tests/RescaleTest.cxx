@@ -40,6 +40,8 @@ BOOST_AUTO_TEST_SUITE(rescale_test)
 BOOST_AUTO_TEST_CASE(every_length_is_scaled_and_nothing_else) {
     v3d::interchange::Scene scene;
     scene.meshes.push_back({ .name = "box", .points = { glm::vec3(1.0F, 2.0F, 3.0F) }, .counts = {}, .indices = {}, .triangulated = false });
+    scene.meshes[0].targets = { { .name = "Smile", .points = { glm::vec3(0.5F) }, .normals = { glm::vec3(0.25F) } } };
+    scene.meshes[0].pointKeys = { { .time = 2.0F, .points = { glm::vec3(1.5F) }, .normals = { glm::vec3(1.0F) } } };
     v3d::interchange::Node node;
     node.placement.position = glm::vec3(4.0F, 0.0F, 0.0F);
     node.placement.scale = glm::vec3(2.0F);
@@ -71,6 +73,11 @@ BOOST_AUTO_TEST_CASE(every_length_is_scaled_and_nothing_else) {
     v3d::interchange::rescale(&scene, 100.0F);
 
     BOOST_CHECK(scene.meshes[0].points[0] == glm::vec3(100.0F, 200.0F, 300.0F));
+    BOOST_CHECK(scene.meshes[0].targets[0].points[0] == glm::vec3(50.0F));
+    BOOST_CHECK(scene.meshes[0].targets[0].normals[0] == glm::vec3(0.25F));
+    BOOST_CHECK_EQUAL(scene.meshes[0].pointKeys[0].time, 2.0F);
+    BOOST_CHECK(scene.meshes[0].pointKeys[0].points[0] == glm::vec3(150.0F));
+    BOOST_CHECK(scene.meshes[0].pointKeys[0].normals[0] == glm::vec3(1.0F));
     BOOST_CHECK(scene.nodes[0].placement.position == glm::vec3(400.0F, 0.0F, 0.0F));
     BOOST_CHECK(scene.nodes[0].placement.scale == glm::vec3(2.0F));
     BOOST_CHECK(scene.nodes[0].placement.rotation == node.placement.rotation);
