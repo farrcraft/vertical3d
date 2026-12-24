@@ -8,7 +8,8 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/render/realtime/canvas/Line.h>
-#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -42,6 +43,11 @@ namespace v3d::editor::view {
  * line to each of its handles, with a box at the handle's end. A selected control point or
  * handle is drawn in the component colour.
  *
+ * A mesh is drawn as its deformers leave it. The parts of a deformed mesh are picked while it is
+ * selected under a component mask, or while any of them is selected. It is then drawn unselected,
+ * and the geometry the item holds is drawn over it with the parts on that, where an edit moves
+ * them.
+ *
  * These are lines, drawn over the shaded pass. A selected face is drawn as its boundary, and a
  * selected vertex as a small box.
  *
@@ -62,14 +68,16 @@ class WireframeVisitor final : public scene::Visitor {
      * Draw what a view draws.
      *
      * @param components which parts of each mesh and curve to draw as selected, or null for none
+     * @param over where the parts of a deformed mesh go while they are picked, or null for the
+     *        same canvas
      **/
     WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, const ViewPort::Visible& visible,
-        const scene::item::Components* components = nullptr);
+        const scene::item::Components* components = nullptr, v3d::render::realtime::canvas::Line* over = nullptr);
 
     /**
      * Append one mesh's wireframe.
      **/
-    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed, const scene::evaluation::Shape& shape) override;
 
     /**
      * Append one camera's, light's or group's glyph.
@@ -138,9 +146,17 @@ class WireframeVisitor final : public scene::Visitor {
     static float markerSize(const glm::vec3& extent, float scale);
 
     /**
+     * A mesh's edges in one colour, through the canvas's own transform.
+     *
+     * @param item the item whose selected parts and marked edges are drawn as such, or null to
+     *        draw every edge alike
+     **/
+    void edges(v3d::render::realtime::canvas::Line* canvas, const v3d::brep::BRep& mesh, const glm::vec4& base, const scene::item::Mesh* item) const;
+
+    /**
      * A box at each selected vertex, sized against the mesh.
      **/
-    void markers(unsigned int item, const boost::shared_ptr<v3d::brep::BRep>& mesh);
+    void markers(v3d::render::realtime::canvas::Line* canvas, unsigned int item, const v3d::brep::BRep& mesh) const;
 
     /**
      * A selected curve's control points, its NURBS hulls and its Bezier handles, as shown.
@@ -148,6 +164,7 @@ class WireframeVisitor final : public scene::Visitor {
     void controls(const scene::item::Curve& item);
 
     v3d::render::realtime::canvas::Line* canvas_;
+    v3d::render::realtime::canvas::Line* over_;
     ViewPort::Visible visible_;
     const scene::item::Components* components_;
     glm::vec4 wire_;

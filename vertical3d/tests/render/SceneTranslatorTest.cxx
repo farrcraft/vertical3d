@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/brep/Assign.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
@@ -23,12 +24,16 @@
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/SceneTranslator.h>
 #include <vertical3d/src/render/Shot.h>
+#include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -419,6 +424,62 @@ BOOST_AUTO_TEST_CASE(translator_the_moya_delegate_keeps_its_scene_in_step_test) 
     delegate.cancel();
     BOOST_TEST(delegate.retained().find("instance", cube->name()).has_value());
     BOOST_TEST(delegate.retained().find("options", "options").has_value());
+}
+
+/** Two items that deform one geometry apart are two meshes, as the RIB export writes them. **/
+BOOST_FIXTURE_TEST_CASE(translator_a_deformed_mesh_describes_as_the_rib_export_does_test, Shared) {
+    BOOST_REQUIRE(editor.deformers(left->id(), v3d::editor::test::offset(1, 2.0F)));
+    const std::string one = translated(editor);
+    BOOST_TEST(one == exported(editor));
+    BOOST_REQUIRE(editor.deformers(right->id(), v3d::editor::test::offset(2, 2.0F)));
+    const std::string both = translated(editor);
+    BOOST_TEST(both == exported(editor));
+    BOOST_TEST(both != one);
+    BOOST_TEST(both.find("group \"") == std::string::npos);
+}
+
+/**
+ * A frame that moves the points of a mesh sends that mesh's points alone, and one that moves none
+ * sends nothing.
+ **/
+BOOST_AUTO_TEST_CASE(translator_a_deforming_mesh_is_sent_when_its_shape_changes_test) {
+    scene::Scene editor;
+    const boost::shared_ptr<scene::item::Mesh> cube = boost::make_shared<scene::item::Mesh>(v3d::brep::cube());
+    editor.add(cube);
+    editor.add(boost::make_shared<scene::item::Mesh>(v3d::brep::plane()));
+    BOOST_REQUIRE(editor.deformers(cube->id(), v3d::editor::test::offset(7, 0.0F)));
+    v3d::animation::Curve curve;
+    curve.set(1.0F, 1.0F);
+    curve.set(11.0F, 3.0F);
+    BOOST_REQUIRE(editor.curve(cube->id(), scene::deform::Stack::path(7, "x"), curve));
+
+    moya::Scene made(moya::kinds());
+    v3d::editor::render::SceneTranslator translator(&made);
+    BOOST_TEST(translator.update(editor, editor.evaluate(1.0F), view(), output()));
+    made.apply();
+    const std::uint64_t built = made.version();
+    // the curve holds before its first key
+    BOOST_TEST(!translator.update(editor, editor.evaluate(0.0F), view(), output()));
+
+    const scene::evaluation::Evaluation later = editor.evaluate(6.0F);
+    BOOST_TEST(translator.update(editor, later, view(), output()));
+    made.apply();
+    BOOST_TEST(changes(made, built) == (std::vector<std::string> { "mesh modified P" }), boost::test_tools::per_element());
+    moya::Scene fresh(moya::kinds());
+    v3d::editor::render::SceneTranslator direct(&fresh);
+    direct.update(editor, later, view(), output());
+    fresh.apply();
+    BOOST_TEST(moya::describe(made) == moya::describe(fresh));
+
+    // the source and the revision alone say whether to make the mesh again
+    scene::evaluation::Shape shape = later.shape(*cube);
+    shape.geometry = v3d::brep::plane();
+    scene::evaluation::Evaluation given = later;
+    given.shape(cube->id(), shape);
+    BOOST_TEST(!translator.update(editor, given, view(), output()));
+    shape.revision++;
+    given.shape(cube->id(), shape);
+    BOOST_TEST(translator.update(editor, given, view(), output()));
 }
 
 };  // namespace

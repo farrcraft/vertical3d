@@ -13,6 +13,8 @@
 #include <moya/libmoya/scene/Scene.h>
 #include <moya/libmoya/scene/Value.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
@@ -32,7 +34,6 @@
 #include "Looks.h"
 #include "Networks.h"
 #include "RIBExportVisitor.h"
-#include "Triangles.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -68,6 +69,10 @@ namespace v3d::editor::render {
  * removed. A primvar is declared again only when it changes. A scene takes no primvar back, so a
  * mesh or a node that loses one is removed and made again. An update that changes
  * anything commits once.
+ *
+ * **A mesh is made as its deformers leave it**, and made again only when the evaluation gives its
+ * shape another revision or a render needs other attributes of it. A frame that moves no point of
+ * a mesh does not cut it into triangles again.
  *
  * **A mesh carries its normals, texture coordinates and colours** as the primvars N, st and Cs,
  * declared as moya's RIB client declares the RIB export's parameters of the same names. A
@@ -112,7 +117,7 @@ class SceneTranslator final {
 
         unsigned int lights() const;
 
-        void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) override;
+        void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed, const scene::evaluation::Shape& shown) override;
         void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) override;
         void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
         void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
@@ -127,7 +132,7 @@ class SceneTranslator final {
          * The group of a shape several items show, made with its mesh and the mesh's instance
          * the first time an item shows it. An empty handle for a geometry of no triangle.
          **/
-        v3d::moya::scene::Handle group(const Looks::Shape& shape, const std::string& name);
+        v3d::moya::scene::Handle group(const Looks::Shape& shape, const scene::evaluation::Shape& shown, const std::string& name);
 
         SceneTranslator* translator_;
         unsigned int lights_ = 0;
@@ -160,11 +165,25 @@ class SceneTranslator final {
      **/
     v3d::moya::scene::Handle declared(const std::string& kind, const std::string& name, const std::vector<v3d::moya::scene::Declaration>& primvars);
 
+    /** What a mesh was made from. Two that are equal make the same mesh. **/
+    struct Made final {
+        scene::evaluation::Shape::Source source{};
+        std::uint64_t revision = 0;
+        bool dressed = false;
+        /** The attributes its materials read. **/
+        std::set<std::string> layers{};
+
+        bool operator==(const Made& other) const = default;
+    };
+
     /**
-     * The mesh of a geometry's triangles, named for the item that makes it, with the primvars the
-     * RIB export's parameters declare through moya's RIB client.
+     * The mesh of a shape's triangles, named for the item that makes it, with the primvars the
+     * RIB export's parameters declare through moya's RIB client. It is left as it is when it was
+     * made from the same.
+     *
+     * @return an empty handle for a shape of no triangle
      **/
-    v3d::moya::scene::Handle mesh(const std::string& name, const Triangles& cut, bool dressed);
+    v3d::moya::scene::Handle mesh(const std::string& name, const scene::evaluation::Shape& shown, bool dressed, const std::set<std::string>& layers);
 
     /** Remove an object from the scene, and what is held of its values and primvars. **/
     void forget(const v3d::moya::scene::Handle& object);
@@ -185,6 +204,8 @@ class SceneTranslator final {
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::map<std::string, v3d::moya::scene::Value>> values_;
     /** The primvars declared on each object, by its handle's index and generation. **/
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<v3d::moya::scene::Declaration>> primvars_;
+    /** What each mesh was made from, by its handle's index and generation. **/
+    std::map<std::pair<std::uint32_t, std::uint32_t>, Made> made_;
     std::set<std::pair<std::string, std::string>> seen_;
     /** The materials the networks are of, which are made again when an edit replaces one. **/
     scene::Materials worn_;

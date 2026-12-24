@@ -197,11 +197,13 @@ v3d_add_test(vertical3d_device
 	"device/TestMain.cxx"
 	"device/RenderedViewTest.cxx"
 	"device/ShadedPassTest.cxx"
+	"support/Deformers.h"
 
 	"../../api/render/tests/device/support/Headless.cpp")
 
 target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_editor
+	v3dlib_animation
 	v3dlib_brep
 	v3dlib_image
 	v3dlib_log

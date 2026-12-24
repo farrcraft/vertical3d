@@ -61,7 +61,8 @@ namespace v3d::editor {
  * scene passes share one depth buffer, and each clears it within its own region. A view that
  * shows meshes draws their shaded surfaces in its scene pass first, and its wireframe over
  * them. The handle pass that follows does not depth test and keeps what the scene pass left,
- * because the manipulator is an overlay.
+ * because what it draws is an overlay. It draws the manipulator, and the parts of a deformed mesh
+ * while they are picked.
  *
  * One more pass follows all of them. It covers the whole window, not one view, and draws
  * each view's axis marker and gizmo, the frame around the areas, a notice, the status bar and

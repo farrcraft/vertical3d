@@ -162,8 +162,10 @@ bool ViewPort::shows(VisibleFilter filter) const noexcept {
 ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
     // a curve's control points are shown while they can be picked
     const bool controls = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle;
+    const bool parts = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Edge || mask == selection::SelectMask::Face;
     return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .controls = controls,
-        .handles = controls && shows(SHOW_HANDLE), .marked = mask == selection::SelectMask::Edge, .manipulator = shows(SHOW_HANDLE), .through = looking_ };
+        .handles = controls && shows(SHOW_HANDLE), .marked = mask == selection::SelectMask::Edge, .parts = parts, .manipulator = shows(SHOW_HANDLE),
+        .through = looking_ };
 }
 
 /**
@@ -186,11 +188,15 @@ ConstructionPlane& ViewPort::grid() noexcept {
 
 /**
  **/
-void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask) {
+void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask,
+    v3d::render::realtime::canvas::Line* over) {
     if (canvas == nullptr) {
         return;
     }
     canvas->clear();
+    if (over != nullptr) {
+        over->clear();
+    }
 
     // the matrices are rebuilt once a frame rather than on every camera move, so a
     // frame sees one consistent view however many moves went into it
@@ -201,7 +207,7 @@ void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Li
         grid_.draw(*camera_, canvas);
     }
 
-    WireframeVisitor wireframe(canvas, visible(mask), &scene.components());
+    WireframeVisitor wireframe(canvas, visible(mask), &scene.components(), over);
     scene.accept(&wireframe, scene::Scene::Showing::Views);
 }
 

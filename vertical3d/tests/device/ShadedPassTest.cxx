@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/brep/Assign.h>
 #include <api/brep/BRep.h>
 #include <api/brep/build/Builder.h>
@@ -33,6 +34,7 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Look.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -40,6 +42,7 @@
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -377,6 +380,41 @@ BOOST_AUTO_TEST_CASE(a_face_is_drawn_in_its_materials_base_colour) {
     const glm::vec4 own = middle(&headless, &shaded, scene, display, "shaded_material_bare");
     BOOST_CHECK_CLOSE(own.r, 0.1F, 5.0F);
     BOOST_CHECK_CLOSE(own.b, 0.8F, 2.0F);
+}
+
+/**
+ * A deformed mesh is drawn where its deformers put it, from an upload of its own. A frame that
+ * moves none of its points uploads nothing, and one that does uploads it alone.
+ **/
+BOOST_AUTO_TEST_CASE(a_deformed_mesh_is_drawn_as_its_shape) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> bent = boost::make_shared<v3d::editor::scene::item::Mesh>(facing());
+    scene.add(bent);
+    BOOST_REQUIRE(scene.deformers(bent->id(), v3d::editor::test::offset(7, 0.0F)));
+    v3d::animation::Curve slide;
+    slide.set(1.0F, 0.0F);
+    slide.set(2.0F, 8.0F);
+    BOOST_REQUIRE(scene.curve(bent->id(), v3d::editor::scene::deform::Stack::path(7, "x"), slide));
+    const v3d::editor::view::ViewPort::Display display;
+
+    scene.frame(1);
+    BOOST_CHECK(lit(middle(&headless, &shaded, scene, display, "shaded_deformed_held")));
+    scene.frame(2);
+    BOOST_CHECK(!lit(middle(&headless, &shaded, scene, display, "shaded_deformed_moved")));
+    BOOST_CHECK_EQUAL(shaded.built(), 2U);
+    BOOST_CHECK_EQUAL(shaded.uploaded(), 1U);
+    scene.frame(3);
+    middle(&headless, &shaded, scene, display, "shaded_deformed_moved");
+    BOOST_CHECK_EQUAL(shaded.built(), 2U);
+
+    // two more items show the same geometry as it is held, and share one upload
+    scene.add(boost::make_shared<v3d::editor::scene::item::Mesh>(bent->geometry()));
+    scene.add(boost::make_shared<v3d::editor::scene::item::Mesh>(bent->geometry()));
+    BOOST_CHECK(lit(middle(&headless, &shaded, scene, display, "shaded_deformed_beside")));
+    BOOST_CHECK_EQUAL(shaded.built(), 3U);
+    BOOST_CHECK_EQUAL(shaded.uploaded(), 2U);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -9,6 +9,8 @@
 #include <api/brep/Index.h>
 #include <api/brep/Slots.h>
 #include <api/material/Material.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -26,7 +28,7 @@
 
 namespace v3d::editor::render {
 
-Looks Looks::of(const scene::Scene& scene) {
+Looks Looks::of(const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation) {
     Looks made;
     std::set<std::string> names;
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
@@ -34,7 +36,8 @@ Looks Looks::of(const scene::Scene& scene) {
         if (!mesh || !scene.shown(mesh->id()).renders) {
             continue;
         }
-        const v3d::brep::BRep& geometry = *mesh->geometry();
+        const scene::evaluation::Shape shown = evaluation.shape(*mesh);
+        const v3d::brep::BRep& geometry = *shown.geometry;
         std::vector<std::string> worn(geometry.slots().size());
         std::set<std::string> layers;
         if (!mesh->materials().empty()) {
@@ -57,7 +60,7 @@ Looks Looks::of(const scene::Scene& scene) {
         if (dressed) {
             made.worn_.emplace(mesh.get(), worn);
         }
-        const Shape shape = made.shape(*mesh);
+        const Shape shape = made.shape(*mesh, shown);
         made.counts_[shape]++;
         made.layers_[shape].merge(layers);
     }
@@ -70,8 +73,8 @@ const scene::Materials& Looks::materials() const noexcept {
     return materials_;
 }
 
-Looks::Shape Looks::shape(const scene::item::Mesh& item) const {
-    return { .geometry = item.geometry().get(), .dressed = worn_.contains(&item) };
+Looks::Shape Looks::shape(const scene::item::Mesh& item, const scene::evaluation::Shape& shown) const {
+    return { .geometry = shown.geometry.get(), .dressed = worn_.contains(&item) };
 }
 
 std::vector<std::string> Looks::worn(const scene::item::Mesh& item) const {

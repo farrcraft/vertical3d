@@ -6,6 +6,8 @@
 #pragma once
 
 #include <api/brep/BRep.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -22,7 +24,9 @@ namespace v3d::editor::render {
  * **An item is dressed when one of its faces has a material.** A dressed item's colour layer is
  * not its colour, since its materials say that, and any other item's is. The two send a renderer
  * different values, so two items that show one geometry are one shape only when both are dressed
- * or neither is.
+ * or neither is. An item its deformers change shows a geometry no other item does.
+ *
+ * It names the geometries of the evaluation it was made from, which it does not keep alive.
  **/
 class Looks final {
  public:
@@ -37,14 +41,17 @@ class Looks final {
     /** The looks of a scene of no mesh, in which no item is dressed. **/
     Looks() = default;
 
-    static Looks of(const scene::Scene& scene);
+    static Looks of(const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation);
 
     /**
      * The materials the items wear, in the order of their names.
      **/
     const scene::Materials& materials() const noexcept;
 
-    Shape shape(const scene::item::Mesh& item) const;
+    /**
+     * @param shown what the evaluation says the item shows
+     **/
+    Shape shape(const scene::item::Mesh& item, const scene::evaluation::Shape& shown) const;
 
     /**
      * The name of each slot's material on an item, in the order of the slots. A slot that has none,

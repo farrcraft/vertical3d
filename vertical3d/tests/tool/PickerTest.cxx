@@ -29,6 +29,7 @@
 #include <vertical3d/src/tool/Picker.h>
 #include <vertical3d/src/view/Glyphs.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -645,6 +646,37 @@ BOOST_AUTO_TEST_CASE(picker_curve_parts_test) {
     BOOST_CHECK_EQUAL(points[1].component, 3U);
     BOOST_CHECK_EQUAL(picker.inside(scene, *view, band.first, band.second,
         v3d::editor::selection::SelectMask::Handle).size(), 4U);
+}
+
+/**
+ * A mesh is picked as a whole where its deformers put it, by a click and by a band. Its parts are
+ * picked where the geometry it holds has them, as a view draws them.
+ **/
+BOOST_AUTO_TEST_CASE(picker_deformed_test) {
+    using v3d::editor::selection::SelectMask;
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    cube->selected(true);
+    const unsigned int id = scene.add(cube);
+    BOOST_REQUIRE(scene.deformers(id, v3d::editor::test::offset(1, 0.75F)));
+    const boost::shared_ptr<v3d::editor::view::ViewPort> view = frontView();
+    v3d::editor::tool::Picker picker;
+    const auto at = [&](float x, float y, SelectMask mask) { return picker.pick(scene, *view, screen(view, glm::vec3(x, y, 0.0F)), mask).valid; };
+
+    // the cube spans from -0.5 to 0.5 as it is held, and from 0.25 to 1.25 as it is shown
+    for (const SelectMask mask : { SelectMask::Object, SelectMask::Mesh }) {
+        BOOST_CHECK(at(0.9F, 0.0F, mask));
+        BOOST_CHECK(!at(-0.2F, 0.0F, mask));
+        BOOST_CHECK_EQUAL(inside(scene, glm::vec3(0.1F, -0.8F, 0.0F), glm::vec3(1.4F, 0.8F, 0.0F), mask), 1U);
+        BOOST_CHECK_EQUAL(inside(scene, glm::vec3(-0.6F, -0.6F, 0.0F), glm::vec3(0.6F, 0.6F, 0.0F), mask), 0U);
+    }
+    BOOST_CHECK(at(-0.2F, 0.0F, SelectMask::Face));
+    BOOST_CHECK(!at(0.9F, 0.0F, SelectMask::Face));
+    BOOST_CHECK(at(-0.5F, 0.5F, SelectMask::Vertex));
+    BOOST_CHECK(!at(0.25F, 0.5F, SelectMask::Vertex));
+    BOOST_CHECK(at(-0.5F, 0.0F, SelectMask::Edge));
+    BOOST_CHECK(!at(0.25F, 0.0F, SelectMask::Edge));
+    BOOST_CHECK_EQUAL(inside(scene, glm::vec3(-0.6F, -0.6F, 0.0F), glm::vec3(0.6F, 0.6F, 0.0F), SelectMask::Vertex), 8U);
 }
 
 };  // namespace

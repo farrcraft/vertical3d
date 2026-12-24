@@ -100,6 +100,11 @@ class ViewPort final {
          **/
         bool marked = false;
         /**
+         * Whether a selected mesh shows its parts where an edit moves them, which it does under
+         * the Vertex, Edge and Face masks. It matters only to a deformed mesh.
+         **/
+        bool parts = false;
+        /**
          * Whether the transform tool's handles are drawn over the selection.
          **/
         bool manipulator = true;
@@ -259,8 +264,11 @@ class ViewPort final {
      * @param canvas where the view's geometry goes
      * @param mask the select mask in force. Under Vertex and Handle a selected curve shows its
      *        control points, and its Bezier handles while the view shows handles
+     * @param over where the parts of a deformed mesh go while they are picked, which is drawn
+     *        over everything on the canvas. It is cleared first too. Null puts them on the canvas
      **/
-    void draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask = selection::SelectMask::Object);
+    void draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask = selection::SelectMask::Object,
+        v3d::render::realtime::canvas::Line* over = nullptr);
 
  private:
     std::string name_;

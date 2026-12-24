@@ -36,6 +36,8 @@ Rules the picker follows:
 - A mesh whose bounding box the ray misses is skipped.
 - A face is cut into triangles by `brep::triangulateFace()`, as the shaded pass and the exports
   cut it. A concave face is hit only inside itself.
+- A mask that selects whole items hits a mesh where its deformers put it. A component mask hits a
+  mesh's parts where the geometry the item holds has them, since an edit works on those points.
 - Picking tests geometry, not pixels. A mesh hidden behind another is still hit if the ray
   reaches it.
 - A click picks only what the view draws. `ViewPort::visible()` returns a `ViewPort::Visible` from
@@ -167,6 +169,12 @@ item it holds the numbers of its selected control points and handles. Neither `a
 
 - **The selection belongs to the item, not the mesh.** Two items that show one `BRep` select its
   parts apart.
+- **A deformed mesh shows its parts where an edit moves them.** While one is selected under the
+  Vertex, Edge or Face mask, or any of its parts is selected, a view draws two wireframes. The
+  mesh as [its deformers](Scene.md#deformers) leave it is in the unselected colour. The geometry
+  the item holds is over it, with the selected parts and marked edges, and nothing hides it. The
+  handles pivot at the parts there, and dragging one moves the points the item holds. No move is
+  carried back through the deformers.
 - **An edge is selected when either of its halves is.** `Components::edge()` says so. A click
   selects the half edge it hit.
 - **An index names whatever part holds it now.** A change to a mesh's numbering clears the

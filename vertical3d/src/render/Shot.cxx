@@ -56,7 +56,7 @@ std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const 
         return {};
     }
     RIBExportVisitor visitor(handler);
-    visitor.looks(Looks::of(scene));
+    visitor.looks(Looks::of(scene, evaluation));
     visitor.begin(shotCamera(from, output.settings), output);
     scene.accept(&visitor, evaluation, scene::Scene::Showing::Renders);
     return visitor.end();

@@ -8,11 +8,13 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/render/Batch.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <api/animation/Curve.h>
 
@@ -101,7 +103,8 @@ v3d::editor::render::Batch::Status settle(const v3d::editor::render::Batch& batc
 }
 
 std::string read(const boost::filesystem::path& path) {
-    std::ifstream file(path.string());
+    // a picture read as text would end at the end-of-file character in its first bytes
+    std::ifstream file(path.string(), std::ios::binary);
     return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
 }
 
@@ -352,6 +355,32 @@ BOOST_AUTO_TEST_CASE(batch_missing_program_test) {
     const v3d::editor::render::Batch::Status status = settle(batch);
     BOOST_CHECK(!status.running);
     BOOST_CHECK_EQUAL(status.failed, 1U);
+}
+
+/** Each frame's file holds the mesh as its deformers leave it at that frame. **/
+BOOST_FIXTURE_TEST_CASE(batch_deforms_each_frame_test, Shots) {
+    const Scratch scratch("deformed");
+    scene.timeline({ .start = 1, .end = 3, .frame = 1 });
+    BOOST_REQUIRE(scene.deformers(mesh->id(), v3d::editor::test::offset(7, 0.0F)));
+    v3d::animation::Curve slide;
+    slide.set(1.0F, 0.0F);
+    slide.set(2.0F, 0.5F);
+    BOOST_REQUIRE(scene.curve(mesh->id(), v3d::editor::scene::deform::Stack::path(7, "x"), slide));
+    v3d::editor::render::Batch batch(boost::make_shared<v3d::log::Logger>(), moya());
+    const std::vector<v3d::editor::render::Batch::Job> jobs = started(batch.start(&scene, view, settings, scratch.path()));
+    BOOST_REQUIRE_EQUAL(jobs.size(), 3U);
+    const auto faces = [&jobs](std::size_t job) {
+        const std::string text = read(jobs[job].rib);
+        const std::size_t begins = text.find("PointsPolygons");
+        BOOST_REQUIRE(begins != std::string::npos);
+        return text.substr(begins, text.find('\n', begins) - begins);
+    };
+    BOOST_CHECK_NE(faces(0), faces(1));
+    BOOST_CHECK_EQUAL(faces(1), faces(2));
+    BOOST_CHECK_EQUAL(settle(batch).failed, 0U);
+    // the first frame's cube is as it is held, and the later ones' is off to one side
+    BOOST_CHECK_NE(read(jobs[0].picture), read(jobs[1].picture));
+    BOOST_CHECK_EQUAL(read(jobs[1].picture), read(jobs[2].picture));
 }
 
 };  // namespace

@@ -88,6 +88,9 @@ file stands between the render and its picture.
   two-sided, as RI's default `Sides` is, since the export names none.
 - **Each material an item wears is a network** of `shader` nodes and connections, and a `material`
   named as the scene names it. [Materials](#materials) says how they are made.
+- **A mesh is sent as its deformers leave it**, and again only when the evaluation gives its
+  [shape](Scene.md#deformers) another revision, or when its materials read other attributes. A frame
+  that moves none of its points sends nothing. Two items that deform one geometry are two meshes.
 - **Geometry several items show is one prototype**, as the export's object is through moya's RIB
   client. It is a `group`, which holds a mesh of the geometry and an instance of that mesh, and
   each item that shows the geometry places the group with an instance of its own. Items that wear
@@ -129,8 +132,9 @@ gives the camera both a shot and the translator look through.
 - **Each item's block is named after the item**, by `Attribute "identifier"`. A light is
   written at world level, so its name is set there before it, and the camera's light is named
   `camera light`.
-- **A mesh is one `PointsPolygons`**: every vertex, and the triangles each face is cut into,
-  since RI draws a polygon only when it is flat and convex.
+- **A mesh is one `PointsPolygons`**, as its deformers leave it at the frame written. It holds
+  every vertex, and the triangles each face is cut into, since RI draws a polygon only when it is
+  flat and convex.
 - **A mesh carries its normals, UVs and colours.** Its normals are a `normal N`, each corner's
   as `brep::cornerNormals()` gives it. Its first UV attribute is a `float[2] st`, and its first
   colour on corners or points a `color Cs` without its alpha. A mesh with no colour, and every

@@ -83,8 +83,8 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [3](#step-3--the-evaluators-core) | The evaluator's core | `src/scene` | 0331 | done |
 | [4](#step-4--curves-and-parenting-on-the-evaluator) | Curves and parenting on the evaluator | `src/scene` | 0331 | done |
 | [5](#step-5--the-deformer-stack) | The deformer stack | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | done |
-| [6a](#step-6--every-reader-takes-evaluated-geometry) | The views, the picker and the renders take evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render` | 0331 | open |
-| [6b](#step-6--every-reader-takes-evaluated-geometry) | Targets, weights and keyed points in the neutral scene | `api/interchange` | **0333** | open |
+| [6a](#step-6--every-reader-takes-evaluated-geometry) | The views, the picker and the renders take evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render` | 0331 | done |
+| [6b](#step-6--every-reader-takes-evaluated-geometry) | Targets, weights and keyed points in the neutral scene | `api/interchange` | **0333** | done |
 | [6c](#step-6--every-reader-takes-evaluated-geometry) | The exports take evaluated geometry | `src/scene/exchange` | 0333 | open |
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | open |
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | open |
@@ -504,6 +504,42 @@ fitted from the points' weights alone.
   what the editor leaves out, until step 9.
 * **6c. The exports.** The editor's exporter follows ADR-0333, the fitted targets and the set
   distance among it. It needs 6a and 6b.
+
+**State of 6b, 2026-12-24: done.** [Interchange.md](../api/Interchange.md#the-scene) describes
+`Mesh::targets`, `Mesh::pointKeys`, `Node::weights` and `Scene::weightKeys`, and what each
+format holds of them.
+
+* **Step 6c fills those four.** A mesh has targets or keyed points, not both. glTF leaves keyed
+  points out with a note, so the exporter fits targets to a motion before it writes glTF.
+* **UsdSkel plays the USD written as the scene has it**, on every frame, by its own baking. Blender
+  shows both formats at the right points at three frames, for weights within 0 and 1.
+* **The readers note each mesh with targets or keyed points and each node with keyed weights**, as
+  read at rest. The editor shows those notes with no change of its own. Step 9 takes them out of the
+  readers when the editor imports what they name.
+* **An object with shape keys that Blender wrote as USD is one node.** It was a group, a mesh and a
+  skeleton. A skeleton with several joints is still a node.
+* **Blender does not turn a y up stage beneath the root the USD writer adds**, so what the editor
+  exports lies on its back there. The writer did so before this step, and this step leaves it.
+
+**State of 6a, 2026-12-23: done.** The views, a pick of a whole mesh, the interactive render, the
+RIB export and the batch take `Evaluation::shape()`. [Scene.md](../editor/Scene.md#deformers) says
+what reads the shape and what reads the geometry an item holds. A visitor is handed a mesh's shape
+with its placement, so `scene::Visitor` changed, and every visitor with it.
+
+* **The parts of a deformed mesh are drawn and picked where the item holds them.** They go to the
+  view's handle pass, which has no depth test, so the deformed surface does not hide them.
+  `ViewPort::Visible::parts` says when a mask shows them.
+* **What is kept is keyed by source and revision.** `ShadedPass` keys its uploads so, and
+  `SceneTranslator` cuts a mesh again only for another revision or other attributes.
+* **No reader matches the parts of a shape to the item's by number.** Slots and faces come from the
+  shape itself, and parts are picked on the geometry the item holds. An operation that makes new
+  faces needs no change here.
+* **`Mesh::geometry()` is still read** by the commands, `manipulator::Target`'s parts, the parts
+  drawn and picked, the panels, the document, the evaluator and the exporter. Step 6c changes the
+  exporter, and with it what Scene.md says the glTF and USD exports read.
+* **`batch_deforms_each_frame_test` compares pictures.** The suite had read them as text, which ends
+  at a PNG's eighth byte, so its other picture comparison had compared nothing. It passes now that
+  the pictures are read whole.
 
 ### Step 7 — Results cached by time
 

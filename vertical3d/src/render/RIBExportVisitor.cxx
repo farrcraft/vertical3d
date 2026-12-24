@@ -20,6 +20,7 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
@@ -297,21 +298,22 @@ void RIBExportVisitor::leave(const boost::shared_ptr<scene::item::Item>& /*item*
     blocks_.pop_back();
 }
 
-void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) {
+void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed,
+    const scene::evaluation::Shape& shown) {
     // the scene calls leave() for every item it visits, so every visit enters a block
     enter(item ? item->name() : "", placed.local);
     if (!item) {
         return;
     }
     open();
-    const Looks::Shape shape = worn_.shape(*item);
+    const Looks::Shape shape = worn_.shape(*item, shown);
     wear(worn_.worn(*item));
     const auto written = objects_.find(shape);
     if (written != objects_.end()) {
         send(body_.objectInstance(written->second));
         return;
     }
-    const Triangles cut = Triangles::of(*item->geometry(), worn_.layers(shape));
+    const Triangles cut = Triangles::of(*shown.geometry, worn_.layers(shape));
     if (cut.indices.empty()) {
         return;
     }

@@ -58,7 +58,7 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
     const evaluation::Placed placed = evaluation.placed(item->id());
     switch (item->kind()) {
         case item::Item::Kind::Mesh:
-            visitor->visit(boost::static_pointer_cast<item::Mesh>(item), placed);
+            visitor->visit(boost::static_pointer_cast<item::Mesh>(item), placed, evaluation.shape(static_cast<const item::Mesh&>(*item)));
             break;
         case item::Item::Kind::Camera:
             visitor->visit(boost::static_pointer_cast<item::Camera>(item), placed, evaluation.pose(*item).lens);

@@ -10,7 +10,8 @@
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/geometry/Ray.h>
-#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -39,6 +40,10 @@ namespace v3d::editor::tool {
  * drawn within a few pixels of the cursor. Everything is tested where the scene's evaluation
  * puts it. An item the views do not show is never hit, and nor is one the view clicked in does
  * not draw, as its view::ViewPort::Visible says.
+ *
+ * A mesh is hit as a whole where its deformers put it. Its vertices, edges and faces are hit
+ * where the geometry it holds has them. The views draw them there under a component mask, and an
+ * edit moves them there.
  *
  * Of everything a click hits, the nearest wins. Every candidate is measured by its depth in the
  * view, so a mesh and a glyph are compared fairly in a perspective view and an orthographic one.
@@ -121,7 +126,7 @@ class Picker final : public scene::Visitor {
      * One item of the scene, during a pick. Public because the scene calls them through
      * scene::Visitor. Only the scene calls them.
      **/
-    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed, const scene::evaluation::Shape& shape) override;
     void visit(const boost::shared_ptr<scene::item::Camera>& camera, const scene::evaluation::Placed& placed, const scene::item::Camera::Lens& lens) override;
     void visit(const boost::shared_ptr<scene::item::Light>& light, const scene::evaluation::Placed& placed, const scene::item::Light::Emission& emission) override;
     void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
@@ -151,38 +156,38 @@ class Picker final : public scene::Visitor {
     /**
      * Ray against every triangle of the mesh, the nearest hit winning.
      **/
-    void surface(const boost::shared_ptr<v3d::brep::BRep>& mesh);
+    void surface(const v3d::brep::BRep& mesh);
 
     /**
      * Screen distance to every vertex, nearest to the camera among those within
      * tolerance winning.
      **/
-    void vertices(const boost::shared_ptr<v3d::brep::BRep>& mesh);
+    void vertices(const v3d::brep::BRep& mesh);
 
     /**
      * Screen distance to every edge, resolved the same way.
      **/
-    void edges(const boost::shared_ptr<v3d::brep::BRep>& mesh);
+    void edges(const v3d::brep::BRep& mesh);
 
     /**
      * Everything of the mesh inside the rectangle, under the mask.
      **/
-    void enclosed(const boost::shared_ptr<v3d::brep::BRep>& mesh);
+    void enclosed(const v3d::brep::BRep& mesh);
 
     /**
      * The mesh, if every corner of its bound is inside the rectangle.
      **/
-    void enclosedObject(const boost::shared_ptr<v3d::brep::BRep>& mesh);
+    void enclosedObject(const v3d::brep::BRep& mesh);
 
     /**
      * Every vertex inside the rectangle.
      **/
-    void enclosedVertices(const boost::shared_ptr<v3d::brep::BRep>& mesh);
+    void enclosedVertices(const v3d::brep::BRep& mesh);
 
     /**
      * Every edge or face inside the rectangle, found by walking each face's loop.
      **/
-    void enclosedLoops(const boost::shared_ptr<v3d::brep::BRep>& mesh);
+    void enclosedLoops(const v3d::brep::BRep& mesh);
 
     /**
      * Take the view's camera and region for one traversal.

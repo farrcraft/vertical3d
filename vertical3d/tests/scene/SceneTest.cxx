@@ -12,6 +12,7 @@
 #include <api/animation/Curve.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -47,7 +48,8 @@ namespace {
  **/
 class CountingVisitor final : public v3d::editor::scene::Visitor {
  public:
-    void visit(const boost::shared_ptr<v3d::editor::scene::item::Mesh>& mesh, const v3d::editor::scene::evaluation::Placed& /*placed*/) override {
+    void visit(const boost::shared_ptr<v3d::editor::scene::item::Mesh>& mesh, const v3d::editor::scene::evaluation::Placed& /*placed*/,
+        const v3d::editor::scene::evaluation::Shape& /*shape*/) override {
         visited.push_back(mesh->id());
         kinds += "m";
     }

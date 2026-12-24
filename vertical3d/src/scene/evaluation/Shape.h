@@ -38,6 +38,13 @@ struct Shape final {
     boost::shared_ptr<const v3d::brep::BRep> geometry{};
     Source source{};
     std::uint64_t revision = 0;     /**< two shapes of one source and one revision are the same **/
+
+    /**
+     * @return whether the item's deformers changed it, so it is not the geometry the item holds
+     **/
+    bool deformed() const noexcept {
+        return source.item != 0;
+    }
 };
 
 };  // namespace v3d::editor::scene::evaluation

@@ -15,11 +15,19 @@ that section to its version, and the section becomes the release's notes.
 - A mesh in the editor can hold an ordered stack of deformers, each with a name, a switch and
   keyable numbers. The `deform::*` commands change it from a script, with undo. No kind of deformer
   ships yet.
+- `api/interchange` reads and writes a mesh's morph targets and their keyed weights in glTF and
+  USD, and a mesh's points at each time in USD. The editor's imports still read such a mesh at rest,
+  with a note.
 
 ### Changed
 
 - The editor computes an item again only when something it depends on changes. Scenes evaluate as
   before.
+- The editor's views, picking, renders, RIB export and batches show a mesh as its deformers leave
+  it. While a deformed mesh's parts are picked, they are drawn and moved where the mesh itself holds
+  them. The glTF and USD exports still write the mesh without its deformers.
+- A USD object with shape keys from Blender imports as one object, where it came as a group, a mesh
+  and a skeleton.
 - Scene documents are at schema version 8. A version 7 document is read, and migrated on its first
   write.
 

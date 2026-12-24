@@ -27,6 +27,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/tests/support/Deformers.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -488,6 +489,30 @@ BOOST_AUTO_TEST_CASE(target_shared_geometry_test) {
     motion.offset = glm::vec3(1.0F, 0.0F, 0.0F);
     target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
     BOOST_CHECK_SMALL(glm::distance(geometry->vertex(vertex)->point(), glm::vec3(1.5F, 0.5F, 0.5F)), 0.0001F);
+}
+
+/**
+ * The parts of a deformed mesh are moved where the geometry it holds has them, and what the item
+ * shows follows. A whole item keeps its pivot whatever its deformers do.
+ **/
+BOOST_AUTO_TEST_CASE(target_deformed_mesh_test) {
+    const boost::shared_ptr<Mesh> cube = boost::make_shared<Mesh>(v3d::brep::cube());
+    v3d::editor::scene::Scene scene;
+    scene.add(cube);
+    cube->selected(true);
+    BOOST_REQUIRE(scene.deformers(cube->id(), v3d::editor::test::offset(1, 2.0F)));
+    BOOST_CHECK_SMALL(glm::length(Target::selected(scene, SelectMask::Object).pivot()), 0.0001F);
+
+    const v3d::brep::Index vertex = corner(*cube->geometry(), glm::vec3(0.5F, 0.5F, 0.5F));
+    scene.components().select(cube->id(), v3d::editor::scene::item::Component::Vertex, vertex, true);
+    Target target = Target::selected(scene, SelectMask::Vertex);
+    BOOST_CHECK_SMALL(glm::distance(target.pivot(), glm::vec3(0.5F, 0.5F, 0.5F)), 0.0001F);
+
+    v3d::editor::manipulator::Motion motion;
+    motion.offset = glm::vec3(0.0F, 1.0F, 0.0F);
+    target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
+    BOOST_CHECK_SMALL(glm::distance(cube->geometry()->vertex(vertex)->point(), glm::vec3(0.5F, 1.5F, 0.5F)), 0.0001F);
+    BOOST_CHECK_SMALL(glm::distance(scene.evaluate().shape(*cube).geometry->vertex(vertex)->point(), glm::vec3(2.5F, 1.5F, 0.5F)), 0.0001F);
 }
 
 };  // namespace

@@ -13,7 +13,8 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
-#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -74,8 +75,9 @@ namespace v3d::editor::render {
  * many curves, after a Basis request when they are cubic. Each has the style's width as its
  * "constantwidth".
  *
- * **A mesh is one PointsPolygons**: every vertex of the mesh, and the triangles each face is
- * cut into, since RI draws a polygon only when it is flat and convex. Its normals are a normal
+ * **A mesh is one PointsPolygons**, as its deformers leave it. It holds every vertex of the mesh,
+ * and the triangles each face is cut into, since RI draws a polygon only when it is flat and
+ * convex. Its normals are a normal
  * N, its first UV attribute a float[2] st and its first colour a color Cs, as Triangles gives
  * them. A dressed item's mesh has no Cs, which would take the place of its materials' colours.
  * It has the attributes its materials read, each by the name layerPrimvar() gives it. Any other
@@ -158,7 +160,7 @@ class RIBExportVisitor final : public scene::Visitor {
      * One mesh: its block with its local matrix, then one PointsPolygons. It is held until
      * end(), so that it comes after every light.
      **/
-    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed, const scene::evaluation::Shape& shown) override;
 
     /**
      * A camera is not written. A light is written at once, as a LightSource with "from"

@@ -21,6 +21,7 @@
 #include <api/render/realtime/vulkan/pipeline/Builder.h>
 #include <api/render/realtime/resource/Variants.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -143,7 +144,8 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
         if (!mesh || !scene.shown(mesh->id()).views) {
             continue;
         }
-        const Upload* uploaded = upload(mesh->geometry(), display.shading);
+        const scene::evaluation::Shape shape = evaluation.shape(*mesh);
+        const Upload* uploaded = upload(shape, display.shading);
         if (uploaded == nullptr) {
             continue;
         }
@@ -152,7 +154,7 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
         uploaded->mesh->describe(&draw);
         draw.instances = 1;
         const glm::mat4 world = evaluation.placed(mesh->id()).world;
-        for (const auto& [run, material] : worn(scene, *mesh, *uploaded)) {
+        for (const auto& [run, material] : worn(scene, *mesh, *shape.geometry, *uploaded)) {
             draw.firstIndex = run.first;
             draw.indices = run.count;
             const Object object{ .model = world, .material = material };
@@ -181,10 +183,11 @@ std::vector<ShadedPass::Variant> ShadedPass::kept(const ViewPort::Display& displ
 
 /**
  **/
-std::vector<std::pair<ShadedPass::Run, glm::vec4>> ShadedPass::worn(const scene::Scene& scene, const scene::item::Mesh& item, const Upload& upload) {
+std::vector<std::pair<ShadedPass::Run, glm::vec4>> ShadedPass::worn(const scene::Scene& scene, const scene::item::Mesh& item, const v3d::brep::BRep& shape,
+    const Upload& upload) {
     std::vector<std::pair<Run, glm::vec4>> made;
     bool dressed = false;
-    const std::vector<std::string>& slots = item.geometry()->slots();
+    const std::vector<std::string>& slots = shape.slots();
     for (const Run& run : upload.runs) {
         glm::vec4 colour(0.0F);
         if (run.slot && *run.slot < slots.size() && !item.materials().empty()) {
@@ -228,19 +231,19 @@ std::vector<ShadedPass::Run> ShadedPass::divide(const v3d::brep::BRep& mesh, std
 
 /**
  **/
-const ShadedPass::Upload* ShadedPass::upload(const boost::shared_ptr<v3d::brep::BRep>& geometry, Shading shading) {
-    Upload& upload = uploads_[std::make_pair(geometry.get(), shading)];
+const ShadedPass::Upload* ShadedPass::upload(const scene::evaluation::Shape& shape, Shading shading) {
+    Upload& upload = uploads_[Key{ .geometry = shape.source.geometry.get(), .item = shape.source.item, .shading = shading }];
     upload.drawn = true;
     // a mesh freed and another made at its address is another mesh, so the pointer alone is
     // not enough to say an upload is current
-    if (upload.mesh && upload.geometry.lock() == geometry && upload.changes == geometry->changes()) {
+    if (upload.mesh && upload.source.lock() == shape.source.geometry && upload.revision == shape.revision) {
         return &upload;
     }
     retire(&upload);
-    upload.geometry = geometry;
-    upload.changes = geometry->changes();
+    upload.source = shape.source.geometry;
+    upload.revision = shape.revision;
 
-    v3d::brep::Triangles triangles = v3d::brep::triangulate(*geometry,
+    v3d::brep::Triangles triangles = v3d::brep::triangulate(*shape.geometry,
         shading == Shading::Smooth ? v3d::brep::Normals::Stored : v3d::brep::Normals::Face);
     if (triangles.indices.empty()) {
         return nullptr;
@@ -251,7 +254,7 @@ const ShadedPass::Upload* ShadedPass::upload(const boost::shared_ptr<v3d::brep::
         const glm::vec4 colour = triangles.colors.empty() ? surface : glm::vec4(glm::vec3(triangles.colors[index]), 1.0F);
         vertices.push_back({ .position = triangles.positions[index], .normal = triangles.normals[index], .colour = colour });
     }
-    upload.runs = divide(*geometry, &triangles.indices);
+    upload.runs = divide(*shape.geometry, &triangles.indices);
     built_++;
     upload.mesh = boost::make_shared<v3d::render::realtime::resource::Mesh>(device_, uploader_,
         std::as_bytes(std::span<const Vertex>(vertices)), static_cast<std::uint32_t>(vertices.size()),
@@ -263,7 +266,7 @@ const ShadedPass::Upload* ShadedPass::upload(const boost::shared_ptr<v3d::brep::
  **/
 void ShadedPass::collect() {
     for (auto it = uploads_.begin(); it != uploads_.end();) {
-        if (!it->second.drawn || it->second.geometry.expired()) {
+        if (!it->second.drawn || it->second.source.expired()) {
             retire(&it->second);
             it = uploads_.erase(it);
             continue;

@@ -15,6 +15,7 @@
 #include <api/type/geometry/AABBox.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
@@ -156,7 +157,7 @@ bool Picker::begin(const view::ViewPort& view, selection::SelectMask mask) {
 
 /**
  **/
-void Picker::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed) {
+void Picker::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene::evaluation::Placed& placed, const scene::evaluation::Shape& shape) {
     if (!item || camera_ == nullptr || !visible_.item(*item)) {
         return;
     }
@@ -169,7 +170,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::Mesh>& item, const scene
 
     model_ = placed.world;
     current_ = item->id();
-    const boost::shared_ptr<v3d::brep::BRep>& mesh = item->geometry();
+    const v3d::brep::BRep& mesh = selectsItems(mask_) ? *shape.geometry : *item->geometry();
 
     if (band_) {
         enclosed(mesh);
@@ -315,23 +316,23 @@ void Picker::points(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& p
 
 /**
  **/
-void Picker::surface(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
+void Picker::surface(const v3d::brep::BRep& mesh) {
     // transformed() does not renormalise, so a distance along this ray is the same distance
     // along the world ray, which gives the hit's place in the world
     const v3d::type::geometry::Ray local = ray_.transformed(glm::inverse(model_));
 
     float distance = 0.0F;
-    if (!local.intersects(mesh->bound(), &distance)) {
+    if (!local.intersects(mesh.bound(), &distance)) {
         return;
     }
 
-    const std::size_t faces = mesh->faceCount();
+    const std::size_t faces = mesh.faceCount();
     for (v3d::brep::Index face = 0; face < faces; face++) {
         // the face is cut as every other reader cuts it, so a concave face is hit only inside
-        for (const std::array<v3d::brep::Index, 3>& triangle : v3d::brep::triangulateFace(*mesh, face)) {
-            const v3d::brep::Vertex* first = mesh->vertex(triangle[0]);
-            const v3d::brep::Vertex* second = mesh->vertex(triangle[1]);
-            const v3d::brep::Vertex* third = mesh->vertex(triangle[2]);
+        for (const std::array<v3d::brep::Index, 3>& triangle : v3d::brep::triangulateFace(mesh, face)) {
+            const v3d::brep::Vertex* first = mesh.vertex(triangle[0]);
+            const v3d::brep::Vertex* second = mesh.vertex(triangle[1]);
+            const v3d::brep::Vertex* third = mesh.vertex(triangle[2]);
             if (first == nullptr || second == nullptr || third == nullptr) {
                 continue;
             }
@@ -345,10 +346,10 @@ void Picker::surface(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
 
 /**
  **/
-void Picker::vertices(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
-    const std::size_t count = mesh->vertexCount();
+void Picker::vertices(const v3d::brep::BRep& mesh) {
+    const std::size_t count = mesh.vertexCount();
     for (v3d::brep::Index index = 0; index < count; index++) {
-        const v3d::brep::Vertex* vertex = mesh->vertex(index);
+        const v3d::brep::Vertex* vertex = mesh.vertex(index);
         if (vertex == nullptr) {
             continue;
         }
@@ -366,18 +367,18 @@ void Picker::vertices(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
 
 /**
  **/
-void Picker::edges(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
-    const std::size_t faces = mesh->faceCount();
+void Picker::edges(const v3d::brep::BRep& mesh) {
+    const std::size_t faces = mesh.faceCount();
     for (v3d::brep::Index face = 0; face < faces; face++) {
-        const std::vector<v3d::brep::Index> loop = v3d::brep::faceLoop(*mesh, face);
+        const std::vector<v3d::brep::Index> loop = v3d::brep::faceLoop(mesh, face);
         for (std::size_t index = 0; index < loop.size(); index++) {
             // a half edge and its pair are one edge to a click, so only the half that
             // draws it is offered
-            if (!v3d::brep::ownsEdge(*mesh, loop[index])) {
+            if (!v3d::brep::ownsEdge(mesh, loop[index])) {
                 continue;
             }
 
-            const std::optional<v3d::brep::Segment> segment = v3d::brep::loopSegment(*mesh, loop, index);
+            const std::optional<v3d::brep::Segment> segment = v3d::brep::loopSegment(mesh, loop, index);
             if (!segment) {
                 continue;
             }
@@ -403,7 +404,7 @@ void Picker::edges(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
 
 /**
  **/
-void Picker::enclosed(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
+void Picker::enclosed(const v3d::brep::BRep& mesh) {
     switch (mask_) {
     case selection::SelectMask::Object:
     case selection::SelectMask::Mesh:
@@ -426,12 +427,12 @@ void Picker::enclosed(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
 
 /**
  **/
-void Picker::enclosedObject(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
+void Picker::enclosedObject(const v3d::brep::BRep& mesh) {
     // an empty mesh has a bound at the origin and nothing to see there
-    if (mesh->vertexCount() == 0) {
+    if (mesh.vertexCount() == 0) {
         return;
     }
-    const v3d::type::geometry::AABBox bound = mesh->bound();
+    const v3d::type::geometry::AABBox bound = mesh.bound();
     const glm::vec3 low = bound.min();
     const glm::vec3 high = bound.max();
     const std::array<glm::vec3, 8> corners = {
@@ -453,14 +454,14 @@ void Picker::enclosedObject(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
 
 /**
  **/
-void Picker::enclosedVertices(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
+void Picker::enclosedVertices(const v3d::brep::BRep& mesh) {
     Hit hit;
     hit.valid = true;
     hit.item = current_;
     hit.kind = selection::SelectMask::Vertex;
-    const std::size_t count = mesh->vertexCount();
+    const std::size_t count = mesh.vertexCount();
     for (v3d::brep::Index index = 0; index < count; index++) {
-        const v3d::brep::Vertex* vertex = mesh->vertex(index);
+        const v3d::brep::Vertex* vertex = mesh.vertex(index);
         if (vertex != nullptr && encloses(vertex->point())) {
             hit.component = index;
             inside_.push_back(hit);
@@ -470,22 +471,22 @@ void Picker::enclosedVertices(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
 
 /**
  **/
-void Picker::enclosedLoops(const boost::shared_ptr<v3d::brep::BRep>& mesh) {
+void Picker::enclosedLoops(const v3d::brep::BRep& mesh) {
     Hit hit;
     hit.valid = true;
     hit.item = current_;
     hit.kind = mask_;
-    const std::size_t faces = mesh->faceCount();
+    const std::size_t faces = mesh.faceCount();
     for (v3d::brep::Index face = 0; face < faces; face++) {
-        const std::vector<v3d::brep::Index> loop = v3d::brep::faceLoop(*mesh, face);
+        const std::vector<v3d::brep::Index> loop = v3d::brep::faceLoop(mesh, face);
         bool whole = !loop.empty();
         for (std::size_t index = 0; index < loop.size(); index++) {
-            const std::optional<v3d::brep::Segment> segment = v3d::brep::loopSegment(*mesh, loop, index);
+            const std::optional<v3d::brep::Segment> segment = v3d::brep::loopSegment(mesh, loop, index);
             const bool held = segment && encloses(segment->from) && encloses(segment->to);
             whole = whole && held;
             // a half edge and its pair are one edge, so only the half that draws it is
             // offered, as a click offers it
-            if (mask_ == selection::SelectMask::Edge && held && v3d::brep::ownsEdge(*mesh, loop[index])) {
+            if (mask_ == selection::SelectMask::Edge && held && v3d::brep::ownsEdge(mesh, loop[index])) {
                 hit.component = loop[index];
                 inside_.push_back(hit);
             }

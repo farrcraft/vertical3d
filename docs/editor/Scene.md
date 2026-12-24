@@ -600,8 +600,8 @@ share one `BRep`.
 - **Every reader takes placement from an evaluation.** The wireframe, the shaded pass, the
   picker, the manipulators, the RIB export and `profile_of()` all do. None of them reads an
   item's own matrix as where it is, or a camera's or a light's own lens or emission. A visitor
-  is handed the lens and the emission with the placement. A glyph is drawn through its world
-  matrix without the scale, through `glyphPlacement()`, so it keeps its size.
+  is handed the lens, the emission and a mesh's shape with the placement. A glyph is drawn
+  through its world matrix without the scale, through `glyphPlacement()`, so it keeps its size.
 - **Composition is the whole matrix.** A child takes its parent's scale as well as its rotation,
   as glTF, USD and RI do. Under a parent that is rotated and scaled unevenly, a child can be
   sheared. `orientation()` takes the rotation out of such a matrix, keeping the x axis.
@@ -683,7 +683,16 @@ as an `evaluation::Shape`:
   between two shapes of one source that are not the same. What a reader made from a shape is good
   for any other of the same source and revision. A frame that moves no point keeps the revision.
 
-No view, tool, render or export reads the shape. Each shows the geometry the item holds.
+**What reads the shape.** The views, a pick of a whole mesh, the interactive render, the RIB
+export and a batch show each mesh's shape. What they keep from one frame to the next, they key by
+its source and its revision. Three kinds of code read the geometry the item holds:
+
+- **An edit.** The commands and the manipulators change the points the artist gave. While a deformed
+  mesh's parts are picked, a view draws them where that geometry has them, as
+  [Component selection](PickingAndManipulators.md#component-selection) describes.
+- **What describes or saves the item.** The panels count its parts and name its slots, and the
+  document writes it.
+- **The glTF and USD exports**, which write a deformed mesh as it is held.
 
 Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 
@@ -1451,9 +1460,11 @@ a normal, a texture coordinate from the first `Uv` layer on corners, and a colou
   with nothing culled, for their depth alone, as [Rendering.md](Rendering.md#a-rendered-view)
   says.
 
-**Uploads.** A mesh is uploaded once for each shading a view draws it in. It is uploaded again
-only when its `BRep::changes()` has moved, so a move of the item uploads nothing: its placement
-reaches the shader as a push constant at each draw. An upload no view drew in a frame is let go,
+**Uploads.** A mesh is drawn as [its deformers](#deformers) leave it. Its shape is uploaded once for
+each shading a view draws it in, and again only when the shape's revision is another. A frame that
+moves none of its points uploads nothing. Neither does a move of the item, whose placement
+reaches the shader as a push constant at each draw. Items that show one geometry as it is held
+share an upload, and a deformed item has its own. An upload no view drew in a frame is let go,
 through the frame ring, once the frames that read it are done.
 
 **Colour.** A mesh with a `Color` layer is drawn in the colours `Triangles::colors` gives each
