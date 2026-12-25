@@ -8,10 +8,13 @@
 #include <api/log/Logger.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/command/Transform.h>
 #include <vertical3d/src/command/Vertex.h>
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Screen.h>
 #include <vertical3d/src/manipulator/Target.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -157,6 +160,32 @@ class Transform final : public Tool {
     void commit();
 
     /**
+     * Record a gesture on the parts of meshes and curves, if it moved any.
+     *
+     * @param shapes what each mesh part held when it was grabbed, in the target's order
+     * @param outlines what each curve part held
+     **/
+    void commitParts(const manipulator::Target& target, const std::vector<command::Vertex::Shape>& shapes,
+        const std::vector<command::Vertex::Outline>& outlines) const;
+
+    /**
+     * Record a gesture on whole items, keyed while auto key is on. If it moved none, each is given
+     * back what it held.
+     *
+     * @param before what each item held when it was grabbed
+     * @param shown the pose the scene showed each with then
+     **/
+    void commitItems(const scene::Items& items, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const;
+
+    /**
+     * Append one item's change from what it held when it was grabbed to what it holds now.
+     *
+     * @return whether the gesture moved the item
+     **/
+    static bool change(const boost::shared_ptr<scene::item::Item>& item, const command::Stand& before, const scene::Pose& shown,
+        std::vector<command::Transform::Change>* changes);
+
+    /**
      * Highlight whatever handle the cursor is over, so the user can see which handle a
      * press would grab.
      **/
@@ -174,7 +203,9 @@ class Transform final : public Tool {
     glm::vec2 last_;
     selection::SelectMask mask_;
     manipulator::Target dragged_;
-    std::vector<v3d::type::Transform> before_;
+    // what each object held when it was grabbed, and the pose the scene showed it with
+    std::vector<command::Stand> before_;
+    std::vector<scene::Pose> shown_;
     std::vector<command::Vertex::Shape> shapes_;
     std::vector<command::Vertex::Outline> outlines_;
 };

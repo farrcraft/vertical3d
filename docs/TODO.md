@@ -322,6 +322,11 @@ that is running.
 above, on every move and turn. An item with a scale of -1 on an axis therefore gets 0.01 there when
 it is moved. Found by reading the code, and no test shows it yet.
 
+[] **Auto key can key an axis a drag did not move.** `tool::Transform` compares a dragged item with
+the placement it holds, not with the one shown. Where a curve drives one axis, dragging another can
+key both. A 2D joint is compared with its shown pose, and is right. Found by reading the code. Write
+a case that fails, and compare every item with what is shown.
+
 [] **The editor once did not exit after its window closed.** One of 66 scripted runs that asked for
 the platform's file dialog was still running 15 seconds after it logged "Shutting down engine...".
 The cause is not known. Take the threads' stacks if it happens again.

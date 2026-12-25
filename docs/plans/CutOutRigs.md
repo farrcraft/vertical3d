@@ -179,7 +179,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [1](#step-1--the-record-what-a-figure-is) | The record: what a figure is | `docs/adr` | **0338** | done |
 | [2](#step-2--the-record-a-figures-images) | The record: a figure's images | `docs/adr` | **0339** | done |
 | [3a](#step-3--the-2d-joint) | The 2D joint in the scene and the document | `api/animation/rig`, `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
-| [3b](#step-3--the-2d-joint) | The 2D joint posed in the views | `src/view`, `src/tool`, `src/manipulator` | — | open |
+| [3b](#step-3--the-2d-joint) | The 2D joint posed in the views | `src/view`, `src/tool`, `src/manipulator` | — | done |
 | [4a](#step-4--slots-and-regions) | Slots and regions in the scene and the document | `src/scene`, `src/store` | 0338, 0339 | open |
 | [4b](#step-4--slots-and-regions) | The commands that build a figure | `src/command`, `src/document`, `src/app` | 0338, 0339 | open |
 | [5a](#step-5--the-figure-in-the-views) | The translation into the engine's rig | `src/scene` | 0332 | open |
@@ -600,6 +600,21 @@ an angle through more than a full turn.
 
 Cases turn a joint of a chain in a front view, a perspective view and a figure turned away from
 both. They check a joint that ignores its parent's turn, and that nothing moves out of the plane.
+
+**State, 2026-12-24: 3b is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass, and
+its objects are clean in the `verify` tree. The rules are under A 2D joint in
+[PickingAndManipulators.md](../editor/PickingAndManipulators.md#a-2d-joint). The step changed
+`src/manipulator/`, `src/tool/Transform`, their cases in `tests/manipulator/` and `tests/tool/`, the
+two CMake lists, and the 2D joint parts of `docs/editor/`. What later steps need to know:
+
+* **`manipulator::FlatJoint` moves one 2D joint** for a `Target`. It takes the part of a motion that
+  lies in the figure's plane, and writes only the numbers the motion changes.
+* **`Manipulator::offers()` says which handles there are.** A target that is only 2D joints has none
+  that leaves the plane.
+* **A turn changes the angle alone**, so that the bone points where it is dragged. Under a stretched
+  parent the bone's y axis then follows by what the joint inherits, and no scale or shear is keyed.
+* **The 2D joint has no mark of its own.** It is drawn and picked as step 3a left it, and `src/view`
+  is unchanged.
 
 ### Step 4 — Slots and regions
 

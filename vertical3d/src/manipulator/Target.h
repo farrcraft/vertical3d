@@ -18,9 +18,11 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <utility>
 #include <vector>
 
+#include "FlatJoint.h"
 #include "Motion.h"
 
 #include <boost/shared_ptr.hpp>
@@ -54,7 +56,10 @@ namespace v3d::editor::manipulator {
  *
  * A joint's placement is measured from its rest. A target moves the joint from where its rest and
  * its placement put it, and writes the placement that puts it where it goes. The rest is left as
- * it is. A 2D joint has no placement, and an object target leaves it out.
+ * it is.
+ *
+ * A 2D joint takes the part of a motion that lies in its figure's plane, as FlatJoint says, and
+ * nothing moves it out of that plane.
  *
  * The pivot is the mean of the objects' origins, or of the distinct vertices, control points
  * and handles, in world space. For one object it is the object's origin.
@@ -158,9 +163,21 @@ class Target final {
 
     /**
      * @return the first object's rotation in the world, which the handles follow in its own
-     *         axes
+     *         axes. A 2D joint's x and y are in its figure's plane
      **/
     glm::quat axes() const;
+
+    /**
+     * @return whether the target is whole objects that are all 2D joints, which move only in a
+     *         plane
+     **/
+    bool flat() const noexcept;
+
+    /**
+     * @return the axes of the first 2D joint's plane in the world, with z square to it. No turn for
+     *         a target that is not flat()
+     **/
+    glm::quat plane() const;
 
     /**
      * Move everything the target holds.
@@ -178,9 +195,29 @@ class Target final {
 
  private:
     /**
-     * @return where an object of an object target stands in its parent's space
+     * Where one object of an object target is.
      **/
-    v3d::type::Transform stands(std::size_t index) const;
+    struct Whole final {
+        // the world matrix of the object's parent
+        glm::mat4 parent{ 1.0F };
+        // the object's placement, as the evaluation found it and as each move has left it since
+        v3d::type::Transform placement;
+        // the rest the placement is measured from, which is the parent's origin for an object
+        // that is not a bone
+        v3d::type::Transform rest;
+        // a 2D joint, for which nothing else here is read
+        std::optional<FlatJoint> flat{};
+
+        /**
+         * @return where the object stands in its parent's space
+         **/
+        v3d::type::Transform stands() const;
+
+        /**
+         * @return the object's origin in world space
+         **/
+        glm::vec3 origin() const;
+    };
 
     /**
      * Move every vertex, control point and handle of a component target to where a function
@@ -216,14 +253,8 @@ class Target final {
     static std::vector<v3d::brep::Index> selectedHandles(const scene::item::Curve& item, const scene::item::Components& components);
 
     scene::Items items_;
-    // for an object target, the world matrix of each object's parent, in the order of items_
-    std::vector<glm::mat4> parents_;
-    // for an object target, each object's placement, as the evaluation found it and as each
-    // move has left it since
-    std::vector<v3d::type::Transform> placements_;
-    // for an object target, the rest each placement is measured from, which is the parent's
-    // origin for an object that is not a bone
-    std::vector<v3d::type::Transform> rests_;
+    // for an object target, where each object is, in the order of items_
+    std::vector<Whole> wholes_;
     std::vector<Part> parts_;
     std::vector<CurvePart> curves_;
     bool components_;

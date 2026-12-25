@@ -204,13 +204,14 @@ One mode is active at a time, and the Select mode shows no handles.
 whole items it is the selected items of the kinds the mask takes, and a manipulator writes their
 transforms. A light mask therefore moves the selected lights and leaves a selected mesh where it
 is. A camera or a light ignores its scale. A joint is moved from where its rest and its pose put
-it, and what is written is its own placement, measured from the rest. A 2D joint is left out: it
-has no handles. In a component mode it is the distinct vertices of the selected components: one for
-a vertex, two for an edge, and the loop of a face. A vertex shared by two selected components moves
-once. Two meshes can share one geometry, as an import makes of two nodes on one mesh. A vertex both
-of them select moves once, as the first of them places it. On a curve it is the selected control
-points under Vertex, and the selected handles under Handle. A component target may span every
-selected object, meshes and curves together, and with no component selected there are no handles.
+it, and what is written is its own placement, measured from the rest. A 2D joint moves in its
+figure's plane alone, as [below](#a-2d-joint). In a component mode it is the distinct vertices of
+the selected components: one for a vertex, two for an edge, and the loop of a face. A vertex shared
+by two selected components moves once. Two meshes can share one geometry, as an import makes of two
+nodes on one mesh. A vertex both of them select moves once, as the first of them places it. On a
+curve it is the selected control points under Vertex, and the selected handles under Handle. A
+component target may span every selected object, meshes and curves together, and with no component
+selected there are no handles.
 
 **Moving components.** Each vertex is moved in world space, through its object's matrix, and
 written back in the object's own space. The object's transform does not change. Every face with a
@@ -281,3 +282,31 @@ More rules:
 Background: [ADR-0015](../adr/editor/0015-editor-manipulators-edit-the-object-transform.md),
 [ADR-0096](../adr/editor/0096-editor-handles-pivot-at-the-mean-of-the-selection.md),
 [ADR-0126](../adr/editor/0126-editor-the-handle-mask-selects-bezier-curve-handles.md)
+
+### A 2D joint
+
+A [2D joint](Scene.md#2d-joints) moves only in the plane of its figure. When everything the target
+holds is a 2D joint, only the handles that stay in the plane are drawn and grabbed:
+
+| Manipulator | Handles | Writes |
+|---|---|---|
+| Translate | x, y and the centre | The translation |
+| Rotate | The ring about z, square to the plane | The angle |
+| Scale | x, y and the centre | The scale |
+
+- **The axes.** In global space the handles line up with the figure's own x and y, not the
+  world's. In local space, and for scale, they follow the first joint's x, with y square to it in
+  the plane.
+- **The centre of translate** keeps what is under the cursor under it, on the plane. When the plane
+  is nearly edge-on to the view, the drag follows the cursor along the line the plane shows as.
+- **A turn aims the bone.** The joint's x axis turns in the world by the angle of the drag, whatever
+  the joint inherits and however its parent is scaled or sheared. Only the angle changes, and it
+  goes on past half a turn. The scale and the shear keep their numbers.
+- **A scale keeps its sign**, so a mirrored joint stays mirrored. Its size is kept at 0.01 or above.
+- **Several 2D joints** move about one pivot, each in its own plane. The handles lie in the first
+  one's. When an item of another kind is selected with them, every handle is there, and a 2D joint
+  takes only the part of the motion that lies in its plane.
+- A joint whose parent or figure is scaled to nothing is left as it is.
+
+While auto key is on, a drag of a 2D joint keys only the numbers it changed.
+`manipulator::FlatJoint` does this for a `Target`, through `flat::compose()` and `flat::localise()`.

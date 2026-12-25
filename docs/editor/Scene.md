@@ -846,8 +846,12 @@ A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine place
   placed at z = 0, so the joint stays in its plane.
 - **Taking the pose as the rest.** `joint::rest` takes 2D joints as it takes others. With
   `keep_motion` a 2D joint moves as it did at every frame, between its keys too.
-- **What does not act on one.** The manipulators have no handles for a 2D joint, and a rotation
-  order is refused, since it has one angle. A render draws nothing for one.
+- **Posing one in a view.** A manipulator moves, turns and scales a 2D joint in its figure's plane,
+  and offers no handle that would take it out, as
+  [Picking and manipulators](PickingAndManipulators.md#a-2d-joint) describes. It writes the joint's
+  own numbers, and never the rest.
+- **What does not act on one.** A rotation order is refused, since it has one angle. A render draws
+  nothing for one.
 - **Export.** A 2D joint is written to glTF and USD as a node in the plane z = 0, and to RIB as a
   block. A node holds no shear and inherits the whole of its parent, so a joint that is sheared or
   that inherits less is noted and can stand elsewhere in the file.

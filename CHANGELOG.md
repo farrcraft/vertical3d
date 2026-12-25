@@ -31,6 +31,8 @@ that section to its version, and the section becomes the release's notes.
 - moya draws the parts of a cut-out figure in the order of their numbers, whatever their distances.
   `Attribute "moya" "int figure" [1] "int order" [3]` names them in RIB, and `primvars:moya:figure`
   and `primvars:moya:order` in USD.
+- The editor's manipulators move, turn and scale a 2D joint in its figure's plane, whatever it
+  inherits. Auto key keys only the numbers a drag changed.
 - `v3d::animation::rig::compose()` and `localise()` are public. They put a joint beneath its parent
   and take it apart again.
 - A cut-out rig's mesh can be bound to its joints in another pose than its setup pose. The engine

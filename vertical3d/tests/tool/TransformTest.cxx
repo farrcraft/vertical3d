@@ -3,6 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/Curve.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Face.h>
 #include <api/brep/HalfEdge.h>
@@ -23,6 +24,8 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -545,6 +548,60 @@ BOOST_AUTO_TEST_CASE(transform_tool_turns_a_joint_test) {
 
     history->undo();
     BOOST_CHECK_SMALL(glm::distance(place(beneath), glm::vec3(0.25F, 0.5F, 0.0F)), 0.0001F);
+}
+
+/**
+ * Turning a 2D joint is one change of its own angle, which auto key keys alone. A number a curve
+ * drives and the drag leaves is not keyed.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_turns_a_flat_joint_test) {
+    namespace flat = v3d::editor::scene::item::flat;
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<flat::Joint> joint = boost::make_shared<flat::Joint>();
+    const flat::Pose held{ .own = { .rotation = 350.0F, .shear = glm::vec2(0.0F, 5.0F) }, .rest = { .rotation = 10.0F } };
+    joint->pose(held);
+    joint->selected(true);
+    scene->add(joint);
+    v3d::animation::Curve curve;
+    curve.set(1.0F, 0.25F);
+    BOOST_REQUIRE(scene->curve(joint->id(), "translation.x", curve));
+    scene->timeline({ .frame = 12, .autoKey = true });
+
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    const boost::shared_ptr<v3d::editor::tool::Transform> transform = tool(scene);
+    transform->commands(history);
+    transform->mode(v3d::editor::tool::Transform::Mode::Rotate);
+    // the curve puts the joint a quarter unit along, and its ring is ninety pixels round it there
+    const glm::vec2 pivot = screen(*transform->view(), glm::vec3(0.25F, 0.0F, 0.0F));
+
+    // a press and a release with no drag change nothing
+    transform->button(1, true, pivot + glm::vec2(90.0F, 0.0F));
+    transform->button(1, false, pivot + glm::vec2(90.0F, 0.0F));
+    BOOST_CHECK_EQUAL(history->undoDepth(), 0U);
+    BOOST_CHECK(joint->pose() == held);
+
+    // up the screen is counter-clockwise, and the angle goes on past the turn it held
+    transform->button(1, true, pivot + glm::vec2(90.0F, 0.0F));
+    transform->motion(pivot + glm::vec2(64.0F, -64.0F));
+    transform->motion(pivot + glm::vec2(0.0F, -90.0F));
+    transform->button(1, false, pivot + glm::vec2(0.0F, -90.0F));
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_CHECK_CLOSE(joint->pose().own.rotation, 440.0F, 0.01F);
+    BOOST_CHECK(joint->pose().own.scale == held.own.scale);
+    BOOST_CHECK(joint->pose().own.shear == held.own.shear);
+    BOOST_CHECK(joint->pose().rest == held.rest);
+    const v3d::editor::scene::Curves curves = scene->curves(joint->id());
+    BOOST_CHECK_EQUAL(curves.size(), 2U);
+    BOOST_REQUIRE(curves.contains("rotation"));
+    BOOST_CHECK_EQUAL(curves.at("rotation").keys()[0].frame, 12.0F);
+    BOOST_CHECK_CLOSE(curves.at("rotation").keys()[0].value, 440.0F, 0.01F);
+    BOOST_CHECK_EQUAL(curves.at("translation.x").keys().size(), 1U);
+
+    BOOST_CHECK_EQUAL(history->undo()->name(), "rotate");
+    BOOST_CHECK(joint->pose() == held);
+    BOOST_CHECK(!scene->curves(joint->id()).contains("rotation"));
+    history->redo();
+    BOOST_CHECK_CLOSE(joint->pose().own.rotation, 440.0F, 0.01F);
 }
 
 BOOST_AUTO_TEST_CASE(transform_tool_set_scale_test) {

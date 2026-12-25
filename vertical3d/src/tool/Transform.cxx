@@ -6,7 +6,6 @@
 #include "Transform.h"
 
 #include <api/log/Logger.h>
-#include <api/type/Transform.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Placement.h>
 #include <vertical3d/src/command/Stack.h>
@@ -18,6 +17,7 @@
 #include <vertical3d/src/manipulator/Screen.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/manipulator/Translate.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -200,6 +200,7 @@ bool Transform::takes(const glm::vec2& position) const {
 void Transform::cancel() {
     dragged_ = manipulator::Target();
     before_.clear();
+    shown_.clear();
     shapes_.clear();
     outlines_.clear();
     const boost::shared_ptr<manipulator::Manipulator> current = manipulator();
@@ -214,8 +215,10 @@ void Transform::cancel() {
 void Transform::commit() {
     manipulator::Target target;
     std::swap(target, dragged_);
-    std::vector<v3d::type::Transform> before;
+    std::vector<command::Stand> before;
     before.swap(before_);
+    std::vector<scene::Pose> shown;
+    shown.swap(shown_);
     std::vector<command::Vertex::Shape> shapes;
     shapes.swap(shapes_);
     std::vector<command::Vertex::Outline> outlines;
@@ -225,52 +228,80 @@ void Transform::commit() {
     }
 
     if (target.components()) {
-        std::vector<command::Vertex::Change> changes;
-        bool moved = false;
-        for (std::size_t index = 0; index < target.parts().size() && index < shapes.size(); index++) {
-            const manipulator::Target::Part& part = target.parts()[index];
-            const command::Vertex::Shape after = command::Vertex::Shape::of(part);
-            moved = moved || !after.same(shapes[index]);
-            changes.push_back({.part = part, .before = shapes[index], .after = after});
-        }
-        std::vector<command::Vertex::CurveChange> curves;
-        for (std::size_t index = 0; index < target.curves().size() && index < outlines.size(); index++) {
-            const manipulator::Target::CurvePart& part = target.curves()[index];
-            const command::Vertex::Outline after = command::Vertex::Outline::of(part);
-            moved = moved || !after.same(outlines[index]);
-            curves.push_back({.part = part, .before = outlines[index], .after = after});
-        }
-        if (moved) {
-            commands_->push(boost::make_shared<command::Vertex>(changes, curves, transformModeName(mode_)));
-        }
-        return;
+        commitParts(target, shapes, outlines);
+    } else {
+        commitItems(target.items(), before, shown);
     }
+}
 
-    // every placement is recorded in full, because a turn or a scale of several items
-    // moves each one's translation as well
-    const scene::Items& items = target.items();
-    std::vector<command::Transform::Change> changes;
+/**
+ **/
+void Transform::commitParts(const manipulator::Target& target, const std::vector<command::Vertex::Shape>& shapes,
+    const std::vector<command::Vertex::Outline>& outlines) const {
+    std::vector<command::Vertex::Change> changes;
     bool moved = false;
-    for (std::size_t index = 0; index < items.size() && index < before.size(); index++) {
-        const v3d::type::Transform after = items[index]->placement();
-        moved = moved || !command::same(after, before[index]);
-        changes.push_back({.item = items[index], .before = before[index], .after = after});
+    for (std::size_t index = 0; index < target.parts().size() && index < shapes.size(); index++) {
+        const manipulator::Target::Part& part = target.parts()[index];
+        const command::Vertex::Shape after = command::Vertex::Shape::of(part);
+        moved = moved || !after.same(shapes[index]);
+        changes.push_back({.part = part, .before = shapes[index], .after = after});
+    }
+    std::vector<command::Vertex::CurveChange> curves;
+    for (std::size_t index = 0; index < target.curves().size() && index < outlines.size(); index++) {
+        const manipulator::Target::CurvePart& part = target.curves()[index];
+        const command::Vertex::Outline after = command::Vertex::Outline::of(part);
+        moved = moved || !after.same(outlines[index]);
+        curves.push_back({.part = part, .before = outlines[index], .after = after});
     }
     if (moved) {
-        std::vector<command::Keyed::Change> keyed;
-        for (const command::Transform::Change& change : changes) {
-            scene::Pose was = scene::pose(*change.item);
-            was.placement = change.before;
-            keyed.push_back({ .item = change.item, .before = was, .after = scene::pose(*change.item) });
+        commands_->push(boost::make_shared<command::Vertex>(changes, curves, transformModeName(mode_)));
+    }
+}
+
+/**
+ **/
+void Transform::commitItems(const scene::Items& items, const std::vector<command::Stand>& before, const std::vector<scene::Pose>& shown) const {
+    // every placement is recorded in full, because a turn or a scale of several items
+    // moves each one's translation as well
+    std::vector<command::Transform::Change> changes;
+    bool moved = false;
+    for (std::size_t index = 0; index < items.size() && index < before.size() && index < shown.size(); index++) {
+        moved = change(items[index], before[index], shown[index], &changes) || moved;
+    }
+    if (!moved) {
+        // a drag that measured nothing still wrote each placement, from where the evaluation put
+        // it, so each item is given back the placement it held
+        for (std::size_t index = 0; index < changes.size(); index++) {
+            command::stand(changes[index].item.get(), before[index]);
         }
-        commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed));
         return;
     }
-    // a drag that measured nothing still wrote each placement, from where the evaluation put
-    // it, so each item is given back the placement it held
-    for (const command::Transform::Change& change : changes) {
-        change.item->placement(change.before);
+    std::vector<command::Keyed::Change> keyed;
+    for (std::size_t index = 0; index < changes.size(); index++) {
+        const command::Transform::Change& change = changes[index];
+        scene::Pose was = scene::pose(*change.item);
+        was.placement = change.before;
+        if (change.flat) {
+            // a number a curve drives has changed only if it left where the curve put it
+            was.flat = shown[index].flat;
+        }
+        keyed.push_back({ .item = change.item, .before = was, .after = scene::pose(*change.item) });
     }
+    commands_->push(command::Keyed::record(scene_, boost::make_shared<command::Transform>(changes, transformModeName(mode_)), keyed));
+}
+
+/**
+ **/
+bool Transform::change(const boost::shared_ptr<scene::item::Item>& item, const command::Stand& before, const scene::Pose& shown,
+    std::vector<command::Transform::Change>* changes) {
+    const command::Stand after = command::standOf(*item);
+    command::Transform::Change& made = changes->emplace_back(command::Transform::Change{ .item = item, .before = before.placement, .after = after.placement });
+    if (!after.flat || !before.flat || !shown.flat) {
+        return !command::same(after.placement, before.placement);
+    }
+    made.flat = command::Transform::Flat{ .before = before.flat->own, .after = after.flat->own };
+    // one no motion reached holds what it held, which a curve may show elsewhere
+    return !command::same(after.flat->own, shown.flat->own) && !command::same(after.flat->own, before.flat->own);
 }
 
 /**
@@ -350,6 +381,7 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
     dragging_ = true;
     dragged_ = target;
     before_.clear();
+    shown_.clear();
     shapes_.clear();
     outlines_.clear();
     if (target.components()) {
@@ -360,8 +392,10 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
             outlines_.push_back(command::Vertex::Outline::of(part));
         }
     } else {
+        const scene::evaluation::Evaluation evaluation = scene_->evaluate();
         for (const boost::shared_ptr<scene::item::Item>& item : target.items()) {
-            before_.push_back(item->placement());
+            before_.push_back(command::standOf(*item));
+            shown_.push_back(evaluation.pose(*item));
         }
     }
 }

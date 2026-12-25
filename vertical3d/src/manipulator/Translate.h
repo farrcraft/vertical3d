@@ -14,6 +14,7 @@
 
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::manipulator {
 
@@ -21,7 +22,8 @@ namespace v3d::editor::manipulator {
  * Moves the selection: an arrow per axis, and a box at the centre.
  *
  * An axis handle moves along that axis by the drag's component along it. The centre
- * handle moves in the plane of the screen.
+ * handle moves in the plane of the screen. For a target that moves only in a plane,
+ * it moves in that plane, under the cursor.
  **/
 class Translate final : public Manipulator {
  public:
@@ -36,6 +38,15 @@ class Translate final : public Manipulator {
         Motion* motion) const override;
 
  private:
+    /**
+     * How far a drag of the centre handle goes in the plane of the handles' x and y, so that what
+     * was under the cursor stays under it.
+     *
+     * @return false when the plane is near to edge on or the cursor is off it, and offset is as it
+     *         was
+     **/
+    static bool inPlane(const Placement& seat, const Screen& screen, const glm::vec2& from, const glm::vec2& to, glm::vec3* offset);
+
     /**
      * The arrow head at the tip of a handle, as a fraction of the handle's length.
      **/

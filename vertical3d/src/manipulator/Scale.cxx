@@ -47,6 +47,9 @@ void Scale::draw(const Target& target, const Screen& screen,
 
     const Axis axes[3] = { Axis::X, Axis::Y, Axis::Z };
     for (const Axis handle : axes) {
+        if (!offers(seat, handle)) {
+            continue;
+        }
         const glm::vec4 tint = colour(handle);
         const glm::vec3 tip = seat.origin + direction(seat, handle) * seat.size;
         canvas->line(seat.origin, tip, tint);

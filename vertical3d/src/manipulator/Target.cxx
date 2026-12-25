@@ -5,6 +5,7 @@
 
 #include "Target.h"
 
+#include "FlatJoint.h"
 #include "Motion.h"
 
 #include <api/brep/BRep.h>
@@ -21,6 +22,7 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveHandle.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
@@ -149,14 +151,16 @@ Target::Target() :
 Target Target::objects(const scene::Items& items, const scene::evaluation::Evaluation& evaluation) {
     Target target;
     for (const boost::shared_ptr<scene::item::Item>& item : items) {
-        // a manipulator writes a placement, which a 2D joint does not have
-        if (item && item->kind() != scene::item::Item::Kind::Joint2D) {
-            target.items_.push_back(item);
-            target.parents_.push_back(evaluation.placed(item->id()).parent);
-            const scene::Pose pose = evaluation.pose(*item);
-            target.placements_.push_back(pose.placement);
-            target.rests_.push_back(pose.rest.value_or(v3d::type::Transform()));
+        if (!item) {
+            continue;
         }
+        target.items_.push_back(item);
+        const scene::Pose pose = evaluation.pose(*item);
+        Whole whole{ .parent = evaluation.placed(item->id()).parent, .placement = pose.placement, .rest = pose.rest.value_or(v3d::type::Transform()) };
+        if (const boost::shared_ptr<scene::item::flat::Joint> joint = scene::item::as<scene::item::flat::Joint>(item)) {
+            whole.flat.emplace(joint, evaluation);
+        }
+        target.wholes_.push_back(std::move(whole));
     }
     return target;
 }
@@ -267,8 +271,8 @@ glm::vec3 Target::pivot() const {
     glm::vec3 sum(0.0F, 0.0F, 0.0F);
     std::size_t count = 0;
     if (!components_) {
-        for (std::size_t index = 0; index < items_.size(); index++) {
-            sum += glm::vec3(parents_[index] * glm::vec4(stands(index).position, 1.0F));
+        for (const Whole& whole : wholes_) {
+            sum += whole.origin();
             count++;
         }
     } else {
@@ -299,8 +303,14 @@ glm::vec3 Target::pivot() const {
 
 /**
  **/
-v3d::type::Transform Target::stands(std::size_t index) const {
-    return scene::item::posed(rests_[index], placements_[index]);
+v3d::type::Transform Target::Whole::stands() const {
+    return scene::item::posed(rest, placement);
+}
+
+/**
+ **/
+glm::vec3 Target::Whole::origin() const {
+    return flat ? flat->origin() : glm::vec3(parent * glm::vec4(stands().position, 1.0F));
 }
 
 /**
@@ -312,7 +322,26 @@ glm::quat Target::axes() const {
     if (components_) {
         return scene::evaluation::orientation(parts_.empty() ? curves_.front().world : parts_.front().world);
     }
-    return glm::normalize(scene::evaluation::orientation(parents_.front()) * stands(0).rotation);
+    const Whole& first = wholes_.front();
+    return first.flat ? first.flat->axes() : glm::normalize(scene::evaluation::orientation(first.parent) * first.stands().rotation);
+}
+
+/**
+ **/
+bool Target::flat() const noexcept {
+    return !wholes_.empty() && std::ranges::all_of(wholes_, [](const Whole& whole) { return whole.flat.has_value(); });
+}
+
+/**
+ **/
+glm::quat Target::plane() const {
+    if (flat()) {
+        const Whole& first = wholes_.front();
+        if (first.flat) {
+            return first.flat->plane();
+        }
+    }
+    return glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
 }
 
 /**
@@ -326,6 +355,12 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         const glm::vec3 stretched = frame * (spread * (unframe * (point - pivot)));
         return pivot + (motion.turn * stretched) + motion.offset;
     };
+    // how far place() moves a point, with nothing lost to rounding by a motion that only offsets
+    const auto shift = [&](const glm::vec3& point) {
+        const glm::vec3 arm = point - pivot;
+        const glm::vec3 stretched = motion.stretch == glm::vec3(1.0F) ? arm : frame * (spread * (unframe * arm));
+        return (motion.turn * stretched) - arm + motion.offset;
+    };
 
     if (!components_) {
         // the turn is measured in world space and applies on top of the object's rotation in
@@ -333,16 +368,21 @@ void Target::move(const Motion& motion, const glm::vec3& pivot, const glm::quat&
         // scale is in the object's own axes, and goes on the scale the object holds, since a
         // bone's rest may be mirrored
         for (std::size_t index = 0; index < items_.size(); index++) {
-            v3d::type::Transform stood = stands(index);
-            const glm::mat4& parent = parents_[index];
+            Whole& whole = wholes_[index];
+            if (whole.flat) {
+                whole.flat->apply(shift(whole.flat->origin()), motion.turn, motion.stretch, minimum);
+                continue;
+            }
+            v3d::type::Transform stood = whole.stands();
+            const glm::mat4& parent = whole.parent;
             const glm::quat axes = scene::evaluation::orientation(parent);
             const glm::quat turn = glm::inverse(axes) * motion.turn * axes;
             stood.rotation = glm::normalize(turn * stood.rotation);
             const glm::vec3 world(parent * glm::vec4(stood.position, 1.0F));
             stood.position = glm::vec3(glm::inverse(parent) * glm::vec4(place(world), 1.0F));
-            v3d::type::Transform own = scene::item::fromRest(rests_[index], stood);
-            own.scale = glm::max(placements_[index].scale * motion.stretch, glm::vec3(minimum));
-            placements_[index] = own;
+            v3d::type::Transform own = scene::item::fromRest(whole.rest, stood);
+            own.scale = glm::max(whole.placement.scale * motion.stretch, glm::vec3(minimum));
+            whole.placement = own;
             items_[index]->placement(own);
         }
         return;

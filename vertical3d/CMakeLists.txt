@@ -238,6 +238,7 @@ add_library("v3dlib_editor"
 
 	"src/manipulator/Manipulator.h" "src/manipulator/Manipulator.cxx"
 	"src/manipulator/Target.h" "src/manipulator/Target.cxx"
+	"src/manipulator/FlatJoint.h" "src/manipulator/FlatJoint.cxx"
 	"src/manipulator/Motion.h"
 	"src/manipulator/Translate.h" "src/manipulator/Translate.cxx"
 	"src/manipulator/Rotate.h" "src/manipulator/Rotate.cxx"
