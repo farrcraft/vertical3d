@@ -1,6 +1,6 @@
 # Changelog
 
-The changes in each release of Vertical3D that a user of the apps, or a project that uses the
+The changes in each release of Vertical|3D that a user of the apps, or a project that uses the
 api, would notice. The form is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 versions are [semantic versions](https://semver.org/spec/v2.0.0.html). While the major version is
 0, a minor release may break the api, and a patch release never does.

@@ -1,6 +1,6 @@
 # Production Suite: From Script to Screen
 
-What Vertical3D needs to carry a short film from its first storyboard to its final master, and
+What Vertical|3D needs to carry a short film from its first storyboard to its final master, and
 in what order. It covers the editor, moya, the processes around them, the libraries they share,
 and the outside tools the suite works with. It is written for whoever decides what the
 production half of the tree works on next.
@@ -43,7 +43,7 @@ the decisions and the milestones are drawn from.
 
 ## Two halves that stand alone
 
-Vertical3D has two halves.
+Vertical|3D has two halves.
 
 - **Games.** The api libraries and the realtime engine. Games outside this tree and the demos
   inside it prove them.

@@ -8,7 +8,7 @@
 
 /**
  * @namespace v3d
- * The Vertical3D api. Each library is a namespace under this one, named for its directory under
+ * The Vertical|3D api. Each library is a namespace under this one, named for its directory under
  * api/.
  **/
 

@@ -278,10 +278,30 @@ These rules apply to code comments and to every document in [docs/](..) alike.
   "phase N", and no account of how a bug was found. History belongs in git and in the ADRs.
   Plans, roadmaps and [CHANGELOG.md](../../CHANGELOG.md) describe change, and are exempt.
 - **Nothing the reader cannot open.** Do not name other repositories, deleted trees such as
-  rigel or v3dlibs, or issue-tracker IDs. [audits/](../audits) is where the deleted trees'
-  lineage lives.
+  rigel or v3dlibs, or issue-tracker IDs. The public repositories that
+  [README.md](../../README.md#related-repositories) lists are the exception.
+  [audits/](../audits) is where the deleted trees' lineage lives.
 - **No conversational openers** ("And ...", "So ..."), and no editorialising about how bad an
   alternative would have been.
+
+### The project's name
+
+The name is written **Vertical|3D** wherever a person reads it as a name: in documents, in an
+app's captions and in its messages. In a Markdown table the bar is escaped, as `Vertical\|3D`,
+because a bare one starts a new cell.
+
+It is written `Vertical3D` where it is part of a path, an identifier or stored data. Windows does
+not allow the bar in a file name. These are:
+
+- the install directory, the Start menu entries and the directories an app keeps its files in, so
+  also the `organization` an app passes to `run<T>`;
+- the Flatpak's app ID;
+- the `ProductName` in each app's version resource, and the generator named in an exported file;
+- the copyright block at the top of a source file.
+
+The repository, the editor's executable and its directory are `vertical3d`.
+
+The editor's first menu is labelled `Vertical3D`, and the manual names the menu as its label does.
 
 ## Comments
 

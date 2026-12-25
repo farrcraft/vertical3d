@@ -67,6 +67,16 @@ For anyone working inside a library rather than using it.
 | [Demos.md](Demos.md) | The five demos in `demos/`: pong, tetris, voxel, odyssey and diorama |
 | [Imagetool.md](Imagetool.md) | `imagetool`, the command-line image tool |
 
+## Related repositories
+
+The documents here are the reference. These repositories use the editor and moya, or teach them.
+
+| Repository | What it holds |
+|---|---|
+| [vertical3d-books](https://github.com/farrcraft/vertical3d-books) | Illustrated books that teach the editor and moya to artists, and the api libraries to game developers. They are in progress |
+| [vertical3d-v1-reference-project](https://github.com/farrcraft/vertical3d-v1-reference-project) | A short animated film, in progress, made with the editor and moya. It sets the features version 1 needs and shows them working in a real production |
+| [vertical3d-v1-reference-game](https://github.com/farrcraft/vertical3d-v1-reference-game) | A small game in the film's world, planned and not started. It sets the features the engine and the realtime renderer need for version 1, and is to show them working together |
+
 ## The project record
 
 Why things are as they are, and what is planned. These are background reading, not a guide to

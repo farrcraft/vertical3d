@@ -1,6 +1,6 @@
-# The Vertical3D editor manual
+# The Vertical|3D editor manual
 
-The Vertical3D editor is a 3D modelling program. You build a scene of meshes, curves, cameras
+The Vertical|3D editor is a 3D modelling program. You build a scene of meshes, curves, cameras
 and lights, animate it, render it with moya, and save it as a project.
 
 This manual is for someone who models with the editor. It describes what you see and what you

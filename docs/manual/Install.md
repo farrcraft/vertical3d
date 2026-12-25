@@ -1,6 +1,6 @@
-# Install Vertical3D
+# Install Vertical|3D
 
-A release of Vertical3D holds every app: the editor, the offline renderer moya, imagetool, and
+A release of Vertical|3D holds every app: the editor, the offline renderer moya, imagetool, and
 five demos (pong, tetris, voxel, odyssey and diorama). They share one version number.
 
 Download a release from the [releases page](https://github.com/farrcraft/vertical3d/releases).
@@ -29,7 +29,7 @@ full path, from a folder of your own:
 "C:\Program Files\Vertical3D\moya.exe" --version
 ```
 
-An installer for a newer version removes the older one first. To remove Vertical3D, use
+An installer for a newer version removes the older one first. To remove Vertical|3D, use
 **Settings > Apps > Installed apps**.
 
 ### Use the zip
@@ -66,7 +66,7 @@ it over the old one:
 flatpak install --user --reinstall vertical3d-<version>-linux-x86_64.flatpak
 ```
 
-To remove Vertical3D, run `flatpak uninstall --user com.farrcraft.Vertical3D`.
+To remove Vertical|3D, run `flatpak uninstall --user com.farrcraft.Vertical3D`.
 
 ## Where the apps keep your files
 
