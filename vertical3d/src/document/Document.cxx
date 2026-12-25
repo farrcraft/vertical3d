@@ -64,6 +64,7 @@
 #include <vertical3d/src/scene/exchange/Baking.h>
 #include <vertical3d/src/scene/exchange/Export.h>
 #include <vertical3d/src/scene/exchange/Import.h>
+#include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
@@ -178,6 +179,11 @@ Outcome Document::createCurve(scene::item::CurveType type) {
 }
 
 Outcome Document::group(const scene::Items& items) {
+    for (const boost::shared_ptr<scene::item::Item>& item : scene_->uppermost(items)) {
+        if (const std::vector<std::string> slots = scene::cutOff(*scene_, item, nullptr); !slots.empty()) {
+            return v3d::type::fail("group: " + bearing(*item, slots));
+        }
+    }
     const boost::shared_ptr<command::Group> command = boost::make_shared<command::Group>(scene_, items);
     if (command->empty()) {
         return v3d::type::fail("a group gathers items, and none was given");
@@ -431,6 +437,9 @@ Outcome Document::settings(const scene::RenderSettings& settings) {
 }
 
 Outcome Document::reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent) {
+    if (const std::vector<std::string> slots = scene::cutOff(*scene_, item, parent); !slots.empty()) {
+        return v3d::type::fail("parent: " + bearing(*item, slots));
+    }
     const boost::shared_ptr<command::Parent> command = boost::make_shared<command::Parent>(scene_, command::Parent::Move{ .item = item, .parent = parent });
     if (command->empty()) {
         return v3d::type::fail("parent: " + item->name() + " cannot go there, or is there already");

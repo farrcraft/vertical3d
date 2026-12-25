@@ -180,7 +180,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [2](#step-2--the-record-a-figures-images) | The record: a figure's images | `docs/adr` | **0339** | done |
 | [3a](#step-3--the-2d-joint) | The 2D joint in the scene and the document | `api/animation/rig`, `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
 | [3b](#step-3--the-2d-joint) | The 2D joint posed in the views | `src/view`, `src/tool`, `src/manipulator` | — | done |
-| [4a](#step-4--slots-and-regions) | Slots and regions in the scene and the document | `src/scene`, `src/store` | 0338, 0339 | open |
+| [4a](#step-4--slots-and-regions) | Slots and regions in the scene and the document | `src/scene`, `src/store` | 0338, 0339 | done |
 | [4b](#step-4--slots-and-regions) | The commands that build a figure | `src/command`, `src/document`, `src/app` | 0338, 0339 | open |
 | [5a](#step-5--the-figure-in-the-views) | The translation into the engine's rig | `src/scene` | 0332 | open |
 | [5b](#step-5--the-figure-in-the-views) | The figure drawn and picked | `src/view`, `src/tool`, `src/Renderer` | — | open |
@@ -635,6 +635,31 @@ says why.
 
 Cases change each record and check what moves the scene's revision. They save and read a figure,
 and refuse each kind of broken document.
+
+**State, 2026-12-24: 4a is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass, and
+its objects are clean in the `verify` tree. The scene document is at schema version 9. The rules are
+under [Figures](../editor/Scene.md#figures), and the tables are in
+[Files.md](../editor/Files.md#scene-documents). The step added `src/scene/item/flat/`'s `Figure`,
+`Setup`, `Slot`, `Region`, `Attachment`, `Skin` and `Blend`, `src/scene/image/`,
+`src/scene/Figures`, `src/scene/Images.cxx`, the codec `FigureCodec`, and `Figures`, `Images` and
+`Migrations` in `src/store/internal/`. What later steps need to know:
+
+* **The slot list is the draw order**, the back first, so no second list can disagree with it.
+* **`Scene::setup()` changes a figure.** It takes a whole `flat::Setup` and refuses one that does
+  not agree. A new record takes its id from `Scene::nextDocumentId()`, which the caller moves on. A
+  command can keep the setup before and after.
+* **For step 4b.** `Scene::remove()` drops the slots of a joint it takes out, so an undo has to put
+  the setup back. `scene::cutOff()` names the slots a new parent would take from their joints, which
+  Group and Parent refuse. Two things are left: taking a joint to another figure with its slots, and
+  the code that makes an image's path relative to the project and finds the file again.
+* **For step 5a.** `scene::figureWith()` finds an item's figure, `scene::flatJoints()` lists its
+  joints, and `Scene::imageOf()` finds the file of a part. A slot shows an attachment by name, as
+  the engine's rig does, and the first skin is the default.
+* **For steps 7b and 7c.** `Attachment::Shape` is a variant, and the `kind` column of `attachments`
+  names what a row holds.
+* **Only a joint in a figure has a unique name in its rig.** `evaluation::planeOf()` needed no
+  change, since the nearest item above a figure's joint is the figure. A 2D joint in no figure
+  keeps the plane it had.
 
 **4b. The commands that build a figure.**
 

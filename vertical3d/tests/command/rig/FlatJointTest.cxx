@@ -12,11 +12,11 @@
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Rest.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/flat/Pose.h>
-#include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -45,13 +45,13 @@ using v3d::editor::command::Rest;
 using v3d::editor::scene::item::Item;
 
 /**
- * A figure turned in the world by the group it is beneath: a stretched torso, and an arm and a leg
- * beneath the torso. The arm is posed.
+ * A figure turned in the world: a stretched torso, and an arm and a leg beneath the torso. The arm
+ * is posed.
  **/
 struct Figure {
     Figure() :
         scene(boost::make_shared<v3d::editor::scene::Scene>()),
-        body(boost::make_shared<v3d::editor::scene::item::Group>()),
+        body(boost::make_shared<flat::Figure>()),
         torso(add("Torso", { .rest = { .translation = glm::vec2(1.0F, 0.0F), .rotation = 25.0F, .scale = glm::vec2(2.0F, 1.0F) } })),
         arm(add("Arm", { .own = { .translation = glm::vec2(0.0F, 0.5F), .rotation = 40.0F, .scale = glm::vec2(1.0F, 1.25F), .shear = glm::vec2(4.0F, 0.0F) },
             .rest = { .translation = glm::vec2(2.0F, 0.0F), .rotation = 30.0F } })),
@@ -86,7 +86,7 @@ struct Figure {
     }
 
     boost::shared_ptr<v3d::editor::scene::Scene> scene;
-    boost::shared_ptr<v3d::editor::scene::item::Group> body;
+    boost::shared_ptr<flat::Figure> body;
     boost::shared_ptr<flat::Joint> torso;
     boost::shared_ptr<flat::Joint> arm;
     boost::shared_ptr<flat::Joint> leg;
@@ -153,7 +153,7 @@ BOOST_AUTO_TEST_CASE(a_joint_goes_to_the_plane_it_is_moved_to) {
 }
 
 /**
- * Joints grouped stay where they were, in a figure of their own whose plane is the group's.
+ * Joints grouped stay where they were, in the plane of the group.
  **/
 BOOST_AUTO_TEST_CASE(grouped_joints_stay_where_they_were) {
     const Figure figure;
@@ -177,7 +177,7 @@ BOOST_AUTO_TEST_CASE(grouped_joints_stay_where_they_were) {
  **/
 BOOST_AUTO_TEST_CASE(a_name_in_a_rig_is_unique_in_its_figure) {
     const Figure figure;
-    const boost::shared_ptr<v3d::editor::scene::item::Group> other = boost::make_shared<v3d::editor::scene::item::Group>();
+    const boost::shared_ptr<flat::Figure> other = boost::make_shared<flat::Figure>();
     figure.scene->add(other);
     const boost::shared_ptr<flat::Joint> twin = figure.add("Arm", {});
     const boost::shared_ptr<flat::Joint> hand = figure.add("Hand", {});
@@ -210,13 +210,12 @@ BOOST_AUTO_TEST_CASE(a_name_in_a_rig_is_unique_in_its_figure) {
     BOOST_CHECK_EQUAL(made->name(), "Finger");
     BOOST_CHECK_EQUAL(made->rigName(), "Finger.001");
 
-    // the joints of two figures meet in a group
+    // joints that leave their figures keep the names they have, since they are in no rig
     v3d::editor::command::Group group(figure.scene, { figure.arm, twin });
     group.redo();
     BOOST_CHECK_EQUAL(figure.arm->rigName(), "Arm");
-    BOOST_CHECK_EQUAL(twin->rigName(), "Arm.001");
-    group.undo();
     BOOST_CHECK_EQUAL(twin->rigName(), "Arm");
+    group.undo();
 }
 
 /**

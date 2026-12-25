@@ -66,6 +66,7 @@ void Edit::apply(scene::item::Item* item, const Values& values) {
         }
         case scene::item::Item::Kind::Group:
         case scene::item::Item::Kind::Joint:
+        case scene::item::Item::Kind::Figure:
             break;
     }
 }

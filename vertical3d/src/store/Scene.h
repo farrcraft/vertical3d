@@ -11,6 +11,7 @@
 #include <api/material/Material.h>
 #include <api/animation/Curve.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -53,7 +54,13 @@ namespace v3d::editor::store {
  * a kind the scene does not have.
  *
  * Each material is a row of its own, by its id's text, with its name and a JSON payload that
- * MaterialCodec writes. A material no item uses is written as any other is.
+ * MaterialCodec writes. A material no item uses is written as any other is. Each image file is a
+ * row by its id's text as well, with a row for each of its parts.
+ *
+ * Each slot, attachment and skin of a figure is a row of its own, which names the figure. A slot's
+ * place among them is its place in the draw order. They are written and deleted with the figure's
+ * own row. A read refuses a figure whose records do not agree, or that refer to a joint outside it
+ * or to an image the document does not hold.
  *
  * **A save writes only what changed.** The store remembers each item it last wrote or read,
  * with its revision, its place in the order and its parent, for the one document it last wrote
@@ -81,9 +88,10 @@ class Scene final {
      * renders column, so every item they hold is shown in both. Versions 1 to 5 have no
      * geometry tables, so each mesh they hold keeps its geometry in its own row. Versions 1 to 6
      * have no materials table, so they hold no material. Versions 1 to 7 have no deformers table,
-     * so no mesh they hold is deformed.
+     * so no mesh they hold is deformed. Versions 1 to 8 have no images, slots, attachments or skins
+     * table, so they hold no figure.
      **/
-    static constexpr std::int32_t SCHEMA_VERSION = 8;
+    static constexpr std::int32_t SCHEMA_VERSION = 9;
 
     /**
      * The version of a curve's keys, which a curve's row stores beside them.
@@ -118,6 +126,8 @@ class Scene final {
         std::size_t geometries = 0;
         /** How many materials' rows it wrote or deleted. **/
         std::size_t materials = 0;
+        /** How many image files it wrote or deleted, each with its parts. **/
+        std::size_t images = 0;
     };
 
     explicit Scene(const boost::shared_ptr<v3d::log::Logger>& logger);
@@ -189,6 +199,11 @@ class Scene final {
      **/
     using SavedMaterials = std::map<v3d::material::Id, boost::shared_ptr<const v3d::material::Material>>;
 
+    /**
+     * The image files as the document holds them, by their id.
+     **/
+    using SavedImages = std::map<v3d::material::Id, boost::shared_ptr<const scene::image::File>>;
+
  private:
     /**
      * The tables of a scene document at SCHEMA_VERSION.
@@ -251,7 +266,53 @@ class Scene final {
         "  kind TEXT NOT NULL,"
         "  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),"
         "  type_version INTEGER NOT NULL,"
-        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;";
+        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;"
+        "CREATE TABLE images ("
+        "  id TEXT PRIMARY KEY NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;"
+        "CREATE TABLE image_parts ("
+        "  image TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE,"
+        "  id INTEGER NOT NULL,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
+        "  PRIMARY KEY (image, id)) STRICT;"
+        "CREATE TABLE slots ("
+        "  figure INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,"
+        "  id INTEGER NOT NULL,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  joint INTEGER NOT NULL REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
+        "  PRIMARY KEY (figure, id)) STRICT;"
+        "CREATE TABLE attachments ("
+        "  figure INTEGER NOT NULL,"
+        "  id INTEGER NOT NULL,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  slot INTEGER NOT NULL,"
+        "  kind TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
+        "  PRIMARY KEY (figure, id),"
+        "  FOREIGN KEY (figure, slot) REFERENCES slots(figure, id) ON DELETE CASCADE) STRICT;"
+        "CREATE TABLE skins ("
+        "  figure INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,"
+        "  id INTEGER NOT NULL,"
+        "  position INTEGER NOT NULL,"
+        "  name TEXT NOT NULL,"
+        "  type_version INTEGER NOT NULL,"
+        "  payload TEXT NOT NULL CHECK (json_valid(payload)),"
+        "  PRIMARY KEY (figure, id)) STRICT;";
+
+    /**
+     * Remember no document, so the next write to any path writes the whole scene.
+     **/
+    void forget();
 
     boost::shared_ptr<v3d::log::Logger> logger_;
     // the document this store last wrote or read, and its items by document id
@@ -260,6 +321,7 @@ class Scene final {
     SavedCurves curves_;
     SavedGeometries geometries_;
     SavedMaterials materials_;
+    SavedImages images_;
     Written written_;
 };
 

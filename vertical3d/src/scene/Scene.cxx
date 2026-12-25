@@ -9,21 +9,27 @@
 #include <api/brep/BRep.h>
 #include <api/material/Id.h>
 #include <api/material/Material.h>
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/deform/Kinds.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
+#include "Figures.h"
 #include "Properties.h"
 #include "RenderSettings.h"
 #include "RigNames.h"
@@ -35,13 +41,16 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
 #include <map>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -82,6 +91,9 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
             break;
         case item::Item::Kind::Joint2D:
             visitor->visit(boost::static_pointer_cast<item::flat::Joint>(item), placed);
+            break;
+        case item::Item::Kind::Figure:
+            visitor->visit(boost::static_pointer_cast<item::flat::Figure>(item), placed);
             break;
     }
     const auto beneath = walk.tree.find(item->documentId());
@@ -125,6 +137,12 @@ unsigned int Scene::add(const boost::shared_ptr<item::Item>& item) {
     if (item->documentId() == 0) {
         item->documentId(nextDocumentId_++);
     }
+    const boost::shared_ptr<item::flat::Figure> figure = as<item::flat::Figure>(item);
+    if (figure && figure->setup().skins.front().id == 0) {
+        item::flat::Setup given = figure->setup();
+        given.skins.front().id = nextDocumentId_++;
+        put(figure.get(), given);
+    }
     const std::string name = available(item->name(), *item);
     if (name != item->name()) {
         item->name(name);
@@ -158,6 +176,14 @@ bool Scene::remove(unsigned int id) {
             }
         }
     }
+    // a slot goes with its joint, unless the figure that holds it goes too
+    if (const boost::shared_ptr<item::flat::Figure> figure = figureWith(*this, top); figure && !gone.contains(figure->documentId())) {
+        item::flat::Setup left = figure->setup();
+        left.withoutJoints(std::set<std::int64_t>(gone.begin(), gone.end()));
+        if (left != figure->setup()) {
+            put(figure.get(), left);
+        }
+    }
     for (const std::int64_t each : gone) {
         const auto found = documents_.find(each);
         if (found != documents_.end()) {
@@ -183,7 +209,7 @@ bool Scene::parent(unsigned int child, unsigned int parent) {
         return false;
     }
     const boost::shared_ptr<item::Item> above = item(parent);
-    if ((parent != 0 && !above) || !evaluator_.parent(child, parent)) {
+    if ((parent != 0 && !above) || !cutOff(*this, below, above).empty() || !evaluator_.parent(child, parent)) {
         return false;
     }
     if (above) {
@@ -370,6 +396,38 @@ bool Scene::deformers(unsigned int id, const deform::Stack& deformers) {
     }
     revise();
     return true;
+}
+
+/**
+ **/
+Scene::Imaged Scene::hold(const image::File& file) {
+    boost::shared_ptr<image::File> held = boost::make_shared<image::File>(file);
+    std::int64_t next = nextDocumentId_;
+    for (image::Part& part : held->parts) {
+        if (part.id == 0) {
+            part.id = next++;
+        }
+        const boost::shared_ptr<const image::File> other = imageOf(part.id);
+        if ((other && other->id != file.id) || part.id >= next) {
+            return v3d::type::fail("its part '" + part.name + "' has another's id, or one the document has not given");
+        }
+    }
+    if (auto checked = held->check(); !checked) {
+        return std::unexpected(std::move(checked.error()));
+    }
+    if (held->id.nil()) {
+        held->id = v3d::material::Id::make();
+    }
+    std::erase_if(images_, [&held](const boost::shared_ptr<const image::File>& each) { return each->id == held->id; });
+    std::unordered_set<std::string> taken;
+    for (const boost::shared_ptr<const image::File>& other : images_) {
+        taken.insert(other->name);
+    }
+    held->name = unused(held->name.empty() ? "Image" : held->name, taken);
+    images_.insert(std::ranges::find_if(images_, [&held](const boost::shared_ptr<const image::File>& each) { return each->name > held->name; }), held);
+    nextDocumentId_ = next;
+    revise();
+    return held;
 }
 
 /**
@@ -714,6 +772,7 @@ void Scene::clear() noexcept {
     components_.clear();
     evaluator_.clear();
     materials_.clear();
+    images_.clear();
     timeline_ = Timeline();
     renderSettings_ = RenderSettings();
     nextDocumentId_ = 1;

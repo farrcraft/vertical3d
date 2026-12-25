@@ -6,6 +6,7 @@
 #include "Scenes.h"
 
 #include <api/animation/Curve.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Pose.h>
@@ -97,7 +98,18 @@ BOOST_AUTO_TEST_CASE(store_reads_one_name_for_each_joint_of_a_figure) {
     scene.add(root);
     scene.add(arm);
     BOOST_REQUIRE(scene.parent(arm->id(), root->id()));
+    const boost::shared_ptr<flat::Figure> figure = boost::make_shared<flat::Figure>();
+    scene.add(figure);
     v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
+
+    // joints in no figure can share one
+    {
+        v3d::editor::scene::Scene loose;
+        BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->read(scratch.path(), &loose).has_value());
+        BOOST_CHECK_EQUAL(v3d::editor::scene::item::as<flat::Joint>(loose.named("arm"))->rigName(), "root");
+    }
+    BOOST_REQUIRE(scene.parent(root->id(), figure->id()));
     BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
 
     v3d::editor::scene::Scene read;

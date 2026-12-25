@@ -216,6 +216,8 @@ std::string name(Item::Kind kind) {
             return "Joint";
         case Item::Kind::Joint2D:
             return "2D Joint";
+        case Item::Kind::Figure:
+            return "Figure";
     }
     return std::string();
 }

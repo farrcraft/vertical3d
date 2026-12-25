@@ -439,7 +439,7 @@ order. `Scene::add` appends. It also holds the hierarchy, which [Hierarchy](#hie
 
 **Items.** A scene item is a `v3d::editor::scene::item::Item`. It has an id unique within one run
 of the editor, a placement that is a `type::Transform`, and the object selection flag. There are
-seven kinds:
+eight kinds:
 
 | Kind | Class | Holds |
 |---|---|---|
@@ -450,6 +450,7 @@ seven kinds:
 | Curve | `Curve` | A shared `curve::Curves`, any number of curves each of its own type, which its transform places, and a `Style`: whether a render draws it, off by default, and the width it is rendered at. It is drawn and picked through its evaluated points. [Curves.md](../api/Curves.md) describes the types |
 | Joint | `Joint` | A rest pose, and a bone's length and axis, as [Joints](#joints) describes. It is drawn and picked as [a bone](#joints) |
 | 2D Joint | `flat::Joint` | A joint of a cut-out figure, which lies in a plane. It holds numbers, a rest and an inheritance of its own, a bone's length and a name in its rig, as [2D joints](#2d-joints) describes. It is drawn and picked as [a bone](#joints) |
+| Figure | `flat::Figure` | The slots, attachments and skins of a cut-out figure, as [Figures](#figures) describes. Its joints are the 2D joints beneath it. It is drawn and picked as the box a group is |
 
 - **Identity.** Each item has two ids.
   - `Node` gives each item an id from a process-wide counter. It is unique within one run, is
@@ -524,25 +525,24 @@ seven kinds:
     a guide or a proxy, is hidden in renders.
 
   Background: [ADR-0168](../adr/editor/0168-editor-an-item-is-shown-in-views-and-renders-by-two-flags.md)
-- **Revision.** `Item::revision()` moves whenever anything a document saves of the item changes:
-  its name, its placement and what its kind holds. That is a camera's lens, a light's emission, a
+- **Revision.** `Item::revision()` moves whenever anything a document saves of the item changes: its
+  name, its placement and what its kind holds. That is a camera's lens, a light's emission, a
   curve's style, a joint's rest, length and axis, a mesh's or a curve's geometry, and the materials
-  and the deformers a mesh has. For a 2D joint it is all of its pose, its length and its name in
-  the rig. The revision is the item's own count of changes, which the name's setter, every
-  placement setter and every setter of what its kind holds adds one to. A mesh adds
-  `BRep::changes()` to it, and a curve `Curves::changes()`. A setter that writes what is already
-  there counts too. Each count only goes up, so the sum moves exactly when one of them does. A
-  change of selection does not move it. A save writes an item again only when its revision has
-  moved.
-- **The scene's revision.** `Scene::revision()` moves whenever anything the scene shows changes.
-  It is two counts. The first is the scene's own, which an item added or removed, a link, a
-  curve, a material, the frame, the timeline, the render settings, the unit and the next document
-  id each move. It is taken from one count every scene shares, so no two scenes have the same
-  revision.
-  The second is the sum of its items' revisions. Between two of the scene's own changes it holds
-  the same items, and each of their counts only goes up, so the sum moves with every change to
-  one. A reader that keeps what it made from the scene compares revisions to know whether to
-  make it again.
+  and the deformers a mesh has. For a 2D joint it is all of its pose, its length and its name in the
+  rig, and for a figure its slots, attachments and skins. The revision is the item's own count of
+  changes, which the name's setter, every placement setter and every setter of what its kind holds
+  adds one to. A mesh adds `BRep::changes()` to it, and a curve `Curves::changes()`. A setter that
+  writes what is already there counts too. Each count only goes up, so the sum moves exactly when
+  one of them does. A change of selection does not move it. A save writes an item again only when
+  its revision has moved.
+- **The scene's revision.** `Scene::revision()` moves whenever anything the scene shows changes. It
+  is two counts. The first is the scene's own. An item added or removed, a link, a curve, a material
+  and an image file each move it. The frame, the timeline, the render settings, the unit and the
+  next document id do too. It is taken from one count every scene shares, so no two scenes have the
+  same revision. The second is the sum of its items' revisions. Between two of the scene's own
+  changes it holds the same items, and each of their counts only goes up, so the sum moves with
+  every change to one. A reader that keeps what it made from the scene compares revisions to know
+  whether to make it again.
 - **Kinds.** `Item::kind()` names an item's class, and `as<T>(item)` casts to that class, or
   gives an empty pointer for any other kind. `Scene::mesh(id)` is the typed lookup for a mesh,
   and `Scene::item(id)` finds any kind.
@@ -558,8 +558,8 @@ seven kinds:
   scene puts it. Every `visit` is pure, so a new kind does not compile until each visitor handles
   it. The walk is depth first: an item, then everything beneath it, then `leave()` for it.
   `WireframeVisitor`, `RIBExportVisitor` and `Picker` work this way. The wireframe draws a camera, a
-  light or a group as its glyph and a joint of either kind as a bone, the picker picks it by those
-  lines, and the export writes each light. A curve is drawn and picked as lines between its
+  light, a group or a figure as its glyph and a joint of either kind as a bone. The picker picks it
+  by those lines, and the export writes each light. A curve is drawn and picked as lines between its
   evaluated points, through its world matrix, and always drawn, whichever kinds a view hides.
 - **Not the views' cameras.** Each viewport owns its camera. `engine::CameraProfiles` holds the
   camera profiles read from `data/cameras.json`, and the layout names one profile per view. A
@@ -652,7 +652,8 @@ share one `BRep`.
 - **The links.** The scene holds each link, naming both ends by document id. Every link has both
   ends in the scene. `Scene::parent(child, parent)` sets one, and a parent of 0 clears it. It
   refuses an item that is not in the scene, an item as its own parent, and a parent that is
-  beneath the child. The graph finds the last two, as links that would make a cycle.
+  beneath the child. The graph finds the last two, as links that would make a cycle. It also
+  refuses a move that takes a joint from [a figure](#figures) whose slots stand on it.
   `Scene::parent(id)`, `children(id)` and `ancestors(id)` read the links. `children(0)` gives the
   items with no parent. Siblings come in the scene's order.
 - **The evaluation.** `Scene::evaluate()` finds where every item is. An item's local matrix is its
@@ -796,9 +797,11 @@ A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine place
 [rig's joints](../api/Animation.md#cut-out-rigs), and its bone runs along its own +x.
 
 - **Its plane.** A 2D joint lies in the plane z = 0 of a space, which is that of the nearest item
-  above it that is not a 2D joint, or the world's. The 2D joints that lie in one item's space are
-  one figure. An item of another kind beneath a 2D joint is placed as beneath any other, and a 2D
-  joint beneath that item starts a figure of its own.
+  above it that is not a 2D joint, or the world's. An item of another kind beneath a 2D joint is
+  placed as beneath any other, and a 2D joint beneath that item lies in that item's plane.
+- **Its figure.** When the item whose plane it lies in is a [figure](#figures), the joint is one of
+  that figure's. A 2D joint beneath a group, or beneath nothing, is in no figure. It is placed,
+  posed and keyed the same way.
 - **Its numbers.** `pose()` is a `flat::Pose`: the joint's own numbers, its rest, and what it
   inherits. Each of the first two is a `flat::Placement`: a translation along x and y, one angle, a
   scale along x and y, and a shear, which is an angle for each axis. Angles are in degrees,
@@ -825,25 +828,27 @@ A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine place
   it did at the current frame. That is refused beneath a parent scaled to nothing. A choice left out
   is `normal`.
 - **Its name in the rig.** A file and a clip name a joint by its `rigName()`, which no other joint
-  of its figure has. It is the item's name, unless the joint has a `givenName()`. An item's name is
-  unique in the whole scene, so two figures can each have a `root` only by names given for the rig.
-  `joint::rig_name` gives the 2D joint `item` the name `name`, and an empty one takes it away. A
-  name another joint of the figure has gains a number, as an item's does. A new parent, a group or a
-  document can put a joint into a figure that has its name, and its name then gains a number too. An
-  item that names its joint in the rig is not renamed to a name the rig has.
+  of its figure has. Joints in no figure can share one. It is the item's name, unless the joint has
+  a `givenName()`. An item's name is unique in the whole scene, so two figures can each have a
+  `root` only by names given for the rig. `joint::rig_name` gives the 2D joint `item` the name
+  `name`, and an empty one takes it away. A name another joint of the figure has gains a number, as
+  an item's does. A new parent or a document can put a joint into a figure that has its name, and
+  its name then gains a number too. An item that names its joint in the rig is not renamed to a name
+  the rig has.
 - **Placed by an evaluation.** `Placed::flat` holds the world matrix of the figure's space and the
   joint's matrix in it. `flat::compose()` makes that matrix from the parent's, through
   `rig::compose()`, and `flat::localise()` takes it apart again. Many placements give one matrix, so
   `localise()` is given the placement the joint had. It returns the nearest angle, with the same
   axis mirrored and the same shear of x.
 - **Making one.** Create > 2D Joint (`create::joint_2d`) makes one as `create::joint` makes a joint.
-  It is how a figure's first joint is made. What either command makes beneath a 2D joint is a 2D
+  It is how the first of a chain is made. What either command makes beneath a 2D joint is a 2D
   joint. A `translation` whose z is not 0 is refused.
 - **Moving one to another parent**, or into a group, changes its rest and leaves its own numbers and
-  its keys. It stays exactly where it was, whatever its new parent's shear, when its new figure lies
-  in the same plane. In another plane it keeps what lies in that plane. Beneath a parent scaled to
+  its keys. It stays exactly where it was, whatever its new parent's shear, when it lies in the same
+  plane as before. In another plane it keeps what lies in that plane. Beneath a parent scaled to
   nothing it keeps its rest. A group made of items of one parent with a 2D joint among them is
-  placed at z = 0, so the joint stays in its plane.
+  placed at z = 0, so the joint stays in its plane. A joint that a figure's slots stand on, or that
+  is above one, cannot leave its figure either way, and the refusal names the slots.
 - **Taking the pose as the rest.** `joint::rest` takes 2D joints as it takes others. With
   `keep_motion` a 2D joint moves as it did at every frame, between its keys too.
 - **Posing one in a view.** A manipulator moves, turns and scales a 2D joint in its figure's plane,
@@ -857,6 +862,51 @@ A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine place
   that inherits less is noted and can stand elsewhere in the file.
 
 Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md)
+
+### Figures
+
+A `flat::Figure` is a cut-out figure. Its joints are the 2D joints beneath it with nothing but 2D
+joints between, and they lie in its plane. `scene::figureWith()` finds the figure an item is in. The
+rest of it is a `flat::Setup`: its slots, their attachments and its skins. `Figure::setup()` gives
+it, and `Scene::setup()` puts another in its place.
+
+- **Every record has a document id and a name.** The scene gives the ids from the same count as an
+  item's, and never gives one twice. `Figure::revisionOf(id)` moves when that record changes, and
+  any change moves the figure's own revision.
+- **A slot** stands on one joint and shows one attachment, or none. It holds what it shows at rest,
+  its colour, an optional dark colour and a blend mode: `normal`, `additive`, `multiply` or
+  `screen`. Slot names are unique in the figure.
+- **The setup draw order** is the order of the slots in the list, the back first.
+- **An attachment** belongs to one slot. A `flat::Region` is a rectangle that shows an image. It has
+  a translation, an angle, a scale and a size in its joint's space, and a colour. It can hold a
+  sequence of images, of which it shows one at rest.
+- **A skin** is a set of the figure's attachments. The first is the default skin, which every figure
+  has. A slot shows an attachment by name, and the skin says which attachment has the name. Two
+  attachments of a slot can share a name when no skin holds both.
+- **A setup that does not agree is refused**, and the reason names the record. A slot's joint has to
+  be one of the figure's, an image has to be in the scene, and the name a slot shows has to be one
+  that some skin gives it. `Setup::check()` holds every rule.
+- **A joint keeps its slots.** Removing a joint from the scene takes out the slots on it, their
+  attachments and what the skins hold of them. A joint that slots stand on, or that is above one,
+  cannot leave its figure. `scene::cutOff()` names the slots a move would cut off.
+- **Export.** A figure is written to glTF and USD as a node and to RIB as a block, with its joints
+  beneath it. An export to glTF or USD notes the slots it leaves out. The views and a render draw
+  none of what its slots show.
+
+**Image files.** The scene holds one `image::File` for each image its figures show, in a list of
+their own as materials are. It has a UUID, a name no other has, the file's path, its size in pixels
+and how many pixels make a unit. It holds no pixels.
+
+- **Its parts** are what a region shows. An `image::Part` is the whole image or a rectangle of it,
+  in pixels from the top left corner, with a document id and a name. A region names the part by its
+  id, so a file that moves is changed in one place.
+- **The path** is relative to the project's directory for a file inside it, and whole for any other.
+- **An edit replaces the file's record**, as a material's does. `Scene::add()`, `Scene::replace()`
+  and `Scene::removeImage()` change the list, and each moves the scene's revision. A part that a
+  region shows cannot be taken out, and `Scene::showing(part)` lists what shows it.
+
+Background: [ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md),
+[ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
 
 ### Deformers
 

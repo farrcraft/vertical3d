@@ -38,15 +38,13 @@ struct RigName final {
 /**
  * An item, when it is a 2D joint, and every 2D joint beneath it through 2D joints alone.
  * @param item an item of the scene, or none for the 2D joints that are beneath nothing
- * @return the joints, each after its parent. For an item that is not a 2D joint they are those of
- *         the figures that lie in its space
+ * @return the joints, each after its parent. For a figure they are its joints
  **/
 FlatJoints flatJoints(const Scene& scene, const boost::shared_ptr<item::Item>& item);
 
 /**
- * The joints of the figure a 2D joint would join beneath an item. They are those that lie in the
- * same space: the space of the nearest item above that is not a 2D joint, or the world's. No two of
- * them have the same rigName().
+ * The joints of the figure a 2D joint would join beneath an item, each after its parent. No two of
+ * them have the same rigName(). There are none when figureWith() finds no figure for the item.
  * @param item an item of the scene, or none for no parent
  **/
 FlatJoints figureOf(const Scene& scene, const boost::shared_ptr<item::Item>& item);

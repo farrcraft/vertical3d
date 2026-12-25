@@ -227,6 +227,7 @@ bool ViewPort::Visible::item(const scene::item::Item& item) const noexcept {
         return joints;
     case scene::item::Item::Kind::Group:
     case scene::item::Item::Kind::Curve:
+    case scene::item::Item::Kind::Figure:
         return true;
     }
     return false;

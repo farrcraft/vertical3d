@@ -17,6 +17,7 @@
 #include <api/log/Logger.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
@@ -40,6 +41,11 @@
  * kind of item, the comparison of two items, and changing or querying a saved document directly.
  **/
 namespace v3d::editor::store::scenes {
+
+/**
+ * Takes a document's tables for figures and images out, as an earlier build's document has none.
+ **/
+inline constexpr const char* DROP_FIGURES = "DROP TABLE attachments; DROP TABLE slots; DROP TABLE skins; DROP TABLE image_parts; DROP TABLE images; ";
 
 /**
  * A scene document in the temporary directory, removed before and after the test.
@@ -226,6 +232,10 @@ inline void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, 
             BOOST_CHECK_EQUAL(expected.givenName(), actual.givenName());
             break;
         }
+        case v3d::editor::scene::item::Item::Kind::Figure:
+            BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(left)->setup() ==
+                v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(right)->setup());
+            break;
     }
 }
 

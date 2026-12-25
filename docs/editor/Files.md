@@ -49,16 +49,16 @@ A scene document is a SQLite database, read and written by `v3d::editor::store::
 
 **The header.** The database's `application_id` is `0x56334453` ("V3DS"), so a database another
 program wrote is refused. Its `user_version` is the version of the tables,
-`store::Scene::SCHEMA_VERSION`, which is 8.
+`store::Scene::SCHEMA_VERSION`, which is 9.
 
-**The tables.** All eight are `STRICT`, so a value of the wrong type is refused as it is written.
+**The tables.** All thirteen are `STRICT`, so a value of the wrong type is refused as it is written.
 
 | Table | Column | Holds |
 |---|---|---|
 | `meta` | `key`, `value` | `next_id`: the document id the next new item is given. `rate`, `start`, `end` and `frame`: the timeline, each of which keeps its default when it is missing. `auto_key`: 1 when an edit sets a key, and off when it is 0 or missing. `length_unit`: the unit of length, by its symbol (`mm`, `cm`, `m`, `km`, `in` or `ft`), which is metres when it is missing. `render_width`, `render_height` and `render_samples`: the render settings, each of which keeps its default when it is missing. `render_device`: the device that renders, `cpu` or `gpu`, which is the CPU when it is missing. A document that names another device is refused. A key the build does not read, such as the `render_hider` an older build wrote, is passed over |
 | `items` | `id` | The item's document id, the primary key |
 | | `position` | The item's place in the scene's order, from 0 |
-| | `kind` | `mesh`, `camera`, `light`, `group`, `curve`, `joint` or `joint2d` |
+| | `kind` | `mesh`, `camera`, `light`, `group`, `curve`, `joint`, `joint2d` or `figure` |
 | | `type_version` | The version of the kind's payload and blobs |
 | | `tx`, `ty`, `tz` | The translation |
 | | `rx`, `ry`, `rz`, `rw` | The rotation, a quaternion |
@@ -93,6 +93,27 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `enabled` | 1 when it is on, and 0 when it is off |
 | | `type_version` | The version of its payload, `store::Scene::DEFORMER_VERSION`, which is 1 |
 | | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. The table checks that it is JSON |
+| `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
+| | `name` | What the image file is called |
+| | `type_version` | The version of its payload, which is 1, as is that of each table below |
+| | `payload` | `path`, `size` as two whole numbers of pixels, and `pixels_per_unit`, above zero |
+| `image_parts` | `image` | The image file it is a part of. Deleting the file's row deletes its parts |
+| | `id` | The part's document id, which with `image` is the primary key |
+| | `position` | Its place among the file's parts, from 0 |
+| | `name`, `type_version` | What it is called, and the version of its payload |
+| | `payload` | `area`: `null` for the whole image, or the left, the top, the width and the height of a rectangle in pixels |
+| `slots` | `figure` | The figure item it is in. Deleting the item deletes its slots, and so its attachments, and its skins |
+| | `id` | Its document id, which with `figure` is the primary key |
+| | `position` | Its place in the setup draw order, from 0 at the back |
+| | `name`, `type_version` | What it is called, and the version of its payload |
+| | `joint` | The document id of the 2D joint it stands on. It references `items(id)`, checked when the write commits |
+| | `payload` | `shows`, the name of the attachment shown at rest, or empty. `colour`, four numbers. `dark`, three numbers or `null`. `blend`: `normal`, `additive`, `multiply` or `screen` |
+| `attachments` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The position is its place among the figure's attachments |
+| | `slot` | The id of its slot, in the same figure |
+| | `kind` | `region` |
+| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest |
+| `skins` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The skin at position 0 is the default one |
+| | `payload` | `attachments`, a list of the ids of the attachments it holds |
 
 **The kinds**, a mesh at version 3 and the others at version 2. Every kind's payload
 holds `order`, the item's rotation order, as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what
@@ -104,18 +125,19 @@ the table gives:
 | `camera` | `projection` (`perspective` or `orthographic`), `fov` in degrees, `extent`, `clipping` as `[near, far]` | None |
 | `light` | `type` (`point`, `distant` or `spot`), `colour` as three numbers, `intensity`, `cone` and `delta` in radians | None |
 | `group` | `{}` | None |
+| `figure` | `{}`, since its slots, attachments and skins are rows of their own | None |
 | `joint` | `rest_translation` and `rest_scale` as three numbers each, the scale zero on no axis, `rest_rotation`, a quaternion as x, y, z and w, `length`, zero or more, and `axis`, one of `x`, `y`, `z`, `-x`, `-y` and `-z`. The row's own translation, rotation and scale are measured from the rest | None |
 | `joint2d` | `translation` and `scale` as two numbers each, `rotation`, an angle, and `shear`, two angles, all in degrees. `rest_translation`, `rest_scale`, `rest_rotation` and `rest_shear` hold the rest the same way, the scale zero on no axis. `length`, zero or more, `inherit`, one of [the five choices](Scene.md#2d-joints), and `rig_name`, empty for a joint its rig names as the item is. The row's own translation, rotation and scale are not read | None |
 | `curve` | `renders`, a boolean, `width`, above zero, and `resolution`, a whole number from 1 to 1024 | `curves`: 6 unsigned 32-bit integers each, the type (0 poly, 1 Bezier, 2 Catmull-Rom, 3 NURBS), whether it is closed, whether it is weighted, the order, the number of points and the number of knots. `points`: 3 floats each, a Bezier point as its position then its left and right handle. `handles`: 2 bytes per Bezier point, the left and right handle type (0 free, 1 aligned, 2 vector, 3 automatic). `weights`: a float per point of a weighted NURBS curve. `knots`: the floats of each NURBS curve's own knots |
 
 **Each kind has a codec.** `Codec` in `src/store/codec/Codec.h` writes and reads what a kind adds:
 its name, its version, its payload and its blobs. `MeshCodec`, `CameraCodec`, `LightCodec`,
-`GroupCodec`, `CurveCodec`, `JointCodec` and `FlatJointCodec` are the seven. `codecOf(kind)` finds
-one by kind, and `codecNamed(name)` by the name a row carries. `store::Scene` writes and reads what
-every item shares, and hands the rest to the codec. A codec's `read()` returns the item, or a
-`type::Failure` that says why the row is not one. A new kind of item is a new codec, returned from
-`codecOf()`. `codecOf()` switches on every kind, so a kind with no codec does not compile.
-`codecs()`, the list of every codec, is built from it.
+`GroupCodec`, `CurveCodec`, `JointCodec`, `FlatJointCodec` and `FigureCodec` are the eight.
+`codecOf(kind)` finds one by kind, and `codecNamed(name)` by the name a row carries. `store::Scene`
+writes and reads what every item shares, and hands the rest to the codec. A codec's `read()` returns
+the item, or a `type::Failure` that says why the row is not one. A new kind of item is a new codec,
+returned from `codecOf()`. `codecOf()` switches on every kind, so a kind with no codec does not
+compile. `codecs()`, the list of every codec, is built from it.
 
 **A mesh's geometry is a record of its own.** Each `BRep` the scene's mesh items show is one row
 of `geometry`, and each mesh item's payload names it. Mesh items that share a `BRep` name one
@@ -178,12 +200,12 @@ on the edge it was on.
 **Reading.** `store::Scene::read` replaces the whole scene, in the saved order, with the saved
 document ids and parents, and nothing comes back selected. It returns a `type::Failure`, and
 leaves the scene untouched, if any of the following is true. The reason names the document, then
-the item, curve, material or deformer at fault, then what is wrong with it. A null scene is a
+the item or the other record at fault, then what is wrong with it. A null scene is a
 caller's bug and throws `std::invalid_argument`.
 
 - the file is not a database, or its `application_id` is not the editor's
-- its schema version, or any item's, geometry's, material's or deformer's type version, is newer
-  than this build's, or is one no build wrote
+- its schema version, or the type version of any record, is newer than this build's, or is one no
+  build wrote
 - an item's kind is not one this build reads
 - a payload is missing a field its version defines, has one it does not define, or has a value
   of the wrong type or out of range. An `order` that is not one of the six is out of range
@@ -213,13 +235,22 @@ caller's bug and throws `std::invalid_argument`.
   another's in the stack, or its id is not one the document has given
 - a deformer lacks a number for one of its kind's settings, has one for a setting there is not, or
   has one outside the setting's range
+- an image file's id is not a UUID in lower case, or its path is empty
+- an image file's size or its pixels to a unit are not above zero, or a part's rectangle is not
+  within the size
+- a figure's slot stands on an item that is not one of the figure's joints
+- a slot, an attachment or a skin breaks one of [the rules of a figure](Scene.md#figures), such as a
+  region that shows an image part the document does not hold
+- an id of an image part, a slot, an attachment or a skin is another record's, or is not one the
+  document has given
 - the timeline's rate is not a positive number, its range runs backwards, or its frame is
   outside the range
 - the unit of length is a symbol this build does not have
 
 A material's values are not checked against its shader's ranges, so a document with one out of range
 reads. A material whose name an earlier one has reads with a number after its name, and the next
-save writes that name.
+save writes that name. An image file reads the same way. An image file that is missing from the disk
+does not stop a read, since its record is all a read needs.
 
 **Writing.** `store::Scene::write` writes in one transaction. A write that fails at any point leaves
 the document as the last save left it, and a document the write was making is removed. It returns
@@ -231,7 +262,8 @@ overwritten.
 and for each item in it the item itself, its revision, its place in the order and its parent. A
 write to that document:
 
-- writes the row and the blobs of each item that is new, or whose revision has moved
+- writes the row and the blobs of each item that is new, or whose revision has moved. A figure's
+  slots, attachments and skins are written with it
 - gives a new `position` and `parent` to each item whose place or parent alone changed, and writes
   nothing else of it. A parent belongs to the scene rather than to the item, so a change of parent
   does not move the item's revision
@@ -244,6 +276,7 @@ write to that document:
   does not move the item's revision
 - writes the row of each material that is new or differs from the one saved, and deletes the row of
   each the scene no longer holds
+- does the same for each image file, whose parts are written with it
 - writes `next_id`, the timeline, the render settings and the unit of length
 
 An item's material is written only for a slot its geometry has, and only when the scene holds the
@@ -272,25 +305,26 @@ that does not move it is not saved.
 Schema version 1 has no `parent` column, and versions 1 and 2 have no `curves` table. Versions
 1 to 3 have no `name` column, and versions 1 to 4 have no `views` or `renders` column.
 Versions 1 to 5 have no `geometry` or `geometry_buffers` table, and versions 1 to 6 have no
-`materials` table. Versions 1 to 7 have no `deformers` table. A read takes an older document
+`materials` table. Versions 1 to 7 have no `deformers` table. Versions 1 to 8 have none of the
+tables from `images` to `skins`, and so hold no figure. A read takes an older document
 as it is. Every item of a version 1 document is at the top of the scene, and nothing in a
 version 1 or 2 document is animated. Every item of a version 1 to 3 document has an empty name,
 and every item of a version 1 to 4 document is shown in the views and in renders. A version 1 to 6
 document has no materials, and no mesh of a version 1 to 7 document is deformed. The first
-write to it adds what it lacks and sets the version to 8, in the same transaction as the rest of
+write to it adds what it lacks and sets the version to 9, in the same transaction as the rest of
 the write.
 
 A mesh and the geometry are at version 3, the other kinds and the materials at version 2, and the
-curves and the deformers at version 1. A material at version 1 has no `position` on its shaders
-and nodes, and reads with none. Its row is written at version 2 when the material changes. A
-geometry at version 1 has its three blobs alone, and reads with no attributes, so every face is
-flat. One at version 2 has no `slots` blob, and reads with no material slots. A mesh at version 2
-has no `materials`, and reads with none on any slot. The first write to the document writes every
-geometry at an older version again at version 3, under its id, whether it changed or not. A row at
-version 1 of its kind has no `order` in its payload, and its item turns in `XYZ`. A mesh at
-version 1 has an empty payload and holds its geometry's three blobs in `buffers`, so each one
-reads back with geometry of its own. A read takes such a row as it is. The first write to the
-document writes every row at an older version again at its kind's version, whether its item
+curves, the deformers, the image files and a figure's records at version 1. A material at version 1
+has no `position` on its shaders and nodes, and reads with none. Its row is written at version 2
+when the material changes. A geometry at version 1 has its three blobs alone, and reads with no
+attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no material
+slots. A mesh at version 2 has no `materials`, and reads with none on any slot. The first write to
+the document writes every geometry at an older version again at version 3, under its id, whether it
+changed or not. A row at version 1 of its kind has no `order` in its payload, and its item turns in
+`XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in `buffers`,
+so each one reads back with geometry of its own. A read takes such a row as it is. The first write
+to the document writes every row at an older version again at its kind's version, whether its item
 changed or not.
 
 **Reading sets the frame.** Once a document is read, its timeline's frame is the current one,
@@ -302,7 +336,8 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 [ADR-0103](../adr/editor/0103-editor-items-have-persistent-document-ids.md),
 [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md),
 [ADR-0105](../adr/editor/0105-editor-animation-is-scalar-curves-on-item-properties.md),
-[ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md)
+[ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md),
+[ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
 
 ## Open, Save and Save As
 

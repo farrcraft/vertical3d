@@ -141,7 +141,7 @@ class Document final {
     Outcome rest(const scene::Items& items, command::Rest::Keep keep);
 
     /**
-     * Gather items beneath a new group.
+     * Gather items beneath a new group. A joint that slots stand on cannot be one of them.
      **/
     Outcome group(const scene::Items& items);
 
@@ -249,7 +249,8 @@ class Document final {
 
     /**
      * Put an item beneath another, or beneath none. It keeps its place in the world. An item
-     * cannot go beneath itself or what is beneath it, and one already there changes nothing.
+     * cannot go beneath itself or what is beneath it, and one already there changes nothing. A
+     * joint that slots stand on cannot leave its figure.
      * @param parent what it goes beneath, or empty for none
      **/
     Outcome reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent);
@@ -491,6 +492,11 @@ class Document final {
      * @return names in one line, parted by commas
      **/
     static std::string joined(const std::vector<std::string>& names);
+
+    /**
+     * @return why a joint cannot leave its figure, naming the slots that would lose their joint
+     **/
+    static std::string bearing(const scene::item::Item& joint, const std::vector<std::string>& slots);
 
     /**
      * @return a count of keys, singular for one: "1 key", "3 keys"

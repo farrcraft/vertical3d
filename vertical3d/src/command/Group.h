@@ -7,7 +7,6 @@
 
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <string>
@@ -31,8 +30,8 @@ namespace v3d::editor::command {
  * and takes a rest instead, as movedUnder() says.
  *
  * A 2D joint in the group lies in the plane at z = 0 of the group, so a group of items of one
- * parent with a 2D joint among them is placed on that plane. The joint is then the topmost of a
- * figure of its own, and one whose name another joint there has in the rig takes another.
+ * parent with a 2D joint among them is placed on that plane. The joint is then in no figure, so
+ * nothing is grouped when a slot stands on one of the joints.
  *
  * Everything is worked out when the command is made, from the scene as it stands then, and
  * redo() and undo() only apply it.
@@ -55,7 +54,7 @@ class Group final : public Command {
     const boost::shared_ptr<scene::item::Group>& group() const noexcept;
 
     /**
-     * @return whether there is anything to group. A command with nothing does nothing
+     * @return whether nothing is grouped. The command then does nothing
      **/
     bool empty() const noexcept;
 
@@ -73,7 +72,6 @@ class Group final : public Command {
     // the group's own parent, or empty when it has none
     boost::shared_ptr<scene::item::Item> parent_;
     std::vector<Member> members_;
-    std::vector<scene::RigName> names_;
 };
 
 };  // namespace v3d::editor::command

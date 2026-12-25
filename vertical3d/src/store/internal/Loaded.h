@@ -33,6 +33,7 @@ struct Loaded {
     scene::Items items;
     std::vector<Animated> curves;
     scene::Materials materials;
+    scene::Images images;
     scene::Timeline timeline;
     scene::RenderSettings render;
     scene::Length length = scene::Length::Metre;

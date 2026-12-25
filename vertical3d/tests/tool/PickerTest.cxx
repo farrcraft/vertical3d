@@ -21,6 +21,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Joint.h>
@@ -259,6 +260,13 @@ BOOST_AUTO_TEST_CASE(picker_beneath_test) {
     scene.add(flat);
     BOOST_CHECK_EQUAL(picker.pick(scene, *view, screen(view, glm::vec3(-0.5F - v3d::editor::view::bone::Figure::BALL, 0.5F, 0.0F)),
         v3d::editor::selection::SelectMask::Object).item, flat->id());
+
+    // a figure is picked by its box, as a group is
+    const boost::shared_ptr<v3d::editor::scene::item::flat::Figure> figure = boost::make_shared<v3d::editor::scene::item::flat::Figure>();
+    figure->translation(glm::vec3(0.5F, 0.5F, 0.0F));
+    scene.add(figure);
+    BOOST_CHECK_EQUAL(picker.pick(scene, *view, screen(view, glm::vec3(0.5F + v3d::editor::view::GROUP_REACH, 0.5F, 0.0F)),
+        v3d::editor::selection::SelectMask::Object).item, figure->id());
 }
 
 /**

@@ -17,6 +17,7 @@
 #include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -173,6 +174,7 @@ class RIBExportVisitor final : public scene::Visitor {
     void visit(const boost::shared_ptr<scene::item::Group>& group, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::Curve>& curve, const scene::evaluation::Placed& placed) override;
     void visit(const boost::shared_ptr<scene::item::Bone>& joint, const scene::evaluation::Placed& placed) override;
+    void visit(const boost::shared_ptr<scene::item::flat::Figure>& figure, const scene::evaluation::Placed& placed) override;
 
     /**
      * Close the item's block, if a mesh inside it opened it.

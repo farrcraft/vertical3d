@@ -284,7 +284,7 @@ BOOST_AUTO_TEST_CASE(properties_added_test) {
     // number is read back from a pose as it was written, and moves only its own path
     for (const v3d::editor::scene::item::Item::Kind kind : { v3d::editor::scene::item::Item::Kind::Mesh, v3d::editor::scene::item::Item::Kind::Camera,
         v3d::editor::scene::item::Item::Kind::Light, v3d::editor::scene::item::Item::Kind::Group, v3d::editor::scene::item::Item::Kind::Curve,
-        v3d::editor::scene::item::Item::Kind::Joint }) {
+        v3d::editor::scene::item::Item::Kind::Joint, v3d::editor::scene::item::Item::Kind::Figure }) {
         const std::vector<std::string>& paths = v3d::editor::scene::properties(kind);
         const std::span<const v3d::editor::scene::Pose::Property> added = v3d::editor::scene::added(kind);
         BOOST_REQUIRE_EQUAL(paths.size(), 9U + added.size());

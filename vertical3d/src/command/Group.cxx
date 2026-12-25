@@ -8,15 +8,14 @@
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
-#include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
 #include <cstddef>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -44,7 +43,8 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
             gathered.push_back(item);
         }
     }
-    if (gathered.empty()) {
+    const auto held = [this](const boost::shared_ptr<scene::item::Item>& item) { return !scene::cutOff(*scene_, item, nullptr).empty(); };
+    if (gathered.empty() || std::ranges::any_of(gathered, held)) {
         return;
     }
 
@@ -77,23 +77,19 @@ Group::Group(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& i
 
     const std::optional<scene::evaluation::Placed> above = parent_ ? std::optional(evaluation.placed(parent_->id())) : std::nullopt;
     const scene::evaluation::Placed placed = scene::evaluation::under(scene::pose(*group_), above ? &*above : nullptr);
-    scene::FlatJoints joining;
     for (std::size_t index = 0; index < members_.size(); index++) {
         Member& member = members_[index];
         const scene::Pose pose = evaluation.pose(*member.item);
-        if (isFlat(member)) {
-            member.after = movedUnder(*member.item, pose, evaluation.placed(member.item->id()).world, &placed);
-            std::ranges::copy(scene::flatJoints(*scene_, member.item), std::back_inserter(joining));
-        } else if (member.parent == parent_) {
+        if (!isFlat(member) && member.parent == parent_) {
             // the group only moves the origin, so the rest of the placement carries over exactly
             shown[index].position -= centre;
             member.after = moved(*member.item, pose, shown[index]);
         } else {
-            // the world matrix less the group's offset, taken apart. Any shear it holds is lost
+            // the world matrix less the group's offset, taken apart. Any shear it holds is lost,
+            // but for a 2D joint's
             member.after = movedUnder(*member.item, pose, evaluation.placed(member.item->id()).world, &placed);
         }
     }
-    names_ = scene::settle({ .joining = joining });
 }
 
 /**
@@ -109,9 +105,6 @@ void Group::redo() {
         scene_->parent(member.item->id(), group_->id());
         stand(member.item.get(), member.after);
     }
-    for (const scene::RigName& name : names_) {
-        name.joint->givenName(name.after);
-    }
     group_->selected(true);
 }
 
@@ -126,9 +119,6 @@ void Group::undo() {
         scene_->parent(member.item->id(), member.parent ? member.parent->id() : 0);
         stand(member.item.get(), member.before);
         member.item->selected(true);
-    }
-    for (const scene::RigName& name : names_) {
-        name.joint->givenName(name.before);
     }
     group_->selected(false);
     scene_->remove(group_->id());

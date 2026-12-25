@@ -18,20 +18,6 @@
 namespace v3d::editor::store::internal {
 
 /**
- * What takes a document's tables from version 7 to version 8: the deformers table.
- **/
-inline constexpr const char* MIGRATE_FROM_7 =
-"CREATE TABLE deformers ("
-"  id INTEGER PRIMARY KEY,"
-"  item INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,"
-"  position INTEGER NOT NULL,"
-"  name TEXT NOT NULL,"
-"  kind TEXT NOT NULL,"
-"  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),"
-"  type_version INTEGER NOT NULL,"
-"  payload TEXT NOT NULL CHECK (json_valid(payload))) STRICT;";
-
-/**
  * Give each mesh item a document holds its deformers, once its items and its next id are read. A
  * document from before deformers holds none.
  *

@@ -12,6 +12,7 @@
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
@@ -246,6 +247,9 @@ BOOST_AUTO_TEST_CASE(a_script_and_the_table_change_the_same_flat_joints) {
     step("create::joint_2d", { { "parent", "Joint" }, { "translation", { 1, 0, 0 } } });
     for (const Desk* desk : { &ran, &scripted }) {
         desk->flatJoint("Joint")->pose({ .rest = { .rotation = 30.0F, .scale = glm::vec2(2.0F, 1.0F) } });
+        const boost::shared_ptr<flat::Figure> figure = boost::make_shared<flat::Figure>();
+        desk->document->scene()->add(figure);
+        BOOST_REQUIRE(desk->document->scene()->parent(desk->flatJoint("Joint")->id(), figure->id()));
     }
     const auto world = [&ran]() { return ran.document->scene()->evaluate().placed(ran.flatJoint("Joint.001")->id()).world; };
     const auto apart = [](const glm::mat4& first, const glm::mat4& second) {

@@ -35,6 +35,7 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -373,6 +374,11 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
             break;
         case item::Item::Kind::Joint2D:
             noteFlat(static_cast<const item::flat::Joint&>(item));
+            break;
+        case item::Item::Kind::Figure:
+            if (!static_cast<const item::flat::Figure&>(item).setup().slots.empty()) {
+                export_.notes.push_back("figure " + item.name() + " is written as its joints alone, so its slots, images and skins are left out");
+            }
             break;
     }
     const std::size_t index = made.nodes.size();

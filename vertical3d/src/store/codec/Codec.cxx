@@ -15,6 +15,7 @@
 
 #include "CameraCodec.h"
 #include "CurveCodec.h"
+#include "FigureCodec.h"
 #include "FlatJointCodec.h"
 #include "GroupCodec.h"
 #include "JointCodec.h"
@@ -39,6 +40,7 @@ const Codec* codecNumbered(Number number) {
     static const CurveCodec curve;
     static const JointCodec joint;
     static const FlatJointCodec flat;
+    static const FigureCodec figure;
     switch (static_cast<scene::item::Item::Kind>(number)) {
         case scene::item::Item::Kind::Mesh:
             return &mesh;
@@ -54,6 +56,8 @@ const Codec* codecNumbered(Number number) {
             return &joint;
         case scene::item::Item::Kind::Joint2D:
             return &flat;
+        case scene::item::Item::Kind::Figure:
+            return &figure;
     }
     return nullptr;
 }

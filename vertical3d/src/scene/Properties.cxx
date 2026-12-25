@@ -203,6 +203,7 @@ std::span<const Pose::Property> added(item::Item::Kind kind) {
         case item::Item::Kind::Group:
         case item::Item::Kind::Curve:
         case item::Item::Kind::Joint:
+        case item::Item::Kind::Figure:
             break;
     }
     return {};
@@ -226,6 +227,7 @@ const std::vector<std::string>& properties(item::Item::Kind kind) {
         case item::Item::Kind::Group:
         case item::Item::Kind::Curve:
         case item::Item::Kind::Joint:
+        case item::Item::Kind::Figure:
             break;
     }
     return plain;

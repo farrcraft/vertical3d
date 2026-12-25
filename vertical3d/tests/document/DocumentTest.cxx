@@ -36,6 +36,7 @@
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/tests/support/Deformers.h>
+#include <vertical3d/tests/support/Figures.h>
 
 #include <algorithm>
 #include <array>
@@ -399,6 +400,26 @@ BOOST_AUTO_TEST_CASE(auto_key_is_a_change) {
 
     std::ignore = edited.undo();
     BOOST_CHECK(!edited.scene()->timeline().autoKey);
+}
+
+/**
+ * A joint that slots stand on cannot be put in another figure or a group, and the refusal names the
+ * slots. Within its figure it can move.
+ **/
+BOOST_AUTO_TEST_CASE(a_joint_with_slots_does_not_leave_its_figure) {
+    const Scratch scratch("figure");
+    v3d::editor::document::Document edited = document(scratch.path());
+    const v3d::editor::test::Puppet puppet(edited.scene());
+    const std::size_t depth = edited.history()->undoDepth();
+    const v3d::editor::document::Outcome out = edited.reparent(puppet.body, nullptr);
+    BOOST_REQUIRE(!out.has_value());
+    BOOST_CHECK_EQUAL(out.error().reason, "parent: body cannot leave its figure, since arm, body stand on it or beneath it");
+    const v3d::editor::document::Outcome grouped = edited.group({ puppet.arm });
+    BOOST_REQUIRE(!grouped.has_value());
+    BOOST_CHECK_EQUAL(grouped.error().reason, "group: arm cannot leave its figure, since arm stands on it or beneath it");
+    BOOST_CHECK_EQUAL(edited.history()->undoDepth(), depth);
+    BOOST_CHECK(edited.scene()->parent(puppet.arm->id()) == puppet.body);
+    BOOST_CHECK(edited.reparent(puppet.arm, puppet.figure).has_value());
 }
 
 /**

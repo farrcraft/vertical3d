@@ -113,7 +113,7 @@ struct Pose {
 
 /**
  * @return the numbers a kind has beside its placement, in the order properties() lists them. A
- *         mesh, a group, a curve and a joint have none
+ *         mesh, a group, a curve, a joint and a figure have none
  **/
 std::span<const Pose::Property> added(item::Item::Kind kind);
 

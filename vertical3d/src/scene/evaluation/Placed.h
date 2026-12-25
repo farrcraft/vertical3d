@@ -26,8 +26,8 @@ namespace v3d::editor::scene::evaluation {
  **/
 struct Placed {
     /**
-     * Where a 2D joint is in its figure, whose plane is z = 0 in the space of the nearest item
-     * above the joint that is not a 2D joint.
+     * Where a 2D joint is in its figure, whose plane is z = 0 in the figure item's space. A 2D
+     * joint in no figure lies in the space of the nearest item above it that is not a 2D joint.
      **/
     struct Flat final {
         glm::mat4 space{ 1.0F };    /**< the world matrix of the figure's space **/

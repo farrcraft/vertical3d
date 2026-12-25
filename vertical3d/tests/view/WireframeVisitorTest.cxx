@@ -25,6 +25,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Curve.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Joint.h>
@@ -343,6 +344,28 @@ BOOST_AUTO_TEST_CASE(wireframe_flat_joint_test) {
         BOOST_CHECK_EQUAL(std::ranges::count_if(over.vertices(),
             [&end](const v3d::render::realtime::canvas::Line::Vertex& vertex) { return glm::distance(vertex.position, end) < 0.0001F; }), 4);
     }
+}
+
+/**
+ * A figure is drawn as a box where it stands, and not at all when it is hidden.
+ **/
+BOOST_AUTO_TEST_CASE(wireframe_figure_test) {
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::flat::Figure> figure = boost::make_shared<v3d::editor::scene::item::flat::Figure>();
+    figure->translation(glm::vec3(4.0F, 1.0F, 0.0F));
+    scene.add(figure);
+    v3d::render::realtime::canvas::Line canvas;
+    v3d::editor::view::WireframeVisitor wireframe(&canvas);
+    scene.accept(&wireframe);
+    BOOST_REQUIRE(!canvas.vertices().empty());
+    BOOST_CHECK(std::ranges::all_of(canvas.vertices(), [](const v3d::render::realtime::canvas::Line::Vertex& vertex) {
+        return glm::distance(vertex.position, glm::vec3(4.0F, 1.0F, 0.0F)) < 1.0F;
+    }));
+    figure->shown({ .views = false, .renders = true });
+    v3d::render::realtime::canvas::Line hidden;
+    v3d::editor::view::WireframeVisitor none(&hidden);
+    scene.accept(&none, v3d::editor::scene::Scene::Showing::Views);
+    BOOST_CHECK(hidden.vertices().empty());
 }
 
 /**

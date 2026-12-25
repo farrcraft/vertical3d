@@ -16,6 +16,7 @@
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Figures.h>
 
 #include <algorithm>
 #include <cmath>
@@ -139,6 +140,17 @@ BOOST_AUTO_TEST_CASE(a_flat_joint_becomes_a_node_in_its_plane) {
     BOOST_REQUIRE_EQUAL(notes.size(), 2U);
     BOOST_CHECK_NE(notes[0].find("Knee is sheared"), std::string::npos);
     BOOST_CHECK_NE(notes[1].find("Knee does not inherit"), std::string::npos);
+}
+
+/**
+ * A figure is written as a node with its joints beneath it. The export notes what its slots show.
+ **/
+BOOST_AUTO_TEST_CASE(a_figure_is_a_node_above_its_joints) {
+    const v3d::editor::test::Puppet puppet;
+    const scene::exchange::Export exported = scene::exchange::exportScene(*puppet.scene, {});
+    BOOST_CHECK_EQUAL(exported.scene.nodes.size(), 3U);
+    BOOST_REQUIRE_EQUAL(exported.notes.size(), 1U);
+    BOOST_CHECK_NE(exported.notes.front().find("figure Figure is written as its joints alone"), std::string::npos);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

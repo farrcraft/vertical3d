@@ -5,6 +5,7 @@
 
 #include "RigNames.h"
 
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -14,6 +15,8 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+
+#include "Figures.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -44,11 +47,8 @@ FlatJoints flatJoints(const Scene& scene, const boost::shared_ptr<item::Item>& i
 /**
  **/
 FlatJoints figureOf(const Scene& scene, const boost::shared_ptr<item::Item>& item) {
-    boost::shared_ptr<item::Item> space = item;
-    while (space && space->kind() == item::Item::Kind::Joint2D) {
-        space = scene.parent(space->id());
-    }
-    return flatJoints(scene, space);
+    const boost::shared_ptr<item::flat::Figure> figure = figureWith(scene, item);
+    return figure ? flatJoints(scene, figure) : FlatJoints();
 }
 
 /**
@@ -81,9 +81,9 @@ std::vector<RigName> settle(const RigName::Meeting& meeting) {
 /**
  **/
 std::vector<RigName> settle(const Scene& scene) {
-    std::vector<RigName> made = settle({ .joining = flatJoints(scene, nullptr) });
+    std::vector<RigName> made;
     for (const boost::shared_ptr<item::Item>& item : scene.items()) {
-        if (item->kind() != item::Item::Kind::Joint2D) {
+        if (item->kind() == item::Item::Kind::Figure) {
             const std::vector<RigName> names = settle({ .joining = flatJoints(scene, item) });
             made.insert(made.end(), names.begin(), names.end());
         }

@@ -19,9 +19,10 @@ namespace v3d::editor::scene::item::flat {
 /**
  * A 2D joint of a cut-out figure, whose bone runs along +x.
  *
- * It lies in the plane of its figure, which is z = 0 in the space of the nearest item above it that
- * is not a 2D joint. What it takes from a 2D joint above it is measured in that space. One with no
- * 2D joint above it takes the whole of the space.
+ * It lies in the plane of its figure, which is z = 0 in the space of the Figure above it. One that
+ * is in no figure lies in the same plane of the nearest item above it that is not a 2D joint, or of
+ * the world. What it takes from a 2D joint above it is measured in that space. One with no 2D joint
+ * above it takes the whole of the space.
  *
  * Its numbers are its pose's. The placement every item has stays that of a new item, and nothing
  * reads it.
@@ -47,7 +48,8 @@ class Joint final : public Bone {
 
     /**
      * What a file and a clip name the joint by, which no other joint of its figure has. It is the
-     * name given to it, or the item's name when none is.
+     * name given to it, or the item's name when none is. The names of joints in no figure can be
+     * the same.
      **/
     const std::string& rigName() const noexcept;
 

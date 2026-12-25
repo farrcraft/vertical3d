@@ -21,7 +21,8 @@
 namespace v3d::editor::scene::item {
 
 /**
- * One thing the scene holds: a mesh, a camera, a light, a group, curves, a joint or a 2D joint.
+ * One thing the scene holds: a mesh, a camera, a light, a group, curves, a joint, a 2D joint or a
+ * figure.
  *
  * Every kind has two ids, a name, a placement, where it is shown, and an object selection flag.
  * id() is unique within one run of the editor, and a selection names an item by it. The document
@@ -40,7 +41,7 @@ class Item {
     /**
      * Which class an item is. as() checks it before it casts.
      **/
-    enum class Kind : std::uint8_t { Mesh, Camera, Light, Group, Curve, Joint, Joint2D };
+    enum class Kind : std::uint8_t { Mesh, Camera, Light, Group, Curve, Joint, Joint2D, Figure };
 
     /**
      * The order an item's rotation turns about its three axes, read from the first letter to
@@ -192,8 +193,8 @@ std::optional<Item::Order> orderNamed(std::string_view text) noexcept;
 /**
  * An item as one kind, or an empty pointer when it is another kind or there is no item.
  *
- * T is Mesh, Camera, Light, Group, Curve, Joint or flat::Joint, each of which names its own kind
- * as T::KIND.
+ * T is Mesh, Camera, Light, Group, Curve, Joint, flat::Joint or flat::Figure, each of which names
+ * its own kind as T::KIND.
  **/
 template <typename T>
 boost::shared_ptr<T> as(const boost::shared_ptr<Item>& item) {

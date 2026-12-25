@@ -1,0 +1,346 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "Figures.h"
+
+#include <api/database/Binder.h>
+#include <api/database/Columns.h>
+#include <api/database/Database.h>
+#include <api/database/Statement.h>
+#include <api/type/Failure.h>
+#include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Part.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Blend.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Region.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Skin.h>
+#include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/store/internal/Inserts.h>
+#include <vertical3d/src/store/internal/Loaded.h>
+#include <vertical3d/src/store/Payload.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <initializer_list>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <boost/json.hpp>
+#include <boost/shared_ptr.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace v3d::editor::store::internal {
+
+namespace {
+
+namespace flat = scene::item::flat;
+
+using v3d::database::Binder;
+using v3d::database::Columns;
+
+/**
+ * The first version of the tables that holds a figure's records.
+ **/
+constexpr std::int32_t FIGURE_TABLES = 9;
+
+/**
+ * The word an attachment's row names a region by.
+ **/
+constexpr const char* REGION = "region";
+
+/**
+ * The records of every figure of a document, by the figure's document id.
+ **/
+using Setups = std::map<std::int64_t, flat::Setup>;
+
+boost::json::array listed(const glm::vec2& value) {
+    return boost::json::array{ value.x, value.y };
+}
+
+boost::json::array listed(const glm::vec4& value) {
+    return boost::json::array{ value.r, value.g, value.b, value.a };
+}
+
+boost::json::array listed(const std::vector<std::int64_t>& ids) {
+    boost::json::array made;
+    for (const std::int64_t id : ids) {
+        made.push_back(id);
+    }
+    return made;
+}
+
+/**
+ * Read a list of whole numbers.
+ **/
+bool ids(const boost::json::value& value, std::vector<std::int64_t>* out) {
+    if (!value.is_array()) {
+        return false;
+    }
+    for (const boost::json::value& each : value.as_array()) {
+        if (!each.is_int64()) {
+            return false;
+        }
+        out->push_back(each.get_int64());
+    }
+    return true;
+}
+
+/**
+ * A row's payload, once its version and its keys are checked.
+ * @param latest the version this build writes
+ **/
+std::expected<boost::json::object, v3d::type::Failure> parse(std::int64_t version, std::int64_t latest, const std::string& text,
+    std::initializer_list<const char*> keys) {
+    if (version > latest) {
+        return v3d::type::fail("it was written by a later build");
+    }
+    if (version < 1) {
+        return v3d::type::fail("it has no version this build can read");
+    }
+    boost::system::error_code error;
+    const boost::json::value parsed = boost::json::parse(text, error);
+    if (error || !parsed.is_object()) {
+        return v3d::type::fail("its payload is not an object");
+    }
+    return exactly(parsed.as_object(), keys).transform([&parsed]() { return parsed.as_object(); });
+}
+
+/**
+ * Add the slot a row describes, from its columns after the id.
+ **/
+std::expected<void, v3d::type::Failure> readSlot(Columns* row, std::int64_t id, flat::Setup* setup) {
+    flat::Slot slot{ .id = id, .name = row->text(), .joint = row->integer() };
+    const std::int64_t version = row->integer();
+    const std::expected<boost::json::object, v3d::type::Failure> payload = parse(version, SLOT_VERSION, row->text(), { "shows", "colour", "dark", "blend" });
+    if (!payload) {
+        return std::unexpected(payload.error());
+    }
+    if (!payload->at("shows").is_string()) {
+        return v3d::type::fail("what it shows is not text");
+    }
+    slot.shows = word(payload->at("shows"));
+    glm::vec3 dark(0.0F);
+    const bool tinted = !payload->at("dark").is_null();
+    if (!numbers(payload->at("colour"), 4, &slot.colour.r) || (tinted && !numbers(payload->at("dark"), 3, &dark.r))) {
+        return v3d::type::fail("a colour of it is not the finite numbers it should be");
+    }
+    if (tinted) {
+        slot.dark = dark;
+    }
+    const std::optional<flat::Blend> blend = flat::blendNamed(word(payload->at("blend")));
+    if (!blend) {
+        return v3d::type::fail("its blend mode is not one of the four");
+    }
+    slot.blend = *blend;
+    setup->slots.push_back(slot);
+    return {};
+}
+
+/**
+ * Add the attachment a row describes, from its columns after the id.
+ **/
+std::expected<void, v3d::type::Failure> readAttachment(Columns* row, std::int64_t id, flat::Setup* setup) {
+    flat::Attachment attachment{ .id = id, .name = row->text(), .slot = row->integer(), .shape = {} };
+    if (const std::string kind = row->text(); kind != REGION) {
+        return v3d::type::fail("its kind, " + kind + ", is not one this build reads");
+    }
+    const std::int64_t version = row->integer();
+    const std::expected<boost::json::object, v3d::type::Failure> payload = parse(version, ATTACHMENT_VERSION, row->text(),
+        { "translation", "rotation", "scale", "size", "colour", "images", "shown" });
+    if (!payload) {
+        return std::unexpected(payload.error());
+    }
+    flat::Region region;
+    if (!numbers(payload->at("translation"), 2, &region.translation.x) || !numbers(payload->at("rotation"), 1, &region.rotation) ||
+        !numbers(payload->at("scale"), 2, &region.scale.x) || !numbers(payload->at("size"), 2, &region.size.x) ||
+        !numbers(payload->at("colour"), 4, &region.colour.r)) {
+        return v3d::type::fail("a number of it is not the finite numbers it should be");
+    }
+    const std::int64_t* const shown = payload->at("shown").if_int64();
+    if (!ids(payload->at("images"), &region.images) || shown == nullptr || *shown < 0) {
+        return v3d::type::fail("its images are not a list of ids and a place in it");
+    }
+    region.shown = static_cast<std::size_t>(*shown);
+    attachment.shape = region;
+    setup->attachments.push_back(attachment);
+    return {};
+}
+
+/**
+ * Add the skin a row describes, from its columns after the id.
+ **/
+std::expected<void, v3d::type::Failure> readSkin(Columns* row, std::int64_t id, flat::Setup* setup) {
+    flat::Skin skin{ .id = id, .name = row->text() };
+    const std::int64_t version = row->integer();
+    const std::expected<boost::json::object, v3d::type::Failure> payload = parse(version, SKIN_VERSION, row->text(), { "attachments" });
+    if (!payload) {
+        return std::unexpected(payload.error());
+    }
+    if (!ids(payload->at("attachments"), &skin.attachments)) {
+        return v3d::type::fail("its attachments are not a list of ids");
+    }
+    setup->skins.push_back(skin);
+    return {};
+}
+
+/**
+ * Read every row of one table of the figures' records.
+ *
+ * @param record what a row of it is called in a failure
+ * @param read adds a row to a setup, from its columns after the figure and the id
+ * @param query gives the figure and the id first, then what read takes
+ **/
+template <typename Read>
+std::expected<void, v3d::type::Failure> readTable(v3d::database::Database* database, const std::string& record, const Read& read, const std::string& query,
+    Setups* setups) {
+    v3d::database::Statement rows = database->prepare(query);
+    if (!rows.valid()) {
+        return v3d::type::fail(database->error());
+    }
+    v3d::database::Statement::Step step = rows.step();
+    for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
+        Columns row(rows);
+        const std::int64_t figure = row.integer();
+        const std::int64_t id = row.integer();
+        const auto owner = setups->find(figure);
+        const std::expected<void, v3d::type::Failure> done = owner == setups->end() ? v3d::type::fail("its item is not a figure") : read(&row, id, &owner->second);
+        if (!done) {
+            return v3d::type::fail(record + " " + std::to_string(id) + " of item " + std::to_string(figure) + ": " + done.error().reason);
+        }
+    }
+    return step == v3d::database::Statement::Step::Failed ? v3d::type::fail(rows.error()) : std::expected<void, v3d::type::Failure>();
+}
+
+/**
+ * The joints of each figure, by its document id: the 2D joints in an unbroken chain up to it.
+ **/
+std::map<std::int64_t, std::set<std::int64_t>> joints(const Loaded& loaded) {
+    std::map<std::int64_t, scene::item::Item::Kind> kinds;
+    for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
+        kinds[item->documentId()] = item->kind();
+    }
+    std::map<std::int64_t, std::set<std::int64_t>> found;
+    for (const auto& [id, kind] : kinds) {
+        std::int64_t at = id;
+        while (at != 0 && kinds.at(at) == scene::item::Item::Kind::Joint2D) {
+            const auto above = loaded.parents.find(at);
+            at = above == loaded.parents.end() ? 0 : above->second;
+        }
+        if (at != id && at != 0) {
+            found[at].insert(id);
+        }
+    }
+    return found;
+}
+
+};  // namespace
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> loadFigures(v3d::database::Database* database, std::int32_t version, Loaded* loaded) {
+    Setups setups;
+    for (const boost::shared_ptr<scene::item::Item>& item : loaded->items) {
+        if (item->kind() == scene::item::Item::Kind::Figure) {
+            setups[item->documentId()];
+        }
+    }
+    if (version >= FIGURE_TABLES) {
+        const std::expected<void, v3d::type::Failure> read =
+            readTable(database, "slot", readSlot, "SELECT figure, id, name, joint, type_version, payload FROM slots ORDER BY figure, position, id", &setups)
+            .and_then([&]() {
+                return readTable(database, "attachment", readAttachment,
+                    "SELECT figure, id, name, slot, kind, type_version, payload FROM attachments ORDER BY figure, position, id", &setups);
+            })
+            .and_then([&]() {
+                return readTable(database, "skin", readSkin, "SELECT figure, id, name, type_version, payload FROM skins ORDER BY figure, position, id", &setups);
+            });
+        if (!read) {
+            return read;
+        }
+    }
+
+    // no record has the id of an item, of a part of an image file or of another figure's record
+    std::set<std::int64_t> given;
+    flat::Setup::Around around{ .next = loaded->next };
+    for (const boost::shared_ptr<scene::item::Item>& item : loaded->items) {
+        given.insert(item->documentId());
+    }
+    for (const boost::shared_ptr<const scene::image::File>& file : loaded->images) {
+        for (const scene::image::Part& part : file->parts) {
+            around.images.insert(part.id);
+            given.insert(part.id);
+        }
+    }
+    const auto fresh = [&given](const auto& record) { return given.insert(record.id).second; };
+    std::map<std::int64_t, std::set<std::int64_t>> placed = joints(*loaded);
+    for (const boost::shared_ptr<scene::item::Item>& item : loaded->items) {
+        const auto found = setups.find(item->documentId());
+        if (found == setups.end()) {
+            continue;
+        }
+        const flat::Setup& setup = found->second;
+        around.joints = placed[item->documentId()];
+        auto taken = setup.check(around).and_then([&]() -> std::expected<void, v3d::type::Failure> {
+            if (!std::ranges::all_of(setup.slots, fresh) || !std::ranges::all_of(setup.attachments, fresh) || !std::ranges::all_of(setup.skins, fresh)) {
+                return v3d::type::fail("one of its records has the id of something else in the document");
+            }
+            return boost::static_pointer_cast<flat::Figure>(item)->setup(setup);
+        });
+        if (!taken) {
+            return v3d::type::fail("the figure " + item->name() + ": " + taken.error().reason);
+        }
+    }
+    return {};
+}
+
+/**
+ **/
+bool storeFigure(Inserts* inserts, const scene::item::Item& item) {
+    if (item.kind() != scene::item::Item::Kind::Figure) {
+        return true;
+    }
+    const flat::Setup& setup = static_cast<const flat::Figure&>(item).setup();
+    const std::int64_t figure = item.documentId();
+    std::int64_t position = 0;
+    const bool slots = std::ranges::all_of(setup.slots, [&](const flat::Slot& slot) {
+        boost::json::object payload{ { "shows", slot.shows }, { "colour", listed(slot.colour) }, { "dark", nullptr },
+            { "blend", std::string(flat::name(slot.blend)) } };
+        if (slot.dark) {
+            payload["dark"] = vector(*slot.dark);
+        }
+        return Binder(&inserts->slot).integer(figure).integer(slot.id).integer(position++).text(slot.name).integer(slot.joint).integer(SLOT_VERSION)
+            .text(boost::json::serialize(payload)).run();
+    });
+    position = 0;
+    // an attachment's row names its slot's, so the slots are written first
+    return slots && std::ranges::all_of(setup.attachments, [&](const flat::Attachment& attachment) {
+        const flat::Region& region = std::get<flat::Region>(attachment.shape);
+        const boost::json::object payload{ { "translation", listed(region.translation) }, { "rotation", region.rotation }, { "scale", listed(region.scale) },
+            { "size", listed(region.size) }, { "colour", listed(region.colour) }, { "images", listed(region.images) }, { "shown", region.shown } };
+        return Binder(&inserts->attachment).integer(figure).integer(attachment.id).integer(position++).text(attachment.name).integer(attachment.slot)
+            .text(REGION).integer(ATTACHMENT_VERSION).text(boost::json::serialize(payload)).run();
+    }) && std::ranges::all_of(setup.skins, [&](const flat::Skin& skin) {
+        const boost::json::object payload{ { "attachments", listed(skin.attachments) } };
+        // the first skin is the default one, so its place is kept as well
+        const auto place = static_cast<std::int64_t>(&skin - setup.skins.data());
+        return Binder(&inserts->skin).integer(figure).integer(skin.id).integer(place).text(skin.name).integer(SKIN_VERSION)
+            .text(boost::json::serialize(payload)).run();
+    });
+}
+
+};  // namespace v3d::editor::store::internal

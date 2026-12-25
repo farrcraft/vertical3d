@@ -33,6 +33,9 @@ that section to its version, and the section becomes the release's notes.
   and `primvars:moya:order` in USD.
 - The editor's manipulators move, turn and scale a 2D joint in its figure's plane, whatever it
   inherits. Auto key keys only the numbers a drag changed.
+- The editor's scene holds cut-out figures: slots on 2D joints, regions that show parts of image
+  files, a draw order and a default skin. No command makes a figure yet. An older build does not
+  open a document saved by this one. A 2D joint's name in its rig is unique only within a figure.
 - moya renders blend modes. A thin-walled material marked `blend` adds its light and lets a share of
   each colour straight through, so a part can be additive, multiply or screen. RIB, MaterialX
   documents and USD can set the mark.

@@ -128,7 +128,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_7_test) {
             v3d::editor::store::Scene writer(logger());
             const boost::shared_ptr<v3d::editor::scene::Scene> written = everyKind();
             BOOST_REQUIRE(writer.write(scratch.path(), *written).has_value());
-            alter(scratch, "DROP TABLE deformers; PRAGMA user_version = 7");
+            alter(scratch, std::string(DROP_FIGURES) + "DROP TABLE deformers; PRAGMA user_version = 7");
 
             v3d::editor::store::Scene store(logger());
             v3d::editor::scene::Scene scene;
