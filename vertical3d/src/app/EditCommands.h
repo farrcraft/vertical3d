@@ -25,11 +25,11 @@ namespace v3d::editor::app {
 
 /**
  * The commands that change the document. They make items, group them, key them, set the
- * timeline's range and rate, turn auto key on and off, and set a key's interpolation. They give
- * meshes geometry of their own, give items a rotation order, rename items, place items and set
- * their numbers by value, run the modelling operations, move parts by value and undo. Each one
- * reports what the document said. One more sets the interpolation of new keys, which is the
- * user's setting and not the document's.
+ * timeline's range and rate, turn auto key on and off, and set a key's interpolation. They copy
+ * and delete items, give meshes geometry of their own and give items a rotation order. They rename
+ * items, place them and set their numbers by value. They run the modelling operations, move parts
+ * by value and undo. Each one reports what the document said. One more sets the interpolation of
+ * new keys, which is the user's setting and not the document's.
  **/
 class EditCommands final {
  public:

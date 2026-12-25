@@ -6,6 +6,7 @@ declare namespace console {
 }
 
 declare namespace create {
+    function figure(args?: { name?: string }): void;
     function group(args?: { items?: string[] }): void;
     function joint(args?: { parent?: string; translation?: [number, number, number] }): void;
     function joint_2d(args?: { parent?: string; translation?: [number, number, number] }): void;
@@ -49,15 +50,21 @@ declare namespace deform {
 }
 
 declare namespace edit {
+    function duplicate(args?: { items?: string[] }): void;
     function hide(args?: { items?: string[] }): void;
     function isolate(args?: { items?: string[] }): void;
     function make_unique(args?: { items?: string[] }): void;
     function redo(): void;
+    function remove(args?: { items?: string[] }): void;
     function rename(args?: { item?: string; name?: string }): void;
     function rotation_order(args?: { items?: string[]; order?: string; keep_pose?: boolean }): void;
     function set(args?: { items?: string[]; path?: string; value?: number }): void;
     function show_all(): void;
     function undo(): void;
+}
+
+declare namespace figure {
+    function add_images(args?: { files?: string[]; joint?: string }): void;
 }
 
 declare namespace joint {
@@ -92,6 +99,15 @@ declare namespace project {
     function save(): void;
 }
 
+declare namespace region {
+    function add(args?: { figure?: string; slot?: string; files?: string[]; name?: string }): void;
+    function color(args?: { figure?: string; slot?: string; region?: string; color?: [number, number] | [number, number, number] | [number, number, number, number] }): void;
+    function images(args?: { figure?: string; slot?: string; region?: string; files?: string[]; shown?: number; resize?: boolean }): void;
+    function place(args?: { figure?: string; slot?: string; region?: string; translation?: [number, number]; rotation?: number; scale?: [number, number]; size?: [number, number] }): void;
+    function remove(args?: { figure?: string; slot?: string; region?: string }): void;
+    function rename(args?: { figure?: string; slot?: string; region?: string; name?: string }): void;
+}
+
 declare namespace render {
     function batch(args?: { translation?: [number, number, number]; rotation?: [number, number, number]; fov?: number; extent?: number; near?: number; far?: number; orthographic?: boolean }): void;
     function batch_processes(args?: { count?: number }): void;
@@ -110,6 +126,19 @@ declare namespace select.mask {
     function mesh(): void;
     function object(): void;
     function vertex(): void;
+}
+
+declare namespace slot {
+    function add(args?: { joint?: string; name?: string }): void;
+    function blend(args?: { figure?: string; slot?: string; blend?: string }): void;
+    function color(args?: { figure?: string; slot?: string; color?: [number, number] | [number, number, number] | [number, number, number, number] }): void;
+    function dark_color(args?: { figure?: string; slot?: string; color?: [number, number, number] }): void;
+    function duplicate(args?: { figure?: string; slot?: string; name?: string }): void;
+    function move(args?: { figure?: string; slot?: string; joint?: string; keep_place?: boolean }): void;
+    function remove(args?: { figure?: string; slot?: string }): void;
+    function rename(args?: { figure?: string; slot?: string; name?: string }): void;
+    function reorder(args?: { figure?: string; slot?: string; place?: number }): void;
+    function show(args?: { figure?: string; slot?: string; region?: string }): void;
 }
 
 declare namespace timeline {

@@ -403,7 +403,7 @@ BOOST_AUTO_TEST_CASE(auto_key_is_a_change) {
 }
 
 /**
- * A joint that slots stand on cannot be put in another figure or a group, and the refusal names the
+ * A joint that slots stand on cannot leave for no figure or a group, and the refusal names the
  * slots. Within its figure it can move.
  **/
 BOOST_AUTO_TEST_CASE(a_joint_with_slots_does_not_leave_its_figure) {

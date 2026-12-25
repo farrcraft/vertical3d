@@ -131,6 +131,12 @@ Scene::Revision Scene::revision() const noexcept {
 /**
  **/
 unsigned int Scene::add(const boost::shared_ptr<item::Item>& item) {
+    return add(item, items_.size());
+}
+
+/**
+ **/
+unsigned int Scene::add(const boost::shared_ptr<item::Item>& item, std::size_t place) {
     if (!item || ids_.contains(item->id())) {
         return item ? item->id() : 0;
     }
@@ -147,7 +153,7 @@ unsigned int Scene::add(const boost::shared_ptr<item::Item>& item) {
     if (name != item->name()) {
         item->name(name);
     }
-    items_.push_back(item);
+    items_.insert(items_.begin() + static_cast<std::ptrdiff_t>(std::min(place, items_.size())), item);
     ids_[item->id()] = item;
     documents_[item->documentId()] = item;
     settle(*item);

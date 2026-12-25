@@ -26,6 +26,7 @@ had been given.
 | `Pair` | an array of two numbers | |
 | `Numbers` | an array of two, three or four numbers | |
 | `Text` | a string | |
+| `Texts` | an array of strings, of any length, such as file names | |
 | `Item` | an item's name | |
 | `Items` | an array of item names | the selected items |
 | `Parts` | an array of parts, in the form below | the selected parts |
@@ -38,10 +39,10 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
-`PlaybackCommands` and `RenderCommands`, the select masks, the transform modes, `project::save`,
-`project::import_scene`, `project::export_scene` and `workspace::open`. A command that
-takes the whole event, such as a held camera move or an area's command, is not one, nor is a
-dialog's button.
+`JointCommands`, `FigureCommands`, `PlaybackCommands` and `RenderCommands`, the select
+masks, the transform modes, `project::save`, `project::import_scene`, `project::export_scene` and
+`workspace::open`. A command that takes the whole event, such as a held camera move or an area's
+command, is not one, nor is a dialog's button.
 
 | Command | Takes | Described in |
 |---|---|---|
@@ -54,6 +55,7 @@ dialog's button.
 | `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` | [Animation.md](Animation.md#the-timeline) |
 | `timeline::playback::toggle` | `on` | [Animation.md](Animation.md#the-timeline) |
 | `edit::hide`, `edit::isolate` | `items` | [Scene.md](Scene.md#the-scene) |
+| `edit::duplicate`, `edit::remove` | `items` | [Scene.md](Scene.md#copying-and-deleting) |
 | `edit::make_unique` | `items` | [Scene.md](Scene.md#shared-geometry) |
 | `edit::rotation_order` | `items`, `order`, `keep_pose` | [Scene.md](Scene.md#the-scene) |
 | `edit::rename` | `item`, `name` | [Setting values by name](#setting-values-by-name) |
@@ -87,6 +89,22 @@ dialog's button.
 | `joint::rest` | `items`, `keep_motion` | [Scene.md](Scene.md#joints) |
 | `joint::inherit` | `items`, `inherit`, `keep_place` | [Scene.md](Scene.md#2d-joints) |
 | `joint::rig_name` | `item`, `name` | [Scene.md](Scene.md#2d-joints) |
+| `create::figure` | `name` | [Figures](#figures) |
+| `figure::add_images` | `files`, `joint` | [Figures](#figures) |
+| `slot::add` | `joint`, `name` | [Figures](#figures) |
+| `slot::remove` | `figure`, `slot` | [Figures](#figures) |
+| `slot::duplicate`, `slot::rename` | `figure`, `slot`, `name` | [Figures](#figures) |
+| `slot::move` | `figure`, `slot`, `joint`, `keep_place` | [Figures](#figures) |
+| `slot::reorder` | `figure`, `slot`, `place` | [Figures](#figures) |
+| `slot::color`, `slot::dark_color` | `figure`, `slot`, `color` | [Figures](#figures) |
+| `slot::blend` | `figure`, `slot`, `blend` | [Figures](#figures) |
+| `slot::show` | `figure`, `slot`, `region` | [Figures](#figures) |
+| `region::add` | `figure`, `slot`, `files`, `name` | [Figures](#figures) |
+| `region::remove` | `figure`, `slot`, `region` | [Figures](#figures) |
+| `region::rename` | `figure`, `slot`, `region`, `name` | [Figures](#figures) |
+| `region::place` | `figure`, `slot`, `region`, `translation`, `rotation`, `scale`, `size` | [Figures](#figures) |
+| `region::color` | `figure`, `slot`, `region`, `color` | [Figures](#figures) |
+| `region::images` | `figure`, `slot`, `region`, `files`, `shown`, `resize` | [Figures](#figures) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
@@ -310,6 +328,52 @@ own, so `deform::add` finds a kind only when a caller has added one to `Scene::k
   value outside the setting's range, are refused. It does what `edit::set` does with the number's
   path, so auto key keys it.
 
+## Figures
+
+These commands build a cut-out figure, which [Scene.md](Scene.md#figures) describes. Each is one
+step of the history.
+
+**What they act on.** The `joint` left out is the one selected 2D joint. A figure with one joint at
+its top can be named, or selected, for that joint. The `figure` left out is the one the selection is
+in, and a joint of a figure can be named for it. The `slot` left out is the figure's only one. The
+`region` left out is the one the slot shows, or its only one. Each then fills its parameter.
+
+**Files.** Each of `files` is an image, from the project's directory or by its whole path. When one
+cannot be read, the command is refused and nothing changes. The scene keeps one image file for each
+file, however many regions show it.
+
+- **`create::figure`** makes a figure called `name`, or `Figure`, with one joint. The joint is
+  `root` in the figure's rig, and becomes the selection.
+- **`figure::add_images`** gives each file a slot and a region on the `joint`, named after the file.
+  They go in front of the figure's other slots in the order given, so the last is the front one.
+  Each region is centred on the joint, and is as large as its image at 100 pixels to a unit.
+- **`slot::add`** adds a slot that shows nothing, in front of the others.
+- **`slot::remove`** takes a slot out with its regions. The image files stay in the scene.
+- **`slot::duplicate`** copies a slot and its regions, directly in front of it on the same joint.
+- **`slot::move`** puts a slot on another `joint` of its figure. With `keep_place` its regions stay
+  where they are at the current frame. A region holds no shear, so where one would be needed the
+  region keeps its x axis and its area, and the message says so.
+- **`slot::reorder`** moves a slot to a `place` in the setup draw order, 0 for the back.
+- **`slot::color`** takes red, green and blue, or those and an alpha. **`slot::dark_color`** takes
+  three, and left out takes the dark color away.
+- **`slot::blend`** takes `normal`, `additive`, `multiply` or `screen`. Left out, it is `normal`.
+- **`slot::show`** sets the region a slot shows at rest. Left out, the slot shows nothing.
+- **`region::add`** adds a region that shows the `files` as a sequence, the first at rest. A slot
+  that showed nothing shows it.
+- **`region::remove`** and **`region::rename`** take one out or give it a `name`. A slot that shows
+  a region goes on showing it under its new name.
+- **`region::place`** sets its `translation`, its `rotation` in degrees, its `scale` and its `size`,
+  in its joint's space. One left out stays as it is.
+- **`region::color`** takes what `slot::color` takes.
+- **`region::images`** gives a region other `files`, sets which of them is `shown` at rest, 0 for
+  the first, or with `resize` gives it the size of the one it shows. With `resize` and no `files`,
+  its images are read again, so one painted at another size since is taken as it is now.
+
+A name that is taken is made unique as an item's is. Create > Figure Images is
+`create::figure_images`, which no script can run. It asks for the files with the platform's dialog,
+then runs `figure::add_images` with them in the order of their paths, so the journal lists that
+line.
+
 ## Setting values by name
 
 A script sets by value what a person sets with the properties editor, the timeline editor or a
@@ -437,9 +501,9 @@ or an author's editor to check a script against. `script::declarations()` writes
 table: each command is a function in the namespace of its path, and takes an optional object of its
 arguments, each optional. A boolean is `boolean`, a number or an integer is `number`, a vector is
 `[number, number, number]`, a pair is `[number, number]`, and numbers are a list of two, three or
-four. Text and an item are `string`, and items, parts and keys are `string[]`. The editor suite
-checks the shipped file against the commands, so a command added or changed means writing the file
-again.
+four. Text and an item are `string`, and items, parts, keys and texts are `string[]`. The editor
+suite checks the shipped file against the commands, so a command added or changed means writing the
+file again.
 
 **The examples.** `data/scripts/examples/` holds scripts that show how one is written: keying
 items, making primitives and taking one back, and catching a refusal. `pillars.ts` finishes a

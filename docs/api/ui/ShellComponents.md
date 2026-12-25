@@ -139,6 +139,10 @@ dialog_->update();      // once a frame
 - In `Save` mode the platform asks before it answers with a file that exists. The name is as it was
   typed, so it may have none of the extensions. An app that adds one then checks
   whether that file exists and asks before it replaces it, since the platform did not ask about it.
+- `openSeveral()` opens a dialog that chooses any number of files to open. Its answer is a list of
+  at least one path, no list when the person cancelled, or a `Failure`. The paths are in the order
+  the platform gives them, which cannot be relied on: it need not be the order they were chosen in
+  or the order of their names. Sort them when the order matters.
 - An answer that comes after the `FileDialog` has gone is dropped.
 
 ### Prompt

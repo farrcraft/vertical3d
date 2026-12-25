@@ -115,6 +115,33 @@ imported file is scaled into the scene's unit.
 The item stays where it is, and from then on moves with its new parent. The list leaves out the
 item itself and everything under it. One undo takes the change back.
 
+## Copy and delete items
+
+- **Edit > Duplicate** (Ctrl+D) copies the selected items and everything under them. Each copy is
+  where its original is, and the copies become the selection. A copy has a shape of its own, and
+  wears the same materials.
+- **Edit > Delete** (Ctrl+Delete) deletes the selected items and everything under them. The Delete
+  key alone deletes keys on the timeline.
+
+Each is one step of the history, and one undo brings back everything a delete took.
+
+## Build a cut-out figure
+
+A cut-out figure is a character made of flat images on 2D joints.
+
+1. Choose **Create > Figure**. The figure has one joint, and the joint is selected.
+2. Choose **Create > 2D Joint** for each further joint. It goes under the selected one.
+3. Select the joint that should carry some images, and only that joint.
+4. Choose **Create > Figure Images**, and choose the image files. Each becomes a part on the joint,
+   named after its file and centred on the joint, 100 pixels to a unit. The parts are added in the
+   order of their names, each in front of the one before.
+
+The views do not draw the parts yet. You arrange them with script commands, which
+[Commands.md](Commands.md#build-a-cut-out-figure) lists.
+
+Copying or deleting a joint takes its parts along. A joint moved to another figure takes them there.
+An image inside the project's directory is found again wherever the project goes.
+
 ## Group items
 
 1. Select the items to group.

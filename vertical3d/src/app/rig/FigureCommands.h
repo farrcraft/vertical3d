@@ -1,0 +1,98 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/project/FileChoice.h>
+#include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/script/Arguments.h>
+
+#include <functional>
+#include <string>
+
+#include <boost/shared_ptr.hpp>
+
+namespace v3d::editor::app::rig {
+
+/**
+ * The commands that build a cut-out figure: make one, give it slots from image files, and change
+ * its slots and their regions.
+ *
+ * A slot's command acts on the slot named, or on the figure's only one. A region's acts on the
+ * region named, or on the one the slot shows.
+ **/
+class FigureCommands final {
+ public:
+    /**
+     * What the commands act on. The document is read when a command runs, so it may be made after
+     * the commands are registered.
+     **/
+    struct Parts final {
+        const Reporter& reporter;
+        const boost::shared_ptr<document::Document>& document;
+        // what asks for the image files, for the menu
+        const project::FileChoice& choice;
+    };
+
+    explicit FigureCommands(const Parts& parts);
+
+    /**
+     * Register the commands.
+     * @param table it has to outlive the commands, since the menu's choice of files runs a command
+     *        of it once the files are chosen
+     **/
+    void registerCommands(CommandTable* table) const;
+
+ private:
+    using Change = command::figure::Change;
+
+    /**
+     * What a command does to the slot or the region it is given.
+     **/
+    using Made = std::function<document::Outcome(const Change::Subject& subject, script::Arguments* arguments)>;
+
+    /**
+     * Register the commands of the figure's slots, and of their regions.
+     **/
+    void registerSlots(CommandTable* table) const;
+    void registerRegions(CommandTable* table) const;
+
+    /**
+     * Ask for image files, and add them to the selected joint through the command a script adds
+     * them with. They are added in the order of their paths, since the platform gives them in none
+     * that can be relied on.
+     **/
+    void chooseImages(CommandTable* table) const;
+
+    /**
+     * Set a slot's color, which has to be given.
+     **/
+    [[nodiscard]] document::Outcome colour(const Change::Subject& subject, const script::Arguments& arguments) const;
+
+    /**
+     * Put a slot on another joint, or in another place in the draw order.
+     **/
+    [[nodiscard]] document::Outcome putOn(const Change::Subject& subject, script::Arguments* arguments) const;
+    [[nodiscard]] document::Outcome reorder(const Change::Subject& subject, script::Arguments* arguments) const;
+
+    /**
+     * Set the blend mode a command names.
+     **/
+    [[nodiscard]] document::Outcome blend(const Change::Subject& subject, script::Arguments* arguments) const;
+
+    /**
+     * Set where a region stands, or what it shows.
+     **/
+    [[nodiscard]] document::Outcome place(const Change::Subject& subject, script::Arguments* arguments) const;
+    [[nodiscard]] document::Outcome images(const Change::Subject& subject, script::Arguments* arguments) const;
+
+    Parts parts_;
+};
+
+};  // namespace v3d::editor::app::rig

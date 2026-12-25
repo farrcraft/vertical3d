@@ -17,7 +17,7 @@ names the open project, and ends in ` *` while it has changes you have not saved
 
 ## Items
 
-An **item** is one thing in the scene. There are five kinds:
+An **item** is one thing in the scene. These are the kinds:
 
 | Kind | What it is |
 |---|---|
@@ -28,6 +28,7 @@ An **item** is one thing in the scene. There are five kinds:
 | Group | An empty item that other items are placed under |
 | Joint | A bone of a skeleton, posed and keyed from its rest |
 | 2D Joint | A bone of a cut-out figure, which stays in one plane and can be sheared |
+| Figure | A cut-out figure: the 2D joints under it, and the images they carry |
 
 Every item has a name, a translation, a rotation and a scale. No two items in a scene share a
 name.

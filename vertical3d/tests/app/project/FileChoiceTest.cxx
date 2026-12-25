@@ -129,6 +129,34 @@ BOOST_FIXTURE_TEST_CASE(a_directory_that_is_not_there_is_replaced_by_one_above, 
 }
 
 /**
+ * Several files are given together, in the order the platform gave them. A cancel says nothing, and
+ * a dialog that fails and an editor with no window are each refused with the reason.
+ **/
+BOOST_FIXTURE_TEST_CASE(several_files_are_chosen_together, Asking) {
+    const auto ask = [this]() {
+        choice.openSeveral(directory / "unsaved", pictures, [this](const std::vector<boost::filesystem::path>& files) { chosen = files; });
+    };
+    const std::vector<boost::filesystem::path> picked{ directory / "b.png", directory / "a.png" };
+    ask();
+    BOOST_REQUIRE_EQUAL(dialogs.asked.size(), 1U);
+    BOOST_CHECK(dialogs.asked.back().location == directory);
+    BOOST_CHECK_EQUAL(dialogs.asked.back().filters.size(), 1U);
+    dialogs.answerSeveral(std::optional(picked));
+    BOOST_CHECK(chosen == picked);
+
+    ask();
+    dialogs.answerSeveral(std::optional<std::vector<boost::filesystem::path>>());
+    BOOST_CHECK(reporter.journal->entries().empty());
+    ask();
+    dialogs.answerSeveral(v3d::type::fail("no portal"));
+    BOOST_CHECK_EQUAL(reporter.journal->entries().back().text, "No file was chosen: no portal");
+    dialog.reset();
+    ask();
+    BOOST_CHECK_EQUAL(reporter.journal->entries().back().text, "No file can be chosen: the editor has no window");
+    BOOST_CHECK(chosen == picked);
+}
+
+/**
  * A cancel says nothing. A dialog that fails, one asked for while another is up, and an editor
  * with no window are each refused with the reason, and choose no file.
  **/

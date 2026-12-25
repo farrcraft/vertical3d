@@ -32,10 +32,14 @@ namespace v3d::ui::shell {
 namespace {
 
 /**
- * Put one of SDL's dialogs up over a window.
+ * What a dialog for several files was asked with, and its reply.
  **/
-void showPlatform(SDL_Window* window, const FileDialog::Request& request, const FileDialog::Answered& reply) {
-    auto asked = std::make_unique<internal::PlatformRequest>();
+using AskedSeveral = std::pair<internal::PlatformRequest, FileDialog::AnsweredSeveral>;
+
+/**
+ * Give SDL's form of a request its filters. They point into it, so it is not moved afterwards.
+ **/
+void filter(const FileDialog::Request& request, internal::PlatformRequest* asked) {
     for (const FileDialog::Filter& filter : request.filters) {
         asked->names.push_back(filter.name);
         asked->patterns.push_back(FileDialog::pattern(filter.extensions));
@@ -43,6 +47,14 @@ void showPlatform(SDL_Window* window, const FileDialog::Request& request, const 
     for (std::size_t i = 0; i < asked->names.size(); i++) {
         asked->filters.push_back({ .name = asked->names[i].c_str(), .pattern = asked->patterns[i].c_str() });
     }
+}
+
+/**
+ * Put one of SDL's dialogs up over a window.
+ **/
+void showPlatform(SDL_Window* window, const FileDialog::Request& request, const FileDialog::Answered& reply) {
+    auto asked = std::make_unique<internal::PlatformRequest>();
+    filter(request, asked.get());
     asked->reply = reply;
 
     const auto answer = [](void* data, const char* const* files, int /*filter*/) {
@@ -69,6 +81,35 @@ void showPlatform(SDL_Window* window, const FileDialog::Request& request, const 
     }
 }
 
+/**
+ * Put SDL's dialog for several files up over a window.
+ **/
+void showSeveral(SDL_Window* window, const FileDialog::Request& request, const FileDialog::AnsweredSeveral& reply) {
+    auto asked = std::make_unique<AskedSeveral>();
+    filter(request, &asked->first);
+    asked->second = reply;
+
+    const auto answer = [](void* data, const char* const* files, int /*filter*/) {
+        const std::unique_ptr<AskedSeveral> held(static_cast<AskedSeveral*>(data));
+        if (files == nullptr) {
+            held->second(v3d::type::fail(std::string("the file dialog failed: ") + SDL_GetError()));
+            return;
+        }
+        std::vector<boost::filesystem::path> chosen;
+        for (const char* const* file = files; *file != nullptr; file++) {
+            chosen.emplace_back(*file);
+        }
+        held->second(chosen.empty() ? std::nullopt : std::optional(chosen));
+    };
+
+    const std::string location = FileDialog::start(request.location);
+    const char* const from = location.empty() ? nullptr : location.c_str();
+    const int count = static_cast<int>(asked->first.filters.size());
+    const SDL_DialogFileFilter* const filters = asked->first.filters.empty() ? nullptr : asked->first.filters.data();
+    // the callback takes it back, on whichever thread it is called from
+    SDL_ShowOpenFileDialog(answer, asked.release(), window, filters, count, from, true);
+}
+
 };  // namespace
 
 /**
@@ -77,19 +118,21 @@ FileDialog::FileDialog(const boost::shared_ptr<v3d::window::Window>& window) :
     window_(window) {
     if (window) {
         show_ = [window](const Request& request, const Answered& reply) { showPlatform(window->sdl(), request, reply); };
+        several_ = [window](const Request& request, const AnsweredSeveral& reply) { showSeveral(window->sdl(), request, reply); };
     }
 }
 
 /**
  **/
-FileDialog::FileDialog(const Show& show) :
-    show_(show) {
+FileDialog::FileDialog(const Show& show, const ShowSeveral& several) :
+    show_(show),
+    several_(several) {
 }
 
 /**
  **/
-std::expected<void, v3d::type::Failure> FileDialog::open(const Request& request, const Answered& answered) {
-    if (!show_ || (window_ && !window_->created())) {
+std::expected<FileDialog::AnsweredSeveral, v3d::type::Failure> FileDialog::wait(bool able, const AnsweredSeveral& answered) {
+    if (!able || (window_ && !window_->created())) {
         return v3d::type::fail("there is no window to open a file dialog over");
     }
     if (mailbox_) {
@@ -97,11 +140,38 @@ std::expected<void, v3d::type::Failure> FileDialog::open(const Request& request,
     }
     answered_ = answered;
     mailbox_ = boost::make_shared<Mailbox>();
-    show_(request, [mailbox = mailbox_](const Answer& answer) {
+    return [mailbox = mailbox_](const Several& answer) {
         const std::scoped_lock lock(mailbox->guard);
         mailbox->answer = answer;
+    };
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> FileDialog::open(const Request& request, const Answered& answered) {
+    // one path waits as a list of one
+    return wait(static_cast<bool>(show_), [answered](const Several& several) {
+        if (answered) {
+            answered(several.transform([](const std::optional<std::vector<boost::filesystem::path>>& chosen) {
+                return chosen ? std::optional(chosen->front()) : std::nullopt;
+            }));
+        }
+    }).transform([this, &request](const AnsweredSeveral& reply) {
+        show_(request, [reply](const Answer& answer) {
+            reply(answer.transform([](const std::optional<boost::filesystem::path>& chosen) {
+                return chosen ? std::optional(std::vector<boost::filesystem::path>{ *chosen }) : std::nullopt;
+            }));
+        });
     });
-    return {};
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> FileDialog::openSeveral(const Request& request, const AnsweredSeveral& answered) {
+    if (request.mode != Mode::Open) {
+        return v3d::type::fail("several files are only chosen to open");
+    }
+    return wait(static_cast<bool>(several_), answered).transform([this, &request](const AnsweredSeveral& reply) { several_(request, reply); });
 }
 
 /**
@@ -116,7 +186,7 @@ bool FileDialog::update() {
     if (!mailbox_) {
         return false;
     }
-    std::optional<Answer> answer;
+    std::optional<Several> answer;
     {
         const std::scoped_lock lock(mailbox_->guard);
         answer = std::move(mailbox_->answer);
@@ -126,7 +196,7 @@ bool FileDialog::update() {
     }
     // cleared before the call, which may open another dialog
     mailbox_.reset();
-    const Answered answered = std::exchange(answered_, Answered());
+    const AnsweredSeveral answered = std::exchange(answered_, AnsweredSeveral());
     if (answered) {
         answered(*answer);
     }

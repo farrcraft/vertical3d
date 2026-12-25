@@ -106,6 +106,15 @@ and undo puts them back. `Document::deform()` does the change and records it. A 
 through `Document::set()`, as a `command::Edit`. [Scene.md](Scene.md#deformers) says what a
 deformer is.
 
+A change to a figure's slots, attachments or skins records one `command::figure::Change`. The
+functions of `command/figure/Slots.h` and `Regions.h` each make one and leave the scene as it is.
+They refuse and report no change as those of `command::Material` do. The command holds the figure's
+whole setup from before the change and from after it, with each image file it added or read again.
+`Document::figure()` does the change and records it. An undo takes out the image files the change
+added. The command names each file by its whole path, and the scene names it from the project's
+directory, so an undo after Save As still names the right file. [Scene.md](Scene.md#figures) says
+what a figure holds.
+
 While auto key is on, a `command::Transform` or a `command::Edit` is recorded inside a
 `command::Keyed` with the key it set, as [Animation.md](Animation.md#auto-key) describes.
 Undo takes back the key and then the edit, and redo makes the edit and then the key.
@@ -122,7 +131,11 @@ The rules:
   with it. A `command::Import` therefore holds the imported items' parents and curves, and sets
   them again each time it is redone. Undoing it removes the items at the top of the import,
   and everything beneath them goes too. It holds the imported materials as well. A redo adds them
-  before the items that wear them, and an undo removes them after the items.
+  before the items that wear them, and an undo removes them after the items. A `command::Insert`
+  does the same for a new figure and for copies. A `command::Remove` holds the place of each item
+  in the scene's order too, and the setup of each figure that lost slots with a joint, and its undo
+  puts all of it back. A `command::Parent` that takes a joint to another figure holds the setups of
+  both.
 - **Every path out of a drag records it.** `tool::Transform::commit()` runs on release and on a
   mode change. It pushes only if the placement actually changed, so a handle grabbed and
   released without moving records nothing.
@@ -201,9 +214,11 @@ what several classes read from a script's arguments: the items, the parts, the k
 
 | Class | Commands |
 |---|---|
-| `EditCommands` | `create::*`, `timeline::set`, `timeline::delete_keys`, `timeline::auto_key`, `transform::poly::*`, `edit::undo` and `edit::redo` |
+| `EditCommands` | The other `create::*`, `edit::duplicate`, `edit::remove`, `timeline::set`, `timeline::delete_keys`, `timeline::auto_key`, `transform::poly::*`, `edit::undo` and `edit::redo` |
 | `MaterialCommands` | `material::*` |
 | `deform::DeformerCommands` | `deform::*` |
+| `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
+| `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `slot::*` and `region::*` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*` and the fixed views |
 | `AreaCommands` | `area::*` |

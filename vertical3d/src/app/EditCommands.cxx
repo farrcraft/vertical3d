@@ -197,6 +197,17 @@ void EditCommands::registerCommands(CommandTable* table) const {
             return parts.document->isolate(items);
         }));
     });
+    table->script("edit::duplicate", { { "items", script::Type::Items } }, [parts](script::Arguments* arguments) {
+        return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "duplicate").and_then([parts](const scene::Items& items) {
+            return parts.document->duplicate(items);
+        }));
+    });
+    // a script cannot call a function named delete
+    table->script("edit::remove", { { "items", script::Type::Items } }, [parts](script::Arguments* arguments) {
+        return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "delete").and_then([parts](const scene::Items& items) {
+            return parts.document->remove(items);
+        }));
+    });
     table->script("edit::make_unique", { { "items", script::Type::Items } }, [parts](script::Arguments* arguments) {
         return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "make unique").and_then([parts](const scene::Items& items) {
             return parts.document->makeUnique(items);

@@ -52,11 +52,14 @@ The first menu shows the editor's mark.
 | Hide | Ctrl+H | Hides the selected items from the views |
 | Show All | Ctrl+Shift+H | Shows every hidden item in the views |
 | Isolate | Alt+H | Shows only the selected items, the items above them and what is under them |
+| Duplicate | Ctrl+D | Copies the selected items and everything under them, and selects the copies |
+| Delete | Ctrl+Delete | Deletes the selected items and everything under them |
 | Make Unique | | Gives each selected mesh that shares its shape with other items a copy of its own |
 
 ### Create
 
-Each item makes a new item, selects it, and selects nothing else. One undo removes it.
+Each item but Figure Images makes a new item, selects it, and selects nothing else. A new figure's
+joint is selected instead of the figure. One undo removes what was made.
 
 | Item | Key | What it does |
 |---|---|---|
@@ -69,6 +72,8 @@ Each item makes a new item, selects it, and selects nothing else. One undo remov
 | Light > Point, Distant, Spot | | Adds a light at the view's eye, shining the way the view looks |
 | Joint | | Adds a joint at the end of the selected joint, or at the origin when no one joint is selected |
 | 2D Joint | | Adds a joint of a cut-out figure, which stays in a plane, at the end of the selected joint, or at the origin when no one joint is selected |
+| Figure | | Adds a cut-out figure with one joint, at the origin |
+| Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
 | Group | | Puts the selected items under a new group |
 
 [Modelling.md](Modelling.md#add-a-primitive) and [Scene.md](Scene.md) describe them.
@@ -183,7 +188,7 @@ The key items use the keys of the selected items, or of every item when nothing 
 | Item | Key | What it does |
 |---|---|---|
 | Search Commands | F3 | Opens the command search |
-| About Vertical|3D | | Shows the editor's version, which a bug report should name |
+| About Vertical\|3D | | Shows the editor's version, which a bug report should name |
 
 ## The tool shelf
 

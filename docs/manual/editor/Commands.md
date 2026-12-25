@@ -138,6 +138,41 @@ transform.poly.project_uvs({ parts: ["Cube.f[2]"], min: [0, 0], max: [0.5, 0.5] 
 Faces that hide one another overlap in the texture, so name the sides of a box in a line of their
 own each. The command is not on a menu.
 
+## Build a cut-out figure
+
+A figure's images stand in **slots**. A slot is on one joint, and shows one of its **regions**, a
+rectangle with an image. The slots are drawn from the back to the front. These lines make a figure
+of two joints and three images:
+
+```
+create.figure({ name: "Puppet" });
+create.joint_2d({ parent: "root" });
+figure.add_images({ joint: "root", files: ["images/body.png", "images/head.png"] });
+figure.add_images({ joint: "Joint", files: ["images/arm.png"] });
+region.place({ slot: "arm", translation: [0.5, 0], rotation: 30 });
+```
+
+A relative file is read from the project's directory. Add `figure` when neither the figure nor a
+joint of it is selected.
+
+| Command | What it does |
+|---|---|
+| `create.figure()` | Makes a figure of a `name` with one joint |
+| `figure.add_images()` | Gives each of the `files` a slot and a region on the `joint`, in front of the others |
+| `slot.add()` | Adds an empty slot of a `name` to a `joint` |
+| `slot.duplicate()`, `slot.remove()` | Copies the `slot` with its regions, or deletes it |
+| `slot.rename()` | Gives the `slot` a new `name` |
+| `slot.move()` | Puts the `slot` on another `joint`. With `keep_place: true` its image stays where it is |
+| `slot.reorder()` | Moves the `slot` to a `place` in the draw order, 0 for the back |
+| `slot.color()`, `slot.dark_color()` | Tints the `slot` with a `color`, or sets what its darkest pixels become |
+| `slot.blend()` | Sets how the `slot` blends: `"normal"`, `"additive"`, `"multiply"` or `"screen"` |
+| `slot.show()` | Shows another `region` in the `slot`, or nothing |
+| `region.add()` | Adds a region that shows the `files` in turn to the `slot` |
+| `region.rename()`, `region.remove()` | Renames or deletes the `region` |
+| `region.place()` | Sets the `translation`, `rotation`, `scale` and `size` of the `region` on its joint |
+| `region.color()` | Tints the `region` with a `color` |
+| `region.images()` | Shows other `files`, sets which is `shown`, or with `resize: true` takes the image's size |
+
 ## Build a material
 
 The `material` commands do what the Shading workspace does. [Materials.md](Materials.md) describes

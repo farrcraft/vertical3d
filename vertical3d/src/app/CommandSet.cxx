@@ -14,6 +14,7 @@
 #include <vertical3d/src/app/PlaybackCommands.h>
 #include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/RenderCommands.h>
+#include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/ViewCommands.h>
@@ -33,6 +34,7 @@ tools_({ .tools = parts.tools, .pointer = parts.places.pointer }),
 views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.profiles }),
 areas_(parts.places),
 choice_({ .reporter = parts.reporter, .dialog = parts.dialog, .prompt = parts.prompt }),
+figures_({ .reporter = parts.reporter, .document = parts.document, .choice = choice_ }),
 workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .choice = choice_ }),
 files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .transform = parts.tools.transform, .choice = choice_, .prompt = parts.prompt },
     &workspaces_),
@@ -48,6 +50,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     materials_.registerCommands(table);
     deformers_.registerCommands(table);
     joints_.registerCommands(table);
+    figures_.registerCommands(table);
     tools_.registerCommands(table);
     views_.registerCommands(table);
     areas_.registerCommands(table);

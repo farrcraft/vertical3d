@@ -1,0 +1,275 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <api/event/Commands.h>
+#include <api/event/Event.h>
+#include <api/log/Logger.h>
+#include <api/ui/shell/FileDialog.h>
+#include <api/ui/shell/Prompt.h>
+#include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/project/FileChoice.h>
+#include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/rig/FigureCommands.h>
+#include <vertical3d/src/app/rig/JointCommands.h>
+#include <vertical3d/src/app/Scripting.h>
+#include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/scene/item/flat/Blend.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Dialogs.h>
+#include <vertical3d/tests/support/Look.h>
+#include <vertical3d/tests/support/Pictures.h>
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <variant>
+#include <vector>
+
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/json.hpp>
+#include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
+#include <boost/system/error_code.hpp>
+#include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace {
+
+using v3d::editor::app::Ran;
+using v3d::editor::test::look;
+namespace flat = v3d::editor::scene::item::flat;
+
+/**
+ * The figure and joint commands, in a table and bound into a runtime, over an empty document. Its
+ * project is a directory of the temporary directory that is removed before and after the case, and
+ * has three images in it.
+ **/
+struct Desk {
+    Desk() :
+        project(boost::filesystem::temp_directory_path() / "v3d_figure_commands"),
+        table(&commands, []() {}),
+        scripting(&table),
+        choice({ .reporter = reporter, .dialog = dialog, .prompt = prompt }),
+        joints({ .reporter = reporter, .document = document }),
+        figures({ .reporter = reporter, .document = document, .choice = choice }) {
+        boost::filesystem::remove_all(project);
+        v3d::editor::test::picture(project / "torso.png", glm::uvec2(100U, 200U));
+        v3d::editor::test::picture(project / "arm.png", glm::uvec2(50U, 25U));
+        v3d::editor::test::picture(project / "hand.png", glm::uvec2(20U, 20U));
+        joints.registerCommands(&table);
+        figures.registerCommands(&table);
+        scripting.bind();
+        reporter.logger = boost::make_shared<v3d::log::Logger>();
+        reporter.journal = table.journal();
+        dialog = dialogs.dialog;
+        prompt = boost::make_shared<v3d::ui::shell::Prompt>(nullptr);
+        document = boost::make_shared<v3d::editor::document::Document>(reporter.logger, project);
+    }
+
+    ~Desk() {
+        boost::system::error_code error;
+        boost::filesystem::remove_all(project, error);
+    }
+
+    Desk(const Desk&) = delete;
+    Desk& operator=(const Desk&) = delete;
+
+    void run(const std::string& name, const boost::json::object& given = {}) {
+        const Ran ran = table.run(name, given);
+        BOOST_REQUIRE_MESSAGE(ran.has_value(), name << " " << (ran ? std::string() : ran.error().reason));
+    }
+
+    std::string refused(const std::string& name, const boost::json::object& given = {}) {
+        const std::string before = look(*document->scene());
+        const Ran ran = table.run(name, given);
+        BOOST_CHECK_EQUAL(look(*document->scene()), before);
+        return ran ? std::string() : ran.error().reason;
+    }
+
+    /**
+     * What the figure called Figure holds.
+     **/
+    const flat::Setup& held() const {
+        const boost::shared_ptr<flat::Figure> figure = v3d::editor::scene::item::as<flat::Figure>(document->scene()->named("Figure"));
+        BOOST_REQUIRE(figure);
+        return figure->setup();
+    }
+
+    /**
+     * The command names of the history, the latest first.
+     **/
+    std::vector<std::string> history() const {
+        std::vector<std::string> names;
+        while (document->history()->undoDepth() > 0) {
+            names.push_back(document->history()->undo()->name());
+        }
+        while (document->history()->redo()) {
+        }
+        return names;
+    }
+
+    boost::filesystem::path project;
+    v3d::event::Commands commands;
+    v3d::editor::app::CommandTable table;
+    v3d::editor::app::Scripting scripting;
+    v3d::editor::app::Reporter reporter;
+    v3d::editor::test::Dialogs dialogs;
+    boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
+    boost::shared_ptr<v3d::ui::shell::Prompt> prompt;
+    boost::shared_ptr<v3d::editor::document::Document> document;
+    v3d::editor::app::project::FileChoice choice;
+    v3d::editor::app::rig::JointCommands joints;
+    v3d::editor::app::rig::FigureCommands figures;
+};
+
+BOOST_AUTO_TEST_SUITE(figure_commands_test)
+
+/**
+ * A script builds a figure of two joints and three images, and changes its slots and regions. Each
+ * command is one entry of the history. An undo of each gives the scene from before it, and a redo
+ * the scene from after it.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_builds_a_figure, Desk) {
+    using boost::json::array;
+    using boost::json::object;
+    const std::vector<std::pair<std::string, object>> steps{
+        { "create::figure", { { "name", "Figure" } } },
+        { "create::joint_2d", { { "parent", "root" } } },
+        { "figure::add_images", { { "files", array{ "torso.png" } }, { "joint", "Figure" } } },
+        { "figure::add_images", { { "files", array{ "hand.png", "arm.png" } }, { "joint", "Joint" } } },
+        { "slot::reorder", { { "slot", "hand" }, { "place", 2 } } },
+        { "slot::move", { { "slot", "arm" }, { "joint", "root" }, { "keep_place", true } } },
+        { "slot::rename", { { "slot", "arm" }, { "name", "upper" } } },
+        { "slot::color", { { "slot", "upper" }, { "color", array{ 1, 0.5, 0.25 } } } },
+        { "slot::dark_color", { { "slot", "upper" }, { "color", array{ 0.5, 0, 0 } } } },
+        { "slot::blend", { { "slot", "upper" }, { "blend", "additive" } } },
+        { "region::place", { { "slot", "upper" }, { "translation", array{ 1, 2 } }, { "rotation", 30 } } },
+        { "region::color", { { "slot", "upper" }, { "color", array{ 1, 1, 1, 0.5 } } } },
+        { "region::images", { { "slot", "upper" }, { "files", array{ "hand.png", "torso.png" } }, { "shown", 1 }, { "resize", true } } },
+        { "region::add", { { "slot", "torso" }, { "files", array{ "arm.png" } }, { "name", "back" } } },
+        { "region::rename", { { "slot", "torso" }, { "region", "back" }, { "name", "rear" } } },
+        { "slot::show", { { "slot", "torso" }, { "region", "rear" } } },
+        { "region::remove", { { "slot", "torso" } } },
+        { "slot::add", { { "joint", "Joint" }, { "name", "spare" } } },
+        { "slot::duplicate", { { "slot", "upper" }, { "name", "lower" } } },
+        { "slot::remove", { { "slot", "spare" } } } };
+    std::vector<std::string> looks{ look(*document->scene()) };
+    for (const auto& [name, given] : steps) {
+        BOOST_TEST_CONTEXT(name) {
+            run(name, given);
+            const std::string after = look(*document->scene());
+            BOOST_CHECK(after != looks.back());
+            std::ignore = document->undo();
+            BOOST_CHECK_EQUAL(look(*document->scene()), looks.back());
+            std::ignore = document->redo();
+            BOOST_CHECK_EQUAL(look(*document->scene()), after);
+            looks.push_back(after);
+            BOOST_CHECK_EQUAL(document->history()->undoDepth(), looks.size() - 1);
+        }
+    }
+    BOOST_REQUIRE_EQUAL(held().slots.size(), 4U);
+    BOOST_CHECK_EQUAL(held().slots[0].name, "torso");
+    BOOST_CHECK(held().slots[0].shows.empty());
+    BOOST_CHECK_EQUAL(held().slots[1].name, "upper");
+    BOOST_CHECK(held().slots[1].colour == glm::vec4(1.0F, 0.5F, 0.25F, 1.0F));
+    BOOST_CHECK(held().slots[1].dark == glm::vec3(0.5F, 0.0F, 0.0F));
+    BOOST_CHECK(held().slots[1].blend == flat::Blend::Additive);
+    BOOST_CHECK_EQUAL(held().slots[2].name, "lower");
+    BOOST_CHECK_EQUAL(held().slots[3].name, "hand");
+    BOOST_CHECK_EQUAL(document->scene()->images().size(), 3U);
+
+    // all the way back and forth again
+    for (std::size_t index = looks.size() - 1; index-- > 0;) {
+        std::ignore = document->undo();
+        BOOST_CHECK_EQUAL(look(*document->scene()), looks[index]);
+    }
+    for (std::size_t index = 1; index < looks.size(); index++) {
+        std::ignore = document->redo();
+        BOOST_CHECK_EQUAL(look(*document->scene()), looks[index]);
+    }
+}
+
+/**
+ * The menu asks for the files and adds them by name order, whatever order the platform gives, with
+ * the command a script adds them with, so the scene and the history are the same.
+ **/
+BOOST_AUTO_TEST_CASE(the_menu_adds_images_as_a_script_does) {
+    std::string scripted;
+    std::vector<std::string> history;
+    {
+        Desk desk;
+        desk.run("create::figure");
+        desk.run("figure::add_images", { { "files", boost::json::array{ "arm.png", "hand.png", "torso.png" } } });
+        scripted = look(*desk.document->scene());
+        history = desk.history();
+    }
+    Desk desk;
+    desk.commands.invoke(v3d::event::Event("create::figure"));
+    desk.commands.invoke(v3d::event::Event("create::figure_images"));
+    BOOST_REQUIRE_EQUAL(desk.dialogs.asked.size(), 1U);
+    BOOST_CHECK(desk.dialogs.asked.back().location == desk.project);
+    BOOST_REQUIRE_EQUAL(desk.dialogs.asked.back().filters.size(), 1U);
+    // the choice of a joint is kept while the dialog is up
+    desk.document->scene()->deselect();
+    desk.dialogs.answerSeveral(std::optional(std::vector<boost::filesystem::path>{ desk.project / "torso.png", desk.project / "arm.png", desk.project / "hand.png" }));
+    BOOST_CHECK_EQUAL(look(*desk.document->scene()), scripted);
+    BOOST_CHECK(desk.history() == history);
+    BOOST_CHECK_EQUAL(history.size(), 2U);
+}
+
+/**
+ * The menu is refused before it asks for files when no joint is selected. A cancel adds nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_menu_asks_only_for_a_joint, Desk) {
+    commands.invoke(v3d::event::Event("create::figure_images"));
+    BOOST_CHECK(dialogs.asked.empty());
+    BOOST_REQUIRE(!reporter.journal->entries().empty());
+    BOOST_CHECK_EQUAL(reporter.journal->entries().back().text, "add images: name one joint of a figure, or select it alone");
+    run("create::figure");
+    commands.invoke(v3d::event::Event("create::figure_images"));
+    dialogs.answerSeveral(std::optional<std::vector<boost::filesystem::path>>());
+    BOOST_CHECK(held().slots.empty());
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), 1U);
+}
+
+/**
+ * What a command cannot use is refused, saying why, and changes nothing.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_command_says_why_it_refuses, Desk) {
+    BOOST_CHECK_EQUAL(refused("slot::remove"), "remove slot: name a figure, or select it or its joints alone");
+    run("create::figure");
+    BOOST_CHECK_EQUAL(refused("slot::remove"), "remove slot: Figure has no slot");
+    BOOST_CHECK_EQUAL(refused("figure::add_images"), "add images: image files are given, and there were none");
+    BOOST_CHECK_EQUAL(refused("figure::add_images", { { "files", boost::json::array() } }), "add images: image files are given, and there were none");
+    BOOST_CHECK_EQUAL(refused("figure::add_images", { { "files", "arm.png" } }), "figure.add_images: files is a list of text");
+    BOOST_CHECK_EQUAL(refused("slot::add", { { "joint", "Nobody" } }), "add slot: there is no item called Nobody");
+    run("figure::add_images", { { "files", boost::json::array{ "arm.png", "hand.png" } } });
+    BOOST_CHECK_EQUAL(refused("slot::remove"), "remove slot: Figure has several slots, so name one");
+    BOOST_CHECK_EQUAL(refused("slot::remove", { { "slot", "leg" } }), "remove slot: Figure has no slot called leg");
+    BOOST_CHECK_EQUAL(refused("slot::blend", { { "slot", "arm" }, { "blend", "burn" } }), "blend slot: burn is not one of normal, additive, multiply, screen");
+    BOOST_CHECK_EQUAL(refused("slot::color", { { "slot", "arm" }, { "color", boost::json::array{ 1, 1 } } }),
+        "color slot: a color of three numbers is given, or of four with its alpha");
+    BOOST_CHECK_EQUAL(refused("slot::reorder", { { "slot", "arm" } }), "reorder slot: a place is given, from 0 for the back");
+    BOOST_CHECK_EQUAL(refused("region::place", { { "slot", "arm" } }), "place region: give a translation, a rotation, a scale or a size");
+    BOOST_CHECK_EQUAL(refused("region::images", { { "slot", "arm" } }), "region images: give the files, the place of the one shown, or resize");
+    run("slot::show", { { "slot", "arm" } });
+    // the slot shows nothing, and has one region
+    run("region::color", { { "slot", "arm" }, { "color", boost::json::array{ 1, 0, 0 } } });
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+};  // namespace

@@ -13,10 +13,11 @@ namespace v3d::editor::script {
 /**
  * What a parameter of a command takes. An integer is one an int holds, and a frame is one. A
  * vector is a list of three numbers, x, y and z, a pair is a list of two, and numbers are a list of
- * two, three or four. An item is named by its name, a part by the
- * text form Part describes, and a key by the form keyNames() writes.
+ * two, three or four. Texts are a list of text of any length, such as one of files. An item is
+ * named by its name, a part by the text form Part describes, and a key by the form keyNames()
+ * writes.
  **/
-enum class Type : std::uint8_t { Boolean, Number, Integer, Vector, Pair, Numbers, Text, Item, Items, Parts, Keys };
+enum class Type : std::uint8_t { Boolean, Number, Integer, Vector, Pair, Numbers, Text, Texts, Item, Items, Parts, Keys };
 
 /**
  * One argument a command takes from a script, by name. Every parameter may be left out, and the

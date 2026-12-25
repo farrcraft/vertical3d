@@ -653,7 +653,8 @@ share one `BRep`.
   ends in the scene. `Scene::parent(child, parent)` sets one, and a parent of 0 clears it. It
   refuses an item that is not in the scene, an item as its own parent, and a parent that is
   beneath the child. The graph finds the last two, as links that would make a cycle. It also
-  refuses a move that takes a joint from [a figure](#figures) whose slots stand on it.
+  refuses a move that takes a joint from [a figure](#figures) whose slots stand on it, so
+  `command::Parent` moves the slots first.
   `Scene::parent(id)`, `children(id)` and `ancestors(id)` read the links. `children(0)` gives the
   items with no parent. Siblings come in the scene's order.
 - **The evaluation.** `Scene::evaluate()` finds where every item is. An item's local matrix is its
@@ -697,6 +698,7 @@ share one `BRep`.
   an item selected with its parent moves once, with the parent.
 - **Removing.** `Scene::remove` takes the item and everything beneath it, at every depth. The
   links among them go too, so adding the items back does not restore the hierarchy.
+  `command::Remove` keeps what an undo needs, as [Copying and deleting](#copying-and-deleting) says.
 - **Grouping.** Create > Group (`create::group`) gathers the uppermost of the selection beneath
   a new group, through a `command::Group`, and the group becomes the selection. The group goes at
   the mean of the items' origins, with no rotation or scale. When the items all have the same
@@ -848,7 +850,8 @@ A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine place
   plane as before. In another plane it keeps what lies in that plane. Beneath a parent scaled to
   nothing it keeps its rest. A group made of items of one parent with a 2D joint among them is
   placed at z = 0, so the joint stays in its plane. A joint that a figure's slots stand on, or that
-  is above one, cannot leave its figure either way, and the refusal names the slots.
+  is above one, cannot leave for a group or for no figure, and the refusal names the slots. To
+  another figure it takes [its slots](#figures) along.
 - **Taking the pose as the rest.** `joint::rest` takes 2D joints as it takes others. With
   `keep_motion` a 2D joint moves as it did at every frame, between its keys too.
 - **Posing one in a view.** A manipulator moves, turns and scales a 2D joint in its figure's plane,
@@ -888,7 +891,12 @@ it, and `Scene::setup()` puts another in its place.
   that some skin gives it. `Setup::check()` holds every rule.
 - **A joint keeps its slots.** Removing a joint from the scene takes out the slots on it, their
   attachments and what the skins hold of them. A joint that slots stand on, or that is above one,
-  cannot leave its figure. `scene::cutOff()` names the slots a move would cut off.
+  can go to another figure, and nowhere else. The slots on it and beneath it go along, to the front
+  of that figure's draw order and into its default skin, with new names where theirs are taken. One
+  whose attachments another skin of the old figure holds stays, and the refusal names the skin.
+  `scene::cutOff()` names the slots a move would cut off.
+- **`scene/Slots.h` moves slots about.** `slotsOf()` takes some of a setup's slots with their
+  attachments, `renumbered()` gives them new ids, and `join()` puts them into another setup.
 - **Export.** A figure is written to glTF and USD as a node and to RIB as a block, with its joints
   beneath it. An export to glTF or USD notes the slots it leaves out. The views and a render draw
   none of what its slots show.
@@ -901,12 +909,36 @@ and how many pixels make a unit. It holds no pixels.
   in pixels from the top left corner, with a document id and a name. A region names the part by its
   id, so a file that moves is changed in one place.
 - **The path** is relative to the project's directory for a file inside it, and whole for any other.
+  `store::entryOf()` makes it and `store::fileOf()` finds the file again. Save As changes the paths
+  so that they name the same files from the new project.
+- **A command that shows an image reads its size.** Each file has one record, however often it is
+  shown. The record of an image that nothing shows any more stays in the scene.
 - **An edit replaces the file's record**, as a material's does. `Scene::add()`, `Scene::replace()`
   and `Scene::removeImage()` change the list, and each moves the scene's revision. A part that a
   region shows cannot be taken out, and `Scene::showing(part)` lists what shows it.
 
+[Scripting.md](Scripting.md#figures) lists the commands that build a figure.
+
 Background: [ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md),
 [ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
+
+### Copying and deleting
+
+Edit > Duplicate (`edit::duplicate`) and Edit > Delete (`edit::remove`) take the selected items, or
+the `items` a script names, with everything beneath them. Each is one step of the history. A script
+cannot call a function named `delete`, so the command is `remove`.
+
+- **A copy** goes beneath its original's parent, where the original is, and becomes the selection.
+  It holds what the original holds, its curves too. Its geometry is its own, and its deformers have
+  ids of their own. Its materials and the image files are the scene's, which it shares.
+- **A copied figure** has slots, attachments and skins of its own, and its joints keep their names
+  in the rig.
+- **A copied joint** takes copies of the slots on it and beneath it, to the front of the figure's
+  draw order. A name that is taken gains a number, for a slot and for a joint in the rig.
+- **A deleted joint** takes the slots on it and beneath it out of its figure, with their attachments
+  and what the skins hold of them. The message counts them.
+- **An undo of a deletion** puts every item back in its place in the scene's order, with its parent,
+  its curves and its slots. Materials and image files stay in the scene all along.
 
 ### Deformers
 

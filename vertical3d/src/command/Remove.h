@@ -1,0 +1,74 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#pragma once
+
+#include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Scene.h>
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "Command.h"
+
+#include <boost/shared_ptr.hpp>
+
+namespace v3d::editor::command {
+
+/**
+ * Items deleted, with everything beneath them.
+ *
+ * A joint takes the slots on it out of its figure, with their attachments and what the skins hold
+ * of them. The materials and the image files stay in the scene. An undo puts every item back in its
+ * place in the scene's order, beneath its parent and with its curves, and gives the figures their
+ * slots again. The items deleted are then the selection.
+ **/
+class Remove final : public Command {
+ public:
+    /**
+     * @param items what to delete. One beneath another of them goes with it, and one that is not
+     *        in the scene is left out
+     **/
+    Remove(const boost::shared_ptr<scene::Scene>& scene, const scene::Items& items);
+
+    void undo() override;
+    void redo() override;
+    std::string name() const override;
+
+    /**
+     * @return whether nothing is deleted
+     **/
+    bool empty() const noexcept;
+
+    /**
+     * @return how many items go, those beneath the ones given included
+     **/
+    std::size_t size() const noexcept;
+
+    /**
+     * @return how many slots go from figures that stay
+     **/
+    std::size_t slots() const noexcept;
+
+ private:
+    /** One item, its place in the scene's order, its parent and its curves. **/
+    struct Entry {
+        boost::shared_ptr<scene::item::Item> item;
+        std::size_t place = 0;
+        boost::shared_ptr<scene::item::Item> parent;
+        scene::Curves curves;
+    };
+
+    boost::shared_ptr<scene::Scene> scene_;
+    // the items deleted by name, which take the others along
+    scene::Items tops_;
+    // in the scene's order, so that each place is right once those before it are back
+    std::vector<Entry> entries_;
+    std::vector<figure::Held> figures_;
+};
+
+};  // namespace v3d::editor::command

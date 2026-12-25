@@ -189,6 +189,12 @@ class Scene final {
     unsigned int add(const boost::shared_ptr<item::Item>& item);
 
     /**
+     * Add an item at a place in the scene's order, 0 for the first, as an undo puts back one that
+     * was removed. A place past the end is the end.
+     **/
+    unsigned int add(const boost::shared_ptr<item::Item>& item, std::size_t place);
+
+    /**
      * Take an item out of the scene, and everything beneath it. The links among them and their
      * curves go too, so adding the items back does not bring back the hierarchy or the keys. A
      * figure that stays loses the slots on each joint that goes, with their attachments.

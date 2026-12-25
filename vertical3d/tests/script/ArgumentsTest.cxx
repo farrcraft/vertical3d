@@ -29,7 +29,8 @@ using v3d::editor::script::Type;
  **/
 std::vector<Parameter> each() {
     return { { "on", Type::Boolean }, { "amount", Type::Number }, { "frame", Type::Integer }, { "at", Type::Vector }, { "label", Type::Text },
-        { "item", Type::Item }, { "items", Type::Items }, { "parts", Type::Parts }, { "keys", Type::Keys }, { "pair", Type::Pair }, { "numbers", Type::Numbers } };
+        { "item", Type::Item }, { "items", Type::Items }, { "parts", Type::Parts }, { "keys", Type::Keys }, { "pair", Type::Pair }, { "numbers", Type::Numbers },
+        { "files", Type::Texts } };
 }
 
 /**
@@ -96,6 +97,23 @@ BOOST_AUTO_TEST_CASE(a_pair_and_numbers_are_checked_and_read) {
     BOOST_CHECK(arguments.numbers("numbers") == (std::vector<float>{ 1.0F, 0.5F, -3.0F }));
     BOOST_CHECK(arguments.numbers("pair").empty());
     BOOST_CHECK(!arguments.has("pair"));
+}
+
+/**
+ * A list of text is of any length, none included, and holds nothing but text.
+ **/
+BOOST_AUTO_TEST_CASE(a_list_of_text_is_checked_and_read) {
+    BOOST_CHECK(!checked(R"({"files": ["a.png", "b.png"]})"));
+    BOOST_CHECK(!checked(R"({"files": []})"));
+    BOOST_CHECK_EQUAL(checked(R"({"files": "a.png"})").value_or(""), "files is a list of text");
+    BOOST_CHECK_EQUAL(checked(R"({"files": ["a.png", 2]})").value_or(""), "files is a list of text");
+
+    const auto none = []() { return std::vector<std::string>{ "filled" }; };
+    Arguments empty(boost::json::parse(R"({"files": []})").as_object());
+    BOOST_CHECK(empty.has("files"));
+    BOOST_CHECK(empty.names("files", none).empty());
+    Arguments given(boost::json::parse(R"({"files": ["b.png", "a.png"]})").as_object());
+    BOOST_CHECK(given.names("files", none) == (std::vector<std::string>{ "b.png", "a.png" }));
 }
 
 /**

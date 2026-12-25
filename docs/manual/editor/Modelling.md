@@ -14,7 +14,8 @@ Choose **Create > Poly** and then **Cube**, **Plane**, **Cylinder** or **Cone**.
 - The new mesh is selected, and nothing else is.
 - One undo removes it.
 
-The editor has no command that deletes an item. To take back an item you have just made, undo.
+Press Ctrl+Delete, or choose **Edit > Delete**, to delete the selected items.
+[Scene.md](Scene.md#copy-and-delete-items) says more.
 
 ## Choose what a click selects
 

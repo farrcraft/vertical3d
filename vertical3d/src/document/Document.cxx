@@ -437,14 +437,19 @@ Outcome Document::settings(const scene::RenderSettings& settings) {
 }
 
 Outcome Document::reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent) {
-    if (const std::vector<std::string> slots = scene::cutOff(*scene_, item, parent); !slots.empty()) {
+    const std::vector<std::string> slots = scene::cutOff(*scene_, item, parent);
+    if (!slots.empty() && !scene::figureWith(*scene_, parent)) {
         return v3d::type::fail("parent: " + bearing(*item, slots));
     }
     const boost::shared_ptr<command::Parent> command = boost::make_shared<command::Parent>(scene_, command::Parent::Move{ .item = item, .parent = parent });
+    if (!command->refused().empty()) {
+        return v3d::type::fail("parent: " + item->name() + " cannot go to another figure, since " + command->refused());
+    }
     if (command->empty()) {
         return v3d::type::fail("parent: " + item->name() + " cannot go there, or is there already");
     }
-    return commit(command, parent ? "put " + item->name() + " beneath " + parent->name() : "took " + item->name() + " from its parent");
+    const std::string along = slots.empty() ? "" : ", with " + counted(slots.size(), "slot", "slots");
+    return commit(command, parent ? "put " + item->name() + " beneath " + parent->name() + along : "took " + item->name() + " from its parent");
 }
 
 Outcome Document::renders(const scene::Items& items, bool shown) {
@@ -809,14 +814,6 @@ std::expected<void, v3d::type::Failure> Document::open(const boost::filesystem::
 
 std::expected<void, v3d::type::Failure> Document::save() {
     if (std::expected<void, v3d::type::Failure> saved = project_->save(scene_); !saved) {
-        return saved;
-    }
-    history_->markSaved();
-    return {};
-}
-
-std::expected<void, v3d::type::Failure> Document::saveAs(const boost::filesystem::path& directory) {
-    if (std::expected<void, v3d::type::Failure> saved = project_->saveAs(directory, scene_); !saved) {
         return saved;
     }
     history_->markSaved();

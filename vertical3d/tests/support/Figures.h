@@ -37,15 +37,11 @@ namespace v3d::editor::test {
  * dark colour and is additive, and has a second attachment that it does not show. The arm is drawn
  * behind the body.
  **/
-struct Puppet final {
-    Puppet() :
-        Puppet(boost::make_shared<v3d::editor::scene::Scene>()) {
-    }
-
+struct Puppet {
     /**
-     * @param into the scene to make it in, which stays the caller's too
+     * @param into the scene to make it in, which stays the caller's too, or a new one
      **/
-    explicit Puppet(const boost::shared_ptr<v3d::editor::scene::Scene>& into) :
+    explicit Puppet(const boost::shared_ptr<v3d::editor::scene::Scene>& into = boost::make_shared<v3d::editor::scene::Scene>()) :
         scene(into),
         figure(boost::make_shared<v3d::editor::scene::item::flat::Figure>()),
         body(joint("body", figure)),

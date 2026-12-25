@@ -20,6 +20,7 @@
 #include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/Tools.h>
@@ -75,8 +76,8 @@ class CommandSet final {
 
     explicit CommandSet(const Parts& parts);
 
-    // the workspaces and the project's files hold the file choice, and the files the workspaces,
-    // by their addresses
+    // the figures, the workspaces and the project's files hold the file choice, and the files the
+    // workspaces, by their addresses
     CommandSet(const CommandSet&) = delete;
     CommandSet& operator=(const CommandSet&) = delete;
     CommandSet(CommandSet&&) = delete;
@@ -123,6 +124,7 @@ class CommandSet final {
     ViewCommands views_;
     AreaCommands areas_;
     project::FileChoice choice_;
+    rig::FigureCommands figures_;
     project::WorkspaceSwitcher workspaces_;
     project::Files files_;
     PlaybackCommands playback_;

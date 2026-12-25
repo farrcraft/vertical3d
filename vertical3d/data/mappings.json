@@ -526,6 +526,28 @@
     {
       "source": {
         "context": "keyboard",
+        "name": "ctrl+d",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "edit",
+        "name": "duplicate"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
+        "name": "ctrl+delete",
+        "state": "pressed"
+      },
+      "destination": {
+        "context": "edit",
+        "name": "remove"
+      }
+    },
+    {
+      "source": {
+        "context": "keyboard",
         "name": "ctrl+shift+h",
         "state": "pressed"
       },

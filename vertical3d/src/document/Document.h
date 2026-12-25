@@ -14,6 +14,8 @@
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Deform.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Picture.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
 #include <vertical3d/src/command/Pattern.h>
@@ -29,6 +31,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -141,6 +144,51 @@ class Document final {
     Outcome rest(const scene::Items& items, command::Rest::Keep keep);
 
     /**
+     * Make a cut-out figure with one joint, which becomes the selection. The rig names the joint
+     * "root".
+     * @param name what the figure is called, or empty for "Figure"
+     **/
+    Outcome createFigure(const std::string& name);
+
+    /**
+     * Do a change to a figure's slots or regions, which one of the functions of command::figure
+     * made, as one change.
+     **/
+    Outcome figure(const command::figure::Change::Made& made);
+
+    /**
+     * Read image files, and give each a slot and a region of its own on a joint of a figure, in the
+     * order given, as one change. A relative file is read from the project's directory. When one
+     * cannot be read, none is added.
+     **/
+    Outcome addImages(const boost::shared_ptr<scene::item::flat::Joint>& joint, const std::vector<std::string>& files);
+
+    /**
+     * Read image files, and add a region that shows them in turn to a slot.
+     * @param name what the region is called, or empty for the first file's name
+     **/
+    Outcome addRegion(const command::figure::Change::Subject& subject, const std::vector<std::string>& files, const std::string& name);
+
+    /** What showImages() changes of a region. **/
+    struct Shown final {
+        std::vector<std::string> files{};       /**< the images of its sequence, or none to keep those it has **/
+        std::optional<std::size_t> shown{};     /**< the place of the one shown at rest **/
+        bool resize = false;                    /**< whether it takes the size its image has now **/
+    };
+
+    /**
+     * Set the images a region shows, which of them is shown at rest, or its size from it.
+     **/
+    Outcome showImages(const command::figure::Change::Subject& subject, const Shown& shown);
+
+    /**
+     * Copy items with everything beneath them, or delete them, as one change. The slots on a joint
+     * go with it.
+     **/
+    Outcome duplicate(const scene::Items& items);
+    Outcome remove(const scene::Items& items);
+
+    /**
      * Gather items beneath a new group. A joint that slots stand on cannot be one of them.
      **/
     Outcome group(const scene::Items& items);
@@ -250,7 +298,9 @@ class Document final {
     /**
      * Put an item beneath another, or beneath none. It keeps its place in the world. An item
      * cannot go beneath itself or what is beneath it, and one already there changes nothing. A
-     * joint that slots stand on cannot leave its figure.
+     * joint that goes to another figure takes the slots on it along. One that slots stand on cannot
+     * leave for anywhere else, and neither can one whose slots show what a skin but the default one
+     * holds.
      * @param parent what it goes beneath, or empty for none
      **/
     Outcome reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent);
@@ -419,7 +469,8 @@ class Document final {
     [[nodiscard]] std::expected<void, v3d::type::Failure> open(const boost::filesystem::path& manifest);
 
     /**
-     * Write the document to its project, or to a new one it is then kept in.
+     * Write the document to its project, or to a new one it is then kept in. The images its figures
+     * show stay where they are, so in a new project their paths are changed to go on naming them.
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> save();
     [[nodiscard]] std::expected<void, v3d::type::Failure> saveAs(const boost::filesystem::path& directory);
@@ -482,6 +533,14 @@ class Document final {
         std::string name;
         std::string done;
     };
+
+    using Pictures = std::expected<std::vector<command::figure::Picture>, v3d::type::Failure>;
+
+    /**
+     * Read image files for a figure to show.
+     * @param files each from the project's directory, or whole
+     **/
+    Pictures pictures(const std::vector<std::string>& files) const;
 
     /**
      * @return a count of items, singular for one: "1 item", "3 items"

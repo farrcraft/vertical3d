@@ -66,7 +66,7 @@ class Arguments final {
     std::vector<float> numbers(std::string_view name) const;
 
     /**
-     * The names given for a parameter of items, parts or keys, or those fill makes.
+     * The strings given for a parameter of texts, items, parts or keys, or those fill makes.
      **/
     std::vector<std::string> names(std::string_view name, const std::function<std::vector<std::string>()>& fill);
 

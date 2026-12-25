@@ -64,6 +64,8 @@
                 { "label": "Show All", "type": "action", "context": "edit", "command": "show_all" },
                 { "label": "Isolate", "type": "action", "context": "edit", "command": "isolate" },
                 { "type": "separator" },
+                { "label": "Duplicate", "type": "action", "context": "edit", "command": "duplicate" },
+                { "label": "Delete", "type": "action", "context": "edit", "command": "remove" },
                 { "label": "Make Unique", "type": "action", "context": "edit", "command": "make_unique" }
               ]
             },
@@ -109,6 +111,8 @@
                 },
                 { "label": "Joint", "type": "action", "context": "create", "command": "joint" },
                 { "label": "2D Joint", "type": "action", "context": "create", "command": "joint_2d" },
+                { "label": "Figure", "type": "action", "context": "create", "command": "figure" },
+                { "label": "Figure Images", "type": "action", "context": "create", "command": "figure_images" },
                 { "type": "separator" },
                 { "label": "Group", "type": "action", "context": "create", "command": "group" }
               ]

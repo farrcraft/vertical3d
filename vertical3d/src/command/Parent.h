@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/type/Transform.h>
+#include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -29,6 +30,10 @@ namespace v3d::editor::command {
  * movedUnder() says. A 2D joint, and each beneath it, takes another name in the rig when its new
  * figure has a joint of that name.
  *
+ * A joint that goes to another figure takes the slots on it and beneath it along, with their
+ * attachments. They go in front of that figure's slots and into its default skin. A joint that
+ * slots stand on goes nowhere but to a figure.
+ *
  * Everything is worked out when the command is made, from the scene as it stands then, and
  * redo() and undo() only apply it.
  **/
@@ -49,12 +54,25 @@ class Parent final : public Command {
     std::string name() const override;
 
     /**
-     * @return whether the command changes nothing: the item or the parent is not in the scene,
-     *         the item already has that parent, or the parent is the item or beneath it
+     * @return whether the command changes nothing. The item or the parent is not in the scene, the
+     *         item already has that parent, or the parent is the item or beneath it. Or the joint's
+     *         slots cannot go there
      **/
     bool empty() const noexcept;
 
+    /**
+     * @return why the slots on a joint cannot go to the other figure, or nothing when they can or
+     *         there are none
+     **/
+    const std::string& refused() const noexcept;
+
  private:
+    /**
+     * Work out what the figure a joint leaves and the one it goes to hold afterwards.
+     * @return whether the slots can go
+     **/
+    bool carry();
+
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<scene::item::Item> item_;
     // the item's parent before and after, each empty for none
@@ -63,6 +81,9 @@ class Parent final : public Command {
     Stand placedBefore_;
     Stand placedAfter_;
     std::vector<scene::RigName> names_;
+    // the figure whose slots go and the one they go to, or neither
+    std::vector<figure::Held> figures_;
+    std::string refused_;
     bool empty_ = true;
 };
 

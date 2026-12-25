@@ -181,7 +181,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [3a](#step-3--the-2d-joint) | The 2D joint in the scene and the document | `api/animation/rig`, `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
 | [3b](#step-3--the-2d-joint) | The 2D joint posed in the views | `src/view`, `src/tool`, `src/manipulator` | — | done |
 | [4a](#step-4--slots-and-regions) | Slots and regions in the scene and the document | `src/scene`, `src/store` | 0338, 0339 | done |
-| [4b](#step-4--slots-and-regions) | The commands that build a figure | `src/command`, `src/document`, `src/app` | 0338, 0339 | open |
+| [4b](#step-4--slots-and-regions) | The commands that build a figure | `src/command`, `src/document`, `src/app` | 0338, 0339 | done |
 | [5a](#step-5--the-figure-in-the-views) | The translation into the engine's rig | `src/scene` | 0332 | open |
 | [5b](#step-5--the-figure-in-the-views) | The figure drawn and picked | `src/view`, `src/tool`, `src/Renderer` | — | open |
 | [6](#step-6--points-with-a-bind) | Points with a bind, in the engine | `api/animation/rig`, `api/asset/media` | 0334 | done |
@@ -675,6 +675,29 @@ under [Figures](../editor/Scene.md#figures), and the tables are in
 
 Cases build a figure of two joints and three images from a script, with undo after each command,
 and hold the menu to the same history.
+
+**State, 2026-12-25: 4b is done.** `v3dtest_vertical3d`, `v3dtest_vertical3d_device` and
+`v3dtest_ui` pass, and its objects are clean in the `verify` tree. The rules are in
+[Scene.md](../editor/Scene.md#figures) and the commands in
+[Scripting.md](../editor/Scripting.md#figures). The step added `src/command/figure/`, whose `Change`
+is the one command for a figure's records, and `Insert`, `Duplicate` and `Remove` beside it. It
+added `src/scene/Slots`, `src/scene/item/Copy`, `src/store/Paths`, `src/document/Figures.cxx`, and
+`FigureCommands` and `FigureParts` in `src/app/rig/`. `Parent` takes a joint's slots to another
+figure. `script::Type::Texts` is a list of text, and `FileDialog::openSeveral()` in `api/ui/shell`
+chooses several files. What later steps need to know:
+
+* **For step 5b.** The menu makes a figure with Create > Figure, and Create > Figure Images puts
+  images on the selected joint. [Commands.md](../manual/editor/Commands.md#build-a-cut-out-figure)
+  has a script that makes one. An image's file is `store::fileOf(file.path, project directory)`.
+  Nothing watches the files, and only `region::images` with `resize` reads one again. The manual's
+  [scene page](../manual/editor/Scene.md#build-a-cut-out-figure) says that the views draw no parts
+  yet, which 5b changes.
+* **For step 7b.** `Change::make()` checks a whole setup, so a command for a mesh is another edit of
+  a `Draft`. `command::figure::moveSlot()` keeps the place of regions only, and has to learn a mesh.
+* **For step 8.** A joint whose slots a second skin holds does not go to another figure. A copy of a
+  slot is in the skins its original is in.
+* **No command changes an image's own record**: its name, its pixels to a unit, its parts, or its
+  place on disk. One that nothing shows stays in the scene. Section 2 of the roadmap reads parts.
 
 ### Step 5 — The figure in the views
 

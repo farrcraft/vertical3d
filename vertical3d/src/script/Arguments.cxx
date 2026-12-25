@@ -76,6 +76,8 @@ std::string_view described(Type type) {
             return "a list of two, three or four numbers";
         case Type::Text:
             return "text";
+        case Type::Texts:
+            return "a list of text";
         case Type::Item:
             return "an item's name";
         case Type::Items:
@@ -108,6 +110,7 @@ bool fits(const boost::json::value& value, Type type) {
         case Type::Text:
         case Type::Item:
             return value.is_string();
+        case Type::Texts:
         case Type::Items:
         case Type::Parts:
         case Type::Keys:

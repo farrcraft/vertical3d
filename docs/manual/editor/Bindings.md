@@ -49,6 +49,8 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | Space | Animate > Play, Animate > Stop | Plays the animation, or stops it while it plays |
 | Shift+Left, Shift+Right | Animate > First Frame, Last Frame | Goes to the start or the end of the range |
 | Up, Down | Animate > Next Key, Previous Key | Goes to the nearest keyed frame after or before the current one |
+| Ctrl+D | Edit > Duplicate | Copies the selected items and everything under them |
+| Ctrl+Delete | Edit > Delete | Deletes the selected items and everything under them |
 | Ctrl+H | Edit > Hide | Hides the selected items from the views |
 | Ctrl+Shift+H | Edit > Show All | Shows every hidden item in the views |
 | Alt+H | Edit > Isolate | Shows only the selected items, the items above them and what is under them |

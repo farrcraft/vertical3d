@@ -37,6 +37,7 @@ std::string_view typed(Type type) {
         case Type::Text:
         case Type::Item:
             return "string";
+        case Type::Texts:
         case Type::Items:
         case Type::Parts:
         case Type::Keys:

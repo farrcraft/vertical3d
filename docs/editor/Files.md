@@ -348,7 +348,8 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
   pick a project's manifest. A successful open makes that project current and clears the history.
 - **Save** (Ctrl+S, or File > Save) writes to the current project without asking.
 - **Save As** (File > Save As) shows the platform's save dialog. The name typed is a new project
-  directory, which must not exist yet. A successful write makes it the current project.
+  directory, which must not exist yet. A successful write makes it the current project. The images
+  a figure shows stay where they are, and the scene names them from the new project.
 - **A save that fails is refused**, Save, Save As and the Save answer alike. `Project` and
   `Document` return the store's `type::Failure`. The notice gives its reason, which names the
   file or directory that could not be written, and a script that saved stops there. The project
@@ -359,7 +360,7 @@ Background: [ADR-0101](../adr/editor/0101-editor-a-scene-document-is-a-sqlite-da
 **Choosing a file.** Every menu item that needs a file asks for it through
 `app::project::FileChoice` in `src/app/project/`, which shows the platform's dialog with
 [`ui::shell::FileDialog`](../api/ui/ShellComponents.md#filedialog). The items are Open, Save As,
-each import and export, and the export and import of a workspace.
+each import and export, the images of a figure, and the export and import of a workspace.
 
 - **The command returns while the dialog is up.** `Controller::tick()` calls
   `FileDialog::update()`, which carries out the rest of the command once the user has answered.
