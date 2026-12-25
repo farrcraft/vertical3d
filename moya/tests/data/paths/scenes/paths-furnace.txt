@@ -32,6 +32,7 @@ instance "Sphere 1"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0

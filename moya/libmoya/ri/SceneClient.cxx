@@ -334,7 +334,7 @@ v3d::rib::Accepted SceneClient::motionEnd() {
 v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "identifier", { "name" } },
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
-        { "shade", { "intersectpriority" } }, { "moya", { "blend", "caster", "figure", "materialName", "materials", "order" } } };
+        { "shade", { "intersectpriority" } }, { "moya", { "blend", "caster", "figure", "lightless", "materialName", "materials", "order" } } };
     const auto read = kRead.find(name);
     state_->warnings.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
@@ -355,6 +355,9 @@ v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::r
     }
     if (name == "moya" && parameters.has("caster")) {
         state_->current.caster = parameters.number("caster", 0.0F) != 0.0F;
+    }
+    if (name == "moya" && parameters.has("lightless")) {
+        state_->current.lightless = parameters.number("lightless", 0.0F) != 0.0F;
     }
     if (name == "moya" && parameters.has("blend")) {
         const bool blend = parameters.number("blend", 0.0F) != 0.0F;
@@ -497,6 +500,9 @@ scene::Handle SceneClient::instance(const scene::Handle & prototype, const std::
     }
     if (state_->current.caster) {
         scene_.set(placed, "caster", scene::Value::integer(1));
+    }
+    if (state_->current.lightless) {
+        scene_.set(placed, "lightless", scene::Value::integer(1));
     }
     if (state_->current.figure != 0) {
         scene_.set(placed, "figure", scene::Value::integer(state_->current.figure));

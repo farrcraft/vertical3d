@@ -178,6 +178,36 @@ constant, and its light is drawn and met as above.
   GPU. A device that runs no OSL makes no light of the material. Where the GPU does not run the
   material's group, the host finds that the light emits nothing.
 
+### Surfaces that light nothing
+
+An instance whose `lightless` is not 0 has what its materials emit be seen and light nothing. A
+cut-out figure in its own painted colours is marked so, and so is a part that adds light. The mark
+holds for every geometry the instance places, at any depth of a chain. The surface is an ordinary
+one otherwise: it reflects what its material reflects, and it blocks light by its opacity, or by the
+share it does not pass when it is [blended](Integrator.md#blended-surfaces).
+
+- **A path sees it until the path scatters.** A path that has only reflected or transmitted since
+  the camera, by closures that are not diffuse, gathers all of the emission, whatever the
+  `lightSampling`. One that has scattered from a diffuse closure, below a surface or in a medium
+  gathers none of it, by any way it goes on. `integrate::sees()` decides it.
+- **The line is the closure and not its roughness.** A rough metal or rough glass shows the surface
+  as a blur, however rough it is. A matte, a cloth's fuzz or a sheet of paper takes no light from
+  it. Light path expressions draw the same line between diffuse and glossy events. A limit on
+  roughness would make a reflection vanish where a texture or a key crosses it. A floor that is
+  both matte and shiny shows the reflection alone.
+- **No light sample draws it.** Its light is kept with `Light::lightless` set, so that a hit finds
+  it, and has no power, no triangles' chances and no place in the light tree. Its clear corners, and
+  parts hidden behind others, therefore light nothing. The reflection of a small bright one in a
+  rough surface is found by the BSDF's samples alone, which is noisier than one of a light.
+- **It is an emitting object to a light path expression**, as any emitting material is.
+- **Moving it leaves the lights as they were**, since nothing about them depends on where it stands.
+- **A mesh light that names its geometry still lights the scene**, and so does a medium inside it
+  that emits. The mark is about what surfaces emit.
+
+Background: [ADR-0343](../adr/editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md)
+
+### The lights of a hit
+
 `kernel::light::Lights::emitting()` gives a mesh light whose geometry a hit's chain places, from
 `meshes`, which holds the first mesh light each instance in the world places. Given the place of
 one it found, it gives the next, so a hit meets every light of its chain. A light of a material
@@ -401,7 +431,9 @@ only what the changes touch. The constructor that takes a scene makes the lights
   material emits or encloses, its place among the materials and the faces that take it. For a
   material whose emission is shaded it holds the program and the OSL group's text. When any of it
   differs, the lights are placed again and the tree built again. A material that emits nothing
-  before the edit or after it changes nothing.
+  before the edit or after it changes nothing. A chain that emits and
+  [lights nothing](#surfaces-that-light-nothing) is compared by what it emits and its instances, and
+  not by where it stands.
 - **A volume or a linked light makes every edit count.** This holds while the scene has a volume,
   or a light whose `includeRoot` is 0, before the edit or after it. An edit of any object but a
   camera, the options, an output or a channel then places the lights again.

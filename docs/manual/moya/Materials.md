@@ -285,6 +285,32 @@ AttributeEnd
 In a MaterialX document, put `moyablend="true"` on the `surfacematerial` node. In USD, put
 `bool inputs:moya:blend = 1` on the material's surface shader.
 
+### A surface that shows its own colours
+
+A painted figure or a backdrop often has its light and shade painted in already. Give it a material
+that only emits, and mark the object with `lightless`:
+
+```
+AttributeBegin
+Attribute "moya" "int lightless" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "paint" "color base_color" [0 0 0]
+    "float specular_weight" [0]
+    "float emission_luminance" [1] "color emission_color" [0.8 0.3 0.1]
+Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
+AttributeEnd
+```
+
+- **The colours are the same under any light**, and with no light at all.
+- **It lights nothing.** Without the mark the object is a lamp in the shape of the picture, and
+  lights the floor beside it. Add a light of your own where a glow should fall on the scene.
+- **It shows in mirrors, in shiny floors and through glass**, as a blur where they are rough. A
+  matte surface takes no light from it.
+- **It still casts a shadow**, by its opacity.
+- **It works with a [blend mode](#a-surface-that-glows-or-tints).** Mark an additive sheet with
+  both, and its glow adds to what is behind it and lights nothing.
+
+In USD, put `int primvars:moya:lightless = 1` on the geometry.
+
 ### An OSL shader in a network
 
 A `Pattern` or a `Bxdf` can name a shader written in Open Shading Language in place of a MaterialX

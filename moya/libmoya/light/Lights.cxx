@@ -332,6 +332,32 @@ kernel::light::Bounds meshBounds(const geometry::Prototypes & prototypes, const 
     return out;
 }
 
+/** Makes a light the mesh light of a chain of instances that places a geometry. **/
+void placeMesh(const geometry::Prototypes & prototypes, const std::vector<std::uint32_t> & placed, std::uint32_t at, kernel::light::Light & made) {
+    made.id = kernel::geometry::kNoPrimitive;
+    made.shape = kernel::light::Shape::Mesh;
+    made.depth = static_cast<std::uint32_t>(placed.size());
+    for (std::size_t level = 0; level < placed.size(); ++level) {
+        made.chain[level] = prototypes.instances[placed[level]].id;
+    }
+    made.geometry = at;
+}
+
+/**
+ * Appends a placed mesh light to what is gathered, with its power. It is the first of the outermost
+ * instance of its chain where that has none.
+ **/
+void keepMesh(const kernel::light::Light & made, const scene::Handle & handle, float power, internal::Gathered & out) {
+    if (out.meshes.size() <= made.chain[0]) {
+        out.meshes.resize(made.chain[0] + 1U, kernel::geometry::kNoPrimitive);
+    }
+    if (out.meshes[made.chain[0]] == kernel::geometry::kNoPrimitive) {
+        out.meshes[made.chain[0]] = static_cast<std::uint32_t>(out.lights.size());
+    }
+    out.lights.push_back(made);
+    out.handles.push_back(handle);
+    out.powers.push_back(power);
+}
 
 /**
  * A mesh light made where a chain of instances places a geometry of triangles, appended to what
@@ -355,13 +381,7 @@ void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading
     for (const std::uint32_t member : placed) {
         toWorld = toWorld * geometry::transformAt(prototypes.instances[member], prototypes.open);
     }
-    made.id = kernel::geometry::kNoPrimitive;
-    made.shape = kernel::light::Shape::Mesh;
-    made.depth = static_cast<std::uint32_t>(placed.size());
-    for (std::size_t level = 0; level < placed.size(); ++level) {
-        made.chain[level] = prototypes.instances[placed[level]].id;
-    }
-    made.geometry = at;
+    placeMesh(prototypes, placed, at, made);
     std::vector<glm::vec3> areas = emittingAreas(prototypes, toWorld, shape);
     std::vector<float> factors;
     for (std::size_t i = 0; i < emits.size(); ++i) {
@@ -404,12 +424,6 @@ void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading
         made.scale /= size;
     }
     out.triangles.insert(out.triangles.end(), sums.begin(), sums.end());
-    if (out.meshes.size() <= made.chain[0]) {
-        out.meshes.resize(made.chain[0] + 1U, kernel::geometry::kNoPrimitive);
-    }
-    if (out.meshes[made.chain[0]] == kernel::geometry::kNoPrimitive) {
-        out.meshes[made.chain[0]] = static_cast<std::uint32_t>(out.lights.size());
-    }
     const float sides = made.twoSided ? 2.0F : 1.0F;
     const float power = made.shaded ? static_cast<float>(emitted) * kPi * sides
                                     : std::fmax(0.0F, powerOf(made, size, 0.0F) * kernel::spectrum::acescgToXyz(made.colour).y);
@@ -417,9 +431,7 @@ void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading
         out.top.push_back(internal::Leaf { .bounds = meshBounds(prototypes, placed, shape, subtree, areas, power, made.twoSided),
             .held = static_cast<std::uint32_t>(out.lights.size()) });
     }
-    out.lights.push_back(made);
-    out.handles.push_back(handle);
-    out.powers.push_back(power);
+    keepMesh(made, handle, power, out);
 }
 
 /**
@@ -431,9 +443,10 @@ void appendMesh(const geometry::Prototypes & prototypes, const Shading & shading
  * places to the meshes. Each geometry that emits has one subtree for each set of its triangles
  * that emits, which each light that places it leads into from the top tree, but a shaded light's,
  * which has its own. A geometry with
- * no triangles emits nothing, and a mesh light that names one is reported. named holds the mesh
- * light that makes each geometry emit, by the geometry's index in the scene, and made each light
- * of the scene as it was made, by its index.
+ * no triangles emits nothing, and a mesh light that names one is reported. A lightless light is
+ * found by a hit alone, so it is kept with no triangles, no subtree and no power. named holds the
+ * mesh light that makes each geometry emit, by the geometry's index in the scene, and made each
+ * light of the scene as it was made, by its index.
  **/
 void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototypes, const Shading & shading, const std::map<std::uint32_t, scene::Handle> & named,
     const std::map<std::uint32_t, internal::Made> & made, const boost::shared_ptr<log::Logger> & logger,
@@ -448,7 +461,7 @@ void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototy
         std::vector<std::pair<kernel::light::Light, std::vector<bool>>> glowing;
         for (const geometry::slot::Worn & worn : slots.worn(at, internal::namingOf(prototypes, placed))) {
             kernel::light::Light light;
-            if (internal::materialEmitter(prototypes, shading, worn.material, prototypes.instances[placed.back()].doubleSided, light)) {
+            if (internal::materialEmitter(prototypes, shading, worn.material, placed, light)) {
                 glowing.emplace_back(light, slots.taking(at, worn));
             }
         }
@@ -465,7 +478,12 @@ void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototy
             const internal::Made & light = made.at(naming->second.index);
             appendMesh(prototypes, shading, light.light, light.normalise, naming->second, placed, at, {}, subtrees, out);
         }
-        for (const auto & [light, emits] : glowing) {
+        for (auto & [light, emits] : glowing) {
+            if (light.lightless) {
+                placeMesh(prototypes, placed, at, light);
+                keepMesh(light, scene::Handle {}, 0.0F, out);
+                continue;
+            }
             appendMesh(prototypes, shading, light, false, scene::Handle {}, placed, at, emits, subtrees, out);
         }
     });

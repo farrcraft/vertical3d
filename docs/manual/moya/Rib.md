@@ -168,6 +168,7 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 | `Attribute "light" "integer nsamples" [n]` | Nothing |
 | `Attribute "shade" "int intersectpriority" [n]` | Which object's material fills the space where closed objects overlap, such as a liquid pushed into its glass. The higher wins. Default 0 |
 | `Attribute "moya" "int caster" [1]` | Marks the objects that follow as caustic casters, such as a glass or a pool's water, so that `Option "moya" "int mnee" [1]` finds the caustics they cast. Default 0 |
+| `Attribute "moya" "int lightless" [1]` | Makes the objects that follow show the light they emit without lighting the scene. Default 0. See [Materials.md](Materials.md#a-surface-that-shows-its-own-colours) |
 | `Attribute "moya" "int blend" [1]` | Makes the material a blend mode: what its thin surface lets through passes straight on, tinted. Default 0. See [Materials.md](Materials.md#a-surface-that-glows-or-tints) |
 | `Attribute "moya" "string materialName" ["name"]` | Names the material in force, so that `"materials"` can list it. See [Materials.md](Materials.md#materials-for-the-faces-of-a-mesh) |
 | `Attribute "moya" "string[n] materials" ["name" ...]` | The materials of the objects that follow, by the `"slot"` of each face, in place of the material in force. An empty list, `[]`, ends it |

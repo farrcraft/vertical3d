@@ -61,6 +61,7 @@ instance "ball"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
     order integer = 0
     priority integer = 0
@@ -74,6 +75,7 @@ instance "body"
     figure integer = 1
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 4"
     order integer = 1
     priority integer = 0
@@ -87,6 +89,7 @@ instance "floor"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material"
     order integer = 0
     priority integer = 0
@@ -100,6 +103,7 @@ instance "glow"
     figure integer = 1
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 3"
     order integer = 5
     priority integer = 0
@@ -113,6 +117,7 @@ instance "pane"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 7"
     order integer = 0
     priority integer = 0
@@ -126,6 +131,7 @@ instance "shade"
     figure integer = 1
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 2"
     order integer = 3
     priority integer = 0
@@ -139,6 +145,7 @@ instance "shine"
     figure integer = 1
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 5"
     order integer = 4
     priority integer = 0
@@ -152,6 +159,7 @@ instance "veil"
     figure integer = 1
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "material 6"
     order integer = 2
     priority integer = 0

@@ -219,6 +219,27 @@ fastest times differ by less than a hundredth, and on the CPU by less than three
 way. The parts of half opacity take about a sixth less, since an opacity that is a constant no
 longer looks for a program.
 
+## Surfaces that light nothing
+
+The same rectangles at 256 by 256 pixels and 16 samples, timed as the blended parts are. A painted
+part only emits its colour. A marked part has `lightless` set, so no light sample is drawn on it.
+
+| parts | CPU, figure | CPU, cards | HIP, figure | HIP, cards |
+|---|---:|---:|---:|---:|
+| opaque mattes | 1.5 | 0.9 | 2.8 | 2.1 |
+| painted | 1.3 | 0.7 | 2.6 | 1.9 |
+| painted and marked | 1.3 | 0.7 | 2.5 | 1.9 |
+| glows | 41.1 | 15.8 | 49.5 | 17.7 |
+| glows, marked | 40.9 | 15.6 | 49.6 | 17.6 |
+
+The mark costs nothing. A painted part reflects nothing, so a path ends there and draws no light
+sample with or without the mark.
+
+A scene with no marked part takes as long as before the change. The opaque figure and cards were
+rendered at 512 by 512 pixels and 64 samples by the two builds in turn. On HIP the fastest times
+differ by less than a hundredth. `moya_bench` gives the same rates for both builds, within what
+two runs of one build differ by.
+
 ## Sorting on the GPU
 
 The painted room and the mixed room on the GPU, shaded unsorted and sorted by material. They

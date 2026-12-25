@@ -258,7 +258,9 @@ reads it.
   the instance's `priority`, which decides which of two nested media a ray is in, and
   `int primvars:moya:caster = 1` makes the instance a caustic caster. `int primvars:moya:figure = 1`
   and `int primvars:moya:order = 3` make it a part of a cut-out figure, as
-  [Traversal.md](Traversal.md#figures) says. `string primvars:moya:profile = "flat"` makes curves
+  [Traversal.md](Traversal.md#figures) says. `int primvars:moya:lightless = 1` has what the prim's
+  material emits be seen and light nothing, as [Lights.md](Lights.md#surfaces-that-light-nothing)
+  says. `string primvars:moya:profile = "flat"` makes curves
   ribbons that face the ray. Such a primvar sets the
   parameter of the instance that places the prim, when an instance has one. Otherwise it sets the
   parameter of each object the prim makes whose kind has one, in place of what the prim's schema

@@ -25,7 +25,7 @@
 namespace v3d::moya::kernel::integrate {
 
 /**
- * What a camera ray has done at the blended surfaces it goes on past. Each is the sample's first
+ * What a path has seen. A camera ray goes on past blended surfaces, and each is the sample's first
  * hit with a chance of what it hides, so a surface that hides nothing is the first hit of none.
  **/
 enum class Seen : std::uint8_t {
@@ -36,7 +36,13 @@ enum class Seen : std::uint8_t {
     Past,
 
     /** One it went on past is the sample's first hit, so what it meets later is not. **/
-    Recorded
+    Recorded,
+
+    /**
+     * The path has scattered from a diffuse closure or entered a subsurface, so it sees no surface
+     * that lights nothing. This one is kept to the path's end.
+     **/
+    Diffused
 };
 
 };  // namespace v3d::moya::kernel::integrate
@@ -81,8 +87,8 @@ enum class Seen : std::uint8_t {
  *   media has made. The parts of one figure count as one.
  * - within is zero but while the path passes the parts of a figure, when it is the farthest place
  *   along ray at which it has passed one. hit is the part it passed last until ray is traced again.
- * - seen says whether a blended surface the camera ray goes on past is the sample's first hit, as
- *   Seen says.
+ * - seen says whether a blended surface the camera ray goes on past is the sample's first hit, and
+ *   whether the path sees surfaces that light nothing, as Seen says.
  * - chained is what the path keeps of the casters it has refracted through since it last
  *   scattered from a surface, which multiple importance sampling weighs a manifold walk's light by.
  * - slot is the path's place among the paths a device holds at once, where a device that adds a
@@ -157,6 +163,16 @@ namespace v3d::moya::kernel::integrate {
 template <typename S>
 MOYA_KERNEL std::uint32_t depthOf(const S & state) {
     return MOYA_PATH(state, bounces) - MOYA_PATH(state, subsurfaceBounces);
+}
+
+/**
+ * Whether a path sees what a surface that lights nothing emits: until it scatters from a diffuse
+ * closure, below a surface or in a medium. A path that only reflects or transmits, however rough
+ * the closures, still carries a picture of what it meets.
+ **/
+template <typename S>
+MOYA_KERNEL bool sees(const S & state) {
+    return MOYA_PATH(state, seen) != Seen::Diffused && MOYA_PATH(state, volumeBounces) == 0U;
 }
 
 /** The depth limit of a kind of bounce. **/

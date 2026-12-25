@@ -38,15 +38,17 @@ std::uint32_t namingOf(const geometry::Prototypes & prototypes, const std::vecto
 /**
  * The light an emitting material makes: OpenPBR's emission luminance in its emission colour,
  * which camera rays see, in ACEScg. A flattened material holds its surface node's emission there.
- * It is an object, not a light of the scene, and names the material. It emits from both faces where
- * the instance that places its geometry is double-sided. A material that is neither layered nor
- * flattened, or emits no luminance, makes none.
+ * It is an object, not a light of the scene, and names the material. placed is the chain of
+ * instances that places its geometry, by their places among the prototypes'. The light emits from
+ * both faces where the innermost is double-sided, and is lightless where any of them is. A material
+ * that is neither layered nor flattened, or emits no luminance, makes none.
  *
  * A material whose emission is shaded makes a shaded light. A closured one makes it only where its
  * group may emit and the shading's texture access runs groups, so a device that runs no OSL makes
  * none. The materials are the shading's surfaces', and the groups the prototypes'.
  **/
-bool materialEmitter(const geometry::Prototypes & prototypes, const Shading & shading, std::uint32_t material, bool doubleSided, kernel::light::Light & out);
+bool materialEmitter(const geometry::Prototypes & prototypes, const Shading & shading, std::uint32_t material, const std::vector<std::uint32_t> & placed,
+    kernel::light::Light & out);
 
 /**
  * The mesh light that makes each geometry of the scene emit, by the geometry's index in the
@@ -60,10 +62,10 @@ std::map<std::uint32_t, scene::Handle> meshEmitters(const scene::Scene & scene);
  * material that emits or that encloses a medium. It holds the instances' transformations, the
  * place of each such material and what it emits, the slots of the geometry's faces where they take
  * more than one, and the geometry's points or dimensions. What a shaded light's material emits is
- * its program's
- * instructions and values, and the description of its group. Two prototypes give the same bytes
- * when they give their geometries the same lights. Their volumes are left out. The materials are
- * the shading's surfaces'.
+ * its program's instructions and values, and the description of its group. A chain that makes
+ * lightless lights alone gives what they emit and its instances, and not where it stands. Two
+ * prototypes give the same bytes when they give their geometries the same lights. Their volumes are
+ * left out. The materials are the shading's surfaces'.
  **/
 std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, const std::map<std::uint32_t, scene::Handle> & named, const Shading & shading);
 

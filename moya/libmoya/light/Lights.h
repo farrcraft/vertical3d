@@ -62,7 +62,8 @@ struct Kept;
  *
  * - **A material that emits** makes a light of every chain of instances that places a mesh with
  *   it, as a mesh light does, from the triangles whose faces take it. A mesh whose faces take
- *   several makes one for each.
+ *   several makes one for each. Where an instance of the chain is lightless, the light is found by
+ *   a hit alone: it has no power, and is not in the light tree.
  * - **A volume light** emits from a volume whose volume program emits, or from the medium inside a
  *   closed surface, wherever a chain of instances places either. A closed surface whose faces take
  *   several materials makes one for each that encloses a medium that emits. It emits what the
@@ -107,7 +108,8 @@ struct Kept;
  *   geometry a mesh light names, or some of whose faces take a material that emits or that
  *   encloses a medium. It holds the instances' transformations, which materials those are and what
  *   they emit or enclose, the faces that take each, and the geometry's points or dimensions. A
- *   material that does not emit, before or after, changes nothing.
+ *   material that does not emit, before or after, changes nothing. Neither does where a chain
+ *   stands whose lights are all lightless.
  * - the scene has a volume, or a light linked to the instances it names, before or after, and an
  *   object that is not a camera, the options, an output or a channel changed.
  *

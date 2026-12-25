@@ -98,14 +98,16 @@ void putShaded(std::vector<std::uint8_t> & out, const geometry::Prototypes & pro
 
 /**
  * Appends what a material a geometry's faces take emits and encloses, with the slots that take it,
- * or nothing for one that does neither.
+ * or nothing for one that does neither. It gives whether a light sample may draw a light of the
+ * material's, which depends on where the geometry stands.
  **/
-void putMaterial(std::vector<std::uint8_t> & out, const geometry::Prototypes & prototypes, const Shading & shading, const geometry::slot::Worn & worn, bool doubleSided) {
+bool putMaterial(std::vector<std::uint8_t> & out, const geometry::Prototypes & prototypes, const Shading & shading, const geometry::slot::Worn & worn,
+    const std::vector<std::uint32_t> & placed) {
     kernel::light::Light glowing;
-    const bool glows = materialEmitter(prototypes, shading, worn.material, doubleSided, glowing);
+    const bool glows = materialEmitter(prototypes, shading, worn.material, placed, glowing);
     const bool encloses = worn.material < shading.surfaces.materials.size && shading.surfaces.materials[worn.material].encloses();
     if (!glows && !encloses) {
-        return;
+        return false;
     }
     put(out, worn.material);
     put(out, worn.slots.size());
@@ -118,13 +120,47 @@ void putMaterial(std::vector<std::uint8_t> & out, const geometry::Prototypes & p
         put(out, glowing.scale);
         put(out, glowing.twoSided);
         put(out, glowing.shaded);
-        if (glowing.shaded) {
+        put(out, glowing.lightless);
+        if (glowing.shaded && !glowing.lightless) {
             putShaded(out, prototypes, shading, worn.material);
         }
     }
     put(out, encloses);
     if (encloses) {
         put(out, shading.surfaces.materials[worn.material].medium.emission);
+    }
+    return encloses || !glowing.lightless;
+}
+
+/**
+ * Appends what a geometry's light samples are drawn on. It is the transformations of the instances
+ * that place it and its points or dimensions. Where a material of it glows, it is its faces' slots
+ * too.
+ **/
+void putPlaced(std::vector<std::uint8_t> & out, const geometry::Prototypes & prototypes, const geometry::Geometry & shape, const std::vector<std::uint32_t> & placed,
+    bool glows) {
+    if (glows && shape.slots != kernel::surface::kNoSlots) {
+        for (std::uint32_t primitive = 0; primitive < shape.count; ++primitive) {
+            put(out, prototypes.slots[shape.slots + primitive]);
+        }
+    }
+    for (const std::uint32_t level : placed) {
+        const geometry::Instance & instance = prototypes.instances[level];
+        put(out, instance.transform);
+        put(out, static_cast<std::uint32_t>(instance.keys.size()));
+        for (const kernel::geometry::Key & key : instance.keys) {
+            put(out, key);
+        }
+    }
+    put(out, shape.count);
+    putSampled(out, shape.points, prototypes.points, prototypes.times);
+    put(out, shape.quadric.count);
+    put(out, shape.quadric.samples);
+    for (std::uint32_t i = 0; i < shape.quadric.count * shape.quadric.samples; ++i) {
+        putQuadric(out, prototypes.quadrics[shape.quadric.first + i]);
+    }
+    for (std::uint32_t sample = 0; shape.quadric.samples > 1U && sample < shape.quadric.samples; ++sample) {
+        put(out, prototypes.times[shape.quadric.times + sample]);
     }
 }
 
@@ -156,7 +192,8 @@ std::uint32_t namingOf(const geometry::Prototypes & prototypes, const std::vecto
     return kernel::surface::kNoInstance;
 }
 
-bool materialEmitter(const geometry::Prototypes & prototypes, const Shading & shading, std::uint32_t material, bool doubleSided, kernel::light::Light & out) {
+bool materialEmitter(const geometry::Prototypes & prototypes, const Shading & shading, std::uint32_t material, const std::vector<std::uint32_t> & placed,
+    kernel::light::Light & out) {
     if (material == kernel::surface::kNoMaterial || material >= shading.surfaces.materials.size) {
         return false;
     }
@@ -165,7 +202,8 @@ bool materialEmitter(const geometry::Prototypes & prototypes, const Shading & sh
     out.camera = true;
     out.object = true;
     out.material = material;
-    out.twoSided = doubleSided;
+    out.twoSided = prototypes.instances[placed.back()].doubleSided;
+    out.lightless = std::ranges::any_of(placed, [&prototypes](std::uint32_t level) { return prototypes.instances[level].lightless; });
     if (held.emissive != 0U) {
         out.shaded = true;
         if (held.closured == 0U) {
@@ -204,8 +242,9 @@ std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, cons
         const geometry::Geometry & shape = prototypes.geometries[at];
         const auto naming = named.find(shape.id);
         std::vector<std::uint8_t> shining;
+        bool drawn = naming != named.end();
         for (const geometry::slot::Worn & worn : slots.worn(at, namingOf(prototypes, placed))) {
-            putMaterial(shining, prototypes, shading, worn, prototypes.instances[placed.back()].doubleSided);
+            drawn = putMaterial(shining, prototypes, shading, worn, placed) || drawn;
         }
         if (naming == named.end() && shining.empty()) {
             return;
@@ -214,32 +253,16 @@ std::vector<std::uint8_t> emitting(const geometry::Prototypes & prototypes, cons
         put(out, naming == named.end() ? scene::Handle {} : naming->second);
         put(out, shining.size());
         out.insert(out.end(), shining.begin(), shining.end());
-        if (!shining.empty() && shape.slots != kernel::surface::kNoSlots) {
-            for (std::uint32_t primitive = 0; primitive < shape.count; ++primitive) {
-                put(out, prototypes.slots[shape.slots + primitive]);
-            }
-        }
+        put(out, shape.form);
         put(out, static_cast<std::uint32_t>(placed.size()));
         for (const std::uint32_t level : placed) {
-            const geometry::Instance & instance = prototypes.instances[level];
-            put(out, instance.id);
-            put(out, instance.transform);
-            put(out, static_cast<std::uint32_t>(instance.keys.size()));
-            for (const kernel::geometry::Key & key : instance.keys) {
-                put(out, key);
-            }
+            put(out, prototypes.instances[level].id);
         }
-        put(out, shape.form);
-        put(out, shape.count);
-        putSampled(out, shape.points, prototypes.points, prototypes.times);
-        put(out, shape.quadric.count);
-        put(out, shape.quadric.samples);
-        for (std::uint32_t i = 0; i < shape.quadric.count * shape.quadric.samples; ++i) {
-            putQuadric(out, prototypes.quadrics[shape.quadric.first + i]);
+        put(out, drawn);
+        if (!drawn) {
+            return;
         }
-        for (std::uint32_t sample = 0; shape.quadric.samples > 1U && sample < shape.quadric.samples; ++sample) {
-            put(out, prototypes.times[shape.quadric.times + sample]);
-        }
+        putPlaced(out, prototypes, shape, placed, !shining.empty());
     });
     return out;
 }

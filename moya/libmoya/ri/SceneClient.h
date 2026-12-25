@@ -269,9 +269,10 @@ class SceneClient final : public Shaping<v3d::rib::Handler> {
      * `"moya"`'s `"caster"` makes the instances made after it in the attribute block caustic
      * casters, for any number but 0. Its `"figure"` makes them parts of the figure of that number,
      * and of none for 0, and its `"order"` is their number in the figure's order. Each drops any
-     * fraction, and is logged and not used beyond what an integer holds. Its `"blend"` makes the
-     * materials of the attribute block's shading blended, for any number but 0. It may come before
-     * the shading or after it.
+     * fraction, and is logged and not used beyond what an integer holds. Its `"lightless"` has the
+     * light their materials emit be seen and light nothing, for any number but 0. Its `"blend"`
+     * makes the materials of the attribute block's shading blended, for any number but 0. It may
+     * come before the shading or after it.
      *
      * `"trace"`'s `"bias"` is passed over, since a ray leaving a surface starts off it by the
      * core's own rule. `"light"`'s `"nsamples"` is passed over, since a path samples one light at

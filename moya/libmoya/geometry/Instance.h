@@ -65,6 +65,9 @@ struct Instance {
     /** Whether it is marked as a caster, whose refracted caustics manifold walks find. **/
     bool caster { false };
 
+    /** Whether what the materials of the geometry it places emit is seen and lights nothing. **/
+    bool lightless { false };
+
     /**
      * The figure it is a part of, or zero for none, and its number in the figure's order. Of two
      * parts a ray meets, the one of the higher number is in front.

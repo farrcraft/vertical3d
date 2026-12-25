@@ -279,6 +279,11 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   the part's number in it, where the highest a ray meets is in front, as
   [Traversal.md](Traversal.md#figures) says. Each may be given alone. A `figure` of 0 ends it. Any
   fraction is dropped, and a number beyond a RIB integer is logged and changes nothing.
+- **`Attribute "moya" "int lightless" [1]` has what each later instance emits be seen and light
+  nothing**, to the end of its attribute block, for any number but 0. A 0 ends it. An instance that
+  is not marked is not given one, so it keeps the scene's 0. It is about what a material emits, as
+  [Lights.md](Lights.md#surfaces-that-light-nothing) says, so an area light's geometry still lights
+  the scene.
 - **`Attribute "moya" "int blend" [1]` makes the material in force blended**, for any number but
   0, to the end of its attribute block. It sets the material's `blend`, as
   [Materials.md](Materials.md#a-blended-material) says. It may come before the shading or after

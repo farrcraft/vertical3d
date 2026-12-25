@@ -218,7 +218,8 @@ its settings prim, its geometry, its materials and its lights.
   glass that holds it. `int primvars:moya:caster = 1` marks a glass whose caustics
   `int moya:mnee = 1` on the settings prim finds. `string primvars:moya:profile = "flat"`
   makes curves ribbons that face the camera, as RIB's are, where USD's curves without normals
-  are tubes. A primvar sets its
+  are tubes. `int primvars:moya:lightless = 1` shows what a prim emits without lighting the scene,
+  as [Materials.md](Materials.md#a-surface-that-shows-its-own-colours) describes. A primvar sets its
   instance's parameter when an instance has one, such as `camera`, `shadow` or `indirect`, and
   otherwise its geometry's. One that names no such parameter, or one the prim's transform,
   material or shape gives, changes nothing, and the log says so.

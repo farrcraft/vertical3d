@@ -203,7 +203,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [17](#step-17--a-figure-as-geometry-and-materials) | A figure as geometry and materials | `src/scene/figure`, `api/animation/rig` | 0342, 0343, 0344 | open |
 | [18a](#step-18--what-moya-gains) | The order of a figure's parts in moya | `moya/libmoya` | 0342 | done |
 | [18b](#step-18--what-moya-gains) | The blend modes in moya | `moya/libmoya` | 0344 | done |
-| [18c](#step-18--what-moya-gains) | A surface that is seen and lights nothing | `moya/libmoya` | 0343 | open |
+| [18c](#step-18--what-moya-gains) | A surface that is seen and lights nothing | `moya/libmoya` | 0343 | done |
 | [19a](#step-19--figures-rendered) | Figures in the interactive render | `src/render`, `src/view` | 0342 | open |
 | [19b](#step-19--figures-rendered) | Figures in RIB and the batch | `src/render` | 0342 | open |
 | [20a](#step-20--figures-in-usd) | Figures written to USD | `src/scene/exchange`, `api/interchange/usd` | 0333, 0342 | open |
@@ -1489,8 +1489,8 @@ in
 * **Limits.** A lit additive part, whose light and share pass one together, weakens the masks of
   what lies behind it. A deep sample holds its camera sample's whole light, so a glow's light is at
   the depth of what lies behind it. In a scene with a medium, or under a light with a shadow link,
-  a shadow ray passes surfaces one at a time, and stops at 256. An emissive part still has light
-  samples drawn on it, which is for step 18c.
+  a shadow ray passes surfaces one at a time, and stops at 256. An emissive part has light
+  samples drawn on it unless it is marked `lightless`, as step 18c says.
 
 **18c. A surface that is seen and lights nothing.** Record 0343 asks for it, for a figure in its own
 colours and for every additive part.
@@ -1504,6 +1504,26 @@ colours and for every additive part.
 * **The step decides where the line is** for a rough reflection, and says so in Lights.md.
 * **RIB names it** by an attribute moya's client reads, and a constant primvar in the `moya:`
   namespace names it in USD.
+
+**State, 2026-12-25: 18c is done.** [Lights.md](../offline/Lights.md#surfaces-that-light-nothing)
+has the rules.
+
+* **The mark is `lightless` on an instance**, and it reaches into what the instance places. RIB
+  says `Attribute "moya" "int lightless" [1]`, and USD `int primvars:moya:lightless = 1`.
+* **A blend mode does not imply it.** Step 17 marks each part of an unlit figure, and each part in
+  the additive or screen mode.
+* **The line for a rough reflection is the kind of closure.** A glossy closure shows the surface at
+  any roughness, and a diffuse one takes no light from it. A floor that is both shows the reflection
+  alone.
+* **A hit finds the emission** through a light with no power that is not in the light tree. The path
+  state holds what a path may see in `Seen`.
+* **Moving a marked part** makes no lights again in the interactive render.
+* **The reference is `paths-lightless`**, in RIB and USD, and the cases are in
+  `renders/transport/LightlessTest.cxx`.
+* **A scene without a mark** renders to the same bytes, in 34 references on the CPU and the RX 6600.
+  The times are in `moya/bench/Baseline.md`. OptiX and CUDA are compiled and not run.
+* **A limit.** No light sample finds a marked surface, so the reflection of a small bright one in a
+  rough surface is noisier than a light's.
 
 All three steps:
 

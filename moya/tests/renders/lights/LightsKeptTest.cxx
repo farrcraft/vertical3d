@@ -189,7 +189,8 @@ bool sameLight(const kernel::light::Light & left, const kernel::light::Light & r
         sameValue(left.triangles, right.triangles) && sameValue(left.count, right.count) && sameValue(left.tree, right.tree) && sameValue(left.leaves, right.leaves) &&
         sameValue(left.bricks, right.bricks) && left.camera == right.camera && sameValue(left.image, right.image) && sameValue(left.profile, right.profile) &&
         left.shadowLinked == right.shadowLinked && sameValue(left.shadowFirst, right.shadowFirst) && sameValue(left.shadowCount, right.shadowCount) &&
-        sameValue(left.label, right.label) && left.object == right.object && sameValue(left.material, right.material) && left.twoSided == right.twoSided;
+        sameValue(left.label, right.label) && left.object == right.object && sameValue(left.material, right.material) && left.twoSided == right.twoSided &&
+        left.shaded == right.shaded && left.lightless == right.lightless;
 }
 
 /**
@@ -318,6 +319,25 @@ BOOST_AUTO_TEST_CASE(moya_lights_kept_an_emitting_instance_moved_builds_the_tree
     Kept kept;
     edited(lit, kept, [&] { lit.scene.set(lit.lamp, "transform", scene::Value::matrix(glm::rotate(glm::mat4(1.0F), glm::radians(30.0F), glm::vec3 { 0.0F, 0.0F, 1.0F }))); });
     BOOST_TEST(kept.lights.madeLights().empty());
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+}
+
+// an instance that comes to light nothing builds the tree. Moving it then builds nothing, since
+// nothing is drawn on it
+BOOST_AUTO_TEST_CASE(moya_lights_kept_an_instance_that_lights_nothing_moves_freely_test) {
+    Lit lit;
+    Kept kept;
+    edited(lit, kept, [&] { lit.scene.set(lit.lamp, "lightless", scene::Value::integer(1)); });
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+    edited(lit, kept, [&] { lit.scene.set(lit.lamp, "transform", scene::Value::matrix(moved(0.0F, 0.0F, 1.0F))); });
+    BOOST_TEST(!kept.lights.builtTree());
+    agrees(kept, lit.scene);
+    edited(lit, kept, [&] { lit.scene.set(lit.surfaceOf(lit.glowing), "emission_luminance", scene::Value::number(5.0F)); });
+    BOOST_TEST(kept.lights.builtTree());
+    agrees(kept, lit.scene);
+    edited(lit, kept, [&] { lit.scene.set(lit.lamp, "lightless", scene::Value::integer(0)); });
     BOOST_TEST(kept.lights.builtTree());
     agrees(kept, lit.scene);
 }

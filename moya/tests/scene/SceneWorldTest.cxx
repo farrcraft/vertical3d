@@ -726,6 +726,18 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_a_caster_is_marked_by_attribute_moya_test)
     BOOST_TEST(!read.heard("Attribute \"moya\""));
 }
 
+// Attribute "moya" "lightless" has the instances made after it in its block light nothing, until a
+// later 0 ends it
+BOOST_AUTO_TEST_CASE(moya_sceneclient_an_instance_that_lights_nothing_is_marked_by_attribute_moya_test) {
+    const auto sphere = [](const std::string & name) { return "Attribute \"identifier\" \"name\" \"" + name + "\"\nSphere 1 -1 1 360\n"; };
+    const Read read(world("AttributeBegin\nAttribute \"moya\" \"int lightless\" [1]\n" + sphere("arm") + "Attribute \"moya\" \"int lightless\" [0]\n" +
+        sphere("hat") + "AttributeEnd\n" + sphere("floor")));
+    BOOST_TEST((read.value("instance", "arm", "lightless") == scene::Value::integer(1)));
+    BOOST_TEST((read.value("instance", "hat", "lightless") == scene::Value::integer(0)));
+    BOOST_TEST((read.value("instance", "floor", "lightless") == scene::Value::integer(0)));
+    BOOST_TEST(!read.heard("Attribute \"moya\""));
+}
+
 // Attribute "moya" "figure" and "order" make each instance made after them in their block a part of
 // that figure, a later 0 ends it, and a number beyond what an integer holds changes nothing
 BOOST_AUTO_TEST_CASE(moya_sceneclient_a_part_of_a_figure_is_named_by_attribute_moya_test) {
@@ -779,7 +791,7 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_every_test_scene_reads_as_committed_test) 
         BOOST_TEST(read.described() == expected, file.filename().string());
         scenes++;
     }
-    BOOST_TEST(scenes == 53U);
+    BOOST_TEST(scenes == 54U);
 }
 
 /** Where an instance's transformation takes a point. **/

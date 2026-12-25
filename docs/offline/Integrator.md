@@ -237,6 +237,9 @@ met where a ray that leaves the scene lies inside its cone. The options'
   light sample could have drawn its direction, unless a walk finds its chain of caustic casters.
   A light sample at a shading point of singular closures alone gathers nothing, since they have
   no value for its direction.
+- **No light sample is drawn on an emitting surface that is marked to light nothing**, and only a
+  path that no diffuse closure or medium has scattered gathers it, as
+  [Lights.md](Lights.md#surfaces-that-light-nothing) says.
 - **With the options' `mnee` on, a light sample also walks through caustic casters** to the
   light it drew. A specular path through casters that meets a light shares its light with that
   walk, as [Lights.md](Lights.md#caustics-through-glass) says. The walk's light is gathered

@@ -157,6 +157,9 @@ MOYA_KERNEL bool scatter(const Paths<T, X> & paths, const surface::ShadingPoint 
     MOYA_PATH(state, from) = point.position;
     MOYA_PATH(state, normal) = point.shading;
     const bool crossed = drawn.lobe == bsdf::Lobe::Transmission;
+    if (drawn.diffuse || (walks && crossed)) {
+        MOYA_PATH(state, seen) = Seen::Diffused;
+    }
     MOYA_PATH(state, cone) =
         surface::bounced(MOYA_PATH(state, cone), point.footprint.width(), crossed ? 0.0F : paths.surfaces.curvature(point), drawn.roughness, crossed);
     MOYA_PATH(state, bounces) = bounce + 1U;
@@ -334,7 +337,8 @@ MOYA_KERNEL void meetLight(const Paths<T, X> & paths, S & state, const geometry:
  * What a path gathers at a shading point from each mesh light that makes its geometry emit: its
  * share of what the light emits there, times its throughput. That is a mesh light's and its own
  * material's both. A light seen from behind its triangles emits only when it is two-sided. A shaded
- * light emits the BSDF's emission at the point.
+ * light emits the BSDF's emission at the point. A path takes all of a lightless light while it sees
+ * such surfaces, as sees() says, since no light sample finds it, and none of it after that.
  **/
 template <geometry::Traversal T, texture::Texels X, typename S>
 MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hit & hit, const surface::ShadingPoint & point, const bsdf::Bsdf & scattering) {
@@ -345,10 +349,14 @@ MOYA_KERNEL void glowAt(const Paths<T, X> & paths, S & state, const geometry::Hi
             continue;
         }
         const bool faces = point.front || shining.twoSided;
-        const float time = paths.surfaces.held(hit.time);
-        const float share = faces ? manifold::walkedShare(paths, state, glowing, hit.primitive, time, point.position, glm::normalize(MOYA_PATH(state, ray).direction),
-                                        metShare(paths.lights, paths.surfaces, paths.settings, glowing, hit.primitive, time, point.position, state))
-                                  : 0.0F;
+        float share = 0.0F;
+        if (faces && shining.lightless) {
+            share = sees(state) ? 1.0F : 0.0F;
+        } else if (faces) {
+            const float time = paths.surfaces.held(hit.time);
+            share = manifold::walkedShare(paths, state, glowing, hit.primitive, time, point.position, glm::normalize(MOYA_PATH(state, ray).direction),
+                metShare(paths.lights, paths.surfaces, paths.settings, glowing, hit.primitive, time, point.position, state));
+        }
         if (share > 0.0F) {
             const spectrum::SampledSpectrum emitted = shining.shaded ? scattering.emission : light::glow(shining, paths.table, MOYA_PATH(state, wavelengths));
             const spectrum::SampledSpectrum lit = MOYA_PATH(state, throughput) * emitted * share;
@@ -460,7 +468,9 @@ MOYA_KERNEL Blending blending(const Paths<T, X> & paths, S & state, const geomet
     if (!out.goesOn || drawn >= passed) {
         firstHit(paths, state, hit, MOYA_PATH(state, ray), point);
         cover(paths, state, hit, point.material, hit.distance);
-        MOYA_PATH(state, seen) = Seen::Recorded;
+        if (MOYA_PATH(state, seen) != Seen::Diffused) {
+            MOYA_PATH(state, seen) = Seen::Recorded;
+        }
     } else if (MOYA_PATH(state, seen) == Seen::Nothing) {
         MOYA_PATH(state, seen) = Seen::Past;
     }

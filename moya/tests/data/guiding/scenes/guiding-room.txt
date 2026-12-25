@@ -30,6 +30,7 @@ instance "Polygon 1"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0
@@ -43,6 +44,7 @@ instance "Polygon 2"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0
@@ -56,6 +58,7 @@ instance "Polygon 3"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0
@@ -69,6 +72,7 @@ instance "Polygon 4"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0
@@ -82,6 +86,7 @@ instance "Polygon 5"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0
@@ -95,6 +100,7 @@ instance "Polygon 6"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0
@@ -108,6 +114,7 @@ instance "Polygon 7"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0
@@ -121,6 +128,7 @@ instance "Polygon 8"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0
@@ -134,6 +142,7 @@ instance "Polygon 9"
     figure integer = 0
     group handle = none
     indirect integer = 1
+    lightless integer = 0
     material handle[1] = material "matte"
     order integer = 0
     priority integer = 0

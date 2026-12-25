@@ -375,6 +375,7 @@ Kind instance(const Schema & schema) {
             Declaration { .name = "doubleSided", .type = Type::Integer, .fallback = Value::integer(0) },
             Declaration { .name = "priority", .type = Type::Integer, .fallback = Value::integer(0) },
             Declaration { .name = "caster", .type = Type::Integer, .fallback = Value::integer(0) },
+            Declaration { .name = "lightless", .type = Type::Integer, .fallback = Value::integer(0) },
             Declaration { .name = "figure", .type = Type::Integer, .fallback = Value::integer(0) },
             Declaration { .name = "order", .type = Type::Integer, .fallback = Value::integer(0) } } };
 }

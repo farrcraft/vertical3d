@@ -427,6 +427,7 @@ const std::vector<std::string> & pathScenes() {
         "paths-ies",
         "paths-figure",
         "paths-blend",
+        "paths-lightless",
         "guiding-room",
         "caustics-ball",
         "caustics-pool",

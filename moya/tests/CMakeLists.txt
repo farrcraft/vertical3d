@@ -7,7 +7,7 @@ v3d_test_parts(moya
 		moya_schlick_* moya_thin_* moya_geometric_*
 	PART lights RENDERS CASES moya_lights_*
 	PART paths RENDERS CASES moya_paths_* moya_guiding_* moya_caustics_*
-	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_figure_* moya_blend_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
+	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_figure_* moya_blend_* moya_lightless_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
 		moya_deep_* moya_denoise_* moya_denoiser_* moya_denoisefeatures_* moya_firsthit_* moya_compositing_*
 	PART volumes RENDERS CASES moya_volume_* moya_media_* moya_subsurface_*
 	PART scene RENDERS CASES moya_scene_* moya_sceneclient_* moya_scenehits_* moya_scenematerials_* moya_session* moya_kept_* moya_assembler_*
@@ -71,6 +71,7 @@ v3d_add_test(moya
 	"renders/transport/DenoiseFeaturesTest.cxx"
 	"scene/EventsTest.cxx"
 	"renders/transport/FirstHitTest.cxx"
+	"renders/transport/LightlessTest.cxx"
 	"film/FilmTest.cxx"
 	"kernel/geometry/HitTest.cxx"
 	"view/HitViewTest.cxx"

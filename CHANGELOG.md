@@ -45,6 +45,9 @@ that section to its version, and the section becomes the release's notes.
 - moya renders blend modes. A thin-walled material marked `blend` adds its light and lets a share of
   each colour straight through, so a part can be additive, multiply or screen. RIB, MaterialX
   documents and USD can set the mark.
+- An object in moya can show the light it emits without lighting the scene, by `Attribute "moya"
+  "int lightless" [1]` in RIB or `int primvars:moya:lightless = 1` in USD. It shows in mirrors, in
+  shiny floors and through glass, and still casts its shadow.
 - `v3d::animation::rig::compose()` and `localise()` are public. They put a joint beneath its parent
   and take it apart again.
 - A cut-out rig's mesh can be bound to its joints in another pose than its setup pose. The engine
