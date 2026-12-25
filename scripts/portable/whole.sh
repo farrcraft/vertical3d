@@ -25,6 +25,8 @@
 # in the work directory, and what failed is printed again at the end. The window suites open their
 # windows on the desktop, so leave the Mac unlocked and alone while they run. The device suites
 # draw with Homebrew's lavapipe unless VK_DRIVER_FILES already names a driver.
+#
+# When a package fails to build, its logs are printed, on a Mac and in the image alike.
 set -euo pipefail
 
 stage="${1:-all}"
@@ -78,18 +80,55 @@ build="$work/whole-$(basename "${CC:-cc}")"
 # build in this image uses a part of those packages, so this install also gives build.sh's stages
 # theirs when the same compiler builds them.
 #
+# vcpkg keeps the list of a failed port's logs until it builds that port again, so the lists an
+# earlier run left are removed first.
+#
 # macOS's own bash is 3.2, which takes an empty array for an unset variable, so the options are
 # named only when there are some.
+#
+# vcpkg and vcpkg_options are set by vcpkg.sh
+# shellcheck disable=SC2154
 configure() {
     "${CXX:-c++}" --version
-    # vcpkg is set by vcpkg.sh
-    # shellcheck disable=SC2154
+    rm -f "$vcpkg"/buildtrees/*/error-logs-*.txt
     cmake -S "$src" -B "$build" -G Ninja \
         -DCMAKE_BUILD_TYPE=Debug \
         -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
         -DV3D_BUILD_APPS=ON \
         -DV3D_BUILD_TESTS=ON \
-        ${vcpkg_options[@]+"${vcpkg_options[@]}"}
+        ${vcpkg_options[@]+"${vcpkg_options[@]}"} && return
+    package_logs
+    return 1
+}
+
+# Prints the logs of the packages that failed to build. vcpkg names them in a list in the port's
+# build directory. The first errors of a long log are printed, and then its end. CMake's cache and
+# its record of the compiler checks are only named, since they are long and seldom hold the error.
+package_logs() {
+    local list file port lines
+    for list in "$vcpkg"/buildtrees/*/error-logs-*.txt; do
+        if [ ! -f "$list" ]; then
+            continue
+        fi
+        port=$(basename "$(dirname "$list")")
+        while IFS= read -r file; do
+            echo
+            echo "==================== $port: $file"
+            case "$file" in
+                *CMakeCache.txt.log | *CMakeConfigureLog.yaml.log) continue ;;
+            esac
+            if [ ! -f "$file" ]; then
+                echo "The log is missing"
+                continue
+            fi
+            lines=$(wc -l < "$file")
+            if [ "$lines" -gt 200 ]; then
+                grep -n -E "error: |CMake Error|^FAILED: " "$file" | head -n 40 || true
+                echo "... the last 200 of $((lines)) lines"
+            fi
+            tail -n 200 "$file"
+        done < "$list"
+    done
 }
 
 stage_packages() {

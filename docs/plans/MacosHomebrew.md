@@ -365,13 +365,13 @@ repository nothing.
   distances over two million random nodes, with zero and negative-zero directions, origins on
   planes and empty children. boxes.sh ran whole there on fewer rays, and every library found the
   same hits. Its rates under qemu mean nothing.
-* **Left.** One run on the owner's M1 Pro Mac: `bash scripts/portable/boxes.sh`. It takes a few
-  minutes, prints a table and keeps it in `out/build/boxes/boxes.md`. The last lines give the rate
-  of the intrinsics, and that of a second copy of the branch without them, which is the noise.
-  Keep the intrinsics if their rate is above 1 by more than the copy's differs from 1, and the
-  branch without them otherwise. Then delete the slower branch, `MOYA_CPU_NEON_INTRINSICS`,
-  `moya_bench_boxes` and `boxes.sh`, and make
-  [Traversal.md](../offline/Traversal.md#the-cpus-traversal) state the branch kept.
+* **Run on the owner's M1 Pro, 2026-12-24**, with Apple Clang 21.0.0 (clang-2100.4.1.1). The
+  intrinsics run at 1.066 times the rate of the branch without them, over every row, and are faster
+  in all six. The second copy of that branch runs at 1.000 times, and strays by 0.5% at most in one
+  row. Every library finds the same hits. The intrinsics are kept.
+* **Left.** Delete the branch without intrinsics, `MOYA_CPU_NEON_INTRINSICS`, `moya_bench_boxes` and
+  `boxes.sh`, and make [Traversal.md](../offline/Traversal.md#the-cpus-traversal) state the branch
+  kept. It changes `moya/libmoya`, so it does not run beside step 18 of CutOutRigs.
 
 ### Step 8 — The whole tree on macOS
 
@@ -421,12 +421,31 @@ moya its USD plugins and `moya_osl`.
   in the ABI of each. By step 5's times that is about 1 h 51 min for the default set and 2 h
   20 min for OSL's in packages.yml. portable's `macos` job fails until that run has filled the
   feed, and is then run again.
-* **Left.** One run on the owner's M1 Pro Mac:
-  `bash scripts/portable/whole.sh`. It names the Homebrew packages to install, builds every package
-  from source the first time, goes on past failures, and prints what failed at the end. Fix what it
-  reports, and run it again until it passes. The device suites may draw differently on lavapipe
-  for arm64, and a window suite may skip when lavapipe cannot present to a window. Both belong
-  to step 9.
+* **Run on the owner's M1 Pro, 2026-12-24.** `whole.sh` stopped at its packages. `tbb` was built
+  as a shared library, and then `oidn` failed as it configured, after 6 seconds. Nothing of the
+  tree was built. The error is OIDN's "Need at least version 1.30.0" of ISPC. The port installs
+  1.32.0, so OIDN read no version from `ispc --version`.
+* **The cause, confirmed on the Mac.** The installed `ispc` is killed as it starts, with exit code
+  137, and `codesign` calls its signature invalid. ISPC's release is signed with its maker's
+  certificate. vcpkg adds a run path to every macOS executable a port installs, which breaks that
+  signature, and macOS then kills the program as it starts. ISPC links only the system's libraries,
+  so it needs no run path. A port turns the edit off with `VCPKG_FIXUP_MACHO_RPATH`, as vcpkg's own
+  ports of Node.js and CastXML do. Why the CI runner's copy ran is not known.
+* **The fix, not yet run on a Mac.** `ports/vcpkg-tool-ispc` turns the edit off on macOS and on
+  Linux, so vcpkg changes no file once the port has run, and then runs the `ispc` it installed. In
+  the Linux image the installed compiler is the release's, byte for byte, and compiles a kernel. A
+  stand-in that is killed as it starts fails the port, which names the command. On Windows the
+  changed port installs, OIDN builds with it, and moya's `transport`, `volumes`, `scene`, `tools`
+  and `stages` tests pass.
+* **The logs of a failed package.** `whole.sh` prints them when the configure fails: a log of up to
+  200 lines whole, and the first errors and the last 200 lines of a longer one. It was rehearsed
+  under bash 3.2 with stand-in tools, through a failed package, a failed configure with no package
+  at fault, a failed build and a pass. As the image it was rehearsed through a failed package and
+  a pass.
+* **Left.** Run `whole.sh` on the owner's M1 Pro again until it passes. ISPC and OIDN are built
+  again on every platform, so packages.yml has to fill the feed with them. The device suites may
+  draw differently on lavapipe for arm64, and a window suite may skip when lavapipe cannot present
+  to a window. Both belong to step 9.
 
 ### Step 9 — The renderer on the portability driver
 

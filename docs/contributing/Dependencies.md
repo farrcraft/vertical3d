@@ -309,6 +309,11 @@ for.
   install a tool's release. ISPC builds with its own LLVM, which no port provides. The port keeps
   the release's `bin`, `include` and `lib` folders under `tools/vcpkg-tool-ispc`, since the
   compiler finds its standard headers and, on Linux, its libraries beside its own folder.
+- **ISPC's port installs the release's files unchanged.** vcpkg adds a run path to every program and
+  shared library a port installs on macOS and Linux. On macOS that breaks the signature the release
+  carries, and macOS kills the compiler as it starts. The compiler links only the system's
+  libraries and needs no run path, so the port turns the edit off on both platforms. The port then
+  runs `ispc --version`, and fails if the compiler does not start. Keep both when updating it.
 - [ports/oidn/](../../ports/oidn/) builds OIDN from its release's source archive, which holds the
   trained weights that GitHub's archive of a tag leaves out. It builds the CPU device alone and
   the RT filter's weights, against the tree's oneTBB, with ISPC from the tool port. On arm64,
