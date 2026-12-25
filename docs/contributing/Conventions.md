@@ -24,6 +24,9 @@ editing.**
 - Files use LF line endings. [.gitattributes](../../.gitattributes) sets `* text=auto eol=lf`. If
   your editor saves CRLF, the whole file shows as changed. Convert it back to LF before
   committing.
+- A shell script is committed with its executable bit set, so that it runs by its path on Linux and
+  macOS. Windows has no such bit, so set it in git, after `git add` for a new file:
+  `git update-index --chmod=+x <path>`.
 
 ### Includes
 
