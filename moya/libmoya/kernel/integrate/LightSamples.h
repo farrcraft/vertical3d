@@ -443,6 +443,28 @@ MOYA_KERNEL inline void keep(media::Media * left, const media::Media & ended) {
 }
 
 /**
+ * Takes a shadow ray past a surface it met, whose share goes into through, or into out when the
+ * surface is blended. A surface passedBy() names casts no shadow, and the ray enters or leaves its
+ * medium. One the light's shadow link leaves out casts none either. False when nothing passes.
+ **/
+template <geometry::Traversal T, texture::Texels X>
+MOYA_KERNEL bool passSurface(const Paths<T, X> & paths, const light::Light & light, const geometry::Hit & hit, const geometry::Ray & shadow, const shadow::State & state,
+    media::Media & media, float & through, Passed & out) {
+    if (paths.surfaces.media != 0U && passesBy(paths.surfaces, paths.textures, media, hit, paths.surfaces.at(hit, shadow))) {
+        return true;
+    }
+    if (!paths.lights.links.casts(light, hit)) {
+        return true;
+    }
+    if (opacity::blendedAt(paths.surfaces, hit)) {
+        out.through *= opacity::clearAt(paths.surfaces, paths.textures, paths.table, MOYA_PATH(state, wavelengths), hit, shadow);
+        return !out.through.black();
+    }
+    through *= 1.0F - opacity::opacityAt(paths.surfaces, paths.textures, hit, shadow);
+    return through > 0.0F;
+}
+
+/**
  * The light that passes along a shadow ray, past everything that casts its shadows. Each surface
  * it meets lets one minus its opacity through, so a solid one lets none through. A blended one
  * lets a share of each wavelength through, as opacity::clearAt() gives it.
@@ -498,18 +520,8 @@ MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light
             keep(left, media);
             return out;
         }
-        // a surface the ray passes by casts no shadow
-        const bool passes = paths.surfaces.media != 0U && passesBy(paths.surfaces, paths.textures, media, hit, paths.surfaces.at(hit, shadow));
-        if (!passes && paths.lights.links.casts(light, hit) && opacity::blendedAt(paths.surfaces, hit)) {
-            out.through *= opacity::clearAt(paths.surfaces, paths.textures, paths.table, MOYA_PATH(state, wavelengths), hit, shadow);
-            if (out.through.black()) {
-                return Passed {};
-            }
-        } else if (!passes && paths.lights.links.casts(light, hit)) {
-            through *= 1.0F - opacity::opacityAt(paths.surfaces, paths.textures, hit, shadow);
-            if (!(through > 0.0F)) {
-                return Passed {};
-            }
+        if (!passSurface(paths, light, hit, shadow, state, media, through, out)) {
+            return Passed {};
         }
         onward.pass(paths.surfaces);
     }
