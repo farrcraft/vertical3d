@@ -244,6 +244,47 @@ Bxdf "materialx" "painted" "string file" ["C:/renders/painted.mtlx"] "string mat
 - A document moya cannot read, or one without the material, is reported. The surface is then the
   one `Surface` names.
 
+### A surface that glows or tints
+
+A painted glow, a shadow layer or a light effect is often a flat sheet that adds light to what is
+behind it, or darkens it. Mark a thin sheet as a blend mode and moya draws it that way:
+
+```
+AttributeBegin
+Attribute "moya" "int blend" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "glow" "int geometry_thin_walled" [1]
+    "float transmission_weight" [1] "color transmission_color" [1 1 1]
+    "float specular_ior" [1] "float specular_weight" [0]
+    "float emission_luminance" [1] "color emission_color" [0.4 0.2 0.05]
+Polygon "P" [-1 -1 0  1 -1 0  1 1 0  -1 1 0]
+AttributeEnd
+```
+
+- `emission_color` is the light the sheet adds, and `transmission_color` the share of each colour
+  it lets through.
+
+| To draw a layer of a colour | `emission_color` | `transmission_color` |
+|---|---|---|
+| Additive | the colour | 1 1 1 |
+| Multiply | 0 0 0 | the colour |
+| Screen | the colour | one less the colour |
+
+- **It works like a transparent layer and not like glass.** You can stack any number of sheets. A
+  glow casts no shadow, a multiply casts a tinted one, and both show in reflections.
+- **Without the mark the sheet is thin glass.** Its shadow is black, and each sheet uses up a
+  bounce.
+- **The picture's alpha is what the sheet hides**, as one number. A glow over nothing keeps its
+  light and has no alpha, so it still adds when you lay the picture over another. A coloured
+  multiply over nothing is saved as grey.
+- **moya blends linear light.** A paint program or a game often blends the values of the display
+  instead. The same glow then looks weaker in moya, and the soft edge of a light shape looks
+  wider.
+- **Only a thin sheet blends.** A closed surface with the mark is reported, and renders as it does
+  without it.
+
+In a MaterialX document, put `moyablend="true"` on the `surfacematerial` node. In USD, put
+`bool inputs:moya:blend = 1` on the material's surface shader.
+
 ### An OSL shader in a network
 
 A `Pattern` or a `Bxdf` can name a shader written in Open Shading Language in place of a MaterialX

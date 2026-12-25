@@ -92,6 +92,7 @@ instance "Sphere 2"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1.1 -0.28 5.5 1]
 material "checked"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "checked"
@@ -99,6 +100,7 @@ material "checked"
     volume handle = none
     volumeOutput string = "out"
 material "glass"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "glass"
@@ -106,6 +108,7 @@ material "glass"
     volume handle = none
     volumeOutput string = "out"
 material "matte"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "matte"
@@ -113,6 +116,7 @@ material "matte"
     volume handle = none
     volumeOutput string = "out"
 material "shinymetal"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "shinymetal"

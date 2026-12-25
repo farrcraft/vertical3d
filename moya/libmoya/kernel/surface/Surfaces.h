@@ -113,6 +113,9 @@ struct Surfaces {
     /** One when an instance is a part of a figure. **/
     std::uint32_t figures { 0 };
 
+    /** One when an instance's material is blended. **/
+    std::uint32_t blends { 0 };
+
     /** A time held to the shutter, as a traversal holds a ray's. **/
     MOYA_KERNEL float held(float time) const {
         if (!(time > open)) {

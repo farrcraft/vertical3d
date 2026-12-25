@@ -33,6 +33,9 @@ that section to its version, and the section becomes the release's notes.
   and `primvars:moya:order` in USD.
 - The editor's manipulators move, turn and scale a 2D joint in its figure's plane, whatever it
   inherits. Auto key keys only the numbers a drag changed.
+- moya renders blend modes. A thin-walled material marked `blend` adds its light and lets a share of
+  each colour straight through, so a part can be additive, multiply or screen. RIB, MaterialX
+  documents and USD can set the mark.
 - `v3d::animation::rig::compose()` and `localise()` are public. They put a joint beneath its parent
   and take it apart again.
 - A cut-out rig's mesh can be bound to its joints in another pose than its setup pose. The engine

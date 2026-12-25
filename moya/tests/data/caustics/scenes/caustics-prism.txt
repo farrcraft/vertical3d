@@ -65,6 +65,7 @@ instance "prism"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 material "material"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "floor"
@@ -72,6 +73,7 @@ material "material"
     volume handle = none
     volumeOutput string = "out"
 material "material 2"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "crystal"

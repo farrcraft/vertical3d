@@ -545,6 +545,21 @@ void compileOpenPbr(Network & held, const scene::Scene & scene, const scene::Han
     out.material.layered = 1;
 }
 
+/**
+ * Makes a material whose `blend` is not 0 a blended one, when its surface is a thin wall of OpenPBR
+ * or of BSDF nodes that may transmit. A surface of any other kind is reported.
+ **/
+void blend(Network & held, const scene::Scene & scene, const scene::Handle & material, kernel::surface::Material & out) {
+    if (scene.value(material, "blend").integerArray().front() == 0) {
+        return;
+    }
+    if ((out.layered == 0U && out.flattened == 0U) || out.surface.thinWalled == 0U) {
+        held.report("material " + scene.name(material) + " asks to blend, which only a thin-walled surface of OpenPBR or of BSDF nodes does, so it renders as one that does not");
+        return;
+    }
+    out.blended = out.transmits;
+}
+
 /** The node an input of a node is connected to, or none. **/
 mx::NodePtr feeding(const mx::NodePtr & node, const std::string & name) {
     const mx::InputPtr input = node->getInput(name);
@@ -825,6 +840,7 @@ Compiled compile(const Library & library, const scene::Scene & scene, const scen
     } else if (scene.target(material, "volume")) {
         out.material.boundary = 1;
     }
+    blend(held, scene, material, out.material);
     out.reports = std::move(held.reports);
     return out;
 }

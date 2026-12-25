@@ -130,6 +130,7 @@ instance "Polygon 8"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 material "constant"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "constant"
@@ -137,6 +138,7 @@ material "constant"
     volume handle = none
     volumeOutput string = "out"
 material "matte"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "matte"
@@ -144,6 +146,7 @@ material "matte"
     volume handle = none
     volumeOutput string = "out"
 material "matte 2"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "matte 2"

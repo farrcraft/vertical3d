@@ -404,6 +404,7 @@ Kind connection() {
 /**
  * A network's terminals: the node and output that give its surface, those that give its
  * displacement, and those that give its volume, the medium inside a volume or a closed surface.
+ * While blend is 1, what a thin-walled surface transmits passes it as light passes a cut-out.
  **/
 Kind material() {
     return Kind { .name = "material",
@@ -413,7 +414,8 @@ Kind material() {
             Declaration { .name = "displacement", .type = Type::Handle, .fallback = Value::handle({}), .targets = { "shader" } },
             Declaration { .name = "displacementOutput", .type = Type::String, .fallback = Value::string("out") },
             Declaration { .name = "volume", .type = Type::Handle, .fallback = Value::handle({}), .targets = { "shader" } },
-            Declaration { .name = "volumeOutput", .type = Type::String, .fallback = Value::string("out") } } };
+            Declaration { .name = "volumeOutput", .type = Type::String, .fallback = Value::string("out") },
+            Declaration { .name = "blend", .type = Type::Integer, .fallback = Value::integer(0) } } };
 }
 
 /**

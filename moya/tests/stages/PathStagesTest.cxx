@@ -42,7 +42,8 @@ BOOST_AUTO_TEST_CASE(moya_stages_the_guiding_scenes_agree_with_their_rib_files_t
 
 /**
  * The paths scenes in USD: RI's matte surface under a dome, RI's standard lights, UsdLux's lights
- * of every shape, an IES profile, light linking, mesh lights and a figure of parts in one plane.
+ * of every shape, an IES profile, light linking and mesh lights. Two hold a figure of parts in one
+ * plane, one of them with blended parts.
  *
  * Passes before the change: the delegate has read every light the scenes use since it first read
  * lights, and reads every primvar in moya's namespace. The case holds what it reads to what the
@@ -91,6 +92,17 @@ const std::vector<Stage> & guidingStages() {
 /** The paths scenes. **/
 const std::vector<Stage> & pathsStages() {
     static const std::vector<Stage> stages {
+        Stage { .name = "paths-blend",
+            .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sun", "light 1" }, { "/backdrop", "floor" },
+                { "/part1", "shade" }, { "/part2", "glow" }, { "/part3", "body" }, { "/part4", "shine" }, { "/part5", "veil" },
+                { "/roller", "ball" }, { "/sheet", "pane" }, { "/Looks/grey", "material" }, { "/Looks/grey/surface", "grey" },
+                { "/Looks/shade", "material 2" }, { "/Looks/shade/surface", "shade" }, { "/Looks/glow", "material 3" },
+                { "/Looks/glow/surface", "glow" }, { "/Looks/body", "material 4" }, { "/Looks/body/surface", "body" },
+                { "/Looks/shine", "material 5" }, { "/Looks/shine/surface", "shine" }, { "/Looks/veil", "material 6" },
+                { "/Looks/veil/surface", "veil_surface" }, { "/Looks/veil/sum", "veil_sum" }, { "/Looks/veil/matte", "veil_matte" },
+                { "/Looks/veil/clear", "veil_clear" }, { "/Looks/veil/sum.in1", "veil_matte to in1 of veil_sum" },
+                { "/Looks/veil/sum.in2", "veil_clear to in2 of veil_sum" },
+                { "/Looks/veil/surface.bsdf", "veil_sum to bsdf of veil_surface" }, { "/Looks/pane", "material 7" }, { "/Looks/pane/surface", "pane" } } },
         Stage { .name = "paths-figure",
             .names = { { "/camera", "camera" }, { "/sky", "light sky" }, { "/sun", "light 1" }, { "/backdrop", "floor" },
                 { "/part1", "scarf" }, { "/part2", "head" }, { "/part3", "body" }, { "/part4", "arm" }, { "/part5", "cape" },

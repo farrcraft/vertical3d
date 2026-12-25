@@ -36,6 +36,7 @@ instance "Polygon 2"
     shadow integer = 1
     transform matrix @ 0 = [1 0 0 0 0 1 0 0 0 0 1 0 0.6 -0.4 5 1] @ 1 = [-4.37114e-08 1 0 0 -1 -4.37114e-08 0 0 0 0 1 0 0.6 -0.4 5 1]
 material "constant"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "constant"
@@ -43,6 +44,7 @@ material "constant"
     volume handle = none
     volumeOutput string = "out"
 material "constant 2"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "constant 2"

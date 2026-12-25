@@ -779,7 +779,7 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_every_test_scene_reads_as_committed_test) 
         BOOST_TEST(read.described() == expected, file.filename().string());
         scenes++;
     }
-    BOOST_TEST(scenes == 52U);
+    BOOST_TEST(scenes == 53U);
 }
 
 /** Where an instance's transformation takes a point. **/

@@ -279,7 +279,7 @@ std::uint32_t GpuWork::steps() {
             run("moya_sort_sum", 1U);
             run("moya_sort", shaded);
         }
-        run("moya_shade_surface", shaded);
+        run(inputs_->surfaces.blends != 0U ? "moya_shade_blended" : "moya_shade_surface", shaded);
         empty(stages::kSurfaceList);
         for (const auto & [entry, list] : kAfterSurface) {
             run(entry, counted()[list]);

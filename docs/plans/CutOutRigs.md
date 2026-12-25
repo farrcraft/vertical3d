@@ -202,7 +202,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [16c](#step-16--the-records-a-figure-in-a-render) | The record: blend modes in a render | `docs/adr` | **0344** | done |
 | [17](#step-17--a-figure-as-geometry-and-materials) | A figure as geometry and materials | `src/scene/figure`, `api/animation/rig` | 0342, 0343, 0344 | open |
 | [18a](#step-18--what-moya-gains) | The order of a figure's parts in moya | `moya/libmoya` | 0342 | done |
-| [18b](#step-18--what-moya-gains) | The blend modes in moya | `moya/libmoya` | 0344 | open |
+| [18b](#step-18--what-moya-gains) | The blend modes in moya | `moya/libmoya` | 0344 | done |
 | [18c](#step-18--what-moya-gains) | A surface that is seen and lights nothing | `moya/libmoya` | 0343 | open |
 | [19a](#step-19--figures-rendered) | Figures in the interactive render | `src/render`, `src/view` | 0342 | open |
 | [19b](#step-19--figures-rendered) | Figures in RIB and the batch | `src/render` | 0342 | open |
@@ -1413,6 +1413,36 @@ colour.
   mark in RIB, in USD and in a material network.
 * **The noise and the cost are measured** for a part that reflects light and for a stack of 200
   parts, which record 0344 leaves open.
+
+**State, 2026-12-24: 18b is done.** A marked thin surface passes a tinted ray, on the CPU, HIP and
+CUDA. moya's suites pass on the CPU and the RX 6600, and CUDA is compiled and not run. The rules are
+in
+[Integrator.md](../offline/Integrator.md#blended-surfaces) and
+[Materials.md](../offline/Materials.md#a-blended-material).
+
+* **The mark is `blend` on the scene's material.** RIB says `Attribute "moya" "int blend" [1]`, a
+  MaterialX document `moyablend="true"` on its material node, and USD
+  `bool inputs:moya:blend = 1` on the surface shader. A closed surface with the mark is reported.
+* **The share that passes is `Bsdf::passes`.** `bounce()` in `Paths.h` takes a path on or
+  scatters it, and `opacity/Clear.h` tints a shadow ray.
+* **A sheet is a sample's first hit by the share it hides**, so a glow has no mask, depth or ID.
+  `PathState::seen` holds what the sample has met.
+* **The reference is `paths-blend`**, in RIB and USD, and the cases are in
+  `renders/transport/BlendTest.cxx`.
+* **A scene without a mark** renders to the same bytes, in 33 references on the CPU and the RX 6600,
+  and takes no longer. A GPU compiles the surface stage twice for that, as
+  [Devices.md](../offline/Devices.md#the-gpu-layer) says.
+* **The cost for 200 parts, about fifty deep**, against opaque ones: a figure of glows takes 27
+  times as long on the CPU, since a path passes them all. With one glow in ten parts it takes the
+  same.
+* **The noise.** A lit part that passes a half takes about three times the samples of a matte at
+  half opacity for the same error, and a glow makes hardly any. The numbers are in
+  `moya/bench/Baseline.md`.
+* **Limits.** A lit additive part, whose light and share pass one together, weakens the masks of
+  what lies behind it. A deep sample holds its camera sample's whole light, so a glow's light is at
+  the depth of what lies behind it. In a scene with a medium, or under a light with a shadow link,
+  a shadow ray passes surfaces one at a time, and stops at 256. An emissive part still has light
+  samples drawn on it, which is for step 18c.
 
 **18c. A surface that is seen and lights nothing.** Record 0343 asks for it, for a figure in its own
 colours and for every additive part.

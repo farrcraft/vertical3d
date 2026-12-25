@@ -63,6 +63,7 @@ class Surfaces final {
     bool media_ { false };
     bool casters_ { false };
     bool figures_ { false };
+    bool blends_ { false };
     std::vector<std::string> notes_;
 };
 

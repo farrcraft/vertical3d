@@ -91,6 +91,7 @@ instance "Sphere 4"
     shadow integer = 1
     transform matrix = [0.04 0 0 0 0 0.16 0 0 0 0 0.11 0 0.47 0.45 0 1]
 material "material"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "floor"
@@ -98,6 +99,7 @@ material "material"
     volume handle = none
     volumeOutput string = "out"
 material "material 2"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "skin"

@@ -52,6 +52,9 @@ struct Attributes {
     std::int32_t figure { 0 };
     std::int32_t order { 0 };
 
+    /** Whether the state's material passes light as a cut-out does, tinted, where it transmits. **/
+    bool blend { false };
+
     /** The Pattern and Bxdf requests in force, in the order they came. **/
     std::vector<shading::Network::Node> network{};
 

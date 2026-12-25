@@ -188,7 +188,8 @@ each with its share of the pixel. It is a raw channel of the source name `crypto
   and asset are the volume's, or those of the closed surface whose medium it is. Its material is
   the volume's or that surface's. A fog's coverage is then its alpha.
 - **A camera sample keeps one surface**, so a surface that is cut out is covered by the samples
-  it stops, and glass takes its own ID.
+  it stops, and glass takes its own ID. A blended surface is covered by the share it hides, as
+  [Integrator.md](Integrator.md#values-at-the-first-hit) says, so a glow has no mask.
 - **Each camera sample records what it covers and its filter weight** in a buffer of the pass,
   `kernel::integrate::Covered`. A record starts as one that met nothing, of the sample's weight,
   so a path that ends before its camera ray meets anything holds its weight there. A stopped
@@ -240,7 +241,9 @@ the radiance it gathered, in ACEScg.
   own entry, with all its light. Flattening the pixel's samples then gives the beauty's alpha.
 - **An entry is a point sample at the depth of its first record.** A camera sample keeps one
   surface, so a surface that is cut out is a sample of its own, and a surface behind glass is part
-  of the glass's sample.
+  of the glass's sample. A blended surface is a sample of its own, of the share it hides. A camera
+  sample's whole light goes to the surface it keeps, so a glow's light is held by what lies
+  behind it.
 - **A collision in a medium records its depth as a surface's hit does**, and joins only an entry
   of collisions. That entry spans from the least depth its records hold to the most. A medium
   then gives a sample for each stretch of the ray the tolerance cuts it into, from a front depth

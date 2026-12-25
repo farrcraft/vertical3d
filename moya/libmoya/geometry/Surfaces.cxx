@@ -118,7 +118,10 @@ Surfaces::Surfaces(device::Device & device, const Prototypes & prototypes, const
     faceSlots_ = device::uploaded(device, prototypes.slots);
     slotMaterials_ = device::uploaded(device, slotMaterials);
     for (const std::uint32_t material : slotMaterials) {
-        media_ = media_ || (material < converted.materials.size() && converted.materials[material].encloses());
+        if (material < converted.materials.size()) {
+            media_ = media_ || converted.materials[material].encloses();
+            blends_ = blends_ || converted.materials[material].blended != 0U;
+        }
     }
     instructions_ = device::uploaded(device, prototypes.instructions);
     programValues_ = device::uploaded(device, converted.programValues);
@@ -150,7 +153,8 @@ kernel::surface::Surfaces Surfaces::view() const {
         .close = close_,
         .media = media_ ? 1U : 0U,
         .casters = casters_ ? 1U : 0U,
-        .figures = figures_ ? 1U : 0U };
+        .figures = figures_ ? 1U : 0U,
+        .blends = blends_ ? 1U : 0U };
 }
 
 };  // namespace v3d::moya::geometry

@@ -95,6 +95,37 @@ let its exception through.
   and only a parameter that varies over the surface needs the program. The gather folds each
   program again once its colours are converted.
 
+### A blended material
+
+A material whose `blend` is not 0 asks for what its surface transmits to pass a ray straight
+through, tinted, as [Integrator.md](Integrator.md#blended-surfaces) says. `Material::blended` holds
+it, and `cutOut()` is true of it, so a traversal asks about its hits.
+
+- **Only a thin wall blends.** The surface is a layered or a flattened one with `thinWalled` set. A
+  material of any other surface is reported, and renders as it does without the mark. That is a
+  closed surface, a hair, a boundary, or a surface of OSL closures.
+- **One that transmits nothing has nothing to pass**, so it stays a plain surface and is not
+  reported. An importer can mark every part of a figure without looking at each one.
+- **A layered surface passes its transmission colour**, by its transmission weight and one less its
+  metalness, as `Layering::clear()` gives it. The sheet's own reflection from its `specular_ior`
+  is dropped. The base, a coat and a fuzz reflect as they do elsewhere, and dim nothing that
+  passes.
+- **A flattened surface passes the sum of its transmitting nodes**, each its colour times its
+  weight, as `Flattened::clear()` gives it.
+- **The share is held to one** in each channel, and becomes a reflectance at the path's
+  wavelengths. A grey is exact, and a strong tint differs a little from the product of its colours.
+
+Two surfaces say every blend mode, whose light is `adds` and whose share is `passes`:
+
+- **One that shows its own colours** is OpenPBR with `geometry_thin_walled`, a
+  `transmission_weight` of 1, `passes` as its `transmission_color`, a `specular_ior` of 1, a
+  `specular_weight` of 0, an `emission_luminance` of 1 and `adds` as its `emission_color`.
+- **One the scene lights** is MaterialX's `surface` with `thin_walled`, over the `add` of a diffuse
+  node of the colour `adds` and a `dielectric_bsdf` whose `tint` is `passes`, `ior` is 1 and
+  `scatter_mode` is `T`.
+
+Background: [ADR-0344](../adr/offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md)
+
 ### Surfaces of BSDF nodes
 
 A material whose surface is MaterialX's `surface` node over a tree of BSDF nodes, other than a

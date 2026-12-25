@@ -251,6 +251,11 @@ named for a GPU, and names no vendor.
   `device/gpu/stages/Stages.h`, each with its counted twin, whose name ends in `_counted`. Each
   back end instantiates the list over its own traversal, so a stage added to the list reaches
   every GPU.
+- **The surface stage has two entries**, `moya_shade_surface` and `moya_shade_blended`. The second
+  runs in place of the first in a scene that holds a [blended
+  surface](Integrator.md#blended-surfaces), which `Surfaces::blends` says. `shadeSurface()` takes
+  it as a template argument, since a GPU runs the stage slower for a branch to blend that no path
+  takes. The branch made a render of stacked opaque cards on an RX 6600 an eighth slower.
 - **`v3dlib_moya_gpu` is the layer's headers that a back end's library and kernels share** with
   libmoya: the table and the stages. It is built whether or not any back end is.
 - **The layer runs guiding, manifold walks and dispersion as the CPU does**, from the same kernel

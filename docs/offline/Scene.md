@@ -150,9 +150,9 @@ then derived as RI derives it.
 - **`connection`**: `from` one node's `output`, `to` another node's `input`.
 - **`material`**: its terminals, `surface`, `displacement` and `volume`, each a node and an output.
   The volume terminal names the medium inside a volume, or inside a closed surface, the material
-  is given to. The
-  scene does not read the shaders a network names. Compiling them is the work of whatever is
-  built from the scene.
+  is given to. Its `blend` of 1 asks for what the surface transmits to pass straight through, as
+  [Materials.md](Materials.md#a-blended-material) says. The scene does not read the shaders a
+  network names. Compiling them is the work of whatever is built from the scene.
 - **The lights** are UsdLux's, with its parameters and defaults: `rectLight`, `diskLight`,
   `sphereLight`, `cylinderLight`, `meshLight`, `distantLight` and `domeLight`. Each holds a
   `transform` over the shutter, `colour`, `intensity`, `exposure` and `normalize`, and what it

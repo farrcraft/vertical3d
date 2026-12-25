@@ -279,6 +279,11 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   the part's number in it, where the highest a ray meets is in front, as
   [Traversal.md](Traversal.md#figures) says. Each may be given alone. A `figure` of 0 ends it. Any
   fraction is dropped, and a number beyond a RIB integer is logged and changes nothing.
+- **`Attribute "moya" "int blend" [1]` makes the material in force blended**, for any number but
+  0, to the end of its attribute block. It sets the material's `blend`, as
+  [Materials.md](Materials.md#a-blended-material) says. It may come before the shading or after
+  it. A MaterialX document marks a material of its own with `moyablend="true"` on its
+  `surfacematerial` node, which needs no attribute.
 - **`Attribute "moya" "string materialName"` names the material in force**, the one the attribute
   state's shading makes, and the scene's material has that name. The name lasts as long as the
   world. A name given again is the later material's from then on. An empty name names nothing,

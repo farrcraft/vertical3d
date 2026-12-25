@@ -206,6 +206,9 @@ bool Materials::link(Shading & shading, const prim::Material & material) {
             terminals.emplace_back(terminal + "Output", scene::Value::string(given.output));
         }
     }
+    if (material.blend) {
+        terminals.emplace_back("blend", scene::Value::integer(1));
+    }
     return setter_.reassign(shading.material, "material", shading.set, terminals) || edited;
 }
 

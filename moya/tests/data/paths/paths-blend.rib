@@ -1,0 +1,63 @@
+##RenderMan RIB-Structure 1.1
+##Scene A paper figure whose parts multiply, screen, glow and reflect over the parts beneath them and over nothing, with a ball seen through a sheet that glows and tints, under a dome and a sun
+version 3.03
+Format 64 64 1
+PixelSamples 8 8
+Projection "perspective" "fov" [40]
+Clipping 0.01 100
+Translate 0 0 4
+Rotate -20 1 0 0
+WorldBegin
+Light "PxrDomeLight" "sky" "float intensity" [0.5]
+LightSource "distantlight" 1 "intensity" [1.5] "from" [0 0 0] "to" [1 -2 1]
+Attribute "identifier" "name" ["floor"]
+Bxdf "ND_open_pbr_surface_surfaceshader" "grey" "color base_color" [0.5 0.5 0.5] "float specular_weight" [0]
+Polygon "P" [-3 -1 -3  3 -1 -3  3 -1 3  -3 -1 3]
+# the parts, whose numbers say which is in front. The attribute blend makes a thin sheet a blend mode
+AttributeBegin
+Attribute "moya" "int figure" [1]
+Attribute "moya" "int order" [3]
+Attribute "identifier" "name" ["shade"]
+Attribute "moya" "int blend" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "shade" "float transmission_weight" [1] "color transmission_color" [0.5 0.35 0.6]
+     "float specular_ior" [1] "float specular_weight" [0] "float emission_luminance" [1] "color emission_color" [0 0 0]
+     "float geometry_opacity" [1] "int geometry_thin_walled" [1]
+Polygon "P" [-0.8 -0.5 0  0.1 -0.5 0  0.1 0.1 0  -0.8 0.1 0]
+Attribute "moya" "int order" [5]
+Attribute "identifier" "name" ["glow"]
+Attribute "moya" "int blend" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "glow" "float transmission_weight" [1] "color transmission_color" [1 1 1]
+     "float specular_ior" [1] "float specular_weight" [0] "float emission_luminance" [1] "color emission_color" [0.4 0.2 0.05]
+     "float geometry_opacity" [0.8] "int geometry_thin_walled" [1]
+Polygon "P" [-0.3 0 0  0.7 0.1 0  0.6 0.9 0  -0.2 0.8 0]
+Attribute "moya" "int order" [1]
+Attribute "identifier" "name" ["body"]
+Attribute "moya" "int blend" [0]
+Bxdf "ND_open_pbr_surface_surfaceshader" "body" "color base_color" [0.1 0.2 0.7] "float specular_weight" [0]
+Polygon "P" [-0.4 -0.9 0  0.4 -0.9 0  0.3 0.5 0  -0.3 0.5 0]
+Attribute "moya" "int order" [4]
+Attribute "identifier" "name" ["shine"]
+Attribute "moya" "int blend" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "shine" "float transmission_weight" [1] "color transmission_color" [0.7 0.7 0.75]
+     "float specular_ior" [1] "float specular_weight" [0] "float emission_luminance" [1] "color emission_color" [0.3 0.3 0.25]
+     "float geometry_opacity" [1] "int geometry_thin_walled" [1]
+Polygon "P" [-0.5 0.3 0  0.2 0.3 0  0.2 0.65 0  -0.5 0.65 0]
+Attribute "moya" "int order" [2]
+Attribute "identifier" "name" ["veil"]
+# the document marks this one itself
+Attribute "moya" "int blend" [0]
+Bxdf "materialx" "veil" "string file" ["data/paths/paths-blend.mtlx"] "string material" ["veil"]
+Polygon "P" [0.1 -0.7 0  0.9 -0.7 0  0.8 -0.1 0  0.1 -0.1 0]
+AttributeEnd
+AttributeBegin
+Attribute "identifier" "name" ["ball"]
+Translate -0.6 -0.65 0
+Sphere 0.35 -0.35 0.35 360
+AttributeEnd
+Attribute "identifier" "name" ["pane"]
+Attribute "moya" "int blend" [1]
+Bxdf "ND_open_pbr_surface_surfaceshader" "pane" "float transmission_weight" [1] "color transmission_color" [0.6 0.9 0.5]
+     "float specular_ior" [1] "float specular_weight" [0] "float emission_luminance" [1] "color emission_color" [0.05 0.1 0.02]
+     "float geometry_opacity" [1] "int geometry_thin_walled" [1]
+Polygon "P" [-1 -0.85 -0.6  -0.4 -0.85 -0.6  -0.4 -0.3 -0.6  -1 -0.3 -0.6]
+WorldEnd

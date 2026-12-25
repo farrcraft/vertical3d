@@ -52,6 +52,9 @@ namespace v3d::moya::hydra::prim {
  * **A primvar a node reads takes the name moya's scene gives it**, as `Primvar::nameOf()` gives
  * it: the `varname` of a UsdPrimvarReader and the `geomprop` of MaterialX's `geompropvalue`.
  *
+ * **A surface node's parameter `moya:blend` is the material's `blend`**, for any number but 0, and
+ * is no input of the node.
+ *
  * **A UsdPreviewSurface's displacement terminal** is a node of `ND_displacement_float` of its own,
  * named by the surface's node and `.displacement`, which takes the surface's `displacement`.
  **/
@@ -96,6 +99,8 @@ struct Material {
     std::vector<Connection> connections;
     /** Its terminals by moya's names: `surface`, `displacement` and `volume`. **/
     std::map<std::string, Terminal> terminals;
+    /** Whether its surface asks to be blended, as the scene's material parameter `blend` does. **/
+    bool blend { false };
     /** What was noted of the prim, as phrases about it. **/
     std::vector<std::string> notes;
 

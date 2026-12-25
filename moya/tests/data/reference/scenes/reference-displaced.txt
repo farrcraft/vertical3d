@@ -83,6 +83,7 @@ instance "SubdivisionMesh 1"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1]
 material "material"
+    blend integer = 0
     displacement handle = shader "lifted"
     displacementOutput string = "out"
     surface handle = shader "plain"

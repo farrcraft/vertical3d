@@ -67,6 +67,7 @@ instance "SubdivisionMesh 1"
     shadow integer = 1
     transform matrix = [1.03923 0 -0.6 0 0 1.2 0 0 0.6 0 1.03923 0 0 -0.25 0 1]
 material "material"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "floor"
@@ -74,6 +75,7 @@ material "material"
     volume handle = none
     volumeOutput string = "out"
 material "material 2"
+    blend integer = 0
     displacement handle = shader "raise"
     displacementOutput string = "out"
     surface handle = shader "stone"

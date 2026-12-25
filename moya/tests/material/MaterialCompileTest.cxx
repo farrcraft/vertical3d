@@ -285,6 +285,43 @@ BOOST_AUTO_TEST_CASE(moya_material_compile_an_unknown_node_is_reported_once_test
     BOOST_TEST(mentioning(compiled.reports, "ND_no_such_node") == 1U);
 }
 
+// a material that asks to blend does when its surface is a thin wall that transmits, and a ray then
+// asks about it. A thin wall that transmits nothing has nothing to pass. A closed surface cannot
+// blend, and is reported
+BOOST_AUTO_TEST_CASE(moya_material_compile_a_thin_wall_that_transmits_blends_when_asked_test) {
+    struct Asked {
+        std::int32_t blend { 1 };
+        std::int32_t thin { 1 };
+        float transmits { 1.0F };
+    };
+    const auto compiledOf = [](const Asked & asked) {
+        scene::Scene scene(scene::kinds());
+        const scene::Handle surface = node(scene, "sheet", kOpenPbr);
+        setInput(scene, surface, "geometry_thin_walled", scene::Value::integer(asked.thin));
+        setInput(scene, surface, "transmission_weight", scene::Value::number(asked.transmits));
+        const scene::Handle held = materialOf(scene, "sheet", surface);
+        scene.set(held, "blend", scene::Value::integer(asked.blend));
+        apply(scene);
+        return compileOf(scene, held);
+    };
+    const material::Compiled blended = compiledOf(Asked {});
+    BOOST_TEST(blended.material.blended == 1U);
+    BOOST_TEST(blended.material.cutOut());
+    BOOST_TEST(mentioning(blended.reports, "asks to blend") == 0U);
+
+    const material::Compiled glass = compiledOf(Asked { .blend = 0 });
+    BOOST_TEST(glass.material.blended == 0U);
+    BOOST_TEST(!glass.material.cutOut());
+
+    const material::Compiled solid = compiledOf(Asked { .transmits = 0.0F });
+    BOOST_TEST(solid.material.blended == 0U);
+    BOOST_TEST(mentioning(solid.reports, "asks to blend") == 0U);
+
+    const material::Compiled closed = compiledOf(Asked { .thin = 0 });
+    BOOST_TEST(closed.material.blended == 0U);
+    BOOST_TEST(mentioning(closed.reports, "material sheet asks to blend") == 1U);
+}
+
 // a surface shader moya neither renders nor translates is reported, and the material takes
 // OpenPBR's defaults
 BOOST_AUTO_TEST_CASE(moya_material_compile_another_surface_shader_takes_openpbrs_defaults_test) {

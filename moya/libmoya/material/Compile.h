@@ -116,6 +116,11 @@ struct Compiled {
  * medium closure shades its medium, so the material encloses the medium its closures give where a
  * path crosses into it.
  *
+ * A material whose `blend` is not 0 is blended, when its surface is a thin-walled layered or
+ * flattened one that may transmit. One whose surface is thin-walled and transmits nothing has
+ * nothing to pass, and is as it is without. One of any other surface is reported, and renders as it
+ * does without.
+ *
  * A material with a volume terminal and no surface terminal is a boundary, which has no BSDF.
  *
  * A surface of any other definition is reported, and the material is layered with OpenPBR's

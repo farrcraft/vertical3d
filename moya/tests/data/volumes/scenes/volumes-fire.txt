@@ -117,6 +117,7 @@ instance "Volume 1"
     shadow integer = 1
     transform matrix = [1.4 0 0 0 0 -6.11959e-08 -1.4 0 0 1.4 -6.11959e-08 0 -1.316 -1 1.316 1]
 material "material"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "floor"
@@ -124,6 +125,7 @@ material "material"
     volume handle = none
     volumeOutput string = "out"
 material "material 2"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = none

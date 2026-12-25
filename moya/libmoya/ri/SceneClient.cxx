@@ -334,7 +334,7 @@ v3d::rib::Accepted SceneClient::motionEnd() {
 v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::rib::ParameterList & parameters) {
     static const std::map<std::string, std::set<std::string>> kRead { { "identifier", { "name" } },
         { "displacementbound", { "sphere", "coordinatesystem" } }, { "trace", { "bias" } }, { "light", { "nsamples" } },
-        { "shade", { "intersectpriority" } }, { "moya", { "caster", "figure", "materialName", "materials", "order" } } };
+        { "shade", { "intersectpriority" } }, { "moya", { "blend", "caster", "figure", "materialName", "materials", "order" } } };
     const auto read = kRead.find(name);
     state_->warnings.unread("Attribute", name, parameters, read == kRead.end() ? std::set<std::string> {} : read->second);
 
@@ -355,6 +355,13 @@ v3d::rib::Accepted SceneClient::attribute(const std::string & name, const v3d::r
     }
     if (name == "moya" && parameters.has("caster")) {
         state_->current.caster = parameters.number("caster", 0.0F) != 0.0F;
+    }
+    if (name == "moya" && parameters.has("blend")) {
+        const bool blend = parameters.number("blend", 0.0F) != 0.0F;
+        if (blend != state_->current.blend) {
+            state_->current.blend = blend;
+            internal::shading::Materials::reshade(&state_->current);
+        }
     }
     if (name == "moya") {
         nameMaterials(parameters);

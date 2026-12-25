@@ -6,6 +6,7 @@
 #pragma once
 
 #include <moya/libmoya/kernel/geometry/Hit.h>
+#include <moya/libmoya/kernel/geometry/primitive/Shapes.h>
 #include <moya/libmoya/kernel/geometry/Ray.h>
 #include <moya/libmoya/kernel/program/Run.h>
 #include <moya/libmoya/kernel/Qualifiers.h>
@@ -19,6 +20,7 @@
 #include <cstdint>
 
 #include <glm/common.hpp>
+#include <glm/mat4x4.hpp>
 
 namespace v3d::moya::kernel::integrate::opacity {
 
@@ -30,6 +32,23 @@ inline constexpr float kFloatStep = 1.0F / 16777216.0F;
 
 /** Two to the 24th, which turns a draw in [0, 1) into 24 bits. **/
 inline constexpr float kFloatSteps = 16777216.0F;
+
+/** What a number hashed for a hit decides. Two choices at one hit take numbers of their own. **/
+enum class Choice : std::uint8_t {
+    /** Whether a ray is stopped by a surface that is cut out. **/
+    Kept,
+
+    /** Whether a path goes on past a blended surface that stopped its ray. **/
+    Passed
+};
+
+/** How far a choice is shifted up, past the bits of a draw. **/
+inline constexpr std::uint32_t kChoiceShift = 24;
+
+/** An opacity held to [0, 1]. **/
+MOYA_KERNEL inline float heldOpacity(float opacity) {
+    return std::fmin(1.0F, std::fmax(0.0F, opacity));
+}
 
 /**
  * The opacity of the surface a ray met, from zero where it is cut away to one. A face with no
@@ -53,16 +72,30 @@ MOYA_KERNEL float opacityAt(const surface::Surfaces & surfaces, const X & textur
     if (!material.cutOut()) {
         return 1.0F;
     }
+    if (material.programmedOpacity == 0U) {
+        return heldOpacity(material.surface.geometryOpacity);
+    }
     const surface::ShadingPoint point = surfaces.at(hit, ray);
     float opacity = material.surface.geometryOpacity;
-    if (material.programmedOpacity != 0U && material.flattened != 0U && material.treeOpacity < program::kRegisters) {
+    if (material.flattened != 0U && material.treeOpacity < program::kRegisters) {
         float registers[program::kRegisters] {};
         program::run(surfaces, textures, point, material.program, registers);
         opacity = registers[material.treeOpacity];
-    } else if (material.programmedOpacity != 0U) {
+    } else {
         opacity = program::evaluate(surfaces, textures, point, material.program).geometryOpacity;
     }
-    return std::fmin(1.0F, std::fmax(0.0F, opacity));
+    return heldOpacity(opacity);
+}
+
+/**
+ * Whether a hit lies on a triangle, for hashed(), whose placed is true for every other primitive.
+ **/
+MOYA_KERNEL inline bool onTriangle(const surface::Surfaces & surfaces, const geometry::Hit & hit) {
+    glm::mat4 toWorld { 1.0F };
+    std::uint32_t placed = surface::kGroup;
+    std::uint32_t naming = surface::kNoInstance;
+    const bool held = surfaces.chainAt(hit.instances, hit.depth, hit.time, toWorld, placed, naming);
+    return held && surfaces.geometries[placed].form == geometry::primitive::Form::Triangles;
 }
 
 /**
@@ -80,8 +113,8 @@ MOYA_KERNEL float opacityAt(const surface::Surfaces & surfaces, const X & textur
  * the CPU's test, and the number would differ between the devices. Every other primitive is tested
  * by the same code on every device, and its place is the same on each.
  **/
-MOYA_KERNEL inline float hashed(float draw, const geometry::Hit & hit, bool placed, const surface::Surfaces & surfaces) {
-    const auto bits = static_cast<std::uint64_t>(draw * kFloatSteps);
+MOYA_KERNEL inline float hashed(float draw, const geometry::Hit & hit, bool placed, const surface::Surfaces & surfaces, Choice choice = Choice::Kept) {
+    const std::uint64_t bits = static_cast<std::uint64_t>(draw * kFloatSteps) | (static_cast<std::uint64_t>(choice) << kChoiceShift);
     std::uint64_t value = sample::mix(bits ^ (static_cast<std::uint64_t>(hit.primitive) << 32U));
     if (placed) {
         value = sample::mix(value ^ ((static_cast<std::uint64_t>(glm::floatBitsToUint(hit.uv.x)) << 32U) | glm::floatBitsToUint(hit.uv.y)));

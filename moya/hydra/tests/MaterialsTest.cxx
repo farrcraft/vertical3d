@@ -153,6 +153,32 @@ def RenderSettings "settings" {
     holds(described, "instance \"/bound/ball\"", "material handle[1] = material \"/Looks/Other\"");
 }
 
+// a surface node's parameter moya:blend marks its material, and is no input of the node. Another
+// node's marks nothing, and neither does one of another type
+BOOST_AUTO_TEST_CASE(hydra_a_surface_nodes_parameter_marks_a_blended_material_test) {
+    const auto material = [](const std::string & name, const std::string & surface, const std::string & disp) {
+        return "    def Material \"" + name + "\" {\n        token outputs:mtlx:surface.connect = </Looks/" + name +
+            "/Surface.outputs:out>\n        token outputs:mtlx:displacement.connect = </Looks/" + name +
+            "/Disp.outputs:out>\n        def Shader \"Surface\" {\n            uniform token info:id = \"ND_open_pbr_surface_surfaceshader\"\n" +
+            "            float inputs:specular_ior = 1\n            " + surface +
+            "\n            token outputs:out\n        }\n        def Shader \"Disp\" {\n            uniform token info:id = \"ND_displacement_float\"\n            " +
+            disp + "\n            token outputs:out\n        }\n    }\n";
+    };
+    const std::string described = Host(stageOf("def Scope \"Looks\" {\n" + material("Marked", "bool inputs:moya:blend = 1", "") +
+                                           material("Counted", "int inputs:moya:blend = 1", "") + material("Off", "bool inputs:moya:blend = 0", "") +
+                                           material("Beside", "", "bool inputs:moya:blend = 1") + material("Float", "float inputs:moya:blend = 1", "") + "}\n"),
+        4, 2)
+                                      .describe();
+    for (const char * const marked : { "Marked", "Counted" }) {
+        holds(described, std::string("material \"/Looks/") + marked + "\"", "blend integer = 1");
+    }
+    for (const char * const plain : { "Off", "Beside", "Float" }) {
+        holds(described, std::string("material \"/Looks/") + plain + "\"", "blend integer = 0");
+    }
+    holds(described, "shader \"/Looks/Marked/Surface\"", "specular_ior float = 1");
+    BOOST_TEST(described.find("moya:blend") == std::string::npos, described);
+}
+
 // a UsdPreviewSurface network takes MaterialX's definitions of its nodes, its textures their
 // resolved files in the spaces their sources name, and its displacement a node of its own
 BOOST_AUTO_TEST_CASE(hydra_a_preview_surface_reads_its_textures_test) {

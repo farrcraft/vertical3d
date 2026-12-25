@@ -23,6 +23,7 @@
 #include <moya/libmoya/kernel/integrate/media/Enclosure.h>
 #include <moya/libmoya/kernel/integrate/media/Glowing.h>
 #include <moya/libmoya/kernel/integrate/media/Media.h>
+#include <moya/libmoya/kernel/integrate/opacity/Clear.h>
 #include <moya/libmoya/kernel/integrate/opacity/Opacity.h>
 #include <moya/libmoya/kernel/integrate/opacity/Passing.h>
 #include <moya/libmoya/kernel/integrate/PathState.h>
@@ -65,10 +66,10 @@ namespace v3d::moya::kernel::integrate {
 
 /**
  * What passes along a shadow ray. share is what the surfaces it meets let through, and through
- * what the media it crosses let through at each wavelength. chance is the density with which a
- * path tracked through those media would have passed them all, over the density with which the
- * shadow ray tracked the volumes among them. A ray that crosses no medium lets through one at
- * each wavelength, with a chance of one.
+ * what the media and the blended surfaces it crosses let through at each wavelength. chance is
+ * the density with which a path tracked through those media would have passed them all, over the
+ * density with which the shadow ray tracked the volumes among them. A ray that crosses neither a
+ * medium nor a blended surface lets through one at each wavelength, with a chance of one.
  *
  * colliding is the density, by length, with which such a path would then have collided at the
  * ray's end, over the same: its chance times the majorant there. ended is the key of the closed
@@ -443,7 +444,8 @@ MOYA_KERNEL inline void keep(media::Media * left, const media::Media & ended) {
 
 /**
  * The light that passes along a shadow ray, past everything that casts its shadows. Each surface
- * it meets lets one minus its opacity through, so a solid one lets none through.
+ * it meets lets one minus its opacity through, so a solid one lets none through. A blended one
+ * lets a share of each wavelength through, as opacity::clearAt() gives it.
  *
  * A ray from a light whose shadow link leaves instances out passes through each of those, from
  * just past where it met it. One that meets more than kMostPassed surfaces, left out or cut out,
@@ -463,8 +465,9 @@ MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light
     media::Media * left = nullptr) {
     Passed out;
     if (paths.surfaces.media == 0U && !paths.volumes.any() && !light.shadowLinked) {
-        opacity::Passing<X> filter { .surfaces = paths.surfaces, .textures = paths.textures, .ray = shadow };
+        opacity::Passing<X> filter { .surfaces = paths.surfaces, .textures = paths.textures, .table = paths.table, .wavelengths = MOYA_PATH(state, wavelengths), .ray = shadow };
         out.share = paths.traversal.any(shadow, filter) ? 0.0F : filter.passing;
+        out.through = filter.tint;
         keep(left, from);
         return out;
     }
@@ -497,7 +500,12 @@ MOYA_KERNEL Passed passing(const Paths<T, X> & paths, const light::Light & light
         }
         // a surface the ray passes by casts no shadow
         const bool passes = paths.surfaces.media != 0U && passesBy(paths.surfaces, paths.textures, media, hit, paths.surfaces.at(hit, shadow));
-        if (!passes && paths.lights.links.casts(light, hit)) {
+        if (!passes && paths.lights.links.casts(light, hit) && opacity::blendedAt(paths.surfaces, hit)) {
+            out.through *= opacity::clearAt(paths.surfaces, paths.textures, paths.table, MOYA_PATH(state, wavelengths), hit, shadow);
+            if (out.through.black()) {
+                return Passed {};
+            }
+        } else if (!passes && paths.lights.links.casts(light, hit)) {
             through *= 1.0F - opacity::opacityAt(paths.surfaces, paths.textures, hit, shadow);
             if (!(through > 0.0F)) {
                 return Passed {};

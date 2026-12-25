@@ -1,0 +1,283 @@
+#usda 1.0
+(
+    doc = "A paper figure whose parts multiply, screen, glow and reflect over the parts beneath them and over nothing, with a ball seen through a sheet that glows and tints, under a dome and a sun"
+    upAxis = "Y"
+)
+
+def Scope "Render"
+{
+    def RenderSettings "settings"
+    {
+        rel camera = </camera>
+        uniform int2 resolution = (64, 64)
+        int moya:samples = 64
+    }
+}
+
+# RI's camera looks down +z, in a world of RIB's handedness: the mirror in z keeps it there
+def Camera "camera"
+{
+    float focalLength = 50
+    float horizontalAperture = 36.39702
+    float verticalAperture = 36.39702
+    float2 clippingRange = (0.01, 100)
+    float xformOp:rotateX = 20
+    double3 xformOp:translate = (0, 0, -4)
+    float3 xformOp:scale = (1, 1, -1)
+    uniform token[] xformOpOrder = ["xformOp:rotateX", "xformOp:translate", "xformOp:scale"]
+}
+
+def DomeLight "sky"
+{
+    float inputs:intensity = 0.5
+    matrix4d xformOp:transform = ( (0, -1, 0, 0), (0, 0, 1, 0), (-1, 0, 0, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def DistantLight "sun"
+{
+    float inputs:angle = 0
+    float inputs:intensity = 1.5
+    matrix4d xformOp:transform = ( (-0.707106781, 0, 0.707106781, 0), (0.577350269, 0.577350269, 0.577350269, 0), (-0.40824829, 0.816496581, -0.40824829, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["xformOp:transform"]
+}
+
+def Scope "Looks"
+{
+    def Material "grey"
+    {
+        token outputs:mtlx:surface.connect = </Looks/grey/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.5, 0.5, 0.5)
+            float inputs:specular_weight = 0
+            token outputs:out
+        }
+    }
+    def Material "shade"
+    {
+        token outputs:mtlx:surface.connect = </Looks/shade/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            float inputs:transmission_weight = 1
+            color3f inputs:transmission_color = (0.5, 0.35, 0.6)
+            float inputs:specular_ior = 1
+            float inputs:specular_weight = 0
+            float inputs:emission_luminance = 1
+            color3f inputs:emission_color = (0, 0, 0)
+            float inputs:geometry_opacity = 1
+            bool inputs:geometry_thin_walled = 1
+            bool inputs:moya:blend = 1
+            token outputs:out
+        }
+    }
+    def Material "glow"
+    {
+        token outputs:mtlx:surface.connect = </Looks/glow/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            float inputs:transmission_weight = 1
+            color3f inputs:transmission_color = (1, 1, 1)
+            float inputs:specular_ior = 1
+            float inputs:specular_weight = 0
+            float inputs:emission_luminance = 1
+            color3f inputs:emission_color = (0.4, 0.2, 0.05)
+            float inputs:geometry_opacity = 0.8
+            bool inputs:geometry_thin_walled = 1
+            bool inputs:moya:blend = 1
+            token outputs:out
+        }
+    }
+    def Material "body"
+    {
+        token outputs:mtlx:surface.connect = </Looks/body/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            color3f inputs:base_color = (0.1, 0.2, 0.7)
+            float inputs:specular_weight = 0
+            token outputs:out
+        }
+    }
+    def Material "shine"
+    {
+        token outputs:mtlx:surface.connect = </Looks/shine/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            float inputs:transmission_weight = 1
+            color3f inputs:transmission_color = (0.7, 0.7, 0.75)
+            float inputs:specular_ior = 1
+            float inputs:specular_weight = 0
+            float inputs:emission_luminance = 1
+            color3f inputs:emission_color = (0.3, 0.3, 0.25)
+            float inputs:geometry_opacity = 1
+            bool inputs:geometry_thin_walled = 1
+            bool inputs:moya:blend = 1
+            token outputs:out
+        }
+    }
+    def Material "veil"
+    {
+        token outputs:mtlx:surface.connect = </Looks/veil/surface.outputs:out>
+        def Shader "matte"
+        {
+            uniform token info:id = "ND_oren_nayar_diffuse_bsdf"
+            color3f inputs:color = (0.3, 0.05, 0.1)
+            token outputs:out
+        }
+        def Shader "clear"
+        {
+            uniform token info:id = "ND_dielectric_bsdf"
+            color3f inputs:tint = (0.4, 0.6, 0.5)
+            float inputs:ior = 1
+            string inputs:scatter_mode = "T"
+            token outputs:out
+        }
+        def Shader "sum"
+        {
+            uniform token info:id = "ND_add_bsdf"
+            token inputs:in1.connect = </Looks/veil/matte.outputs:out>
+            token inputs:in2.connect = </Looks/veil/clear.outputs:out>
+            token outputs:out
+        }
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_surface"
+            token inputs:bsdf.connect = </Looks/veil/sum.outputs:out>
+            bool inputs:thin_walled = 1
+            bool inputs:moya:blend = 1
+            token outputs:out
+        }
+    }
+    def Material "pane"
+    {
+        token outputs:mtlx:surface.connect = </Looks/pane/surface.outputs:out>
+        def Shader "surface"
+        {
+            uniform token info:id = "ND_open_pbr_surface_surfaceshader"
+            float inputs:transmission_weight = 1
+            color3f inputs:transmission_color = (0.6, 0.9, 0.5)
+            float inputs:specular_ior = 1
+            float inputs:specular_weight = 0
+            float inputs:emission_luminance = 1
+            color3f inputs:emission_color = (0.05, 0.1, 0.02)
+            float inputs:geometry_opacity = 1
+            bool inputs:geometry_thin_walled = 1
+            bool inputs:moya:blend = 1
+            token outputs:out
+        }
+    }
+}
+
+# Whether a ray keeps a hit on a part is hashed from its instance's place among the world's
+# instances. Hydra makes prims in the order of their paths, so the floor, the parts, the ball and
+# the sheet before it are named to sort as RIB makes them
+def Mesh "backdrop" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/grey>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-3, -1, -3), (3, -1, -3), (3, -1, 3), (-3, -1, 3)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}
+
+# The parts, whose numbers say which is in front
+def Mesh "part1" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/shade>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.8, -0.5, 0), (0.1, -0.5, 0), (0.1, 0.1, 0), (-0.8, 0.1, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    int primvars:moya:figure = 1
+    int primvars:moya:order = 3
+}
+
+def Mesh "part2" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/glow>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.3, 0, 0), (0.7, 0.1, 0), (0.6, 0.9, 0), (-0.2, 0.8, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    int primvars:moya:figure = 1
+    int primvars:moya:order = 5
+}
+
+def Mesh "part3" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/body>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.4, -0.9, 0), (0.4, -0.9, 0), (0.3, 0.5, 0), (-0.3, 0.5, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    int primvars:moya:figure = 1
+    int primvars:moya:order = 1
+}
+
+def Mesh "part4" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/shine>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-0.5, 0.3, 0), (0.2, 0.3, 0), (0.2, 0.65, 0), (-0.5, 0.65, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    int primvars:moya:figure = 1
+    int primvars:moya:order = 4
+}
+
+def Mesh "part5" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/veil>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(0.1, -0.7, 0), (0.9, -0.7, 0), (0.8, -0.1, 0), (0.1, -0.1, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    int primvars:moya:figure = 1
+    int primvars:moya:order = 2
+}
+
+def Sphere "roller" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/grey>
+    double radius = 0.35
+    uniform bool doubleSided = 1
+    double3 xformOp:translate = (-0.6, -0.65, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Mesh "sheet" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Looks/pane>
+    uniform token subdivisionScheme = "none"
+    uniform bool doubleSided = 1
+    point3f[] points = [(-1, -0.85, -0.6), (-0.4, -0.85, -0.6), (-0.4, -0.3, -0.6), (-1, -0.3, -0.6)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+}

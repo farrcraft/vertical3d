@@ -111,6 +111,7 @@
 #include <moya/libmoya/kernel/integrate/media/Glowing.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Media.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/media/Tracking.h>  // IWYU pragma: keep
+#include <moya/libmoya/kernel/integrate/opacity/Clear.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/opacity/Keeping.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/opacity/Opacity.h>  // IWYU pragma: keep
 #include <moya/libmoya/kernel/integrate/opacity/Passing.h>  // IWYU pragma: keep

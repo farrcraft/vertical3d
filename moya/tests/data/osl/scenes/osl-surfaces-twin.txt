@@ -164,6 +164,7 @@ instance "Sphere 5"
     shadow integer = 1
     transform matrix = [1 0 0 0 0 1 0 0 0 0 1 0 1.6 -0.6 0 1]
 material "material"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "floor_surface"
@@ -171,6 +172,7 @@ material "material"
     volume handle = none
     volumeOutput string = "out"
 material "material 2"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "gold_surface"
@@ -178,6 +180,7 @@ material "material 2"
     volume handle = none
     volumeOutput string = "out"
 material "material 3"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "glass_surface"
@@ -185,6 +188,7 @@ material "material 3"
     volume handle = none
     volumeOutput string = "out"
 material "material 4"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "glazed_surface"
@@ -192,6 +196,7 @@ material "material 4"
     volume handle = none
     volumeOutput string = "out"
 material "material 5"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "sheened_surface"
@@ -199,6 +204,7 @@ material "material 5"
     volume handle = none
     volumeOutput string = "out"
 material "material 6"
+    blend integer = 0
     displacement handle = none
     displacementOutput string = "out"
     surface handle = shader "schlick_surface"

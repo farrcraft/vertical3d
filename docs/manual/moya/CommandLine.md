@@ -222,6 +222,8 @@ its settings prim, its geometry, its materials and its lights.
   instance's parameter when an instance has one, such as `camera`, `shadow` or `indirect`, and
   otherwise its geometry's. One that names no such parameter, or one the prim's transform,
   material or shape gives, changes nothing, and the log says so.
+- **A surface shader's `bool inputs:moya:blend = 1`** makes its material a blend mode, as
+  [Materials.md](Materials.md#a-surface-that-glows-or-tints) describes.
 - **A volume reads its OpenVDB fields**, each `field:` relationship naming an `OpenVDBAsset` by
   the name its material reads it by, such as `field:density`. The asset's `filePath` is found as
   USD resolves it, and its `fieldName` is the grid's name in that file. The volume's medium is

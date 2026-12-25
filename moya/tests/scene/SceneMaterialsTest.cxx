@@ -303,6 +303,44 @@ BOOST_AUTO_TEST_CASE(moya_scenematerials_a_materialx_bxdf_reads_a_document_test)
     BOOST_TEST((read.scene().value(tint, "value").floatArray() == std::vector<float> { 0.2F, 0.4F, 0.6F }));
 }
 
+// the attribute blend marks the materials of a block's shading, before the shading or after it, and
+// ends with the block. A document's own mark needs no attribute
+BOOST_AUTO_TEST_CASE(moya_scenematerials_an_attribute_or_a_document_marks_a_blended_material_test) {
+    const boost::filesystem::path file = boost::filesystem::temp_directory_path() / "v3d_scene_materials_blend.mtlx";
+    {
+        std::ofstream stream(file.string(), std::ios::binary);
+        stream << "<?xml version=\"1.0\"?>\n<materialx version=\"1.39\">\n"
+                  "  <open_pbr_surface name=\"shading\" type=\"surfaceshader\" />\n"
+                  "  <surfacematerial name=\"marked\" type=\"material\" moyablend=\"true\">"
+                  "<input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"shading\" /></surfacematerial>\n"
+                  "  <surfacematerial name=\"plain\" type=\"material\"><input name=\"surfaceshader\" type=\"surfaceshader\" nodename=\"shading\" /></surfacematerial>\n"
+                  "</materialx>\n";
+    }
+    const std::string bxdf = "Bxdf \"ND_open_pbr_surface_surfaceshader\" \"sheet\"\n";
+    const std::string mark = "Attribute \"moya\" \"int blend\" [1]\n";
+    const auto object = [](const std::string & name) {
+        return "Attribute \"identifier\" \"name\" [\"" + name + "\"]\nSphere 1 -1 1 360\n";
+    };
+    const auto document = [&file](const std::string & name) {
+        return "Bxdf \"materialx\" \"" + name + "\" \"string file\" [\"" + file.generic_string() + "\"] \"string material\" [\"" + name + "\"]\n";
+    };
+    const Read read("AttributeBegin\n" + mark + bxdf + object("before") + "AttributeEnd\nAttributeBegin\n" + bxdf + mark + object("after") +
+        "Attribute \"moya\" \"int blend\" [0]\n" + object("unmarked") + "AttributeEnd\nAttributeBegin\n" + bxdf + object("outside") +
+        "AttributeEnd\nAttributeBegin\nSurface \"glass\"\n" + mark + object("shader") + "AttributeEnd\n" + document("marked") + object("marked") +
+        document("plain") + object("plain"));
+    boost::system::error_code ignored;
+    boost::filesystem::remove(file, ignored);
+    for (const auto & [name, blend] : { std::pair { "before", 1 }, std::pair { "after", 1 }, std::pair { "unmarked", 0 }, std::pair { "outside", 0 },
+             std::pair { "shader", 1 }, std::pair { "marked", 1 }, std::pair { "plain", 0 } }) {
+        BOOST_TEST_CONTEXT(name) {
+            const std::optional<scene::Handle> instance = read.scene().find("instance", name);
+            BOOST_TEST_REQUIRE(instance.has_value());
+            const scene::Handle material = read.scene().value(*instance, "material").handleArray().front();
+            BOOST_TEST(read.scene().value(material, "blend").integerArray().front() == blend);
+        }
+    }
+}
+
 // a document's file input names the colour space of its image: its own colorspace, or else its
 // document's
 BOOST_AUTO_TEST_CASE(moya_scenematerials_a_documents_file_keeps_its_colour_space_test) {
