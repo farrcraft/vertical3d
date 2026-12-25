@@ -533,10 +533,9 @@ made, as `view::trace()` traces them through one `assemble()` builds.
 ## The CPU's traversal
 
 `device::cpu::Traversal` traverses the hierarchies from the world's root, testing a node's eight
-children at once: as one AVX register for AVX2 and AVX-512, and as two SSE registers for SSE4.2.
-On arm64 the box test is written without intrinsics, and the compiler vectorises it with Advanced
-SIMD. Each of its maximums and minimums keeps its second operand when the comparison fails, as the
-x86 instructions do, so every instruction set reaches the same children at the same distances.
+children at once. They fill one AVX register for AVX2 and AVX-512, two SSE registers for SSE4.2, and
+two Advanced SIMD registers on arm64. Each box test is written with its instruction set's
+intrinsics, and every instruction set reaches the same children at equal distances.
 
 - **A ray's time is held to the shutter.** A moving node stands at that time as a still one, each
   child's box interpolated, and a child whose range does not hold the time left empty. A moving
@@ -841,12 +840,6 @@ out/build/hip-release/moya/bench/moya_bench.exe --gpu     # the GPUs' tables alo
   the benchmark does not rot, and each GPU suite runs it where its GPU is present.
 - **`moya/bench/Baseline.md` holds a run** on one machine, so a later change is measured against
   it on the same machine. Two runs differ by up to a tenth in their rates.
-
-`moya_bench_boxes`, in `moya/bench/boxes/`, times builds of the CPU library against one another,
-over three scenes of triangles and on one thread. It fails when they find different hits.
-`scripts/portable/boxes.sh` builds it on an arm64 machine, with a second box test written with
-Advanced SIMD's intrinsics, and times that against the one moya is built with. It needs none of
-libmoya, and its hierarchies are its own, so its rates are not `moya_bench`'s.
 
 ### Against Embree
 

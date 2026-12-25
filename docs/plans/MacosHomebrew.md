@@ -131,7 +131,7 @@ the options before the record is drafted. Projects worth reading:
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | done |
 | [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | in progress |
-| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | in progress |
+| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | done, but its suites have not run on arm64 |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | in progress |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | open |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | open |
@@ -328,7 +328,7 @@ faster. The libraries' extension follows the platform. The step checks the arm64
 the x86 ones with moya's statistical oracle, on GitHub's arm64 Linux runner, which costs a public
 repository nothing.
 
-**State, 2026-12-23.** Built and tested on the arm64 runner. The faster box test is not yet chosen.
+**State, 2026-12-25. Done.** Built and tested on the arm64 runner, with the faster box test kept.
 
 * **The instruction sets.** `cpu::Isa` holds each architecture's own sets: SSE4.2, AVX2 and
   AVX-512 on x86-64, and `Neon` alone on arm64. `cpu::kIsas`, `kOldestIsa` and `kNewestIsa`
@@ -369,9 +369,14 @@ repository nothing.
   intrinsics run at 1.066 times the rate of the branch without them, over every row, and are faster
   in all six. The second copy of that branch runs at 1.000 times, and strays by 0.5% at most in one
   row. Every library finds the same hits. The intrinsics are kept.
-* **Left.** Delete the branch without intrinsics, `MOYA_CPU_NEON_INTRINSICS`, `moya_bench_boxes` and
-  `boxes.sh`, and make [Traversal.md](../offline/Traversal.md#the-cpus-traversal) state the branch
-  kept. It changes `moya/libmoya`, so it does not run beside step 18 of CutOutRigs.
+* **The branch kept, 2026-12-25.** `Boxes.h` has one arm64 branch, the one with intrinsics, built by
+  `MOYA_CPU_NEON`. The branch without them, `MOYA_CPU_NEON_INTRINSICS`, `moya/bench/boxes` and
+  `scripts/portable/boxes.sh` are deleted, and Traversal.md states the branch kept.
+* **Checked locally, 2026-12-25.** moya's 14 suites pass on Windows. Both arm64 sources compile with
+  Clang 20 for `aarch64-linux-gnu` at `-Wall -Wextra -Werror`. Under qemu the branch kept gives the
+  same children at equal distances as the one deleted, over two million random nodes. moya's
+  suites have not run on arm64 with this branch. portable's `arm64` job runs them on the next pull
+  request, and `whole.sh` runs them on a Mac.
 
 ### Step 8 — The whole tree on macOS
 
@@ -442,10 +447,21 @@ moya its USD plugins and `moya_osl`.
   under bash 3.2 with stand-in tools, through a failed package, a failed configure with no package
   at fault, a failed build and a pass. As the image it was rehearsed through a failed package and
   a pass.
-* **Left.** Run `whole.sh` on the owner's M1 Pro again until it passes. ISPC and OIDN are built
-  again on every platform, so packages.yml has to fill the feed with them. The device suites may
-  draw differently on lavapipe for arm64, and a window suite may skip when lavapipe cannot present
-  to a window. Both belong to step 9.
+* **Second run on the owner's M1 Pro, 2026-12-25, at `42a1fc37c`.** ISPC starts, every package
+  builds, and the whole tree builds and links. Of 59 suites, 52 pass, two fail and five skip.
+  * **OpenEXR stops a USD render.** moya reports "Cannot register image file attribute type "box2f".
+    The type has already been registered". It stops `volumes-glass` and `textured` in
+    `moya_stages`, and the robot's USD render in `vertical3d`. The likely cause, not yet confirmed,
+    is two static copies of OpenEXR in one process, moya's and `hdMoya`'s.
+  * **Two USD pictures differ from their RIB ones** by more than the noise, `materials-surfaces`
+    and `volumes-fire` in `moya_stages`. The cause is not known. It may be the same one.
+  * **The robot's USD export holds -180 where the committed file has 180**, at line 330. The two are
+    the same turn. The rounding on arm64 decides the sign.
+  * **The five suites that need Vulkan skip**: `render_device`, `render_window`, `ui_device`,
+    `ui_window` and `vertical3d_device`. lavapipe's driver file was found. ctest prints no reason
+    for a skip, so why is not known.
+* **Left.** Fix the three faults, and make `whole.sh` print why a suite skips. The skipped suites
+  belong to step 9. Then run `whole.sh` on the Mac again until it passes.
 
 ### Step 9 — The renderer on the portability driver
 
