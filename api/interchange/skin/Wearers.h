@@ -16,6 +16,7 @@ namespace v3d::interchange::skin {
 /**
  * Which nodes wear a skin that a writer can write: one of the scene's that fits the node's mesh.
  *
+ * @param scene the scene whose nodes and skins are read
  * @param most the most joints the format holds in one skin
  * @param notes gains a line for each skin a node cannot wear, each skin no node wears, and each
  *        mesh with influences that no node holds with a skin
