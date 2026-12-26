@@ -24,13 +24,13 @@ the label `long-checks`.** A push to `main` runs both, and so does Monday's sche
   fit the 20 that run at once. packages.yml adds eleven when the push changes what a package is
   built from.
 - **The long checks** are the GPU back ends, the Blender add-on, OSL, the Flatpak and the
-  whole-tree Linux builds. [long.yml](../../.github/workflows/long.yml) runs them, by calling
-  hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no event of
-  their own. They take 9 more jobs.
+  whole-tree builds on Linux and macOS. [long.yml](../../.github/workflows/long.yml) runs them,
+  by calling hip.yml, cuda.yml, osl.yml, blender.yml, flatpak.yml and whole.yml, which run on no
+  event of their own. They take 10 more jobs.
 - **Add the label to a pull request that changes what a long check reads**: a GPU back end, the
-  add-on or the Hydra delegate, OSL, the Flatpak's manifest, or code only the Linux apps build.
-  Adding the label starts the long checks, and each later push runs them again. Removing it stops
-  them from the next push. Another label added starts nothing.
+  add-on or the Hydra delegate, OSL or the Flatpak's manifest. Add it too for code that only
+  the Linux or macOS apps build. Adding the label starts the long checks, and each later push runs
+  them again. Removing it stops them from the next push. Another label added starts nothing.
 - **A defect a long check finds after the merge is fixed on `main`.** The push's run names the
   merge that caused it.
 
@@ -91,6 +91,7 @@ each has six hours, the longest a hosted job may run.
 | portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | — | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
+| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | — | 180 |
 | long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 36 min | 120 |
 | long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 24 min | 90 |
 | long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |
@@ -146,8 +147,8 @@ each has six hours, the longest a hosted job may run.
 
 ## macOS
 
-packages.yml builds the macOS packages, and portable's `macos` job is the core check. The long
-checks on macOS are still to come, and follow these rules when they land.
+packages.yml builds the macOS packages, portable's `macos` job is the core check, and whole.yml's
+`macos` job is the long one.
 
 - **Every macOS job runs on GitHub's standard `macos-26` runner**, an arm64 VM with 3 cores. The
   Free plan runs at most five macOS jobs at once, across every workflow.
@@ -156,11 +157,20 @@ checks on macOS are still to come, and follow these rules when they land.
   stage does on Linux. The Linux job uses libstdc++, so it misses what Apple's library lacks.
   portable's `macos` job runs build.sh's `libraries` stage on the runner itself, since no image
   runs on macOS.
-- **The long checks build the whole tree on macOS and run every suite.** They install the app
-  bundles and run each app from them, and check that the Vulkan loader finds the driver inside
-  each bundle.
+- **The long checks build the whole tree on macOS and run every suite**, moya's included.
+  whole.yml's `macos` job runs [scripts/portable/whole.sh](../../scripts/portable/whole.sh) on
+  the runner itself, as a person does on a Mac, and takes its tools from Homebrew. The build goes
+  on past a source that fails, so one run reports every fault.
+- **A skipped suite fails the `macos` job of whole.yml.** The device suites skip where Vulkan finds
+  no driver or no validation layer, and the window suites where no window opens. The runner has
+  all three, so a skip there means the renderer was not checked. The job sets `V3D_WHOLE_SKIPS=0`,
+  and the log says why each suite skipped.
+- **The long checks also cover the app bundles**, once the install rules build them. They install
+  the bundles, run each app from its own, and check that the Vulkan loader finds the driver
+  inside each. No job does so yet, since the tree builds no bundle.
 - **The device tests run on lavapipe**, installed from Homebrew's `mesa`, against the same
-  reference images as the other platforms. The runner's GPU is a virtual device without Metal 4,
+  reference images as the other platforms. When a suite fails, the job uploads what the suites
+  drew as the artifact `data-out-macos`. The runner's GPU is a virtual device without Metal 4,
   on which KosmicKrisp, the driver the release ships, finds no device. CI never renders through
   KosmicKrisp, so a person on a Mac checks that a release draws correctly.
 - **The macOS jobs read vcpkg's packages from the feed**, and packages.yml builds the macOS sets

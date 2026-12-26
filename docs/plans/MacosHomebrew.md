@@ -134,7 +134,7 @@ the options before the record is drafted. Projects worth reading:
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | done |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | done |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
-| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | open |
+| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | in progress |
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | open |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
 | [13](#step-13--signing-ad-hoc) | Signing ad hoc | `.github/workflows`, `Releasing.md` | 0309 | open |
@@ -531,6 +531,28 @@ KosmicKrisp. The owner ran every app on KosmicKrisp, and each looked right.
 
 The workflows build and test what step 4's record names, on the events it names. Each job's time
 is recorded in the state note.
+
+**State, 2026-12-26.** Written, and not yet run in CI.
+
+* **The core check** is portable.yml's `macos` job, from step 6.
+* **The long check** is a new `macos` job in whole.yml, on `macos-26`. long.yml and scheduled.yml
+  call whole.yml already, so it runs with the label, on a push to main and on Monday's schedule. It
+  runs `whole.sh` as on the owner's Mac: the whole tree, and every suite, with lavapipe. Its
+  packages come from the feed. Its limit is 180 minutes until a run has shown its time.
+* **A skip fails it.** `V3D_WHOLE_SKIPS=0` makes `whole.sh` fail when a suite is skipped, and name
+  it at the end. The Linux jobs do not set it. The Mac's last runs skipped nothing.
+* **Checked locally.** `whole.sh` was rehearsed under bash 3.2 with stand-in tools, through a skip
+  with the variable at 0 and at 1, a pass and a failure. actionlint, zizmor and the review gates
+  pass on the changed files.
+* **The bundles are left to step 11.** ADR-0310 also has the long check install the app bundles, run
+  each app from its own, and check that the loader finds the driver inside. The tree builds no
+  bundle yet, so step 11 adds that to whole.yml's `macos` job with its install test.
+* **Files.** `whole.yml`, `long.yml`, `portable.yml`, `whole.sh`, CI.md, Build.md and Testing.md.
+* **Left.** A run of both `macos` jobs that passes, once packages.yml has filled the feed with the
+  macOS packages step 8 changed. Its label is `long-checks`. Record here, and in CI.md's table,
+  each job's time, and the free disk whole.yml's job prints. Then lower its limit to suit. The run
+  also shows what no local check can: whether the window suites open their windows on the runner's
+  desktop, and whether 7 GB of memory is enough for the build.
 
 ### Step 11 — The apps from a bundle
 

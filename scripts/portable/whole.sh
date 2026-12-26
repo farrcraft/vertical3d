@@ -3,7 +3,7 @@
 # runs every suite. The device suites draw with lavapipe, Mesa's software Vulkan driver, and the
 # suites that open a window open it on a virtual X display. It runs inside the image the
 # Dockerfile in this directory defines, in CI and locally. On macOS it runs on the machine itself,
-# with Apple's Clang and libc++:
+# with Apple's Clang and libc++, and whole.yml's macos job runs it there:
 #
 #   bash scripts/portable/whole.sh
 #
@@ -27,7 +27,8 @@
 # draw with Homebrew's lavapipe unless VK_DRIVER_FILES already names a driver.
 #
 # When a package fails to build, its logs are printed, on a Mac and in the image alike. So is what
-# a skipped suite wrote, which says why it was skipped.
+# a skipped suite wrote, which says why it was skipped. A skipped suite does not fail the run unless
+# V3D_WHOLE_SKIPS is 0, for a machine that has everything the suites need.
 set -euo pipefail
 
 stage="${1:-all}"
@@ -145,9 +146,13 @@ stage_build() {
     fi
 }
 
+# What the run says when a skipped suite fails it. The summary looks for it in the log.
+skips_fail="The suites named above were skipped, and V3D_WHOLE_SKIPS=0 makes that a failure"
+
 # Prints what each skipped suite of the last ctest run wrote. A suite that finds no device or no
 # window says why and is reported as skipped, and ctest prints the output of a failed suite alone.
-# ctest names the skipped suites in one file and keeps every suite's output in another.
+# ctest names the skipped suites in one file and keeps every suite's output in another. It fails
+# when a suite was skipped and V3D_WHOLE_SKIPS is 0.
 skipped() {
     local kept="$build/Testing/Temporary" name
     if [ ! -f "$kept/LastTestsDisabled.log" ]; then
@@ -163,6 +168,11 @@ skipped() {
             $0 == "Output:" { output = 1 }
         ' "$kept/LastTest.log"
     done
+    if [ "${V3D_WHOLE_SKIPS:-1}" = 0 ]; then
+        echo
+        echo "$skips_fail"
+        return 1
+    fi
 }
 
 stage_test() {
@@ -202,7 +212,7 @@ stage_test() {
     if [ "${V3D_WHOLE_MOYA:-1}" != 0 ]; then
         rm -f "$build/Testing/Temporary/LastTestsDisabled.log"
         "${suites[@]}" -L '^moya' -j "$cores" || failed=1
-        skipped
+        skipped || failed=1
     fi
     rm -f "$build/Testing/Temporary/LastTestsDisabled.log"
     if [ "$macos" = 1 ]; then
@@ -211,17 +221,20 @@ stage_test() {
         # the window manager starts on the virtual display before the suites, and goes with it
         xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure --timeout 1800 -LE '^moya'" || failed=1
     fi
-    skipped
+    skipped || failed=1
     return "$failed"
 }
 
 # Prints what a run on a Mac failed on: the compiler's and the linker's errors, once each, and the
-# suites ctest names.
+# suites ctest names. The skipped suites are named too when a skip fails the run.
 summary() {
     echo
     echo "==================== what failed"
     grep -E "error: |^Undefined symbols|^  \"|ld: |CMake Error|^FAILED: |BUILD_FAILED" "$log" | grep -v "^ld: warning" | awk '!seen[$0]++' | head -n 80 || true
     sed -n '/^The following tests FAILED/,/^Errors while running/p' "$log"
+    if grep -qF "$skips_fail" "$log"; then
+        grep "^=* .* was skipped, and wrote:" "$log" | sed 's/^=* \(.*\), and wrote:/\1/'
+    fi
     echo "The full output is in $log"
 }
 

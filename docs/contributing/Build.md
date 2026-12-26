@@ -227,16 +227,16 @@ Background: [ADR-0272](../adr/project/0272-build-debug-builds-compile-optimised.
 
 ### Building off MSVC
 
-The whole tree, every api library and every app, builds and passes its suites on Linux with
-Clang and with GCC. The libraries that need neither a window nor a device also build on macOS
-with Apple's Clang. Two workflows check that, so a change can pass every gate on Windows and fail
-there. [.github/workflows/portable.yml](../../.github/workflows/portable.yml) runs the `clang`
-job on every pull request that changes more than documents.
+The whole tree, every api library and every app, builds and passes its suites on Linux with Clang
+and with GCC, and on macOS with Apple's Clang. Two workflows check that, so a change can pass
+every gate on Windows and fail there.
+[.github/workflows/portable.yml](../../.github/workflows/portable.yml) runs the `clang` job on
+every pull request that changes more than documents.
 [.github/workflows/whole.yml](../../.github/workflows/whole.yml) runs the `whole` job, one of the
 long checks, on a pull request with the label `long-checks` and on every push to `main`, as
 [CI.md](CI.md#what-runs-when) describes. Each job is a matrix, and both build in the same Ubuntu
-26.04 image, [scripts/portable/Dockerfile](../../scripts/portable/Dockerfile). portable.yml's
-`macos` job runs on macOS, outside the image.
+26.04 image, [scripts/portable/Dockerfile](../../scripts/portable/Dockerfile). Each workflow also
+has a `macos` job, which runs on macOS, outside the image.
 
 - **The `whole` job builds the whole tree, once with Clang and once with GCC.**
   [scripts/portable/whole.sh](../../scripts/portable/whole.sh) configures, builds and runs every
@@ -262,18 +262,22 @@ long checks, on a pull request with the label `long-checks` and on every push to
   `fuzz` builds the fuzz targets alone and fuzzes each. A suite that hangs is stopped and fails,
   after 5 minutes in `libraries` and 30 in `moya` and `rgb`. The four install the same packages, and
   only `libraries` saves them to the cache. [CI.md](CI.md#the-jobs) lists each job's time.
-- **The `macos` job runs the `libraries` stage on macOS, with Apple's Clang and libc++.** The
-  Linux jobs compile against libstdc++, so they miss what libc++ lacks. No image runs on macOS,
-  so build.sh runs on the runner itself: `V3D_SRC` names the tree and `V3D_WORK` the directory
-  the build writes to, in place of the image's `/src` and `/work`. Its packages are those of
-  `arm64-osx`. A fault the job finds is fixed in the library, not hidden behind a check for
-  Apple.
-- **Both build with Clang 20, the oldest Clang the tree supports.** A newer Clang accepts code an
-  older one rejects, so the oldest catches a feature that a consumer's compiler lacks. Apple's
-  Clang trails the LLVM releases, but the Clang of Xcode 26.4 and later, which the `macos` job
-  builds with, is newer than Clang 20. The floor stays at Clang 20 while Apple's is newer.
-  Clang 18 fails on `std::expected` against libstdc++. The version is the `CLANG` argument in
-  the Dockerfile, and nothing else names it. GCC is the image's own.
+- **whole.yml's `macos` job builds the whole tree on macOS** and runs every suite, moya's included,
+  through the same whole.sh. The device suites draw with Homebrew's lavapipe, and the window suites
+  open their windows on the runner's desktop. The job sets `V3D_WHOLE_SKIPS=0`, with which whole.sh
+  fails when a suite is skipped. Without it a skipped suite is reported and fails nothing.
+- **portable.yml's `macos` job runs the `libraries` stage on macOS, with Apple's Clang and
+  libc++.** The Linux jobs compile against libstdc++, so they miss what libc++ lacks. No image
+  runs on macOS, so build.sh runs on the runner itself: `V3D_SRC` names the tree and `V3D_WORK`
+  the directory the build writes to, in place of the image's `/src` and `/work`. Its packages are
+  those of `arm64-osx`. A fault the job finds is fixed in the library, not hidden behind a check
+  for Apple.
+- **The Clang jobs on Linux build with Clang 20, the oldest Clang the tree supports.** A newer
+  Clang accepts code an older one rejects, so the oldest catches a feature that a consumer's
+  compiler lacks. Apple's Clang trails the LLVM releases, but the Clang of Xcode 26.4 and later,
+  which the `macos` jobs build with, is newer than Clang 20. The floor stays at Clang 20 while
+  Apple's is newer. Clang 18 fails on `std::expected` against libstdc++. The version is the
+  `CLANG` argument in the Dockerfile, and nothing else names it. GCC is the image's own.
 - **The warnings differ from MSVC's.** `-Wall -Wextra` with `-Werror` reports what `/W4` does not,
   such as a missing `override`, an unused private field, and constructor initializers out of
   declaration order. Neither compiler reports a call whose arguments change the same state, and
@@ -291,10 +295,10 @@ long checks, on a pull request with the label `long-checks` and on every push to
   build, so a second run reuses them. The first run of each compiler builds every dependency from
   source. `docker volume rm v3d-portable` starts again from cold.
 - **`scripts/portable/mac.sh` runs one library's suite on a Mac**, under the same sanitizers as
-  the `macos` job. It builds the packages the suite needs on the Mac, so it needs no account, no
-  feed and no particular version of Xcode. Name the library, then the vcpkg ports it needs
-  besides Boost and glm: `bash scripts/portable/mac.sh material_materialx materialx`. It needs
-  Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
+  portable.yml's `macos` job. It builds the packages the suite needs on the Mac, so it needs no
+  account, no feed and no particular version of Xcode. Name the library, then the vcpkg ports it
+  needs besides Boost and glm: `bash scripts/portable/mac.sh material_materialx materialx`. It
+  needs Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
   sanitizers reported, with the functions named.
 - **`scripts/portable/whole.sh` builds the whole tree on a Mac** and runs every suite, with
   Apple's Clang: `bash scripts/portable/whole.sh`. It names the Homebrew packages it lacks, builds

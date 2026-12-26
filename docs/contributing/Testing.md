@@ -707,7 +707,7 @@ chance, so a case over every pixel allows more than one over a region's mean.
   commit and a PNG to look at. A GPU's render is named with `-gpu` after the scene, and is never
   committed. Copy the EXR over the reference to change it on purpose. When
   the Linux `whole` job fails, it uploads every suite's `data_out/` as the artifact
-  `data-out-<compiler>`.
+  `data-out-<compiler>`. whole.yml's `macos` job uploads it as `data-out-macos`.
 - **The fixtures are mirrored beside the suite when it builds.** A changed `.rib` file is copied
   at the next build, and the suite tests that copy.
 

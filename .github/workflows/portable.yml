@@ -6,9 +6,9 @@
 # The arm64 job runs the moya stage on an arm64 runner, so moya's CPU device builds there and its
 # suite passes against the references the x86-64 jobs check. The macos job runs the libraries
 # stage on macOS, with Apple's Clang and libc++, outside the image.
-# whole.yml, one of the long checks, builds the whole tree with Clang and with GCC. The rest of CI
-# builds with MSVC on Windows. Every job but macos runs in the image scripts/portable/Dockerfile
-# defines.
+# whole.yml, one of the long checks, builds the whole tree on Linux with Clang and with GCC, and on
+# macOS with Apple's Clang. The rest of CI builds with MSVC on Windows. Every job but macos runs in
+# the image scripts/portable/Dockerfile defines.
 # scripts\portable.cmd runs the builds locally in the same image.
 name: portable
 
