@@ -602,8 +602,11 @@ What it writes:
   must not have Blender's own mark: Blender drops a root with that, whatever its value, and the
   scene is then left on its back and unscaled. A name USD refuses has each character it refuses
   written as an underscore, and siblings of the same name gain `_1`, `_2` and so on. A node is
-  placed by a translate, the rotate of its order and a scale, so the order reads back. A node that
-  is not seen is `invisible`, and one seen and not rendered has the `guide` purpose.
+  placed by a translate, the rotate of its order and a scale, so the order reads back. Half a turn
+  is written as 180 and never as -180, which is the same turn, so that a file does not depend on
+  how the processor that wrote it rounds. Keys after the first each take the angle closest to the
+  one before, which can be -180. A node that is not seen is `invisible`, and one seen and not
+  rendered has the `guide` purpose.
 - **Where the data goes.** A node's prim is its mesh, camera, light or curves where it can be.
   It cannot be when the mesh or curves are a gprim with children, which USD's validators refuse,
   or when the mesh is shared. That data goes in a child prim marked `vertical3d:holdsParent`,

@@ -92,6 +92,34 @@ function(v3d_position_independent target)
 	endforeach()
 endfunction()
 
+# Export no symbol from a module that a program loads by its path and finds no symbol of, as Plug
+# loads hdMoya. The module's own functions, and those of the static libraries linked into it, stay
+# private to it.
+#
+# A process may hold a static library twice, once in the program and once in a module it loads, as
+# moya and hdMoya both hold OpenEXR and OpenVDB. macOS binds an ordinary function to the image that
+# calls it, but binds a template's or an inline function to the first image that exports one. A
+# module's copy of a library then runs partly in the program's copy: it fills the program's
+# registry of types and looks in its own, which is empty. A module that exports nothing runs its
+# own copy throughout.
+#
+# Values still cross between the module and the libraries it shares with the program, such as
+# OpenUSD's. Both platforms compare the types of such values by name, so no type information has to
+# be exported.
+#
+# Windows exports nothing that is not marked, so it needs nothing.
+#
+# @param target the module
+function(v3d_private_symbols target)
+	if(APPLE)
+		target_link_options(${target} PRIVATE "LINKER:-exported_symbols_list,/dev/null")
+	elseif(NOT WIN32)
+		set(exports "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/NoExports.map")
+		target_link_options(${target} PRIVATE "LINKER:--version-script,${exports}")
+		set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${exports}")
+	endif()
+endfunction()
+
 # Fail the configure when a target links any of the libraries named, directly or through another.
 # Call it once the target's libraries are linked.
 #

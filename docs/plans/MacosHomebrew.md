@@ -460,8 +460,39 @@ moya its USD plugins and `moya_osl`.
   * **The five suites that need Vulkan skip**: `render_device`, `render_window`, `ui_device`,
     `ui_window` and `vertical3d_device`. lavapipe's driver file was found. ctest prints no reason
     for a skip, so why is not known.
-* **Left.** Fix the three faults, and make `whole.sh` print why a suite skips. The skipped suites
-  belong to step 9. Then run `whole.sh` on the Mac again until it passes.
+* **One cause explains the first two faults, and it is shown on Linux.** moya and `hdMoya` each
+  hold libmoya, OpenEXR and OpenVDB. macOS binds a strong symbol within its image and a weak one,
+  such as a template's function, to the first image that exports it. `hdMoya` then runs partly in
+  moya's copies. In the Linux image, moya and `hdMoya` were linked with lld to bind the same way,
+  with OpenEXR, MaterialX and OpenVDB built without inlining, as a Debug build is.
+  * `volumes-glass` and `textured` stop with the Mac's own message about "box2f". Each copy of
+    OpenEXR registers its types once, through a weak function that reaches moya's table both
+    times.
+  * `materials-surfaces` differs by 14.7645941 and 45.497818, the Mac's numbers exactly. The log
+    says `blocks.png` cannot be read as a texture, for the same "box2f". Only a run with no made
+    texture in its cache gives a picture. With one, it stops as the other two do.
+  * `volumes-fire` differs by 17.2485371 and 299.331482, where the Mac has 17.2485313 and
+    299.331421. The log says the grid cannot be read, because its "Grid type is not registered".
+  * The two pictures appear only when the module's own templates also bind within it. With those in
+    moya's copy as well, `materials-surfaces` stops and `volumes-fire` passes. Why the Mac bound
+    them so is not known. Its numbers say that it did.
+* **The fix.** `v3d_private_symbols()` makes `hdMoya` export no symbol on Linux and macOS. Linked
+  as above with the fix, moya's suites pass in the image, those four scenes with an empty and a
+  full texture cache. lld's Mach-O linker shows the macOS option takes the weak function out of
+  the module's exports and its weak binding. A new case of `moya_hydra` holds the module to it off
+  Windows. No tolerance changed, and no triplet or package did, so the Mac builds no package
+  again.
+* **What is not shown.** Apple's own linker and dyld have not run the fix. The next run of
+  `whole.sh` shows it: `moya_stages`, `moya_hydra` and the robot's case pass, or a picture that
+  still differs prints what moya wrote. `moya_osl` holds static copies too, on a macOS build with
+  OSL, which no run builds yet.
+* **The robot's sign.** The USD writer gives half a turn as 180 in every order, never as -180.
+  `robot.usda` and `blender_robot.usda` are made again. A new case of `interchange_usd` holds it.
+* **The skips.** `whole.sh` prints what each skipped suite wrote, which is the reason it gives. On
+  a Mac it also asks Vulkan's loader for its errors and warnings. It was rehearsed under bash 3.2
+  with stand-in tools, through skipped suites, a failure and a pass.
+* **Left.** The owner runs `whole.sh` on the Mac again, until it passes. The skipped suites belong
+  to step 9, which starts from the reasons that run prints.
 
 ### Step 9 — The renderer on the portability driver
 

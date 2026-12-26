@@ -355,7 +355,8 @@ void renderedAlike(const Stage & stage) {
     const film::Furthest furthest = film::furthest(rendered, reference);
     const float apart = references::apart(rendered, reference);
     const bool alike = furthest.sigmas < references::kAllowed && furthest.unmeasured == 0U && apart < references::kAllowed;
-    BOOST_TEST(alike, "pixel " << furthest.pixel.x << ", " << furthest.pixel.y << " lies " << furthest.sigmas << " errors away, and the picture " << apart);
+    BOOST_TEST(alike, "pixel " << furthest.pixel.x << ", " << furthest.pixel.y << " lies " << furthest.sigmas << " errors away, and the picture " << apart
+                               << ", from a render that printed: " << run.printed);
     if (!alike) {
         boost::filesystem::create_directories("data_out");
         boost::filesystem::copy_file(picture, "data_out/" + stage.name + "-usd.exr", boost::filesystem::copy_options::overwrite_existing);

@@ -21,6 +21,7 @@
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/type/Transform.h>
+#include <pxr/base/gf/vec3f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/value.h>
@@ -33,6 +34,8 @@
 #include <pxr/usd/usdGeom/primvar.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usdGeom/xformable.h>
+#include <pxr/usd/usdGeom/xformOp.h>
 #include <pxr/usd/usdLux/distantLight.h>
 #include <pxr/usd/usdShade/material.h>
 #include <pxr/usd/usdShade/materialBindingAPI.h>
@@ -568,6 +571,47 @@ Scene everything() {
  **/
 BOOST_AUTO_TEST_CASE(usd_writes_every_part_of_a_scene_test) {
     roundTrip(everything(), "everything");
+}
+
+/**
+ * Half a turn is written as 180 degrees in every order, whichever way the quaternion's rounding
+ * falls. The other end of the range, -180, is the same turn, and a file that took it on one
+ * processor and not on another would differ between them.
+ **/
+BOOST_AUTO_TEST_CASE(usd_writes_half_a_turn_as_a_positive_angle_test) {
+    const float rounding = 4.0e-8F;
+    Scene scene;
+    for (const Node::Order order : { Node::Order::XYZ, Node::Order::XZY, Node::Order::YXZ, Node::Order::YZX, Node::Order::ZXY, Node::Order::ZYX }) {
+        for (const float w : { -rounding, rounding }) {
+            for (const float x : { -rounding, rounding }) {
+                for (const float z : { -rounding, rounding }) {
+                    Node node = nodeOf("Half" + std::to_string(scene.nodes.size()), std::nullopt, glm::vec3(0.0F));
+                    node.order = order;
+                    node.placement.rotation = glm::quat(w, x, 1.0F, z);
+                    scene.nodes.push_back(node);
+                }
+            }
+        }
+    }
+    const std::string path = writtenPath("half_turns.usda");
+    writeFile(scene, path);
+
+    const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open(path);
+    BOOST_REQUIRE(stage);
+    for (const Node& node : scene.nodes) {
+        BOOST_TEST_CONTEXT(node.name) {
+            const pxr::UsdGeomXformable turned(stage->GetPrimAtPath(pxr::SdfPath("/root/" + node.name)));
+            BOOST_REQUIRE(turned);
+            bool resets = false;
+            const std::vector<pxr::UsdGeomXformOp> operations = turned.GetOrderedXformOps(&resets);
+            BOOST_REQUIRE_EQUAL(operations.size(), 3U);
+            pxr::GfVec3f angles;
+            BOOST_REQUIRE(operations[1].Get(&angles));
+            for (std::size_t axis = 0; axis < 3; axis++) {
+                BOOST_CHECK_GT(angles[axis], -179.0F);
+            }
+        }
+    }
 }
 
 /**

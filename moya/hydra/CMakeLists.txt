@@ -73,6 +73,9 @@ if(NOT WIN32)
 	v3d_position_independent(hdMoya)
 endif()
 
+# A host such as moya holds libmoya and its libraries too, so the module keeps its own to itself.
+v3d_private_symbols(hdMoya)
+
 # The module denoises through OIDN, whose libraries are copied beside it with the others it loads,
 # and from there beside each host.
 v3d_moya_denoiser_libraries(hdMoya)

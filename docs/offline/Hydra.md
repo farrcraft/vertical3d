@@ -94,6 +94,16 @@ on without it.
   that directory with Plug, or by naming it in `PXR_PLUGINPATH_NAME`.
 - **On Linux the module links the tree's static libraries in**, so
   `v3d_position_independent(hdMoya)` compiles each of them position independent.
+- **The module exports no symbol, on Linux and macOS**, which `v3d_private_symbols(hdMoya)` sees
+  to. moya links libmoya, OpenEXR and OpenVDB too, and those are static libraries on macOS, so its
+  process holds each of them twice. macOS binds an ordinary function to the image that calls it, but
+  binds a template's or an inline function to the first image that exports one. A module that
+  exported its own would run partly in moya's copy. OpenEXR would then register its attribute types
+  in moya's table twice, and fail the render. OpenVDB would register its grid types in moya's table
+  and look for them in the module's, and the volume would be left out. Plug finds the module's
+  types with no exported symbol, and values pass between the module and OpenUSD as before, since
+  their types are compared by name. On Windows a module exports only what is marked, and nothing in
+  the delegate is.
 - **moya's run-time files are found in its run-time directory**: the CPU's instruction set
   libraries, MaterialX's libraries and the GPU's libraries. It is the running executable's
   directory unless `plugInfo.json` says otherwise. The key `moya`, `runtime` in the plugin's
@@ -808,9 +818,9 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   material networks and `moya:materialSpace`. `LightsTest.cxx` holds lights and their links, and
   `VolumesTest.cxx` volumes and their fields. `SettingsTest.cxx` holds render products, vars,
   bound AOVs and the settings that change the beauty. `EditsTest.cxx` holds edits made while
-  rendering and the device setting. `PluginTest.cxx` holds finding the plugin and the
-  delegate's lifetime. `Hosted.h` holds the host the cases drive and the readers of a
-  description.
+  rendering and the device setting. `PluginTest.cxx` holds finding the plugin, its
+  exports and the delegate's lifetime. `Hosted.h` holds the host the cases drive and the readers
+  of a description.
 - **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
   once. It compares the objects of the description with the ones it expects. The described cases
   cover each prim type the walk reads. They describe cameras, settings prims with their products

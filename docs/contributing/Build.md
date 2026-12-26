@@ -297,13 +297,13 @@ long checks, on a pull request with the label `long-checks` and on every push to
   Homebrew's `cmake` and `ninja`, writes under `out/mac`, and ends by printing what the
   sanitizers reported, with the functions named.
 - **`scripts/portable/whole.sh` builds the whole tree on a Mac** and runs every suite, with
-  Apple's Clang: `bash scripts/portable/whole.sh`. It has not yet built the whole tree on one.
-  It names the Homebrew packages it lacks, builds every vcpkg package from source the first
-  time, and writes under `out/mac`. The build goes on past a source that fails, and the script
-  ends by printing what failed. The full output is in `out/mac/whole.log`. The device suites draw
-  with Homebrew's lavapipe, and `VK_DRIVER_FILES` names another driver. The window suites open
-  their windows on the desktop, so leave the Mac unlocked while they run. `build` or `test` as
-  an argument runs that stage alone.
+  Apple's Clang: `bash scripts/portable/whole.sh`. It names the Homebrew packages it lacks, builds
+  every vcpkg package from source the first time, and writes under `out/mac`. The build goes on
+  past a source that fails, and the script ends by printing what failed. It prints what each
+  skipped suite wrote, which says why it was skipped. The full output is in `out/mac/whole.log`.
+  The device suites draw with Homebrew's lavapipe, and `VK_DRIVER_FILES` names another driver. The
+  window suites open their windows on the desktop, so leave the Mac unlocked while they run.
+  `build` or `test` as an argument runs that stage alone.
 - **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
   `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
   together.
@@ -389,6 +389,7 @@ guard has to cover the whole file.
 | `v3d_add_app_data(<target>)` | Copies `<app>/data` into `data/<executable>/` beside the executable, and installs it there. See [The install tree](#the-install-tree) |
 | `v3d_install_app(<target> <name>)` | Installs an app's executable into the install root, gives it a version resource, and names its Start menu entry. See [The install tree](#the-install-tree) |
 | `v3d_position_independent(<target>)` | Compiles every static library of the tree's that a shared library or a module links, directly or not, position independent, which Linux needs to link them into it. vcpkg's packages already are |
+| `v3d_private_symbols(<target>)` | Makes a module that is loaded by its path export no symbol, so that it runs its own copies of the static libraries it links. See [Hydra.md](../offline/Hydra.md#the-module) |
 | `v3d_add_app_icon(<target> <svg>)` | On Windows, draws the SVG into an `.ico` with `appicon` and embeds it as the executable's icon. See [App icons](#app-icons) |
 | `v3d_add_test(<lib> <sources>)` | Builds `v3dtest_<lib>` and registers it with ctest. See [Testing.md](Testing.md#writing-a-test) |
 | `v3d_test_parts(<lib> PART <name> [RENDERS] CASES <pattern>... [PART ...])` | Declares, before `v3d_add_test`, the parts a suite runs as, each a ctest entry `<lib>_<name>`, and the entry `<lib>_parts` that checks each case is in one. See [Testing.md](Testing.md#writing-a-test) |

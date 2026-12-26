@@ -26,7 +26,8 @@
 # windows on the desktop, so leave the Mac unlocked and alone while they run. The device suites
 # draw with Homebrew's lavapipe unless VK_DRIVER_FILES already names a driver.
 #
-# When a package fails to build, its logs are printed, on a Mac and in the image alike.
+# When a package fails to build, its logs are printed, on a Mac and in the image alike. So is what
+# a skipped suite wrote, which says why it was skipped.
 set -euo pipefail
 
 stage="${1:-all}"
@@ -144,6 +145,26 @@ stage_build() {
     fi
 }
 
+# Prints what each skipped suite of the last ctest run wrote. A suite that finds no device or no
+# window says why and is reported as skipped, and ctest prints the output of a failed suite alone.
+# ctest names the skipped suites in one file and keeps every suite's output in another.
+skipped() {
+    local kept="$build/Testing/Temporary" name
+    if [ ! -f "$kept/LastTestsDisabled.log" ]; then
+        return
+    fi
+    sed 's/^[0-9]*://' "$kept/LastTestsDisabled.log" | while IFS= read -r name; do
+        echo
+        echo "==================== $name was skipped, and wrote:"
+        awk -v name="$name" '
+            $2 == "Testing:" { suite = $3; output = 0 }
+            /^<end of output>/ { output = 0 }
+            output && suite == name && !/^-+$/ { print }
+            $0 == "Output:" { output = 1 }
+        ' "$kept/LastTest.log"
+    done
+}
+
 stage_test() {
     # lavapipe is the only driver the loader is offered, so a suite cannot pick up another
     if [ "$macos" = 1 ]; then
@@ -153,6 +174,8 @@ stage_test() {
         layers="$(brew --prefix vulkan-validationlayers)/share/vulkan/explicit_layer.d"
         export VK_ADD_LAYER_PATH="$layers"
         echo "The Vulkan driver is $VK_DRIVER_FILES"
+        # The loader says why it leaves a driver or a layer out, on the suite's error output
+        export VK_LOADER_DEBUG="${VK_LOADER_DEBUG:-error,warn}"
     else
         export VK_DRIVER_FILES
         VK_DRIVER_FILES=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -n 1)
@@ -172,14 +195,18 @@ stage_test() {
     local failed=0
     local suites=(ctest --test-dir "$build" --output-on-failure --timeout 1800)
     if [ "${V3D_WHOLE_MOYA:-1}" != 0 ]; then
+        rm -f "$build/Testing/Temporary/LastTestsDisabled.log"
         "${suites[@]}" -L '^moya' -j "$cores" || failed=1
+        skipped
     fi
+    rm -f "$build/Testing/Temporary/LastTestsDisabled.log"
     if [ "$macos" = 1 ]; then
         "${suites[@]}" -LE '^moya' || failed=1
     else
         # the window manager starts on the virtual display before the suites, and goes with it
         xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure --timeout 1800 -LE '^moya'" || failed=1
     fi
+    skipped
     return "$failed"
 }
 
@@ -228,7 +255,9 @@ for each in "${stages[@]}"; do
         failed=1
     fi
 done
-if [ "$failed" = 0 ]; then
+if [ "$failed" = 0 ] && grep -q "^=* .* was skipped, and wrote:" "$log"; then
+    echo "Nothing failed, and the suites named above were skipped. The full output is in $log"
+elif [ "$failed" = 0 ]; then
     echo "Everything passed. The full output is in $log"
 else
     summary
