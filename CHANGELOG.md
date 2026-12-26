@@ -68,6 +68,8 @@ that section to its version, and the section becomes the release's notes.
   change them with undo. Modify > Weights has Add Group, Normalize and Smooth. Select > Unweighted
   Points and `select::weight_group` select points by their groups. An older build does not open a
   document saved by this one.
+- moya renders UsdSkel characters. A mesh bent by a skeleton, by blend shapes or by both renders
+  deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
 
 ### Changed
 
@@ -82,7 +84,7 @@ that section to its version, and the section becomes the release's notes.
   deformers that were baked.
 - A USD object with shape keys from Blender imports as one object, where it came as a group, a mesh
   and a skeleton.
-- Scene documents are at schema version 8. A version 7 document is read, and migrated on its first
+- Scene documents are at schema version 9. An older document is read, and migrated on its first
   write.
 
 ### Fixed

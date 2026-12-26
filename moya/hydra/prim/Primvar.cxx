@@ -34,7 +34,9 @@
 #include <expected>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -50,6 +52,9 @@ namespace {
 
 /** The floats of a 4 by 4 matrix. **/
 constexpr std::size_t kMatrixFloats = 16;
+
+/** The namespace of the primvars that bind a prim to a skeleton, such as its joints' weights. **/
+constexpr std::string_view kSkinning = "skel:";
 
 /** One component of an element: the element itself for a scalar. **/
 template <typename T>
@@ -256,12 +261,19 @@ std::vector<Primvar> Primvar::readAll(const PXR_NS::HdContainerDataSourceHandle 
     if (!schema) {
         return primvars;
     }
+    std::set<PXR_NS::TfToken> named;
     for (const PXR_NS::TfToken & name : schema.GetPrimvarNames()) {
-        // a primvar in moya's namespace sets one of moya's parameters, and is no primvar
-        if (name.GetString().starts_with(kNamespace)) {
+        // a primvar in moya's namespace sets one of moya's parameters. A computed primvar is named
+        // twice, once as authored and once as computed
+        if (name.GetString().starts_with(kNamespace) || name.GetString().starts_with(kSkinning) || !named.insert(name).second) {
             continue;
         }
-        std::expected<Primvar, v3d::type::Failure> read = Primvar::read(nameOf(name.GetString()), schema.GetPrimvar(name), time);
+        // a stage's prim names its points and normals whether or not they are authored
+        const PXR_NS::HdPrimvarSchema given = schema.GetPrimvar(name);
+        if (!given) {
+            continue;
+        }
+        std::expected<Primvar, v3d::type::Failure> read = Primvar::read(nameOf(name.GetString()), given, time);
         if (!read) {
             notes.push_back("has the primvar " + name.GetString() + ", which " + read.error().describe() + ", so it is left out");
             continue;

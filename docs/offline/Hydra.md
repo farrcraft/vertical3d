@@ -19,6 +19,7 @@ then the render pass, the buffers, the commands, the settings and the hosts.
 | `camera` | a `camera`, which the options look through when a pass or the scene globals name it | [Cameras](#cameras-and-render-settings) |
 | `renderSettings`, with its products and vars | the `options` parameters its `moya:` settings name, an `output` for each product and a `channel` for each var | [Products](#products-vars-and-channels) |
 | `mesh`, and the `cube`, `capsule` and `plane` made meshes | a `mesh`, or a `subdivision` by its scheme | [Meshes](#meshes) |
+| a mesh, curves or points under a `SkelRoot` | the object of its type, with the points its skeleton and blend shapes give it | [Skins and blend shapes](#skins-and-blend-shapes) |
 | `geomSubset` of a mesh's faces | a slot of the mesh, and the material its instance lists for it | [Geometry subsets](#geometry-subsets) |
 | `basisCurves` | a `curves` | [Curves and points](#curves-and-points) |
 | `points` | a `points` | [Curves and points](#curves-and-points) |
@@ -62,6 +63,9 @@ on without it.
   `lpe`, is logged too.
 - **A material with no network of the `mtlx` render context or the universal one** is logged, and
   has no terminal.
+- **The normals of a skinned prim** are dropped without a log, because OpenUSD takes them away and
+  does not say whether the prim had any. [Skins and blend shapes](#skins-and-blend-shapes) says
+  what a mesh is given in their place. Curves are given none, and are round.
 - **A `fieldIndex` above zero** is logged, and the field reads the first grid of its name.
 - **The `instanceId` AOV** is logged and left as it was allocated. moya's instance is the
   innermost, and no raw value names a placement's index.
@@ -129,9 +133,11 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   copies each point instancer's prototypes for it, and makes an instancer for each set of native
   instances that share a prototype, with that prototype copied under it. The prims the delegate
   reads are those copies.
-- **It observes the terminal scene index through four of OpenUSD's filters.** The render settings
-  filter comes first. It gives each settings prim its `unionedSamplingInterval`, as [the section
-  on motion](#motion-over-the-shutter) says. The light linking scene index follows. It gives each
+- **It observes the terminal scene index through five of OpenUSD's filters.** The computed
+  primvar filter comes first. It runs each computation a stage gives a primvar by, as [the section
+  on skins](#skins-and-blend-shapes) says. The render settings filter follows. It gives each
+  settings prim its `unionedSamplingInterval`, as [the section on
+  motion](#motion-over-the-shutter) says. The light linking scene index follows. It gives each
   light the categories of its light and shadow links, and each geometry prim and instancer the
   categories it is in, as [the section on lights](#lights) says. The implicit surface scene index
   follows that. It makes cubes, capsules and planes meshes, and turns each cone and cylinder to
@@ -302,12 +308,43 @@ reads it.
 - **The holes of a mesh of flat faces are left out**, with their elements of each uniform and
   face-varying primvar.
 - **A subdivision surface takes no `normals`**, since its limit surface gives its own.
+- **A mesh of flat faces keeps its `normals`**, and has facets when it has none. A skinned one is
+  given normals of its own, as [the next section](#skins-and-blend-shapes) says.
 - **A subdivision surface's `displacementBound` is `float primvars:moya:displacementBound`**, as
   a primvar in moya's namespace sets any parameter. Hydra gives a mesh no bound of its own. A mesh
   of flat faces has no bound and is not displaced, so its bound is logged and left out.
 - **A cube is a bilinear `subdivision` and a capsule a catmull-clark one**, since those are the
   schemes the implicit surface scene index gives the meshes it makes. A plane is a mesh the same
   way.
+
+### Skins and blend shapes
+
+- **OpenUSD bends a prim before the delegate reads it.** A stage's scene index resolves each
+  skeleton of UsdSkel, its animation, its joints' influences and its blend shapes. It gives a prim
+  they bend its points as a computation. OpenUSD's
+  `HdSiExtComputationPrimvarPruningSceneIndex` runs the computation on the CPU when the points are
+  read. The delegate reads them as it reads any other points.
+- **The points are those `UsdSkelBakeSkinning` writes**, with any number of influences to a point
+  and either of UsdSkel's skinning methods. Blend shapes are applied first, then the skeleton.
+- **The primvars that bind a prim to its skeleton are not kept**: those named `skel:`, such as its
+  joints' weights.
+- **A prim is bent only beneath a `SkelRoot`**, as UsdSkel says. The skeleton itself draws nothing.
+- **A character that moves is sampled over the shutter.** The points are read at each time the
+  animation, the skeleton's place or the prim's own transform gives, as
+  [the section on motion](#motion-over-the-shutter) says.
+- **A skinned mesh of flat faces has smooth normals.** OpenUSD takes away the normals of a prim it
+  skins. The delegate gives the mesh a normal at each point, the mean of the normals of the faces
+  about it, weighted by area and found from the bent points. It does so whether or not the mesh had
+  normals, so a hard edge between two faces that share points renders smooth. A mesh keeps an edge
+  hard when its faces there have points of their own, or when it is a subdivision surface with a
+  crease.
+- **OpenUSD skins a mesh's own normals when
+  `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` is 1** in the environment the host starts in. The
+  delegate then takes those normals, hard edges included, and finds none itself for that mesh.
+- **`HD_ENABLE_DEFERRED_SKINNING` has to stay off**, as it is by default. It leaves the skinning to
+  the renderer, and moya has none, so each prim would render at rest.
+- **An edit of an animation, a skeleton or a blend shape reaches a render in progress.** OpenUSD
+  dirties the points of each prim it bends, and the delegate reads the prim again.
 
 ### Geometry subsets
 
@@ -768,10 +805,15 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   `cameraDepth`, Normal `normal`, Position `position`, UV `st` and Vector `motion`, each the
   setting `aovToken:` and the pass's name. Hydra's `depth` is clip-space depth, where Blender's
   Depth pass is the distance along the view.
-- **Either export method renders the same picture.** Blender's Hydra export gives materials
-  through Hydra's legacy scene delegate, with each colour in Blender's working space and naming
-  none. Its USD export writes a stage whose root names the space. MaterialX's export is off,
-  since its networks render other than the stage Blender's USD export writes.
+- **An armature is bent by the export the scene names.** Blender's Hydra export bends the mesh and
+  gives the delegate its points and normals. Its USD export writes a `SkelRoot`, and Blender's
+  OpenUSD bends the mesh. Such a mesh has smooth normals, as
+  [Skins and blend shapes](#skins-and-blend-shapes) says.
+- **Either export method renders the same picture** of a scene with no armature. Blender's Hydra
+  export gives materials through Hydra's legacy scene delegate, with each colour in Blender's
+  working space and naming none. Its USD export writes a stage whose root names the space.
+  MaterialX's export is off, since its networks render other than the stage Blender's USD export
+  writes.
 - **The add-on's module is hdMoya built a second time**, `hdMoya_blender`, from the delegate's
   own sources. `moya/hydra/Blender.cmake` builds it when `V3D_BLENDER_LIBRARIES` names a checkout
   of Blender's prebuilt libraries for Windows, at the tag of the release the add-on is for. It
@@ -830,6 +872,14 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   set a parameter, and ones that set none. They edit, remove and make again each kind of prim, and
   check that a prim read again sets only what changed. They sample transforms, points, widths,
   instances and cameras over the shutter, by the stage's time samples and by velocities.
+- **A skinned case holds the delegate to OpenUSD's own skinning.** `SkinsTest.cxx` opens a stage
+  twice and bakes the second with `UsdSkelBakeSkinning`. The points of the two descriptions agree
+  at each time of the shutter, and so do the two pictures, for a skin, a blend shape and both.
+  Others hold an instanced character, normals found from bent points, and an animation edited while
+  it renders. `data/skinned.usda` is a column an armature bends, as Blender's USD exporter writes
+  it, and `make_skinned_scene.py` makes it in Blender. A build that names Blender and builds the
+  add-on renders the same scene, `data/skinned.blend`, in Blender, and holds the picture to the
+  stage's.
 - **A rendered case checks what a description cannot.** One renders a mesh that fills the
   camera's view, and checks that it covers every pixel. Another renders a cylinder whose top fills
   the view, which only the disk its group places can cover. Others render a wall lit by a material

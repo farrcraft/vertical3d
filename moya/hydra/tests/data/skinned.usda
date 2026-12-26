@@ -1,0 +1,147 @@
+#usda 1.0
+(
+    defaultPrim = "root"
+    doc = "Blender v5.3.0"
+    metersPerUnit = 1
+    renderSettingsPrimPath = "/Render/Settings"
+    upAxis = "Z"
+)
+
+def Xform "root" (
+    prepend apiSchemas = ["ColorSpaceAPI"]
+    customData = {
+        dictionary Blender = {
+            bool generated = 1
+        }
+    }
+)
+{
+    uniform token colorSpace:name = "lin_rec709_scene"
+
+    def SkelRoot "Bones"
+    {
+        custom string userProperties:blender:object_name = "Bones"
+
+        def Skeleton "Bones" (
+            prepend apiSchemas = ["SkelBindingAPI"]
+        )
+        {
+            uniform matrix4d[] bindTransforms = [( (1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1) ), ( (1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 1.5, 1) )]
+            uniform token[] joints = ["Lower", "Lower/Upper"]
+            float[] primvars:blender:bone_lengths = [1.5, 1.5] (
+                interpolation = "uniform"
+            )
+            uniform matrix4d[] restTransforms = [( (1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1) ), ( (0.4999999701976776, 0.866025447845459, 0, 0), (-0.8137977123260498, 0.46984627842903137, 0.3420201241970062, 0), (0.29619812965393066, -0.1710100620985031, 0.9396926164627075, 0), (0, 1.5, 0, 1) )]
+        }
+
+        def Xform "Column"
+        {
+            custom string userProperties:blender:object_name = "Column"
+
+            def Mesh "Column" (
+                active = true
+                prepend apiSchemas = ["MaterialBindingAPI", "SkelBindingAPI"]
+            )
+            {
+                uniform bool doubleSided = 1
+                float3[] extent = [(-0.4, -0.4, 0), (0.4, 0.4, 3)]
+                int[] faceVertexCounts = [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+                int[] faceVertexIndices = [3, 2, 1, 0, 48, 49, 50, 51, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7, 4, 5, 9, 8, 5, 6, 10, 9, 6, 7, 11, 10, 7, 4, 8, 11, 8, 9, 13, 12, 9, 10, 14, 13, 10, 11, 15, 14, 11, 8, 12, 15, 12, 13, 17, 16, 13, 14, 18, 17, 14, 15, 19, 18, 15, 12, 16, 19, 16, 17, 21, 20, 17, 18, 22, 21, 18, 19, 23, 22, 19, 16, 20, 23, 20, 21, 25, 24, 21, 22, 26, 25, 22, 23, 27, 26, 23, 20, 24, 27, 24, 25, 29, 28, 25, 26, 30, 29, 26, 27, 31, 30, 27, 24, 28, 31, 28, 29, 33, 32, 29, 30, 34, 33, 30, 31, 35, 34, 31, 28, 32, 35, 32, 33, 37, 36, 33, 34, 38, 37, 34, 35, 39, 38, 35, 32, 36, 39, 36, 37, 41, 40, 37, 38, 42, 41, 38, 39, 43, 42, 39, 36, 40, 43, 40, 41, 45, 44, 41, 42, 46, 45, 42, 43, 47, 46, 43, 40, 44, 47, 44, 45, 49, 48, 45, 46, 50, 49, 46, 47, 51, 50, 47, 44, 48, 51]
+                rel material:binding = </root/_materials/Red>
+                normal3f[] normals = [(-0.57735026, -0.57735026, -0.57735026), (0.57735026, -0.57735026, -0.57735026), (0.57735026, 0.57735026, -0.57735026), (-0.57735026, 0.57735026, -0.57735026), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.70710677, -0.70710677, 0), (0.70710677, -0.70710677, 0), (0.70710677, 0.70710677, 0), (-0.70710677, 0.70710677, 0), (-0.57735026, -0.57735026, 0.57735026), (0.57735026, -0.57735026, 0.57735026), (0.57735026, 0.57735026, 0.57735026), (-0.57735026, 0.57735026, 0.57735026)] (
+                    interpolation = "vertex"
+                )
+                point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0), (-0.4, -0.4, 0.25), (0.4, -0.4, 0.25), (0.4, 0.4, 0.25), (-0.4, 0.4, 0.25), (-0.4, -0.4, 0.5), (0.4, -0.4, 0.5), (0.4, 0.4, 0.5), (-0.4, 0.4, 0.5), (-0.4, -0.4, 0.75), (0.4, -0.4, 0.75), (0.4, 0.4, 0.75), (-0.4, 0.4, 0.75), (-0.4, -0.4, 1), (0.4, -0.4, 1), (0.4, 0.4, 1), (-0.4, 0.4, 1), (-0.4, -0.4, 1.25), (0.4, -0.4, 1.25), (0.4, 0.4, 1.25), (-0.4, 0.4, 1.25), (-0.4, -0.4, 1.5), (0.4, -0.4, 1.5), (0.4, 0.4, 1.5), (-0.4, 0.4, 1.5), (-0.4, -0.4, 1.75), (0.4, -0.4, 1.75), (0.4, 0.4, 1.75), (-0.4, 0.4, 1.75), (-0.4, -0.4, 2), (0.4, -0.4, 2), (0.4, 0.4, 2), (-0.4, 0.4, 2), (-0.4, -0.4, 2.25), (0.4, -0.4, 2.25), (0.4, 0.4, 2.25), (-0.4, 0.4, 2.25), (-0.4, -0.4, 2.5), (0.4, -0.4, 2.5), (0.4, 0.4, 2.5), (-0.4, 0.4, 2.5), (-0.4, -0.4, 2.75), (0.4, -0.4, 2.75), (0.4, 0.4, 2.75), (-0.4, 0.4, 2.75), (-0.4, -0.4, 3), (0.4, -0.4, 3), (0.4, 0.4, 3), (-0.4, 0.4, 3)]
+                matrix4d primvars:skel:geomBindTransform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )
+                int[] primvars:skel:jointIndices = [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1] (
+                    elementSize = 2
+                    interpolation = "vertex"
+                )
+                float[] primvars:skel:jointWeights = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0.75, 0.25, 0.75, 0.25, 0.75, 0.25, 0.75, 0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.25, 0.75, 0.25, 0.75, 0.25, 0.75, 0.25, 0.75, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1] (
+                    elementSize = 2
+                    interpolation = "vertex"
+                )
+                rel skel:skeleton = </root/Bones/Bones>
+                uniform token subdivisionScheme = "none"
+                custom string userProperties:blender:data_name = "Column"
+            }
+        }
+    }
+
+    def Scope "_materials"
+    {
+        def Material "Red" (
+            prepend apiSchemas = ["ColorSpaceAPI"]
+        )
+        {
+            uniform token colorSpace:name = "lin_rec709_scene"
+            token outputs:surface.connect = </root/_materials/Red/Principled_BSDF.outputs:surface>
+            custom string userProperties:blender:data_name = "Red"
+
+            def Shader "Principled_BSDF"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                float inputs:clearcoat = 0
+                float inputs:clearcoatRoughness = 0.03
+                color3f inputs:diffuseColor = (0.8, 0.1, 0.1)
+                float inputs:ior = 1.5
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.5
+                float inputs:specular = 0.5
+                token outputs:surface
+            }
+        }
+    }
+
+    def Xform "Camera"
+    {
+        custom string userProperties:blender:object_name = "Camera"
+        float3 xformOp:rotateXYZ = (90, -0, 0)
+        float3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (0, -7, 1.5)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Camera "Camera"
+        {
+            float2 clippingRange = (0.1, 1000)
+            float focalLength = 0.5
+            float horizontalAperture = 0.36
+            token projection = "perspective"
+            custom string userProperties:blender:data_name = "Camera"
+            float verticalAperture = 0.27
+        }
+    }
+
+    def Xform "Light"
+    {
+        custom string userProperties:blender:object_name = "Light"
+        float3 xformOp:rotateXYZ = (0, -0, 0)
+        float3 xformOp:scale = (1, 1, 1)
+        double3 xformOp:translate = (2, -3, 4)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def SphereLight "Point" (
+            prepend apiSchemas = ["ColorSpaceAPI"]
+        )
+        {
+            uniform token colorSpace:name = "lin_rec709_scene"
+            float3[] extent = [(-0.25, -0.25, -0.25), (0.25, 0.25, 0.25)]
+            float inputs:intensity = 190.98593
+            bool inputs:normalize = 1
+            float inputs:radius = 0.25
+            custom string userProperties:blender:data_name = "Point"
+        }
+    }
+}
+
+def "Render"
+{
+    def RenderSettings "Settings"
+    {
+        rel camera = </root/Camera/Camera>
+        custom int moya:samples = 64
+        uniform int2 resolution = (32, 24)
+    }
+}
+

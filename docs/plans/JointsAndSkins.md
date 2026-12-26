@@ -140,7 +140,7 @@ drafted.
 | [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334 | open |
 | [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange` | 0333 | open |
 | [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | open |
-| [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | open |
+| [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | done |
 | [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | open |
 | [17a](#step-17--a-demo-poses-the-cat) | The cat, made by a script | `data/scripts/examples` | — | open |
 | [17b](#step-17--a-demo-poses-the-cat) | A demo poses the cat | `demos/diorama` | — | open |
@@ -596,6 +596,46 @@ First the record. **ADR-0336** says how a skin blends its joints. The options:
 The criteria are what a game shows, what each format holds, how a joint's scale and shear blend,
 what the export has to bake, and the shapes the cat's shoulders and tail need.
 
+**State, 2026-12-26: the owner has chosen, and ADR-0336 is to be drafted.** A skin blends linearly
+by default, and each skin can choose dual quaternions. glTF gets a dual quaternion skin as a linear
+one, with a note of the greatest distance between the two shapes, which amends ADR-0333.
+
+* **Each tool's choices:**
+
+  | Tool | How a skin blends |
+  |---|---|
+  | Maya, Houdini | linear, dual quaternions, or a mix by a value on each point |
+  | Blender 5.3 | linear, or dual quaternions for the whole modifier. A second modifier with a mask can mix them |
+  | OpenUSD | linear or dual quaternions, named on each mesh. The schema has no mix |
+  | glTF, Godot, three.js, the engine | linear alone |
+  | Unreal | its default deformer graphs are linear |
+
+* **What exporters do with what a format lacks.** Maya's USD writer names a mixed skin dual
+  quaternion. Blender's glTF writer never reads the setting, and writes a linear skin. Neither
+  says so.
+* **Scale and shear.** OpenUSD splits each joint's matrix into a rigid motion and the rest. It
+  blends the rest linearly and the motion by dual quaternions, so a scaled or sheared joint works
+  in both methods. A skin here has to split it the same way to match `BakeSkinning`.
+* **The shapes**, measured on a tube with two joints whose weights ramp smoothly. The number is
+  the least area of a cross-section, where 1 is the tube at rest. Dual quaternions keep 1 in each
+  row, and in a bend that fullness is the bulge.
+
+  | Turn | Twist, linear | Twist, linear, two twist joints added | Bend, linear |
+  |---|---|---|---|
+  | 45 degrees | 0.85 | 0.98 | 0.92 |
+  | 90 degrees | 0.50 | 0.93 | 0.71 |
+  | 120 degrees | 0.25 | 0.88 | 0.50 |
+
+  A tail of many joints turns little at each, so either method suits it. A shoulder that twists
+  far needs dual quaternions or twist joints.
+* **The choice has a second part.** ADR-0333 bakes what a format lacks, so a dual quaternion skin
+  would reach glTF as fitted targets, and a game could not pose it. The owner chose to write it as
+  a linear skin instead.
+* **What the choice adds**: `interchange::skin::Skin` gains the method. The USD reader then keeps
+  it, where it now reads the mesh as linear with a note, and the USD writer names it.
+  hdMoya renders both methods already.
+* **What is left**: the record, then 6a and 6b.
+
 Then the code, in two parts.
 
 **6a. The skin evaluated.**
@@ -861,6 +901,26 @@ EvaluationAndDeformers.
 
 Cases render a stage with a skin, one with blend shapes and one with both. Each picture is held to
 the same stage baked by `BakeSkinning`. One case runs the delegate in the Blender add-on's form.
+
+**State, 2026-12-26: done.** The rules are under Skins and blend shapes in
+`docs/offline/Hydra.md`.
+
+* **Files.** `RenderDelegate.cxx` puts `HdSiExtComputationPrimvarPruningSceneIndex` before its
+  other filters. `prim/Primvar` reads each primvar once, and `prim/Mesh` finds the normals. The
+  cases are in `tests/SkinsTest.cxx`, with `tests/data/make_skinned_scene.py` and the two files it
+  makes in Blender.
+* **OpenUSD's scene indices are enough.** The filter runs the skinning on the CPU at each time of
+  the shutter, and passes on the edits. Instanced characters work.
+* **Normals.** OpenUSD drops the normals of a mesh it skins, and nothing the delegate reads says
+  whether the mesh had any. A skinned mesh of flat faces is therefore always smooth, and an edge
+  whose faces share points loses its hardness. With `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` at 1
+  before OpenUSD loads its plugins, OpenUSD skins the mesh's own normals and the delegate takes
+  them.
+* **For step 18**: the cat's render in moya loses its hard edges unless that variable is set.
+  moya.exe could set it for itself in `moya/Stage.cxx`, before it makes the stage's scene index.
+* **For step 19**: `docs/manual/moya/Blender.md` says either export method renders the same
+  picture. An armature exported by USD has smooth normals, so its hard edges differ.
+* **Left**: nothing. The `verify` objects of the changed sources are clean.
 
 ### Step 16 — Joints and skins in the panels
 
