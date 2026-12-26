@@ -131,7 +131,8 @@
                 { "label": "Face", "type": "radio", "context": "select", "command": "mask::face" },
                 { "label": "Handle", "type": "radio", "context": "select", "command": "mask::handle" },
                 { "type": "separator" },
-                { "label": "Whole Figure", "type": "action", "context": "select", "command": "figure" }
+                { "label": "Whole Figure", "type": "action", "context": "select", "command": "figure" },
+                { "label": "Unweighted Points", "type": "action", "context": "select", "command": "unweighted" }
               ]
             },
             {
@@ -152,7 +153,17 @@
                 { "label": "Shade Flat", "type": "action", "context": "transform", "command": "poly::shade_flat" },
                 { "label": "Mark Sharp", "type": "action", "context": "transform", "command": "poly::mark_sharp" },
                 { "label": "Clear Sharp", "type": "action", "context": "transform", "command": "poly::clear_sharp" },
-                { "label": "Clear Crease", "type": "action", "context": "transform", "command": "poly::clear_crease" }
+                { "label": "Clear Crease", "type": "action", "context": "transform", "command": "poly::clear_crease" },
+                { "type": "separator" },
+                {
+                  "label": "Weights",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Add Group", "type": "action", "context": "weight", "command": "add_group" },
+                    { "label": "Normalize", "type": "action", "context": "weight", "command": "normalize" },
+                    { "label": "Smooth", "type": "action", "context": "weight", "command": "smooth" }
+                  ]
+                }
               ]
             },
             {

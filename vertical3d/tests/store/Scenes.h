@@ -136,9 +136,9 @@ inline void sameGeometry(const v3d::brep::BRep& left, const v3d::brep::BRep& rig
 }
 
 /**
- * Whether two meshes with the same parts hold the same slots, and the same attributes in the same
- * order. An edge's number may differ between them, so a value on an edge is compared through the
- * half edges that name it.
+ * Whether two meshes with the same parts hold the same slots and weight groups, and the same
+ * attributes in the same order. An edge's number may differ between them, so a value on an edge is
+ * compared through the half edges that name it.
  **/
 inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& right) {
     BOOST_REQUIRE_EQUAL(left.edgeCount(), right.edgeCount());
@@ -152,6 +152,7 @@ inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& r
     const std::vector<v3d::brep::Layer>& actual = right.attributes().layers();
     BOOST_REQUIRE_EQUAL(expected.layers().size(), actual.size());
     BOOST_CHECK(left.slots() == right.slots());
+    BOOST_CHECK(left.groups() == right.groups());
     for (std::size_t place = 0; place < actual.size(); place++) {
         BOOST_TEST_CONTEXT("attribute " << expected.layers()[place].name) {
             BOOST_CHECK_EQUAL(expected.layers()[place].name, actual[place].name);

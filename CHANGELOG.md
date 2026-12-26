@@ -64,6 +64,10 @@ that section to its version, and the section becomes the release's notes.
 - The interchange library reads skeletons and skins from USD and writes them, as UsdSkel. It keeps
   every influence of a point, and a mesh can have both blend shapes and joints. The editor's import
   notes a skinned mesh, and still shows it at rest.
+- The editor saves a mesh's weight groups and weights with the scene, and the `weight::*` commands
+  change them with undo. Modify > Weights has Add Group, Normalize and Smooth. Select > Unweighted
+  Points and `select::weight_group` select points by their groups. An older build does not open a
+  document saved by this one.
 
 ### Changed
 

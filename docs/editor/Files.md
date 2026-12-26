@@ -78,7 +78,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `count` | How many keys it has |
 | | `keys` | 20 bytes a key: the frame, value, in slope and out slope as floats, then the interpolation (0 step, 1 linear, 2 Bezier) and whether it is automatic as a byte each, then two bytes of padding |
 | `geometry` | `id` | The geometry's id, which a mesh's payload names, the primary key |
-| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 3 |
+| | `type_version` | The version of its blobs, `store::Scene::GEOMETRY_VERSION`, which is 4 |
 | `geometry_buffers` | `geometry` | The geometry the blob belongs to. Deleting the geometry deletes its blobs |
 | | `role`, `count`, `data` | As in `buffers`: what the blob is, how many entries it holds, and the entries |
 | `materials` | `id` | The material's id, a UUID as text in lower case, the primary key |
@@ -147,15 +147,20 @@ shared one saves its attributes once. A geometry is these blobs:
 - `vertices`: 3 floats each, the point.
 - `edges`: 4 unsigned 32-bit integers each, the vertex, face, pair and next.
 - `faces`: 3 floats and an unsigned 32-bit integer each, the normal and the first half edge.
-- `attribute 0`, `attribute 1` and on: one blob for each of the mesh's attributes, numbered in
-  the order the mesh holds them. Each starts with three unsigned 32-bit integers. The first is
-  the domain: 0 point, 1 edge, 2 face, 3 corner. The second is the type: 0 Bool, 1 Int, 2 Float,
-  3 Float2, 4 Float3, 5 Float4, 6 Uv, 7 Color. The third is the length of the name in bytes. The
-  name follows, in UTF-8. Then come the values, `count` of them, one for each part of the
-  domain. A Bool is a byte of 0 or 1, an Int a signed 32-bit integer, and the others 1, 2, 3 or 4
-  floats.
+- `attribute 0`, `attribute 1` and on: one blob for each of the mesh's attributes, numbered in the
+  order the mesh holds them. Each starts with three unsigned 32-bit integers. The first is the
+  domain: 0 point, 1 edge, 2 face, 3 corner. The second is the type: 0 Bool, 1 Int, 2 Float, 3
+  Float2, 4 Float3, 5 Float4, 6 Uv, 7 Color, 8 Weights. The third is the length of the name in
+  bytes. The name follows, in UTF-8. Then come the values, `count` of them, one for each part of the
+  domain. A Bool is a byte of 0 or 1, an Int a signed 32-bit integer, and the others but Weights 1,
+  2, 3 or 4 floats. A Weights is three arrays, of unsigned 32-bit integers but for the last. The
+  first is how many groups each point is in, and `count` is how many points there are. The second is
+  the groups of every point in turn, each a place in `groups`. The third is the weights in the same
+  order, as floats.
 - `slots`: the names of the material slots, in order. Each is its length in bytes, an unsigned
   32-bit integer, then the name in UTF-8. The attribute `material` holds the slot each face is in.
+- `groups`: the names of the [weight groups](Scene.md#weights), in order, as `slots` holds its
+  names.
 
 **A material is a record of its own.** `MaterialCodec` writes and reads its payload. Every material
 the scene holds is written, though no item uses it. The payload has four fields:
@@ -213,8 +218,8 @@ caller's bug and throws `std::invalid_argument`.
   blobs of its own
 - a mesh gives a material to a slot its geometry does not have, or names a material the document
   does not hold
-- a geometry lacks one of its three blobs, or has a blob its version does not define. An
-  attribute's blob that is out of the numbering counts as one
+- a geometry lacks one of its three blobs, or the `slots` or `groups` blob its version has, or has
+  a blob its version does not define. An attribute's blob that is out of the numbering counts as one
 - a blob's `count` does not fill it exactly, a number in it is not finite, or a Bool is neither 0
   nor 1
 - an attribute's domain or type is not one there is, its name is empty or another attribute's,
@@ -314,13 +319,14 @@ document has no materials, and no mesh of a version 1 to 7 document is deformed.
 write to it adds what it lacks and sets the version to 9, in the same transaction as the rest of
 the write.
 
-A mesh and the geometry are at version 3, the other kinds and the materials at version 2, and the
-curves, the deformers, the image files and a figure's records at version 1. A material at version 1
-has no `position` on its shaders and nodes, and reads with none. Its row is written at version 2
-when the material changes. A geometry at version 1 has its three blobs alone, and reads with no
-attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no material
-slots. A mesh at version 2 has no `materials`, and reads with none on any slot. The first write to
-the document writes every geometry at an older version again at version 3, under its id, whether it
+The geometry is at version 4, a mesh at version 3, the other kinds and the materials at version 2,
+and the curves, the deformers, the image files and a figure's records at version 1. A material at
+version 1 has no `position` on its shaders and nodes, and reads with none. Its row is written at
+version 2 when the material changes. A geometry at version 1 has its three blobs alone, and reads
+with no attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no
+material slots. One at version 3 has no `groups` blob and no weights, and reads with no weight
+groups. A mesh at version 2 has no `materials`, and reads with none on any slot. The first write to
+the document writes every geometry at an older version again at version 4, under its id, whether it
 changed or not. A row at version 1 of its kind has no `order` in its payload, and its item turns in
 `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in `buffers`,
 so each one reads back with geometry of its own. A read takes such a row as it is. The first write

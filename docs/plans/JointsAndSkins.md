@@ -128,7 +128,7 @@ drafted.
 | [3a](#step-3--joints-as-items) | Joints in the scene and the document | `src/scene`, `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
 | [3b](#step-3--joints-as-items) | Joints drawn and picked as bones | `src/view`, `src/tool`, `src/manipulator` | — | done |
 | [4](#step-4--weight-groups-on-a-mesh) | Weight groups on a mesh | `api/brep` | 0335 | done |
-| [5](#step-5--weight-groups-in-the-document) | Weight groups in the document | `src/store`, `src/command`, `src/app` | 0335 | open |
+| [5](#step-5--weight-groups-in-the-document) | Weight groups in the document | `src/store`, `src/command`, `src/app` | 0335 | done |
 | [6a](#step-6--the-skin) | The skin evaluated | `src/scene` | **0336**, 0331, 0332, 0334 | open |
 | [6b](#step-6--the-skin) | The skin saved, and the commands that bind | `src/store`, `src/command`, `src/app` | 0332, 0334 | open |
 | [7](#step-7--automatic-weights) | Automatic weights | `api/brep`, `src/command`, `src/app` | **0337** | open |
@@ -558,6 +558,28 @@ Weights part of the Meshes section of `docs/editor/Scene.md`.
 
 Cases cover undo, saving, migration, two items that share a geometry, and a script that sets a
 mesh's weights whole.
+
+**State, 2026-12-26: done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. The rules
+are in the Weights part of the Meshes section of `docs/editor/Scene.md`, and the commands in the
+Weights section of `docs/editor/Scripting.md`. `Files.md` has the written form.
+
+* **Files.** `store/codec/MeshCodec`, `command/weight/`, `app/rig/WeightCommands`,
+  `document/Weights.cxx`, `data/vgui.json` and `data/scripts/editor.d.ts`. The cases are in
+  `tests/store/WeightsTest`, `tests/command/weight/` and `tests/app/rig/WeightCommandsTest`.
+* **A geometry is at version 4.** The mesh kind and the schema keep their versions.
+* **A command keeps each point's sum at one**, as Blender's auto-normalise does, unless a script
+  gives `normalize` as false. The group that was changed gives way only where the point's other
+  groups cannot take the difference.
+* **Which groups are locked is an argument of each command.** Nothing stores it, nor which group is
+  chosen. Steps 8 and 16 decide where those are kept.
+* **For step 6**: a skin's map from groups to joints has to follow a rename and a removal of a
+  group. `command::weight::renameGroup()` and `removeGroup()` make them, for every item that shows
+  the geometry.
+* **For step 8**: `command::weight::Change::make()` makes a change from any edit of a copy of the
+  mesh, and `Document::weigh()` does it.
+* **Still open from step 4**: `Importer` does not number a file's attribute that is named `weights`
+  and holds numbers.
+* **Not checked**: the editor was not opened to look at the menus.
 
 ### Step 6 — The skin
 

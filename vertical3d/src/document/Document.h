@@ -27,6 +27,7 @@
 #include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Topology.h>
 #include <vertical3d/src/command/Uvs.h>
+#include <vertical3d/src/command/weight/Change.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -357,6 +358,12 @@ class Document final {
      * change. set() sets a deformer's number, by its path.
      **/
     Outcome deform(const command::Deform::Made& made);
+
+    /**
+     * Do a change to a geometry's weight groups or to its points' weights, which one of the
+     * functions of command::weight made, as one change, for every item that shares the geometry.
+     **/
+    Outcome weigh(const command::weight::Change::Made& made);
 
     /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their

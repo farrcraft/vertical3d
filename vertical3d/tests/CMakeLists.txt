@@ -70,6 +70,7 @@ v3d_add_test(vertical3d
 	"store/FlatJointsTest.cxx"
 	"store/JointsTest.cxx"
 	"store/MaterialsTest.cxx"
+	"store/WeightsTest.cxx"
 	"store/SceneTest.cxx"
 	"store/SceneChangesTest.cxx"
 	"store/SceneFailuresTest.cxx"
@@ -104,6 +105,7 @@ v3d_add_test(vertical3d
 	"app/rig/FigureCommandsTest.cxx"
 	"app/rig/FigureViewTest.cxx"
 	"app/rig/JointCommandsTest.cxx"
+	"app/rig/WeightCommandsTest.cxx"
 	"app/project/FileChoiceTest.cxx"
 	"app/project/FilesTest.cxx"
 	"app/ScriptingTest.cxx"
@@ -137,6 +139,7 @@ v3d_add_test(vertical3d
 	"command/PlaceTest.cxx"
 	"command/rig/FlatJointTest.cxx"
 	"command/rig/RestTest.cxx"
+	"command/weight/WeightsTest.cxx"
 
 	"render/DelegateTest.cxx"
 	"render/BatchTest.cxx"

@@ -55,8 +55,8 @@ namespace {
  * The domains and types as a blob stores them: each is stored as its place in the list.
  **/
 constexpr std::array<v3d::brep::Domain, 4> DOMAINS = { v3d::brep::Domain::Point, v3d::brep::Domain::Edge, v3d::brep::Domain::Face, v3d::brep::Domain::Corner };
-constexpr std::array<v3d::brep::Type, 8> TYPES = { v3d::brep::Type::Bool, v3d::brep::Type::Int, v3d::brep::Type::Float, v3d::brep::Type::Float2,
-v3d::brep::Type::Float3, v3d::brep::Type::Float4, v3d::brep::Type::Uv, v3d::brep::Type::Color };
+constexpr std::array<v3d::brep::Type, 9> TYPES = { v3d::brep::Type::Bool, v3d::brep::Type::Int, v3d::brep::Type::Float, v3d::brep::Type::Float2,
+v3d::brep::Type::Float3, v3d::brep::Type::Float4, v3d::brep::Type::Uv, v3d::brep::Type::Color, v3d::brep::Type::Weights };
 
 /**
  * The blob role of the attribute at a place in the mesh's order.
@@ -74,7 +74,7 @@ std::uint32_t codeOf(const std::array<T, N>& list, T value) {
 }
 
 /**
- * @return how many bytes one value of a type takes in a blob
+ * @return how many bytes one value of a type takes in a blob. A Weights has no fixed size
  **/
 std::size_t valueSize(v3d::brep::Type type) {
     switch (type) {
@@ -94,12 +94,34 @@ std::size_t valueSize(v3d::brep::Type type) {
 }
 
 /**
- * Write one value of each element in an order. Weights have no fixed size, and are not written.
+ * Write the weight groups of each point in an order, as three arrays: how many groups each point is
+ * in, then every point's groups in turn, then its weight in each.
+ **/
+void putWeights(std::vector<std::byte>* bytes, const std::vector<v3d::brep::weight::Influences>& lists, const std::vector<v3d::brep::Index>& order) {
+    for (const v3d::brep::Index at : order) {
+        put(bytes, static_cast<std::uint32_t>(lists[at].size()));
+    }
+    for (const v3d::brep::Index at : order) {
+        for (const v3d::brep::weight::Influence& influence : lists[at]) {
+            put(bytes, influence.group);
+        }
+    }
+    for (const v3d::brep::Index at : order) {
+        for (const v3d::brep::weight::Influence& influence : lists[at]) {
+            put(bytes, influence.weight);
+        }
+    }
+}
+
+/**
+ * Write one value of each element in an order.
  **/
 void putValues(std::vector<std::byte>* bytes, const v3d::brep::Values& values, const std::vector<v3d::brep::Index>& order) {
     std::visit([&](const auto& held) {
         using Element = std::decay_t<decltype(held)>::value_type;
-        if constexpr (!std::is_same_v<Element, v3d::brep::weight::Influences>) {
+        if constexpr (std::is_same_v<Element, v3d::brep::weight::Influences>) {
+            putWeights(bytes, held, order);
+        } else {
             for (const v3d::brep::Index at : order) {
                 const Element value = held[at];
                 if constexpr (std::is_same_v<Element, bool>) {
@@ -132,7 +154,47 @@ bool readVector(Cursor* cursor, Vector* value) {
 }
 
 /**
- * Read count values into values, which holds none of the alternative its type gives.
+ * Read the weight groups of count points, as putWeights() writes them.
+ *
+ * @param size how many bytes they take
+ **/
+std::expected<v3d::brep::Values, v3d::type::Failure> readWeights(Cursor* cursor, std::size_t count, std::size_t size) {
+    constexpr std::size_t ENTRY = sizeof(std::uint32_t) + sizeof(float);
+    const std::unexpected<v3d::type::Failure> unfilled = v3d::type::fail("an attribute does not fill its blob exactly");
+    if (count > size / sizeof(std::uint32_t)) {
+        return unfilled;
+    }
+    const std::size_t room = size - (count * sizeof(std::uint32_t));
+    std::vector<std::uint32_t> lengths(count);
+    std::size_t entries = 0;
+    for (std::uint32_t& length : lengths) {
+        length = cursor->next<std::uint32_t>();
+        entries += length;
+        if (entries > room / ENTRY) {
+            return unfilled;
+        }
+    }
+    if (entries * ENTRY != room) {
+        return unfilled;
+    }
+    std::vector<v3d::brep::weight::Influences> lists(count);
+    for (std::size_t point = 0; point < count; point++) {
+        lists[point].resize(lengths[point]);
+        for (v3d::brep::weight::Influence& influence : lists[point]) {
+            influence.group = cursor->next<std::uint32_t>();
+        }
+    }
+    for (v3d::brep::weight::Influences& list : lists) {
+        for (v3d::brep::weight::Influence& influence : list) {
+            influence.weight = cursor->next<float>();
+        }
+    }
+    return lists;
+}
+
+/**
+ * Read count values of a type other than Weights into values, which holds none of the alternative
+ * its type gives.
  **/
 std::expected<void, v3d::type::Failure> readValues(Cursor* cursor, std::size_t count, v3d::brep::Values* values) {
     return std::visit([&](auto& held) -> std::expected<void, v3d::type::Failure> {
@@ -154,7 +216,7 @@ std::expected<void, v3d::type::Failure> readValues(Cursor* cursor, std::size_t c
                 }
                 held.push_back(value);
             } else if constexpr (std::is_same_v<Element, v3d::brep::weight::Influences>) {
-                return v3d::type::fail("weights are not read");
+                return v3d::type::fail("weights have no fixed size");
             } else {
                 Element value(0.0F);
                 if (!readVector(cursor, &value)) {
@@ -213,37 +275,52 @@ Buffer encodeAttribute(std::size_t place, const v3d::brep::Layer& layer, const s
 }
 
 /**
- * Give a mesh the material slots their blob names.
+ * One blob of names: each name's length, then its bytes.
  **/
-std::expected<void, v3d::type::Failure> decodeSlots(const Blob& blob, v3d::brep::BRep* mesh) {
+Buffer encodeNames(const std::string& role, const std::vector<std::string>& names) {
+    Buffer buffer{ .role = role, .count = names.size() };
+    for (const std::string& name : names) {
+        putName(&buffer.data, name);
+    }
+    return buffer;
+}
+
+/**
+ * Read a blob of names onto the end of a list.
+ *
+ * @param what what the names are of, which a refusal says
+ **/
+std::expected<void, v3d::type::Failure> decodeNames(const Blob& blob, const std::string& what, std::vector<std::string>* names) {
     Cursor cursor(blob.data);
     std::size_t left = blob.data.size();
     for (std::int64_t entry = 0; entry < blob.count; entry++) {
         if (left < sizeof(std::uint32_t)) {
-            return v3d::type::fail("its slots do not fill their blob exactly");
+            return v3d::type::fail("its " + what + " do not fill their blob exactly");
         }
         const std::uint32_t length = cursor.next<std::uint32_t>();
         left -= sizeof(std::uint32_t);
         if (length > left) {
-            return v3d::type::fail("its slots do not fill their blob exactly");
+            return v3d::type::fail("its " + what + " do not fill their blob exactly");
         }
         std::string name(length, '\0');
         for (char& letter : name) {
             letter = cursor.next<char>();
         }
         left -= length;
-        mesh->slots().push_back(name);
+        names->push_back(name);
     }
     if (blob.count < 0 || left != 0) {
-        return v3d::type::fail("its slots do not fill their blob exactly");
+        return v3d::type::fail("its " + what + " do not fill their blob exactly");
     }
     return {};
 }
 
 /**
  * Add the attribute one blob holds to a mesh.
+ *
+ * @param version the geometry's version
  **/
-std::expected<void, v3d::type::Failure> decodeAttribute(const Blob& blob, v3d::brep::BRep* mesh) {
+std::expected<void, v3d::type::Failure> decodeAttribute(std::int64_t version, const Blob& blob, v3d::brep::BRep* mesh) {
     constexpr std::size_t HEADER = 3 * sizeof(std::uint32_t);
     if (blob.data.size() < HEADER || blob.count < 0) {
         return v3d::type::fail("an attribute's blob is too short to name it");
@@ -252,13 +329,18 @@ std::expected<void, v3d::type::Failure> decodeAttribute(const Blob& blob, v3d::b
     const std::uint32_t domain = cursor.next<std::uint32_t>();
     const std::uint32_t type = cursor.next<std::uint32_t>();
     const std::uint32_t length = cursor.next<std::uint32_t>();
-    if (domain >= DOMAINS.size() || type >= TYPES.size()) {
+    // a geometry holds weights from version 4
+    if (domain >= DOMAINS.size() || type >= TYPES.size() || (version < 4 && TYPES.at(type) == v3d::brep::Type::Weights)) {
         return v3d::type::fail("an attribute's domain or type is not one there is");
     }
     const std::size_t count = static_cast<std::size_t>(blob.count);
+    const bool weights = TYPES.at(type) == v3d::brep::Type::Weights;
     const std::size_t size = valueSize(TYPES.at(type));
-    if (length > blob.data.size() - HEADER || count > (blob.data.size() - HEADER - length) / size ||
-        HEADER + length + (count * size) != blob.data.size()) {
+    if (length > blob.data.size() - HEADER) {
+        return v3d::type::fail("an attribute does not fill its blob exactly");
+    }
+    const std::size_t room = blob.data.size() - HEADER - length;
+    if (!weights && (count > room / size || count * size != room)) {
         return v3d::type::fail("an attribute does not fill its blob exactly");
     }
     std::string name(length, '\0');
@@ -270,7 +352,9 @@ std::expected<void, v3d::type::Failure> decodeAttribute(const Blob& blob, v3d::b
         return v3d::type::fail("two attributes are named " + name);
     }
     v3d::brep::Values values = v3d::brep::Attributes::zeros(TYPES.at(type), 0);
-    const std::expected<void, v3d::type::Failure> read = readValues(&cursor, count, &values);
+    const std::expected<void, v3d::type::Failure> read = weights
+        ? readWeights(&cursor, count, room).transform([&values](v3d::brep::Values&& lists) { values = std::move(lists); })
+        : readValues(&cursor, count, &values);
     if (!read) {
         return v3d::type::fail("attribute " + name + ": " + read.error().reason);
     }
@@ -303,6 +387,31 @@ std::expected<scene::item::Mesh::Mapping, v3d::type::Failure> readMaterials(cons
         materials[slot] = *id;
     }
     return materials;
+}
+
+/**
+ * How many attributes a geometry's blobs hold, or why they are not the blobs its version defines.
+ **/
+std::expected<std::size_t, v3d::type::Failure> attributeCount(std::int64_t version, const Blobs& blobs) {
+    if (!blobs.contains("vertices") || !blobs.contains("edges") || !blobs.contains("faces")) {
+        return v3d::type::fail("it does not have its vertices, edges and faces");
+    }
+    // a geometry has its weight groups from version 4, its slots from version 3, and its
+    // attributes, in their order, from version 2
+    const std::size_t fixed = 3 + (version >= 3 ? 1U : 0U) + (version >= 4 ? 1U : 0U);
+    if (version >= 3 && !blobs.contains("slots")) {
+        return v3d::type::fail("it does not have its slots");
+    }
+    if (version >= 4 && !blobs.contains("groups")) {
+        return v3d::type::fail("it does not have its weight groups");
+    }
+    const std::size_t attributes = blobs.size() - fixed;
+    for (std::size_t place = 0; place < attributes; place++) {
+        if (version < 2 || !blobs.contains(attributeRole(place))) {
+            return v3d::type::fail("it has blobs its version does not define");
+        }
+    }
+    return attributes;
 }
 
 };  // namespace
@@ -340,37 +449,20 @@ std::vector<Buffer> MeshCodec::encode(const v3d::brep::BRep& mesh) {
     const std::vector<v3d::brep::Index> numbered = readOrder(mesh);
     std::size_t place = 0;
     for (const v3d::brep::Layer& layer : mesh.attributes().layers()) {
-        // a mesh's weights are left out until a geometry's blobs hold its weight groups
-        if (layer.type == v3d::brep::Type::Weights) {
-            continue;
-        }
         buffers.push_back(encodeAttribute(place++, layer,
             layer.domain == v3d::brep::Domain::Edge ? numbered : identity(counts.at(static_cast<std::size_t>(layer.domain)))));
     }
-    Buffer slots{ .role = "slots", .count = mesh.slots().size() };
-    for (const std::string& name : mesh.slots()) {
-        putName(&slots.data, name);
-    }
-    buffers.push_back(slots);
+    buffers.push_back(encodeNames("slots", mesh.slots()));
+    buffers.push_back(encodeNames("groups", mesh.groups()));
     return buffers;
 }
 
 /**
  **/
 std::expected<void, v3d::type::Failure> MeshCodec::decode(std::int64_t version, const Blobs& blobs, v3d::brep::BRep* mesh) {
-    if (!blobs.contains("vertices") || !blobs.contains("edges") || !blobs.contains("faces")) {
-        return v3d::type::fail("it does not have its vertices, edges and faces");
-    }
-    // a geometry has its slots from version 3, and its attributes, in their order, from version 2
-    const std::size_t fixed = version >= 3 ? 4 : 3;
-    if (version >= 3 && !blobs.contains("slots")) {
-        return v3d::type::fail("it does not have its slots");
-    }
-    const std::size_t attributes = blobs.size() - fixed;
-    for (std::size_t place = 0; place < attributes; place++) {
-        if (version < 2 || !blobs.contains(attributeRole(place))) {
-            return v3d::type::fail("it has blobs its version does not define");
-        }
+    const std::expected<std::size_t, v3d::type::Failure> attributes = attributeCount(version, blobs);
+    if (!attributes) {
+        return std::unexpected(attributes.error());
     }
     const Blob& vertices = blobs.at("vertices");
     const Blob& edges = blobs.at("edges");
@@ -412,13 +504,18 @@ std::expected<void, v3d::type::Failure> MeshCodec::decode(std::int64_t version, 
     // the blobs hold no edge numbers, so the pairs give them
     mesh->numberEdges();
 
-    for (std::size_t place = 0; place < attributes; place++) {
-        if (auto added = decodeAttribute(blobs.at(attributeRole(place)), mesh); !added) {
+    for (std::size_t place = 0; place < *attributes; place++) {
+        if (auto added = decodeAttribute(version, blobs.at(attributeRole(place)), mesh); !added) {
             return added;
         }
     }
     if (version >= 3) {
-        if (auto named = decodeSlots(blobs.at("slots"), mesh); !named) {
+        if (auto named = decodeNames(blobs.at("slots"), "slots", &mesh->slots()); !named) {
+            return named;
+        }
+    }
+    if (version >= 4) {
+        if (auto named = decodeNames(blobs.at("groups"), "weight groups", &mesh->groups()); !named) {
             return named;
         }
     }

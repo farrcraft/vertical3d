@@ -230,7 +230,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_6_test) {
             const boost::shared_ptr<v3d::editor::scene::Scene> written = everyKind();
             BOOST_REQUIRE(writer.write(scratch.path(), *written).has_value());
             alter(scratch, std::string(DROP_FIGURES) + "DROP TABLE materials; DROP TABLE deformers; PRAGMA user_version = 6;"
-                "DELETE FROM geometry_buffers WHERE role = 'slots'; UPDATE geometry SET type_version = 2;"
+                "DELETE FROM geometry_buffers WHERE role IN ('slots', 'groups'); UPDATE geometry SET type_version = 2;"
                 "UPDATE items SET type_version = 2, payload = json_remove(payload, '$.materials')");
 
             v3d::editor::store::Scene store(logger());
@@ -278,7 +278,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_rewrites_geometry_version_1_test) {
     written.add(item(cube));
     v3d::editor::store::Scene writer(logger());
     BOOST_REQUIRE(writer.write(scratch.path(), written).has_value());
-    alter(scratch, "UPDATE geometry SET type_version = 1; DELETE FROM geometry_buffers WHERE role LIKE 'attribute %' OR role = 'slots'");
+    alter(scratch, "UPDATE geometry SET type_version = 1; DELETE FROM geometry_buffers WHERE role LIKE 'attribute %' OR role IN ('slots', 'groups')");
 
     v3d::editor::store::Scene store(logger());
     v3d::editor::scene::Scene scene;
@@ -292,7 +292,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_rewrites_geometry_version_1_test) {
     BOOST_REQUIRE(store.write(scratch.path(), scene).has_value());
     BOOST_CHECK_EQUAL(store.written().geometries, 1U);
     BOOST_CHECK_EQUAL(store.written().rows, 0U);
-    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 3"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE type_version = 4"), 1);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry WHERE id = (SELECT payload ->> '$.geometry' FROM items LIMIT 1)"), 1);
 
     // the next write has nothing to rewrite

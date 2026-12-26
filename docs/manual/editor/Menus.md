@@ -95,7 +95,8 @@ describes selecting.
 | Face | 8 | A face of a selected mesh |
 | Handle | | A handle of a Bezier point on a selected curve |
 
-**Whole Figure** selects the cut-out figure that the selected joint is in.
+**Whole Figure** selects the cut-out figure that the selected joint is in. **Unweighted Points**
+changes to the Vertex mask, and selects the points of the selected mesh that are in no weight group.
 
 ### Modify
 
@@ -115,6 +116,11 @@ describes selecting.
 | Mark Sharp | | Makes the selected edges sharp. Needs the Edge mask |
 | Clear Sharp | | Makes the selected edges smooth again. Needs the Edge mask |
 | Clear Crease | | Takes the crease off the selected edges or vertices. Needs the Edge or Vertex mask |
+| Weights > Add Group | | Adds an empty weight group to the selected mesh |
+| Weights > Normalize | | Scales the weights of each point to sum to one |
+| Weights > Smooth | | Moves the weights of each point toward those of its neighbours |
+
+Normalize and Smooth change the selected points of one mesh, or all of them when none is selected.
 
 [Modelling.md](Modelling.md#change-a-meshs-shape) describes the operations, and
 [Modelling.md](Modelling.md#shade-smooth-or-flat) the items that follow them.

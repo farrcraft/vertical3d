@@ -39,9 +39,9 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
-`JointCommands`, `FigureCommands`, `PlaybackCommands` and `RenderCommands`, the select
-masks, the transform modes, `project::save`, `project::import_scene`, `project::export_scene` and
-`workspace::open`. A command that takes the whole event, such as a held camera move or an area's
+`JointCommands`, `WeightCommands`, `FigureCommands`, `PlaybackCommands` and `RenderCommands`, the
+select masks, the transform modes, `project::save`, `project::import_scene`, `project::export_scene`
+and `workspace::open`. A command that takes the whole event, such as a held camera move or an area's
 command, is not one, nor is a dialog's button.
 
 | Command | Takes | Described in |
@@ -89,6 +89,21 @@ command, is not one, nor is a dialog's button.
 | `joint::rest` | `items`, `keep_motion` | [Scene.md](Scene.md#joints) |
 | `joint::inherit` | `items`, `inherit`, `keep_place` | [Scene.md](Scene.md#2d-joints) |
 | `joint::rig_name` | `item`, `name` | [Scene.md](Scene.md#2d-joints) |
+| `weight::add_group` | `item`, `name` | [Weights](#weights) |
+| `weight::rename_group` | `item`, `group`, `name` | [Weights](#weights) |
+| `weight::reorder_group` | `item`, `group`, `place` | [Weights](#weights) |
+| `weight::remove_group` | `item`, `group` | [Weights](#weights) |
+| `weight::set` | `item`, `parts`, `group`, `weight`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::add` | `item`, `parts`, `group`, `amount`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::scale` | `item`, `parts`, `group`, `factor`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::normalize` | `item`, `parts`, `locked` | [Weights](#weights) |
+| `weight::limit` | `item`, `parts`, `count`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::prune` | `item`, `parts`, `below`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::smooth` | `item`, `parts`, `group`, `strength`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::mirror` | `item`, `parts`, `from`, `to`, `axis`, `offset`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::copy` | `item`, `parts`, `from`, `normalize`, `locked` | [Weights](#weights) |
+| `select::weight_group` | `item`, `group` | [Weights](#weights) |
+| `select::unweighted` | `item` | [Weights](#weights) |
 | `create::figure` | `name` | [Figures](#figures) |
 | `figure::add_images` | `files`, `joint` | [Figures](#figures) |
 | `select::figure` | `items` | [Figures](#figures) |
@@ -328,6 +343,49 @@ own, so `deform::add` finds a kind only when a caller has added one to `Scene::k
 - **`deform::set`** gives a `setting` of one a `value`. A setting the deformer does not have, and a
   value outside the setting's range, are refused. It does what `edit::set` does with the number's
   path, so auto key keys it.
+
+## Weights
+
+Each `weight::*` command changes the weight groups of one mesh's geometry, or the weights of its
+points, as one change. [Scene.md](Scene.md#weights) says what a group and a weight are. A group is
+named by its name. The `group` left out is the mesh's only one, but where a command says otherwise.
+
+**What a command acts on.** The `item` left out is the one the `parts` are of, or the one selected
+mesh. `parts` are vertices, half edges or faces of that mesh, of any kinds together, and the command
+changes their points. With `parts` left out it takes the selected parts, or every point when none is
+selected. Each value found this way fills its parameter. Naming parts does not select them.
+
+**What stays.** `locked` lists groups whose weights the command leaves as they are. Each point's
+weights are scaled to sum to one after the change, as
+[Scene.md](Scene.md#changing-weights-in-the-editor) describes. With `normalize` false they stay as
+the command leaves them. A script that sets every weight of a mesh, one group after another, gives
+`normalize` as false, so that setting one group does not change the last.
+
+- **`weight::add_group`** adds a group with no point in it. It is called `name`, or `Group` with
+  none given. A name that is taken is given the lowest free number after a dot.
+- **`weight::rename_group`** gives one a `name`, made unique the same way.
+- **`weight::reorder_group`** moves one to a `place` in the list, 0 for the first.
+- **`weight::remove_group`** takes one out. It is not called `delete`, which is a reserved word.
+- **`weight::set`** gives the points a `weight` in the group, from 0 to 1. 0 takes them out of it.
+  **`weight::add`** adds an `amount`, which may be negative, and **`weight::scale`** multiplies by a
+  `factor`.
+- **`weight::normalize`** scales each point's weights to sum to one.
+- **`weight::limit`** keeps the `count` influences of each point with the most weight.
+- **`weight::prune`** takes each point out of the groups its weight is `below` a number in.
+- **`weight::smooth`** moves each point's weights towards the average of its neighbours', by a
+  `strength` from 0 to 1. It is 0.5 when left out. With no `group` it smooths every group that is
+  not locked.
+- **`weight::mirror`** gives the points, in the group `to`, the weight the group `from` has across a
+  plane. `to` left out is the opposite of `from`, such as `arm.R` for `arm.L`, and it is added when
+  the mesh does not have it. The plane is square to the mesh's own `axis`, `x`, `y` or `z`, at an
+  `offset` along it. They are `x` and 0 when left out.
+- **`weight::copy`** gives the points the weights that the surface of the mesh `from` has nearest to
+  each, with both where the current frame shows them. No deformer is applied. Groups are matched by
+  name, and those the mesh does not have are added.
+
+**Selecting by group.** `select::weight_group` selects the points in a `group`, and
+`select::unweighted` those in none. Each chooses the vertex mask, and selects the mesh and those
+points and nothing else. Neither is a step of the history.
 
 ## Figures
 

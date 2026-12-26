@@ -353,8 +353,33 @@ these, so that each keeps the same ones:
 | `normalized(influences)` | Each weight over the sum of them all |
 | `mixed(held, from)` | The list of a point made from others, by the rule for operations |
 
-A scene document does not hold weights, and neither does an export. A render gives a shader no value
-for them. Background:
+A scene document saves the groups and the weights with the geometry, as
+[Files.md](Files.md#scene-documents) describes. An export does not write them, and a render gives a
+shader no value for them.
+
+#### Changing weights in the editor
+
+Each function above that changes a mesh is a command, which
+[Scripting.md](Scripting.md#weights) lists. Modify > Weights has three that need no number: Add
+Group, Normalize and Smooth. Select > Unweighted Points selects the points in no group.
+
+- **A group belongs to the geometry.** Every item that shows the geometry sees a change to its
+  groups or weights. Make Unique gives an item groups and weights of its own.
+- **A command acts on one mesh**, the one it names or the one selected. It changes the points of the
+  parts it names. With none named it takes those of the selected parts, where an edge brings its two
+  vertices and a face its loop's. With no part selected it takes every point.
+- **A command keeps each point's weights at a sum of one.** After a change to one group, the point's
+  other groups take the difference, in the proportions they had. Locked groups do not. Where the
+  others cannot take all of it, the group that was changed does, so a point in one group keeps a
+  weight of 1 there. A script can leave the sums as they fall.
+- **A group taken out** leaves the points that were in it with their other weights, which are scaled
+  to sum to one.
+- **Locked groups are named for each command.** The document does not hold which groups are locked.
+- **A change is one `command::weight::Change`**, made by a function in `src/command/weight/` and
+  done by `Document::weigh()`. It holds the geometry's groups and attributes from before the change
+  and from after it. No part is renumbered, so the component selection is kept.
+
+Background:
 [ADR-0335](../adr/editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md)
 
 ## Modelling operations
@@ -1112,6 +1137,8 @@ owns it, and none follows another.
   selection of every item that shows it.
 - **Materials are the item's.** Each item says which material each of the geometry's slots has, as
   [Materials](#materials) describes.
+- **Weight groups are the geometry's.** A change to a group or a weight changes every item that
+  shows it, as [Weights](#weights) describes.
 - **Make Unique.** Edit > Make Unique (`edit::make_unique`) gives each item it is given a copy
   of the geometry it shares, so an edit of the copy changes no other item. It takes the
   selection, or the items a script names. When every item that shows a geometry is given, the

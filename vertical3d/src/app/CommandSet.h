@@ -22,6 +22,7 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
+#include <vertical3d/src/app/rig/WeightCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/app/ViewCommands.h>
@@ -120,6 +121,7 @@ class CommandSet final {
     MaterialCommands materials_;
     deform::DeformerCommands deformers_;
     rig::JointCommands joints_;
+    rig::WeightCommands weights_;
     ToolCommands tools_;
     ViewCommands views_;
     AreaCommands areas_;

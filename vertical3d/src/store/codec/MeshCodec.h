@@ -39,16 +39,23 @@ namespace v3d::editor::store::codec {
  * - attribute 0, attribute 1 and on: one for each attribute, in the order the mesh holds them.
  *   Each starts with its domain and its type, two 32 bit codes, and its name, a 32 bit length
  *   and that many bytes of UTF-8. Its values follow, as many as its count: a byte of 0 or 1 for
- *   a Bool, a 32 bit integer for an Int, and one to four floats for the others
+ *   a Bool, a 32 bit integer for an Int, and one to four floats for most others. A Weights is
+ *   three arrays. The first is how many groups each point is in, a 32 bit count each. The second
+ *   is the groups of every point in turn, each a 32 bit place in groups. The third is the weights
+ *   in the same order, as floats
  * - slots: the name of each material slot, in order, a 32 bit length and that many bytes of UTF-8
+ * - groups: the name of each weight group, in order, as slots holds its names
  *
  * The edges' numbers are not stored. A read numbers them with BRep::numberEdges(), and the
  * values of an attribute on edges are written in the order that gives.
  *
  * A geometry at version 1 has the first three blobs alone, and reads with no attributes. One at
- * version 2 has no slots blob, and reads with no slots. At version 1 of the mesh kind the payload
- * is empty, and the mesh's row holds the first three blobs itself, so each mesh item read from it
- * shows geometry of its own. At version 2 the payload has no "materials", and its item has none.
+ * version 2 has no slots blob, and reads with no slots. One at version 3 has no groups blob and no
+ * Weights, and reads with no weight groups.
+ *
+ * At version 1 of the mesh kind the payload is empty, and the mesh's row holds the first three
+ * blobs itself, so each mesh item read from it shows geometry of its own. At version 2 the payload
+ * has no "materials", and its item has none.
  **/
 class MeshCodec final : public Codec {
  public:

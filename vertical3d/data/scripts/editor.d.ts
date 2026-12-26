@@ -118,6 +118,8 @@ declare namespace render {
 
 declare namespace select {
     function figure(args?: { items?: string[] }): void;
+    function unweighted(args?: { item?: string }): void;
+    function weight_group(args?: { item?: string; group?: string }): void;
 }
 
 declare namespace select.mask {
@@ -191,6 +193,22 @@ declare namespace transform.poly {
     function shade_smooth(args?: { parts?: string[] }): void;
     function split_edge(args?: { parts?: string[] }): void;
     function split_face(args?: { parts?: string[] }): void;
+}
+
+declare namespace weight {
+    function add(args?: { item?: string; parts?: string[]; group?: string; amount?: number; normalize?: boolean; locked?: string[] }): void;
+    function add_group(args?: { item?: string; name?: string }): void;
+    function copy(args?: { item?: string; parts?: string[]; from?: string; normalize?: boolean; locked?: string[] }): void;
+    function limit(args?: { item?: string; parts?: string[]; count?: number; normalize?: boolean; locked?: string[] }): void;
+    function mirror(args?: { item?: string; parts?: string[]; from?: string; to?: string; axis?: string; offset?: number; normalize?: boolean; locked?: string[] }): void;
+    function normalize(args?: { item?: string; parts?: string[]; locked?: string[] }): void;
+    function prune(args?: { item?: string; parts?: string[]; below?: number; normalize?: boolean; locked?: string[] }): void;
+    function remove_group(args?: { item?: string; group?: string }): void;
+    function rename_group(args?: { item?: string; group?: string; name?: string }): void;
+    function reorder_group(args?: { item?: string; group?: string; place?: number }): void;
+    function scale(args?: { item?: string; parts?: string[]; group?: string; factor?: number; normalize?: boolean; locked?: string[] }): void;
+    function set(args?: { item?: string; parts?: string[]; group?: string; weight?: number; normalize?: boolean; locked?: string[] }): void;
+    function smooth(args?: { item?: string; parts?: string[]; group?: string; strength?: number; normalize?: boolean; locked?: string[] }): void;
 }
 
 declare namespace workspace {
