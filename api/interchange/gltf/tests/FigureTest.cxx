@@ -49,11 +49,10 @@ using v3d::interchange::figure::Figure;
 using Loaded = v3d::asset::media::kind::Rig;
 
 // api/asset/tests/generators/make_rig_fixtures.py makes both in Blender. The figure's root joint is
-// node 14 and its head joint node 6. Node 16 holds the figure, and node 12 is an attachment
+// node 14. Node 16 holds the figure, and node 12 is an attachment
 const char* const FIGURE = "rigs/figure.glb";
 const char* const EFFECTS = "rigs/effects.glb";
 
-constexpr std::size_t HEAD = 6;
 constexpr std::size_t BODY_PART = 12;
 constexpr std::size_t HOLDER = 16;
 
