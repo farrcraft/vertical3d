@@ -3,9 +3,16 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Layer.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Blend.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
@@ -24,6 +31,9 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/mat3x3.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -100,6 +110,67 @@ BOOST_AUTO_TEST_CASE(a_change_moves_the_revision_of_its_record) {
         BOOST_REQUIRE(puppet.scene->setup(puppet.figure->id(), was).has_value());
     }
     BOOST_CHECK_EQUAL(puppet.figure->revisionOf(9999), 0U);
+}
+
+/**
+ * A mesh that cannot be shown, and a linked mesh with no mesh to take its shape from, are refused
+ * by name.
+ **/
+BOOST_AUTO_TEST_CASE(a_mesh_that_cannot_be_shown_is_refused) {
+    const Puppet puppet;
+    const v3d::editor::command::figure::Change::Subject subject{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
+    const auto meshed = v3d::editor::command::figure::makeMesh(subject, {});
+    BOOST_REQUIRE(meshed.has_value());
+    (*meshed)->redo();
+    const auto bound = v3d::editor::command::figure::bindMesh(subject, {});
+    BOOST_REQUIRE(bound.has_value());
+    (*bound)->redo();
+    const flat::Setup was = puppet.figure->setup();
+    const auto wrong = [&was, &puppet](const std::function<void(flat::Mesh*)>& change) {
+        flat::Setup setup = was;
+        flat::Mesh* const mesh = std::get_if<flat::Mesh>(&setup.attachments[0].shape);
+        BOOST_REQUIRE(mesh != nullptr);
+        mesh->geometry = boost::make_shared<v3d::brep::BRep>(*mesh->geometry);
+        change(mesh);
+        const auto taken = puppet.scene->setup(puppet.figure->id(), setup);
+        return taken ? std::string() : taken.error().reason;
+    };
+    const std::string name = "the attachment 'torso' of the slot 'body' ";
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* /*mesh*/) {}), "");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->geometry.reset(); }), name + "has no geometry");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->geometry = boost::make_shared<v3d::brep::BRep>(); }), name + "has no faces");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->geometry->vertex(1)->point(glm::vec3(0.0F, 0.0F, 0.5F)); }), name + "has a point that is not in the figure's plane");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->geometry->attributes().remove(v3d::brep::Attributes::UV); }), name + "has no UVs");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->geometry->attributes().values<glm::vec2>(v3d::brep::Attributes::UV)->front().x = std::nanf(""); }),
+        name + "has a UV that is not finite");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->images.clear(); }), name + "has no image to show");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->colour.r = std::nanf(""); }), name + "has a colour that is not finite");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->images = { 9000 }; }), name + "shows an image the document does not hold");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->binds[1].group = "leg"; }), name + "binds the weight group 'leg', which it does not have");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->binds[1].joint = mesh->binds[0].joint; }), name + "binds a weight group or a joint twice");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->binds[1].matrix = glm::mat3(0.0F); }), name + "binds the weight group 'arm' with a matrix that cannot be used");
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) { mesh->binds[1].joint = 9000; }), name + "is bound to a joint that is not in the figure");
+    // each corner of its own UV is a point of its own to the engine
+    BOOST_CHECK_EQUAL(wrong([](flat::Mesh* mesh) {
+        v3d::brep::BRep::Snapshot parts = mesh->geometry->snapshot();
+        parts.vertices.resize(65537, parts.vertices.front());
+        parts.attributes.reset(v3d::brep::Domain::Point, parts.vertices.size());
+        mesh->geometry->restore(parts);
+    }), name + "has more than 65536 points");
+
+    flat::Setup linked = was;
+    const auto refused = [&linked, &puppet](const flat::LinkedMesh& mesh) {
+        linked.attachments[1].shape = mesh;
+        const auto taken = puppet.scene->setup(puppet.figure->id(), linked);
+        return taken ? std::string() : taken.error().reason;
+    };
+    const std::vector<std::int64_t> images = was.attachments[0].images();
+    const std::string wave = "the attachment 'wave' of the slot 'arm' ";
+    BOOST_CHECK_EQUAL(refused({ .source = was.attachments[0].id, .images = images }), "");
+    BOOST_CHECK_EQUAL(refused({ .source = was.attachments[0].id }), wave + "has no image, or a number that is not finite");
+    for (const std::int64_t source : { was.attachments[1].id, was.attachments[2].id, std::int64_t{ 9000 } }) {
+        BOOST_CHECK_EQUAL(refused({ .source = source, .images = images }), wave + "is linked to an attachment that is not a mesh of the figure");
+    }
 }
 
 /**

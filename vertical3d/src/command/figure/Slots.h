@@ -31,7 +31,8 @@ namespace v3d::editor::command::figure {
 [[nodiscard]] Change::Made addSlot(const Change::Subject& subject, const boost::shared_ptr<scene::item::flat::Joint>& joint, const std::string& name);
 
 /**
- * Take a slot out, with its regions and what the skins hold of them. The image files stay.
+ * Take a slot out, with its regions, the meshes linked to them and what the skins hold of these.
+ * The image files stay.
  **/
 [[nodiscard]] Change::Made removeSlot(const Change::Subject& subject);
 
@@ -50,9 +51,11 @@ namespace v3d::editor::command::figure {
 /**
  * Put a slot on another joint of its figure.
  *
- * Keeping the place changes each region so that it stays where it is at the current frame. A region
- * holds no shear, so one that would need it keeps its x axis and its area. That is refused for a
- * joint scaled to nothing.
+ * Keeping the place changes each region so that it stays where it is at the current frame. A
+ * region holds no shear, so one that would need it keeps its x axis and its area. A mesh's points
+ * move as well, and it stays bound as it was. It is refused for a joint scaled to nothing. It is
+ * refused as well when a mesh that is not bound is linked to one of another slot, since the two
+ * would no longer meet.
  **/
 [[nodiscard]] Change::Made moveSlot(const Change::Subject& subject, const boost::shared_ptr<scene::item::flat::Joint>& joint, bool keepPlace);
 

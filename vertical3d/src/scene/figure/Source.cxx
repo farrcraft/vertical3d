@@ -11,7 +11,7 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
-#include <vertical3d/src/scene/item/flat/Region.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -29,13 +29,6 @@
 namespace v3d::editor::scene::figure {
 
 namespace {
-
-/**
- * The parts a region shows.
- **/
-const std::vector<std::int64_t>& imagesOf(const item::flat::Region& region) {
-    return region.images;
-}
 
 /**
  * A part and where it lies on its file's image.
@@ -66,7 +59,10 @@ Source Source::of(const Scene& scene, const item::flat::Figure& figure) {
     }
     std::set<std::int64_t> seen;
     for (const item::flat::Attachment& attachment : source.setup.attachments) {
-        for (const std::int64_t part : std::visit([](const auto& shape) -> const std::vector<std::int64_t>& { return imagesOf(shape); }, attachment.shape)) {
+        if (const auto* const mesh = std::get_if<item::flat::Mesh>(&attachment.shape)) {
+            source.shapes.push_back(mesh->geometry->changes());
+        }
+        for (const std::int64_t part : attachment.images()) {
             const boost::shared_ptr<const image::File> file = scene.imageOf(part);
             if (file && seen.insert(part).second) {
                 source.images.push_back(imageOf(*file, part));

@@ -79,6 +79,20 @@ std::expected<std::int64_t, v3d::type::Failure> Records::whole(const Picture& pi
 
 /**
  **/
+std::expected<std::vector<std::int64_t>, v3d::type::Failure> Records::wholes(const std::vector<Picture>& pictures, std::int64_t* next) {
+    std::vector<std::int64_t> parts;
+    for (const Picture& picture : pictures) {
+        const std::expected<std::int64_t, v3d::type::Failure> part = whole(picture, next);
+        if (!part) {
+            return std::unexpected(part.error());
+        }
+        parts.push_back(*part);
+    }
+    return parts;
+}
+
+/**
+ **/
 glm::vec2 Records::units(std::int64_t part) const {
     for (const Change& each : files_) {
         const auto found = std::ranges::find(each.after.parts, part, &scene::image::Part::id);

@@ -6,6 +6,8 @@
 #include "Translation.h"
 
 #include <api/animation/rig/attachment/Images.h>
+#include <api/animation/rig/attachment/LinkedMesh.h>
+#include <api/animation/rig/attachment/Mesh.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
@@ -14,6 +16,8 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
@@ -34,9 +38,11 @@
 #include <vector>
 
 #include "Places.h"
+#include "Shape.h"
 #include "Source.h"
 
 #include <boost/shared_ptr.hpp>
+#include <glm/mat3x3.hpp>
 #include <glm/trigonometric.hpp>
 
 namespace v3d::editor::scene::figure {
@@ -44,6 +50,11 @@ namespace v3d::editor::scene::figure {
 namespace {
 
 namespace rig = v3d::animation::rig;
+
+/**
+ * An attachment in the engine's form, or a failure that follows its name.
+ **/
+using Shaped = std::expected<rig::Attachment, v3d::type::Failure>;
 
 /**
  * How many joints, slots, or names of one slot a rig can have, since it numbers them in 16 bits.
@@ -81,20 +92,45 @@ std::expected<void, v3d::type::Failure> addSlots(const Source& source, Translati
 }
 
 /**
- * A region in the engine's form, or nothing when one of its images is not among those the
- * translation has.
+ * An attachment's shape in the engine's form.
+ * @param made the translation, with every joint, slot, attachment and image in its place
+ * @param standing the joint of the attachment's slot
+ * @param images what it shows
  **/
-std::optional<rig::Attachment> shapeOf(const item::flat::Region& region, const Translation& made) {
-    rig::attachment::Images images{ .images = {}, .setup = static_cast<std::uint32_t>(region.shown) };
-    for (const std::int64_t part : region.images) {
+Shaped formOf(const item::flat::Region& region, const Translation& /*made*/, const Standing& /*standing*/, const rig::attachment::Images& images) {
+    return rig::attachment::Region{ .translation = region.translation, .rotation = glm::radians(region.rotation), .scale = region.scale, .size = region.size,
+        .colour = region.colour, .images = images };
+}
+
+Shaped formOf(const item::flat::Mesh& mesh, const Translation& made, const Standing& standing, const rig::attachment::Images& images) {
+    return shapeOf(mesh, standing, made.joints).transform([&](rig::attachment::Mesh shape) -> rig::Attachment {
+        shape.colour = mesh.colour;
+        shape.images = images;
+        return shape;
+    });
+}
+
+Shaped formOf(const item::flat::LinkedMesh& linked, const Translation& made, const Standing& /*standing*/, const rig::attachment::Images& images) {
+    const std::optional<std::size_t> source = made.attachments.of(linked.source);
+    if (!source) {
+        return v3d::type::fail("is linked to a mesh that is not in the figure");
+    }
+    return rig::attachment::LinkedMesh{ .source = static_cast<std::uint32_t>(*source), .colour = linked.colour, .images = images };
+}
+
+/**
+ * The images an attachment shows, or nothing when one is not among those the translation has.
+ **/
+std::optional<rig::attachment::Images> imagesOf(const item::flat::Attachment& attachment, const Translation& made) {
+    rig::attachment::Images images{ .images = {}, .setup = std::visit([](const auto& each) { return static_cast<std::uint32_t>(each.shown); }, attachment.shape) };
+    for (const std::int64_t part : attachment.images()) {
         const std::optional<std::size_t> image = made.images.of(part);
         if (!image) {
             return std::nullopt;
         }
         images.images.push_back(static_cast<std::uint32_t>(*image));
     }
-    return rig::attachment::Region{ .translation = region.translation, .rotation = glm::radians(region.rotation), .scale = region.scale, .size = region.size,
-        .colour = region.colour, .images = images };
+    return images;
 }
 
 /**
@@ -102,13 +138,24 @@ std::optional<rig::Attachment> shapeOf(const item::flat::Region& region, const T
  * has given the slot that name.
  **/
 std::expected<void, v3d::type::Failure> addAttachments(const Source& source, Translation* made) {
+    // a linked mesh can come before its source, so every attachment has its place first
     for (const item::flat::Attachment& attachment : source.setup.attachments) {
-        const std::optional<rig::Attachment> shape = std::visit([made](const auto& each) { return shapeOf(each, *made); }, attachment.shape);
+        made->attachments.add(attachment.id);
+    }
+    std::vector<glm::mat3> setup;
+    rig::world(made->rig, rig::rest(made->rig), &setup);
+    for (const item::flat::Attachment& attachment : source.setup.attachments) {
+        const std::optional<rig::attachment::Images> images = imagesOf(attachment, *made);
         const std::optional<std::size_t> slot = made->slots.of(attachment.slot);
-        if (!shape || !slot) {
+        if (!images || !slot) {
             return v3d::type::fail("the attachment '" + attachment.name + "' " + (slot ? "shows an image that is not in the scene" : "is on no slot of the figure"));
         }
-        made->attachments.add(attachment.id);
+        const std::size_t joint = made->rig.slots[*slot].joint;
+        const Standing standing{ .joint = made->joints.ids()[joint], .setup = setup[joint] };
+        const Shaped shape = std::visit([&](const auto& each) { return formOf(each, *made, standing, *images); }, attachment.shape);
+        if (!shape) {
+            return v3d::type::fail("the attachment '" + attachment.name + "' " + shape.error().reason);
+        }
         made->rig.attachments.push_back(*shape);
         std::vector<std::string>& names = made->rig.slots[*slot].names;
         if (std::ranges::find(names, attachment.name) == names.end()) {

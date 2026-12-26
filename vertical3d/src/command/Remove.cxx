@@ -115,4 +115,14 @@ std::size_t Remove::slots() const noexcept {
     return count;
 }
 
+/**
+ **/
+std::string Remove::lost() const {
+    std::string said;
+    for (const figure::Held& each : figures_) {
+        said += figure::lost(each);
+    }
+    return said;
+}
+
 };  // namespace v3d::editor::command

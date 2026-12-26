@@ -5,17 +5,19 @@
 
 #include "Slots.h"
 
+#include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
-#include <vertical3d/src/scene/evaluation/Evaluation.h>
-#include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Blend.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
-#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Slots.h>
 
@@ -25,13 +27,16 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <utility>
 #include <variant>
 
 #include "Change.h"
+#include "Held.h"
 
+#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat2x2.hpp>
@@ -91,15 +96,33 @@ bool carry(const glm::mat3& by, flat::Region* region) {
 }
 
 /**
- * The matrix of the figure's plane that a joint stands at, at the current frame.
- * @param joint the joint's document id
+ * The same for a mesh, whose joints go on moving its points as they did.
  **/
-glm::mat3 standsAt(const scene::Scene& scene, std::int64_t joint) {
-    const auto found = std::ranges::find(scene.items(), joint, [](const boost::shared_ptr<scene::item::Item>& item) { return item->documentId(); });
-    if (found == scene.items().end()) {
-        return glm::mat3(1.0F);
+void carry(const glm::mat3& by, flat::Mesh* mesh) {
+    mesh->geometry = boost::make_shared<v3d::brep::BRep>(*mesh->geometry);
+    for (v3d::brep::Index id = 0; id < mesh->geometry->vertexCount(); id++) {
+        v3d::brep::Vertex* const vertex = mesh->geometry->vertex(id);
+        vertex->point(glm::vec3(glm::vec2(by * glm::vec3(glm::vec2(vertex->point()), 1.0F)), 0.0F));
     }
-    return scene.evaluate().placed((*found)->id()).flat.value_or(scene::evaluation::Placed::Flat()).joint;
+    mesh->geometry->touch();
+    const glm::mat3 back = glm::inverse(by);
+    for (flat::Mesh::Bind& bind : mesh->binds) {
+        bind.matrix = bind.matrix * back;
+    }
+}
+
+/**
+ * A linked mesh that is not bound and is on another slot than its source, when the slot is that of
+ * either. One of the two cannot move without the other.
+ **/
+const flat::Attachment* linkedAcross(const flat::Setup& setup, std::int64_t slot) {
+    const auto across = [&setup, slot](const flat::Attachment& each) {
+        const auto* const linked = std::get_if<flat::LinkedMesh>(&each.shape);
+        const flat::Attachment* const source = linked == nullptr ? nullptr : setup.attachment(linked->source);
+        return source != nullptr && std::get<flat::Mesh>(source->shape).binds.empty() && (each.slot == slot) != (source->slot == slot);
+    };
+    const auto found = std::ranges::find_if(setup.attachments, across);
+    return found == setup.attachments.end() ? nullptr : &*found;
 }
 
 /**
@@ -108,16 +131,24 @@ glm::mat3 standsAt(const scene::Scene& scene, std::int64_t joint) {
  * @return whether they all do, or whether some would need a shear, or why none can
  **/
 std::expected<bool, v3d::type::Failure> keep(const scene::Scene& scene, const flat::Slot& slot, std::int64_t joint, flat::Setup* setup) {
-    const glm::mat3 from = standsAt(scene, slot.joint);
-    const glm::mat3 to = standsAt(scene, joint);
+    const glm::mat3 from = scene::standsAt(scene, slot.joint);
+    const glm::mat3 to = scene::standsAt(scene, joint);
     if (glm::determinant(to) == 0.0F || glm::determinant(from) == 0.0F) {
         return v3d::type::fail("its parts cannot stay where they are, since a joint is scaled to nothing");
+    }
+    if (const flat::Attachment* const linked = linkedAcross(*setup, slot.id)) {
+        return v3d::type::fail("its parts cannot stay where they are, since the mesh " + linked->name + " is linked to one of another slot and is not bound");
     }
     const glm::mat3 by = glm::inverse(to) * from;
     bool exact = true;
     for (flat::Attachment& each : setup->attachments) {
-        if (flat::Region* const region = std::get_if<flat::Region>(&each.shape); region != nullptr && each.slot == slot.id) {
+        if (each.slot != slot.id) {
+            continue;
+        }
+        if (flat::Region* const region = std::get_if<flat::Region>(&each.shape)) {
             exact = carry(by, region) && exact;
+        } else if (flat::Mesh* const mesh = std::get_if<flat::Mesh>(&each.shape)) {
+            carry(by, mesh);
         }
     }
     return exact;
@@ -142,8 +173,16 @@ Change::Made addSlot(const Change::Subject& subject, const boost::shared_ptr<fla
 Change::Made removeSlot(const Change::Subject& subject) {
     return Change::ofSlot(subject, {}, "remove slot", [&subject](Change::Draft* draft, const flat::Slot* slot) -> Checked {
         const std::int64_t gone = slot->id;
-        draft->setup = scene::slotsOf(draft->setup, [gone](const flat::Slot& each) { return each.id != gone; });
-        draft->said = "removed the slot " + subject.slot + " from " + subject.figure->name();
+        std::set<std::int64_t> shown;
+        for (const flat::Attachment& each : draft->setup.attachments) {
+            if (each.slot == gone) {
+                shown.insert(each.id);
+            }
+        }
+        draft->setup.withoutAttachments(shown);
+        std::erase_if(draft->setup.slots, [gone](const flat::Slot& each) { return each.id == gone; });
+        draft->said = "removed the slot " + subject.slot + " from " + subject.figure->name() +
+            lost({ .figure = subject.figure, .before = subject.figure->setup(), .after = draft->setup });
         return {};
     });
 }

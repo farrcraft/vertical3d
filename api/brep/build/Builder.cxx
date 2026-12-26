@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <numeric>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -276,8 +277,13 @@ std::expected<void, v3d::type::Failure> checkInput(const Polygons& polygons) {
  *
  * @return nothing when every face can be read, or why one cannot
  **/
-std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Winding winding, internal::Faces* faces) {
+std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, const Options& options, internal::Faces* faces) {
     internal::Welder welder(polygons, &faces->positions);
+    if (!options.weld) {
+        faces->positions = polygons.points;
+        faces->vertices.resize(polygons.points.size());
+        std::iota(faces->vertices.begin(), faces->vertices.end(), Index{ 0 });
+    }
     faces->loops.reserve(polygons.counts.size());
     std::size_t next = 0;
     for (std::size_t face = 0; face < polygons.counts.size(); face++) {
@@ -290,7 +296,7 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
                 return v3d::type::fail("face " + std::to_string(face) + " names point " + std::to_string(point) +
                     ", and there are " + std::to_string(polygons.points.size()));
             }
-            const Index vertex = welder.vertex(point);
+            const Index vertex = options.weld ? welder.vertex(point) : point;
             if (loop.empty() || loop.back() != vertex) {
                 loop.push_back(vertex);
                 source.push_back(from);
@@ -309,7 +315,7 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
         if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end()) {
             return v3d::type::fail("face " + std::to_string(face) + " visits one vertex twice");
         }
-        if (winding == Winding::CounterClockwise) {
+        if (options.winding == Winding::CounterClockwise) {
             std::reverse(loop.begin(), loop.end());
             std::reverse(source.begin(), source.end());
         }
@@ -317,7 +323,9 @@ std::expected<void, v3d::type::Failure> readFaces(const Polygons& polygons, Wind
         faces->loops.push_back(std::move(loop));
         faces->sources.push_back(std::move(source));
     }
-    faces->vertices = welder.vertices();
+    if (options.weld) {
+        faces->vertices = welder.vertices();
+    }
     return {};
 }
 
@@ -386,7 +394,7 @@ std::expected<Built, v3d::type::Failure> mesh(const Polygons& polygons, const Op
         return std::unexpected(std::move(checked.error()));
     }
     internal::Faces faces;
-    if (auto read = readFaces(polygons, options.winding, &faces); !read) {
+    if (auto read = readFaces(polygons, options, &faces); !read) {
         return std::unexpected(std::move(read.error()));
     }
     Built built;

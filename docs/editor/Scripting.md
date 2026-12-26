@@ -25,6 +25,8 @@ had been given.
 | `Vector` | an array of three numbers, x, y and z | the active view's camera |
 | `Pair` | an array of two numbers | |
 | `Numbers` | an array of two, three or four numbers | |
+| `Pairs` | an array of arrays of two numbers, of any length, such as points | |
+| `Integers` | an array of whole numbers, of any length | |
 | `Text` | a string | |
 | `Texts` | an array of strings, of any length, such as file names | |
 | `Item` | an item's name | |
@@ -121,6 +123,12 @@ command, is not one, nor is a dialog's button.
 | `region::place` | `figure`, `slot`, `region`, `translation`, `rotation`, `scale`, `size` | [Figures](#figures) |
 | `region::color` | `figure`, `slot`, `region`, `color` | [Figures](#figures) |
 | `region::images` | `figure`, `slot`, `region`, `files`, `shown`, `resize` | [Figures](#figures) |
+| `region::mesh` | `figure`, `slot`, `region`, `points`, `uvs`, `triangles` | [Meshes](#meshes-of-a-figure) |
+| `region::link` | `figure`, `slot`, `region`, `to`, `name`, `files` | [Meshes](#meshes-of-a-figure) |
+| `region::source` | `figure`, `slot`, `region`, `source_slot`, `source` | [Meshes](#meshes-of-a-figure) |
+| `region::bind` | `figure`, `slot`, `region`, `joints` | [Meshes](#meshes-of-a-figure) |
+| `region::unbind` | `figure`, `slot`, `region` | [Meshes](#meshes-of-a-figure) |
+| `region::weigh` | `figure`, `slot`, `region`, `points`, `joint`, `weight`, `normalize` | [Meshes](#meshes-of-a-figure) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
@@ -394,8 +402,9 @@ These commands build a cut-out figure, which [Scene.md](Scene.md#figures) descri
 
 **What they act on.** The `joint` left out is the one selected 2D joint. A figure with one joint at
 its top can be named, or selected, for that joint. The `figure` left out is the one the selection is
-in, and a joint of a figure can be named for it. The `slot` left out is the figure's only one. The
-`region` left out is the one the slot shows, or its only one. Each then fills its parameter.
+in, and a joint of a figure can be named for it. The `slot` left out is the figure's only one, or
+the only one on the selected joint, so a click on a part chooses its slot. The `region` left out is
+the one the slot shows, or its only one. Each then fills its parameter.
 
 **Files.** Each of `files` is an image, from the project's directory or by its whole path. When one
 cannot be read, the command is refused and nothing changes. The scene keeps one image file for each
@@ -434,6 +443,35 @@ A name that is taken is made unique as an item's is. Create > Figure Images is
 `create::figure_images`, which no script can run. It asks for the files with the platform's dialog,
 then runs `figure::add_images` with them in the order of their paths, so the journal lists that
 line.
+
+### Meshes of a figure
+
+These commands make a region a mesh that bends with the figure's joints, as
+[Scene.md](Scene.md#meshes-of-a-figure) describes. The `region` names a mesh as it does a region,
+and the figure, slot and region left out are filled as above. Each is one step of the history.
+
+- **`region::mesh`** makes a region a mesh. Each of `points` is x and y in the space of the slot's
+  joint. Each of `uvs` is the place on the image of the point in the same position, from 0, 0 at the
+  bottom left to 1, 1 at the top right. `triangles` names three points for each triangle, counted
+  from 0. Without `triangles` the points are the outline of one face, in order. Without `uvs` each
+  point shows what the region shows there, and without `points` each lies where the region shows its
+  UV. With none of the three, the mesh is the region's rectangle.
+- **`region::link`** adds a mesh linked to the region, to the slot `to` or the same one. It shows
+  the `files`, or what its source shows, and is called `name` or what its source is.
+- **`region::source`** links a linked mesh to another mesh, `source`, in `source_slot` or its own
+  slot.
+- **`region::bind`** binds a mesh to `joints` at the current frame, and gives each point to its
+  nearest. Left out, they are the joints it is bound to, or all of the figure's. A mesh that is
+  bound already takes the new pose and keeps its weights.
+- **`region::unbind`** lets the mesh follow its slot's joint again. It keeps its weights for the
+  next bind.
+- **`region::weigh`** sets the `weight` of `points` for a `joint` the mesh is bound to. Each point's
+  other joints share the rest, unless `normalize` is false. A point with no other joint stays wholly
+  the joint's, so give it to the other joint instead.
+
+`region::color`, `region::images`, `region::rename` and `region::remove` work on a mesh too.
+`region::place` and the `resize` of `region::images` do not, since a mesh has points and no place or
+size.
 
 ## Setting values by name
 

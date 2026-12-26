@@ -4,12 +4,20 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/animation/rig/attachment/LinkedMesh.h>
+#include <api/animation/rig/attachment/Mesh.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Part.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/Slot.h>
+#include <api/brep/Attributes.h>
+#include <api/brep/build/Builder.h>
+#include <api/brep/build/Built.h>
+#include <api/brep/build/Options.h>
+#include <api/brep/build/Polygons.h>
+#include <api/brep/Layer.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
@@ -19,12 +27,15 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/tests/support/Figures.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -316,6 +327,49 @@ BOOST_AUTO_TEST_CASE(a_figure_with_no_rig_says_why) {
     // a figure that is not in the scene has no joints for its slots
     posed.scene->remove(posed.figure->id());
     BOOST_CHECK(!posed.translated().has_value());
+}
+
+/**
+ * A mesh gives the engine its points in order, one for each UV a point has, with v running down.
+ * Its faces stay in order, and one of more than three sides becomes triangles. A linked mesh names
+ * its source by place, though it comes before it.
+ **/
+BOOST_AUTO_TEST_CASE(a_mesh_is_translated_with_its_seams) {
+    const Puppet puppet;
+    // a square and a triangle that share an edge, where the point at 1, 0 has a UV for each
+    v3d::brep::build::Polygons polygons;
+    polygons.points = { glm::vec3(0.0F), glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(1.0F, 1.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(2.0F, 0.0F, 0.0F) };
+    polygons.counts = { 4, 3 };
+    polygons.indices = { 0, 1, 2, 3, 1, 4, 2 };
+    const std::vector<glm::vec2> uvs{ { 0.0F, 0.0F }, { 0.5F, 0.0F }, { 0.5F, 1.0F }, { 0.0F, 1.0F }, { 0.75F, 0.0F }, { 1.0F, 0.0F }, { 0.5F, 1.0F } };
+    polygons.corners.push_back({ .name = std::string(v3d::brep::Attributes::UV), .domain = v3d::brep::Domain::Corner, .type = v3d::brep::Type::Uv, .values = uvs });
+    const auto built = v3d::brep::build::mesh(polygons, { .winding = v3d::brep::build::Winding::CounterClockwise });
+    BOOST_REQUIRE_MESSAGE(built.has_value(), (built ? std::string() : built.error().reason));
+
+    flat::Setup setup = puppet.figure->setup();
+    const std::vector<std::int64_t> images = setup.attachments[0].images();
+    setup.attachments[1].shape = flat::Mesh{ .geometry = built->mesh, .colour = glm::vec4(0.5F), .images = images };
+    setup.attachments[0].shape = flat::LinkedMesh{ .source = setup.attachments[1].id, .colour = glm::vec4(0.25F), .images = images };
+    const auto taken = puppet.scene->setup(puppet.figure->id(), setup);
+    BOOST_REQUIRE_MESSAGE(taken.has_value(), (taken ? std::string() : taken.error().reason));
+
+    const auto found = figure::Translation::of(figure::Source::of(*puppet.scene, *puppet.figure));
+    BOOST_REQUIRE(found.has_value());
+    const auto& linked = std::get<rig::attachment::LinkedMesh>(found->rig.attachments[0]);
+    BOOST_CHECK_EQUAL(linked.source, 1U);
+    BOOST_CHECK(linked.colour == glm::vec4(0.25F));
+    const auto& mesh = std::get<rig::attachment::Mesh>(found->rig.attachments[1]);
+    BOOST_CHECK(mesh.colour == glm::vec4(0.5F));
+    BOOST_CHECK_EQUAL(mesh.images.images.size(), 1U);
+    BOOST_CHECK(mesh.vertices.influences.empty() && mesh.vertices.binds.empty());
+    BOOST_CHECK(mesh.uvs == (std::vector<glm::vec2>{ { 0.0F, 1.0F }, { 0.5F, 1.0F }, { 0.75F, 1.0F }, { 0.5F, 0.0F }, { 0.0F, 0.0F }, { 1.0F, 1.0F } }));
+    BOOST_REQUIRE_EQUAL(mesh.vertices.positions.size(), 6U);
+    BOOST_CHECK(mesh.vertices.positions[1] == mesh.vertices.positions[2]);
+    BOOST_REQUIRE_EQUAL(mesh.triangles.size(), 9U);
+    // the last face is the last triangle, and has the point of its own UV
+    std::vector<std::uint16_t> last(mesh.triangles.end() - 3, mesh.triangles.end());
+    std::ranges::sort(last);
+    BOOST_CHECK(last == (std::vector<std::uint16_t>{ 2, 3, 5 }));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

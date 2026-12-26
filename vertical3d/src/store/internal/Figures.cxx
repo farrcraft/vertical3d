@@ -5,6 +5,7 @@
 
 #include "Figures.h"
 
+#include <api/brep/BRep.h>
 #include <api/database/Binder.h>
 #include <api/database/Columns.h>
 #include <api/database/Database.h>
@@ -15,6 +16,8 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Blend.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
@@ -23,8 +26,10 @@
 #include <vertical3d/src/store/internal/Inserts.h>
 #include <vertical3d/src/store/internal/Loaded.h>
 #include <vertical3d/src/store/Payload.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -40,6 +45,7 @@
 
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
+#include <glm/mat3x3.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -59,14 +65,29 @@ using v3d::database::Columns;
 constexpr std::int32_t FIGURE_TABLES = 9;
 
 /**
- * The word an attachment's row names a region by.
+ * The words an attachment's row names its kind by.
  **/
 constexpr const char* REGION = "region";
+constexpr const char* MESH = "mesh";
+constexpr const char* LINKED = "linked";
+
+/**
+ * How many numbers a bind's matrix is kept in, which are the first two rows of its three columns.
+ **/
+constexpr std::size_t MATRIX_NUMBERS = 6;
+
+constexpr const char* NOT_NUMBERS = "a number of it is not the finite numbers it should be";
 
 /**
  * The records of every figure of a document, by the figure's document id.
  **/
 using Setups = std::map<std::int64_t, flat::Setup>;
+
+/**
+ * What a row's payload gives, or why it cannot be read.
+ **/
+template <typename T>
+using Parsed = std::expected<T, v3d::type::Failure>;
 
 boost::json::array listed(const glm::vec2& value) {
     return boost::json::array{ value.x, value.y };
@@ -152,33 +173,128 @@ std::expected<void, v3d::type::Failure> readSlot(Columns* row, std::int64_t id, 
 }
 
 /**
- * Add the attachment a row describes, from its columns after the id.
+ * Read what every kind of attachment has: its colour, its images and which of them is shown.
  **/
-std::expected<void, v3d::type::Failure> readAttachment(Columns* row, std::int64_t id, flat::Setup* setup) {
-    flat::Attachment attachment{ .id = id, .name = row->text(), .slot = row->integer(), .shape = {} };
-    if (const std::string kind = row->text(); kind != REGION) {
-        return v3d::type::fail("its kind, " + kind + ", is not one this build reads");
+template <typename Shape>
+Parsed<Shape> readShown(const boost::json::object& payload, Shape shape) {
+    if (!numbers(payload.at("colour"), 4, &shape.colour.r)) {
+        return v3d::type::fail(NOT_NUMBERS);
     }
-    const std::int64_t version = row->integer();
-    const std::expected<boost::json::object, v3d::type::Failure> payload = parse(version, ATTACHMENT_VERSION, row->text(),
-        { "translation", "rotation", "scale", "size", "colour", "images", "shown" });
-    if (!payload) {
-        return std::unexpected(payload.error());
-    }
-    flat::Region region;
-    if (!numbers(payload->at("translation"), 2, &region.translation.x) || !numbers(payload->at("rotation"), 1, &region.rotation) ||
-        !numbers(payload->at("scale"), 2, &region.scale.x) || !numbers(payload->at("size"), 2, &region.size.x) ||
-        !numbers(payload->at("colour"), 4, &region.colour.r)) {
-        return v3d::type::fail("a number of it is not the finite numbers it should be");
-    }
-    const std::int64_t* const shown = payload->at("shown").if_int64();
-    if (!ids(payload->at("images"), &region.images) || shown == nullptr || *shown < 0) {
+    const std::int64_t* const shown = payload.at("shown").if_int64();
+    if (!ids(payload.at("images"), &shape.images) || shown == nullptr || *shown < 0) {
         return v3d::type::fail("its images are not a list of ids and a place in it");
     }
-    region.shown = static_cast<std::size_t>(*shown);
-    attachment.shape = region;
-    setup->attachments.push_back(attachment);
-    return {};
+    shape.shown = static_cast<std::size_t>(*shown);
+    return shape;
+}
+
+Parsed<flat::Region> readRegion(const boost::json::object& payload) {
+    flat::Region region;
+    if (!numbers(payload.at("translation"), 2, &region.translation.x) || !numbers(payload.at("rotation"), 1, &region.rotation) ||
+        !numbers(payload.at("scale"), 2, &region.scale.x) || !numbers(payload.at("size"), 2, &region.size.x)) {
+        return v3d::type::fail(NOT_NUMBERS);
+    }
+    return readShown(payload, region);
+}
+
+/**
+ * Read one of a mesh's binds. Its matrix is six numbers, the first two rows of each column in turn.
+ **/
+Parsed<flat::Mesh::Bind> readBind(const boost::json::value& value) {
+    if (!value.is_object()) {
+        return v3d::type::fail("a bind of it is not an object");
+    }
+    const boost::json::object& fields = value.as_object();
+    return exactly(fields, { "group", "joint", "matrix" }).and_then([&fields]() -> Parsed<flat::Mesh::Bind> {
+        const std::int64_t* const joint = fields.at("joint").if_int64();
+        std::array<float, MATRIX_NUMBERS> read{};
+        if (!fields.at("group").is_string() || joint == nullptr || !numbers(fields.at("matrix"), read.size(), read.data())) {
+            return v3d::type::fail("a bind of it is not a weight group, a joint and a matrix");
+        }
+        const glm::mat3 matrix(glm::vec3(read[0], read[1], 0.0F), glm::vec3(read[2], read[3], 0.0F), glm::vec3(read[4], read[5], 1.0F));
+        return flat::Mesh::Bind{ .group = std::string(word(fields.at("group"))), .joint = *joint, .matrix = matrix };
+    });
+}
+
+Parsed<flat::Mesh> readMesh(const boost::json::object& payload, const Records& records) {
+    const std::int64_t* const id = payload.at("geometry").if_int64();
+    flat::Mesh mesh{ .geometry = id == nullptr ? boost::shared_ptr<v3d::brep::BRep>() : records.geometry(*id) };
+    if (!mesh.geometry) {
+        return v3d::type::fail("its geometry is not one the document holds");
+    }
+    if (!payload.at("binds").is_array()) {
+        return v3d::type::fail("its binds are not a list");
+    }
+    for (const boost::json::value& each : payload.at("binds").as_array()) {
+        const Parsed<flat::Mesh::Bind> bind = readBind(each);
+        if (!bind) {
+            return std::unexpected(bind.error());
+        }
+        mesh.binds.push_back(*bind);
+    }
+    return readShown(payload, mesh);
+}
+
+Parsed<flat::LinkedMesh> readLinked(const boost::json::object& payload) {
+    const std::int64_t* const source = payload.at("source").if_int64();
+    if (source == nullptr) {
+        return v3d::type::fail("its source is not an id");
+    }
+    return readShown(payload, flat::LinkedMesh{ .source = *source });
+}
+
+/**
+ * Add the attachment a row describes, from its columns after the id.
+ * @param records the geometries the document holds
+ **/
+std::expected<void, v3d::type::Failure> readAttachment(Columns* row, std::int64_t id, const Records& records, flat::Setup* setup) {
+    flat::Attachment attachment{ .id = id, .name = row->text(), .slot = row->integer(), .shape = {} };
+    const std::string kind = row->text();
+    const std::int64_t version = row->integer();
+    const std::string text = row->text();
+    const auto keep = [&attachment](const auto& shape) { attachment.shape = shape; };
+    std::expected<void, v3d::type::Failure> read;
+    if (kind == REGION) {
+        read = parse(version, ATTACHMENT_VERSION, text, { "translation", "rotation", "scale", "size", "colour", "images", "shown" })
+            .and_then(readRegion).transform(keep);
+    } else if (kind == MESH) {
+        read = parse(version, ATTACHMENT_VERSION, text, { "geometry", "binds", "colour", "images", "shown" })
+            .and_then([&records](const boost::json::object& payload) { return readMesh(payload, records); }).transform(keep);
+    } else if (kind == LINKED) {
+        read = parse(version, ATTACHMENT_VERSION, text, { "source", "colour", "images", "shown" }).and_then(readLinked).transform(keep);
+    } else {
+        read = v3d::type::fail("its kind, " + kind + ", is not one this build reads");
+    }
+    if (read) {
+        setup->attachments.push_back(attachment);
+    }
+    return read;
+}
+
+/**
+ * The word an attachment's row has for its kind, and what its payload has that the other kinds' do
+ * not.
+ **/
+std::pair<const char*, boost::json::object> rowOf(const flat::Region& region, const Records& /*records*/) {
+    return { REGION, { { "translation", listed(region.translation) }, { "rotation", region.rotation }, { "scale", listed(region.scale) },
+        { "size", listed(region.size) } } };
+}
+
+std::pair<const char*, boost::json::object> rowOf(const flat::Mesh& mesh, const Records& records) {
+    boost::json::array binds;
+    for (const flat::Mesh::Bind& bind : mesh.binds) {
+        boost::json::array matrix;
+        for (int column = 0; column < 3; column++) {
+            matrix.push_back(bind.matrix[column].x);
+            matrix.push_back(bind.matrix[column].y);
+        }
+        binds.push_back(boost::json::object{ { "group", bind.group }, { "joint", bind.joint }, { "matrix", matrix } });
+    }
+    return { MESH, { { "geometry", records.idOf(*mesh.geometry) }, { "binds", binds } } };
+}
+
+std::pair<const char*, boost::json::object> rowOf(const flat::LinkedMesh& linked, const Records& /*records*/) {
+    return { LINKED, { { "source", linked.source } } };
 }
 
 /**
@@ -263,7 +379,8 @@ std::expected<void, v3d::type::Failure> loadFigures(v3d::database::Database* dat
         const std::expected<void, v3d::type::Failure> read =
             readTable(database, "slot", readSlot, "SELECT figure, id, name, joint, type_version, payload FROM slots ORDER BY figure, position, id", &setups)
             .and_then([&]() {
-                return readTable(database, "attachment", readAttachment,
+                return readTable(database, "attachment",
+                    [loaded](Columns* row, std::int64_t id, flat::Setup* setup) { return readAttachment(row, id, loaded->records, setup); },
                     "SELECT figure, id, name, slot, kind, type_version, payload FROM attachments ORDER BY figure, position, id", &setups);
             })
             .and_then([&]() {
@@ -310,7 +427,7 @@ std::expected<void, v3d::type::Failure> loadFigures(v3d::database::Database* dat
 
 /**
  **/
-bool storeFigure(Inserts* inserts, const scene::item::Item& item) {
+bool storeFigure(Inserts* inserts, const Records& records, const scene::item::Item& item) {
     if (item.kind() != scene::item::Item::Kind::Figure) {
         return true;
     }
@@ -329,11 +446,15 @@ bool storeFigure(Inserts* inserts, const scene::item::Item& item) {
     position = 0;
     // an attachment's row names its slot's, so the slots are written first
     return slots && std::ranges::all_of(setup.attachments, [&](const flat::Attachment& attachment) {
-        const flat::Region& region = std::get<flat::Region>(attachment.shape);
-        const boost::json::object payload{ { "translation", listed(region.translation) }, { "rotation", region.rotation }, { "scale", listed(region.scale) },
-            { "size", listed(region.size) }, { "colour", listed(region.colour) }, { "images", listed(region.images) }, { "shown", region.shown } };
+        const auto [kind, payload] = std::visit([&records](const auto& shape) {
+            auto made = rowOf(shape, records);
+            made.second["colour"] = listed(shape.colour);
+            made.second["images"] = listed(shape.images);
+            made.second["shown"] = shape.shown;
+            return made;
+        }, attachment.shape);
         return Binder(&inserts->attachment).integer(figure).integer(attachment.id).integer(position++).text(attachment.name).integer(attachment.slot)
-            .text(REGION).integer(ATTACHMENT_VERSION).text(boost::json::serialize(payload)).run();
+            .text(kind).integer(ATTACHMENT_VERSION).text(boost::json::serialize(payload)).run();
     }) && std::ranges::all_of(setup.skins, [&](const flat::Skin& skin) {
         const boost::json::object payload{ { "attachments", listed(skin.attachments) } };
         // the first skin is the default one, so its place is kept as well

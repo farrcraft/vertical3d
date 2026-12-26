@@ -186,7 +186,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [5b](#step-5--the-figure-in-the-views) | The figure drawn and picked | `src/view`, `src/tool`, `src/Renderer` | — | done |
 | [6](#step-6--points-with-a-bind) | Points with a bind, in the engine | `api/animation/rig`, `api/asset/media` | 0334 | done |
 | [7a](#step-7--mesh-attachments) | The record: a mesh attachment's shape | `docs/adr` | **0340** | done |
-| [7b](#step-7--mesh-attachments) | Meshes and linked meshes | `src/scene`, `src/store`, `src/command`, `src/app` | 0340, 0334, 0335 | open |
+| [7b](#step-7--mesh-attachments) | Meshes and linked meshes | `src/scene`, `src/store`, `src/command`, `src/app` | 0340, 0334, 0335 | done |
 | [7c](#step-7--mesh-attachments) | Clipping, boxes, points and paths | `src/scene`, `src/store`, `src/command`, `src/view` | 0340 | open |
 | [8](#step-8--skins) | Skins | `src/scene`, `src/store`, `src/command`, `src/app` | 0338 | open |
 | [9a](#step-9--a-figure-in-the-panels) | A figure in the outliner | `src/control` | — | open |
@@ -916,6 +916,30 @@ accepted. It also rejects an outline whose triangles are worked out.
 
 Cases bend a weighted strip of an image and hold each point to `rig::parts()`. They bind at a pose
 that is not the setup pose, change the source of a linked mesh, and save and undo each.
+
+**State, 2026-12-26: 7b is done.** An attachment can be a `flat::Mesh` or a `flat::LinkedMesh`. The
+rules are in [Scene.md](../editor/Scene.md#meshes-of-a-figure), and the commands in
+[Scripting.md](../editor/Scripting.md#meshes-of-a-figure). The code is in `src/scene/item/flat/`,
+`src/scene/figure/Shape`, `src/command/figure/Meshes`, `src/store/internal/` and
+`src/app/rig/MeshCommands`. The cases are in `tests/command/figure/MeshesTest.cxx` and beside the
+code of each part.
+
+* **A source that is deleted takes its links along**, and the message names them. A deleted joint
+  is unbound from the meshes that stay.
+* **`brep::build::Options::weld`** turned off keeps points that lie in one place apart.
+
+What later steps need to know:
+
+* **For step 7c.** A new shape needs an overload in each of `Shape.cxx`, `Translation.cxx`,
+  `store/internal/Figures.cxx`, `scene/Slots.cxx` and `Setup.cxx`. `bindMesh()` and `weighMesh()`
+  act on a `flat::Mesh` and its binds alone.
+* **For step 8.** A linked mesh can share its source with a slot of another name, or of the same
+  name in another skin. `linkMesh()` puts the new one in the default skin.
+* **For steps 9 and 10.** No panel shows a mesh yet, and no view selects its points. A script gives
+  and weighs them by number.
+* **For step 13.** `brep::build::mesh()` refuses two triangles that run along an edge the same way,
+  and an edge of three triangles. `makeMesh()` turns triangles to one side. A reader has to split
+  the points of a mesh that folds over itself or shares an edge three times.
 
 **7c. Clipping, boxes, points and paths.**
 

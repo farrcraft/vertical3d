@@ -101,11 +101,17 @@ declare namespace project {
 
 declare namespace region {
     function add(args?: { figure?: string; slot?: string; files?: string[]; name?: string }): void;
+    function bind(args?: { figure?: string; slot?: string; region?: string; joints?: string[] }): void;
     function color(args?: { figure?: string; slot?: string; region?: string; color?: [number, number] | [number, number, number] | [number, number, number, number] }): void;
     function images(args?: { figure?: string; slot?: string; region?: string; files?: string[]; shown?: number; resize?: boolean }): void;
+    function link(args?: { figure?: string; slot?: string; region?: string; to?: string; name?: string; files?: string[] }): void;
+    function mesh(args?: { figure?: string; slot?: string; region?: string; points?: [number, number][]; uvs?: [number, number][]; triangles?: number[] }): void;
     function place(args?: { figure?: string; slot?: string; region?: string; translation?: [number, number]; rotation?: number; scale?: [number, number]; size?: [number, number] }): void;
     function remove(args?: { figure?: string; slot?: string; region?: string }): void;
     function rename(args?: { figure?: string; slot?: string; region?: string; name?: string }): void;
+    function source(args?: { figure?: string; slot?: string; region?: string; source_slot?: string; source?: string }): void;
+    function unbind(args?: { figure?: string; slot?: string; region?: string }): void;
+    function weigh(args?: { figure?: string; slot?: string; region?: string; points?: number[]; joint?: string; weight?: number; normalize?: boolean }): void;
 }
 
 declare namespace render {

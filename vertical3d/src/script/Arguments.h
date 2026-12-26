@@ -14,6 +14,7 @@
 #include "Parameter.h"
 
 #include <boost/json.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::script {
@@ -64,6 +65,13 @@ class Arguments final {
      * which fills nothing.
      **/
     std::vector<float> numbers(std::string_view name) const;
+
+    /**
+     * The whole numbers, or the pairs, given for a parameter that takes a list of them, or none
+     * when it was left out, which fills nothing.
+     **/
+    std::vector<int> integers(std::string_view name) const;
+    std::vector<glm::vec2> pairs(std::string_view name) const;
 
     /**
      * The strings given for a parameter of texts, items, parts or keys, or those fill makes.

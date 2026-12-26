@@ -19,6 +19,8 @@
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -28,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <boost/filesystem.hpp>
@@ -162,6 +165,26 @@ inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& r
 }
 
 /**
+ * Whether a figure holds the slots, attachments and skins of a setup, with the same geometry in
+ * each mesh.
+ **/
+inline void sameSetup(const v3d::editor::scene::item::flat::Figure& figure, const v3d::editor::scene::item::flat::Setup& right) {
+    namespace flat = v3d::editor::scene::item::flat;
+    const flat::Setup& left = figure.setup();
+    flat::Setup actual = right;
+    BOOST_REQUIRE_EQUAL(left.attachments.size(), actual.attachments.size());
+    for (std::size_t place = 0; place < left.attachments.size(); place++) {
+        const auto* const expected = std::get_if<flat::Mesh>(&left.attachments[place].shape);
+        if (auto* const mesh = std::get_if<flat::Mesh>(&actual.attachments[place].shape); mesh != nullptr && expected != nullptr) {
+            sameGeometry(*expected->geometry, *mesh->geometry);
+            sameAttributes(*expected->geometry, *mesh->geometry);
+            mesh->geometry = expected->geometry;
+        }
+    }
+    BOOST_CHECK(left == actual);
+}
+
+/**
  * Whether two items are the same document item: kind, document id, name, placement, and what the
  * kind holds, all exactly. Their run ids differ, because a read makes new items.
  **/
@@ -234,7 +257,7 @@ inline void same(const boost::shared_ptr<v3d::editor::scene::item::Item>& left, 
             break;
         }
         case v3d::editor::scene::item::Item::Kind::Figure:
-            BOOST_CHECK(v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(left)->setup() ==
+            sameSetup(*v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(left),
                 v3d::editor::scene::item::as<v3d::editor::scene::item::flat::Figure>(right)->setup());
             break;
     }

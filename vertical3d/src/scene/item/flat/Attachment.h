@@ -8,7 +8,10 @@
 #include <cstdint>
 #include <string>
 #include <variant>
+#include <vector>
 
+#include "LinkedMesh.h"
+#include "Mesh.h"
 #include "Region.h"
 
 namespace v3d::editor::scene::item::flat {
@@ -24,7 +27,7 @@ struct Attachment final {
     /**
      * What it shows, of any kind there is.
      **/
-    using Shape = std::variant<Region>;
+    using Shape = std::variant<Region, Mesh, LinkedMesh>;
 
     std::int64_t id = 0;        /**< unique within the document, and never reused in it **/
     std::string name;
@@ -32,6 +35,11 @@ struct Attachment final {
     Shape shape;
 
     bool operator==(const Attachment& other) const = default;
+
+    /**
+     * @return the id of each part of an image it shows, whatever kind it is
+     **/
+    const std::vector<std::int64_t>& images() const;
 };
 
 };  // namespace v3d::editor::scene::item::flat

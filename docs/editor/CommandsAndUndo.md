@@ -113,7 +113,8 @@ attributes from before the change and from after it. `Document::weigh()` does th
 it. [Scene.md](Scene.md#changing-weights-in-the-editor) says what a change does.
 
 A change to a figure's slots, attachments or skins records one `command::figure::Change`. The
-functions of `command/figure/Slots.h` and `Regions.h` each make one and leave the scene as it is.
+functions of `command/figure/Slots.h`, `Regions.h` and `Meshes.h` each make one and leave the scene
+as it is.
 They refuse and report no change as those of `command::Material` do. The command holds the figure's
 whole setup from before the change and from after it, with each image file it added or read again.
 `Document::figure()` does the change and records it. An undo takes out the image files the change
@@ -225,7 +226,8 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `deform::DeformerCommands` | `deform::*` |
 | `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
 | `rig::WeightCommands` | `weight::*`, `select::weight_group` and `select::unweighted` |
-| `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, `slot::*` and `region::*` |
+| `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, `slot::*` and the `region::*` that any region takes |
+| `rig::MeshCommands` | `region::mesh`, `region::link`, `region::source`, `region::bind`, `region::unbind` and `region::weigh` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*`, the fixed views and `view::camera::figure` |
 | `AreaCommands` | `area::*` |

@@ -18,6 +18,7 @@
 #include <vertical3d/src/script/Arguments.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -45,6 +46,21 @@ boost::shared_ptr<scene::item::flat::Figure> selectedFigure(const scene::Scene& 
         found = figure;
     }
     return found;
+}
+
+/**
+ * The name of a figure's only slot, or of the only one on the joint that is selected alone. It is
+ * empty when there is neither.
+ **/
+std::string onlySlot(const scene::Scene& scene, const scene::item::flat::Figure& figure) {
+    const std::vector<scene::item::flat::Slot>& slots = figure.setup().slots;
+    if (slots.size() == 1) {
+        return slots.front().name;
+    }
+    const scene::Items selected = scene.selection();
+    const std::int64_t joint = selected.size() == 1 ? selected.front()->documentId() : 0;
+    return std::ranges::count(slots, joint, &scene::item::flat::Slot::joint) == 1 ? std::ranges::find(slots, joint, &scene::item::flat::Slot::joint)->name
+        : std::string();
 }
 
 };  // namespace
@@ -98,11 +114,11 @@ Subjected slotNamed(const document::Document& document, script::Arguments* argum
     if (!figure) {
         return v3d::type::fail(what + ": there is no figure called " + named);
     }
-    const std::vector<scene::item::flat::Slot>& slots = figure->setup().slots;
-    if (!arguments->has("slot") && slots.size() != 1) {
-        return v3d::type::fail(what + ": " + figure->name() + " has " + (slots.empty() ? "no slot" : "several slots, so name one"));
+    const auto only = [&]() { return onlySlot(scene, *figure); };
+    if (!arguments->has("slot") && only().empty()) {
+        return v3d::type::fail(what + ": " + figure->name() + " has " + (figure->setup().slots.empty() ? "no slot" : "several slots, so name one"));
     }
-    return command::figure::Change::Subject{ .scene = document.scene(), .figure = figure, .slot = arguments->text("slot", [&slots]() { return slots.front().name; }) };
+    return command::figure::Change::Subject{ .scene = document.scene(), .figure = figure, .slot = arguments->text("slot", only) };
 }
 
 /**

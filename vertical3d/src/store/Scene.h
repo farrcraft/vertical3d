@@ -38,7 +38,8 @@ namespace v3d::editor::store {
  *
  * A mesh's geometry is a record of its own, with its topology in blobs, and each mesh item's
  * payload refers to one by id. Mesh items that share a BRep refer to one record, and read back
- * sharing one BRep. A geometry no item refers to is not written. The geometry's record names its
+ * sharing one BRep. The payload of a figure's mesh attachment refers to one in the same way. A
+ * geometry nothing refers to is not written. The geometry's record names its
  * material slots and its weight groups, and each mesh item's payload refers to the material of each
  * slot by its id.
  *

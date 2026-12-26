@@ -21,6 +21,8 @@
 #include <api/render/tests/device/support/Headless.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/figure/Rigs.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -218,6 +220,39 @@ BOOST_AUTO_TEST_CASE(a_figure_is_drawn_as_the_engine_draws_it) {
             BOOST_CHECK_GT(different(*pictures[one], *pictures[two]), 20U);
         }
     }
+}
+
+/**
+ * Regions made meshes and bound to their joints are drawn as the regions were, and bend with one of
+ * the joints as the engine draws them.
+ **/
+BOOST_AUTO_TEST_CASE(a_bent_mesh_is_drawn_as_the_engine_draws_it) {
+    namespace figure = v3d::editor::command::figure;
+    v3d::test::Headless headless(colourFormat, size, size);
+    CutOut cut("mesh_pass");
+    pose(&cut, {});
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const boost::shared_ptr<v3d::image::Image> regions = drawn(&headless, "figure_regions", { views(&parts, cut) });
+    // the case's scene, which outlives the commands
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene(boost::shared_ptr<void>(), &cut.scene);
+    const auto done = [](const figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    for (const char* const name : { "body", "arm", "hand" }) {
+        const figure::Change::Subject subject{ .scene = scene, .figure = cut.figure, .slot = name, .region = name };
+        done(figure::makeMesh(subject, {}));
+        done(figure::bindMesh(subject, {}));
+    }
+    BOOST_CHECK_LE(different(*drawn(&headless, "figure_meshes", { views(&parts, cut) }), *regions), 4U);
+
+    const boost::shared_ptr<flat::Joint> arm = v3d::editor::scene::item::as<flat::Joint>(cut.scene.named("arm"));
+    done(figure::weighMesh({ .scene = scene, .figure = cut.figure, .slot = "body", .region = "body" }, { .points = { 2, 3 }, .joint = arm, .weight = 0.5F }));
+    arm->pose({ .own = { .translation = glm::vec2(0.4F, 0.3F), .rotation = -40.0F } });
+    const boost::shared_ptr<v3d::image::Image> bent = drawn(&headless, "figure_bent", { views(&parts, cut) });
+    BOOST_CHECK_GT(different(*bent, *regions), 100U);
+    BOOST_CHECK_EQUAL(different(*bent, *drawn(&headless, "figure_bent_engine", { engine(&headless, cut) })), 0U);
+    BOOST_CHECK(cut.reports.empty());
 }
 
 /**

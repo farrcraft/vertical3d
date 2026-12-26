@@ -413,10 +413,10 @@ BOOST_AUTO_TEST_CASE(a_joint_with_slots_does_not_leave_its_figure) {
     const std::size_t depth = edited.history()->undoDepth();
     const v3d::editor::document::Outcome out = edited.reparent(puppet.body, nullptr);
     BOOST_REQUIRE(!out.has_value());
-    BOOST_CHECK_EQUAL(out.error().reason, "parent: body cannot leave its figure, since arm, body stand on it or beneath it");
+    BOOST_CHECK_EQUAL(out.error().reason, "parent: body cannot leave its figure, since arm, body use it or a joint beneath it");
     const v3d::editor::document::Outcome grouped = edited.group({ puppet.arm });
     BOOST_REQUIRE(!grouped.has_value());
-    BOOST_CHECK_EQUAL(grouped.error().reason, "group: arm cannot leave its figure, since arm stands on it or beneath it");
+    BOOST_CHECK_EQUAL(grouped.error().reason, "group: arm cannot leave its figure, since arm uses it or a joint beneath it");
     BOOST_CHECK_EQUAL(edited.history()->undoDepth(), depth);
     BOOST_CHECK(edited.scene()->parent(puppet.arm->id()) == puppet.body);
     BOOST_CHECK(edited.reparent(puppet.arm, puppet.figure).has_value());

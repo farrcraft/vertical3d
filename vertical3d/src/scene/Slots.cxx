@@ -5,8 +5,11 @@
 
 #include "Slots.h"
 
+#include <api/brep/BRep.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
@@ -18,9 +21,13 @@
 #include <expected>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_set>
+#include <variant>
 #include <vector>
+
+#include <boost/make_shared.hpp>
 
 namespace v3d::editor::scene {
 
@@ -29,8 +36,10 @@ namespace v3d::editor::scene {
 item::flat::Setup slotsOf(const item::flat::Setup& setup, const std::function<bool(const item::flat::Slot& slot)>& taken) {
     item::flat::Setup found = setup;
     std::erase_if(found.slots, [&taken](const item::flat::Slot& slot) { return !taken(slot); });
-    // no slot stands on joint 0, so this drops only what has lost its slot
-    found.withoutJoints({ 0 });
+    std::erase_if(found.attachments, [&found](const item::flat::Attachment& each) { return found.slot(each.slot) == nullptr; });
+    for (item::flat::Skin& skin : found.skins) {
+        std::erase_if(skin.attachments, [&found](std::int64_t id) { return found.attachment(id) == nullptr; });
+    }
     return found;
 }
 
@@ -39,16 +48,29 @@ item::flat::Setup slotsOf(const item::flat::Setup& setup, const std::function<bo
 item::flat::Setup renumbered(const item::flat::Setup& setup, const std::map<std::int64_t, std::int64_t>& joints, std::int64_t* next) {
     item::flat::Setup made = setup;
     std::map<std::int64_t, std::int64_t> ids;
+    const auto by = [](const std::map<std::int64_t, std::int64_t>& numbers, std::int64_t id) {
+        const auto found = numbers.find(id);
+        return found == numbers.end() ? id : found->second;
+    };
     for (item::flat::Slot& slot : made.slots) {
         ids[slot.id] = *next;
         slot.id = (*next)++;
-        const auto joint = joints.find(slot.joint);
-        slot.joint = joint == joints.end() ? slot.joint : joint->second;
+        slot.joint = by(joints, slot.joint);
     }
     for (item::flat::Attachment& attachment : made.attachments) {
         ids[attachment.id] = *next;
         attachment.id = (*next)++;
         attachment.slot = ids.at(attachment.slot);
+    }
+    for (item::flat::Attachment& attachment : made.attachments) {
+        if (auto* const mesh = std::get_if<item::flat::Mesh>(&attachment.shape)) {
+            mesh->geometry = boost::make_shared<v3d::brep::BRep>(*mesh->geometry);
+            for (item::flat::Mesh::Bind& bind : mesh->binds) {
+                bind.joint = by(joints, bind.joint);
+            }
+        } else if (auto* const linked = std::get_if<item::flat::LinkedMesh>(&attachment.shape)) {
+            linked->source = by(ids, linked->source);
+        }
     }
     for (item::flat::Skin& skin : made.skins) {
         for (std::int64_t& held : skin.attachments) {
@@ -56,6 +78,26 @@ item::flat::Setup renumbered(const item::flat::Setup& setup, const std::map<std:
         }
     }
     return made;
+}
+
+/**
+ **/
+std::string parted(const item::flat::Setup& setup, const std::set<std::int64_t>& moving) {
+    const auto goes = [&setup, &moving](const item::flat::Attachment& attachment) { return moving.contains(setup.slot(attachment.slot)->joint); };
+    for (const item::flat::Attachment& attachment : setup.attachments) {
+        const std::string named = "the mesh " + attachment.name + " of the slot " + setup.slot(attachment.slot)->name;
+        const bool going = goes(attachment);
+        const auto* const mesh = std::get_if<item::flat::Mesh>(&attachment.shape);
+        const auto apart = [&moving, going](const item::flat::Mesh::Bind& bind) { return moving.contains(bind.joint) != going; };
+        if (mesh != nullptr && std::ranges::any_of(mesh->binds, apart)) {
+            return named + " is bound to joints that would be in two figures";
+        }
+        const auto* const linked = std::get_if<item::flat::LinkedMesh>(&attachment.shape);
+        if (linked != nullptr && goes(*setup.attachment(linked->source)) != going) {
+            return named + " is linked to one that would be in another figure";
+        }
+    }
+    return {};
 }
 
 /**

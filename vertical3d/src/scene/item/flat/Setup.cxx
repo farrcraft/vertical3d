@@ -18,6 +18,8 @@
 #include <vector>
 
 #include "Attachment.h"
+#include "LinkedMesh.h"
+#include "Mesh.h"
 #include "Region.h"
 #include "Skin.h"
 #include "Slot.h"
@@ -90,6 +92,28 @@ std::expected<void, v3d::type::Failure> checkSlots(const Setup& setup, std::set<
 }
 
 /**
+ * Whether a shape can be shown. A failure follows the attachment's name.
+ **/
+std::expected<void, v3d::type::Failure> checkShape(const Setup& /*setup*/, const Region& region) {
+    return region.valid() ? std::expected<void, v3d::type::Failure>() : v3d::type::fail("has no image, no size, or a number that is not finite");
+}
+
+std::expected<void, v3d::type::Failure> checkShape(const Setup& /*setup*/, const Mesh& mesh) {
+    return mesh.check();
+}
+
+std::expected<void, v3d::type::Failure> checkShape(const Setup& setup, const LinkedMesh& linked) {
+    if (!linked.valid()) {
+        return v3d::type::fail("has no image, or a number that is not finite");
+    }
+    const Attachment* const source = setup.attachment(linked.source);
+    if (source == nullptr || !std::holds_alternative<Mesh>(source->shape)) {
+        return v3d::type::fail("is linked to an attachment that is not a mesh of the figure");
+    }
+    return {};
+}
+
+/**
  * Whether each attachment has a name, an id of its own, a slot and a shape that can be shown.
  * @param ids the ids seen, which the attachments' join
  **/
@@ -104,9 +128,9 @@ std::expected<void, v3d::type::Failure> checkAttachments(const Setup& setup, std
         if (!fresh(attachment.id, ids)) {
             return v3d::type::fail(called(setup, attachment) + " has no id of its own");
         }
-        const bool valid = std::visit([](const auto& shape) { return shape.valid(); }, attachment.shape);
-        if (!valid) {
-            return v3d::type::fail(called(setup, attachment) + " has no image, no size, or a number that is not finite");
+        const auto shown = std::visit([&setup](const auto& shape) { return checkShape(setup, shape); }, attachment.shape);
+        if (!shown) {
+            return v3d::type::fail(called(setup, attachment) + " " + shown.error().reason);
         }
     }
     return {};
@@ -153,12 +177,38 @@ const Skin* Setup::skin(std::int64_t id) const noexcept {
 
 /**
  **/
-void Setup::withoutJoints(const std::set<std::int64_t>& joints) {
-    std::erase_if(slots, [&joints](const Slot& slot) { return joints.contains(slot.joint); });
-    std::erase_if(attachments, [this](const Attachment& attachment) { return slot(attachment.slot) == nullptr; });
+void Setup::withoutAttachments(const std::set<std::int64_t>& ids) {
+    std::erase_if(attachments, [&ids](const Attachment& each) {
+        const LinkedMesh* const linked = std::get_if<LinkedMesh>(&each.shape);
+        return ids.contains(each.id) || (linked != nullptr && ids.contains(linked->source));
+    });
+    Given given;
     for (Skin& skin : skins) {
         std::erase_if(skin.attachments, [this](std::int64_t id) { return attachment(id) == nullptr; });
+        for (const std::int64_t id : skin.attachments) {
+            given.insert({ attachment(id)->slot, attachment(id)->name });
+        }
     }
+    for (Slot& slot : slots) {
+        if (!given.contains({ slot.id, slot.shows })) {
+            slot.shows.clear();
+        }
+    }
+}
+
+/**
+ **/
+void Setup::withoutJoints(const std::set<std::int64_t>& joints) {
+    std::erase_if(slots, [&joints](const Slot& slot) { return joints.contains(slot.joint); });
+    std::set<std::int64_t> gone;
+    for (Attachment& each : attachments) {
+        if (slot(each.slot) == nullptr) {
+            gone.insert(each.id);
+        } else if (Mesh* const mesh = std::get_if<Mesh>(&each.shape)) {
+            std::erase_if(mesh->binds, [&joints](const Mesh::Bind& bind) { return joints.contains(bind.joint); });
+        }
+    }
+    withoutAttachments(gone);
 }
 
 /**
@@ -213,10 +263,15 @@ std::expected<void, v3d::type::Failure> Setup::check(const Around& around) const
         if (attachment.id >= around.next) {
             return v3d::type::fail(called(*this, attachment) + " has an id the document has not given");
         }
-        const Region* const region = std::get_if<Region>(&attachment.shape);
-        const auto held = [&around](std::int64_t id) { return around.images.contains(id); };
-        if (region != nullptr && !std::ranges::all_of(region->images, held)) {
+        const std::vector<std::int64_t>& images = attachment.images();
+        const bool shown = std::ranges::all_of(images, [&around](std::int64_t id) { return around.images.contains(id); });
+        if (!shown) {
             return v3d::type::fail(called(*this, attachment) + " shows an image the document does not hold");
+        }
+        const Mesh* const mesh = std::get_if<Mesh>(&attachment.shape);
+        const bool within = mesh == nullptr || std::ranges::all_of(mesh->binds, [&around](const Mesh::Bind& bind) { return around.joints.contains(bind.joint); });
+        if (!within) {
+            return v3d::type::fail(called(*this, attachment) + " is bound to a joint that is not in the figure");
         }
     }
     for (const Skin& skin : skins) {

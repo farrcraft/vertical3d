@@ -18,7 +18,6 @@
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/RigNames.h>
@@ -29,6 +28,7 @@
 #include <vertical3d/src/store/codec/MeshCodec.h>
 #include <vertical3d/src/store/internal/Deformers.h>
 #include <vertical3d/src/store/internal/Figures.h>
+#include <vertical3d/src/store/internal/Geometries.h>
 #include <vertical3d/src/store/internal/Images.h>
 #include <vertical3d/src/store/internal/Inserts.h>
 #include <vertical3d/src/store/internal/Loaded.h>
@@ -325,20 +325,6 @@ std::expected<void, v3d::type::Failure> loadGeometry(v3d::database::Database* da
 }
 
 /**
- * Whether every geometry the document holds is one a mesh item refers to.
- **/
-bool referred(const internal::Loaded& loaded) {
-    std::set<const v3d::brep::BRep*> shown;
-    for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
-        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-        if (mesh && loaded.records.idOf(*mesh->geometry()) != 0) {
-            shown.insert(mesh->geometry().get());
-        }
-    }
-    return shown.size() == loaded.records.geometries();
-}
-
-/**
  * Every item a document holds, with its parent, and the next id.
  **/
 std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, std::int32_t version, internal::Loaded* loaded) {
@@ -377,9 +363,6 @@ std::expected<void, v3d::type::Failure> load(v3d::database::Database* database, 
     }
     if (!trees(*loaded)) {
         return v3d::type::fail("its parents do not form a set of trees");
-    }
-    if (!referred(*loaded)) {
-        return v3d::type::fail("it holds geometry no mesh refers to");
     }
 
     // a blob no item's codec read is data this build does not read
@@ -575,15 +558,15 @@ bool storeItem(internal::Inserts* inserts, const Records& records, const boost::
         .integer(item->shown().views ? 1 : 0).integer(item->shown().renders ? 1 : 0).run()) {
         return false;
     }
-    return internal::storeDeformers(inserts, *item) && internal::storeFigure(inserts, *item) && std::ranges::all_of(writer.buffers(*item), [&](const Buffer& buffer) {
+    return internal::storeDeformers(inserts, *item) && internal::storeFigure(inserts, records, *item) && std::ranges::all_of(writer.buffers(*item), [&](const Buffer& buffer) {
         return Binder(&inserts->buffer).integer(item->documentId()).text(buffer.role)
             .integer(static_cast<std::int64_t>(buffer.count)).blob(buffer.data).run();
     });
 }
 
 /**
- * Write each geometry the scene's mesh items show that is new or has changed since the
- * geometries saved, and delete each saved one no item shows any more. A geometry the document
+ * Write each geometry the scene's items show that is new or has changed since the geometries
+ * saved, and delete each saved one no item shows any more. A geometry the document
  * holds keeps its id, and a new one takes an id above every id saved.
  *
  * @param records set to every geometry the document will hold, by id
@@ -599,12 +582,15 @@ bool storeGeometry(internal::Writes* writes, const scene::Scene& scene, const Sc
         }
         next = std::max(next, id + 1);
     }
+    std::vector<boost::shared_ptr<v3d::brep::BRep>> shown;
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
-        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-        if (!mesh || records->idOf(*mesh->geometry()) != 0) {
+        const std::vector<boost::shared_ptr<v3d::brep::BRep>> named = internal::geometriesOf(*item);
+        shown.insert(shown.end(), named.begin(), named.end());
+    }
+    for (const boost::shared_ptr<v3d::brep::BRep>& geometry : shown) {
+        if (records->idOf(*geometry) != 0) {
             continue;
         }
-        const boost::shared_ptr<v3d::brep::BRep>& geometry = mesh->geometry();
         const auto found = held.find(geometry.get());
         const bool known = found != held.end();
         const std::int64_t id = known ? found->second : next++;
@@ -636,7 +622,7 @@ bool storeGeometry(internal::Writes* writes, const scene::Scene& scene, const Sc
 
 /**
  * Write the scene's changes since the items saved, or every item when nothing is saved, the
- * geometry its mesh items show, and the next id. A deleted row takes its blobs with it.
+ * geometry its items show, and the next id. A deleted row takes its blobs with it.
  *
  * @param saved the items as the document holds them, which a whole write has emptied
  * @param after the items as the document will hold them once this commits
@@ -779,6 +765,7 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
         .and_then([&]() { return load(&database, version, &loaded); })
         .and_then([&]() { return internal::loadImages(&database, version, &loaded); })
         .and_then([&]() { return internal::loadFigures(&database, version, &loaded); })
+        .and_then([&]() { return internal::referred(loaded); })
         .and_then([&]() { return internal::loadDeformers(&database, version, scene->kinds(), &loaded); })
         .and_then([&]() { return loadAnimation(&database, version, &loaded); })
         .and_then([&]() { return loadSettings(&database, &loaded); });
@@ -847,10 +834,10 @@ std::expected<void, v3d::type::Failure> Scene::read(const std::string& path, sce
     // a geometry at an earlier version keeps its id, and the next write rewrites it at this one
     geometries_.clear();
     for (const boost::shared_ptr<scene::item::Item>& item : loaded.items) {
-        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
-        if (const std::int64_t id = mesh ? loaded.records.idOf(*mesh->geometry()) : 0; id != 0) {
-            geometries_[id] = SavedGeometry{ .geometry = mesh->geometry(), .changes = mesh->geometry()->changes(),
-                .current = !loaded.olderGeometry.contains(id) };
+        for (const boost::shared_ptr<v3d::brep::BRep>& geometry : internal::geometriesOf(*item)) {
+            if (const std::int64_t id = loaded.records.idOf(*geometry); id != 0) {
+                geometries_[id] = SavedGeometry{ .geometry = geometry, .changes = geometry->changes(), .current = !loaded.olderGeometry.contains(id) };
+            }
         }
     }
     logger_->get()->info("read {} items from {}", scene->count(), path);

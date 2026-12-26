@@ -77,6 +77,10 @@ bool Parent::carry() {
     for (const boost::shared_ptr<scene::item::flat::Joint>& joint : scene::flatJoints(*scene_, item_)) {
         moving.insert(joint->documentId());
     }
+    refused_ = scene::parted(from->setup(), moving);
+    if (!refused_.empty()) {
+        return false;
+    }
     figure::Held left{ .figure = from, .before = from->setup(), .after = from->setup() };
     left.after.withoutJoints(moving);
     figure::Held taken{ .figure = to, .before = to->setup(), .after = to->setup() };

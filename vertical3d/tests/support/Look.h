@@ -5,12 +5,18 @@
 
 #pragma once
 
+#include <api/brep/Attributes.h>
+#include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/weight/Influence.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Blend.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
@@ -28,6 +34,37 @@
 namespace v3d::editor::test {
 
 /**
+ * Write what a region or a mesh of a figure has of its own.
+ **/
+inline void look(const v3d::editor::scene::item::flat::Region& region, std::ostringstream* made) {
+    *made << " at " << region.translation.x << " " << region.translation.y << " turned " << region.rotation << " by " << region.scale.x << " " << region.scale.y
+          << " of " << region.size.x << " " << region.size.y;
+}
+
+inline void look(const v3d::editor::scene::item::flat::Mesh& mesh, std::ostringstream* made) {
+    const v3d::brep::BRep& geometry = *mesh.geometry;
+    const auto* const weights = geometry.attributes().values<v3d::brep::weight::Influences>(v3d::brep::Attributes::WEIGHTS);
+    *made << " a mesh of " << geometry.faceCount();
+    for (v3d::brep::Index id = 0; id < geometry.vertexCount(); id++) {
+        *made << " (" << geometry.vertex(id)->point().x << " " << geometry.vertex(id)->point().y << " " << geometry.vertex(id)->point().z;
+        for (const v3d::brep::weight::Influence& each : weights == nullptr ? v3d::brep::weight::Influences() : (*weights)[id]) {
+            *made << " " << geometry.groups()[each.group] << " " << each.weight;
+        }
+        *made << ")";
+    }
+    for (const v3d::editor::scene::item::flat::Mesh::Bind& bind : mesh.binds) {
+        *made << " bound " << bind.group << " to " << bind.joint;
+        for (int column = 0; column < 3; column++) {
+            *made << " " << bind.matrix[column].x << " " << bind.matrix[column].y;
+        }
+    }
+}
+
+inline void look(const v3d::editor::scene::item::flat::LinkedMesh& linked, std::ostringstream* made) {
+    *made << " linked to " << linked.source;
+}
+
+/**
  * Write a figure's records, a line for each.
  **/
 inline void look(const v3d::editor::scene::item::flat::Setup& setup, std::ostringstream* made) {
@@ -38,11 +75,12 @@ inline void look(const v3d::editor::scene::item::flat::Setup& setup, std::ostrin
              << slot.colour.b << " " << slot.colour.a << " " << (slot.dark ? slot.dark->r : -1.0F) << " " << flat::name(slot.blend) << "\n";
     }
     for (const flat::Attachment& each : attachments) {
-        const flat::Region& region = std::get<flat::Region>(each.shape);
-        *made << "  region " << each.id << " " << each.name << " in " << each.slot << " at " << region.translation.x << " " << region.translation.y << " turned "
-             << region.rotation << " by " << region.scale.x << " " << region.scale.y << " of " << region.size.x << " " << region.size.y << " " << region.colour.r
-             << " " << region.colour.a << " shows " << region.shown << " of";
-        for (const std::int64_t image : region.images) {
+        *made << "  region " << each.id << " " << each.name << " in " << each.slot;
+        std::visit([made](const auto& shape) {
+            look(shape, made);
+            *made << " " << shape.colour.r << " " << shape.colour.a << " shows " << shape.shown << " of";
+        }, each.shape);
+        for (const std::int64_t image : each.images()) {
             *made << " " << image;
         }
         *made << "\n";

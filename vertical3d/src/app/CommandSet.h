@@ -22,6 +22,7 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
+#include <vertical3d/src/app/rig/MeshCommands.h>
 #include <vertical3d/src/app/rig/WeightCommands.h>
 #include <vertical3d/src/app/ToolCommands.h>
 #include <vertical3d/src/app/Tools.h>
@@ -127,6 +128,7 @@ class CommandSet final {
     AreaCommands areas_;
     project::FileChoice choice_;
     rig::FigureCommands figures_;
+    rig::MeshCommands meshes_;
     project::WorkspaceSwitcher workspaces_;
     project::Files files_;
     PlaybackCommands playback_;

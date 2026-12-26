@@ -9,10 +9,12 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
+#include <glm/mat3x3.hpp>
 
 namespace v3d::editor::scene {
 
@@ -26,8 +28,9 @@ namespace v3d::editor::scene {
 boost::shared_ptr<item::flat::Figure> figureWith(const Scene& scene, const boost::shared_ptr<item::Item>& item);
 
 /**
- * The slots that would lose their joint if an item went beneath another. They stand on the item, or
- * on a 2D joint beneath it, and that joint would leave the figure that holds them.
+ * The slots that would lose a joint if an item went beneath another. They stand on the item, or on
+ * a 2D joint beneath it, or have a mesh bound to one of these. That joint would leave the figure
+ * that holds them.
  *
  * @param item what is to move
  * @param parent what it is to go beneath, or none
@@ -35,5 +38,13 @@ boost::shared_ptr<item::flat::Figure> figureWith(const Scene& scene, const boost
  *         figure, or that stays in its figure
  **/
 std::vector<std::string> cutOff(const Scene& scene, const boost::shared_ptr<item::Item>& item, const boost::shared_ptr<item::Item>& parent);
+
+/**
+ * From the space of a 2D joint to its figure's, at the current frame.
+ *
+ * @param joint the joint's document id
+ * @return the matrix, or one that changes nothing for a joint that is not in the scene
+ **/
+glm::mat3 standsAt(const Scene& scene, std::int64_t joint);
 
 };  // namespace v3d::editor::scene

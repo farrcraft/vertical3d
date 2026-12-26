@@ -163,6 +163,15 @@
                     { "label": "Normalize", "type": "action", "context": "weight", "command": "normalize" },
                     { "label": "Smooth", "type": "action", "context": "weight", "command": "smooth" }
                   ]
+                },
+                {
+                  "label": "Figure Mesh",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Make Mesh", "type": "action", "context": "region", "command": "mesh" },
+                    { "label": "Bind to Joints", "type": "action", "context": "region", "command": "bind" },
+                    { "label": "Unbind", "type": "action", "context": "region", "command": "unbind" }
+                  ]
                 }
               ]
             },

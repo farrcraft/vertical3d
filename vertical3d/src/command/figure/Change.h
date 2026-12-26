@@ -34,8 +34,9 @@ namespace v3d::editor::command::figure {
  * give the figure either. An image file it added goes with an undo. A file is named by its whole
  * path in the command, and as the project names it in the scene.
  *
- * The functions of Slots.h and Regions.h make one. Each leaves what the scene holds as it is, and
- * redo() makes the change. A new record takes the document's next id when the change is made up.
+ * The functions of Slots.h, Regions.h and Meshes.h make one. Each leaves what the scene holds as
+ * it is, and redo() makes the change. A new record takes the document's next id when the change is
+ * made up.
  **/
 class Change final : public Command {
  public:
@@ -62,6 +63,18 @@ class Change final : public Command {
         std::int64_t next;                          /**< the next document id to give a new record **/
         std::string said{};                         /**< what the change did, in words **/
         std::vector<Records::Change> images{};
+
+        /**
+         * A name for an attachment of a slot, made unique in the slot as Scene::unused() makes it.
+         * @param id the attachment it is for, whose own name is free, or 0 for a new one
+         **/
+        std::string available(std::int64_t slot, const std::string& wanted, std::int64_t id) const;
+
+        /**
+         * Add an attachment to a slot and to the default skin.
+         * @return its name, which available() makes
+         **/
+        std::string add(std::int64_t slot, const std::string& wanted, const scene::item::flat::Attachment::Shape& shape);
     };
 
     /**

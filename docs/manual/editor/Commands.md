@@ -153,7 +153,7 @@ region.place({ slot: "arm", translation: [0.5, 0], rotation: 30 });
 ```
 
 A relative file is read from the project's directory. Add `figure` when neither the figure nor a
-joint of it is selected.
+joint of it is selected. The `slot` can be left out when it is the only one on the selected joint.
 
 | Command | What it does |
 |---|---|
@@ -173,6 +173,13 @@ joint of it is selected.
 | `region.place()` | Sets the `translation`, `rotation`, `scale` and `size` of the `region` on its joint |
 | `region.color()` | Tints the `region` with a `color` |
 | `region.images()` | Shows other `files`, sets which is `shown`, or with `resize: true` takes the image's size |
+| `region.mesh()` | Makes the `region` a mesh, from `points`, `uvs` and `triangles`, or as its own rectangle |
+| `region.bind()`, `region.unbind()` | Binds the mesh to `joints` where they stand now, or lets it follow the joint of its slot alone |
+| `region.weigh()` | Sets the `weight` of `points` of the mesh for a `joint` |
+| `region.link()` | Adds a mesh that shares the shape of the `region` to the slot `to`, with other `files` |
+| `region.source()` | Links a linked mesh to another mesh, `source`, in `source_slot` |
+
+A mesh has no place or size of its own, so `region.place()` and `resize` do not work on one.
 
 ## Build a material
 

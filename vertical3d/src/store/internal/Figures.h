@@ -10,6 +10,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/store/internal/Inserts.h>
 #include <vertical3d/src/store/internal/Loaded.h>
+#include <vertical3d/src/store/Records.h>
 
 #include <cstdint>
 #include <expected>
@@ -25,8 +26,8 @@ inline constexpr std::int64_t ATTACHMENT_VERSION = 1;
 inline constexpr std::int64_t SKIN_VERSION = 1;
 
 /**
- * Give each figure a document holds its slots, attachments and skins, once its items, their parents
- * and its image files are read.
+ * Give each figure a document holds its slots, attachments and skins, once its geometries, its
+ * items, their parents and its image files are read.
  *
  * @param version the version of the document's tables
  * @return nothing, or a failure that names the record that cannot be read, or the figure whose
@@ -38,8 +39,9 @@ inline constexpr std::int64_t SKIN_VERSION = 1;
  * Write the records of an item, whose row is written and holds none. An item that is not a figure
  * has none to write.
  *
+ * @param records the geometries the document will hold, which has every one the item names
  * @return whether each row was written
  **/
-bool storeFigure(Inserts* inserts, const scene::item::Item& item);
+bool storeFigure(Inserts* inserts, const Records& records, const scene::item::Item& item);
 
 };  // namespace v3d::editor::store::internal

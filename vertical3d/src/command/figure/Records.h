@@ -55,6 +55,11 @@ class Records final {
     [[nodiscard]] std::expected<std::int64_t, v3d::type::Failure> whole(const Picture& picture, std::int64_t* next);
 
     /**
+     * The same for each of some pictures, in their order.
+     **/
+    [[nodiscard]] std::expected<std::vector<std::int64_t>, v3d::type::Failure> wholes(const std::vector<Picture>& pictures, std::int64_t* next);
+
+    /**
      * Take the size a picture has now, for a file that has a record.
      *
      * @return nothing, or a failure when a rectangle of the file is no longer within it

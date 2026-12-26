@@ -68,6 +68,9 @@ that section to its version, and the section becomes the release's notes.
   change them with undo. Modify > Weights has Add Group, Normalize and Smooth. Select > Unweighted
   Points and `select::weight_group` select points by their groups. An older build does not open a
   document saved by this one.
+- An image of a cut-out figure can become a mesh that bends with the figure's joints. Modify >
+  Figure Mesh makes, binds and unbinds one. Scripts also set its points and weights and link meshes,
+  with `region.mesh()`, `region.bind()`, `region.weigh()`, `region.link()` and `region.source()`.
 - moya renders UsdSkel characters. A mesh bent by a skeleton, by blend shapes or by both renders
   deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
 

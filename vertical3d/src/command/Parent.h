@@ -32,7 +32,8 @@ namespace v3d::editor::command {
  *
  * A joint that goes to another figure takes the slots on it and beneath it along, with their
  * attachments. They go in front of that figure's slots and into its default skin. A joint that
- * slots stand on goes nowhere but to a figure.
+ * slots stand on, or that a mesh is bound to, goes nowhere but to a figure. It does not go there
+ * where that would bind a mesh to joints of two figures, or part a linked mesh from its source.
  *
  * Everything is worked out when the command is made, from the scene as it stands then, and
  * redo() and undo() only apply it.

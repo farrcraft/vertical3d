@@ -15,9 +15,11 @@
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <expected>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <utility>
 
 #include "Held.h"
@@ -34,6 +36,27 @@ Change::Change(const Subject& subject, const boost::shared_ptr<const store::Proj
     project_(project),
     name_(name),
     held_({ .figure = subject.figure, .before = subject.figure->setup(), .after = subject.figure->setup() }) {
+}
+
+/**
+ **/
+std::string Change::Draft::available(std::int64_t slot, const std::string& wanted, std::int64_t id) const {
+    std::unordered_set<std::string> taken;
+    for (const scene::item::flat::Attachment& each : setup.attachments) {
+        if (each.slot == slot && each.id != id) {
+            taken.insert(each.name);
+        }
+    }
+    return scene::Scene::unused(wanted, taken);
+}
+
+/**
+ **/
+std::string Change::Draft::add(std::int64_t slot, const std::string& wanted, const scene::item::flat::Attachment::Shape& shape) {
+    const std::string name = available(slot, wanted, 0);
+    setup.attachments.push_back({ .id = next++, .name = name, .slot = slot, .shape = shape });
+    setup.skins.front().attachments.push_back(setup.attachments.back().id);
+    return name;
 }
 
 /**

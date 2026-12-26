@@ -125,6 +125,7 @@ v3d_add_test(vertical3d
 	"command/ParentTest.cxx"
 	"command/DuplicateTest.cxx"
 	"command/RemoveTest.cxx"
+	"command/figure/MeshesTest.cxx"
 	"command/figure/RegionsTest.cxx"
 	"command/figure/SlotsTest.cxx"
 	"command/ShowTest.cxx"

@@ -13,6 +13,8 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Duplicate.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Linking.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Picture.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/figure/Showing.h>
@@ -105,6 +107,14 @@ Outcome Document::addRegion(const command::figure::Change::Subject& subject, con
     return figure(command::figure::addRegion(subject, project_, *read, name));
 }
 
+Outcome Document::linkMesh(const command::figure::Change::Subject& subject, const command::figure::Linking& linking, const std::vector<std::string>& files) {
+    const Pictures read = pictures(files);
+    if (!read) {
+        return v3d::type::fail("link mesh: " + read.error().reason);
+    }
+    return figure(command::figure::linkMesh(subject, project_, { .slot = linking.slot, .name = linking.name, .pictures = *read }));
+}
+
 Outcome Document::showImages(const command::figure::Change::Subject& subject, const Shown& shown) {
     std::vector<std::string> files = shown.files;
     if (shown.resize && files.empty() && subject.figure) {
@@ -145,7 +155,7 @@ Outcome Document::remove(const scene::Items& items) {
         return v3d::type::fail("delete: items are deleted, and none was given");
     }
     const std::string slots = command->slots() == 0 ? "" : " and " + counted(command->slots(), "slot", "slots") + " that stood on them";
-    return commit(command, "deleted " + Document::items(command->size()) + slots);
+    return commit(command, "deleted " + Document::items(command->size()) + slots + command->lost());
 }
 
 std::expected<void, v3d::type::Failure> Document::saveAs(const boost::filesystem::path& directory) {

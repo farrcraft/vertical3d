@@ -37,6 +37,7 @@ views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.p
 areas_(parts.places),
 choice_({ .reporter = parts.reporter, .dialog = parts.dialog, .prompt = parts.prompt }),
 figures_({ .reporter = parts.reporter, .document = parts.document, .choice = choice_ }),
+meshes_({ .reporter = parts.reporter, .document = parts.document }),
 workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .choice = choice_ }),
 files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .transform = parts.tools.transform, .choice = choice_, .prompt = parts.prompt },
     &workspaces_),
@@ -54,6 +55,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     joints_.registerCommands(table);
     weights_.registerCommands(table);
     figures_.registerCommands(table);
+    meshes_.registerCommands(table);
     tools_.registerCommands(table);
     views_.registerCommands(table);
     areas_.registerCommands(table);

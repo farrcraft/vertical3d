@@ -133,6 +133,8 @@ append exactly what they are given, which an operation on a mesh uses. The one e
 - Points at exactly the same position become one vertex, and -0 counts as 0.
 - `build::Options::winding` says which way the input's faces run seen from outside. A
   counter-clockwise face is reversed.
+- `build::Options::weld`, which is on, makes one vertex of points that lie in one place. With it off
+  each point is a vertex of its own, and has the number it was given as.
 - `build::Options::joinTriangles` joins pairs of triangles back into quads. A pair is joined
   across the edge they share when that edge is the longest of each, the quad is convex, and the
   normals differ by no more than `joinAngle`. They are not joined where their corners at either
@@ -907,7 +909,8 @@ it, and `Scene::setup()` puts another in its place.
 - **The setup draw order** is the order of the slots in the list, the back first.
 - **An attachment** belongs to one slot. A `flat::Region` is a rectangle that shows an image. It has
   a translation, an angle, a scale and a size in its joint's space, and a colour. It can hold a
-  sequence of images, of which it shows one at rest.
+  sequence of images, of which it shows one at rest. The other two are
+  [meshes](#meshes-of-a-figure).
 - **A skin** is a set of the figure's attachments. The first is the default skin, which every figure
   has. A slot shows an attachment by name, and the skin says which attachment has the name. Two
   attachments of a slot can share a name when no skin holds both.
@@ -915,8 +918,9 @@ it, and `Scene::setup()` puts another in its place.
   be one of the figure's, an image has to be in the scene, and the name a slot shows has to be one
   that some skin gives it. `Setup::check()` holds every rule.
 - **A joint keeps its slots.** Removing a joint from the scene takes out the slots on it, their
-  attachments and what the skins hold of them. A joint that slots stand on, or that is above one,
-  can go to another figure, and nowhere else. The slots on it and beneath it go along, to the front
+  attachments and what the skins hold of them. A joint that slots stand on, that a mesh is bound to,
+  or that is above such a joint, can go to another figure, and nowhere else. The slots on it and
+  beneath it go along, to the front
   of that figure's draw order and into its default skin, with new names where theirs are taken. One
   whose attachments another skin of the old figure holds stays, and the refusal names the skin.
   `scene::cutOff()` names the slots a move would cut off.
@@ -926,13 +930,59 @@ it, and `Scene::setup()` puts another in its place.
   beneath it. An export to glTF or USD notes the slots it leaves out. A render draws none of what
   its slots show. The views do, as [below](#figures-in-a-view).
 
+#### Meshes of a figure
+
+An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` holds a
+`brep::BRep`, the same geometry a mesh item has, with its images, its colour and its binds.
+
+- **The geometry** gives the points, the UVs and the weights, each where [Meshes](#meshes) has it.
+  Every point lies in the plane z = 0, in the space of the slot's joint. The geometry can have other
+  parts, such as an edge the artist set. Points can lie in one place and stay apart, as the lips of
+  a closed mouth do. `Meshes.h` makes the geometry with `brep::build::Options::weld` off.
+- **A bind** ties one of the geometry's weight groups to a joint of the figure. Its matrix takes a
+  point to that joint's space as the joint stood when it was bound. A point goes where the joints
+  it is weighed to take it, and its weights are scaled to sum to one. A point in no bound group
+  follows the slot's joint, and so does the whole of a mesh with no binds.
+- **A linked mesh**, a `flat::LinkedMesh`, takes the geometry, the weights and the binds of another
+  mesh of the figure, its source. It has images and a colour of its own. A change to the source
+  shows in it at once. One whose source has no binds starts where the source rests and moves with
+  its own slot. The source is a mesh and never a linked one.
+- **A mesh is refused** without geometry, faces, UVs or an image, with a point outside the plane or
+  with more than 65536 points, which is all the engine's indices reach. A bind has to name a group
+  the geometry has and a joint of the figure, each once.
+- **A source that goes takes its linked meshes along**, whether its attachment, its slot or its
+  joint is removed, and the message names them. An undo brings all of them back.
+- **A joint that goes is unbound.** The meshes bound to it lose that bind and keep their weights,
+  and the message names them. The points weighed to it alone then follow the slot's joint.
+- **A joint does not leave a mesh behind.** A move to another figure is refused when a mesh would be
+  bound to the joints of two figures, or linked to a mesh of another. `scene::parted()` finds one.
+- **A command changes a copy of the geometry**, so an undo puts back the one from before.
+
+**Binding.** `command/figure/Meshes.h` makes and changes the meshes.
+
+- **A region becomes a mesh** with `makeMesh()`. With nothing given it is the region's rectangle in
+  two triangles, and looks as the region did. Points given without UVs show what the region shows
+  there, and UVs given without points lie where the region shows them.
+- **`bindMesh()` binds at the pose shown**, and no point moves. Each point that no bound group
+  weighs yet goes wholly to the joint whose bone is nearest it, from the joint to its tip. Bound
+  again, a mesh keeps its weights and takes the new pose.
+- **`weighMesh()` sets the weight** of points for one joint. The other joints of each point share
+  what is left, unless it is told not to normalize.
+- **A slot that moves to another joint in place** keeps its meshes where they are, whatever shear
+  that needs. It is refused when a linked mesh with no binds has its source on another slot, since
+  one of the two would move.
+
+**The engine's copy.** `scene/figure/Shape.h` gives the engine a mesh as vertices, triangles and
+influences. A point with several UVs is several vertices to it. A UV's v runs up from the bottom of
+an image in the geometry, and down from the top in the engine.
+
 **Image files.** The scene holds one `image::File` for each image its figures show, in a list of
 their own as materials are. It has a UUID, a name no other has, the file's path, its size in pixels
 and how many pixels make a unit. It holds no pixels.
 
-- **Its parts** are what a region shows. An `image::Part` is the whole image or a rectangle of it,
-  in pixels from the top left corner, with a document id and a name. A region names the part by its
-  id, so a file that moves is changed in one place.
+- **Its parts** are what an attachment shows. An `image::Part` is the whole image or a rectangle of
+  it, in pixels from the top left corner, with a document id and a name. A region names the part by
+  its id, so a file that moves is changed in one place.
 - **The path** is relative to the project's directory for a file inside it, and whole for any other.
   `store::entryOf()` makes it and `store::fileOf()` finds the file again. Save As changes the paths
   so that they name the same files from the new project.
@@ -1012,6 +1062,7 @@ made orthographic. A saved layout keeps the name of the view and not its place, 
 
 Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md),
 [ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md),
+[ADR-0340](../adr/editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md),
 [ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
 
 ### Copying and deleting
@@ -1027,8 +1078,12 @@ cannot call a function named `delete`, so the command is `remove`.
   in the rig.
 - **A copied joint** takes copies of the slots on it and beneath it, to the front of the figure's
   draw order. A name that is taken gains a number, for a slot and for a joint in the rig.
+- **A copied mesh of a figure** has geometry of its own. It is bound to the copies of the joints
+  that were copied with it, and to the originals of the others. A linked one is linked to the copy
+  of its source, or to the source itself when that was not copied.
 - **A deleted joint** takes the slots on it and beneath it out of its figure, with their attachments
-  and what the skins hold of them. The message counts them.
+  and what the skins hold of them. The message counts them, and names
+  [the meshes that were linked or bound](#meshes-of-a-figure) to what went.
 - **An undo of a deletion** puts every item back in its place in the scene's order, with its parent,
   its curves and its slots. Materials and image files stay in the scene all along.
 

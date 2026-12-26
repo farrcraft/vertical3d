@@ -48,8 +48,16 @@ struct Setup final {
     const Skin* skin(std::int64_t id) const noexcept;
 
     /**
-     * Take out the slots that stand on any of these joints, with their attachments and what the
-     * skins hold of them.
+     * Take out some attachments, with every linked mesh whose source goes, and what the skins hold
+     * of them. A slot whose attachment no skin gives it any more shows nothing.
+     *
+     * @param ids the attachments' ids. An id the setup has no attachment of is left out
+     **/
+    void withoutAttachments(const std::set<std::int64_t>& ids);
+
+    /**
+     * Take out the slots that stand on any of these joints, with their attachments as
+     * withoutAttachments() takes them. A mesh that stays is bound to none of the joints.
      **/
     void withoutJoints(const std::set<std::int64_t>& joints);
 
@@ -57,15 +65,17 @@ struct Setup final {
      * Whether the records agree with each other. There is a default skin. Every id is above zero
      * and is one record's alone. Every record has a name, which is unique among the slots and among
      * the skins. An attachment is on a slot there is. A skin holds an attachment once, and no two
-     * of one slot with one name. A slot shows a name that a skin gives it. Every number is finite.
+     * of one slot with one name. A slot shows a name that a skin gives it. A linked mesh names a
+     * mesh of the figure that is not itself linked. Every mesh passes Mesh::check(). Every number is
+     * finite.
      *
      * @return nothing, or a failure that names the record that is wrong
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> check() const;
 
     /**
-     * Whether what the records refer to is there as well: each slot's joint, each image, and an id
-     * the document has given.
+     * Whether what the records refer to is there as well: each slot's joint, each joint a
+     * mesh is bound to, each image, and an id the document has given.
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> check(const Around& around) const;
 };

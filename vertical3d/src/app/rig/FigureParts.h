@@ -40,7 +40,7 @@ using Subjected = std::expected<command::figure::Change::Subject, v3d::type::Fai
 /**
  * The slot that "slot" names of the figure that "figure" names. The figure can be named by one of
  * its joints. Left out, it is the figure the selection is in, and the slot is the figure's only
- * one. Each then fills its parameter.
+ * one, or the only one on the joint that is selected alone. Each then fills its parameter.
  **/
 [[nodiscard]] Subjected slotNamed(const document::Document& document, script::Arguments* arguments, const std::string& what);
 

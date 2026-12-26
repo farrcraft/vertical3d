@@ -5,7 +5,11 @@
 
 #include "Scenes.h"
 
+#include <api/brep/Primitives.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
@@ -13,12 +17,14 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Scene.h>
 #include <vertical3d/tests/support/Figures.h>
 
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +32,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::store::scenes {
@@ -104,6 +111,96 @@ BOOST_AUTO_TEST_CASE(store_saves_a_figure_test) {
     BOOST_REQUIRE(puppet.scene->removeImage(puppet.atlas->id));
     saved(0U, 1U);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM image_parts"), 0);
+}
+
+/**
+ * A figure's meshes come back with their geometry, weights and binds, linked meshes with their
+ * source, and a mesh item with its own geometry. A geometry is a row of its own that goes once
+ * nothing shows it.
+ **/
+BOOST_AUTO_TEST_CASE(store_saves_the_meshes_of_a_figure) {
+    namespace figure = v3d::editor::command::figure;
+    const Scratch scratch("figure_meshes");
+    const Puppet puppet;
+    puppet.scene->add(boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube()));
+    puppet.arm->pose({ .own = { .rotation = 30.0F }, .rest = { .translation = glm::vec2(0.3F, 0.1F), .rotation = 11.0F } });
+    v3d::editor::store::Scene store(logger());
+    const auto done = [&](const figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+        BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+        BOOST_CHECK(!store.written().whole);
+        BOOST_CHECK_EQUAL(store.written().rows, 1U);
+        readsBack(scratch, *puppet.scene);
+        return *made;
+    };
+    const auto geometries = [&]() { return query(scratch, "SELECT count(*) FROM geometry"); };
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
+    done(figure::makeMesh(torso, {}));
+    BOOST_CHECK_EQUAL(geometries(), 2);
+    done(figure::bindMesh(torso, {}));
+    done(figure::weighMesh(torso, { .points = { 0, 2 }, .joint = puppet.arm, .weight = 0.3F }));
+    done(figure::linkMesh(torso, {}, { .slot = "arm", .name = "patch" }));
+    BOOST_CHECK_EQUAL(geometries(), 2);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM attachments WHERE kind = 'mesh'"), 1);
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM attachments WHERE kind = 'linked'"), 1);
+
+    // a scene that was read goes on from what it read
+    v3d::editor::store::Scene again(logger());
+    v3d::editor::scene::Scene scene;
+    BOOST_REQUIRE(again.read(scratch.path(), &scene).has_value());
+    BOOST_REQUIRE(again.write(scratch.path(), scene).has_value());
+    BOOST_CHECK_EQUAL(again.written().rows + again.written().geometries, 0U);
+
+    // removed, saved and put back, it is written again
+    const boost::shared_ptr<figure::Change> removed = done(figure::removeRegion(torso));
+    BOOST_CHECK_EQUAL(geometries(), 1);
+    removed->undo();
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    BOOST_CHECK_EQUAL(geometries(), 2);
+    readsBack(scratch, *puppet.scene);
+}
+
+/**
+ * A document whose mesh attachment is broken is refused, with a reason that says what is wrong.
+ **/
+BOOST_AUTO_TEST_CASE(store_refuses_a_broken_mesh_of_a_figure) {
+    namespace figure = v3d::editor::command::figure;
+    const std::vector<std::pair<std::string, std::string>> broken{
+        { "its geometry is not one the document holds", "UPDATE attachments SET payload = json_set(payload, '$.geometry', 900) WHERE kind = 'mesh'" },
+        { "its binds are not a list", "UPDATE attachments SET payload = json_set(payload, '$.binds', 3) WHERE kind = 'mesh'" },
+        { "a bind of it is not an object", "UPDATE attachments SET payload = json_set(payload, '$.binds[0]', 3) WHERE kind = 'mesh'" },
+        { "a bind of it is not a weight group, a joint and a matrix",
+            "UPDATE attachments SET payload = json_set(payload, '$.binds[0].matrix', json('[1, 0, 0]')) WHERE kind = 'mesh'" },
+        { "is bound to a joint that is not in the figure", "UPDATE attachments SET payload = json_set(payload, '$.binds[0].joint', 900) WHERE kind = 'mesh'" },
+        { "which it does not have", "UPDATE attachments SET payload = json_set(payload, '$.binds[0].group', 'leg') WHERE kind = 'mesh'" },
+        { "a number of it is not", "UPDATE attachments SET payload = json_set(payload, '$.colour', 1) WHERE kind = 'mesh'" },
+        { "its source is not an id", "UPDATE attachments SET payload = json_set(payload, '$.source', 'torso') WHERE kind = 'linked'" },
+        { "is linked to an attachment that is not a mesh", "UPDATE attachments SET payload = json_set(payload, '$.source', slot) WHERE kind = 'linked'" },
+        { "it holds geometry no mesh refers to", "DELETE FROM attachments WHERE kind != 'region'; UPDATE slots SET payload = json_set(payload, '$.shows', ''); "
+            "UPDATE skins SET payload = json('{\"attachments\": []}')" },
+    };
+    for (const auto& [reason, sql] : broken) {
+        BOOST_TEST_CONTEXT(sql) {
+            const Scratch scratch("figure_mesh_broken");
+            const Puppet puppet;
+            const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
+            const std::vector<std::function<figure::Change::Made()>> makes{ [&]() { return figure::makeMesh(torso, {}); },
+                [&]() { return figure::bindMesh(torso, {}); }, [&]() { return figure::linkMesh(torso, {}, { .slot = "arm" }); } };
+            for (const auto& make : makes) {
+                const figure::Change::Made made = make();
+                BOOST_REQUIRE(made.has_value());
+                (*made)->redo();
+            }
+            BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->write(scratch.path(), *puppet.scene).has_value());
+            alter(scratch, "PRAGMA foreign_keys = OFF; " + sql);
+            v3d::editor::scene::Scene kept;
+            const std::expected<void, v3d::type::Failure> read = boost::make_shared<v3d::editor::store::Scene>(logger())->read(scratch.path(), &kept);
+            BOOST_REQUIRE(!read.has_value());
+            BOOST_CHECK_MESSAGE(read.error().reason.find(reason) != std::string::npos, read.error().reason);
+        }
+    }
 }
 
 /**

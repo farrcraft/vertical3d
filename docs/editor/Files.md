@@ -110,8 +110,8 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `payload` | `shows`, the name of the attachment shown at rest, or empty. `colour`, four numbers. `dark`, three numbers or `null`. `blend`: `normal`, `additive`, `multiply` or `screen` |
 | `attachments` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The position is its place among the figure's attachments |
 | | `slot` | The id of its slot, in the same figure |
-| | `kind` | `region` |
-| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest |
+| | `kind` | `region`, `mesh` or `linked` |
+| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest. A mesh has `geometry`, the id of its geometry, and `binds` in place of the first four: a list of objects, each with a weight `group`, a `joint` by its id and a `matrix` of six numbers, its three columns of x and y. A linked mesh has `source`, the id of the mesh it takes its shape from, in place of those four |
 | `skins` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The skin at position 0 is the default one |
 | | `payload` | `attachments`, a list of the ids of the attachments it holds |
 
@@ -225,7 +225,7 @@ caller's bug and throws `std::invalid_argument`.
 - an attribute's domain or type is not one there is, its name is empty or another attribute's,
   or it does not hold one value for each part of its domain
 - the geometry fails `BRep::validate()`
-- a geometry is one no mesh names, or a blob belongs to no geometry
+- a geometry is one no mesh names, and no mesh of a figure either, or a blob belongs to no geometry
 - a curve item's blobs do not hold as many points, handles, weights and knots as its curves say,
   a type or handle type is not one there is, or `curve::validate()` refuses a curve
 - a blob belongs to an item whose kind writes none
@@ -246,6 +246,8 @@ caller's bug and throws `std::invalid_argument`.
 - a figure's slot stands on an item that is not one of the figure's joints
 - a slot, an attachment or a skin breaks one of [the rules of a figure](Scene.md#figures), such as a
   region that shows an image part the document does not hold
+- a mesh of a figure is bound to a joint of another figure, or a linked mesh has a source that is
+  not a mesh
 - an id of an image part, a slot, an attachment or a skin is another record's, or is not one the
   document has given
 - the timeline's rate is not a positive number, its range runs backwards, or its frame is
@@ -273,8 +275,8 @@ write to that document:
   nothing else of it. A parent belongs to the scene rather than to the item, so a change of parent
   does not move the item's revision
 - deletes the row of each item the scene no longer holds, which takes its blobs with it
-- writes the row and the blobs of each geometry that is new, or whose `BRep::changes()` has
-  moved, and deletes the row of each geometry no mesh item shows any more. A geometry the
+- writes the row and the blobs of each geometry that is new, or whose `BRep::changes()` has moved,
+  and deletes the row of each geometry no mesh shows any more, a figure's included. A geometry the
   document holds keeps its id, and a new one takes an id above every id the store remembers
 - writes the row of each curve that is new or whose keys changed, and deletes the row of each
   curve the scene no longer has. A curve belongs to the scene rather than to its item, so a key

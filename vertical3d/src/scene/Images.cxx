@@ -14,7 +14,6 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
-#include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 
@@ -22,7 +21,6 @@
 #include <cstdint>
 #include <expected>
 #include <stdexcept>
-#include <variant>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -128,8 +126,7 @@ std::vector<Scene::Showed> Scene::showing(std::int64_t part) const {
             continue;
         }
         for (const item::flat::Attachment& attachment : figure->setup().attachments) {
-            const auto* const region = std::get_if<item::flat::Region>(&attachment.shape);
-            if (region != nullptr && std::ranges::find(region->images, part) != region->images.end()) {
+            if (std::ranges::find(attachment.images(), part) != attachment.images().end()) {
                 found.push_back({ .figure = figure, .attachment = attachment.id });
             }
         }

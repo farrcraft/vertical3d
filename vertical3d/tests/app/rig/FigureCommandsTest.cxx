@@ -13,12 +13,15 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
+#include <vertical3d/src/app/rig/MeshCommands.h>
 #include <vertical3d/src/app/Scripting.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/flat/Blend.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
+#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -64,13 +67,15 @@ struct Desk {
         scripting(&table),
         choice({ .reporter = reporter, .dialog = dialog, .prompt = prompt }),
         joints({ .reporter = reporter, .document = document }),
-        figures({ .reporter = reporter, .document = document, .choice = choice }) {
+        figures({ .reporter = reporter, .document = document, .choice = choice }),
+        meshes({ .reporter = reporter, .document = document }) {
         boost::filesystem::remove_all(project);
         v3d::editor::test::picture(project / "torso.png", glm::uvec2(100U, 200U));
         v3d::editor::test::picture(project / "arm.png", glm::uvec2(50U, 25U));
         v3d::editor::test::picture(project / "hand.png", glm::uvec2(20U, 20U));
         joints.registerCommands(&table);
         figures.registerCommands(&table);
+        meshes.registerCommands(&table);
         scripting.bind();
         reporter.logger = boost::make_shared<v3d::log::Logger>();
         reporter.journal = table.journal();
@@ -133,6 +138,7 @@ struct Desk {
     v3d::editor::app::project::FileChoice choice;
     v3d::editor::app::rig::JointCommands joints;
     v3d::editor::app::rig::FigureCommands figures;
+    v3d::editor::app::rig::MeshCommands meshes;
 };
 
 BOOST_AUTO_TEST_SUITE(figure_commands_test)
@@ -200,6 +206,81 @@ BOOST_FIXTURE_TEST_CASE(a_script_builds_a_figure, Desk) {
         std::ignore = document->redo();
         BOOST_CHECK_EQUAL(look(*document->scene()), looks[index]);
     }
+}
+
+/**
+ * A script makes a region a mesh, binds it, weighs its points and links others to it. Each command
+ * is one entry of the history, which an undo and a redo go over.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_bends_a_mesh, Desk) {
+    using boost::json::array;
+    using boost::json::object;
+    run("create::figure", { { "name", "Figure" } });
+    run("create::joint_2d", { { "parent", "root" } });
+    run("figure::add_images", { { "files", array{ "arm.png", "hand.png" } }, { "joint", "Figure" } });
+    const std::vector<std::pair<std::string, object>> steps{
+        { "region::mesh", { { "slot", "arm" }, { "points", array{ array{ 0, 0 }, array{ 1, 0 }, array{ 1, 1 }, array{ 0, 1 } } },
+            { "uvs", array{ array{ 0, 0 }, array{ 1, 0 }, array{ 1, 1 }, array{ 0, 1 } } }, { "triangles", array{ 0, 1, 2, 0, 2, 3 } } } },
+        { "region::link", { { "slot", "arm" }, { "name", "glove" }, { "files", array{ "torso.png" } } } },
+        { "region::link", { { "slot", "arm" }, { "to", "hand" } } },
+        { "region::bind", { { "slot", "arm" }, { "joints", array{ "root", "Joint" } } } },
+        { "region::weigh", { { "slot", "arm" }, { "points", array{ 1, 2 } }, { "joint", "Joint" }, { "weight", 0.25 } } },
+        { "region::mesh", { { "slot", "hand" } } },
+        { "region::source", { { "slot", "arm" }, { "region", "glove" }, { "source_slot", "hand" }, { "source", "hand" } } },
+        { "region::unbind", { { "slot", "arm" } } } };
+    std::vector<std::string> looks{ look(*document->scene()) };
+    for (const auto& [name, given] : steps) {
+        BOOST_TEST_CONTEXT(name) {
+            run(name, given);
+            const std::string after = look(*document->scene());
+            BOOST_CHECK(after != looks.back());
+            std::ignore = document->undo();
+            BOOST_CHECK_EQUAL(look(*document->scene()), looks.back());
+            std::ignore = document->redo();
+            BOOST_CHECK_EQUAL(look(*document->scene()), after);
+            looks.push_back(after);
+        }
+    }
+    BOOST_CHECK_EQUAL(held().attachments.size(), 4U);
+    BOOST_CHECK_EQUAL(std::get<flat::LinkedMesh>(held().attachments[2].shape).source, held().attachments[1].id);
+    BOOST_CHECK_EQUAL(document->scene()->images().size(), 3U);
+
+    BOOST_CHECK_EQUAL(refused("region::weigh", { { "slot", "arm" } }), "mesh weights: points and a weight are given");
+    BOOST_CHECK_EQUAL(refused("region::mesh", { { "slot", "arm" }, { "triangles", array{ -1, 0, 1 } } }), "make mesh: the first point of a mesh is point 0");
+    BOOST_CHECK_EQUAL(refused("region::source", { { "slot", "arm" }, { "region", "glove" } }), "mesh source: a source is given, by the name of a mesh");
+    BOOST_CHECK_EQUAL(refused("region::bind", { { "slot", "arm" }, { "joints", array{ "Nobody" } } }), "bind mesh: there is no 2D joint called Nobody");
+    BOOST_CHECK_EQUAL(refused("region::link", { { "slot", "arm" }, { "to", "leg" } }), "link mesh: Figure has no slot called leg");
+}
+
+/**
+ * The menu acts on the slot of the joint that a click on its part selects, and does what a script
+ * does that names it.
+ **/
+BOOST_AUTO_TEST_CASE(the_menu_makes_and_binds_a_mesh_as_a_script_does) {
+    std::vector<std::string> looks;
+    std::vector<std::vector<std::string>> histories;
+    for (const bool menu : { false, true }) {
+        Desk desk;
+        desk.run("create::figure", { { "name", "Figure" } });
+        desk.run("create::joint_2d", { { "parent", "root" } });
+        desk.run("figure::add_images", { { "files", boost::json::array{ "torso.png" } }, { "joint", "Figure" } });
+        desk.run("figure::add_images", { { "files", boost::json::array{ "arm.png" } }, { "joint", "Joint" } });
+        desk.document->scene()->deselect();
+        desk.document->scene()->named("Joint")->selected(true);
+        for (const char* const name : { "region::mesh", "region::bind", "region::unbind", "region::bind" }) {
+            if (menu) {
+                desk.commands.invoke(v3d::event::Event(name));
+            } else {
+                desk.run(name, { { "figure", "Figure" }, { "slot", "arm" }, { "region", "arm" } });
+            }
+        }
+        BOOST_CHECK_EQUAL(std::get<flat::Mesh>(desk.held().attachments[1].shape).binds.size(), 2U);
+        looks.push_back(look(*desk.document->scene()));
+        histories.push_back(desk.history());
+    }
+    BOOST_CHECK_EQUAL(looks[0], looks[1]);
+    BOOST_CHECK(histories[0] == histories[1]);
+    BOOST_CHECK_EQUAL(histories[0].size(), 8U);
 }
 
 /**

@@ -122,7 +122,7 @@ Outcome Document::rigName(const boost::shared_ptr<scene::item::Item>& item, cons
 }
 
 std::string Document::bearing(const scene::item::Item& joint, const std::vector<std::string>& slots) {
-    return joint.name() + " cannot leave its figure, since " + joined(slots) + (slots.size() == 1 ? " stands" : " stand") + " on it or beneath it";
+    return joint.name() + " cannot leave its figure, since " + joined(slots) + (slots.size() == 1 ? " uses" : " use") + " it or a joint beneath it";
 }
 
 Outcome Document::rest(const scene::Items& items, command::Rest::Keep keep) {

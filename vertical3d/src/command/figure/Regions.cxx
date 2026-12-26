@@ -10,8 +10,6 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
-#include <vertical3d/src/scene/item/flat/Setup.h>
-#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Slots.h>
@@ -26,6 +24,7 @@
 #include <vector>
 
 #include "Change.h"
+#include "Held.h"
 #include "Picture.h"
 #include "Records.h"
 #include "Showing.h"
@@ -41,52 +40,13 @@ namespace flat = scene::item::flat;
 using Checked = std::expected<void, v3d::type::Failure>;
 
 /**
- * A name no attachment of a slot has but the one of an id.
- **/
-std::string available(const flat::Setup& setup, std::int64_t slot, const std::string& wanted, std::int64_t id) {
-    std::unordered_set<std::string> taken;
-    for (const flat::Attachment& each : setup.attachments) {
-        if (each.slot == slot && each.id != id) {
-            taken.insert(each.name);
-        }
-    }
-    return scene::Scene::unused(wanted, taken);
-}
-
-/**
- * The parts that are the whole of some pictures, or why one cannot be used.
- **/
-std::expected<std::vector<std::int64_t>, v3d::type::Failure> partsOf(const std::vector<Picture>& pictures, Records* records, std::int64_t* next) {
-    std::vector<std::int64_t> parts;
-    for (const Picture& picture : pictures) {
-        const std::expected<std::int64_t, v3d::type::Failure> part = records->whole(picture, next);
-        if (!part) {
-            return std::unexpected(part.error());
-        }
-        parts.push_back(*part);
-    }
-    return parts;
-}
-
-/**
- * The region an attachment is, which every kind of attachment is not.
+ * The region an attachment is, or why it has no size to set.
  **/
 std::expected<flat::Region*, v3d::type::Failure> regionOf(flat::Attachment* attachment) {
     if (!std::holds_alternative<flat::Region>(attachment->shape)) {
-        return v3d::type::fail(attachment->name + " is not a region");
+        return v3d::type::fail(attachment->name + " is a mesh, and only a region has a place and a size of its own");
     }
     return &std::get<flat::Region>(attachment->shape);
-}
-
-/**
- * Add a region to a slot of a draft and to the default skin.
- * @return its name
- **/
-std::string add(Change::Draft* draft, std::int64_t slot, const std::string& wanted, const flat::Region& region) {
-    const std::string name = available(draft->setup, slot, wanted, 0);
-    draft->setup.attachments.push_back({ .id = draft->next++, .name = name, .slot = slot, .shape = region });
-    draft->setup.skins.front().attachments.push_back(draft->setup.attachments.back().id);
-    return name;
 }
 
 };  // namespace
@@ -103,7 +63,7 @@ Change::Made addImages(const Change::Subject& subject, const boost::shared_ptr<c
             return v3d::type::fail("image files are given, and there were none");
         }
         Records records(*subject.scene, project->directory());
-        return partsOf(pictures, &records, &draft->next).transform([&](const std::vector<std::int64_t>& parts) {
+        return records.wholes(pictures, &draft->next).transform([&](const std::vector<std::int64_t>& parts) {
             std::unordered_set<std::string> names;
             for (const flat::Slot& slot : draft->setup.slots) {
                 names.insert(slot.name);
@@ -114,7 +74,8 @@ Change::Made addImages(const Change::Subject& subject, const boost::shared_ptr<c
                 names.insert(name);
                 const std::int64_t slot = draft->next++;
                 draft->setup.slots.push_back({ .id = slot, .name = name, .joint = joint->documentId() });
-                draft->setup.slots.back().shows = add(draft, slot, wanted, { .size = records.units(parts[index]), .images = { parts[index] } });
+                draft->setup.slots.back().shows = draft->add(slot, wanted,
+                    flat::Region{ .size = records.units(parts[index]), .images = { parts[index] } });
             }
             draft->images = records.changes();
             draft->said = "added " + std::to_string(parts.size()) + (parts.size() == 1 ? " image" : " images") + " to " + joint->name();
@@ -131,9 +92,9 @@ Change::Made addRegion(const Change::Subject& subject, const boost::shared_ptr<c
             return v3d::type::fail("image files are given, and there were none");
         }
         Records records(*subject.scene, project->directory());
-        return partsOf(pictures, &records, &draft->next).transform([&](const std::vector<std::int64_t>& parts) {
-            const std::string added = add(draft, slot->id, name.empty() ? pictures.front().file.stem().string() : name,
-                { .size = records.units(parts.front()), .images = parts });
+        return records.wholes(pictures, &draft->next).transform([&](const std::vector<std::int64_t>& parts) {
+            const std::string added = draft->add(slot->id, name.empty() ? pictures.front().file.stem().string() : name,
+                flat::Region{ .size = records.units(parts.front()), .images = parts });
             if (slot->shows.empty()) {
                 slot->shows = added;
             }
@@ -146,16 +107,10 @@ Change::Made addRegion(const Change::Subject& subject, const boost::shared_ptr<c
 /**
  **/
 Change::Made removeRegion(const Change::Subject& subject) {
-    return Change::ofRegion(subject, {}, "remove region", [&](Change::Draft* draft, flat::Slot* slot, const flat::Attachment* region) -> Checked {
-        const std::int64_t gone = region->id;
-        std::erase_if(draft->setup.attachments, [gone](const flat::Attachment& each) { return each.id == gone; });
-        for (flat::Skin& skin : draft->setup.skins) {
-            std::erase(skin.attachments, gone);
-        }
-        if (!scene::gives(draft->setup, slot->id, slot->shows)) {
-            slot->shows.clear();
-        }
-        draft->said = "removed the region " + subject.region + " from the slot " + subject.slot;
+    return Change::ofRegion(subject, {}, "remove region", [&](Change::Draft* draft, const flat::Slot* /*slot*/, const flat::Attachment* region) -> Checked {
+        draft->setup.withoutAttachments({ region->id });
+        draft->said = "removed the region " + subject.region + " from the slot " + subject.slot +
+            lost({ .figure = subject.figure, .before = subject.figure->setup(), .after = draft->setup });
         return {};
     });
 }
@@ -167,7 +122,7 @@ Change::Made renameRegion(const Change::Subject& subject, const std::string& nam
         if (name.empty()) {
             return v3d::type::fail("a name is given");
         }
-        region->name = available(draft->setup, slot->id, name, region->id);
+        region->name = draft->available(slot->id, name, region->id);
         if (slot->shows == subject.region && !scene::gives(draft->setup, slot->id, slot->shows)) {
             slot->shows = region->name;
         }
@@ -193,11 +148,10 @@ Change::Made placeRegion(const Change::Subject& subject, const Placing& placing)
 /**
  **/
 Change::Made colourRegion(const Change::Subject& subject, const glm::vec4& colour) {
-    return Change::ofRegion(subject, {}, "color region", [&](Change::Draft* draft, const flat::Slot* /*slot*/, flat::Attachment* attachment) {
-        return regionOf(attachment).transform([&](flat::Region* region) {
-            region->colour = colour;
-            draft->said = "colored the region " + subject.region;
-        });
+    return Change::ofRegion(subject, {}, "color region", [&](Change::Draft* draft, const flat::Slot* /*slot*/, flat::Attachment* attachment) -> Checked {
+        std::visit([&colour](auto& shape) { shape.colour = colour; }, attachment->shape);
+        draft->said = "colored the region " + subject.region;
+        return {};
     });
 }
 
@@ -206,7 +160,7 @@ Change::Made colourRegion(const Change::Subject& subject, const glm::vec4& colou
 Change::Made showImages(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Showing& showing) {
     return Change::ofRegion(subject, project, "region images", [&](Change::Draft* draft, const flat::Slot* /*slot*/, flat::Attachment* attachment) -> Checked {
         const std::expected<flat::Region*, v3d::type::Failure> region = regionOf(attachment);
-        if (!region) {
+        if (showing.resize && !region) {
             return std::unexpected(region.error());
         }
         Records records(*subject.scene, project->directory());
@@ -216,20 +170,23 @@ Change::Made showImages(const Change::Subject& subject, const boost::shared_ptr<
             }
         }
         if (!showing.pictures.empty()) {
-            const std::expected<std::vector<std::int64_t>, v3d::type::Failure> parts = partsOf(showing.pictures, &records, &draft->next);
+            const std::expected<std::vector<std::int64_t>, v3d::type::Failure> parts = records.wholes(showing.pictures, &draft->next);
             if (!parts) {
                 return std::unexpected(parts.error());
             }
-            (*region)->images = *parts;
-            (*region)->shown = 0;
+            std::visit([&parts](auto& shape) {
+                shape.images = *parts;
+                shape.shown = 0;
+            }, attachment->shape);
         }
-        const std::size_t shown = showing.shown.value_or((*region)->shown);
-        if (shown >= (*region)->images.size()) {
-            return v3d::type::fail(subject.region + " shows " + std::to_string((*region)->images.size()) + " images, and the first is at place 0");
+        const std::vector<std::int64_t>& images = attachment->images();
+        const std::size_t shown = showing.shown.value_or(std::visit([](const auto& shape) { return shape.shown; }, attachment->shape));
+        if (shown >= images.size()) {
+            return v3d::type::fail(subject.region + " shows " + std::to_string(images.size()) + " images, and the first is at place 0");
         }
-        (*region)->shown = shown;
+        std::visit([shown](auto& shape) { shape.shown = shown; }, attachment->shape);
         if (showing.resize) {
-            (*region)->size = records.units((*region)->images[shown]);
+            (*region)->size = records.units(images[shown]);
         }
         draft->images = records.changes();
         draft->said = "changed what the region " + subject.region + " shows";

@@ -15,6 +15,7 @@
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Picture.h>
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Material.h>
@@ -181,6 +182,13 @@ class Document final {
      * Set the images a region shows, which of them is shown at rest, or its size from it.
      **/
     Outcome showImages(const command::figure::Change::Subject& subject, const Shown& shown);
+
+    /**
+     * Add a mesh linked to one of a figure.
+     * @param linking where it goes, whose pictures are not read
+     * @param files the image files it shows, or none for those of its source
+     **/
+    Outcome linkMesh(const command::figure::Change::Subject& subject, const command::figure::Linking& linking, const std::vector<std::string>& files);
 
     /**
      * Copy items with everything beneath them, or delete them, as one change. The slots on a joint
@@ -560,7 +568,7 @@ class Document final {
     static std::string joined(const std::vector<std::string>& names);
 
     /**
-     * @return why a joint cannot leave its figure, naming the slots that would lose their joint
+     * @return why a joint cannot leave its figure, naming the slots that would lose a joint
      **/
     static std::string bearing(const scene::item::Item& joint, const std::vector<std::string>& slots);
 

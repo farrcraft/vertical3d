@@ -51,8 +51,14 @@ class Figure final : public Item {
     [[nodiscard]] std::expected<void, v3d::type::Failure> setup(const Setup& setup);
 
     /**
+     * The item's revision, which counts the changes of its meshes' geometry as well.
+     **/
+    std::uint64_t revision() const noexcept override;
+
+    /**
      * The revision of one slot, attachment or skin: a number that moves whenever the record
-     * changes, and never goes down. A move in the draw order does not change a slot.
+     * changes, and never goes down. A mesh's moves with its geometry. A move in the draw order does
+     * not change a slot.
      *
      * @return the record's revision, or 0 for an id the figure has no record of
      **/
@@ -61,6 +67,9 @@ class Figure final : public Item {
  private:
     Setup setup_;
     std::map<std::int64_t, std::uint64_t> revisions_;
+    // the changes counted by the geometry of every setup the figure has let go, which keeps
+    // revision() from going down when it takes geometry that has changed fewer times
+    std::uint64_t released_ = 0;
 };
 
 };  // namespace v3d::editor::scene::item::flat

@@ -22,6 +22,11 @@
 
 namespace v3d::editor::command::figure {
 
+/*
+ * A region is any attachment here, a mesh or a linked mesh as well, unless a function says
+ * otherwise.
+ */
+
 /**
  * The numbers of a region to set. One left out stays as it is.
  **/
@@ -55,7 +60,7 @@ struct Placing final {
 
 /**
  * Take a region out of its slot and of every skin. A slot that showed it shows nothing, unless
- * another skin gives it a region of that name.
+ * another skin gives it a region of that name. The meshes linked to it go with it.
  **/
 [[nodiscard]] Change::Made removeRegion(const Change::Subject& subject);
 
@@ -66,14 +71,16 @@ struct Placing final {
 [[nodiscard]] Change::Made renameRegion(const Change::Subject& subject, const std::string& name);
 
 /**
- * Set where a region stands on its joint and how large it is.
+ * Set where a region stands on its joint and how large it is. It is refused for a mesh, whose
+ * points say both.
  **/
 [[nodiscard]] Change::Made placeRegion(const Change::Subject& subject, const Placing& placing);
 
 [[nodiscard]] Change::Made colourRegion(const Change::Subject& subject, const glm::vec4& colour);
 
 /**
- * Set the pictures a region shows, which of them is shown at rest, or its size from it.
+ * Set the pictures a region shows, which of them is shown at rest, or its size from it. A mesh has
+ * no size to set.
  **/
 [[nodiscard]] Change::Made showImages(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Showing& showing);
 

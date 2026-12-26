@@ -119,6 +119,12 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Weights > Add Group | | Adds an empty weight group to the selected mesh |
 | Weights > Normalize | | Scales the weights of each point to sum to one |
 | Weights > Smooth | | Moves the weights of each point toward those of its neighbours |
+| Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
+| Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now |
+| Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
+
+The Figure Mesh items act on the slot that is on the selected joint. Click a part in a view to
+select its joint. When several slots are on it, name one from a script with `region.mesh()`.
 
 Normalize and Smooth change the selected points of one mesh, or all of them when none is selected.
 

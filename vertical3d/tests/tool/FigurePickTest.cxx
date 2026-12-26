@@ -6,6 +6,9 @@
 #include <api/brep/Primitives.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/Slots.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -17,6 +20,8 @@
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/tests/support/CutOut.h>
+
+#include <string>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -120,6 +125,39 @@ BOOST_FIXTURE_TEST_CASE(the_joint_that_is_picked_can_be_turned, Scene) {
     arm->pose({ .own = { .translation = glm::vec2(0.5F, 0.0F), .rotation = 90.0F } });
     BOOST_CHECK_EQUAL(picked(0.9F, 0.4F), arm->id());
     BOOST_CHECK_EQUAL(picked(0.1F, 0.4F), root->id());
+}
+
+/**
+ * A figure's mesh is hit where its triangles and its image cover the point, and where they go when
+ * a joint bends it. A linked mesh is hit as its source is.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_bent_mesh_is_hit_where_it_went, Scene) {
+    namespace command = v3d::editor::command::figure;
+    // the case's scene, which outlives the commands
+    const boost::shared_ptr<v3d::editor::scene::Scene> held(boost::shared_ptr<void>(), &scene);
+    const auto done = [](const command::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    const command::Change::Subject subject{ .scene = held, .figure = figure, .slot = "arm", .region = "arm" };
+    done(command::makeMesh(subject, {}));
+    BOOST_CHECK_EQUAL(picked(0.3F, -0.3F), arm->id());
+    BOOST_CHECK_EQUAL(pick(0.3F, -0.3F).slot, figure->setup().slots[1].id);
+    BOOST_CHECK_EQUAL(picked(0.95F, 0.4F), 0U);
+
+    done(command::bindMesh(subject, { root, arm }));
+    done(command::weighMesh(subject, { .points = { 0, 1, 2, 3 }, .joint = root, .weight = 1.0F }));
+    done(command::weighMesh(subject, { .points = { 1 }, .joint = arm, .weight = 1.0F }));
+    done(command::linkMesh(subject, {}, { .slot = "arm", .name = "glove" }));
+    // the lower right corner goes with the arm, and the other three stay
+    arm->pose({ .own = { .translation = glm::vec2(1.0F, -0.5F) } });
+    for (const char* const shown : { "arm", "glove" }) {
+        BOOST_TEST_CONTEXT(shown) {
+            done(command::showInSlot(subject, shown));
+            BOOST_CHECK_EQUAL(picked(1.35F, -0.9F), arm->id());
+            BOOST_CHECK_EQUAL(picked(1.4F, -0.4F), 0U);
+        }
+    }
 }
 
 /**
