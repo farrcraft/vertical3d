@@ -282,7 +282,8 @@ Done. [MoyaGallery](../plans/completed/MoyaGallery.md) was its plan, and the man
 
 ### 16. The Metal back end
 
-Not started. moya renders on the CPU on a Mac, since neither HIP nor CUDA runs there.
+Planned, and not started. [MoyaMetal](../plans/MoyaMetal.md) is its plan. moya renders on the CPU on
+a Mac, since neither HIP nor CUDA runs there.
 
 - Metal builds the kernel subset for Apple's GPUs, and Metal's ray tracing traverses boxes and
   triangles.
