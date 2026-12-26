@@ -59,7 +59,7 @@ a higher one is in the wrong place.
 | `src/script/` | What a script names: a command's parameters and arguments, the text forms of items and parts, and the journal of what was run | `scene/` |
 | `src/store/` | The project directory and the scene document it saves, with a codec for each kind of item | `scene/` |
 | `src/render/` | Rendering the scene with moya: the RIB export, a shot, live render and batches, and the colours a display shows for a material's | `scene/` |
-| `src/view/` | The viewports and their layout, the construction plane, the wireframe and its glyphs, and the shaded pass | `scene/`, `selection/`, `render/` |
+| `src/view/` | The viewports and their layout, the construction plane, the wireframe and its glyphs, and the shaded pass. `figure/` holds the cut-out figures as the views draw and pick them | `scene/`, `selection/`, `render/` |
 | `src/manipulator/` | The translate, rotate and scale handles, and what they move | `scene/`, `selection/` |
 | `src/command/` | The undo records, the stack that holds them, and the modelling operations that make them | `scene/`, `manipulator/` |
 | `src/tool/` | The camera, select and transform tools, the router that gives each press to one of them, and picking | `scene/`, `selection/`, `view/`, `manipulator/`, `command/` |

@@ -49,12 +49,17 @@
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/ConstructionPlane.h>
+#include <vertical3d/src/view/figure/Depth.h>
+#include <vertical3d/src/view/figure/Figures.h>
+#include <vertical3d/src/view/figure/Outline.h>
+#include <vertical3d/src/view/figure/Pass.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/view/WireframeVisitor.h>
 #include <vertical3d/src/view/frame/Band.h>
 #include <vertical3d/src/view/frame/Look.h>
 
@@ -103,6 +108,7 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
     if (!shaded_->nonSolid()) {
         logger_->get()->warn("the device cannot draw a triangle as its edges or its corners, so a view asked to draws it filled");
     }
+    parts_ = boost::make_shared<view::figure::Pass>(engine_.context(), [this](const std::string& message) { logger_->get()->warn("{}", message); });
     return {};
 }
 
@@ -311,10 +317,15 @@ void Renderer::selectTool(const boost::shared_ptr<tool::Select>& select) {
 
 /**
  **/
+void Renderer::figures(const boost::shared_ptr<view::figure::Figures>& figures) {
+    figures_ = figures;
+}
+
+/**
+ **/
 v3d::ui::paint::Type Renderer::type() const {
     return v3d::ui::paint::Type(screen_->text(), screen_->size());
 }
-
 
 /**
  **/
@@ -461,6 +472,7 @@ std::expected<void, v3d::type::Failure> Renderer::draw() {
         return {};
     }
 
+    refreshImages();
     static const std::vector<boost::shared_ptr<view::ViewPort>> none;
     drawViews(frame.get(), views_ ? views_->shown() : none, &drawn_);
 
@@ -470,6 +482,7 @@ std::expected<void, v3d::type::Failure> Renderer::draw() {
     std::expected<void, v3d::type::Failure> rendered = engine_.renderFrame();
     if (shaded_) {
         shaded_->collect();
+        parts_->collect();
     }
     return rendered;
 }
@@ -596,6 +609,11 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         // axis lines hide a handle in their plane, and a mesh's surface hides a joint or a part
         // inside it
         view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index]);
+        const bool parts = figures_ && parts_ && view->visible(mask).figures;
+        if (parts) {
+            view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
+                view::WireframeVisitor::selection, &canvases->scenes[index]);
+        }
         if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);
         }
@@ -624,6 +642,11 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
                 lines->submit(canvases->handles[index], overlay.get());
             }
         }
+        // the figures after the lines, which have written their depth, so a line shows through the
+        // parts only where it is before them
+        if (parts) {
+            parts_->submit(figures_.get(), scene, *view->camera(), pass.get());
+        }
     }
 }
 
@@ -647,6 +670,16 @@ void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& vie
     }
     if (found != pictures_.end() && engine_.quads()) {
         drawPicture(view, found->second, canvas, pass);
+    }
+}
+
+/**
+ **/
+void Renderer::refreshImages() {
+    const double now = screen_->clock().now;
+    if (figures_ && scene_ && now - looked_ >= IMAGE_LOOK) {
+        looked_ = now;
+        figures_->images().refresh(scene_->images());
     }
 }
 
@@ -889,6 +922,7 @@ void Renderer::shutdown() {
     }
     // the surfaces' buffers go back to the ring, which destroys them once the device is idle
     shaded_.reset();
+    parts_.reset();
     engine_.shutdown();
 }
 

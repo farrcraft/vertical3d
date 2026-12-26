@@ -117,6 +117,7 @@ boost::json::array Area::viewMenus(const view::ViewPort& view, std::size_t area,
         // an item names its command without its context
         cameras.emplace_back(mark(fixed.profile, "radio", fixed.command.substr(VIEW_CONTEXT.size() + 2), area));
     }
+    cameras.emplace_back(mark("Face Figure", "action", "camera::figure", area));
     if (!scene.empty()) {
         cameras.emplace_back(boost::json::object{ { "type", "separator" } });
         for (const SceneCamera& camera : scene) {
@@ -154,6 +155,7 @@ boost::json::object Area::overlaysMenu(std::size_t area) {
         mark("Lights", "check", "show::light", area),
         mark("Joints", "check", "show::joint", area),
         mark("Joints in Front", "check", "show::joint_in_front", area),
+        mark("Figures", "check", "show::figure", area),
         mark("Handles", "check", "show::handle", area),
     };
     return boost::json::object{ { "label", "Overlays" }, { "icon", "icon:overlays" }, { "drop", true }, { "items", std::move(items) } };
@@ -281,6 +283,7 @@ std::vector<std::pair<std::string, bool>> Area::marks(const view::ViewPort& view
         { "view::show::light", view.shows(view::ViewPort::SHOW_LIGHT) },
         { "view::show::joint", view.shows(view::ViewPort::SHOW_JOINT) },
         { "view::show::joint_in_front", view.shows(view::ViewPort::JOINT_IN_FRONT) },
+        { "view::show::figure", view.shows(view::ViewPort::SHOW_FIGURE) },
         { "view::show::handle", view.shows(view::ViewPort::SHOW_HANDLE) },
         { "view::show::grid", view.shows(view::ViewPort::SHOW_GRID) },
     };

@@ -13,6 +13,7 @@
 #include <api/curve/Curves.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/geometry/AABBox.h>
+#include <api/type/geometry/Ray.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
@@ -29,11 +30,16 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/bone/Figure.h>
 #include <vertical3d/src/view/bone/Figures.h>
+#include <vertical3d/src/view/figure/Depth.h>
+#include <vertical3d/src/view/figure/Figures.h>
+#include <vertical3d/src/view/figure/Hit.h>
+#include <vertical3d/src/view/figure/Posed.h>
 #include <vertical3d/src/view/Glyphs.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -43,6 +49,8 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/matrix.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
 namespace v3d::editor::tool {
@@ -85,6 +93,7 @@ Picker::Picker(float tolerance) :
     current_(0),
     nearest_(0.0F),
     front_(false),
+    nearer_(1.0F),
     band_(false),
     min_(0.0F, 0.0F),
     max_(0.0F, 0.0F) {
@@ -92,6 +101,12 @@ Picker::Picker(float tolerance) :
     viewport_[1] = 0;
     viewport_[2] = 0;
     viewport_[3] = 0;
+}
+
+/**
+ **/
+void Picker::figures(const boost::shared_ptr<view::figure::Figures>& figures) {
+    figures_ = figures;
 }
 
 /**
@@ -110,6 +125,7 @@ Picker::Hit Picker::pick(const scene::Scene& scene, const view::ViewPort& view, 
     ray_ = camera_->ray(cursor, viewport_);
 
     scene.accept(this, scene::Scene::Showing::Views);
+    parts(scene);
 
     camera_ = nullptr;
     return hit_;
@@ -159,6 +175,7 @@ bool Picker::begin(const view::ViewPort& view, selection::SelectMask mask) {
     camera->createProjection();
     camera->createView();
     camera_ = camera.get();
+    nearer_ = view::figure::toward(*camera, view::figure::OVER_PARTS);
     return true;
 }
 
@@ -245,7 +262,7 @@ void Picker::visit(const boost::shared_ptr<scene::item::flat::Figure>& figure, c
     }
     v3d::render::realtime::canvas::Line drawn;
     view::drawGroup(glm::vec4(1.0F), &drawn);
-    lines(*figure, view::glyphPlacement(placed.world), drawn);
+    lines(*figure, nearer_ * view::glyphPlacement(placed.world), drawn);
 }
 
 /**
@@ -263,7 +280,8 @@ void Picker::leave(const boost::shared_ptr<scene::item::Item>& item) {
     if (const std::optional<view::bone::Figure> figure = joints_.leave(item->id())) {
         v3d::render::realtime::canvas::Line drawn;
         view::bone::draw(*figure, glm::vec4(1.0F), &drawn);
-        lines(*item, glm::mat4(1.0F), drawn, visible_.jointsInFront);
+        const bool among = !visible_.jointsInFront && item->kind() == scene::item::Item::Kind::Joint2D;
+        lines(*item, among ? nearer_ : glm::mat4(1.0F), drawn, visible_.jointsInFront);
     }
 }
 
@@ -347,6 +365,40 @@ void Picker::points(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& p
         float depth = 0.0F;
         if (screen(point, &position, &depth) && glm::distance(position, cursor_) <= tolerance_) {
             offer({.item = current_, .component = part, .depth = depth});
+        }
+    }
+}
+
+/**
+ **/
+void Picker::parts(const scene::Scene& scene) {
+    // a joint in front is drawn over every part
+    if (!figures_ || !visible_.figures || front_ || !takes(mask_, scene::item::Item::Kind::Joint2D)) {
+        return;
+    }
+    const std::vector<view::figure::Posed>& posed = figures_->of(scene);
+    const std::vector<std::size_t> order = view::figure::backToFront(posed, *camera_);
+    const glm::mat4 nearer = view::figure::toward(*camera_, view::figure::PARTS);
+    for (auto index = order.rbegin(); index != order.rend(); ++index) {
+        const view::figure::Posed& figure = posed[*index];
+        const glm::mat4 place = nearer * figure.world;
+        const v3d::type::geometry::Ray local = ray_.transformed(glm::inverse(place));
+        // a figure seen edge on, or scaled to nothing, gives no distance
+        const float distance = -local.origin().z / local.direction().z;
+        if (!std::isfinite(distance) || distance < 0.0F) {
+            continue;
+        }
+        const float depth = camera_->project(ray_.point(distance), viewport_)[2];
+        if (depth < 0.0F || depth > 1.0F || (hit_.valid && depth >= nearest_)) {
+            continue;
+        }
+        const std::optional<std::size_t> part = view::figure::partAt(figure, glm::vec2(local.point(distance)), &figures_->images());
+        const boost::shared_ptr<scene::item::Item> joint = part ? figure.jointOf(figure.parts[*part]) : nullptr;
+        if (joint) {
+            hit_.valid = true;
+            hit_.item = joint->id();
+            hit_.slot = figure.rig->slots.ids()[figure.parts[*part].slot];
+            return;
         }
     }
 }

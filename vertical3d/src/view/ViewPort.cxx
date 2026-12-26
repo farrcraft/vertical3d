@@ -13,8 +13,10 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/view/figure/Depth.h>
 
 #include "ConstructionPlane.h"
+#include "Shading.h"
 #include "WireframeVisitor.h"
 
 #include <cstdint>
@@ -31,7 +33,7 @@ namespace v3d::editor::view {
 ViewPort::ViewPort(const std::string& name, const v3d::type::camera::Profile& profile) :
     name_(name),
     region_(0.0F, 0.0F, 0.0F, 0.0F),
-    showFlags_(SHOW_GRID | SHOW_MESH | SHOW_CAMERA | SHOW_LIGHT | SHOW_HANDLE | SHOW_JOINT | JOINT_IN_FRONT) {
+    showFlags_(SHOW_GRID | SHOW_MESH | SHOW_CAMERA | SHOW_LIGHT | SHOW_HANDLE | SHOW_JOINT | JOINT_IN_FRONT | SHOW_FIGURE) {
     camera_ = boost::make_shared<v3d::type::camera::Camera>(scene::item::rightHanded(profile));
 }
 
@@ -164,7 +166,7 @@ ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
     const bool controls = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle;
     const bool parts = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Edge || mask == selection::SelectMask::Face;
     return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .joints = shows(SHOW_JOINT),
-        .jointsInFront = shows(JOINT_IN_FRONT), .controls = controls,
+        .jointsInFront = shows(JOINT_IN_FRONT), .figures = shows(SHOW_FIGURE) && display_.shading != Shading::Rendered, .controls = controls,
         .handles = controls && shows(SHOW_HANDLE), .marked = mask == selection::SelectMask::Edge, .parts = parts, .manipulator = shows(SHOW_HANDLE),
         .through = looking_ };
 }
@@ -208,7 +210,7 @@ void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Li
         grid_.draw(*camera_, canvas);
     }
 
-    WireframeVisitor wireframe(canvas, visible(mask), &scene.components(), over);
+    WireframeVisitor wireframe(canvas, visible(mask), &scene.components(), over, figure::toward(*camera_, figure::OVER_PARTS));
     scene.accept(&wireframe, scene::Scene::Showing::Views);
 }
 

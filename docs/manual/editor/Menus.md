@@ -80,8 +80,8 @@ joint is selected instead of the figure. One undo removes what was made.
 
 ### Select
 
-Each item is a select mask. The one in use is checked. [Modelling.md](Modelling.md) describes
-selecting.
+Each item but the last is a select mask. The one in use is checked. [Modelling.md](Modelling.md)
+describes selecting.
 
 | Item | Key | A click selects |
 |---|---|---|
@@ -94,6 +94,8 @@ selecting.
 | Edge | 7 | An edge of a selected mesh |
 | Face | 8 | A face of a selected mesh |
 | Handle | | A handle of a Bezier point on a selected curve |
+
+**Whole Figure** selects the cut-out figure that the selected joint is in.
 
 ### Modify
 
@@ -125,6 +127,7 @@ Every item acts on one view, and each view keeps its own settings.
 | Item | Key | What it does |
 |---|---|---|
 | Camera > Front, Back, Left, Right, Top, Bottom, Perspective | | Shows that fixed view |
+| Camera > Face Figure | | Looks straight at the selected cut-out figure, or the only one |
 | Camera > Orthographic | P | Switches the view between orthographic and perspective |
 | Shading > Flat, Smooth, Rendered | | Lights each face evenly, shades each mesh as it is shaded, or shows moya's render |
 | Shading > Front Facing > Points, Lines, Fill | | Draws the outward side of faces as corners, edges, or filled |
@@ -135,6 +138,7 @@ Every item acts on one view, and each view keeps its own settings.
 | Show > Light | | Shows or hides lights |
 | Show > Joint | | Shows or hides joints |
 | Show > Joint in Front | | Draws joints over the meshes, or lets the meshes hide them |
+| Show > Figure | | Shows or hides the parts of cut-out figures |
 | Show > Handle | H | Shows or hides the manipulator and a curve's Bezier handles |
 | Show > Grid | G | Shows or hides the construction grid |
 | Navigate > Truck, Dolly, Zoom, Orbit, Pitch | | Makes a left drag with no key held move the camera that way, until the item is chosen again or a manipulator is chosen |
@@ -211,7 +215,7 @@ A viewport's header has four more menus. Each acts on that view, whatever view i
 |---|---|---|
 | Camera | The camera the view shows, such as Front | The View menu's Camera items |
 | Shading | How the view draws: Flat, Smooth, Rendered, Wireframe or Points | The View menu's Shading items |
-| Mask | The select mask in use, such as Object | The Select menu's items |
-| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights, Joints, Joints in Front and Handles, as on the View menu's Show submenu |
+| Mask | The select mask in use, such as Object | The Select menu's masks |
+| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights, Joints, Joints in Front, Figures and Handles, as on the View menu's Show submenu |
 
 The name of the camera menu is set on a pill while its area is active.

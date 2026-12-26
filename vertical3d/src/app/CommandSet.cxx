@@ -31,7 +31,7 @@ materials_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts
 deformers_({ .reporter = parts.reporter, .document = parts.document }),
 joints_({ .reporter = parts.reporter, .document = parts.document }),
 tools_({ .tools = parts.tools, .pointer = parts.places.pointer }),
-views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.profiles }),
+views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.profiles, .document = parts.document, .tools = parts.tools }),
 areas_(parts.places),
 choice_({ .reporter = parts.reporter, .dialog = parts.dialog, .prompt = parts.prompt }),
 figures_({ .reporter = parts.reporter, .document = parts.document, .choice = choice_ }),

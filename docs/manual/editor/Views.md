@@ -46,6 +46,9 @@ camera the view shows.
 The world is right-handed with Y up, as glTF, USD and Maya are. Front looks from +Z with X to the
 right, Right looks from +X, and Top looks down from +Y with X to the right and -Z up the view.
 
+**View > Camera > Face Figure** looks straight at a [cut-out figure](Scene.md#build-a-cut-out-figure),
+wherever it faces. It is the selected one, or the only one in the scene.
+
 To switch a view between orthographic and perspective, press P, or choose
 **View > Camera > Orthographic**. The item is checked while the view is orthographic. The
 camera stays where it is.
@@ -111,10 +114,11 @@ Some graphics cards cannot draw points or lines. On such a card the side is draw
 | Lights | | View > Show > Light |
 | Joints | | View > Show > Joint |
 | Joints over the meshes they are inside | | View > Show > Joint in Front |
+| The parts of cut-out figures | | View > Show > Figure |
 | Manipulator handles and a curve's Bezier handles | H | View > Show > Handle |
 
-A viewport's header has an **Overlays** menu with the same seven items. Each view keeps its own
-set, and each starts with all seven on. A curve or a group is always drawn.
+A viewport's header has an **Overlays** menu with the same eight items. Each view keeps its own
+set, and each starts with all eight on. A curve or a group is always drawn.
 
 A joint is drawn as a ball, with a bone from it to each joint beneath it. A joint with no joint
 beneath it has one bone, of its own length. Click the ball or its bone to select the joint. While

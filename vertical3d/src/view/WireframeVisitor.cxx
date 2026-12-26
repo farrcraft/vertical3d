@@ -92,11 +92,12 @@ WireframeVisitor::WireframeVisitor(v3d::render::realtime::canvas::Line* canvas) 
 /**
  **/
 WireframeVisitor::WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, const ViewPort::Visible& visible,
-    const scene::item::Components* components, v3d::render::realtime::canvas::Line* over) :
+    const scene::item::Components* components, v3d::render::realtime::canvas::Line* over, const glm::mat4& nearer) :
     canvas_(canvas),
     over_(over == nullptr ? canvas : over),
     visible_(visible),
     components_(components),
+    nearer_(nearer),
     wire_(wire),
     glyph_(glyph),
     object_(object),
@@ -220,7 +221,7 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::flat::Figure>&
         return;
     }
     canvas_->push();
-    canvas_->transform(glyphPlacement(placed.world));
+    canvas_->transform(nearer_ * glyphPlacement(placed.world));
     drawGroup(figure->selected() ? object_ : glyph_, canvas_);
     canvas_->pop();
 }
@@ -238,7 +239,13 @@ void WireframeVisitor::visit(const boost::shared_ptr<scene::item::Bone>& joint, 
  **/
 void WireframeVisitor::leave(const boost::shared_ptr<scene::item::Item>& item) {
     if (const std::optional<bone::Figure> figure = joints_.leave(item->id())) {
-        bone::draw(*figure, item->selected() ? object_ : glyph_, visible_.jointsInFront ? over_ : canvas_);
+        v3d::render::realtime::canvas::Line* const canvas = visible_.jointsInFront ? over_ : canvas_;
+        canvas->push();
+        if (!visible_.jointsInFront && item->kind() == scene::item::Item::Kind::Joint2D) {
+            canvas->transform(nearer_);
+        }
+        bone::draw(*figure, item->selected() ? object_ : glyph_, canvas);
+        canvas->pop();
     }
 }
 

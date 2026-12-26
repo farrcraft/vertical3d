@@ -246,6 +246,29 @@ BOOST_FIXTURE_TEST_CASE(the_menu_asks_only_for_a_joint, Desk) {
 }
 
 /**
+ * A click on a part selects its joint, and the menu goes from there to the figure. A script names
+ * the items. Neither adds to the history.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_figure_is_selected_from_its_joint, Desk) {
+    run("create::figure", { { "name", "Figure" } });
+    run("create::joint_2d", { { "parent", "root" } });
+    run("create::figure", { { "name", "Other" } });
+    const std::size_t depth = document->history()->undoDepth();
+    v3d::editor::scene::Scene& scene = *document->scene();
+    scene.deselect();
+    scene.named("Joint")->selected(true);
+    commands.invoke(v3d::event::Event("select::figure"));
+    BOOST_REQUIRE_EQUAL(scene.selection().size(), 1U);
+    BOOST_CHECK_EQUAL(scene.selection().front()->name(), "Figure");
+
+    run("select::figure", { { "items", boost::json::array{ "Joint", "Other" } } });
+    BOOST_CHECK_EQUAL(scene.selection().size(), 2U);
+    scene.deselect();
+    BOOST_CHECK(!refused("select::figure").empty());
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth);
+}
+
+/**
  * What a command cannot use is refused, saying why, and changes nothing.
  **/
 BOOST_FIXTURE_TEST_CASE(a_command_says_why_it_refuses, Desk) {

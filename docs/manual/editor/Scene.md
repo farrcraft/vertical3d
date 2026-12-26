@@ -136,8 +136,22 @@ A cut-out figure is a character made of flat images on 2D joints.
    named after its file and centred on the joint, 100 pixels to a unit. The parts are added in the
    order of their names, each in front of the one before.
 
-The views do not draw the parts yet. You arrange them with script commands, which
-[Commands.md](Commands.md#build-a-cut-out-figure) lists.
+To see the figure straight on, choose **View > Camera > Face Figure**. The views draw the parts as a
+game does. When you save an image again in another program, the views show the new picture. A part
+whose image is missing is a plain rectangle, and the console names the file.
+
+To pose the figure:
+
+1. Click a part. That selects the joint it is on, and outlines the parts of that joint. Where a
+   part is clear, the click goes to what is behind it.
+2. Choose **Modify > Rotate**, or press E, and drag the ring. Move and Scale work the same way.
+   Everything under the joint follows.
+
+To select the whole figure, choose **Select > Whole Figure** with one of its joints selected, or
+click the small box at its origin. Then you can move it.
+
+You arrange the parts on their joints with script commands, which
+[Commands.md](Commands.md#build-a-cut-out-figure) lists. A render does not show the figure yet.
 
 Copying or deleting a joint takes its parts along. A joint moved to another figure takes them there.
 An image inside the project's directory is found again wherever the project goes.

@@ -23,8 +23,10 @@
 #include <vertical3d/src/scene/Visitor.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/bone/Figures.h>
+#include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/ViewPort.h>
 
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -48,6 +50,11 @@ namespace v3d::editor::tool {
  * A mesh is hit as a whole where its deformers put it. Its vertices, edges and faces are hit
  * where the geometry it holds has them. The views draw them there under a component mask, and an
  * edit moves them there.
+ *
+ * A part of a cut-out figure is hit where its image is not clear, and the click then finds the
+ * joint its slot stands on. The part in front wins by the figure's draw order, and the figure in
+ * front by the order they are drawn in. What is before it hides it, as in the view. Only a click
+ * finds a part, and a rectangle takes a joint by its ball and its bones.
  *
  * A joint the view draws in front wins over everything that is not one, as it is drawn. Of the rest
  * a click hits, the nearest wins. Every candidate is measured by its depth in the view, so a mesh
@@ -82,6 +89,11 @@ class Picker final : public scene::Visitor {
          * whole items.
          **/
         unsigned int component;
+        /**
+         * The document id of the slot whose part was hit, or 0 when no part of a figure was. The
+         * item is then the joint the slot stands on.
+         **/
+        std::int64_t slot = 0;
 
         Hit();
     };
@@ -97,6 +109,11 @@ class Picker final : public scene::Visitor {
      *        being on it
      **/
     explicit Picker(float tolerance = defaultTolerance);
+
+    /**
+     * The figures a click can hit the parts of, or null for none.
+     **/
+    void figures(const boost::shared_ptr<view::figure::Figures>& figures);
 
     /**
      * Cast a click into a view.
@@ -162,6 +179,12 @@ class Picker final : public scene::Visitor {
      * inside.
      **/
     void points(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& parts);
+
+    /**
+     * Find the part of a figure in front of everything found so far, once the scene has been
+     * walked.
+     **/
+    void parts(const scene::Scene& scene);
 
     /**
      * Ray against every triangle of the mesh, the nearest hit winning.
@@ -248,6 +271,9 @@ class Picker final : public scene::Visitor {
     float nearest_;
     // whether the best so far is drawn in front
     bool front_;
+    // moves what is drawn over the figures' parts toward the eye, as it is drawn
+    glm::mat4 nearer_;
+    boost::shared_ptr<view::figure::Figures> figures_;
     view::bone::Figures joints_;
     Hit hit_;
 

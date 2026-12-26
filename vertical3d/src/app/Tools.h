@@ -9,13 +9,15 @@
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
+#include <vertical3d/src/view/figure/Figures.h>
 
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app {
 
 /**
- * The tools a command drives: the camera's, the select tool and the transform tool.
+ * The tools a command drives: the camera's, the select tool and the transform tool. The figures
+ * they pick from are here too.
  **/
 struct Tools final {
     /**
@@ -26,6 +28,8 @@ struct Tools final {
     boost::shared_ptr<tool::CameraControl> camera;
     boost::shared_ptr<tool::Select> select;
     boost::shared_ptr<tool::Transform> transform;
+    // the figures as the views show them, which the select tool picks the parts of
+    boost::shared_ptr<view::figure::Figures> figures;
 };
 
 };  // namespace v3d::editor::app

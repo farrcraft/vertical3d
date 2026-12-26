@@ -1,0 +1,121 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <vertical3d/src/view/figure/Images.h>
+#include <vertical3d/tests/support/CutOut.h>
+
+#include <cstdint>
+#include <fstream>
+#include <ios>
+#include <string>
+
+#include <boost/filesystem/operations.hpp>
+#include <boost/shared_ptr.hpp>
+#include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec4.hpp>
+
+namespace {
+
+using v3d::editor::test::CutOut;
+using v3d::editor::test::plain;
+using v3d::editor::view::figure::Images;
+
+/**
+ * A figure of one slot that shows body.png, whose red the cases change.
+ **/
+struct Shown : CutOut {
+    Shown() :
+        CutOut("images") {
+        image("body.png", plain(glm::u8vec4(10U, 0U, 0U, 255U)));
+        slot("body", *root, "body.png", { .size = glm::vec2(1.0F) });
+    }
+
+    /**
+     * The red of the image, or -1 for one that has no pixels.
+     **/
+    int red() {
+        const Images::Held& held = figures->images().of("body.png");
+        return held.pixels ? held.pixels->data()[0] : -1;
+    }
+
+    void look() {
+        figures->images().refresh(scene.images());
+    }
+
+    /**
+     * Give the file a time of its own, as a program that saved it would.
+     **/
+    void saved(int time) const {
+        boost::filesystem::last_write_time(project / "body.png", time);
+    }
+};
+
+BOOST_AUTO_TEST_SUITE(figure_images_test)
+
+/**
+ * A file is read once, and again when a look has found it changed and the next finds it the same.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_changed_file_is_read_again_once_it_settles, Shown) {
+    BOOST_CHECK_EQUAL(red(), 10);
+    const std::uint64_t first = figures->images().of("body.png").revision;
+    look();
+    look();
+    BOOST_CHECK_EQUAL(figures->images().of("body.png").revision, first);
+
+    image("body.png", plain(glm::u8vec4(20U, 0U, 0U, 255U)));
+    saved(1000);
+    look();
+    BOOST_CHECK_EQUAL(red(), 10);
+    saved(2000);
+    look();
+    BOOST_CHECK_EQUAL(red(), 10);
+    look();
+    BOOST_CHECK_EQUAL(red(), 20);
+    BOOST_CHECK(figures->images().of("body.png").revision != first);
+    BOOST_CHECK(reports.empty());
+}
+
+/**
+ * A changed file that cannot be read keeps the picture it had, and is reported. One that goes has
+ * no picture, and one that comes back is read.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_file_that_fails_is_reported_once, Shown) {
+    BOOST_CHECK_EQUAL(red(), 10);
+    std::ofstream((project / "body.png").string(), std::ios::binary) << "not a picture";
+    saved(1000);
+    for (int each = 0; each < 4; each++) {
+        look();
+    }
+    BOOST_CHECK_EQUAL(red(), 10);
+    BOOST_REQUIRE_EQUAL(reports.size(), 1U);
+    BOOST_CHECK(reports.back().contains("body.png"));
+
+    boost::filesystem::remove(project / "body.png");
+    for (int each = 0; each < 4; each++) {
+        look();
+    }
+    BOOST_CHECK_EQUAL(red(), -1);
+    BOOST_CHECK_EQUAL(reports.size(), 2U);
+
+    image("body.png", plain(glm::u8vec4(30U, 0U, 0U, 255U)));
+    look();
+    look();
+    BOOST_CHECK_EQUAL(red(), 30);
+    BOOST_CHECK_EQUAL(reports.size(), 2U);
+}
+
+/**
+ * A file the scene no longer names is let go, and read afresh if it is asked for again.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_file_no_longer_named_is_let_go, Shown) {
+    const std::uint64_t first = figures->images().of("body.png").revision;
+    figures->images().refresh({});
+    BOOST_CHECK(figures->images().of("body.png").revision != first);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+};  // namespace

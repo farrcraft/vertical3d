@@ -1,0 +1,374 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <api/animation/rig/Image.h>
+#include <api/animation/rig/Part.h>
+#include <api/brep/Primitives.h>
+#include <api/image/Factory.h>
+#include <api/image/Image.h>
+#include <api/render/realtime/canvas/Figure.h>
+#include <api/render/realtime/canvas/Line.h>
+#include <api/render/realtime/canvas/World.h>
+#include <api/render/realtime/frame/Frame.h>
+#include <api/render/realtime/frame/Pass.h>
+#include <api/render/realtime/frame/RenderTarget.h>
+#include <api/render/realtime/renderer/Line.h>
+#include <api/render/realtime/renderer/World.h>
+#include <api/render/realtime/resource/Handle.h>
+#include <api/render/realtime/resource/Textures.h>
+#include <api/render/tests/device/support/Headless.h>
+#include <api/type/camera/Camera.h>
+#include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/figure/Rigs.h>
+#include <vertical3d/src/scene/item/CreateItem.h>
+#include <vertical3d/src/scene/item/flat/Blend.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/view/figure/Pass.h>
+#include <vertical3d/src/view/ShadedPass.h>
+#include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/tests/support/CutOut.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
+#include <boost/test/unit_test.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/trigonometric.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
+
+namespace {
+
+namespace flat = v3d::editor::scene::item::flat;
+namespace rig = v3d::animation::rig;
+using v3d::editor::test::CutOut;
+using v3d::editor::test::half;
+using v3d::editor::test::plain;
+using v3d::render::realtime::frame::Pass;
+
+const VkFormat colourFormat = VK_FORMAT_R8G8B8A8_UNORM;
+const uint32_t size = 64;
+
+constexpr glm::u8vec4 RED(220U, 40U, 30U, 255U);
+constexpr glm::u8vec4 GREEN(30U, 180U, 60U, 160U);
+constexpr glm::u8vec4 GREY(128U, 128U, 128U, 255U);
+
+/**
+ * What one submit adds to a pass.
+ **/
+using Submit = std::function<void(const v3d::type::camera::Camera& camera, Pass* pass)>;
+
+/**
+ * A view of the origin from z of 5, a little to one side, as the editor's views are made.
+ **/
+v3d::type::camera::Camera camera(bool orthographic) {
+    v3d::type::camera::Profile profile("view");
+    profile.orthographic(orthographic);
+    profile.orthoZoom(2.0F);
+    profile.fov(45.0F);
+    profile.eye(glm::vec3(0.5F, 0.25F, 5.0F));
+    profile.lookat(glm::vec3(0.0F));
+    profile.clipping(glm::vec2(0.1F, 100.0F));
+    profile.size(glm::uvec2(size, size));
+    profile.pixelAspect(1.0F);
+    v3d::type::camera::Camera result(v3d::editor::scene::item::rightHanded(profile));
+    result.createProjection();
+    result.createView();
+    return result;
+}
+
+/**
+ * Draw into a fresh target with depth, and read it back.
+ **/
+boost::shared_ptr<v3d::image::Image> drawn(v3d::test::Headless* headless, const std::string& name, const std::vector<Submit>& submits, bool orthographic = false) {
+    using v3d::render::realtime::frame::RenderTarget;
+    const boost::shared_ptr<RenderTarget> target = boost::make_shared<RenderTarget>(*headless->context,
+        RenderTarget::Spec{ .width = size, .height = size, .colour = colourFormat, .depth = true });
+    const v3d::type::camera::Camera view = camera(orthographic);
+    v3d::render::realtime::frame::Frame frame;
+    const boost::shared_ptr<Pass> pass = frame.pass("view");
+    pass->target(target);
+    pass->clearColour(glm::vec4(0.2F, 0.3F, 0.4F, 1.0F));
+    pass->depth(true);
+    pass->camera(view.view(), view.projection());
+    for (const Submit& submit : submits) {
+        submit(view, pass.get());
+    }
+    const boost::shared_ptr<v3d::image::Image> picture = headless->picture(frame, *target, "data_out/" + name + ".png");
+    BOOST_REQUIRE(picture);
+    BOOST_CHECK(headless->silent());
+    return picture;
+}
+
+/**
+ * How many pixels of two pictures differ by more than the rounding of a blend.
+ **/
+std::size_t different(const v3d::image::Image& one, const v3d::image::Image& two) {
+    std::size_t count = 0;
+    for (std::size_t pixel = 0; pixel < static_cast<std::size_t>(size) * size; pixel++) {
+        for (std::size_t channel = 0; channel < 4; channel++) {
+            if (std::abs(static_cast<int>(one.data()[(pixel * 4) + channel]) - static_cast<int>(two.data()[(pixel * 4) + channel])) > 2) {
+                count++;
+                break;
+            }
+        }
+    }
+    return count;
+}
+
+/**
+ * The pixel a world point is drawn on.
+ **/
+glm::ivec3 at(const v3d::image::Image& picture, const glm::vec3& point, bool orthographic = false) {
+    int viewport[4] = { 0, 0, static_cast<int>(size), static_cast<int>(size) };
+    const glm::vec3 place = camera(orthographic).project(point, viewport);
+    const std::size_t index = ((static_cast<std::size_t>(place.y) * size) + static_cast<std::size_t>(place.x)) * 4;
+    return glm::ivec3(picture.data()[index], picture.data()[index + 1], picture.data()[index + 2]);
+}
+
+/**
+ * A figure drawn by the engine's own calls from its rig and its pose, with nothing of the editor's
+ * views between.
+ **/
+Submit engine(v3d::test::Headless* headless, const CutOut& cut) {
+    return [headless, &cut](const v3d::type::camera::Camera& /*view*/, Pass* pass) {
+        v3d::editor::scene::figure::Rigs rigs;
+        const v3d::editor::scene::figure::Rigs::Made made = rigs.of(cut.scene, *cut.figure);
+        BOOST_REQUIRE(made.has_value());
+        const v3d::editor::scene::evaluation::Evaluation evaluation = cut.scene.evaluate();
+        std::vector<rig::Part> parts;
+        rig::parts((*made)->rig, (*made)->pose(cut.scene, evaluation), 0, &parts);
+        std::vector<v3d::render::realtime::resource::TextureHandle> textures;
+        for (const rig::Image& image : (*made)->rig.images) {
+            textures.push_back(headless->context->textures()->texture(v3d::image::Factory().read((cut.project / image.texture).string()).value()).value());
+        }
+        v3d::render::realtime::canvas::World world;
+        v3d::render::realtime::canvas::Figure().draw(parts, textures, evaluation.placed(cut.figure->id()).world, &world);
+        headless->context->worldQuads()->submit(world, pass);
+    };
+}
+
+/**
+ * The figures drawn as the editor's views draw them.
+ **/
+Submit views(v3d::editor::view::figure::Pass* parts, const CutOut& cut) {
+    return [parts, &cut](const v3d::type::camera::Camera& view, Pass* pass) { parts->submit(cut.figures.get(), cut.scene, view, pass); };
+}
+
+/**
+ * Two joints posed and three images over each other, the last of them the look of the case.
+ **/
+void pose(CutOut* cut, const flat::Slot& look) {
+    cut->image("body.png", plain(RED));
+    cut->image("arm.png", half(GREEN));
+    cut->image("hand.png", plain(GREY));
+    const boost::shared_ptr<flat::Joint> arm = cut->joint("arm", cut->root);
+    arm->pose({ .own = { .translation = glm::vec2(0.4F, 0.3F), .rotation = 30.0F } });
+    cut->figure->translation(glm::vec3(-0.2F, 0.0F, 0.3F));
+    cut->figure->rotation(glm::quat(glm::radians(glm::vec3(10.0F, 20.0F, 0.0F))));
+    cut->slot("body", *cut->root, "body.png", { .size = glm::vec2(1.0F, 1.6F) });
+    cut->slot("arm", *arm, "arm.png", { .size = glm::vec2(1.2F, 0.8F) });
+    cut->slot("hand", *arm, "hand.png", { .translation = glm::vec2(-0.3F, 0.1F), .size = glm::vec2(0.9F, 0.9F) }, look);
+}
+
+BOOST_AUTO_TEST_SUITE(figure_pass_test)
+
+/**
+ * A posed figure is what the engine's own calls draw from the same rig, in each blend mode and
+ * with a dark colour, in a perspective view and an orthographic one.
+ **/
+BOOST_AUTO_TEST_CASE(a_figure_is_drawn_as_the_engine_draws_it) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    const std::vector<flat::Slot> looks{ { .blend = flat::Blend::Normal }, { .blend = flat::Blend::Additive }, { .blend = flat::Blend::Multiply },
+        { .blend = flat::Blend::Screen }, { .colour = glm::vec4(0.5F, 0.9F, 1.0F, 0.7F), .dark = glm::vec3(0.6F, 0.1F, 0.5F) } };
+    std::vector<boost::shared_ptr<v3d::image::Image>> pictures;
+    for (const flat::Slot& look : looks) {
+        BOOST_TEST_CONTEXT("look " << pictures.size()) {
+            CutOut cut("pass");
+            pose(&cut, look);
+            v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+            for (const bool orthographic : { true, false }) {
+                const boost::shared_ptr<v3d::image::Image> empty = drawn(&headless, "figure_empty", {}, orthographic);
+                const boost::shared_ptr<v3d::image::Image> wanted = drawn(&headless, "figure_engine", { engine(&headless, cut) }, orthographic);
+                const boost::shared_ptr<v3d::image::Image> given = drawn(&headless, "figure_view", { views(&parts, cut) }, orthographic);
+                BOOST_CHECK_EQUAL(different(*given, *wanted), 0U);
+                BOOST_CHECK_GT(different(*given, *empty), 300U);
+                pictures.push_back(given);
+            }
+            BOOST_CHECK(cut.reports.empty());
+        }
+    }
+    // the looks are unlike each other, so none of them was left out of both pictures
+    for (std::size_t one = 1; one < pictures.size(); one += 2) {
+        for (std::size_t two = one + 2; two < pictures.size(); two += 2) {
+            BOOST_CHECK_GT(different(*pictures[one], *pictures[two]), 20U);
+        }
+    }
+}
+
+/**
+ * A mesh before the figure hides what it covers of it, and one behind it is covered. A figure
+ * lying in the surface of a mesh covers it.
+ **/
+BOOST_AUTO_TEST_CASE(a_mesh_and_a_figure_hide_each_other_by_depth) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    CutOut cut("depth");
+    cut.image("body.png", plain(RED));
+    cut.slot("body", *cut.root, "body.png", { .size = glm::vec2(2.0F, 2.0F) });
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> cube = boost::make_shared<v3d::editor::scene::item::Mesh>(v3d::brep::cube());
+    cut.scene.add(cube);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const Submit surfaces = [&](const v3d::type::camera::Camera& /*view*/, Pass* pass) {
+        shaded.submit(cut.scene, v3d::editor::view::ViewPort::Display{}, pass);
+    };
+    const glm::ivec3 red(RED.r, RED.g, RED.b);
+    const glm::vec3 beside(-0.85F, 0.8F, 0.0F);
+
+    cube->translation(glm::vec3(0.0F, 0.0F, 1.5F));
+    const boost::shared_ptr<v3d::image::Image> before = drawn(&headless, "figure_mesh_before", { surfaces, views(&parts, cut) });
+    BOOST_CHECK_EQUAL(different(*before, *drawn(&headless, "figure_mesh_before_engine", { surfaces, engine(&headless, cut) })), 0U);
+    const glm::vec3 front(0.0F, 0.0F, 2.0F);
+    BOOST_CHECK(at(*before, front) == at(*drawn(&headless, "figure_mesh_alone", { surfaces }), front));
+    BOOST_CHECK(at(*before, front) != red);
+    BOOST_CHECK(at(*before, beside) == red);
+
+    cube->translation(glm::vec3(0.0F, 0.0F, -1.5F));
+    BOOST_CHECK(at(*drawn(&headless, "figure_mesh_behind", { surfaces, views(&parts, cut) }), glm::vec3(0.0F)) == red);
+
+    // the cube's near face is in the plane of the figure
+    cube->translation(glm::vec3(0.0F, 0.0F, -0.5F));
+    for (const bool orthographic : { true, false }) {
+        const boost::shared_ptr<v3d::image::Image> level = drawn(&headless, "figure_mesh_level", { surfaces, views(&parts, cut) }, orthographic);
+        for (const glm::vec3& point : { glm::vec3(0.0F), glm::vec3(-0.3F, 0.35F, 0.0F), glm::vec3(0.4F, -0.4F, 0.0F) }) {
+            BOOST_CHECK(at(*level, point, orthographic) == red);
+        }
+    }
+}
+
+/**
+ * The parts cover a line behind the figure and one in its plane. A line before it stays.
+ **/
+BOOST_AUTO_TEST_CASE(a_line_shows_only_before_a_figure) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    CutOut cut("lines");
+    cut.image("body.png", plain(RED));
+    cut.slot("body", *cut.root, "body.png", { .size = glm::vec2(2.0F, 2.0F) });
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const auto across = [&](float depth) {
+        return [&headless, depth](const v3d::type::camera::Camera& /*view*/, Pass* pass) {
+            v3d::render::realtime::canvas::Line lines;
+            lines.line(glm::vec3(-0.8F, 0.0F, depth), glm::vec3(0.8F, 0.0F, depth), glm::vec4(1.0F));
+            headless.context->lines()->submit(lines, pass);
+        };
+    };
+    for (const bool orthographic : { true, false }) {
+        const boost::shared_ptr<v3d::image::Image> alone = drawn(&headless, "figure_no_line", { views(&parts, cut) }, orthographic);
+        const auto shown = [&](float depth) {
+            return different(*alone, *drawn(&headless, "figure_line", { across(depth), views(&parts, cut) }, orthographic));
+        };
+        BOOST_CHECK_EQUAL(shown(-0.5F), 0U);
+        BOOST_CHECK_EQUAL(shown(0.0F), 0U);
+        BOOST_CHECK_GT(shown(0.5F), 15U);
+    }
+}
+
+/**
+ * The farther figure is drawn first, whatever the order of the scene.
+ **/
+BOOST_AUTO_TEST_CASE(a_nearer_figure_covers_a_farther_one) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    CutOut cut("order");
+    cut.image("body.png", plain(RED));
+    cut.image("other.png", plain(GREY));
+    cut.slot("body", *cut.root, "body.png", { .size = glm::vec2(1.0F, 1.0F) });
+    const boost::shared_ptr<flat::Figure> closer = cut.figure;
+    cut.figure = boost::make_shared<flat::Figure>();
+    cut.scene.add(cut.figure);
+    cut.slot("other", *cut.joint("other", cut.figure), "other.png", { .size = glm::vec2(1.0F, 1.0F) });
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+
+    closer->translation(glm::vec3(0.0F, 0.0F, 0.5F));
+    BOOST_CHECK(at(*drawn(&headless, "figure_near", { views(&parts, cut) }), closer->translation()) == glm::ivec3(RED.r, RED.g, RED.b));
+    closer->translation(glm::vec3(0.0F, 0.0F, -0.5F));
+    BOOST_CHECK(at(*drawn(&headless, "figure_far", { views(&parts, cut) }), glm::vec3(0.0F)) == glm::ivec3(GREY.r, GREY.g, GREY.b));
+}
+
+/**
+ * A hidden figure draws nothing. A hidden joint takes its parts with it.
+ **/
+BOOST_AUTO_TEST_CASE(a_hidden_figure_is_not_drawn) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    CutOut cut("hidden");
+    pose(&cut, {});
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const boost::shared_ptr<v3d::image::Image> empty = drawn(&headless, "figure_none", {});
+    const boost::shared_ptr<v3d::image::Image> whole = drawn(&headless, "figure_whole", { views(&parts, cut) });
+    const boost::shared_ptr<v3d::editor::scene::item::Item> arm = cut.scene.named("arm");
+
+    arm->shown({ .views = false });
+    const boost::shared_ptr<v3d::image::Image> body = drawn(&headless, "figure_body", { views(&parts, cut) });
+    BOOST_CHECK_GT(different(*body, *empty), 100U);
+    BOOST_CHECK_GT(different(*body, *whole), 100U);
+    arm->shown({});
+    BOOST_CHECK_EQUAL(different(*drawn(&headless, "figure_again", { views(&parts, cut) }), *whole), 0U);
+    cut.figure->shown({ .views = false });
+    BOOST_CHECK_EQUAL(different(*drawn(&headless, "figure_hidden", { views(&parts, cut) }), *empty), 0U);
+}
+
+/**
+ * An image is uploaded once however often it is drawn, and again when its file has changed. A part
+ * whose image is missing is plain, in the colour of its slot.
+ **/
+BOOST_AUTO_TEST_CASE(an_image_is_uploaded_once_and_again_when_it_changes) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    CutOut cut("uploads");
+    cut.image("body.png", plain(RED));
+    cut.slot("body", *cut.root, "body.png", { .translation = glm::vec2(-0.5F, 0.0F), .size = glm::vec2(0.8F, 1.0F) });
+    cut.slot("more", *cut.root, "body.png", { .translation = glm::vec2(-0.5F, 0.9F), .size = glm::vec2(0.5F, 0.5F) });
+    cut.slot("lost", *cut.root, "lost.png", { .translation = glm::vec2(0.5F, 0.0F), .size = glm::vec2(0.8F, 1.0F) }, { .colour = glm::vec4(0.0F, 0.0F, 1.0F, 1.0F) });
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const auto picture = [&]() {
+        const boost::shared_ptr<v3d::image::Image> made = drawn(&headless, "figure_upload", { views(&parts, cut) });
+        parts.collect();
+        return made;
+    };
+    const glm::vec3 body(-0.5F, 0.0F, 0.0F);
+    BOOST_CHECK(at(*picture(), body) == glm::ivec3(RED.r, RED.g, RED.b));
+    BOOST_CHECK(at(*picture(), glm::vec3(0.5F, 0.0F, 0.0F)) == glm::ivec3(0, 0, 255));
+    BOOST_CHECK_EQUAL(parts.uploads(), 1U);
+    BOOST_REQUIRE_EQUAL(cut.reports.size(), 1U);
+    BOOST_CHECK(cut.reports.front().contains("lost.png"));
+
+    cut.image("body.png", half(GREY));
+    boost::filesystem::last_write_time(cut.project / "body.png", 1000);
+    cut.figures->images().refresh(cut.scene.images());
+    cut.figures->images().refresh(cut.scene.images());
+    BOOST_CHECK(at(*picture(), body + glm::vec3(-0.2F, -0.3F, 0.0F)) == glm::ivec3(GREY.r, GREY.g, GREY.b));
+    BOOST_CHECK_EQUAL(parts.uploads(), 2U);
+
+    // what is not drawn for a frame is let go, and comes back when it is
+    cut.figure->shown({ .views = false });
+    picture();
+    cut.figure->shown({});
+    picture();
+    BOOST_CHECK_EQUAL(parts.uploads(), 3U);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+};  // namespace

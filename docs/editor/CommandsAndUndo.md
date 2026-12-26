@@ -218,9 +218,9 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `MaterialCommands` | `material::*` |
 | `deform::DeformerCommands` | `deform::*` |
 | `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
-| `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `slot::*` and `region::*` |
+| `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, `slot::*` and `region::*` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
-| `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*` and the fixed views |
+| `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*`, the fixed views and `view::camera::figure` |
 | `AreaCommands` | `area::*` |
 | `project::WorkspaceSwitcher` | `workspace::*` |
 | `project::Files` | `project::*`, with the prompt's |

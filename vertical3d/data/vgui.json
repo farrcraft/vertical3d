@@ -129,7 +129,9 @@
                 { "label": "Vertex", "type": "radio", "context": "select", "command": "mask::vertex" },
                 { "label": "Edge", "type": "radio", "context": "select", "command": "mask::edge" },
                 { "label": "Face", "type": "radio", "context": "select", "command": "mask::face" },
-                { "label": "Handle", "type": "radio", "context": "select", "command": "mask::handle" }
+                { "label": "Handle", "type": "radio", "context": "select", "command": "mask::handle" },
+                { "type": "separator" },
+                { "label": "Whole Figure", "type": "action", "context": "select", "command": "figure" }
               ]
             },
             {
@@ -167,6 +169,7 @@
                     { "label": "Top", "type": "radio", "context": "view", "command": "camera::top" },
                     { "label": "Bottom", "type": "radio", "context": "view", "command": "camera::bottom" },
                     { "label": "Perspective", "type": "radio", "context": "view", "command": "camera::perspective" },
+                    { "label": "Face Figure", "type": "action", "context": "view", "command": "camera::figure" },
                     { "type": "separator" },
                     { "label": "Orthographic", "type": "check", "context": "view", "command": "camera::orthographic" },
                     { "label": "Lock Camera to View", "type": "check", "context": "view", "command": "camera::lock" }
@@ -219,6 +222,7 @@
                     { "label": "Light", "type": "check", "context": "view", "command": "show::light" },
                     { "label": "Joint", "type": "check", "context": "view", "command": "show::joint" },
                     { "label": "Joint in Front", "type": "check", "context": "view", "command": "show::joint_in_front" },
+                    { "label": "Figure", "type": "check", "context": "view", "command": "show::figure" },
                     { "label": "Handle", "type": "check", "context": "view", "command": "show::handle" },
                     { "label": "Grid", "type": "check", "context": "view", "command": "show::grid" }
                   ]

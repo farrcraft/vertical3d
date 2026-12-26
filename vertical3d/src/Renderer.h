@@ -32,6 +32,8 @@
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/ConstructionPlane.h>
+#include <vertical3d/src/view/figure/Figures.h>
+#include <vertical3d/src/view/figure/Pass.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -57,12 +59,12 @@ namespace v3d::editor {
  * its viewport's region and its camera at set 0, and the scene pass clears only its own
  * region. The split into views is therefore a property of the frame, not of the window.
  *
- * A scene pass depth tests, so a wireframe is occluded by what is in front of it. All the
- * scene passes share one depth buffer, and each clears it within its own region. A view that
- * shows meshes draws their shaded surfaces in its scene pass first, and its wireframe over
- * them. The handle pass that follows does not depth test and keeps what the scene pass left,
- * because what it draws is an overlay. It draws the manipulator, and the parts of a deformed mesh
- * while they are picked.
+ * A scene pass depth tests, so a wireframe is occluded by what is in front of it. All the scene
+ * passes share one depth buffer, and each clears it within its own region. A view that shows
+ * meshes draws their shaded surfaces in its scene pass first, and its wireframe over them. The
+ * parts of its figures come last, over the lines behind them. The handle pass that follows does
+ * not depth test and keeps what the scene pass left, because what it draws is an overlay. It
+ * draws the manipulator, and the parts of a deformed mesh while they are picked.
  *
  * One more pass follows all of them. It covers the whole window, not one view, and draws
  * each view's axis marker and gizmo, the frame around the areas, a notice, the status bar and
@@ -129,6 +131,11 @@ class Renderer final {
      * The select tool, whose rubber band is drawn over the views while one is dragged.
      **/
     void selectTool(const boost::shared_ptr<tool::Select>& select);
+
+    /**
+     * The scene's figures, whose parts every view that shows figures draws, or null to draw none.
+     **/
+    void figures(const boost::shared_ptr<view::figure::Figures>& figures);
 
     /**
      * The sheet an image source naming an icon is resolved from. Set it before the ui, whose
@@ -315,6 +322,11 @@ class Renderer final {
     static constexpr glm::vec2 HINT_OFFSET{ 16.0F, 20.0F };
 
     /**
+     * How many seconds pass between looks at the files of the figures' images.
+     **/
+    static constexpr double IMAGE_LOOK = 0.5;
+
+    /**
      * How much stronger an emphasised grid line is than an ordinary one, and how strongly the
      * lines through the origin show their axis colours.
      **/
@@ -474,10 +486,15 @@ class Renderer final {
     v3d::render::realtime::WindowRenderer engine_;
     // the meshes' surfaces, built once the engine has a device
     boost::shared_ptr<view::ShadedPass> shaded_;
+    // the figures' parts, built with it
+    boost::shared_ptr<view::figure::Pass> parts_;
 
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<tool::Transform> transform_;
     boost::shared_ptr<tool::Select> select_;
+    boost::shared_ptr<view::figure::Figures> figures_;
+    // when the files of the figures' images were last looked at, by the ui's clock
+    double looked_ = 0.0;
     boost::shared_ptr<view::AreaViews> views_;
     boost::shared_ptr<control::chrome::Pointer> pointer_;
     control::chrome::Status status_;
@@ -500,6 +517,11 @@ class Renderer final {
      **/
     void drawSurfaces(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Canvas* canvas,
         v3d::render::realtime::frame::Pass* pass);
+
+    /**
+     * Read again the images of the figures whose files have changed, now and then.
+     **/
+    void refreshImages();
 
     /**
      * Draw a rendered view's picture over the whole of its pass, or over its camera's frame for a

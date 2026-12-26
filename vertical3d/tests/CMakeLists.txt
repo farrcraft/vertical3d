@@ -4,6 +4,7 @@ v3d_add_test(vertical3d
 	"TestMain.cxx"
 	"BindingsTest.cxx"
 	"HeadlessTest.cxx"
+	"support/CutOut.h"
 	"support/Deformers.h"
 	"support/Dialogs.h"
 	"support/Figures.h"
@@ -21,6 +22,8 @@ v3d_add_test(vertical3d
 	"view/ViewPortTest.cxx"
 	"view/ThroughTest.cxx"
 	"view/ViewportStateTest.cxx"
+	"view/figure/FiguresTest.cxx"
+	"view/figure/ImagesTest.cxx"
 
 	"scene/ItemTest.cxx"
 	"scene/ComponentsTest.cxx"
@@ -99,6 +102,7 @@ v3d_add_test(vertical3d
 	"app/MaterialCommandsTest.cxx"
 	"app/deform/DeformerCommandsTest.cxx"
 	"app/rig/FigureCommandsTest.cxx"
+	"app/rig/FigureViewTest.cxx"
 	"app/rig/JointCommandsTest.cxx"
 	"app/project/FileChoiceTest.cxx"
 	"app/project/FilesTest.cxx"
@@ -139,6 +143,7 @@ v3d_add_test(vertical3d
 
 	"tool/CameraControlTest.cxx"
 	"tool/CameraLockTest.cxx"
+	"tool/FigurePickTest.cxx"
 	"tool/PickerTest.cxx"
 	"tool/SelectTest.cxx"
 	"tool/RouterTest.cxx"
@@ -218,13 +223,15 @@ target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_INTERCHANGE_DATA="${V3
 v3d_copy_data(v3dtest_vertical3d app "${CMAKE_CURRENT_SOURCE_DIR}/../data")
 v3d_copy_usd_plugins(v3dtest_vertical3d)
 
-# The cases that draw on a device: the shaded pass and a rendered view, through the render
-# device suite's headless device. Where there is no device the binary exits with 77, which ctest
-# reports as a skip.
+# The cases that draw on a device: the shaded pass, the figures and a rendered view, through
+# the render device suite's headless device. Where there is no device the binary exits with 77,
+# which ctest reports as a skip.
 v3d_add_test(vertical3d_device
 	"device/TestMain.cxx"
+	"device/FigurePassTest.cxx"
 	"device/RenderedViewTest.cxx"
 	"device/ShadedPassTest.cxx"
+	"support/CutOut.h"
 	"support/Deformers.h"
 
 	"../../api/render/tests/device/support/Headless.cpp")
@@ -232,6 +239,7 @@ v3d_add_test(vertical3d_device
 target_link_libraries(v3dtest_vertical3d_device PRIVATE
 	v3dlib_editor
 	v3dlib_animation
+	v3dlib_asset
 	v3dlib_brep
 	v3dlib_image
 	v3dlib_log

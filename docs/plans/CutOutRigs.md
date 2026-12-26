@@ -183,7 +183,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [4a](#step-4--slots-and-regions) | Slots and regions in the scene and the document | `src/scene`, `src/store` | 0338, 0339 | done |
 | [4b](#step-4--slots-and-regions) | The commands that build a figure | `src/command`, `src/document`, `src/app` | 0338, 0339 | done |
 | [5a](#step-5--the-figure-in-the-views) | The translation into the engine's rig | `src/scene` | 0332 | done |
-| [5b](#step-5--the-figure-in-the-views) | The figure drawn and picked | `src/view`, `src/tool`, `src/Renderer` | — | open |
+| [5b](#step-5--the-figure-in-the-views) | The figure drawn and picked | `src/view`, `src/tool`, `src/Renderer` | — | done |
 | [6](#step-6--points-with-a-bind) | Points with a bind, in the engine | `api/animation/rig`, `api/asset/media` | 0334 | done |
 | [7a](#step-7--mesh-attachments) | The record: a mesh attachment's shape | `docs/adr` | **0340** | done |
 | [7b](#step-7--mesh-attachments) | Meshes and linked meshes | `src/scene`, `src/store`, `src/command`, `src/app` | 0340, 0334, 0335 | open |
@@ -756,6 +756,28 @@ Others pick through a clear corner of an image, and turn the joint that was pick
 
 **An artist can see and pose a figure from here.** The step's report says how to make one, so the
 owner can try it while the later steps go on.
+
+**State, 2026-12-25: 5b is done.** `src/view/figure/` holds the figures as the views show them, and
+the renderer and the picker read them there. The rules are in
+[Scene.md](../editor/Scene.md#figures-in-a-view) and
+[PickingAndManipulators.md](../editor/PickingAndManipulators.md#picking). The cases are in
+`tests/view/figure/`, `tests/device/FigurePassTest.cxx`, `tests/tool/FigurePickTest.cxx` and
+`tests/app/rig/FigureViewTest.cxx`. `tests/support/CutOut.h` makes a figure with image files.
+
+* **A click on a part selects its joint.** `select::figure` (Select > Whole Figure) and a click on
+  the figure's box select the figure. No click selects a slot, since a slot is no item.
+  `Picker::Hit::slot` holds its document id.
+* **`view::show::figure`** shows and hides the parts, and **`view::camera::figure`** faces a figure.
+
+What later steps need to know:
+
+* **For step 7b and 7c.** A mesh and a clip are drawn, picked and outlined already, from the
+  engine's parts. `figure::partAt()` and `figure::triangles()` read them. A bounding box, a point
+  and a path give no part, so their lines are still to draw.
+* **For step 8.** `figure::Figures` asks for the parts of the skin at 0. The skin shown goes there.
+* **For step 10.** The draw order view can name what was clicked by `Hit::slot`.
+* **For step 19a.** A rendered view draws no parts, which `ViewPort::visible()` says. The step takes
+  that out once the render holds them.
 
 ### Step 6 — Points with a bind
 

@@ -10,6 +10,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include <optional>
@@ -64,6 +65,12 @@ class Select final : public Tool {
      * @param scene what is being selected in, which the controller owns
      **/
     Select(const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<v3d::log::Logger>& logger);
+
+    /**
+     * The figures whose parts a click can hit, or null for none. A part is selected as the joint it
+     * is on.
+     **/
+    void figures(const boost::shared_ptr<view::figure::Figures>& figures);
 
     // tool overrides
     void motion(const glm::vec2& position) override;

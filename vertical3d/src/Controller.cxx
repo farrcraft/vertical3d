@@ -70,7 +70,9 @@
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
+#include <vertical3d/src/store/Paths.h>
 #include <vertical3d/src/view/AxisEnd.h>
+#include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ViewOverlay.h>
@@ -302,6 +304,10 @@ void Controller::buildTools() {
     cameraLock_ = boost::make_shared<tool::CameraLock>(document_->history());
     toolset_.camera->watch([this](view::ViewPort& view, tool::CameraControl::Navigated what) { navigated(view, what); });
     toolset_.select = boost::make_shared<tool::Select>(scene, logger());
+    toolset_.figures = boost::make_shared<view::figure::Figures>(
+        [this](const std::string& path) { return store::fileOf(path, document_->project()->directory()); },
+        [this](const std::string& message) { std::ignore = reporter_.refuse(message); });
+    toolset_.select->figures(toolset_.figures);
     toolset_.transform = boost::make_shared<tool::Transform>(scene, logger());
     toolset_.transform->commands(document_->history());
     tools_ = boost::make_shared<tool::Router>();
@@ -327,6 +333,7 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     renderer_->scene(document_->scene());
     renderer_->transformTool(toolset_.transform);
     renderer_->selectTool(toolset_.select);
+    renderer_->figures(toolset_.figures);
     reporter_.notices = boost::make_shared<control::chrome::Notices>();
     renderer_->notices(reporter_.notices);
     return {};

@@ -11,17 +11,26 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/control/chrome/Area.h>
+#include <vertical3d/src/scene/Figures.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/view/AreaLayout.h>
+#include <vertical3d/src/view/figure/Facing.h>
+#include <vertical3d/src/view/figure/Figures.h>
+#include <vertical3d/src/view/figure/Posed.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/src/view/AreaViews.h>
 
+#include <algorithm>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <string_view>
@@ -88,13 +97,14 @@ void ViewCommands::registerCommands(CommandTable* table) const {
     for (const auto& [name, filter] : std::vector<std::pair<const char*, view::ViewPort::VisibleFilter>>{
         { "grid", view::ViewPort::SHOW_GRID }, { "mesh", view::ViewPort::SHOW_MESH }, { "camera", view::ViewPort::SHOW_CAMERA },
         { "light", view::ViewPort::SHOW_LIGHT }, { "handle", view::ViewPort::SHOW_HANDLE }, { "joint", view::ViewPort::SHOW_JOINT },
-        { "joint_in_front", view::ViewPort::JOINT_IN_FRONT } }) {
+        { "joint_in_front", view::ViewPort::JOINT_IN_FRONT }, { "figure", view::ViewPort::SHOW_FIGURE } }) {
         display(table, std::string("view::show::") + name, [filter](const Places::Placed&, view::ViewPort* view) { view->show(filter, !view->shows(filter)); });
     }
     for (const control::chrome::Area::FixedView& fixed : control::chrome::Area::fixedViews()) {
         const std::string profile = fixed.profile;
         display(table, fixed.command, [this, profile](const Places::Placed& at, view::ViewPort* view) { look(at, view, profile); });
     }
+    display(table, "view::camera::figure", [this](const Places::Placed& at, view::ViewPort* view) { faceFigure(at, view); });
     display(table, "view::camera::orthographic", [this](const Places::Placed&, view::ViewPort* view) { toggleProjection(view); });
     display(table, "view::camera::lock", [](const Places::Placed& at, view::ViewPort* view) { toggleLock(at, view); });
     // the camera is named in the data, with the area when an area's own menu sent it
@@ -150,6 +160,33 @@ void ViewCommands::look(const Places::Placed& at, view::ViewPort* view, const st
     state.show(profile);
     state.write(at.layout.get(), editor.id);
     parts_.reporter.logger->get()->info("{} shows the {} camera", view->name(), profile);
+}
+
+/**
+ **/
+void ViewCommands::faceFigure(const Places::Placed& at, view::ViewPort* view) const {
+    const scene::Scene& scene = *parts_.document->scene();
+    std::set<unsigned int> chosen;
+    for (const boost::shared_ptr<scene::item::Item>& item : scene.selection()) {
+        if (const boost::shared_ptr<scene::item::flat::Figure> figure = scene::figureWith(scene, item)) {
+            chosen.insert(figure->id());
+        }
+    }
+    const std::vector<view::figure::Posed>& shown = parts_.tools.figures->of(scene);
+    // with nothing of a figure selected, it is the only one shown
+    const auto found = std::ranges::find_if(shown, [&](const view::figure::Posed& each) {
+        return chosen.empty() ? shown.size() == 1 : chosen.contains(each.figure->id());
+    });
+    if (chosen.size() > 1 || found == shown.end()) {
+        std::ignore = parts_.reporter.refuse("face figure: select one figure that the views show, or a joint of it");
+        return;
+    }
+    // the Front view is what a saved layout shows such a figure in again. No fixed view shows any
+    // other
+    look(at, view, view::figure::facesFront(*found) ? "Front" : std::string(view::ViewPort::FREE_VIEW));
+    if (!view::figure::face(view, *found)) {
+        std::ignore = parts_.reporter.refuse("face figure: " + found->figure->name() + " is scaled to nothing");
+    }
 }
 
 /**

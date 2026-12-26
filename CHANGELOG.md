@@ -36,9 +36,11 @@ that section to its version, and the section becomes the release's notes.
 - The editor builds cut-out figures: slots on 2D joints, regions that show parts of image files, a
   draw order and a default skin. Create > Figure makes one with a root joint, and Create > Figure
   Images gives each chosen image a slot and a region on the selected joint. The `create.figure`,
-  `figure`, `slot` and `region` commands do the same from a script. The views do not draw the
-  images yet. An older build does not open a document saved by this one. A 2D joint's name in its
-  rig is unique only within a figure.
+  `figure`, `slot` and `region` commands do the same from a script. An older build does not open a
+  document saved by this one. A 2D joint's name in its rig is unique only within a figure.
+- The editor's views draw cut-out figures as a game does, and a click on a part selects its joint.
+  View > Camera > Face Figure looks straight at one, View > Show > Figure hides the parts, and
+  Select > Whole Figure selects the figure. An image saved again is shown again.
 - Edit > Duplicate, on Ctrl+D, and Edit > Delete, on Ctrl+Delete, copy and delete the selected
   items with everything beneath them.
 - `v3d::ui::shell::FileDialog::openSeveral()` lets a person choose several files to open.

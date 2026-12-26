@@ -159,6 +159,7 @@ joint of it is selected.
 |---|---|
 | `create.figure()` | Makes a figure of a `name` with one joint |
 | `figure.add_images()` | Gives each of the `files` a slot and a region on the `joint`, in front of the others |
+| `select.figure()` | Selects the figures that the `items` are in |
 | `slot.add()` | Adds an empty slot of a `name` to a `joint` |
 | `slot.duplicate()`, `slot.remove()` | Copies the `slot` with its regions, or deletes it |
 | `slot.rename()` | Gives the `slot` a new `name` |

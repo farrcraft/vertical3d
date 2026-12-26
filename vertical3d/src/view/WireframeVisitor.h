@@ -27,6 +27,7 @@
 #include "ViewPort.h"
 
 #include <boost/shared_ptr.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -66,6 +67,12 @@ namespace v3d::editor::view {
 class WireframeVisitor final : public scene::Visitor {
  public:
     /**
+     * What is selected, in amber, whether it is an item selected as a whole or a component: an
+     * edge, the boundary of a selected face, or the marker drawn at a selected vertex.
+     **/
+    static constexpr glm::vec4 selection{ 0.949F, 0.639F, 0.227F, 1.0F };
+
+    /**
      * Draw every kind.
      *
      * @param canvas where the segments are appended. Nothing is cleared
@@ -78,9 +85,12 @@ class WireframeVisitor final : public scene::Visitor {
      * @param components which parts of each mesh and curve to draw as selected, or null for none
      * @param over where the joints drawn in front go, and the parts of a deformed mesh while they
      *        are picked, or null for the same canvas
+     * @param nearer moves the glyph of a figure, and its joints when they are not in front,
+     *        toward the eye, so that the parts drawn in the same plane do not cover them
      **/
     WireframeVisitor(v3d::render::realtime::canvas::Line* canvas, const ViewPort::Visible& visible,
-        const scene::item::Components* components = nullptr, v3d::render::realtime::canvas::Line* over = nullptr);
+        const scene::item::Components* components = nullptr, v3d::render::realtime::canvas::Line* over = nullptr,
+        const glm::mat4& nearer = glm::mat4(1.0F));
 
     /**
      * Append one mesh's wireframe.
@@ -115,11 +125,6 @@ class WireframeVisitor final : public scene::Visitor {
      * An unselected camera, light, group or joint, apart from the meshes around it.
      **/
     static constexpr glm::vec4 glyph{ 0.95F, 0.82F, 0.42F, 1.0F };
-    /**
-     * What is selected, in amber, whether it is an item selected as a whole or a component: an
-     * edge, the boundary of a selected face, or the marker drawn at a selected vertex.
-     **/
-    static constexpr glm::vec4 selection{ 0.949F, 0.639F, 0.227F, 1.0F };
     static constexpr glm::vec4 object = selection;
     static constexpr glm::vec4 component = selection;
     /**
@@ -183,6 +188,7 @@ class WireframeVisitor final : public scene::Visitor {
     ViewPort::Visible visible_;
     const scene::item::Components* components_;
     bone::Figures joints_;
+    glm::mat4 nearer_;
     glm::vec4 wire_;
     glm::vec4 glyph_;
     glm::vec4 object_;

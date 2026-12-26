@@ -450,7 +450,7 @@ eight kinds:
 | Curve | `Curve` | A shared `curve::Curves`, any number of curves each of its own type, which its transform places, and a `Style`: whether a render draws it, off by default, and the width it is rendered at. It is drawn and picked through its evaluated points. [Curves.md](../api/Curves.md) describes the types |
 | Joint | `Joint` | A rest pose, and a bone's length and axis, as [Joints](#joints) describes. It is drawn and picked as [a bone](#joints) |
 | 2D Joint | `flat::Joint` | A joint of a cut-out figure, which lies in a plane. It holds numbers, a rest and an inheritance of its own, a bone's length and a name in its rig, as [2D joints](#2d-joints) describes. It is drawn and picked as [a bone](#joints) |
-| Figure | `flat::Figure` | The slots, attachments and skins of a cut-out figure, as [Figures](#figures) describes. Its joints are the 2D joints beneath it. It is drawn and picked as the box a group is |
+| Figure | `flat::Figure` | The slots, attachments and skins of a cut-out figure, as [Figures](#figures) describes. Its joints are the 2D joints beneath it. Its own mark is the box a group is, and the views draw [its parts](#figures-in-a-view) |
 
 - **Identity.** Each item has two ids.
   - `Node` gives each item an id from a process-wide counter. It is unique within one run, is
@@ -898,8 +898,8 @@ it, and `Scene::setup()` puts another in its place.
 - **`scene/Slots.h` moves slots about.** `slotsOf()` takes some of a setup's slots with their
   attachments, `renumbered()` gives them new ids, and `join()` puts them into another setup.
 - **Export.** A figure is written to glTF and USD as a node and to RIB as a block, with its joints
-  beneath it. An export to glTF or USD notes the slots it leaves out. The views and a render draw
-  none of what its slots show.
+  beneath it. An export to glTF or USD notes the slots it leaves out. A render draws none of what
+  its slots show. The views do, as [below](#figures-in-a-view).
 
 **Image files.** The scene holds one `image::File` for each image its figures show, in a list of
 their own as materials are. It has a UUID, a name no other has, the file's path, its size in pixels
@@ -943,6 +943,45 @@ no device.
 - **It is not a node of [the graph](#the-graph)**, because no item's place depends on a figure's
   rig. A reader asks for a rig after an evaluation, and an evaluation costs no more for the figures
   in the scene.
+
+#### Figures in a view
+
+`src/view/figure/` shows the figures. `figure::Figures` holds each figure of the scene as the
+engine's parts for its rig and its pose, with the pixels of its images. The drawing, the picker and
+the outline of the selection all read it, so a click finds what is drawn. It works the figures out
+again only when the scene's revision moves. A figure or a joint hidden from the views is left out.
+A figure with no rig is left out too, and the console says why.
+
+- **The engine draws the parts.** `figure::Pass` gives them to `canvas::Figure`, and the world quads
+  draw them where the figure stands. Blend modes, colours, dark colours and clips are therefore a
+  game's.
+- **One group in depth.** What stands before the figure's plane hides it. It covers what is behind
+  its plane, and a mesh or a grid line lying in it. Inside the figure its draw order alone says what
+  covers what. Several figures are drawn by how far away their origins are, the farthest first, and
+  in the scene's order when that is equal.
+- **After the lines.** The parts test depth and do not write it, so they are drawn after the shaded
+  surfaces and the scene canvas. A line before the figure stays, and one behind it is covered.
+- **What is drawn over them.** The figure's glyph, its bones and the outline of what is selected are
+  moved a little toward the eye, by `figure::toward()`. That changes their depth and not their place
+  on the screen. The outline is round the parts of a selected joint, and round every part of a
+  selected figure. With joints in front the bones are on the handle canvas, as every joint's are.
+- **`view::show::figure`** leaves the parts out of a view. The bones stay, since they follow
+  `view::show::joint`. A rendered view draws no parts, because its picture has none.
+
+**The images** are read as a game reads them, and one marked premultiplied is drawn so.
+`figure::Images` reads each file once, and the pass uploads it once for every view.
+
+- **An image that changes is read again.** The renderer looks at each file's time and size twice a
+  second. A changed file is read once two looks find it the same, so one still being written is left
+  until it is whole. A changed file that cannot be read keeps the picture it had.
+- **An image that is missing** leaves its part plain, in the colour of its slot and region. The
+  console names the file, once for each version of it.
+
+**Facing a figure.** View > Camera > Face Figure (`view::camera::figure`) looks straight at the
+selected figure, or the one a selected joint is in, through an orthographic camera. The figure's y
+is up, and its parts fill the view. With nothing of a figure selected it is the only one shown. A
+figure that faces +z with its y up is seen in the Front view, and any other in the Perspective view
+made orthographic. A saved layout keeps the name of the view and not its place, as for any view.
 
 [Scripting.md](Scripting.md#figures) lists the commands that build a figure.
 
@@ -1244,17 +1283,17 @@ built as the editor runs and put before the editor's own container so its menus 
 
 - **A viewport's header** has four more menus, drawn over the scene:
   - one named for the camera the view shows, such as Front, or the scene camera's name. It holds
-    the fixed views, Front, Back, Left, Right, Top, Bottom and Perspective, then the scene's
-    cameras, then Orthographic, and Lock Camera to View while the view looks through a scene
-    camera. While the area is active, its name is set on a pill.
+    the fixed views, Front, Back, Left, Right, Top, Bottom and Perspective, then Face Figure, then
+    the scene's cameras, then Orthographic, and Lock Camera to View while the view looks through a
+    scene camera. While the area is active, its name is set on a pill.
   - one named for how the view shades the scene: Points or Wireframe when the front of each
     triangle is drawn as its corners or its edges, and otherwise Flat or Smooth. A rendered view
     is named Rendered whatever its fill. It holds Flat, Smooth and Rendered, then Front Facing
     and Back Facing, each with Points, Lines and Fill, and Cull, with None, Front, Back and Both.
   - one named for the select mask, such as Object, holding the nine masks. The mask is the
     editor's, not the view's, so every header names the same one.
-  - Overlays, shown as its icon, which toggles the grid, the meshes, the cameras, the lights and
-    the handles the view draws.
+  - Overlays, shown as its icon, which toggles the grid, the meshes, the cameras, the lights, the
+    joints, whether they are in front, the figures and the handles the view draws.
 
   Each item marks what its own view holds, whichever view is active. These are the View menu's
   `view::camera::`, `view::shade::`, `view::rendermode::`, `view::cull::` and `view::show::`
@@ -1394,7 +1433,7 @@ The renderer turns each view into two passes, then adds one more pass for the ui
 
 | Pass | Region | Depth | Clears |
 |---|---|---|---|
-| Scene pass, named after the view, which no other view shares. It draws the meshes' shaded surfaces first and the scene canvas over them | The view's region | Tested | Its own region, colour and depth |
+| Scene pass, named after the view, which no other view shares. It draws the meshes' shaded surfaces first, then the scene canvas over them, then the figures' parts | The view's region | Tested | Its own region, colour and depth |
 | Handle pass | The view's region | Not tested | Nothing; it draws over the scene pass |
 | `ui` | The whole window | Not tested | Nothing; it also draws each view's overlays, the frame, a notice, the status bar and the rubber band |
 
@@ -1406,12 +1445,13 @@ no longer shown, its two passes are removed. When a view is shown that was not, 
 removed too, and is made again after the new view's, so the ui is always drawn last.
 
 **Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT`, `SHOW_JOINT`,
-`JOINT_IN_FRONT` and `SHOW_HANDLE` all start on. The show commands (`view::show::grid`, `mesh`,
-`camera`, `light`, `joint`, `joint_in_front` and `handle`) toggle them on the *active view*, which
-is the view under the cursor. `SHOW_HANDLE` covers both the manipulator's handles and a selected
-curve's Bezier handles. `JOINT_IN_FRONT` says whether joints are drawn over the meshes. Groups and
-curves are always drawn. `ViewPort::visible()` turns the flags into a `ViewPort::Visible`, which
-says what the view draws and so what a click in it can pick.
+`JOINT_IN_FRONT`, `SHOW_FIGURE` and `SHOW_HANDLE` all start on. The show commands
+(`view::show::grid`, `mesh`, `camera`, `light`, `joint`, `joint_in_front`, `figure` and `handle`)
+toggle them on the *active view*, which is the view under the cursor. `SHOW_FIGURE` covers the
+parts of the figures and not their joints. `SHOW_HANDLE` covers both the manipulator's handles and
+a selected curve's Bezier handles. `JOINT_IN_FRONT` says whether joints are drawn over the meshes.
+Groups, curves and a figure's own glyph are always drawn. `ViewPort::visible()` turns the flags
+into a `ViewPort::Visible`, which says what the view draws and so what a click in it can pick.
 
 **Glyphs.** A camera or a light is drawn in lines, in its own space, on the scene canvas. A glyph
 is placed by its item's translation and rotation, and not its scale. It is `GLYPH_LENGTH` (one

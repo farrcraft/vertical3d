@@ -116,6 +116,10 @@ declare namespace render {
     function view(): void;
 }
 
+declare namespace select {
+    function figure(args?: { items?: string[] }): void;
+}
+
 declare namespace select.mask {
     function camera(): void;
     function curve(): void;

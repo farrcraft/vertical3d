@@ -22,7 +22,7 @@ namespace v3d::editor::app::rig {
 
 /**
  * The commands that build a cut-out figure: make one, give it slots from image files, and change
- * its slots and their regions.
+ * its slots and their regions. One goes from a joint to the figure it is in.
  *
  * A slot's command acts on the slot named, or on the figure's only one. A region's acts on the
  * region named, or on the one the slot shows.
@@ -56,6 +56,11 @@ class FigureCommands final {
      * What a command does to the slot or the region it is given.
      **/
     using Made = std::function<document::Outcome(const Change::Subject& subject, script::Arguments* arguments)>;
+
+    /**
+     * Select the figures that some items are in, and nothing else.
+     **/
+    [[nodiscard]] document::Outcome selectFigures(script::Arguments* arguments) const;
 
     /**
      * Register the commands of the figure's slots, and of their regions.

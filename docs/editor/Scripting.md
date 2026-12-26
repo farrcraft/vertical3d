@@ -91,6 +91,7 @@ command, is not one, nor is a dialog's button.
 | `joint::rig_name` | `item`, `name` | [Scene.md](Scene.md#2d-joints) |
 | `create::figure` | `name` | [Figures](#figures) |
 | `figure::add_images` | `files`, `joint` | [Figures](#figures) |
+| `select::figure` | `items` | [Figures](#figures) |
 | `slot::add` | `joint`, `name` | [Figures](#figures) |
 | `slot::remove` | `figure`, `slot` | [Figures](#figures) |
 | `slot::duplicate`, `slot::rename` | `figure`, `slot`, `name` | [Figures](#figures) |
@@ -330,8 +331,8 @@ own, so `deform::add` finds a kind only when a caller has added one to `Scene::k
 
 ## Figures
 
-These commands build a cut-out figure, which [Scene.md](Scene.md#figures) describes. Each is one
-step of the history.
+These commands build a cut-out figure, which [Scene.md](Scene.md#figures) describes. Each but
+`select::figure` is one step of the history.
 
 **What they act on.** The `joint` left out is the one selected 2D joint. A figure with one joint at
 its top can be named, or selected, for that joint. The `figure` left out is the one the selection is
@@ -347,6 +348,8 @@ file, however many regions show it.
 - **`figure::add_images`** gives each file a slot and a region on the `joint`, named after the file.
   They go in front of the figure's other slots in the order given, so the last is the front one.
   Each region is centred on the joint, and is as large as its image at 100 pixels to a unit.
+- **`select::figure`** selects the figures the `items` are in, and nothing else. An item is a figure
+  or a joint of one, and one in no figure is passed over. Left out, they are the selected items.
 - **`slot::add`** adds a slot that shows nothing, in front of the others.
 - **`slot::remove`** takes a slot out with its regions. The image files stay in the scene.
 - **`slot::duplicate`** copies a slot and its regions, directly in front of it on the same joint.

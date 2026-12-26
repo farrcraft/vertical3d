@@ -1,0 +1,91 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "Images.h"
+
+#include <api/image/Factory.h>
+#include <api/image/Reader.h>
+#include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/Scene.h>
+
+#include <cstdint>
+#include <ctime>
+#include <set>
+#include <string>
+
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/shared_ptr.hpp>
+#include <boost/system/error_code.hpp>
+
+namespace v3d::editor::view::figure {
+
+/**
+ **/
+Images::Images(const Locate& locate, const Report& report) :
+    locate_(locate),
+    report_(report) {
+}
+
+/**
+ **/
+const Images::Held& Images::of(const std::string& path) {
+    const boost::filesystem::path whole = locate_(path);
+    const auto [found, made] = files_.try_emplace(whole);
+    if (made) {
+        found->second.seen = stampOf(whole);
+        read(whole, &found->second);
+    }
+    return found->second.held;
+}
+
+/**
+ **/
+void Images::refresh(const scene::Images& named) {
+    std::set<boost::filesystem::path> kept;
+    for (const boost::shared_ptr<const scene::image::File>& each : named) {
+        kept.insert(locate_(each->path));
+    }
+    std::erase_if(files_, [&kept](const auto& each) { return !kept.contains(each.first); });
+    for (auto& [path, file] : files_) {
+        const Stamp now = stampOf(path);
+        const bool settled = now == file.seen;
+        file.seen = now;
+        if (settled && now != file.read) {
+            read(path, &file);
+        }
+    }
+}
+
+/**
+ **/
+Images::Stamp Images::stampOf(const boost::filesystem::path& file) {
+    boost::system::error_code error;
+    const std::time_t written = boost::filesystem::last_write_time(file, error);
+    if (error) {
+        return {};
+    }
+    const std::uintmax_t size = boost::filesystem::file_size(file, error);
+    return error ? Stamp{} : Stamp{ .written = written, .size = size };
+}
+
+/**
+ **/
+void Images::read(const boost::filesystem::path& path, File* file) {
+    file->read = file->seen;
+    reads_++;
+    file->held.revision = reads_;
+    const v3d::image::Decoded image = v3d::image::Factory().read(path.string());
+    if (image) {
+        file->held.pixels = *image;
+        return;
+    }
+    if (!file->seen.written) {
+        file->held.pixels.reset();
+    }
+    report_("the image " + path.generic_string() + " cannot be drawn: " + image.error().describe());
+}
+
+};  // namespace v3d::editor::view::figure

@@ -11,19 +11,24 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/rig/FigureParts.h>
+#include <vertical3d/src/app/Subjects.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/figure/Slots.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Blend.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -55,9 +60,37 @@ void FigureCommands::registerCommands(CommandTable* table) const {
             return parts_.document->addImages(joint, textsOf(arguments, "files"));
         }));
     });
+    // a click on a part selects its joint, and this goes from the joint to the figure
+    table->script("select::figure", { { "items", Type::Items } }, [this](script::Arguments* arguments) {
+        return parts_.reporter.report(selectFigures(arguments));
+    });
     table->press("create::figure_images", [this, table]() { chooseImages(table); });
     registerSlots(table);
     registerRegions(table);
+}
+
+/**
+ **/
+document::Outcome FigureCommands::selectFigures(script::Arguments* arguments) const {
+    scene::Scene& scene = *parts_.document->scene();
+    return items(scene, arguments, "items", "select figure").and_then([&scene](const scene::Items& given) -> document::Outcome {
+        std::map<unsigned int, boost::shared_ptr<scene::item::flat::Figure>> figures;
+        for (const boost::shared_ptr<scene::item::Item>& item : given) {
+            if (const boost::shared_ptr<scene::item::flat::Figure> figure = scene::figureWith(scene, item)) {
+                figures.emplace(figure->id(), figure);
+            }
+        }
+        if (figures.empty()) {
+            return v3d::type::fail("select figure: a figure or a joint of one is selected or given");
+        }
+        scene.deselect();
+        std::string names;
+        for (const auto& [id, figure] : figures) {
+            figure->selected(true);
+            names += (names.empty() ? "" : ", ") + figure->name();
+        }
+        return document::Done{ .message = "selected " + names, .undoable = false };
+    });
 }
 
 /**

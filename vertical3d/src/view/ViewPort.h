@@ -45,7 +45,8 @@ class ViewPort final {
         SHOW_LIGHT = (1 << 3),
         SHOW_MESH = (1 << 4),
         SHOW_JOINT = (1 << 5),
-        JOINT_IN_FRONT = (1 << 6)  /**< not a kind of thing drawn, but that joints are drawn over the meshes **/
+        JOINT_IN_FRONT = (1 << 6),  /**< not a kind of thing drawn, but that joints are drawn over the meshes **/
+        SHOW_FIGURE = (1 << 7)      /**< the parts of the figures, and not their joints **/
     } VisibleFilter;
 
     /**
@@ -80,8 +81,8 @@ class ViewPort final {
      * What one view draws, and therefore what a click in it can pick. Drawing, the picker and
      * the transform tool all ask it, so an item a view does not draw is never picked there.
      *
-     * Groups and curves are always drawn. An item the scene hides from the views is left out
-     * before this is asked.
+     * Groups, curves and the glyph of a figure are always drawn. An item the scene hides from the
+     * views is left out before this is asked.
      **/
     struct Visible final {
         bool meshes = true;
@@ -93,6 +94,11 @@ class ViewPort final {
          * seen and picked through it. Otherwise what stands before a joint hides it.
          **/
         bool jointsInFront = true;
+        /**
+         * Whether the parts of the figures are drawn. A rendered view draws none, since its picture
+         * has none.
+         **/
+        bool figures = true;
         /**
          * Whether a selected curve shows its control points, which it does under the Vertex and
          * Handle masks.

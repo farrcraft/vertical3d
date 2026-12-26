@@ -8,11 +8,12 @@ selection.
 A pick answers "what is under the cursor?" with a CPU ray cast against the meshes. No GPU work or
 readback is involved, so a pick is answered inside the click's event handler. A camera or a light
 is picked by its glyph, the lines it is drawn with, and a joint of either kind by its ball and its
-bones.
+bones. A 2D joint is also picked by the parts of its figure that are on it.
 
 `v3d::editor::tool::Picker` builds a `v3d::type::geometry::Ray` with `Camera::ray()`, which
 unprojects the cursor at the near and far depths. It returns a `Picker::Hit`: whether anything
-was hit, the item's id, the kind of thing hit, and the component's index.
+was hit, the item's id, the kind of thing hit, the component's index, and for a part of a figure
+the id of its slot.
 
 What a click tests depends on the select mask:
 
@@ -23,6 +24,7 @@ What a click tests depends on the select mask:
 | Vertex, Handle, on a curve | Each control point, or each Bezier handle, projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Object, Light, Camera, on a light or a camera | Each segment of its glyph projected to the screen; within 5 pixels counts | Nearest to the camera |
 | Object, on a joint | Each segment of its ball and bones projected to the screen; within 5 pixels counts | Nearest to the camera, and over everything else while the view draws joints in front |
+| Object, on a part of a figure | The ray against the figure's plane, then the parts there from the front of the draw order. A part counts where it is not clear | Nearest to the camera by the figure's plane |
 
 Vertices, edges and glyphs are drawn one pixel wide and have no area, so they are found by
 screen distance instead of by the ray. Every candidate is measured by its depth in the view, from
@@ -44,11 +46,17 @@ Rules the picker follows:
   mesh's parts where the geometry the item holds has them, since an edit works on those points.
 - Picking tests geometry, not pixels. A mesh hidden behind another is still hit if the ray
   reaches it.
+- **A click on a figure passes through what is clear.** A part counts where the alpha of its
+  image, its slot and its region together is at least 0.05 (`figure::CLEAR`). Elsewhere the click
+  goes on to the part behind it, then to what is behind the figure. A clip counts, and a part
+  whose image cannot be read counts all over. The hit is the joint the part's slot stands on.
+- A figure is one thing in depth, as it is drawn. A mesh before its plane is hit first, and the
+  figure is hit before a mesh lying in its plane. Its glyph and its bones are over its parts.
 - A click picks only what the view draws. `ViewPort::visible()` returns a `ViewPort::Visible` from
   the view's display flags and the camera it looks through, and drawing, the picker and the
   transform tool all ask it. A view that hides lights picks no light, one that hides joints no
-  joint, and one that hides handles picks no curve handle and grabs no manipulator handle. A view
-  through a scene camera never picks that camera.
+  joint, and one that hides figures no part of a figure. One that hides handles picks no curve
+  handle and grabs no manipulator handle. A view through a scene camera never picks that camera.
 - The view's camera matrices are rebuilt before the cast, so a pick does not depend on a frame
   having been drawn since the camera moved.
 
@@ -79,6 +87,9 @@ A selected point or handle is drawn in the selection's amber.
   selected mesh and curve, so a component selection can span several objects.
 - Under a mask that selects whole items, a click on an item it takes selects that item and
   nothing else. A click on nothing clears the whole selection.
+- A click on a part of a figure selects the joint it is on, so the manipulator is on that joint at
+  once. Select > Whole Figure (`select::figure`) goes from there to the figure, or a click on the
+  figure's own box does. A slot is no item, so a click selects none. `Picker::Hit::slot` names it.
 - In a component mode, a click on a part selects it and clears every other part of every mesh.
   A click on a part that is already selected clears it along with the rest. A click on nothing
   clears the components and keeps the objects selected.
@@ -104,7 +115,8 @@ or edge pick uses:
 | Edge | Both its ends project inside |
 | Face | Every vertex of its loop projects inside |
 
-A band selects hidden parts, as a click does, because it tests geometry and not pixels. A point
+A band takes a 2D joint by its ball and its bones, and not by its parts of a figure. A band selects
+hidden parts, as a click does, because it tests geometry and not pixels. A point
 behind the camera is never inside. The band is measured in the view where it started, and is
 drawn in the `ui` pass as a one-pixel outline in window pixels.
 

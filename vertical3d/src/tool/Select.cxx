@@ -11,6 +11,7 @@
 #include <vertical3d/src/scene/item/Parts.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
+#include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/ViewPort.h>
 
 #include "Picker.h"
@@ -49,6 +50,12 @@ Select::Select(const boost::shared_ptr<scene::Scene>& scene, const boost::shared
     cursor_(0.0F, 0.0F),
     held_(false),
     anchor_(0.0F, 0.0F) {
+}
+
+/**
+ **/
+void Select::figures(const boost::shared_ptr<view::figure::Figures>& figures) {
+    picker_.figures(figures);
 }
 
 /**
