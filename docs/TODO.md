@@ -97,6 +97,14 @@ parameter one value per face of a polygon mesh or subdivision mesh, so a uniform
 `api/ui/Immediate*.cpp` files, and the editor's area layout in `vertical3d/src/view/AreaLayout.cxx`.
 Some may be nested classes, which the rule allows.
 
+[] **Prose: the reasons in failures do not follow the rules for messages.** A log line, a refused
+command or a moya report often ends in one, such as "carries named, a string, which a connection
+cannot carry, so it is left out". Rewrite the reasons passed to `v3d::type::fail()`, and the notes
+and reports that moya, the importers and the exporters collect, by
+[the rules](contributing/Conventions.md#messages). Suites of moya and the editor match the text of
+many, so change each with its test. `scripts/prose.ts` reads only the messages passed to a logging
+call. Have it read these too once they are rewritten.
+
 ## Animation
 
 [] **A model loaded by path loses its events.** `MeshRegistry` keeps a model's skeleton and clips
