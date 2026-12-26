@@ -304,6 +304,11 @@ long checks, on a pull request with the label `long-checks` and on every push to
   The device suites draw with Homebrew's lavapipe, and `VK_DRIVER_FILES` names another driver. The
   window suites open their windows on the desktop, so leave the Mac unlocked while they run.
   `build` or `test` as an argument runs that stage alone.
+- **`scripts/portable/apps.sh` starts each app on a Mac** for a person to look at, once `whole.sh`
+  has built them: `bash scripts/portable/apps.sh`. They draw with KosmicKrisp, from Homebrew's
+  `mesa`, under the validation layer. The script starts the next app when one is quit, asks whether
+  each looked right, and ends by printing that with each app's exit code, device and warnings. The
+  names of apps as arguments run those alone. The report is kept in `out/mac/apps.log`.
 - **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
   `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
   together.
