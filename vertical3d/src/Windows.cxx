@@ -162,12 +162,12 @@ void Windows::reopen(const boost::json::array& windows) {
             return kept && *kept >= LEAST && *kept <= MOST ? *kept : first;
         };
         if (layout == nullptr) {
-            logger->get()->warn("A workspace's window has no layout, so it is not opened again");
+            logger->get()->warn("Could not reopen a workspace window: it has no layout");
             continue;
         }
         // the workspace is shown without the window, so nothing waits on the reason but the log
         if (const std::expected<void, v3d::type::Failure> opened = open(*layout, glm::ivec2(side(width, WIDTH), side(height, HEIGHT))); !opened) {
-            logger->get()->warn("A workspace's window could not be opened again: {}", opened.error().describe());
+            logger->get()->warn("Could not reopen a workspace window: {}", opened.error().describe());
         }
     }
 }

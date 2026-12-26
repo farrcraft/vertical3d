@@ -569,8 +569,7 @@ bool Reader::request(const std::string & name, Lexer * lexer, Handler * handler)
             motionPrimitives_++;
             if (deforming && deformation == nullptr && reported_.insert("deforming " + name).second) {
                 unsupported_.push_back("deforming " + name);
-                logger_->get()->warn("RIB {} inside a motion block deforms, which is not supported; "
-                    "it is drawn at the block's first time", name);
+                logger_->get()->warn("RIB {} does not support deformation motion blur, using the block's first time", name);
             }
         }
     }

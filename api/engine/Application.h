@@ -147,7 +147,7 @@ int runLaunched(const Launch& launch, const Identity& identity, Args&&... args) 
         exitStatus = EXIT_FAILURE;
     } catch (...) {
         const v3d::log::Logger logger;
-        logger.get()->error("{} failed with something that is not a std::exception", name);
+        logger.get()->error("{} failed with an unknown exception", name);
         exitStatus = EXIT_FAILURE;
     }
 
@@ -164,7 +164,7 @@ int runLaunched(const Launch& launch, const Identity& identity, Args&&... args) 
         exitStatus = EXIT_FAILURE;
     } catch (...) {
         const v3d::log::Logger logger;
-        logger.get()->error("{} failed to shut down with something that is not a std::exception", name);
+        logger.get()->error("{} failed to shut down: unknown exception", name);
         exitStatus = EXIT_FAILURE;
     }
 

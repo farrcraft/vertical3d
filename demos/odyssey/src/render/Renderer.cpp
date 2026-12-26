@@ -70,13 +70,13 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
     if (!asset || !(*asset)->image()) {
         // sprite_ stays unset, and an unset handle draws with the renderer's white texture, so the
         // player is drawn as a plain white square
-        logger_->get()->warn("the player sprite is missing, so it is drawn untextured: {}",
+        logger_->get()->warn("could not load the player sprite, drawing it untextured: {}",
             asset ? "it holds no image" : asset.error().reason);
         return {};
     }
     const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> sprite = engine_.textures()->texture((*asset)->image());
     if (!sprite) {
-        logger_->get()->warn("the player sprite is drawn untextured: {}", sprite.error().describe());
+        logger_->get()->warn("could not upload the player sprite, drawing it untextured: {}", sprite.error().describe());
         return {};
     }
     sprite_ = *sprite;

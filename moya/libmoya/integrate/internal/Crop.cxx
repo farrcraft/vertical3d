@@ -29,7 +29,7 @@ Window windowOf(const std::vector<float> & crop, const glm::uvec2 & image, const
     const bool numbers = crop.size() == 4U && std::none_of(crop.begin(), crop.end(), [](float value) { return std::isnan(value); });
     if (!numbers) {
         if (logger) {
-            logger->get()->warn("the crop window is not four numbers, so the whole image is rendered");
+            logger->get()->warn("ignoring the crop window: expected four numbers");
         }
         return whole;
     }
@@ -37,7 +37,7 @@ Window windowOf(const std::vector<float> & crop, const glm::uvec2 & image, const
     const glm::uvec2 upper { edge(crop[1], image.x), edge(crop[3], image.y) };
     if (upper.x <= lower.x || upper.y <= lower.y) {
         if (logger) {
-            logger->get()->warn("the crop window covers no pixel, so the whole image is rendered");
+            logger->get()->warn("ignoring the crop window: it is empty");
         }
         return whole;
     }

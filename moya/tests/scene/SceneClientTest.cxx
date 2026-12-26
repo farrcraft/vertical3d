@@ -54,7 +54,7 @@ class Read final {
         v3d::rib::Reader reader(logger_);
         std::istringstream stream(source);
         BOOST_REQUIRE(reader.read(stream, &client).has_value());
-        warned_ = heard.said("changes nothing") || heard.said("not in order");
+        warned_ = heard.said("changes nothing") || heard.said("out of order");
         projections_ = heard.times("Projection \"");
     }
 

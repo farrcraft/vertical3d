@@ -470,7 +470,7 @@ void meshLights(const scene::Scene & scene, const geometry::Prototypes & prototy
         }
         if (shape.form != kernel::geometry::primitive::Form::Triangles) {
             if (naming != named.end() && reported.insert(naming->second.index).second && logger) {
-                logger->get()->warn("the mesh light {} names a geometry of no triangles, so it emits nothing", scene.name(naming->second));
+                logger->get()->warn("mesh light {} will not emit: its geometry is not a triangle mesh", scene.name(naming->second));
             }
             return;
         }

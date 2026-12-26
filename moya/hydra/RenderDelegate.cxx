@@ -460,7 +460,7 @@ bool RenderDelegate::settled() {
         making.gpu.clear();
     }
     if (!unnamed.empty() && unnamed != unnamed_) {
-        logger_->get()->warn("a setting is left out - {}", unnamed);
+        logger_->get()->warn("ignoring a setting - {}", unnamed);
     }
     unnamed_ = unnamed;
     making.interval = std::max(making.interval, 0.0);

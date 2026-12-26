@@ -145,7 +145,7 @@ void Walk::added(const Observer::Notice & notice, const PXR_NS::HdSceneIndexBase
         made_ = fields_.remove(path) || made_;
     }
     if (notice.type == PXR_NS::HdLegacyPrimTypeTokens->field3dAsset) {
-        setter_.warn("hdMoya: the field " + path.GetString() + " is a Field3D file's, which moya does not read, so it is left out");
+        setter_.warn("hdMoya: the field " + path.GetString() + " is a Field3D file, which moya does not support");
     }
     if (notice.type == PXR_NS::HdPrimTypeTokens->instancer) {
         readInstancer(path, index);
@@ -359,7 +359,7 @@ Walk::Admitted Walk::admit(const prim::Shape::Part & part, const std::string & a
     for (const prim::Primvar & primvar : part.primvars) {
         scene::Declaration declaration = primvar.declaration();
         if (const std::expected<void, v3d::type::Failure> admits = scene_.schema().admits(*kindAt, declaration); !admits) {
-            setter_.warn(about + "has the primvar " + primvar.name + ", which " + admits.error().describe() + ", so it is left out");
+            setter_.warn(about + "has the primvar " + primvar.name + ", which " + admits.error().describe() + ", ignoring it");
             continue;
         }
         admitted.insert_or_assign(primvar.name, std::move(declaration));
@@ -587,7 +587,7 @@ std::map<std::string, prim::Sampled> Walk::instancesOf(const PXR_NS::SdfPath & p
             prim::Sampled sampled = prim::sampledOf(parameters);
             sampled.emplace_back("transform", instancer.transformAt(index));
             if (!wanted.emplace(name, std::move(sampled)).second) {
-                setter_.warn("hdMoya: the instancer " + path.GetString() + " places the instance " + name + " twice, so only once");
+                setter_.warn("hdMoya: the instancer " + path.GetString() + " has a duplicate instance " + name + ", ignoring it");
             }
         }
     }
@@ -726,7 +726,7 @@ bool Walk::shineAll() {
     for (auto & [path, lit] : lights_) {
         const bool wanted = lit.light.placing.visible && lit.light.placing.instancer.IsEmpty();
         if (!lit.light.placing.instancer.IsEmpty()) {
-            setter_.warn("hdMoya: the " + lit.light.kind + " " + path.GetString() + " lies in an instancer's prototype, where moya places no light, so it is left out");
+            setter_.warn("hdMoya: the " + lit.light.kind + " " + path.GetString() + " is inside an instancer prototype, which moya does not support for lights");
         }
         edited = shine(lit, path.GetString(), wanted, {}, instances) || edited;
     }
@@ -736,9 +736,9 @@ bool Walk::shineAll() {
         }
         const bool placed = shaped.instance.valid() && shaped.placing.instancer.IsEmpty();
         if (placed && shaped.parts.size() != 1) {
-            setter_.warn("hdMoya: the mesh light " + path.GetString() + " is made of several objects, which no mesh light can name, so it gives no light");
+            setter_.warn("hdMoya: the mesh light " + path.GetString() + " has more than one geometry, which moya does not support for mesh lights");
         } else if (!shaped.placing.instancer.IsEmpty()) {
-            setter_.warn("hdMoya: the mesh light " + path.GetString() + " lies in an instancer's prototype, where moya places no light, so it gives no light");
+            setter_.warn("hdMoya: the mesh light " + path.GetString() + " is inside an instancer prototype, which moya does not support for lights");
         }
         const bool wanted = placed && shaped.parts.size() == 1;
         edited = shine(*shaped.glow, path.GetString(), wanted, wanted ? shaped.parts.front().geometry : scene::Handle {}, instances) || edited;
@@ -759,7 +759,7 @@ bool Walk::bindAll() {
                 const std::optional<scene::Handle> held = fields_.find(field);
                 if (!held) {
                     setter_.warn("hdMoya: the volume " + path.GetString() + " binds its field " + name + " to " + field.GetString() +
-                        ", which is no OpenVDB field, so it is left out");
+                        ", which is not an OpenVDB field, ignoring it");
                     continue;
                 }
                 names.push_back(name);
@@ -967,12 +967,12 @@ std::map<std::string, scene::Value> Walk::fromSettings(const prim::Settings * ac
         const std::string setting = "the setting moya:" + name + " of " + activeSettings_.GetString();
         const auto declared = std::ranges::find_if(declarations, [&name](const scene::Declaration & declaration) { return declaration.name == name; });
         if (declared == declarations.end() || framed().contains(name)) {
-            setter_.warn(setting + " names no option a setting gives, so it changes nothing");
+            setter_.warn(setting + " is not a render setting, ignoring it");
             continue;
         }
         const std::expected<scene::Value, v3d::type::Failure> option = prim::parameterOf(*declared, value);
         if (!option) {
-            setter_.warn(setting + " " + option.error().describe() + ", so it changes nothing");
+            setter_.warn(setting + " " + option.error().describe() + ", ignoring it");
             continue;
         }
         given.emplace(name, *option);

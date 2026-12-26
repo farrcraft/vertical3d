@@ -195,7 +195,7 @@ void Textures::update(device::Device & device, const std::vector<Request> & imag
             }
         }
         if (rows == 0U) {
-            logger_->get()->warn("the UDIM image {} has no tile, so its node gives its default", request.file);
+            logger_->get()->warn("no tiles found for UDIM image {}, using the node's default value", request.file);
             rows = 1U;
         }
         grid.columns = kUdimColumns;
@@ -228,14 +228,14 @@ kernel::texture::Catalog Textures::catalog() const {
 
 void Textures::report() const {
     for (const std::string & failure : cache_->failures()) {
-        logger_->get()->error("a texel could not be read, and was taken as zero: {}", failure);
+        logger_->get()->error("could not read a texel, using zero: {}", failure);
     }
 }
 
 std::uint32_t Textures::textureOf(const std::string & file, const Request & request) {
     const std::optional<std::string> path = scene::found(file, options_.searchPath);
     if (!path) {
-        logger_->get()->warn("the image {} is not found, so its node gives its default", file);
+        logger_->get()->warn("image {} not found, using the node's default value", file);
         return kernel::texture::kNoTexture;
     }
     const std::pair<std::string, std::string> key { *path, readingOf(request) };
@@ -247,7 +247,7 @@ std::uint32_t Textures::textureOf(const std::string & file, const Request & requ
     const std::expected<std::string, v3d::type::Failure> texture = ready(*path, request) ? std::expected<std::string, v3d::type::Failure>(*path) : madeFrom(*path, request);
     const std::expected<std::uint32_t, v3d::type::Failure> opened = texture.and_then([this](const std::string & made) { return cache_->open(made); });
     if (!opened) {
-        logger_->get()->warn("the image {} cannot be read as a texture, so its node gives its default: {}", *path, opened.error().describe());
+        logger_->get()->warn("could not read image {}, using the node's default value: {}", *path, opened.error().describe());
     }
     const std::uint32_t out = opened.value_or(kernel::texture::kNoTexture);
     opened_.emplace(key, out);

@@ -159,7 +159,7 @@ std::expected<std::string, v3d::type::Failure> spaceOf(const internal::Picture &
     std::string id = picture.space;
     if (id.empty()) {
         if (picture.unnamedSpace) {
-            logger->get()->warn("the image {} has chromaticities of no space moya knows, so it is read as linear Rec. 709", path);
+            logger->get()->warn("image {} has an unrecognized colour space, assuming linear Rec. 709", path);
         }
         id = picture.linear ? v3d::colour::LINEAR_IDS[v3d::colour::REC709] : kSrgb;
     }

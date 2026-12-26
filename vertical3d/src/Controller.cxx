@@ -240,7 +240,7 @@ std::expected<void, v3d::type::Failure> Controller::start() {
         // the answer comes once the editor is open, so there is no caller to return the
         // script's failure to
         if (const std::expected<void, v3d::type::Failure> ran = scripting_.startup(launch(), *logger()); !ran) {
-            logger()->get()->error("The editor quits: {}", ran.error().describe());
+            logger()->get()->error("Startup script failed, quitting: {}", ran.error().describe());
             quit();
         }
     });
@@ -326,7 +326,7 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     control::IconSheet icons;
     const boost::json::object* sheet = document(control::IconSheet::DOCUMENT);
     if (sheet == nullptr || !icons.load(*sheet)) {
-        logger()->get()->error("The editor has no icon sheet it can read, so its toolbar shows labels");
+        logger()->get()->error("Could not load the icon sheet. The toolbar will show labels instead.");
     }
     renderer_->icons(icons);
     renderer_->views(places_.views);

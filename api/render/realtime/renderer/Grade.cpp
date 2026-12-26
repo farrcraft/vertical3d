@@ -84,7 +84,7 @@ Grade::Grade(const Services& services, const Spec& spec) :
     std::vector<uint8_t> texels = table(spec.strip);
     if (texels.empty()) {
         if (spec.strip) {
-            logger_->get()->warn("A grade's strip is {}x{}, not {}x{}, so the grade is the identity", spec.strip->width(),
+            logger_->get()->warn("Colour grading disabled: LUT strip is {}x{}, expected {}x{}", spec.strip->width(),
                 spec.strip->height(), SIZE * SIZE, SIZE);
         }
         texels = identity();

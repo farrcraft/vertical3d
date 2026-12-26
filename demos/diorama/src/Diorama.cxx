@@ -44,7 +44,7 @@ std::expected<void, v3d::type::Failure> Diorama::start() {
     // a player that did not open stays silent, and the diorama runs without sound
     sound_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
     if (const std::expected<void, v3d::type::Failure> opened = sound_->open(*assets(), document(v3d::audio::Player::DOCUMENT)); !opened) {
-        logger()->get()->warn("{}, so the diorama is silent", opened.error().describe());
+        logger()->get()->warn("No sound: {}", opened.error().describe());
     }
 
     if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {

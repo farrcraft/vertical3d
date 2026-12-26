@@ -69,7 +69,7 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     patterns_ = boost::make_shared<control::shading::PatternEditor>(inputs, material, parts.adding);
     panels_.add(control::shading::PatternEditor::KIND, patterns_);
     for (const std::string& kind : panels_.missing()) {
-        logger.get()->error("No panel draws an editor of the kind {}, so an area showing one is empty", kind);
+        logger.get()->error("No panel is registered for editor type {}", kind);
     }
 }
 

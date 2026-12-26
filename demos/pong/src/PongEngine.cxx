@@ -74,7 +74,7 @@ std::expected<void, v3d::type::Failure> PongEngine::start() {
     // a player that did not open stays silent, and play() returns Voice::None
     player_ = boost::make_shared<v3d::audio::Player>(logger(), dispatcher());
     if (const std::expected<void, v3d::type::Failure> opened = player_->open(*assets(), document(v3d::audio::Player::DOCUMENT)); !opened) {
-        logger()->get()->warn("{}, so the game is silent", opened.error().describe());
+        logger()->get()->warn("No sound: {}", opened.error().describe());
     }
 
     if (std::expected<void, v3d::type::Failure> started = shell_.start(); !started) {

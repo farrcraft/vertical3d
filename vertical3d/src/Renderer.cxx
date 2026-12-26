@@ -106,7 +106,7 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
 
     shaded_ = boost::make_shared<view::ShadedPass>(engine_.context());
     if (!shaded_->nonSolid()) {
-        logger_->get()->warn("the device cannot draw a triangle as its edges or its corners, so a view asked to draws it filled");
+        logger_->get()->warn("Line and point fill are not supported on this GPU. Faces will be drawn filled instead.");
     }
     parts_ = boost::make_shared<view::figure::Pass>(engine_.context(), [this](const std::string& message) { logger_->get()->warn("{}", message); });
     return {};
@@ -399,7 +399,7 @@ void Renderer::drawIcons() {
         if (made) {
             iconTexture_ = *made;
         } else {
-            logger_->get()->warn("{}, so the toolbar shows labels", made.error().describe());
+            logger_->get()->warn("Could not load the toolbar icons, showing labels instead: {}", made.error().describe());
         }
     }
     if (ui_) {
@@ -417,7 +417,7 @@ v3d::render::realtime::resource::TextureHandle Renderer::texture(const std::stri
     const std::expected<boost::shared_ptr<v3d::asset::media::kind::Image>, v3d::type::Failure> asset =
         assetManager_->load<v3d::asset::media::kind::Image>(source);
     if (!asset) {
-        logger_->get()->warn("The image {} is not loaded, and is drawn without it: {}", source, asset.error().reason);
+        logger_->get()->warn("Could not load image {}: {}", source, asset.error().reason);
         return v3d::render::realtime::resource::TextureHandle();
     }
     if (!(*asset)->image()) {
@@ -425,7 +425,7 @@ v3d::render::realtime::resource::TextureHandle Renderer::texture(const std::stri
     }
     const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture((*asset)->image());
     if (!made) {
-        logger_->get()->warn("The image {} is not uploaded, and is drawn without it: {}", source, made.error().describe());
+        logger_->get()->warn("Could not upload image {}: {}", source, made.error().describe());
         return v3d::render::realtime::resource::TextureHandle();
     }
     images_[source] = *made;
@@ -905,7 +905,7 @@ v3d::render::realtime::resource::TextureHandle Renderer::picture(const std::stri
     }
     const std::expected<v3d::render::realtime::resource::TextureHandle, v3d::type::Failure> made = engine_.textures()->texture(image);
     if (!made) {
-        logger_->get()->warn("The picture {} is not uploaded, and is drawn without it: {}", slot, made.error().describe());
+        logger_->get()->warn("Could not upload picture {}: {}", slot, made.error().describe());
         return {};
     }
     pictures_[slot] = *made;

@@ -84,7 +84,7 @@ std::expected<void, v3d::type::Failure> Renderer::start(const boost::shared_ptr<
     const std::expected<boost::shared_ptr<v3d::font::face::Face>, v3d::type::Failure> face =
         v3d::font::face::Face::open(boost::make_shared<v3d::font::face::Library>(), assets->path(SIGN_FONT));
     if (!face) {
-        logger_->get()->warn("{}, so the well has no sign", face.error().describe());
+        logger_->get()->warn("Could not create the well's sign: {}", face.error().describe());
         return {};
     }
     const boost::shared_ptr<v3d::font::face::Family> family = boost::make_shared<v3d::font::face::Family>("sign");

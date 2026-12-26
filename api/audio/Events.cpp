@@ -30,7 +30,7 @@ boost::shared_ptr<Events> events(const boost::shared_ptr<v3d::log::Logger>& logg
         logger->get()->error("{} - audio events will not play", error.what());
     }
 #else
-    logger->get()->info("No audio event backend was built, so audio events will not play");
+    logger->get()->info("Audio events will not play: this build has no audio event backend");
 #endif
     return boost::make_shared<NullEvents>();
 }

@@ -90,7 +90,7 @@ std::optional<scene::Handle> Materials::boundTo(const PXR_NS::SdfPath & prim, co
         if (const std::optional<scene::Handle> material = find(bound->second)) {
             return material;
         }
-        setter_.warn("hdMoya: " + prim.GetString() + " is bound to " + bound->second.GetString() + ", which is no material, so it names none");
+        setter_.warn("hdMoya: " + prim.GetString() + " is bound to " + bound->second.GetString() + ", which is not a material");
         return scene::Handle {};
     }
     return std::nullopt;

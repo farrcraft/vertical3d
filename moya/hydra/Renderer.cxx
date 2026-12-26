@@ -289,7 +289,7 @@ std::expected<bool, v3d::type::Failure> Renderer::session(bool first, const v3d:
         if (converted) {
             linear_ = std::move(*converted);
         } else {
-            logger_->get()->warn("the buffers' beauty is left in ACEScg - {}", converted.error().describe());
+            logger_->get()->warn("could not convert the beauty buffer, leaving it in ACEScg - {}", converted.error().describe());
         }
     }
     const device::Kind kind = kindOf();

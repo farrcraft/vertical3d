@@ -175,7 +175,7 @@ std::expected<void, v3d::type::Failure> write(const Output & output, const film:
     if (output.background) {
         const std::expected<v3d::colour::Transform, v3d::type::Failure> input = config.input(output.backgroundSpace);
         if (!input && logger) {
-            logger->get()->warn("the background of {} is read in the working space, because {}", output.file, input.error().reason);
+            logger->get()->warn("using the working space for the background of {}: {}", output.file, input.error().reason);
         }
         written = composited(snapshot, (input ? *input : config.working()).apply(*output.background));
     }
@@ -205,7 +205,7 @@ std::expected<void, v3d::type::Failure> write(const Output & output, const film:
         return writePng(output.file, written, *shown);
     }
     case Format::Framebuffer:
-        logger->get()->info("{} is a framebuffer, which moya has no window to show, so it is not written", output.file);
+        logger->get()->info("skipping output {}: framebuffer display is not supported", output.file);
         return {};
     }
     return {};

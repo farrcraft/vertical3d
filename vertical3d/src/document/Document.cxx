@@ -829,7 +829,7 @@ void Document::tick(unsigned int delta) {
     // nothing asked for an autosave, so one that fails is only logged. The next one tries again
     if (history_->dirty()) {
         if (const std::expected<void, v3d::type::Failure> saved = project_->autosave(scene_); !saved) {
-            logger_->get()->warn("{}, so the changes are not autosaved", saved.error().describe());
+            logger_->get()->warn("Autosave failed: {}", saved.error().describe());
         }
     }
 }
