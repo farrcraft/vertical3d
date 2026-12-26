@@ -173,6 +173,11 @@ stage_test() {
         local layers
         layers="$(brew --prefix vulkan-validationlayers)/share/vulkan/explicit_layer.d"
         export VK_ADD_LAYER_PATH="$layers"
+        # The layer's manifest names its library without a directory, and macOS does not search
+        # Homebrew's for it
+        local libraries
+        libraries="$(brew --prefix vulkan-validationlayers)/lib"
+        export DYLD_FALLBACK_LIBRARY_PATH="$libraries:/usr/local/lib:/usr/lib"
         echo "The Vulkan driver is $VK_DRIVER_FILES"
         # The loader says why it leaves a driver or a layer out, on the suite's error output
         export VK_LOADER_DEBUG="${VK_LOADER_DEBUG:-error,warn}"

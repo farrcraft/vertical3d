@@ -131,8 +131,8 @@ the options before the record is drafted. Projects worth reading:
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | done |
 | [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | in progress |
-| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | done, but its suites have not run on arm64 |
-| [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | in progress |
+| [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | done |
+| [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | done |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | open |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | open |
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | open |
@@ -375,8 +375,7 @@ repository nothing.
 * **Checked locally, 2026-12-25.** moya's 14 suites pass on Windows. Both arm64 sources compile with
   Clang 20 for `aarch64-linux-gnu` at `-Wall -Wextra -Werror`. Under qemu the branch kept gives the
   same children at equal distances as the one deleted, over two million random nodes. moya's
-  suites have not run on arm64 with this branch. portable's `arm64` job runs them on the next pull
-  request, and `whole.sh` runs them on a Mac.
+  suites pass with this branch on the owner's M1 Pro, in step 8's third run.
 
 ### Step 8 — The whole tree on macOS
 
@@ -386,7 +385,7 @@ engine's application, the editor's render process and controller, and moya's exe
 device and OSL libraries load through `dlopen` and its search path. The editor finds moya, and
 moya its USD plugins and `moya_osl`.
 
-**State, 2026-12-23.** Written and checked without a Mac. The whole tree has not been built on one.
+**State, 2026-12-25. Done.** The whole tree builds on the owner's M1 Pro, and no suite fails there.
 
 * **The executable's directory.** `executableDirectory()` asks macOS through
   `_NSGetExecutablePath()` and follows a link to the program. moya finds `hdMoya` through it. It
@@ -482,17 +481,17 @@ moya its USD plugins and `moya_osl`.
   the module's exports and its weak binding. A new case of `moya_hydra` holds the module to it off
   Windows. No tolerance changed, and no triplet or package did, so the Mac builds no package
   again.
-* **What is not shown.** Apple's own linker and dyld have not run the fix. The next run of
-  `whole.sh` shows it: `moya_stages`, `moya_hydra` and the robot's case pass, or a picture that
-  still differs prints what moya wrote. `moya_osl` holds static copies too, on a macOS build with
+* **What is not shown.** `moya_osl` holds static copies too, on a macOS build with
   OSL, which no run builds yet.
 * **The robot's sign.** The USD writer gives half a turn as 180 in every order, never as -180.
   `robot.usda` and `blender_robot.usda` are made again. A new case of `interchange_usd` holds it.
 * **The skips.** `whole.sh` prints what each skipped suite wrote, which is the reason it gives. On
   a Mac it also asks Vulkan's loader for its errors and warnings. It was rehearsed under bash 3.2
   with stand-in tools, through skipped suites, a failure and a pass.
-* **Left.** The owner runs `whole.sh` on the Mac again, until it passes. The skipped suites belong
-  to step 9, which starts from the reasons that run prints.
+* **Third run on the owner's M1 Pro, read 2026-12-25.** The whole tree builds and links. Of 59
+  suites, 54 pass, none fails and five skip. `moya_stages`, `moya_hydra` and `vertical3d` pass, so
+  the fix of `hdMoya` and the robot's sign hold with Apple's linker and dyld.
+* **Left.** Nothing. The five skipped suites belong to step 9.
 
 ### Step 9 — The renderer on the portability driver
 
@@ -502,6 +501,16 @@ driver lacks is either made optional with what the app does without it, or recor
 step 2's record was wrong. The device tests run on lavapipe in CI, as step 4's record says, and
 match the references the other platforms use. A person on a Mac runs every app on KosmicKrisp,
 and the state note names who checked it.
+
+**State, 2026-12-25.** Not started, but for the five skipped suites.
+
+* **Why they skip on a Mac.** The validation layer does not load, so no Vulkan instance is made. The
+  loader finds the layer's manifest, which names `libVkLayer_khronos_validation.dylib` without a
+  directory, and macOS does not search Homebrew's directories for it. All five suites give this
+  reason. None has reached lavapipe yet.
+* **The fix, not yet run on a Mac.** `whole.sh` names the layer's library directory in
+  `DYLD_FALLBACK_LIBRARY_PATH`. `bash scripts/portable/whole.sh test` runs the suites without
+  building the tree again.
 
 ### Step 10 — The macOS job in CI
 
