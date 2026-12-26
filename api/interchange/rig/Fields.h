@@ -54,6 +54,9 @@ std::optional<v3d::type::Failure> failed(const Read<T>&... reads) {
 /**
  * A number, or the fallback when the key is absent.
  *
+ * @param object holds the field
+ * @param key the name of the field
+ * @param fallback the value when the key is absent
  * @param what names what holds the field, for the reason it is refused
  **/
 Read<double> numberOr(const boost::json::object& object, std::string_view key, double fallback, const std::string& what);
@@ -92,7 +95,10 @@ Read<std::vector<const cgltf_node*>> nodesAt(const cgltf_data& data, const boost
 /**
  * Each object of an array, read by a function, or an empty list when the array is absent.
  *
+ * @param holder holds the array
+ * @param key the name of the array
  * @param what names one of the array's items, before its index
+ * @param read reads one item, and is given its object and its name for a refusal
  **/
 template <typename T>
 Read<std::vector<T>> listOf(const boost::json::object& holder, std::string_view key, const std::string& what,

@@ -81,6 +81,7 @@ bool listed(const cgltf_data& data);
 /**
  * Read the rigs of a file.
  *
+ * @param data the file, with its buffers loaded
  * @param path the file, for the reason it is refused
  * @return the rigs, at least one, or why the file is refused. It has no V3D_rig, or an index in it
  *         does not hold, or a field or a key is of the wrong type or out of its range

@@ -55,7 +55,9 @@ class SkeletonConstraints final {
     /**
      * Give each slider its clip, once every key is read into the clips.
      *
+     * @param found what read() gave
      * @param clips one for each of the file's animations, in its order
+     * @param skeleton the one read() filled, whose sliders are given their clips
      * @return nothing, or why not: a slider's clip keys no joint
      **/
     static std::expected<void, v3d::type::Failure> slide(const Found& found, std::span<const v3d::animation::Clip> clips, v3d::animation::Skeleton* skeleton);

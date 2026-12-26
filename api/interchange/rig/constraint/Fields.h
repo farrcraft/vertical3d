@@ -97,6 +97,7 @@ class Fields final {
     /**
      * An index into something the file holds, which the key has to give.
      *
+     * @param key the name of the field
      * @param count how many there are
      * @param held names one of them, such as "a slot"
      **/

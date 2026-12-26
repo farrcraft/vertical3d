@@ -52,6 +52,7 @@ v3d::animation::constraint::Layout layoutOf(Fields* fields);
 /**
  * How a joint springs.
  *
+ * @param fields the constraint, whose fields are read
  * @param usual what a field left out is
  **/
 v3d::animation::constraint::Physics::Tuning tuningOf(Fields* fields, const v3d::animation::constraint::Physics::Tuning& usual);
