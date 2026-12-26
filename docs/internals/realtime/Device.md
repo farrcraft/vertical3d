@@ -49,7 +49,9 @@ Metal 4, which conforms to Vulkan 1.4 and needs Apple Silicon and macOS 26 or la
 is not used. Each app bundle carries the Khronos Vulkan loader and the driver in
 `Contents/Frameworks`. The driver's manifest is inside the bundle and points at the driver. The
 app loads Vulkan through the loader, as on Windows and Linux. Device selection treats the driver as
-any other: the portability handling above applies only if it offers those extensions.
+any other: the portability handling above applies only if it offers those extensions. Mesa
+26.3's KosmicKrisp does not offer `fillModeNonSolid`, so the editor draws faces filled in
+place of line and point fill.
 
 Background: [ADR-0305](../../adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md)
 

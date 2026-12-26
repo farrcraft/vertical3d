@@ -133,7 +133,7 @@ the options before the record is drafted. Projects worth reading:
 | [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | in progress |
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | done |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | done |
-| [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | in progress |
+| [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | open |
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | open |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
@@ -502,8 +502,8 @@ step 2's record was wrong. The device tests run on lavapipe in CI, as step 4's r
 match the references the other platforms use. A person on a Mac runs every app on KosmicKrisp,
 and the state note names who checked it.
 
-**State, 2026-12-25.** The device and window suites pass on a Mac, with lavapipe and with
-KosmicKrisp. No person has looked at the apps on KosmicKrisp yet.
+**State, 2026-12-26. Done.** The device and window suites pass on a Mac, with lavapipe and with
+KosmicKrisp. The owner ran every app on KosmicKrisp, and each looked right.
 
 * **The validation layer.** The layer's manifest names `libVkLayer_khronos_validation.dylib` without
   a directory, and macOS does not search Homebrew's directories for it. `whole.sh` names the
@@ -516,11 +516,16 @@ KosmicKrisp. No person has looked at the apps on KosmicKrisp yet.
 * **KosmicKrisp, the same day and programs.** `whole.sh test` again without moya's suites, with
   `VK_DRIVER_FILES` naming Homebrew's `kosmickrisp_mesa_icd.aarch64.json`: all 46 pass and none
   skips. The device chooser accepts the driver as it is, and no feature had to become optional.
-* **The apps.** `scripts/portable/apps.sh` starts each app on KosmicKrisp in turn, asks whether it
-  looked right, and reports its device and what the validation layer said. It has been rehearsed
-  with stand-in tools, through a pass, a validation error, a crash and an app that looks wrong. It
-  has not run on a Mac.
-* **Left.** The owner runs `apps.sh` on the Mac, and its faults are fixed.
+* **The apps, run by the owner on the M1 Pro, 2026-12-26.** `scripts/portable/apps.sh` starts each
+  app on KosmicKrisp in turn, asks whether it looked right, and reports its device and what the
+  validation layer said. pong, tetris, voxel, odyssey, diorama and the editor all looked right and
+  exited with 0, on macOS 26.6.2 and Mesa 26.3.3. The validation layer reported nothing.
+* **What the driver lacks.** The editor warns that line and point fill are not supported, since
+  the driver does not offer `fillModeNonSolid`. The renderer already asks for that feature only
+  where it is offered, and the editor draws those faces filled.
+* **The suites on that build.** The owner ran them on the Mac again on 2026-12-26, after the apps
+  were built again, and reports that they pass.
+* **Left.** Nothing.
 
 ### Step 10 — The macOS job in CI
 
