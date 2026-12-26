@@ -917,9 +917,37 @@ and how many pixels make a unit. It holds no pixels.
   and `Scene::removeImage()` change the list, and each moves the scene's revision. A part that a
   region shows cannot be taken out, and `Scene::showing(part)` lists what shows it.
 
+**The engine's rig.** `src/scene/figure/` turns a figure into the `animation::rig::Rig` and
+`Pose` that a game plays, as [Animation.md](../api/Animation.md#cut-out-rigs) describes them. It is
+the only translation there is. Whatever draws, solves or exports a figure starts from it. It needs
+no device.
+
+- **`figure::Source` is all that a rig is made from**: the figure's name, each joint's rest, name,
+  parent, length and inheritance, the setup, and where each image part lies on its file. Two equal
+  sources make the same rig. A new field of a figure that its rig holds goes into the source.
+- **`Translation::of(source)` makes the rig.** The setup pose is the rest of the joints and what the
+  slots show at rest. Angles become radians. An image's texture is its file's path as the scene
+  holds it, which `store::fileOf()` finds. It fails when a record names what is not there, which
+  `Scene::setup()` never lets into a scene, or when a figure has more than 65536 joints, slots or
+  names of one slot.
+- **A `figure::Places` for each kind of record** gives a record's place in the rig from its id, and
+  the id from the place. A part the engine draws names its slot by place, for example.
+- **`Translation::pose(scene, evaluation)` poses it** as an evaluation of any frame has it. The
+  joints are where the evaluation puts them, to the last bit. The slots are in their setup state.
+  The rig is in the figure's space, and the evaluation's `placed()` of the figure item puts that in
+  the world.
+- **`figure::Rigs` keeps the rig of each figure**, and makes one again only when its source has
+  changed. A new frame, a pose, a key and a move of the figure keep it. A change to a rest, a slot,
+  an attachment or an image it shows makes a new one. A reader can keep what it made from a rig
+  while it is given the same pointer.
+- **It is not a node of [the graph](#the-graph)**, because no item's place depends on a figure's
+  rig. A reader asks for a rig after an evaluation, and an evaluation costs no more for the figures
+  in the scene.
+
 [Scripting.md](Scripting.md#figures) lists the commands that build a figure.
 
-Background: [ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md),
+Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md),
+[ADR-0338](../adr/editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md),
 [ADR-0339](../adr/editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md)
 
 ### Copying and deleting

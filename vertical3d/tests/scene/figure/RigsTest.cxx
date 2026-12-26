@@ -1,0 +1,160 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include <api/animation/Curve.h>
+#include <vertical3d/src/scene/figure/Rigs.h>
+#include <vertical3d/src/scene/figure/Translation.h>
+#include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/tests/support/Figures.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <boost/shared_ptr.hpp>
+#include <boost/test/unit_test.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+
+namespace {
+
+namespace flat = v3d::editor::scene::item::flat;
+using v3d::editor::scene::figure::Rigs;
+using v3d::editor::scene::figure::Translation;
+using v3d::editor::test::Puppet;
+
+/**
+ * The rig of a puppet, which it has to have.
+ **/
+boost::shared_ptr<const Translation> rigOf(const Puppet& puppet, Rigs* rigs) {
+    const Rigs::Made made = rigs->of(*puppet.scene, *puppet.figure);
+    BOOST_REQUIRE(made.has_value());
+    return *made;
+}
+
+BOOST_AUTO_TEST_SUITE(figure_rigs_test)
+
+/**
+ * One rig serves a whole playback, and a pose, a key, a move of the figure and a joint of another
+ * figure as well.
+ **/
+BOOST_AUTO_TEST_CASE(a_rig_is_kept_while_the_structure_is) {
+    const Puppet puppet;
+    BOOST_REQUIRE(puppet.scene->curve(puppet.arm->id(), "rotation", v3d::animation::Curve({ { .frame = 0.0F, .value = 0.0F }, { .frame = 20.0F, .value = 90.0F } })));
+    Rigs rigs;
+    const boost::shared_ptr<const Translation> first = rigOf(puppet, &rigs);
+    for (int frame = 0; frame <= 20; frame++) {
+        puppet.scene->frame(frame);
+        BOOST_CHECK(rigOf(puppet, &rigs) == first);
+    }
+    const Puppet other(puppet.scene);
+    const std::vector<std::function<void()>> changes{
+        [&]() { puppet.arm->pose({ .own = { .translation = glm::vec2(1.0F, 2.0F), .rotation = 30.0F } }); },
+        [&]() { BOOST_REQUIRE(puppet.scene->curve(puppet.body->id(), "scale.x", v3d::animation::Curve({ { .frame = 0.0F, .value = 2.0F } }))); },
+        [&]() { puppet.figure->translation(glm::vec3(1.0F)); },
+        [&]() { puppet.figure->shown({ .views = false }); },
+        [&]() { puppet.arm->selected(true); },
+        [&]() { other.joint("tail", other.arm); },
+    };
+    for (const std::function<void()>& change : changes) {
+        change();
+        BOOST_CHECK(rigOf(puppet, &rigs) == first);
+    }
+    BOOST_CHECK_EQUAL(rigs.made(), 1U);
+}
+
+/**
+ * Each change to what the rig holds makes it once more, and a change taken back does too.
+ **/
+BOOST_AUTO_TEST_CASE(a_rig_is_made_again_when_the_structure_changes) {
+    const Puppet puppet;
+    Rigs rigs;
+    boost::shared_ptr<const Translation> last = rigOf(puppet, &rigs);
+    const auto edit = [&puppet](const std::function<void(flat::Setup*)>& change) {
+        flat::Setup setup = puppet.figure->setup();
+        change(&setup);
+        BOOST_REQUIRE(puppet.scene->setup(puppet.figure->id(), setup).has_value());
+    };
+    const std::vector<std::pair<std::string, std::function<void()>>> changes{
+        { "a new slot", [&]() {
+            const std::int64_t next = puppet.scene->nextDocumentId();
+            puppet.scene->nextDocumentId(next + 1);
+            edit([&](flat::Setup* setup) { setup->slots.push_back({ .id = next, .name = "hat", .joint = puppet.body->documentId() }); });
+        } },
+        { "a move in the draw order", [&]() { edit([](flat::Setup* setup) { std::swap(setup->slots[0], setup->slots[1]); }); } },
+        { "a slot's colour", [&]() { edit([](flat::Setup* setup) { setup->slots[0].colour.r = 0.5F; }); } },
+        { "a rest", [&]() { puppet.arm->pose({ .rest = { .rotation = 5.0F } }); } },
+        { "a length", [&]() { puppet.arm->length(3.0F); } },
+        { "a name in the rig", [&]() { puppet.arm->givenName("limb"); } },
+        { "a new joint", [&]() { puppet.joint("tail", puppet.arm); } },
+        { "another parent", [&]() { BOOST_REQUIRE(puppet.scene->parent(puppet.arm->id(), puppet.figure->id())); } },
+        { "an image's path", [&]() {
+            v3d::editor::scene::image::File file = *puppet.atlas;
+            file.path = "assets/other.png";
+            BOOST_REQUIRE(puppet.scene->replace(file).has_value());
+        } },
+    };
+    std::size_t count = 1;
+    for (const auto& [name, change] : changes) {
+        BOOST_TEST_CONTEXT(name) {
+            change();
+            const boost::shared_ptr<const Translation> next = rigOf(puppet, &rigs);
+            BOOST_CHECK(next != last);
+            BOOST_CHECK(rigOf(puppet, &rigs) == next);
+            BOOST_CHECK_EQUAL(rigs.made(), ++count);
+            last = next;
+        }
+    }
+    BOOST_CHECK_EQUAL(last->rig.slots.size(), 3U);
+    BOOST_CHECK_EQUAL(last->rig.joints.size(), 3U);
+    BOOST_CHECK_EQUAL(last->rig.images.front().texture, "assets/other.png");
+}
+
+/**
+ * Each figure of a scene has a rig of its own, and a figure that is taken out leaves the others'.
+ **/
+BOOST_AUTO_TEST_CASE(each_figure_has_a_rig) {
+    const Puppet puppet;
+    const Puppet other(puppet.scene);
+    Rigs rigs;
+    const boost::shared_ptr<const Translation> first = rigOf(puppet, &rigs);
+    const boost::shared_ptr<const Translation> second = rigOf(other, &rigs);
+    BOOST_CHECK(first != second);
+    BOOST_CHECK_EQUAL(rigs.made(), 2U);
+    BOOST_CHECK_EQUAL(second->rig.joints.front().name, other.body->rigName());
+    puppet.scene->remove(puppet.figure->id());
+    BOOST_CHECK(rigOf(other, &rigs) == second);
+    BOOST_CHECK_EQUAL(rigs.made(), 2U);
+}
+
+/**
+ * A figure that can have no rig is not tried again until it changes.
+ **/
+BOOST_AUTO_TEST_CASE(a_failure_is_kept) {
+    const Puppet puppet;
+    const flat::Setup whole = puppet.figure->setup();
+    flat::Setup setup = whole;
+    setup.slots[0].joint = 9000;
+    BOOST_REQUIRE(puppet.figure->setup(setup).has_value());
+    Rigs rigs;
+    BOOST_CHECK(!rigs.of(*puppet.scene, *puppet.figure).has_value());
+    puppet.scene->frame(3);
+    BOOST_CHECK(!rigs.of(*puppet.scene, *puppet.figure).has_value());
+    BOOST_CHECK_EQUAL(rigs.made(), 1U);
+    BOOST_REQUIRE(puppet.figure->setup(whole).has_value());
+    rigOf(puppet, &rigs);
+    BOOST_CHECK_EQUAL(rigs.made(), 2U);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+};  // namespace

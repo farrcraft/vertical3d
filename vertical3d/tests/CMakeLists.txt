@@ -28,6 +28,8 @@ v3d_add_test(vertical3d
 	"scene/SceneTest.cxx"
 	"scene/FiguresTest.cxx"
 	"scene/SlotsTest.cxx"
+	"scene/figure/RigsTest.cxx"
+	"scene/figure/TranslationTest.cxx"
 	"scene/item/flat/FigureTest.cxx"
 	"scene/item/flat/JointTest.cxx"
 	"scene/item/JointTest.cxx"

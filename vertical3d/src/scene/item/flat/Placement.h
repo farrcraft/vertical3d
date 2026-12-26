@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <api/animation/rig/Pose.h>
+
 #include <optional>
 
 #include "Inherit.h"
@@ -36,6 +38,11 @@ struct Placement final {
  * placement cannot be measured from a scale of zero.
  **/
 bool valid(const Placement& rest) noexcept;
+
+/**
+ * A placement in the engine's form, whose angles are in radians.
+ **/
+v3d::animation::rig::Pose::Joint engine(const Placement& placement, Inherit inherit);
 
 /**
  * Where a 2D joint stands relative to its parent. The translations, the angles and the shears of

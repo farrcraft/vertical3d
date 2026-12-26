@@ -31,14 +31,6 @@ bool finite(const glm::vec2& value) noexcept {
     return std::isfinite(value.x) && std::isfinite(value.y);
 }
 
-/**
- * A placement in the engine's form, whose angles are in radians.
- **/
-v3d::animation::rig::Pose::Joint engine(const Placement& placement, Inherit inherit) {
-    return { .translation = placement.translation, .rotation = glm::radians(placement.rotation), .scale = placement.scale,
-        .shear = glm::radians(placement.shear), .inherit = inherit };
-}
-
 };  // namespace
 
 /**
@@ -46,6 +38,13 @@ v3d::animation::rig::Pose::Joint engine(const Placement& placement, Inherit inhe
 bool valid(const Placement& rest) noexcept {
     return finite(rest.translation) && std::isfinite(rest.rotation) && finite(rest.scale) && finite(rest.shear) &&
         rest.scale.x != 0.0F && rest.scale.y != 0.0F;
+}
+
+/**
+ **/
+v3d::animation::rig::Pose::Joint engine(const Placement& placement, Inherit inherit) {
+    return { .translation = placement.translation, .rotation = glm::radians(placement.rotation), .scale = placement.scale,
+        .shear = glm::radians(placement.shear), .inherit = inherit };
 }
 
 /**

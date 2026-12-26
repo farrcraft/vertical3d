@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -25,12 +26,19 @@ namespace v3d::editor::scene {
 /**
  **/
 FlatJoints flatJoints(const Scene& scene, const boost::shared_ptr<item::Item>& item) {
+    // the scene is read once, since Scene::children() reads all of it for each joint
+    std::unordered_map<unsigned int, FlatJoints> beneath;
+    for (const boost::shared_ptr<item::Item>& each : scene.items()) {
+        if (const boost::shared_ptr<item::flat::Joint> joint = item::as<item::flat::Joint>(each)) {
+            const boost::shared_ptr<item::Item> above = scene.parent(joint->id());
+            beneath[above ? above->id() : 0].push_back(joint);
+        }
+    }
     FlatJoints found;
-    const auto take = [&scene, &found](unsigned int above) {
-        for (const boost::shared_ptr<item::Item>& child : scene.children(above)) {
-            if (const boost::shared_ptr<item::flat::Joint> joint = item::as<item::flat::Joint>(child)) {
-                found.push_back(joint);
-            }
+    const auto take = [&beneath, &found](unsigned int above) {
+        const auto children = beneath.find(above);
+        if (children != beneath.end()) {
+            found.insert(found.end(), children->second.begin(), children->second.end());
         }
     };
     if (const boost::shared_ptr<item::flat::Joint> joint = item::as<item::flat::Joint>(item)) {

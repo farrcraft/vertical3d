@@ -182,7 +182,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [3b](#step-3--the-2d-joint) | The 2D joint posed in the views | `src/view`, `src/tool`, `src/manipulator` | — | done |
 | [4a](#step-4--slots-and-regions) | Slots and regions in the scene and the document | `src/scene`, `src/store` | 0338, 0339 | done |
 | [4b](#step-4--slots-and-regions) | The commands that build a figure | `src/command`, `src/document`, `src/app` | 0338, 0339 | done |
-| [5a](#step-5--the-figure-in-the-views) | The translation into the engine's rig | `src/scene` | 0332 | open |
+| [5a](#step-5--the-figure-in-the-views) | The translation into the engine's rig | `src/scene` | 0332 | done |
 | [5b](#step-5--the-figure-in-the-views) | The figure drawn and picked | `src/view`, `src/tool`, `src/Renderer` | — | open |
 | [6](#step-6--points-with-a-bind) | Points with a bind, in the engine | `api/animation/rig`, `api/asset/media` | 0334 | done |
 | [7a](#step-7--mesh-attachments) | The record: a mesh attachment's shape | `docs/adr` | **0340** | done |
@@ -713,6 +713,28 @@ constraints of section 6 and the export share.
 
 Cases compare each joint, slot and image with a rig written by hand. They count how often the rig
 is made over a playback, a pose and a new slot.
+
+**State, 2026-12-25: 5a is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass, and
+its objects are clean in the `verify` tree. The rules are under The engine's rig in
+[Scene.md](../editor/Scene.md#figures). The step added `src/scene/figure/`, with `Places`, `Source`,
+`Translation` and `Rigs`, and `tests/scene/figure/`. It changed `flatJoints()`, which now reads the
+scene once, and `flat/Placement`, whose `engine()` is public. What later steps need to know:
+
+* **It is not a node of the evaluator's graph.** Nothing in an evaluation reads a rig yet, so a
+  reader holds a `figure::Rigs` and asks it after evaluating. A rig is made from a `Source` alone
+  and a pose from joint poses alone. Constraints, in section 6 of the roadmap, place joints and what
+  is beneath them, and can make both into nodes then.
+* **For step 5b.** `Rigs::of()` gives the rig, or a failure to show in the console.
+  `Translation::pose()` gives the pose of an evaluation. `evaluation.placed(figure.id()).world` puts
+  the parts in the world. The same pointer means the same rig, so what is made for its images can be
+  kept with it. An image's `texture` goes through `store::fileOf()`. A picked part's `slot` is an
+  index into `slots.ids()`, and the slot's `joint` into `joints.ids()`. The skin is 0 until step 8.
+  One `Rigs` serves one scene.
+* **For steps 7b and 7c.** A new shape needs a `shapeOf()` in `Translation.cxx` and an `imagesOf()`
+  in `Source.cxx`, or neither compiles. What a mesh reads of its geometry goes into the `Source`, or
+  `Rigs` does not see it change.
+* **For step 8.** Every skin and what it gives is in the rig already. The joints a skin owns are
+  left to add.
 
 **5b. Drawn and picked.**
 
