@@ -272,3 +272,49 @@ test('prose reads the comments of TypeScript without its strings, templates or r
     assert.deepEqual(spans('const t = `${`/* no */`}`; /* yes */'), ['1: yes ']);
     assert.deepEqual(spans('/**\n * one\n */'), ['1:*', '2: * one', '3: ']);
 });
+
+/** The findings for one logging call, as "line: rule" strings. */
+function logged(call: string): string[] {
+    return prose(['void report() {', ...call.split('\n').map((line) => `    ${line}`), '}']);
+}
+
+test('prose reads a message a call logs', () => {
+    assert.deepEqual(logged('logger_->get()->warn("the image {} is not found, so it holds zero", file);'), ['2: message-consequence']);
+    assert.deepEqual(logged('logger_->get()->warn("Could not load image {}: {}", file, reason);'), []);
+});
+
+test('prose joins the literals of a message and names the line of the first', () => {
+    assert.deepEqual(logged('logger->get()->warn("the image {} is not found, "\n    "so it holds zero", file);'), [
+        '2: message-consequence',
+    ]);
+    assert.deepEqual(logged('setter_.warn(about + " is bound to " + name + ", which is no material");'), ['2: message-negative']);
+    assert.deepEqual(logged('setter_.warn(text.append(" names a face its mesh has not").append(end));'), ['2: message-negative']);
+});
+
+test('prose reads a message only as far as its first argument', () => {
+    assert.deepEqual(logged('logger->get()->info("{} is {}", name, on ? "is no material" : "off");'), []);
+    assert.deepEqual(logged('logger->get()->info("opened"); other.name("is no material");'), []);
+    assert.deepEqual(logged('fail("this is no material");'), []);
+});
+
+test('prose allows the plain forms of "is no"', () => {
+    assert.deepEqual(logged('logger->get()->warn("there is no material called {}", name);'), []);
+    assert.deepEqual(logged('logger->get()->warn("{} is no longer in the scene", name);'), []);
+});
+
+test('prose reports a message of more than 25 words, and not one of 25', () => {
+    const words = (count: number): string => Array.from({ length: count }, (_, i) => `w${i}`).join(' ');
+    assert.deepEqual(logged(`logger->get()->warn("${words(26)}");`), ['2: long-message']);
+    assert.deepEqual(logged(`logger->get()->warn("${words(25)}");`), []);
+});
+
+test('prose checks a message with the rules for a sentence', () => {
+    assert.deepEqual(logged('logger->get()->warn("the reader wants a name and the loader knows none");'), ['2: personification']);
+});
+
+test('prose checks a message only where a literal of it is on an added line', () => {
+    const lines = ['logger->get()->warn("the image is not found, so it holds zero");', 'int count = 0;'];
+    const at = (line: number): number => checkLines('api/example/Example.cxx', lines, new Set([line])).length;
+    assert.equal(at(1), 1);
+    assert.equal(at(2), 0);
+});

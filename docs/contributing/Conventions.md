@@ -258,7 +258,8 @@ Background: [ADR-0161](../adr/project/0161-code-a-field-a-caller-may-omit-has-a-
 
 ## Writing
 
-These rules apply to code comments and to every document in [docs/](..) alike.
+These rules apply to code comments, to every document in [docs/](..) and to the messages a program
+gives.
 
 - **Plain words, literal statements.** Say what a thing does or requires. Avoid aphorisms
   ("a character is not a key"), inverted sentences ("X, which is what Y", "the submit is what
@@ -274,6 +275,10 @@ These rules apply to code comments and to every document in [docs/](..) alike.
   of its own.
 - **Define a term before using it,** or use the standard word for it. In-house shorthand such
   as "seam", "the walk" or "the tier" means nothing to a new reader.
+- **Use the usual term, not a description of it.** Write "line fill", not "a triangle drawn as its
+  edges".
+- **Write a negative the usual way:** "is not a material", not "is no material", and "the mesh does
+  not have that face", not "a face its mesh has not".
 - **Present tense.** Describe the code as it is. No "used to", no "no longer", no dates, no
   "phase N", and no account of how a bug was found. History belongs in git and in the ADRs.
   Plans, roadmaps and [CHANGELOG.md](../../CHANGELOG.md) describe change, and are exempt.
@@ -283,6 +288,28 @@ These rules apply to code comments and to every document in [docs/](..) alike.
   [audits/](../audits) is where the deleted trees' lineage lives.
 - **No conversational openers** ("And ...", "So ..."), and no editorialising about how bad an
   alternative would have been.
+
+### Messages
+
+These rules apply to log messages, to the reason in a failure and to what an app shows its user, on
+top of the rules above. The reader is often fixing a problem and has not seen the code.
+
+- **Say what went wrong first,** then the name of the thing, then the reason: "Could not load image
+  {}: {}".
+- **Say what the program does about it only where that helps the reader.** Put it in a sentence of
+  its own or a short ending: "Using {} instead.", "ignoring it". Do not write "X, so Y".
+- **Say what was expected of bad input:** "Ignoring ui member [{}]: expected a number".
+- **Leave out effects the reader cannot see or act on,** such as what a buffer holds.
+- **Keep it to 25 words.**
+
+| Write | Not |
+|---|---|
+| Line and point fill are not supported on this GPU. | the device cannot draw a triangle as its edges or its corners |
+| image {} not found, using the node's default value | the image {} is not found, so its node gives its default |
+| No panel is registered for editor type {} | No panel draws an editor of the kind {}, so an area showing one is empty |
+
+Scripts and tests match the text of some messages. Search for the text before changing one.
+[Linting.md](Linting.md#prose) says what a script checks of a log message.
 
 ### The project's name
 

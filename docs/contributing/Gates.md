@@ -33,7 +33,7 @@ document for its subject, which the table links to.
 | `install.ts` | A Windows install tree holds every file moya denoises with and, with `--hip`, every file of its HIP back end, or without it none. It holds no file of AMD's HIP runtime. moya, asked for the GPU, renders and denoises from it, and says that no GPU opened only for the machine's reasons | An install tree | [Releasing.md](Releasing.md#the-check-of-the-install) |
 | `flatpak.ts` | The Flatpak holds every file of moya's HIP back end and of AMD's HIP runtime, with the notices of the runtime and of moya's data tables, and not ROCm's compiler. moya, asked for the GPU, loads that runtime, finds no GPU and renders | A Flatpak's build directory | [Releasing.md](Releasing.md#amds-hip-runtime-in-the-flatpak) |
 | `changelog.ts` | A change to what a release ships adds its entry to `CHANGELOG.md` | Changed files | [Releasing.md](Releasing.md#the-changelog) |
-| `prose.ts` | The writing rules | Added lines | [Conventions.md](Conventions.md#writing), [Linting.md](Linting.md#prose) |
+| `prose.ts` | The writing rules, in documents, comments and log messages | Added lines | [Conventions.md](Conventions.md#writing), [Linting.md](Linting.md#prose) |
 | `boundary.ts` | Boundary input converted without a check | Added lines | [Conventions.md](Conventions.md#boundary-input) |
 | `failures.ts` | A failure reported outside the value the call returns: a string out-parameter that carries a problem, or a false or null returned where an error is logged | Added lines | [Conventions.md](Conventions.md#failures) |
 | `failsfirst.ts` | Each test case a change adds fails without the change | Added cases | [Testing.md](Testing.md#checking-that-a-new-test-fails-first) |
