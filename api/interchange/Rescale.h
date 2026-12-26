@@ -18,6 +18,7 @@ namespace v3d::interchange {
  * translation, a magnification or a clipping channel. They are a curve's points, handles and
  * width, and a camera's clipping planes and orthographic extent. They are a material's
  * transmission depth and subsurface radius, set as a value or a texture, and how far it displaces.
+ * They are a figure's, as figure::rescale() scales them.
  * One of the first two that a pattern gives is kept. Rotations, scales, angles, targets' weights,
  * a NURBS curve's weights and knots, and a light's power are not lengths, and are kept.
  **/

@@ -48,6 +48,12 @@ namespace v3d::interchange::gltf {
  * A skin that a node wears is one of the scene's, with every set of JOINTS_n and WEIGHTS_n its mesh
  * has. A skin without inverse bind matrices binds each joint by the identity. The node has a note.
  *
+ * Each rig of the file's V3D_rig is a figure of the scene, read as a game's loader reads it. Its
+ * joints are nodes. Its attachments are neither nodes nor meshes, and a material only they wear is
+ * not read. The keys of its parts are in its clips and are no channels. Its images are named as a
+ * material's are. A note names each figure. One with a joint outside the scene that is read is left
+ * out with a note, and its nodes, its materials and its keys are read as any other is.
+ *
  * Every material is read, and each is OpenPBR Surface, translated as moya translates glTF's own
  * surface to render it. The mesh has a slot for each material its primitives name, and a face is
  * in the slot of its primitive. An image the file holds within itself is one of the scene's, and
@@ -62,7 +68,8 @@ namespace v3d::interchange::gltf {
  * @param path the file to read
  * @param materialx the directory of MaterialX's standard libraries, which a file with materials is
  *        read against. Without them each material is read with no surface, with a note
- * @return the scene, or why the file cannot be read, parsed or validated
+ * @return the scene, or why the file cannot be read, parsed or validated, or which of its rigs is
+ *         broken
  **/
 [[nodiscard]] Read read(const std::string& path, const boost::filesystem::path& materialx);
 
@@ -117,8 +124,9 @@ namespace v3d::interchange::gltf {
  * coat's colour or a displacement. The colour of a subsurface that is not thin walled is written as
  * the base's, with a note.
  *
- * Left out, each with a note: creases, curves, a mesh with no face to write, a mesh's keyed points,
- * and keys on a camera, a light or targets the node does not have. A skin that does not fit its
+ * A cut-out figure is left out with a note, and its joints are written as nodes. Left out too, each
+ * with a note: creases, curves, a mesh with no face to write, a mesh's keyed points, and keys on a
+ * camera, a light or targets the node does not have. A skin that does not fit its
  * node's mesh, or that no node wears, is left out too. A node that is seen and not
  * rendered is written as rendered, with a note.
  *

@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -124,10 +125,10 @@ const std::vector<std::string>& Materials::notes() const {
     return notes_;
 }
 
-void Materials::read(const boost::filesystem::path& libraries) {
+void Materials::read(const boost::filesystem::path& libraries, const std::set<const cgltf_material*>& left) {
     std::vector<Material> previews;
     for (cgltf_size index = 0; index < data_.materials_count; index++) {
-        if (plain(data_.materials[index])) {
+        if (plain(data_.materials[index]) || left.contains(&data_.materials[index])) {
             continue;
         }
         places_.emplace(&data_.materials[index], previews.size());
@@ -390,7 +391,7 @@ std::optional<std::string> Materials::file(const cgltf_image& image) {
     std::optional<std::string> read = resolve(image);
     if (!read) {
         const std::string index = std::to_string(&image - data_.images + 1);
-        notes_.push_back("image " + (image.name != nullptr ? std::string(image.name) : index) + " cannot be read, and is left out of its materials");
+        notes_.push_back("image " + (image.name != nullptr ? std::string(image.name) : index) + " cannot be read, and is left out");
     }
     files_.emplace(&image, read);
     return read;

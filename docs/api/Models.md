@@ -187,6 +187,8 @@ shows at rest, and plays its joints.
 } ] } }
 ```
 
+- **`lit`** says whether a scene's lights light the figure. It may be left out, and the figure then
+  shows its own colours. A game may ignore it.
 - **`joints`** lists the joint nodes, each parent before its children. A joint's parent is the
   nearest joint above its node.
 - **`slots`** are in the setup draw order, the back first. `joint` is the slot's joint node.
@@ -217,8 +219,8 @@ type.
 | `type` | The node | Its fields |
 |---|---|---|
 | `region` | a mesh of one quad | `sequence` |
-| `mesh` | a mesh of triangles | `sequence` |
-| `linkedMesh` | a mesh, for a viewer, whose material gives the texture and colour | `source`: the mesh node it takes its points, uvs, triangles, weights and targets from. `deform`: whether its source's deform keys bend it, default true. `sequence` |
+| `mesh` | a mesh of triangles | `rectangle`, `sequence` |
+| `linkedMesh` | a mesh, for a viewer, whose material gives the texture and colour | `source`: the mesh node it takes its points, uvs, triangles, weights and targets from. `deform`: whether its source's deform keys bend it, default true. `rectangle`, `sequence` |
 | `clipping` | no mesh | `vertices`. `end`: the last slot clipped, by index, or -1 for the end of the order, default -1. `outside`: whether the parts outside are kept, default false |
 | `boundingBox` | no mesh | `vertices` |
 | `point` | no mesh, placed by its transform | none |
@@ -232,6 +234,9 @@ type.
   order. The vertices are then in the space the matrices are measured from, and the node's
   transform does not move them. Without it they are placed by their node, and bound at the setup
   pose.
+- **`rectangle`** is the part of its texture a mesh stands for: an object with the `min` and `max`
+  of a rectangle in the texture's uvs. The mesh's uvs lie within it. Without it a mesh stands for
+  the part its uvs span.
 - **`sequence`** holds `frames`, each a `texture` index with the `min` and `max` of its rectangle
   in uvs. `frame` is the frame shown at rest, `mode` how the frames run, and `delay` the seconds
   each is shown. The modes are 0 hold, 1 once, 2 loop, 3 pingpong, 4 once reversed, 5 loop
@@ -263,6 +268,9 @@ A bool is keyed as unsigned bytes and an int as any integer type that is not nor
 model loader. A caller reads a file's rigs by asking for a `kind::Rig`; `load(name)` with no
 kind reads the same file as a `kind::Model`.
 
+It reads them through `interchange_rig`, as
+[the interchange reader](Interchange.md#rigs-in-gltf) does.
+
 ```cpp
 auto loaded = assets()->load<v3d::asset::media::kind::Rig>("figure.glb");
 const auto& figure = loaded.value()->figures()[0];   // .rig, .clips
@@ -286,12 +294,14 @@ const auto& figure = loaded.value()->figures()[0];   // .rig, .clips
   joint's as the rig sets it up, shear included. A deform target's offsets turn with their points.
 - **A region's image is the rectangle its quad's uvs span.** The quad's least x and greatest y
   show the image's top left, as a texture's rows run down, and a region whose uvs run another way
-  is refused. A mesh's image is the rectangle its uvs span, and each point's uvs run from 0 to 1
-  across it, so a linked mesh shows its own rectangle through its own mesh's uvs. A sequence's
-  frames give its images instead.
+  is refused. A mesh's image is its `rectangle`, or else the one its uvs span. Each point's uvs run
+  from 0 to 1 across it, so a linked mesh shows its own rectangle through its own mesh's uvs. A
+  sequence's frames give its images instead.
+- **A mesh's deform targets are named by its `extras.targetNames`.** One the file does not name has
+  an empty name. A name that is taken is numbered, as `wave_1`.
 - **A texture is named by its uri**, for a texture in another file, **or else by its image's
-  name**, or "image N" for the file's image N when it has none. The pixels of a texture stored in
-  the file arrive decoded on `kind::Rig::texture(name)`.
+  name**. An image with no name, or with one another image has, is "image N" for the file's image
+  N. The pixels of a texture stored in the file arrive decoded on `kind::Rig::texture(name)`.
 - **Each animation that keys a rig is one clip of it**, under the animation's name. A joint's
   rotation keys become angles about z. Each is turned the short way from the one before, and the
   first from the setup angle. A turn past half a circle so runs on, from 180° to 250° rather
@@ -318,6 +328,8 @@ A file is refused with the reason, and loads as nothing, when:
   polygon ends at a slot the rig lacks
 - a region is not one quad of one primitive, or a mesh is not one primitive of triangles with
   positions and uvs
+- a mesh's `rectangle` is not an object with a `min` and a `max`, is empty, or does not hold all of
+  the mesh's uvs
 - a mesh's triangles, weights or targets do not match its points, or it is weighted to a node
   that is not a joint. A count that does not match is found by the file's own check first.
 - `inverseBindMatrices` are given with no weights, or do not give a matrix to each of the rig's

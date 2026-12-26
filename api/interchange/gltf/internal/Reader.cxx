@@ -17,6 +17,7 @@
 #include <api/interchange/Placement.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/WeightKeys.h>
+#include <api/type/Failure.h>
 #include <api/type/Transform.h>
 
 #include <algorithm>
@@ -24,6 +25,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
 #include <numeric>
 #include <optional>
@@ -50,18 +52,28 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
+#include "Figures.h"
 #include "Marks.h"
 #include "Materials.h"
 #include "SkinReader.h"
 
 namespace v3d::interchange::gltf::internal {
 
-Reader::Reader(const cgltf_data& data, boost::filesystem::path directory) : data_(data), materials_(data, std::move(directory)), skins_(data) {
+Reader::Reader(const cgltf_data& data, const std::string& path) :
+    data_(data),
+    path_(path),
+    figures_(data),
+    materials_(data, boost::filesystem::path(path).parent_path()),
+    skins_(data) {
 }
 
-Imported Reader::read(const boost::filesystem::path& materialx) {
+interchange::Read Reader::read(const boost::filesystem::path& materialx) {
+    if (const std::expected<void, v3d::type::Failure> figures = figures_.read(path_, roots()); !figures) {
+        return std::unexpected(figures.error());
+    }
     // a slot is named after its material, so the materials are read before the meshes
-    materials_.read(materialx);
+    materials_.read(materialx, figures_.materials());
+    figures_.name(&materials_);
     scene_.materials = std::move(materials_.materials());
     scene_.images = std::move(materials_.images());
     notes_ = materials_.notes();
@@ -73,6 +85,7 @@ Imported Reader::read(const boost::filesystem::path& materialx) {
     }
     joinPointers();
     skins_.finish(nodes_, &scene_, &notes_);
+    figures_.finish(nodes_, &scene_, &notes_);
     Imported imported;
     imported.scene = std::move(scene_);
     imported.notes = std::move(notes_);
@@ -102,7 +115,7 @@ void Reader::addTree(const cgltf_node& root) {
     while (!pending.empty()) {
         const auto [node, parent] = pending.back();
         pending.pop_back();
-        if (nodes_.contains(node)) {
+        if (nodes_.contains(node) || figures_.absent(*node)) {
             continue;
         }
         const std::optional<std::size_t> index = fold(*node) ? parent : addNode(*node, parent);
@@ -149,7 +162,7 @@ bool Reader::fold(const cgltf_node& source) {
 }
 
 void Reader::hold(const cgltf_node& source, std::size_t index, Node* node) {
-    if (source.mesh == nullptr) {
+    if (source.mesh == nullptr || figures_.attached(source)) {
         return;
     }
     node->mesh = mesh(*source.mesh);
@@ -525,7 +538,7 @@ std::size_t Reader::light(const cgltf_light& source) {
 void Reader::addAnimation(const cgltf_animation& animation) {
     for (cgltf_size index = 0; index < animation.channels_count; index++) {
         const cgltf_animation_channel& channel = animation.channels[index];
-        if (channel.sampler == nullptr) {
+        if (channel.sampler == nullptr || figures_.keys(channel)) {
             continue;
         }
         if (channel.target_node == nullptr) {

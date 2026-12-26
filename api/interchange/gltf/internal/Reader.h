@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "Figures.h"
 #include "Materials.h"
 #include "SkinReader.h"
 
@@ -45,14 +46,15 @@ namespace v3d::interchange::gltf::internal {
 class Reader final {
  public:
     /**
-     * @param directory the file's directory, which its images' paths are relative to
+     * @param path the file, whose directory its images' paths are relative to
      **/
-    Reader(const cgltf_data& data, boost::filesystem::path directory);
+    Reader(const cgltf_data& data, const std::string& path);
 
     /**
      * @param materialx the directory of MaterialX's standard libraries
+     * @return the scene, or why not: a cut-out figure of the file is broken
      **/
-    Imported read(const boost::filesystem::path& materialx);
+    interchange::Read read(const boost::filesystem::path& materialx);
 
  private:
     /**
@@ -312,6 +314,8 @@ class Reader final {
     static void readKeys(const cgltf_animation_sampler& sampler, cgltf_size width, Channel* channel);
 
     const cgltf_data& data_;
+    std::string path_;
+    Figures figures_;
     Materials materials_;
     SkinReader skins_;
     Scene scene_;

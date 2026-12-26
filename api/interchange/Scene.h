@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/interchange/figure/Figure.h>
 #include <api/interchange/skin/Skin.h>
 #include <api/material/Material.h>
 
@@ -21,7 +22,7 @@
 
 /**
  * Scenes read from and written to files in no format's terms: nodes, polygon meshes, cameras,
- * lights, curves, materials, keys, skins and the shapes a mesh deforms to.
+ * lights, curves, materials, keys, skins, the shapes a mesh deforms to, and cut-out figures.
  **/
 namespace v3d::interchange {
 
@@ -34,6 +35,9 @@ namespace v3d::interchange {
  *
  * weightKeys holds the keyed weights of a mesh's targets, once at most for a node, apart from
  * channels, since a node has as many weights as its mesh has targets.
+ *
+ * figures holds each cut-out figure as the engine's rig. Its joints are nodes, whose keys are in
+ * the figure's clips and not in channels.
  **/
 struct Scene {
     /**
@@ -59,6 +63,7 @@ struct Scene {
     std::vector<v3d::material::Material> materials;
     std::vector<Image> images;
     Timeline timeline;
+    std::vector<figure::Figure> figures {};
 };
 
 };  // namespace v3d::interchange

@@ -85,7 +85,7 @@ configure() {
 # as the machine has cores. The slowest suite takes about ten seconds, so one that runs for five
 # minutes has hung, and ctest stops it and prints what it wrote.
 stage_libraries() {
-    local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;interchange_gltf;log;rib;type"
+    local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;interchange_gltf;interchange_rig;log;rib;type"
     configure "$work/build" -DV3D_BUILD_MOYA=OFF "-DV3D_LIBRARIES=$libraries"
     cmake --build "$work/build"
     ctest --test-dir "$work/build" --output-on-failure --timeout 300 -j "$cores"

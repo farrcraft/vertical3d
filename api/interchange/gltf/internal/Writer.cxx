@@ -8,6 +8,7 @@
 #include <api/brep/Triangulation.h>
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
+#include <api/interchange/figure/Figure.h>
 #include <api/interchange/Image.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/MaterialTools.h>
@@ -189,6 +190,9 @@ void Writer::run(const std::string& folder) {
     looks_.run();
     notes_ = looks_.notes();
     skins_.plan(&notes_);
+    for (const figure::Figure& figure : scene_.figures) {
+        notes_.push_back("the cut-out figure " + figure.rig.name + " is left out, and its joints are written as nodes");
+    }
     meshWeights_.resize(scene_.meshes.size());
     for (std::size_t mesh = 0; mesh < scene_.meshes.size(); mesh++) {
         meshes_.push_back(addMesh(mesh));

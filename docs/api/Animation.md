@@ -766,7 +766,8 @@ an in and an out slope, in value per frame.
 A cut-out figure is painted parts on 2D joints, in `v3d::animation::rig`
 ([api/animation/rig/](../../api/animation/rig/)). A `Rig` holds the setup and nothing of a figure
 being played, so many figures share one. A `Pose` is one figure's state. The library reads no file
-and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#reading-a-rig)), and
+and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#reading-a-rig)),
+[`interchange`](Interchange.md#the-scene) reads one into a scene, and
 `render::realtime::canvas::Figure` draws its parts in the world
 ([LinesAndWorldQuads.md](rendering/LinesAndWorldQuads.md#drawing-a-cut-out-figure)).
 
@@ -776,10 +777,11 @@ and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#r
 | `Slot` | A place in the draw order on one joint. It names the attachments it can show and shows one or none. It has a colour, an optional dark colour for a two-colour tint, and a blend mode of normal, additive, multiply or screen. |
 | `Skin` | Maps each slot's names to attachments, and owns joints and constraints that exist only while it is shown. Skin 0 is the default. |
 | `attachment::Region` | A rectangle of an image placed on the slot's joint by an offset, a turn, a scale and a size. |
-| `attachment::Mesh` | Triangles with uvs, weighted to joints, with targets that deform keys weight. |
+| `attachment::Mesh` | Triangles with uvs, weighted to joints, with targets that deform keys weight. `targetNames` names the targets, or is empty. |
 | `attachment::LinkedMesh` | Another mesh's shape with its own images and colour. It bends by its source's deform keys, or by its own. |
 | `attachment::Clipping`, `BoundingBox`, `Point`, `Path` | A clipping polygon, a polygon for hit tests, a place and direction, and a path for constraints. None is drawn. |
-| `Image` | A texture by name and the rectangle of uvs an attachment's 0 to 1 uvs map onto. |
+| `Image` | A texture by name and the rectangle of uvs an attachment's 0 to 1 uvs map onto. A mesh's uvs need not reach the edges of the rectangle. |
+| `Rig::lit` | Whether a scene's lights light the figure. It is false when nothing says. The library does not use it, and whoever draws the figure may. |
 | `Clip` | Joint channels, tracks of inheritance, colour, attachment, deform, sequence and draw order, [event keys](#events) and [keys of constraints](#keying-a-constraint). |
 | `rest(rig)` | The setup pose. Sample a clip over it. |
 | `sample(rig, clip, time, &pose)` | Writes what the clip keys into the pose. |

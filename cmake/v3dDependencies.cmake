@@ -77,9 +77,9 @@ macro(v3d_find_packages)
 	foreach(v3d_package IN ITEMS ${ARGN})
 		if(v3d_package STREQUAL "cgltf")
 			# a single header with no CMake config of its own, so there is no target to link
-			# and the header has to be found by hand. interchange, interchange_gltf and asset_media
-			# each put this on their own include path, because the vcpkg include directory is not on a global
-			# include path.
+			# and the header has to be found by hand. interchange, interchange_gltf, interchange_rig
+			# and asset_media each put this on their own include path, because the vcpkg include
+			# directory is not on a global include path.
 			find_path(V3D_CGLTF_INCLUDE_DIR NAMES "cgltf.h" REQUIRED)
 		elseif(v3d_package STREQUAL "ICU")
 			# FindICU, wrapped by vcpkg, makes one target per ICU library asked for. uc is the

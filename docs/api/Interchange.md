@@ -2,15 +2,17 @@
 
 `api/interchange` (`v3dlib_interchange`, namespace `v3d::interchange`) holds a scene in terms of no
 format. Two libraries beside it read one from a file another tool wrote, and write one for
-another tool to read:
+another tool to read. A third reads the cut-out rigs of a glTF file:
 
 - `v3dlib_interchange_gltf`, in `api/interchange/gltf`, reads and writes glTF.
 - `v3dlib_interchange_usd`, in `api/interchange/usd`, reads and writes USD, and is the one library
   that links OpenUSD.
+- `v3dlib_interchange_rig`, in `api/interchange/rig`, reads [rigs](#rigs-in-gltf). It links
+  neither MaterialX nor OpenUSD, so a game's loader uses it too.
 
-Both translate a file's materials through
+The first two translate a file's materials through
 [material_materialx](Materials.md#translations-onto-openpbr), so both link MaterialX. The editor
-imports and exports through both. A game that only draws a model loads glTF through
+imports and exports through them. A game that only draws a model loads glTF through
 [asset_media](Models.md#loading-gltf) instead, which merges a file into one `model::Model`.
 
 The library also owns cgltf's implementation, which is compiled once for every program, and
@@ -24,7 +26,7 @@ Background: [ADR-0123](../adr/scene/0123-interchange-file-readers-fill-a-neutral
 
 ## The scene
 
-`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds ten
+`interchange::Scene` ([api/interchange/Scene.h](../../api/interchange/Scene.h)) holds eleven
 lists and a timeline. Up is +y, and every length is in metres. A reader fills one, and the
 editor fills one to export. Each list holds one kind of record, and each kind has a header of
 its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
@@ -129,6 +131,15 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   `weightKeys` holds their keys, one `WeightKeys` at most for a node. Its `values` have one weight
   for each target at each time, and a cubic spline has as many tangents on each side. `fits()` says
   whether the keys match a number of targets, and `sample()` gives the weights at a time.
+- **Figures.** A `figure::Figure`
+  ([api/interchange/figure/Figure.h](../../api/interchange/figure/Figure.h)) is a cut-out figure:
+  the engine's `animation::rig::Rig`, the clips that play it, and the node each of its joints is.
+  [Animation.md](Animation.md#cut-out-rigs) describes a rig.
+  - A joint is a node, since other nodes can hang from it. Its keys are in the figure's clips alone,
+    and are none of the scene's channels.
+  - An attachment is neither a node nor a mesh. The figure alone holds it.
+  - The rig's images name their textures as a material does: a file by its whole path, or one of the
+    scene's images by its name. Each has the rectangle of its texture that it shows.
 - **The timeline.** `timeline` holds the frames a second the keys were set on, and the times of
   the first and last frame in seconds. The rate is zero when the file does not say, as glTF does
   not.
@@ -139,13 +150,15 @@ into it, and the editor scales a scene the other way to export it. The lengths o
 points, its targets' offsets and its keyed points. Node positions and the translation of a skin's
 matrices are lengths. The rest are the keys and tangents of a translation, a magnification or a
 clipping, curve points, handles and widths, and a camera's clipping planes and orthographic extent.
+A figure's are its joints' places and lengths, its attachments' points and sizes, its curves'
+lengths, and what its constraints and its clips measure in lengths.
 A material's transmission depth, subsurface radius and displacement are lengths too, and a depth or
 a radius that a pattern gives is kept. Rotations, scales, angles, targets' weights, a NURBS curve's
 weights and knots, and a light's power are kept.
 
-Both readers also note each mesh that has targets or keyed points, and each node that has keyed
-weights or wears a skin. A caller that shows a mesh only at rest, as the editor's import does, so
-tells its user what it leaves out.
+Both readers also note each mesh that has targets or keyed points, each node that has keyed
+weights or wears a skin, and each figure. A caller that shows a mesh only at rest and no figure, as
+the editor's import does, so tells its user what it leaves out.
 
 ## Reading glTF
 
@@ -161,7 +174,8 @@ read, its materials have no surface, and a note says why. It returns an `interch
 
 A file that cannot be read, parsed or validated is a `type::Failure` instead. Its reason names
 the file and says which: it could not be read, it is not glTF, it is not valid JSON, it is glTF
-1.0, or it is not valid glTF.
+1.0, or it is not valid glTF. A file with a broken rig is refused too, in the words a game's loader
+has for it.
 
 What it reads:
 
@@ -191,6 +205,7 @@ What it reads:
   `WEIGHTS_n` it has, so a point can have more than four. A weight of zero adds none, and two
   weights of one joint add. A skin with no `inverseBindMatrices` binds each joint by the
   identity. A skin's `skeleton` is not read, since it moves nothing.
+- **Figures.** Each rig of the file, as [below](#rigs-in-gltf).
 - **Visibility.** A node `KHR_node_visibility` makes invisible is neither seen nor rendered.
 - **Cameras and lights.** Lights come from `KHR_lights_punctual`. A directional light is a
   distant one. glTF gives a light in candela or lux, which the reader divides by 683 lumens per
@@ -227,6 +242,29 @@ for (const std::string& note : read->notes) {
     logger_->get()->warn("{}", note);
 }
 ```
+
+### Rigs in glTF
+
+`interchange::rig` ([api/interchange/rig/Rigs.h](../../api/interchange/rig/Rigs.h)) reads the rigs
+`V3D_rig` lists, in the form and by the rules of [Models.md](Models.md#cut-out-rigs-in-gltf).
+`asset_media` loads a game's rigs through it, and `gltf::read()` fills a scene's figures through it,
+so both give the same rig and refuse a file in the same words.
+
+- `listed(data)` says whether an open file lists rigs. A model with events or constraints has
+  `V3D_rig` as well, and lists none.
+- `read(data, path)` gives a `Rigs`, or why the file is refused. Each of its figures is a rig and
+  its clips. It also gives the node of each joint and of each attachment, and the file's image for
+  each of the rig's. It lists the animation channels its clips hold.
+
+`gltf::read()` then takes from the scene what is the figure's:
+
+- An attachment is not a node of the scene, and its mesh is not a mesh. One that has a camera, a
+  light or any other node beneath it stays a node without its mesh, since its transform places them.
+- A material that only attachments wear is left out, since the figure holds its texture and its
+  colour.
+- A channel a figure's clip holds is not read again. What a rig leaves out has a note.
+- A figure with a joint outside the scene that is read is left out, with a note. Its nodes,
+  materials and keys are then read as any other is.
 
 ### Materials in glTF
 
@@ -338,6 +376,7 @@ What it writes:
 
 Left out, each with a note:
 
+- a cut-out figure. Its joints are written as the nodes they are, without its keys
 - creases, which glTF cannot hold
 - curves
 - a mesh's keyed points, which glTF has no form for. The mesh is written at rest
@@ -685,6 +724,7 @@ What it writes:
 
 Left out, each with a note:
 
+- a cut-out figure. Its joints are written as the nodes they are, without its keys
 - a skin that does not fit its node's mesh, or that has a matrix with no inverse. The mesh is
   written at rest
 - a skin no node wears, and the influences of a mesh no node holds with a skin

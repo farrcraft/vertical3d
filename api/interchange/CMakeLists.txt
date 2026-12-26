@@ -14,6 +14,8 @@ v3d_add_api_library(interchange
 	"mesh/PointKey.h"
 	"mesh/Slot.h" "mesh/Slot.cxx"
 	"mesh/Target.h" "mesh/Target.cxx"
+	"figure/Figure.h"
+	"figure/Rescale.h" "figure/Rescale.cxx"
 	"internal/Span.h" "internal/Span.cxx"
 	"Node.h"
 	"Opacity.h" "Opacity.cxx"
@@ -26,17 +28,17 @@ v3d_add_api_library(interchange
 	"GltfFile.h" "GltfFile.cxx"
 	"CgltfImpl.cxx")
 
-# PUBLIC: a scene places each node by a type::Transform and holds curve::Curve and
-# material::Material values. glm, for the points and values. MaterialTools.h names a
-# directory as a Boost.Filesystem path.
-target_link_libraries(v3dlib_interchange PUBLIC v3dlib_curve v3dlib_material v3dlib_type Boost::filesystem glm::glm)
+# PUBLIC: a scene places each node by a type::Transform and holds curve::Curve,
+# material::Material and animation::rig::Rig values. glm, for the points and values.
+# MaterialTools.h names a directory as a Boost.Filesystem path.
+target_link_libraries(v3dlib_interchange PUBLIC v3dlib_animation v3dlib_curve v3dlib_material v3dlib_type Boost::filesystem glm::glm)
 
 # PRIVATE: GltfFile reads a document and its buffers through asset::readFile.
 target_link_libraries(v3dlib_interchange PRIVATE v3dlib_asset)
 
 # PRIVATE: no header here includes cgltf's. GltfFile.h declares cgltf_data without it. The
-# implementation is compiled here, once for every program. interchange_gltf and asset_media's
-# model loader open their files through GltfFile, and include the header themselves to read them.
+# implementation is compiled here, once for every program. interchange_gltf, interchange_rig and
+# asset_media's loaders include the header themselves to read the files GltfFile opens.
 target_include_directories(v3dlib_interchange PRIVATE "${V3D_CGLTF_INCLUDE_DIR}")
 
 # cgltf is a third party header compiled here rather than vendored into the tree. Its

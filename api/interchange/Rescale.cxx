@@ -14,6 +14,8 @@
 #include <api/interchange/Camera.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
+#include <api/interchange/figure/Figure.h>
+#include <api/interchange/figure/Rescale.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/PointKey.h>
 #include <api/interchange/mesh/Target.h>
@@ -132,6 +134,9 @@ void rescale(Scene* scene, float factor) {
             scaleValues(&channel.inTangents, factor);
             scaleValues(&channel.outTangents, factor);
         }
+    }
+    for (figure::Figure& figure : scene->figures) {
+        figure::rescale(&figure, factor);
     }
     for (Curves& curves : scene->curves) {
         for (v3d::curve::Curve& curve : curves.curves) {

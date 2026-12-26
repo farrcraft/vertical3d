@@ -193,7 +193,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [9b](#step-9--a-figure-in-the-panels) | A figure in the properties editor | `src/control` | — | open |
 | [10](#step-10--the-draw-order-view) | The draw order view | `src/control`, `src/command` | — | open |
 | [11](#step-11--the-record-rigs-in-files) | The record: rigs in files | `docs/adr` | **0341** | done |
-| [12](#step-12--rigs-read-from-gltf) | Rigs read from glTF | `api/interchange`, `api/asset/media` | 0341, 0313 | open |
+| [12](#step-12--rigs-read-from-gltf) | Rigs read from glTF | `api/interchange`, `api/asset/media` | 0341, 0313 | done |
 | [13](#step-13--rigs-read-into-the-editor) | Rigs read into the editor | `src/scene/exchange`, `src/command` | 0341, 0332 | open |
 | [14](#step-14--rigs-written-as-gltf) | Rigs written as glTF | `api/interchange/gltf` | 0341, 0313 | open |
 | [15](#step-15--rigs-exported) | Rigs exported from the editor | `src/scene/exchange` | 0341, 0332 | open |
@@ -1092,6 +1092,31 @@ is accepted, and amends ADR-0123 and ADR-0313.
 
 Cases read `figure.glb` and `effects.glb` and compare each with what `asset::media` loads. They read
 a file with a figure and a 3D mesh, and each refusal.
+
+**State, 2026-12-25: done.** `v3dlib_interchange_rig`, in `api/interchange/rig`, reads
+`V3D_rig`. The model loader reads a skeleton's constraints and events through it too. The rules
+are in [Interchange.md](../api/Interchange.md#rigs-in-gltf) and
+[Models.md](../api/Models.md#reading-a-rig). What the glTF reader takes for a figure is in
+`gltf/internal/Figures`, and `Scene::figures` holds each `figure::Figure`. The cases are in
+`rig/tests/RigsTest.cxx`, `gltf/tests/FigureTest.cxx` and `tests/RescaleFigureTest.cxx`.
+
+* **The new facts**: `attachment::Mesh::targetNames`, `Rig::lit` from the rig's `lit`, and
+  `rectangle` on a mesh or a linked mesh. The rectangle needs no member of its own, since
+  `rig::Image` holds it and the mesh's uvs run across it.
+* **An attachment with something of the scene beneath it** stays a node, without its mesh.
+* **A material only attachments wear** is not one of the scene's. Its texture is named by the rig's
+  image, and its bytes are in `Scene::images`.
+* **A figure with a joint outside the scene that is read** is left out with a note.
+
+What later steps need:
+
+* **Step 13**: the reader notes that each figure is a cut-out rig and only its joints are nodes. The
+  editor's import shows the note, and the step removes it once it reads `Scene::figures`.
+* **Steps 14 and 20a**: both writers note that a figure is left out, at the end of their setup. Each
+  step removes its own. The glTF writer is at 919 lines and the USD writer at 982, so a figure's
+  part needs files of its own.
+* **Step 14** writes `rectangle` when a mesh's uvs do not reach the edges of its part, `lit` when it
+  is true, and `extras.targetNames`.
 
 ### Step 13 — Rigs read into the editor
 

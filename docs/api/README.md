@@ -13,10 +13,11 @@ and says where to read next. It ends with a glossary of the terms the other api 
 
 Each directory under `api/` is one library. Its CMake target is `v3dlib_<name>`, and a project
 outside the tree links it as `v3d::<name>`. Its namespace follows its path, so `api/type/camera`
-is `v3d::type::camera`. Six libraries sit inside another library's directory: `asset_media` in
-`api/asset/media`, `image_production` in `api/image/production`, `interchange_gltf` and
-`interchange_usd` in `api/interchange/gltf` and `api/interchange/usd`, and `material_materialx`
-and `material_textures` in `api/material/materialx` and `api/material/textures`.
+is `v3d::type::camera`. Seven libraries sit inside another library's directory: `asset_media` in
+`api/asset/media`, `image_production` in `api/image/production`, `interchange_gltf`,
+`interchange_rig` and `interchange_usd` in `api/interchange/gltf`, `api/interchange/rig` and
+`api/interchange/usd`, and `material_materialx` and `material_textures` in
+`api/material/materialx` and `api/material/textures`.
 
 | Library | What it is for |
 |---|---|
@@ -38,6 +39,7 @@ and `material_textures` in `api/material/materialx` and `api/material/textures`.
 | [`input`](../../api/input/) | Keyboard and mouse devices, and the state of what is held and what changed this frame. |
 | [`interchange`](../../api/interchange/) | Scenes in no format's terms: nodes, polygon meshes, materials, cameras, lights, curves and keys. It opens every glTF file the api reads. See [Interchange.md](Interchange.md). |
 | [`interchange_gltf`](../../api/interchange/gltf/) | Scenes read from and written to glTF, with the materials a file holds translated onto OpenPBR. |
+| [`interchange_rig`](../../api/interchange/rig/) | The engine's glTF extension, `V3D_rig`, read into cut-out rigs with their clips, and into the events and constraints of a model. |
 | [`interchange_usd`](../../api/interchange/usd/) | Scenes read from and written to USD, with the materials a stage holds translated onto OpenPBR. It is the one library that links OpenUSD. |
 | [`log`](../../api/log/) | The process log, a thin wrapper over spdlog. |
 | [`material`](../../api/material/) | Materials as plain data: OpenPBR Surface's inputs, each a constant, a texture, a mesh attribute or a pattern's output, and OpenPBR's table of inputs. See [Materials.md](Materials.md). |
@@ -81,11 +83,12 @@ rows of the libraries it links. Every library also links Boost.
 | `input` | event, type | **SDL3**, glm, EnTT |
 | `material` | none | glm |
 | `material_materialx` | material, type | **MaterialX**, glm |
-| `interchange` | asset, curve, material, type | cgltf, glm |
-| `interchange_gltf` | asset, brep, interchange, material, material_materialx, type | cgltf, glm |
+| `interchange` | animation, asset, curve, material, type | cgltf, glm |
+| `interchange_rig` | animation, interchange, type | cgltf, glm |
+| `interchange_gltf` | animation, asset, brep, interchange, interchange_rig, material, material_materialx, type | cgltf, glm |
 | `interchange_usd` | asset, interchange, curve, material, material_materialx, type | **OpenUSD**, glm |
 | `material_textures` | asset, colour, image, image_production, material, type | glm |
-| `asset_media` | log, animation, asset, image, interchange, model, type | cgltf, glm |
+| `asset_media` | log, animation, asset, image, interchange, interchange_rig, model, type | cgltf, glm |
 | `audio` | log, event, asset, type | **SDL3_mixer**, EnTT, glm |
 | `rib` | log, type | glm |
 | `script` | type | QuickJS-ng |
@@ -101,6 +104,7 @@ The same picture as layers, lowest first. A library uses only libraries in the r
 log   type   database   version             no device, no window
 image  asset  animation  brep  curve  grid  material  rib  script
 ecs  model  interchange
+interchange_rig
 material_materialx                         MaterialX
 interchange_gltf                           MaterialX (through material_materialx)
 interchange_usd                            OpenUSD, MaterialX (through material_materialx)

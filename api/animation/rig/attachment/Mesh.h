@@ -9,6 +9,7 @@
 #include <api/animation/rig/attachment/Vertices.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <glm/vec2.hpp>
@@ -18,6 +19,8 @@ namespace v3d::animation::rig::attachment {
 
 /**
  * Triangles of an image that bend with the joints that weight them.
+ *
+ * The image is the whole part the mesh stands for, so its uvs need not reach the image's edges.
  **/
 struct Mesh final {
     Vertices vertices;
@@ -31,6 +34,12 @@ struct Mesh final {
      **/
     std::vector<std::vector<glm::vec2>> targets;
     Images images;
+
+    /**
+     * By target: its name, unique in the mesh, or empty for a target without one. A mesh whose
+     * targets are not named has no names. Nothing here uses them. A file and an editor do.
+     **/
+    std::vector<std::string> targetNames{};
 };
 
 };  // namespace v3d::animation::rig::attachment

@@ -2,6 +2,7 @@
 v3d_add_test(interchange_gltf
 	"TestMain.cxx"
 	"AttributeTest.cxx"
+	"FigureTest.cxx"
 	"MaterialTest.cxx"
 	"ReadTest.cxx"
 	"ShapeTest.cxx"
@@ -11,7 +12,8 @@ v3d_add_test(interchange_gltf
 	"WriteTest.cxx")
 
 # Boost.Filesystem makes the directory the write cases write into. SkinTest holds what the writer
-# makes to the skeleton a game loads, which asset_media reads and animation poses.
+# makes to the skeleton a game loads, which asset_media reads and animation poses. FigureTest holds
+# a scene's figures to the rigs a game loads.
 target_link_libraries(v3dtest_interchange_gltf PRIVATE v3dlib_animation v3dlib_asset v3dlib_asset_media v3dlib_interchange_gltf v3dlib_interchange v3dlib_log v3dlib_material v3dlib_model v3dlib_type
 	Boost::filesystem Boost::json)
 target_compile_definitions(v3dtest_interchange_gltf PRIVATE V3D_MATERIALX_LIBRARIES="${MATERIALX_STDLIB_DIR}")
@@ -26,3 +28,7 @@ v3d_validate_gltf(interchange_gltf)
 # visibility.gltf are written by hand. read_exports.py records blender_skins.json from what
 # SkinTest writes.
 v3d_copy_directory(v3dtest_interchange_gltf fixtures "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/data" "data")
+
+# The rigs are the asset suite's, which api/asset/tests/generators/make_rig_fixtures.py makes in
+# Blender.
+v3d_copy_directory(v3dtest_interchange_gltf rigs "${CMAKE_CURRENT_SOURCE_DIR}/../../../asset/tests/data/rigs" "data/rigs")

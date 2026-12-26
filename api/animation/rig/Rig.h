@@ -59,6 +59,12 @@ struct Rig final {
      * What poses the figure after its clips have, in the order they solve. None is null.
      **/
     std::vector<boost::shared_ptr<const constraint::Solver>> constraints{};
+
+    /**
+     * Whether a scene's lights light the figure. Otherwise it shows its own colours. Nothing here
+     * uses it. Whoever draws the rig may.
+     **/
+    bool lit{ false };
 };
 
 };  // namespace v3d::animation::rig

@@ -38,6 +38,11 @@ that section to its version, and the section becomes the release's notes.
   Images gives each chosen image a slot and a region on the selected joint. The `create.figure`,
   `figure`, `slot` and `region` commands do the same from a script. An older build does not open a
   document saved by this one. A 2D joint's name in its rig is unique only within a figure.
+- `v3d::interchange::gltf::read()` reads the cut-out figures of a glTF file into `Scene::figures`,
+  with their clips and the node of each joint, and `rescale()` scales them. The new library
+  `v3dlib_interchange_rig` reads `V3D_rig` for it and for a game's loader. `V3D_rig` takes two
+  optional fields, `lit` on a rig and `rectangle` on a mesh, and a mesh keeps the names of its
+  deform targets.
 - The editor's views draw cut-out figures as a game does, and a click on a part selects its joint.
   View > Camera > Face Figure looks straight at one, View > Show > Figure hides the parts, and
   Select > Whole Figure selects the figure. An image saved again is shown again.
