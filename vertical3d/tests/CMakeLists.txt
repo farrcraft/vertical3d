@@ -72,6 +72,7 @@ v3d_add_test(vertical3d
 	"store/FlatJointsTest.cxx"
 	"store/JointsTest.cxx"
 	"store/MaterialsTest.cxx"
+	"store/SkinsTest.cxx"
 	"store/WeightsTest.cxx"
 	"store/SceneTest.cxx"
 	"store/SceneChangesTest.cxx"
@@ -104,6 +105,7 @@ v3d_add_test(vertical3d
 	"app/CommandTableTest.cxx"
 	"app/MaterialCommandsTest.cxx"
 	"app/deform/DeformerCommandsTest.cxx"
+	"app/deform/SkinCommandsTest.cxx"
 	"app/rig/FigureCommandsTest.cxx"
 	"app/rig/FigureViewTest.cxx"
 	"app/rig/JointCommandsTest.cxx"
@@ -142,6 +144,7 @@ v3d_add_test(vertical3d
 	"command/PlaceTest.cxx"
 	"command/rig/FlatJointTest.cxx"
 	"command/rig/RestTest.cxx"
+	"command/skin/SkinTest.cxx"
 	"command/weight/WeightsTest.cxx"
 
 	"render/DelegateTest.cxx"

@@ -101,9 +101,10 @@ class Scene final {
     static constexpr std::int64_t CURVE_VERSION = 1;
 
     /**
-     * The version of a deformer's payload, which a deformer's row stores beside it.
+     * The version of a deformer's payload, which a deformer's row stores beside it. A deformer of
+     * version 1 does not say what it follows, so a skin of that version follows no joint.
      **/
-    static constexpr std::int64_t DEFORMER_VERSION = 1;
+    static constexpr std::int64_t DEFORMER_VERSION = 2;
 
     /**
      * The version of a geometry's blobs, which a geometry's row stores beside them.

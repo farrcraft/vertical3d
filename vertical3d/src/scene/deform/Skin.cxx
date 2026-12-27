@@ -11,7 +11,6 @@
 #include <api/brep/weight/Groups.h>
 #include <api/brep/weight/Influence.h>
 
-#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -46,20 +45,6 @@ using v3d::brep::weight::Influences;
  * in the geometry. It is nothing for a group that moves no point.
  **/
 using Matrices = std::vector<std::optional<glm::dmat4>>;
-
-/**
- * @return whether every number of a matrix is finite
- **/
-bool finite(const glm::dmat4& matrix) {
-    for (int column = 0; column < 4; column++) {
-        for (int row = 0; row < 4; row++) {
-            if (!std::isfinite(matrix[column][row])) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
 
 /**
  * The matrix of each group, in the mesh item's own space.
@@ -167,6 +152,12 @@ const std::string& Skin::name() const noexcept {
  **/
 const std::vector<Kind::Setting>& Skin::settings() const noexcept {
     return settings_;
+}
+
+/**
+ **/
+bool Skin::binds() const noexcept {
+    return true;
 }
 
 /**

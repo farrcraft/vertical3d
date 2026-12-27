@@ -181,6 +181,26 @@ joint of it is selected. The `slot` can be left out when it is the only one on t
 
 A mesh has no place or size of its own, so `region.place()` and `resize` do not work on one.
 
+## Bind a mesh to a skeleton
+
+These lines make two joints, bind the mesh `Body` to them and turn one, which bends the mesh:
+
+```
+create.joint({ parent: "", translation: [0, 0, 0] });
+create.joint({ parent: "Joint", translation: [1, 0, 0] });
+deform.bind({ item: "Body", joints: ["Joint", "Joint.001"] });
+edit.set({ items: ["Joint.001"], path: "rotation.z", value: 45 });
+```
+
+| Command | What it does |
+|---|---|
+| `deform.bind()` | Binds the mesh `item` to `joints` where they stand now, with a weight group for each |
+| `deform.unbind()` | Lets the mesh go from its joints. It keeps its weights |
+| `deform.map_group()` | Has a weight `group` of the mesh follow another `joint`, or none with `joint: ""` |
+| `deform.skin_method()` | Sets how the joints blend: `"linear"`, as a game does it, or `"dual_quaternion"`, which keeps the volume of a twist |
+
+A mesh with several skins needs the `deformer` too, which is the name of one.
+
 ## Build a material
 
 The `material` commands do what the Shading workspace does. [Materials.md](Materials.md) describes

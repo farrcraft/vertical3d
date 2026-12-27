@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "Deformer.h"
+#include "Skinning.h"
 
 namespace v3d::editor::scene::deform {
 
@@ -58,6 +59,13 @@ class Stack final {
     bool rename(std::int64_t id, const std::string& name);
     bool enable(std::int64_t id, bool on);
     bool move(std::int64_t id, std::size_t place);
+
+    /**
+     * Give a deformer what it follows.
+     *
+     * @return false, changing nothing, when no deformer has the id
+     **/
+    bool follow(std::int64_t id, const Skinning& skinning);
 
     /**
      * Every number of every deformer with its path, in the order the deformers run.

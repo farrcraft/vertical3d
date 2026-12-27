@@ -18,6 +18,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
@@ -52,6 +53,26 @@ std::expected<scene::Items, v3d::type::Failure> items(const scene::Scene& scene,
     const std::vector<std::string> named = arguments->names(parameter, [&scene]() { return script::names(scene.selection()); });
     if (const std::optional<std::string> problem = script::resolve(scene, named, &found)) {
         return v3d::type::fail(what + ": " + *problem);
+    }
+    return found;
+}
+
+/**
+ **/
+std::expected<boost::shared_ptr<scene::item::Mesh>, v3d::type::Failure> mesh(const scene::Scene& scene, script::Arguments* arguments,
+    const std::string& what, std::string_view changed) {
+    const std::vector<boost::shared_ptr<scene::item::Mesh>> selected = scene.selected<scene::item::Mesh>();
+    if (!arguments->has("item") && selected.size() != 1) {
+        return v3d::type::fail(what + ": " + std::string(changed) + " is one mesh's, so name the item or select it alone");
+    }
+    const std::string named = arguments->text("item", [&selected]() { return selected.front()->name(); });
+    const boost::shared_ptr<scene::item::Item> item = scene.named(named);
+    if (!item) {
+        return v3d::type::fail(what + ": there is no item called " + named);
+    }
+    boost::shared_ptr<scene::item::Mesh> found = scene::item::as<scene::item::Mesh>(item);
+    if (!found) {
+        return v3d::type::fail(what + ": " + named + " is not a mesh");
     }
     return found;
 }

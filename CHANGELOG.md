@@ -13,8 +13,7 @@ that section to its version, and the section becomes the release's notes.
 ### Added
 
 - A mesh in the editor can hold an ordered stack of deformers, each with a name, a switch and
-  keyable numbers. The `deform::*` commands change it from a script, with undo. No kind of deformer
-  ships yet.
+  keyable numbers. The `deform::*` commands change it from a script, with undo.
 - `api/interchange` reads and writes a mesh's morph targets and their keyed weights in glTF and
   USD, and a mesh's points at each time in USD. The editor's imports still read such a mesh at rest,
   with a note.
@@ -74,9 +73,10 @@ that section to its version, and the section becomes the release's notes.
 - `v3d::interchange::gltf::write()` writes a scene's cut-out figures as `V3D_rig`, with a node for
   each attachment, standard skins and an animation for each clip. A viewer without the extension
   shows the figure at rest. What a file cannot hold has a note.
-- A mesh in the editor can be bent by a skin, which follows joints by the mesh's weight groups. It
-  blends them linearly, or by dual quaternions to keep the volume of a twist. No command binds one
-  yet.
+- A mesh in the editor can be bound to joints, which bend it by its weight groups. The skin blends
+  them linearly, or by dual quaternions to keep the volume of a twist. Modify > Skin and the
+  `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` commands make and
+  change a skin with undo, and a document saves it. An older build does not open that document.
 - moya renders UsdSkel characters. A mesh bent by a skeleton, by blend shapes or by both renders
   deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
 

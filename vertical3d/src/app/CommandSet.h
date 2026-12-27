@@ -12,6 +12,7 @@
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/deform/DeformerCommands.h>
+#include <vertical3d/src/app/deform/SkinCommands.h>
 #include <vertical3d/src/app/EditCommands.h>
 #include <vertical3d/src/app/MaterialCommands.h>
 #include <vertical3d/src/app/project/FileChoice.h>
@@ -121,6 +122,7 @@ class CommandSet final {
     EditCommands edits_;
     MaterialCommands materials_;
     deform::DeformerCommands deformers_;
+    deform::SkinCommands skins_;
     rig::JointCommands joints_;
     rig::WeightCommands weights_;
     ToolCommands tools_;

@@ -5,16 +5,13 @@
 
 #pragma once
 
-#include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
-#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/script/Arguments.h>
 
-#include <expected>
 #include <functional>
 #include <string>
 
@@ -52,7 +49,6 @@ class DeformerCommands final {
 
  private:
     using Subject = command::Deform::Subject;
-    using Meshed = std::expected<boost::shared_ptr<scene::item::Mesh>, v3d::type::Failure>;
 
     /**
      * What a command does to the deformer it is given.
@@ -64,11 +60,6 @@ class DeformerCommands final {
      * @param command what begins a refusal
      **/
     Ran changed(script::Arguments* arguments, const std::string& command, const Change& change) const;
-
-    /**
-     * The mesh item a command changes, or why there is none.
-     **/
-    [[nodiscard]] Meshed mesh(script::Arguments* arguments, const std::string& command) const;
 
     /**
      * Set one of a deformer's numbers.

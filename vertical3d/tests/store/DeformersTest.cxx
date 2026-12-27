@@ -175,7 +175,7 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_damaged_deformer_test) {
     };
     const std::vector<Damage> damages = {
         { "deformer 10 of item 1: its kind, bend, is not one this build reads", "UPDATE deformers SET kind = 'bend' WHERE id = 10" },
-        { "it was written by a later build", "UPDATE deformers SET type_version = 2" },
+        { "it was written by a later build", "UPDATE deformers SET type_version = 3" },
         { "it has no version this build can read", "UPDATE deformers SET type_version = 0" },
         { "its payload is not an object", "UPDATE deformers SET payload = '3'" },
         { "its payload has no numbers", "UPDATE deformers SET payload = '{}'" },

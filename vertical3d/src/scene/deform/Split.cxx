@@ -13,6 +13,7 @@
 
 #include <glm/geometric.hpp>
 #include <glm/mat3x3.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
 #include <glm/vec3.hpp>
 
@@ -77,6 +78,19 @@ Split split(const glm::dmat3& matrix) {
     second = glm::normalize(second);
     const glm::dmat3 turn = glm::dmat3(first, second, glm::cross(first, second)) * glm::transpose(glm::dmat3(from[0], from[1], from[2]));
     return { .turn = turn, .stretch = glm::transpose(turn) * matrix };
+}
+
+/**
+ **/
+bool finite(const glm::dmat4& matrix) noexcept {
+    for (int column = 0; column < 4; column++) {
+        for (int row = 0; row < 4; row++) {
+            if (!std::isfinite(matrix[column][row])) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 };  // namespace v3d::editor::scene::deform

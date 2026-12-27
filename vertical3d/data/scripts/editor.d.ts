@@ -42,11 +42,15 @@ declare namespace create.poly {
 
 declare namespace deform {
     function add(args?: { item?: string; kind?: string; name?: string }): void;
+    function bind(args?: { item?: string; deformer?: string; joints?: string[] }): void;
     function enable(args?: { item?: string; deformer?: string; on?: boolean }): void;
+    function map_group(args?: { item?: string; deformer?: string; group?: string; joint?: string }): void;
     function remove(args?: { item?: string; deformer?: string }): void;
     function rename(args?: { item?: string; deformer?: string; name?: string }): void;
     function reorder(args?: { item?: string; deformer?: string; place?: number }): void;
     function set(args?: { item?: string; deformer?: string; setting?: string; value?: number }): void;
+    function skin_method(args?: { item?: string; deformer?: string; method?: string }): void;
+    function unbind(args?: { item?: string; deformer?: string }): void;
 }
 
 declare namespace edit {

@@ -10,6 +10,7 @@
 #include <api/brep/Index.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/skin/Held.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -31,7 +32,8 @@ namespace v3d::editor::command::weight {
  * The groups belong to the geometry, so every item that shows it sees the change. The command holds
  * the names of the groups and the attributes, which hold the weights, from before the change and
  * from after it. Undo and redo put either back whole. No part is renumbered, so the component
- * selection is kept.
+ * selection is kept. A skin names the groups it follows, so a change that renames or removes a
+ * group also changes every skin of those items that names it.
  *
  * The functions of Groups.h and Points.h make one. Each leaves the scene as it is, and redo() makes
  * the change.
@@ -72,8 +74,10 @@ class Change final : public Command {
      * it.
      *
      * @param name what the change is called, which begins a refusal
+     * @param skins what the change does to each skin of each item that shows the geometry, once the
+     *        edit is done. Empty when it leaves them as they are
      **/
-    [[nodiscard]] static Made make(const Subject& subject, const std::string& name, const Edit& edit);
+    [[nodiscard]] static Made make(const Subject& subject, const std::string& name, const Edit& edit, const skin::Edit& skins = {});
 
     /**
      * @return the place of a group in an item's geometry, by its name, or why there is none
@@ -95,18 +99,20 @@ class Change final : public Command {
     const std::string& said() const noexcept;
 
  private:
-    Change(const boost::shared_ptr<v3d::brep::BRep>& mesh, const std::string& name);
+    Change(const Subject& subject, const std::string& name);
 
     /**
      * Give the geometry some weights.
      **/
     void put(const Weights& weights) const;
 
+    boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<v3d::brep::BRep> mesh_;
     std::string name_;
     std::string said_;
     Weights before_;
     Weights after_;
+    std::vector<skin::Held> skins_;
 };
 
 };  // namespace v3d::editor::command::weight

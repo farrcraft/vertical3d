@@ -106,6 +106,13 @@ and undo puts them back. `Document::deform()` does the change and records it. A 
 through `Document::set()`, as a `command::Edit`. [Scene.md](Scene.md#deformers) says what a
 deformer is.
 
+A change to what a skin follows records one `command::skin::Change`. Its functions `bind()`,
+`unbind()`, `map()` and `blend()` each make one, and refuse and report no change in the same way.
+The command holds the item's whole stack too, and the `command::weight::Change` that binding made,
+if any. [Scene.md](Scene.md#binding-a-skin) says what each does. `command/skin/Held.h` has what the
+commands share that change the skins of other items along with something else: a deleted joint, and
+a weight group that is renamed or taken out.
+
 A change to a mesh's weight groups or weights records one `command::weight::Change`. The functions
 of `command/weight/Groups.h` and `Points.h` each make one and leave the scene as it is. They refuse
 and report no change as those of `command::Material` do. The command holds the geometry's groups and
@@ -223,7 +230,8 @@ what several classes read from a script's arguments: the items, the parts, the k
 |---|---|
 | `EditCommands` | The other `create::*`, `edit::duplicate`, `edit::remove`, `timeline::set`, `timeline::delete_keys`, `timeline::auto_key`, `transform::poly::*`, `edit::undo` and `edit::redo` |
 | `MaterialCommands` | `material::*` |
-| `deform::DeformerCommands` | `deform::*` |
+| `deform::DeformerCommands` | The other `deform::*` |
+| `deform::SkinCommands` | `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` |
 | `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
 | `rig::WeightCommands` | `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, `slot::*` and the `region::*` that any region takes |

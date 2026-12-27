@@ -119,9 +119,15 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Weights > Add Group | | Adds an empty weight group to the selected mesh |
 | Weights > Normalize | | Scales the weights of each point to sum to one |
 | Weights > Smooth | | Moves the weights of each point toward those of its neighbours |
+| Skin > Bind to Joints | | Binds the selected mesh to the selected joints, and every joint beneath them, where they stand now |
+| Skin > Unbind | | Lets the mesh go from its joints. It keeps its weights for the next bind |
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
 | Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
+
+To bind a mesh, select it and the top joint of its skeleton together. Each point follows the joint
+whose bone is nearest it. With no joint selected, Bind to Joints binds the mesh again to the joints
+it has, in the pose they are in, and its weights stay.
 
 The Figure Mesh items act on the slot that is on the selected joint. Click a part in a view to
 select its joint. When several slots are on it, name one from a script with `region.mesh()`.

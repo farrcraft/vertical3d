@@ -24,6 +24,7 @@
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Rest.h>
+#include <vertical3d/src/command/skin/Change.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/TextureSet.h>
 #include <vertical3d/src/command/Topology.h>
@@ -366,6 +367,12 @@ class Document final {
      * change. set() sets a deformer's number, by its path.
      **/
     Outcome deform(const command::Deform::Made& made);
+
+    /**
+     * Do a change to what a skin follows, which one of command::skin::Change's functions made, as
+     * one change.
+     **/
+    Outcome deform(const command::skin::Change::Made& made);
 
     /**
      * Do a change to a geometry's weight groups or to its points' weights, which one of the

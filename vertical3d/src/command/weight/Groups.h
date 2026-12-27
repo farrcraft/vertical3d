@@ -30,8 +30,8 @@ struct Renaming final {
 };
 
 /**
- * Give a group another name, made unique as addGroup() makes it. Its points stay in it. An empty
- * name is refused.
+ * Give a group another name, made unique as addGroup() makes it. Its points stay in it, and every
+ * skin that follows it goes on doing so. An empty name is refused.
  **/
 [[nodiscard]] Change::Made renameGroup(const Change::Subject& subject, const Renaming& renaming);
 
@@ -43,7 +43,7 @@ struct Renaming final {
 
 /**
  * Take a group out, and every point out of it. Each point that was in it has its other weights
- * scaled to sum to one.
+ * scaled to sum to one, and no skin follows the group any more.
  **/
 [[nodiscard]] Change::Made removeGroup(const Change::Subject& subject, const std::string& group);
 

@@ -91,8 +91,8 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `name` | What the deformer is called |
 | | `kind` | The name of its kind |
 | | `enabled` | 1 when it is on, and 0 when it is off |
-| | `type_version` | The version of its payload, `store::Scene::DEFORMER_VERSION`, which is 1 |
-| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. The table checks that it is JSON |
+| | `type_version` | The version of its payload, `store::Scene::DEFORMER_VERSION`, which is 2 |
+| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. A skin's also has `skinning`: its `method`, `linear` or `dual_quaternion`, and its `binds`, each with a `group`, the document id of its `joint` and a `matrix` of twelve numbers, the first three rows of each column in turn. The table checks that it is JSON |
 | `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
 | | `name` | What the image file is called |
 | | `type_version` | The version of its payload, which is 1, as is that of each table below |
@@ -240,6 +240,8 @@ caller's bug and throws `std::invalid_argument`.
   another's in the stack, or its id is not one the document has given
 - a deformer lacks a number for one of its kind's settings, has one for a setting there is not, or
   has one outside the setting's range
+- a skin binds what is not a [joint](Scene.md#joints), a weight group its mesh's geometry does not
+  have, or one group twice, or its method is not one of the two
 - an image file's id is not a UUID in lower case, or its path is empty
 - an image file's size or its pixels to a unit are not above zero, or a part's rectangle is not
   within the size
@@ -321,8 +323,9 @@ document has no materials, and no mesh of a version 1 to 7 document is deformed.
 write to it adds what it lacks and sets the version to 9, in the same transaction as the rest of
 the write.
 
-The geometry is at version 4, a mesh at version 3, the other kinds and the materials at version 2,
-and the curves, the deformers, the image files and a figure's records at version 1. A material at
+The geometry is at version 4 and a mesh at version 3. The other kinds, the materials and the
+deformers are at version 2, and the curves, the image files and a figure's records at version 1. A
+skin at version 1 has no `skinning`, and reads as one that follows no joint. A material at
 version 1 has no `position` on its shaders and nodes, and reads with none. Its row is written at
 version 2 when the material changes. A geometry at version 1 has its three blobs alone, and reads
 with no attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no

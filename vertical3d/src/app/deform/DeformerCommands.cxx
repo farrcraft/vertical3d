@@ -7,14 +7,13 @@
 
 #include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/Subjects.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Stack.h>
-#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
-#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
 
@@ -48,7 +47,7 @@ DeformerCommands::DeformerCommands(const Parts& parts) :
 void DeformerCommands::registerCommands(CommandTable* table) const {
     using script::Type;
     table->script("deform::add", { { "item", Type::Item }, { "kind", Type::Text }, { "name", Type::Text } }, [this](script::Arguments* arguments) {
-        return parts_.reporter.report(mesh(arguments, "add deformer").and_then(
+        return parts_.reporter.report(mesh(*parts_.document->scene(), arguments, "add deformer", "a deformer").and_then(
             [this, arguments](const boost::shared_ptr<scene::item::Mesh>& item) -> document::Outcome {
                 if (!arguments->has("kind")) {
                     return v3d::type::fail("add deformer: the kind of deformer is given");
@@ -88,7 +87,8 @@ void DeformerCommands::registerCommands(CommandTable* table) const {
 /**
  **/
 Ran DeformerCommands::changed(script::Arguments* arguments, const std::string& command, const Change& change) const {
-    return parts_.reporter.report(mesh(arguments, command).and_then([&](const boost::shared_ptr<scene::item::Mesh>& item) -> document::Outcome {
+    const auto found = mesh(*parts_.document->scene(), arguments, command, "a deformer");
+    return parts_.reporter.report(found.and_then([&](const boost::shared_ptr<scene::item::Mesh>& item) -> document::Outcome {
         const std::vector<scene::deform::Deformer>& deformers = item->deformers().deformers();
         if (!arguments->has("deformer") && deformers.size() != 1) {
             return v3d::type::fail(command + ": " + item->name() + " has " + (deformers.empty() ? "no deformer" : "several deformers, so name one"));
@@ -99,26 +99,6 @@ Ran DeformerCommands::changed(script::Arguments* arguments, const std::string& c
         }
         return change({ .scene = parts_.document->scene(), .mesh = item, .deformer = named });
     }));
-}
-
-/**
- **/
-DeformerCommands::Meshed DeformerCommands::mesh(script::Arguments* arguments, const std::string& command) const {
-    const scene::Scene& scene = *parts_.document->scene();
-    const std::vector<boost::shared_ptr<scene::item::Mesh>> selected = scene.selected<scene::item::Mesh>();
-    if (!arguments->has("item") && selected.size() != 1) {
-        return v3d::type::fail(command + ": a deformer is one mesh's, so name the item or select it alone");
-    }
-    const std::string named = arguments->text("item", [&selected]() { return selected.front()->name(); });
-    const boost::shared_ptr<scene::item::Item> item = scene.named(named);
-    if (!item) {
-        return v3d::type::fail(command + ": there is no item called " + named);
-    }
-    boost::shared_ptr<scene::item::Mesh> found = scene::item::as<scene::item::Mesh>(item);
-    if (!found) {
-        return v3d::type::fail(command + ": " + named + " is not a mesh");
-    }
-    return found;
 }
 
 /**

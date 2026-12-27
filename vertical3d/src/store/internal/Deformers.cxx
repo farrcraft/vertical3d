@@ -13,6 +13,7 @@
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Kind.h>
 #include <vertical3d/src/scene/deform/Kinds.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -22,11 +23,13 @@
 #include <vertical3d/src/store/Scene.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,19 +47,20 @@ namespace {
 constexpr std::int32_t DEFORMER_TABLE = 8;
 
 /**
- * A deformer's numbers, from its payload, which holds one for each of its kind's settings and
- * nothing else.
+ * The first version of a deformer's payload that says what it follows.
  **/
-std::expected<scene::deform::Kind::Numbers, v3d::type::Failure> decode(const scene::deform::Kind& kind, const std::string& text) {
-    boost::system::error_code error;
-    const boost::json::value parsed = boost::json::parse(text, error);
-    if (error || !parsed.is_object()) {
-        return v3d::type::fail("its payload is not an object");
-    }
-    if (auto held = exactly(parsed.as_object(), { "numbers" }); !held) {
-        return std::unexpected(std::move(held.error()));
-    }
-    const boost::json::value& numbers = parsed.as_object().at("numbers");
+constexpr std::int64_t SKINNING = 2;
+
+/**
+ * How many numbers a bind's matrix is kept in, which are the first three rows of its four columns.
+ **/
+constexpr std::size_t MATRIX_NUMBERS = 12;
+
+/**
+ * A deformer's numbers, from its payload, which has one for each of its kind's settings and no
+ * other.
+ **/
+std::expected<scene::deform::Kind::Numbers, v3d::type::Failure> readNumbers(const scene::deform::Kind& kind, const boost::json::value& numbers) {
     if (!numbers.is_object()) {
         return v3d::type::fail("its numbers are not an object");
     }
@@ -75,9 +79,99 @@ std::expected<scene::deform::Kind::Numbers, v3d::type::Failure> decode(const sce
 }
 
 /**
- * Add the deformer one row describes to the stack of the item it names.
+ * Read one of a skin's binds. Its matrix is twelve numbers, the first three rows of each column in
+ * turn.
  **/
-std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& rows, const scene::deform::Kinds& kinds, std::int64_t next,
+std::expected<scene::deform::Skinning::Bind, v3d::type::Failure> readBind(const boost::json::value& value) {
+    if (!value.is_object()) {
+        return v3d::type::fail("a bind of it is not an object");
+    }
+    const boost::json::object& fields = value.as_object();
+    return exactly(fields, { "group", "joint", "matrix" }).and_then([&fields]() -> std::expected<scene::deform::Skinning::Bind, v3d::type::Failure> {
+        const std::int64_t* const joint = fields.at("joint").if_int64();
+        std::array<float, MATRIX_NUMBERS> read{};
+        if (!fields.at("group").is_string() || joint == nullptr || !store::numbers(fields.at("matrix"), read.size(), read.data())) {
+            return v3d::type::fail("a bind of it is not a weight group, a joint and a matrix");
+        }
+        scene::deform::Skinning::Bind bind{ .group = std::string(word(fields.at("group"))), .joint = *joint };
+        for (std::size_t each = 0; each < read.size(); each++) {
+            bind.matrix[static_cast<int>(each / 3)][static_cast<int>(each % 3)] = read[each];
+        }
+        return bind;
+    });
+}
+
+/**
+ * What a skin follows, from its payload.
+ **/
+std::expected<scene::deform::Skinning, v3d::type::Failure> readSkinning(const boost::json::value& value) {
+    if (!value.is_object()) {
+        return v3d::type::fail("its skinning is not an object");
+    }
+    const boost::json::object& fields = value.as_object();
+    if (auto held = exactly(fields, { "method", "binds" }); !held) {
+        return std::unexpected(std::move(held.error()));
+    }
+    const std::optional<scene::deform::Skinning::Method> method = scene::deform::methodNamed(word(fields.at("method")));
+    if (!method) {
+        return v3d::type::fail("its method is not one this build reads");
+    }
+    if (!fields.at("binds").is_array()) {
+        return v3d::type::fail("its binds are not a list");
+    }
+    scene::deform::Skinning skinning{ .method = *method };
+    for (const boost::json::value& each : fields.at("binds").as_array()) {
+        const std::expected<scene::deform::Skinning::Bind, v3d::type::Failure> bind = readBind(each);
+        if (!bind) {
+            return std::unexpected(bind.error());
+        }
+        skinning.binds.push_back(*bind);
+    }
+    return skinning;
+}
+
+/**
+ * Fill a deformer's numbers and what it follows from its payload.
+ *
+ * @param deformer with its kind
+ **/
+std::expected<void, v3d::type::Failure> decode(const std::string& text, std::int64_t version, scene::deform::Deformer* deformer) {
+    boost::system::error_code error;
+    const boost::json::value parsed = boost::json::parse(text, error);
+    if (error || !parsed.is_object()) {
+        return v3d::type::fail("its payload is not an object");
+    }
+    const boost::json::object& payload = parsed.as_object();
+    const bool follows = version >= SKINNING && deformer->kind->binds();
+    if (auto held = follows ? exactly(payload, { "numbers", "skinning" }) : exactly(payload, { "numbers" }); !held) {
+        return held;
+    }
+    return readNumbers(*deformer->kind, payload.at("numbers")).and_then([&](const scene::deform::Kind::Numbers& numbers) {
+        deformer->numbers = numbers;
+        return follows ? readSkinning(payload.at("skinning")) : std::expected<scene::deform::Skinning, v3d::type::Failure>();
+    }).transform([deformer](const scene::deform::Skinning& skinning) { deformer->skinning = skinning; });
+}
+
+/**
+ * Whether what a deformer follows is in the document: the joints it names, and the weight groups of
+ * the mesh it bends.
+ **/
+std::expected<void, v3d::type::Failure> followed(const Loaded& loaded, const scene::deform::Skinning& skinning, std::int64_t item) {
+    const auto numbered = [&loaded](std::int64_t id) { return std::ranges::find(loaded.items, id, [](const auto& each) { return each->documentId(); }); };
+    for (const scene::deform::Skinning::Bind& bind : skinning.binds) {
+        const auto joint = numbered(bind.joint);
+        if (joint == loaded.items.end() || (*joint)->kind() != scene::item::Item::Kind::Joint) {
+            return v3d::type::fail("it binds the weight group " + bind.group + " to what is not a joint");
+        }
+    }
+    return scene::deform::fits(skinning, *scene::item::as<scene::item::Mesh>(*numbered(item))->geometry());
+}
+
+/**
+ * Add the deformer one row describes to the stack of the item it names. An item whose deformer is
+ * at an earlier version is added to loaded's older ones.
+ **/
+std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& rows, const scene::deform::Kinds& kinds, Loaded* loaded,
     std::map<std::int64_t, scene::deform::Stack>* stacks) {
     v3d::database::Columns row(rows);
     const std::int64_t id = row.integer();
@@ -94,7 +188,7 @@ std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& 
     if (version < 1) {
         return v3d::type::fail("it has no version this build can read");
     }
-    if (id <= 0 || id >= next) {
+    if (id <= 0 || id >= loaded->next) {
         return v3d::type::fail("its id is not one the document has given");
     }
     const boost::shared_ptr<const scene::deform::Kind> known = kinds.named(kind);
@@ -111,13 +205,33 @@ std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& 
     if (owner->second.named(name) != nullptr) {
         return v3d::type::fail("another of its item's is named " + name);
     }
-    return decode(*known, payload).and_then([&](const scene::deform::Kind::Numbers& numbers) -> std::expected<void, v3d::type::Failure> {
-        owner->second.add({ .id = id, .name = name, .kind = known, .on = on, .numbers = numbers });
-        if (!owner->second.valid()) {
-            return v3d::type::fail("one of its numbers is out of range");
+    scene::deform::Deformer deformer{ .id = id, .name = name, .kind = known, .on = on };
+    return decode(payload, version, &deformer).and_then([&]() { return followed(*loaded, deformer.skinning, item); })
+        .and_then([&]() -> std::expected<void, v3d::type::Failure> {
+            owner->second.add(deformer);
+            if (!owner->second.valid()) {
+                return v3d::type::fail("one of its numbers is out of range");
+            }
+            if (version < store::Scene::DEFORMER_VERSION) {
+                loaded->older.insert(item);
+            }
+            return {};
+        });
+}
+
+/**
+ * What a skin follows, as its payload holds it.
+ **/
+boost::json::object encoded(const scene::deform::Skinning& skinning) {
+    boost::json::array binds;
+    for (const scene::deform::Skinning::Bind& bind : skinning.binds) {
+        boost::json::array matrix;
+        for (std::size_t each = 0; each < MATRIX_NUMBERS; each++) {
+            matrix.push_back(bind.matrix[static_cast<int>(each / 3)][static_cast<int>(each % 3)]);
         }
-        return {};
-    });
+        binds.push_back(boost::json::object{ { "group", bind.group }, { "joint", bind.joint }, { "matrix", matrix } });
+    }
+    return { { "method", scene::deform::name(skinning.method) }, { "binds", binds } };
 }
 
 };  // namespace
@@ -143,7 +257,7 @@ std::expected<void, v3d::type::Failure> loadDeformers(v3d::database::Database* d
     }
     v3d::database::Statement::Step step = rows.step();
     for (; step == v3d::database::Statement::Step::Row; step = rows.step()) {
-        if (auto read = readRow(rows, kinds, loaded->next, &stacks); !read) {
+        if (auto read = readRow(rows, kinds, loaded, &stacks); !read) {
             return v3d::type::fail("deformer " + std::to_string(rows.integer(0)) + " of item " + std::to_string(rows.integer(1)) + ": " +
                 read.error().reason);
         }
@@ -172,7 +286,10 @@ bool storeDeformers(Inserts* inserts, const scene::item::Item& item) {
         for (const auto& [name, number] : deformer.numbers) {
             numbers[name] = number;
         }
-        const boost::json::object payload{ { "numbers", numbers } };
+        boost::json::object payload{ { "numbers", numbers } };
+        if (deformer.kind->binds()) {
+            payload["skinning"] = encoded(deformer.skinning);
+        }
         return v3d::database::Binder(&inserts->deformer).integer(deformer.id).integer(item.documentId()).integer(position++).text(deformer.name)
             .text(deformer.kind->name()).integer(deformer.on ? 1 : 0).integer(store::Scene::DEFORMER_VERSION).text(boost::json::serialize(payload)).run();
     });

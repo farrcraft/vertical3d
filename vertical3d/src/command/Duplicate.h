@@ -20,7 +20,8 @@ namespace v3d::editor::command {
  * A copy has what its original has: its values, its curves, and geometry of its own. Its materials
  * and the images a figure shows are the scene's, and the copy uses the same ones. A figure is
  * copied with its slots, attachments and skins, and its joints keep their names in the rig. Slots
- * that stand on a joint are copied with it, in front of the figure's others.
+ * that stand on a joint are copied with it, in front of the figure's others. The skin of a copied
+ * mesh item follows the copies of the joints copied with it, and the originals of the others.
  *
  * @return the change, which redo() makes, or an empty pointer when no item is in the scene
  **/

@@ -41,10 +41,10 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
-`JointCommands`, `WeightCommands`, `FigureCommands`, `PlaybackCommands` and `RenderCommands`, the
-select masks, the transform modes, `project::save`, `project::import_scene`, `project::export_scene`
-and `workspace::open`. A command that takes the whole event, such as a held camera move or an area's
-command, is not one, nor is a dialog's button.
+`SkinCommands`, `JointCommands`, `WeightCommands`, `FigureCommands`, `PlaybackCommands` and
+`RenderCommands`, the select masks, the transform modes, `project::save`, `project::import_scene`,
+`project::export_scene` and `workspace::open`. A command that takes the whole event, such as a held
+camera move or an area's command, is not one, nor is a dialog's button.
 
 | Command | Takes | Described in |
 |---|---|---|
@@ -84,6 +84,10 @@ command, is not one, nor is a dialog's button.
 | `deform::enable` | `item`, `deformer`, `on` | [Deformers](#deformers) |
 | `deform::reorder` | `item`, `deformer`, `place` | [Deformers](#deformers) |
 | `deform::set` | `item`, `deformer`, `setting`, `value` | [Deformers](#deformers) |
+| `deform::bind` | `item`, `deformer`, `joints` | [Skins](#skins) |
+| `deform::unbind` | `item`, `deformer` | [Skins](#skins) |
+| `deform::map_group` | `item`, `deformer`, `group`, `joint` | [Skins](#skins) |
+| `deform::skin_method` | `item`, `deformer`, `method` | [Skins](#skins) |
 | `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::joint` | `parent`, `translation` | [Scene.md](Scene.md#joints) |
@@ -337,8 +341,9 @@ gives it to none.
 Each `deform::*` command changes the deformers of one mesh item, which
 [Scene.md](Scene.md#deformers) describes. The `item` left out is the one selected mesh, and the
 `deformer` left out is the item's only one. Each then fills its parameter. A command with neither
-one to take nor one named is refused. None is on a menu. The editor has one kind, `skin`, and a skin
-that `deform::add` makes follows no joint. A caller can add other kinds to `Scene::kinds()`.
+one to take nor one named is refused. The editor has one kind, `skin`, and a skin that
+`deform::add` makes follows no joint until [it is bound](#skins). A caller can add other kinds to
+`Scene::kinds()`. None of these commands is on a menu:
 
 - **`deform::add`** adds a deformer of a `kind`, to run after the others. It is called `name`, or
   its kind's name with a capital when none is given. A name another of the item's deformers has is
@@ -351,6 +356,23 @@ that `deform::add` makes follows no joint. A caller can add other kinds to `Scen
 - **`deform::set`** gives a `setting` of one a `value`. A setting the deformer does not have, and a
   value outside the setting's range, are refused. It does what `edit::set` does with the number's
   path, so auto key keys it.
+
+### Skins
+
+These commands change what a skin follows, as [Scene.md](Scene.md#binding-a-skin) describes. The
+`item` left out is the one selected mesh, and the `deformer` left out is the item's only skin. Each
+is one step of the history. Modify > Skin has the first two.
+
+- **`deform::bind`** binds the skin to `joints` where they and the mesh stand at the current frame.
+  Left out, they are the selected joints and every joint beneath them. With no joint selected they
+  are those the skin follows already, which binds it again. An item with no skin is given one. When
+  it has several, name one.
+- **`deform::unbind`** takes every joint from the skin, which stays in the stack.
+- **`deform::map_group`** gives a weight `group` of the mesh a `joint` to follow. The group left out
+  is the mesh's only one, and the joint left out is the one selected. The joint `""` leaves the
+  group with none.
+- **`deform::skin_method`** chooses how the skin blends its joints, by the `method` `linear` or
+  `dual_quaternion`. Left out, it is `linear`.
 
 ## Weights
 

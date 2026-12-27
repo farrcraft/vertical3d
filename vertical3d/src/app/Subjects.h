@@ -15,6 +15,7 @@
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
@@ -27,6 +28,8 @@
 #include <string_view>
 #include <vector>
 
+#include <boost/shared_ptr.hpp>
+
 namespace v3d::editor::app {
 
 /**
@@ -37,6 +40,15 @@ namespace v3d::editor::app {
  **/
 [[nodiscard]] std::expected<scene::Items, v3d::type::Failure> items(const scene::Scene& scene, script::Arguments* arguments,
     std::string_view parameter, const std::string& what);
+
+/**
+ * The mesh item a command's "item" names, or the one selected mesh, which then fills it.
+ * @param what what the command does, which begins the refusal
+ * @param changed what the command changes one mesh's of, such as "a deformer"
+ * @return the item, or why there is none, which it has not reported
+ **/
+[[nodiscard]] std::expected<boost::shared_ptr<scene::item::Mesh>, v3d::type::Failure> mesh(const scene::Scene& scene,
+    script::Arguments* arguments, const std::string& what, std::string_view changed);
 
 /**
  * Run an operation on the parts a command's "parts" names. They must all be of the kind the

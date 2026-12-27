@@ -14,6 +14,12 @@ namespace v3d::editor::scene::deform {
 
 /**
  **/
+bool Kind::binds() const noexcept {
+    return false;
+}
+
+/**
+ **/
 std::vector<Reference> Kind::references(const Deformer& /*deformer*/) const {
     return {};
 }

@@ -17,6 +17,7 @@
 
 #include "Deformer.h"
 #include "Kind.h"
+#include "Skinning.h"
 
 namespace v3d::editor::scene::deform {
 
@@ -105,6 +106,17 @@ bool Stack::move(std::int64_t id, std::size_t place) {
     } else {
         std::rotate(to, found, std::next(found));
     }
+    return true;
+}
+
+/**
+ **/
+bool Stack::follow(std::int64_t id, const Skinning& skinning) {
+    const auto found = find(id);
+    if (found == deformers_.end()) {
+        return false;
+    }
+    found->skinning = skinning;
     return true;
 }
 

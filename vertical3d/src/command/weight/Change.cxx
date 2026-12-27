@@ -9,6 +9,7 @@
 #include <api/brep/Index.h>
 #include <api/brep/weight/Groups.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/skin/Held.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 
 #include <expected>
@@ -21,25 +22,29 @@ namespace v3d::editor::command::weight {
 
 /**
  **/
-Change::Change(const boost::shared_ptr<v3d::brep::BRep>& mesh, const std::string& name) :
-    mesh_(mesh),
+Change::Change(const Subject& subject, const std::string& name) :
+    scene_(subject.scene),
+    mesh_(subject.mesh->geometry()),
     name_(name),
-    before_({ .groups = mesh->groups(), .attributes = mesh->attributes() }) {
+    before_({ .groups = mesh_->groups(), .attributes = mesh_->attributes() }) {
 }
 
 /**
  **/
-Change::Made Change::make(const Subject& subject, const std::string& name, const Edit& edit) {
+Change::Made Change::make(const Subject& subject, const std::string& name, const Edit& edit, const skin::Edit& skins) {
     if (!subject.scene || !subject.mesh) {
         return v3d::type::fail(name + ": a mesh is given");
     }
-    boost::shared_ptr<Change> made(new Change(subject.mesh->geometry(), name));
+    boost::shared_ptr<Change> made(new Change(subject, name));
     v3d::brep::BRep copy = *subject.mesh->geometry();
     const std::expected<std::string, v3d::type::Failure> done = edit(&copy);
     if (!done) {
         return v3d::type::fail(name + ": " + done.error().reason);
     }
     made->after_ = { .groups = copy.groups(), .attributes = copy.attributes() };
+    if (skins) {
+        made->skins_ = skin::edited(subject.scene->sharing(made->mesh_.get()), skins);
+    }
     made->said_ = made->empty() ? name + ": the weights are as they were asked to be already" : *done;
     return made;
 }
@@ -66,12 +71,18 @@ void Change::put(const Weights& weights) const {
  **/
 void Change::undo() {
     put(before_);
+    for (const skin::Held& each : skins_) {
+        skin::give(scene_.get(), *each.mesh, each.before);
+    }
 }
 
 /**
  **/
 void Change::redo() {
     put(after_);
+    for (const skin::Held& each : skins_) {
+        skin::give(scene_.get(), *each.mesh, each.after);
+    }
 }
 
 /**
@@ -83,7 +94,7 @@ std::string Change::name() const {
 /**
  **/
 bool Change::empty() const {
-    return before_ == after_;
+    return before_ == after_ && skins_.empty();
 }
 
 /**

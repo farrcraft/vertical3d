@@ -37,6 +37,8 @@ class Skin final : public Kind {
     const std::string& name() const noexcept override;
     const std::vector<Setting>& settings() const noexcept override;
 
+    bool binds() const noexcept override;
+
     /**
      * The mesh item's world matrix, then that of the joint of each bind. A skin with no bind reads
      * nothing.

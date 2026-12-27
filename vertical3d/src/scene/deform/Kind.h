@@ -83,6 +83,12 @@ class Kind {
     virtual const std::vector<Setting>& settings() const noexcept = 0;
 
     /**
+     * @return whether a deformer of the kind follows joints, as its Skinning says. A kind that does
+     *         not leaves this as it is
+     **/
+    virtual bool binds() const noexcept;
+
+    /**
      * The results a deformer of the kind reads, of its own item or of others. They come from what
      * the deformer refers to, and not from its numbers. A kind that reads none does not
      * override this.

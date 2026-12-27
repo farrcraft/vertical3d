@@ -165,6 +165,14 @@
                   ]
                 },
                 {
+                  "label": "Skin",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Bind to Joints", "type": "action", "context": "deform", "command": "bind" },
+                    { "label": "Unbind", "type": "action", "context": "deform", "command": "unbind" }
+                  ]
+                },
+                {
                   "label": "Figure Mesh",
                   "type": "submenu",
                   "items": [

@@ -6,8 +6,12 @@
 #include "Remove.h"
 
 #include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/command/skin/Held.h>
+#include <vertical3d/src/scene/deform/Deformer.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
@@ -50,6 +54,16 @@ Remove::Remove(const boost::shared_ptr<scene::Scene>& scene, const scene::Items&
             figures_.push_back(held);
         }
     }
+    scene::Meshes staying;
+    for (const boost::shared_ptr<scene::item::Item>& item : scene_->items()) {
+        const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
+        if (mesh && !gone.contains(mesh->documentId())) {
+            staying.push_back(mesh);
+        }
+    }
+    skins_ = skin::edited(staying, [&gone](scene::deform::Skinning* skinning) {
+        std::erase_if(skinning->binds, [&gone](const scene::deform::Skinning::Bind& bind) { return gone.contains(bind.joint); });
+    });
 }
 
 /**
@@ -61,6 +75,9 @@ void Remove::redo() {
     // the scene takes the slots out of a figure that stays
     for (const boost::shared_ptr<scene::item::Item>& item : tops_) {
         scene_->remove(item->id());
+    }
+    for (const skin::Held& each : skins_) {
+        skin::give(scene_.get(), *each.mesh, each.after);
     }
 }
 
@@ -81,6 +98,9 @@ void Remove::undo() {
     }
     for (const figure::Held& each : figures_) {
         figure::give(scene_.get(), *each.figure, each.before);
+    }
+    for (const skin::Held& each : skins_) {
+        skin::give(scene_.get(), *each.mesh, each.before);
     }
     for (const boost::shared_ptr<scene::item::Item>& item : tops_) {
         item->selected(true);
@@ -122,7 +142,15 @@ std::string Remove::lost() const {
     for (const figure::Held& each : figures_) {
         said += figure::lost(each);
     }
-    return said;
+    std::string bound;
+    for (const skin::Held& each : skins_) {
+        for (const scene::deform::Deformer& deformer : each.after.deformers()) {
+            if (deformer != *each.before.named(deformer.name)) {
+                bound += (bound.empty() ? "" : ", ") + deformer.name + " of " + each.mesh->name();
+            }
+        }
+    }
+    return said + (bound.empty() ? "" : ". Skins no longer follow a joint that was removed: " + bound);
 }
 
 };  // namespace v3d::editor::command

@@ -5,8 +5,15 @@
 
 #pragma once
 
+#include <api/brep/BRep.h>
+#include <api/type/Failure.h>
+
+#include <array>
 #include <cstdint>
+#include <expected>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <glm/mat4x4.hpp>
@@ -26,6 +33,11 @@ struct Skinning final {
     };
 
     /**
+     * Every method, in the order a list offers them.
+     **/
+    static constexpr std::array<Method, 2> METHODS = { Method::Linear, Method::DualQuaternion };
+
+    /**
      * The joint a weight group follows, and where it stood when the mesh was bound to it.
      **/
     struct Bind final {
@@ -41,5 +53,23 @@ struct Skinning final {
 
     bool operator==(const Skinning& other) const = default;
 };
+
+/**
+ * @return the name a document and a script call a method by: "linear" or "dual_quaternion"
+ **/
+std::string_view name(Skinning::Method method) noexcept;
+
+/**
+ * @return the method a name gives, or nothing for a name that is not one
+ **/
+std::optional<Skinning::Method> methodNamed(std::string_view text) noexcept;
+
+/**
+ * Whether a skin's binds are ones a geometry can have: each names one of its weight groups, which
+ * no other bind names, and has a matrix of finite numbers.
+ *
+ * @return nothing, or a failure that says which bind is wrong
+ **/
+[[nodiscard]] std::expected<void, v3d::type::Failure> fits(const Skinning& skinning, const v3d::brep::BRep& geometry);
 
 };  // namespace v3d::editor::scene::deform

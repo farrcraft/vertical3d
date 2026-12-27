@@ -10,6 +10,7 @@
 #include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Groups.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
@@ -43,6 +44,7 @@ Change::Made addGroup(const Change::Subject& subject, const std::string& name) {
 /**
  **/
 Change::Made renameGroup(const Change::Subject& subject, const Renaming& renaming) {
+    std::string unique;
     return Change::make(subject, "rename weight group", [&](v3d::brep::BRep* mesh) -> Said {
         const std::expected<v3d::brep::Index, v3d::type::Failure> place = Change::placeOf(*subject.mesh, renaming.group);
         if (!place) {
@@ -53,9 +55,15 @@ Change::Made renameGroup(const Change::Subject& subject, const Renaming& renamin
         }
         std::unordered_set<std::string> taken(mesh->groups().begin(), mesh->groups().end());
         taken.erase(renaming.group);
-        const std::string unique = scene::Scene::unused(renaming.name, taken);
+        unique = scene::Scene::unused(renaming.name, taken);
         return v3d::brep::weight::renameGroup(*mesh, *place, unique).transform(
             [&]() { return "renamed the weight group " + renaming.group + " of " + subject.mesh->name() + " to " + unique; });
+    }, [&](scene::deform::Skinning* skinning) {
+        for (scene::deform::Skinning::Bind& bind : skinning->binds) {
+            if (bind.group == renaming.group) {
+                bind.group = unique;
+            }
+        }
     });
 }
 
@@ -96,6 +104,8 @@ Change::Made removeGroup(const Change::Subject& subject, const std::string& grou
         }
         return v3d::brep::weight::removeGroup(*mesh, *place).and_then([&]() { return v3d::brep::weight::normalize(*mesh, held, {}); }).transform(
             [&](bool /*changed*/) { return "removed the weight group " + group + " from " + subject.mesh->name(); });
+    }, [&group](scene::deform::Skinning* skinning) {
+        std::erase_if(skinning->binds, [&group](const scene::deform::Skinning::Bind& bind) { return bind.group == group; });
     });
 }
 

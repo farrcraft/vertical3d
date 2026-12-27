@@ -8,6 +8,7 @@
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/deform/DeformerCommands.h>
+#include <vertical3d/src/app/deform/SkinCommands.h>
 #include <vertical3d/src/app/EditCommands.h>
 #include <vertical3d/src/app/MaterialCommands.h>
 #include <vertical3d/src/app/project/FileChoice.h>
@@ -30,6 +31,7 @@ edits_({ .reporter = parts.reporter, .places = parts.places, .tools = parts.tool
     .curveKey = parts.curveKey, .settings = parts.settings }),
 materials_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 deformers_({ .reporter = parts.reporter, .document = parts.document }),
+skins_({ .reporter = parts.reporter, .document = parts.document }),
 joints_({ .reporter = parts.reporter, .document = parts.document }),
 weights_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 tools_({ .tools = parts.tools, .pointer = parts.places.pointer }),
@@ -52,6 +54,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     edits_.registerCommands(table);
     materials_.registerCommands(table);
     deformers_.registerCommands(table);
+    skins_.registerCommands(table);
     joints_.registerCommands(table);
     weights_.registerCommands(table);
     figures_.registerCommands(table);

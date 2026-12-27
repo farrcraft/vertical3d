@@ -6,6 +6,7 @@
 #pragma once
 
 #include <vertical3d/src/command/figure/Held.h>
+#include <vertical3d/src/command/skin/Held.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -24,9 +25,10 @@ namespace v3d::editor::command {
  *
  * A joint takes the slots on it out of its figure, with their attachments and what the skins hold
  * of them. A mesh linked to one of these goes too, and a mesh that was bound to the joint no longer
- * is. The materials and the image files stay in the scene. An undo puts every item back in its
+ * is. A skin of a mesh item that stays gives up the joints that go, and their weight groups follow
+ * none. The materials and the image files stay in the scene. An undo puts every item back in its
  * place in the scene's order, beneath its parent and with its curves, and gives the figures their
- * slots again. The items deleted are then the selection.
+ * slots and the skins their joints again. The items deleted are then the selection.
  **/
 class Remove final : public Command {
  public:
@@ -56,7 +58,8 @@ class Remove final : public Command {
     std::size_t slots() const noexcept;
 
     /**
-     * @return what figure::lost() says of the figures that stay
+     * @return the sentences to follow what the change did: what figure::lost() says of the figures
+     *         that stay, and the mesh items whose skins gave up a joint
      **/
     std::string lost() const;
 
@@ -75,6 +78,7 @@ class Remove final : public Command {
     // in the scene's order, so that each place is right once those before it are back
     std::vector<Entry> entries_;
     std::vector<figure::Held> figures_;
+    std::vector<skin::Held> skins_;
 };
 
 };  // namespace v3d::editor::command

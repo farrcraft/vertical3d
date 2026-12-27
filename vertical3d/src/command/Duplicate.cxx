@@ -7,6 +7,7 @@
 
 #include <vertical3d/src/command/figure/Held.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/Copy.h>
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -53,6 +55,25 @@ void renumber(scene::item::Mesh* mesh, scene::Curves* curves, std::int64_t* next
             }
         }
         made.add(deformer);
+    }
+    mesh->deformers(made);
+}
+
+/**
+ * Have the skins of a copied mesh follow the copies of the joints that were copied with it.
+ *
+ * @param ids each copy's document id, by its original's
+ **/
+void follow(scene::item::Mesh* mesh, const std::map<std::int64_t, std::int64_t>& ids) {
+    scene::deform::Stack made = mesh->deformers();
+    for (const scene::deform::Deformer& deformer : mesh->deformers().deformers()) {
+        scene::deform::Skinning skinning = deformer.skinning;
+        for (scene::deform::Skinning::Bind& bind : skinning.binds) {
+            if (const auto copy = ids.find(bind.joint); copy != ids.end()) {
+                bind.joint = copy->second;
+            }
+        }
+        made.follow(deformer.id, skinning);
     }
     mesh->deformers(made);
 }
@@ -145,6 +166,11 @@ boost::shared_ptr<Insert> duplicate(const boost::shared_ptr<scene::Scene>& scene
     std::vector<Insert::Entry> entries;
     for (const boost::shared_ptr<scene::item::Item>& item : whole(*scene, tops)) {
         entries.push_back(copy(*scene, item, &copied));
+    }
+    for (const Insert::Entry& entry : entries) {
+        if (const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(entry.item)) {
+            follow(mesh.get(), copied.ids);
+        }
     }
     std::vector<figure::Held> figures;
     for (const boost::shared_ptr<scene::item::Item>& item : scene->items()) {
