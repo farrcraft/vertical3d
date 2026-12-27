@@ -9,6 +9,7 @@
 #include <string>
 
 #include "Kind.h"
+#include "Skinning.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -23,6 +24,7 @@ struct Deformer final {
     boost::shared_ptr<const Kind> kind;
     bool on = true;                         /**< whether it moves the mesh **/
     Kind::Numbers numbers{};                /**< one for each of its kind's settings **/
+    Skinning skinning{};                    /**< what a Skin follows. Other kinds do not read it **/
 
     bool operator==(const Deformer& other) const = default;
 };

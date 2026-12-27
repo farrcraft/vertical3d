@@ -41,7 +41,8 @@ namespace v3d::editor::scene::exchange {
  * format plays both.
  *
  * The mesh at rest is as the first frame has it. The frames run from the first key of the
- * deformers' curves to the last. A deformation runs once, and does not evaluate the scene.
+ * deformers' curves to the last. A deformation runs once, and does not evaluate the scene. A
+ * deformer that refers to other items therefore finds none of them, and is left out with a note.
  **/
 class Deformation final {
  public:

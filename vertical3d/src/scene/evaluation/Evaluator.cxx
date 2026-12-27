@@ -9,6 +9,8 @@
 #include <api/brep/Index.h>
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/deform/Deformer.h>
+#include <vertical3d/src/scene/deform/Reference.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/graph/Graph.h>
 #include <vertical3d/src/scene/graph/Name.h>
@@ -128,7 +130,7 @@ bool same(const v3d::brep::BRep& first, const v3d::brep::BRep& second) {
  **/
 void Evaluator::add(const item::Item& item) {
     const unsigned int id = item.id();
-    const auto [at, fresh] = held_.try_emplace(id, Held{ .kind = item.kind(), .authored = placing(item) });
+    const auto [at, fresh] = held_.try_emplace(id, Held{ .kind = item.kind(), .document = item.documentId(), .authored = placing(item) });
     if (!fresh) {
         return;
     }
@@ -138,18 +140,28 @@ void Evaluator::add(const item::Item& item) {
     if (item.kind() == item::Item::Kind::Mesh) {
         updateMesh(static_cast<const item::Mesh&>(item), &at->second);
     }
+    if (item.documentId() != 0) {
+        documents_[item.documentId()] = id;
+        putReferrers(item.documentId());
+    }
 }
 
 /**
  **/
 void Evaluator::remove(unsigned int id) {
-    std::ignore = held_.at(id);
+    Held& held = held_.at(id);
+    const std::int64_t document = held.document;
+    refer(id, &held, {});
     for (const char* value : { node::PlacedNode::OUTPUT, node::PoseNode::OUTPUT, node::PoseNode::PENDING, node::PoseNode::CURVES, node::PoseNode::AUTHORED,
         node::ShapeNode::OUTPUT, node::ShapeNode::AUTHORED, node::StackNode::OUTPUT, node::StackNode::PENDING, node::StackNode::CURVES,
         node::StackNode::AUTHORED }) {
         graph_.remove({ .item = id, .value = value });
     }
     held_.erase(id);
+    if (document != 0) {
+        documents_.erase(document);
+        putReferrers(document);
+    }
 }
 
 /**
@@ -157,6 +169,8 @@ void Evaluator::remove(unsigned int id) {
 void Evaluator::clear() noexcept {
     graph_.clear();
     held_.clear();
+    documents_.clear();
+    referrers_.clear();
 }
 
 /**
@@ -180,7 +194,7 @@ void Evaluator::curves(unsigned int id, const Curves& curves) {
     }
     if (held.stackCurves != bending) {
         held.stackCurves = bending;
-        putDeformers(id, held);
+        putDeformers(id, &held);
     }
 
     const bool keyed = !posing.empty();
@@ -224,7 +238,7 @@ void Evaluator::update(const item::Item& item, const std::set<std::string>& pend
     }
     if (held.stackPending != bent) {
         held.stackPending = bent;
-        putDeformers(item.id(), held);
+        putDeformers(item.id(), &held);
     }
     if (item.kind() == item::Item::Kind::Mesh) {
         updateMesh(static_cast<const item::Mesh&>(item), &held);
@@ -245,31 +259,104 @@ void Evaluator::updateMesh(const item::Mesh& mesh, Held* held) {
         if (held->stack.empty()) {
             held->shape = Shape();
         }
-        putDeformers(mesh.id(), *held);
+        putDeformers(mesh.id(), held);
     }
 }
 
 /**
  **/
-void Evaluator::putDeformers(unsigned int id, const Held& held) {
-    if (!held.geometry) {
+node::ShapeNode::Sources Evaluator::sourcesOf(unsigned int id, const deform::Stack& stack) const {
+    node::ShapeNode::Sources sources;
+    for (const deform::Deformer& deformer : stack.deformers()) {
+        for (const deform::Reference& reference : deformer.kind->references(deformer)) {
+            unsigned int from = id;
+            if (reference.item != 0) {
+                const auto found = documents_.find(reference.item);
+                from = found == documents_.end() ? 0 : found->second;
+            }
+            if (from != 0 && reference.result == deform::Reference::Result::Shape && !held_.at(from).geometry) {
+                from = 0;
+            }
+            sources.push_back({ .item = from, .result = reference.result });
+        }
+    }
+    return sources;
+}
+
+/**
+ **/
+void Evaluator::refer(unsigned int id, Held* held, const std::set<std::int64_t>& to) {
+    for (const std::int64_t document : held->refers) {
+        const auto found = referrers_.find(document);
+        found->second.erase(id);
+        if (found->second.empty()) {
+            referrers_.erase(found);
+        }
+    }
+    held->refers = to;
+    for (const std::int64_t document : to) {
+        referrers_[document].insert(id);
+    }
+}
+
+/**
+ **/
+void Evaluator::putReferrers(std::int64_t document) {
+    const auto found = referrers_.find(document);
+    if (found == referrers_.end()) {
         return;
     }
-    const bool deformed = !held.stack.empty();
-    const bool keyed = deformed && !held.stackCurves.empty();
+    const std::set<unsigned int> items = found->second;
+    for (const unsigned int id : items) {
+        putDeformers(id, &held_.at(id));
+    }
+}
+
+/**
+ **/
+std::vector<unsigned int> Evaluator::cycle(unsigned int id, const deform::Stack& deformers) const {
+    std::vector<unsigned int> items;
+    // the graph holds no cycle, so any there is goes through the node given, and starts with it
+    for (const graph::Name& name : graph_.cycle({ boost::make_shared<node::ShapeNode>(id, !deformers.empty(), sourcesOf(id, deformers)) })) {
+        items.push_back(name.item);
+    }
+    return items;
+}
+
+/**
+ **/
+void Evaluator::putDeformers(unsigned int id, Held* held) {
+    if (!held->geometry) {
+        return;
+    }
+    std::set<std::int64_t> others;
+    for (const deform::Deformer& deformer : held->stack.deformers()) {
+        for (const deform::Reference& reference : deformer.kind->references(deformer)) {
+            if (reference.item != 0) {
+                others.insert(reference.item);
+            }
+        }
+    }
+    refer(id, held, others);
+    const bool deformed = !held->stack.empty();
+    const bool keyed = deformed && !held->stackCurves.empty();
     if (deformed) {
-        graph_.set({ .item = id, .value = node::StackNode::AUTHORED }, graph::Value::of(held.stack));
+        graph_.set({ .item = id, .value = node::StackNode::AUTHORED }, graph::Value::of(held->stack));
     }
     if (keyed) {
-        graph_.set({ .item = id, .value = node::StackNode::CURVES }, graph::Value::of(held.stackCurves));
-        graph_.set({ .item = id, .value = node::StackNode::PENDING }, graph::Value::of(held.stackPending));
+        graph_.set({ .item = id, .value = node::StackNode::CURVES }, graph::Value::of(held->stackCurves));
+        graph_.set({ .item = id, .value = node::StackNode::PENDING }, graph::Value::of(held->stackPending));
     }
-    // neither node reads another item, so they cannot make a cycle
-    graph::Graph::Nodes nodes{ boost::make_shared<node::ShapeNode>(id, deformed) };
+    graph::Graph::Nodes nodes{ boost::make_shared<node::ShapeNode>(id, deformed, sourcesOf(id, held->stack)) };
     if (deformed) {
         nodes.push_back(boost::make_shared<node::StackNode>(id, keyed));
     }
-    std::ignore = graph_.put(nodes);
+    held->cut = !graph_.put(nodes);
+    if (held->cut) {
+        // with nothing read from another item, there is no cycle to make
+        nodes.front() = boost::make_shared<node::ShapeNode>(id, deformed, node::ShapeNode::Sources());
+        std::ignore = graph_.put(nodes);
+    }
     if (!deformed) {
         graph_.remove({ .item = id, .value = node::StackNode::OUTPUT });
         graph_.remove({ .item = id, .value = node::StackNode::AUTHORED });
@@ -298,6 +385,11 @@ Shape Evaluator::shaped(unsigned int id, Held* held, const node::ShapeNode::Geom
 /**
  **/
 Evaluation Evaluator::evaluate(float frame) {
+    for (auto& [id, held] : held_) {
+        if (held.cut) {
+            putDeformers(id, &held);
+        }
+    }
     std::vector<graph::Name> wanted;
     wanted.reserve(held_.size() * 2);
     for (const auto& [id, held] : held_) {

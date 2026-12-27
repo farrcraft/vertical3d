@@ -12,6 +12,9 @@
 #include <string>
 #include <vector>
 
+#include "Reference.h"
+
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 /**
@@ -19,9 +22,12 @@
  **/
 namespace v3d::editor::scene::deform {
 
+struct Deformer;
+
 /**
- * One kind of deformer: what it is called, the numbers an artist sets on it, and how it moves the
- * points of a mesh. Each kind is a class derived from this one, and never changes once it is made.
+ * One kind of deformer: what it is called, the numbers an artist sets on it, what it reads of other
+ * items, and how it moves the points of a mesh. Each kind is a class derived from this one, and
+ * never changes once it is made. A kind holds no scene and no item.
  **/
 class Kind {
  public:
@@ -41,11 +47,21 @@ class Kind {
     using Numbers = std::map<std::string, float>;
 
     /**
+     * The result one Reference names. The member that the reference asks for is set. Neither is
+     * when the scene does not have the item, or the item has no such result.
+     **/
+    struct Found final {
+        const glm::mat4* world = nullptr;
+        const v3d::brep::BRep* shape = nullptr;
+    };
+
+    /**
      * What a deformer moves points by.
      **/
     struct Given final {
         const v3d::brep::BRep& geometry;    /**< the geometry the item holds, before any deformer **/
-        const Numbers& numbers;
+        const Deformer& deformer;           /**< with its numbers as they are at the frame **/
+        std::span<const Found> found;       /**< one for each of its references(), in their order **/
     };
 
     Kind() = default;
@@ -65,6 +81,13 @@ class Kind {
      * The settings of every deformer of the kind.
      **/
     virtual const std::vector<Setting>& settings() const noexcept = 0;
+
+    /**
+     * The results a deformer of the kind reads, of its own item or of others. They come from what
+     * the deformer refers to, and not from its numbers. A kind that reads none does not
+     * override this.
+     **/
+    virtual std::vector<Reference> references(const Deformer& deformer) const;
 
     /**
      * Move the points of a mesh. What they become depends on what is given and on nothing else.

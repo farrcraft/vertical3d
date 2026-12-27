@@ -114,7 +114,9 @@ using Images = std::vector<boost::shared_ptr<const image::File>>;
  *
  * **Deformers.** Each mesh item holds a stack of them, and an evaluation gives the geometry each
  * mesh item shows once its deformers have run. The scene holds the kinds there are, and a curve
- * that drives a deformer's number goes when the deformer does.
+ * that drives a deformer's number goes when the deformer does. A deformer refers to another item by
+ * its document id. While the scene does not have that item the deformer goes on without it, and
+ * finds it again when an undo puts it back.
  *
  * **Pending edits.** A keyed property is pending when its value in its item has changed since
  * the frame was last set, or since the item was added. An evaluation of the current frame shows
@@ -292,9 +294,17 @@ class Scene final {
      * Give a mesh item its deformers. A curve that drives a number of a deformer it no longer has
      * goes. A number it did not have when the frame was last set has no edit pending on it.
      *
-     * @return false, changing nothing, when the scene holds no mesh item of that id
+     * @return false, changing nothing, when bendable() refuses them
      **/
     bool deformers(unsigned int id, const deform::Stack& deformers);
+
+    /**
+     * Whether a mesh item can be given some deformers.
+     *
+     * @return nothing, or a failure when the scene holds no mesh item of that id, or when the
+     *         item's shape would be made from itself through what the deformers refer to
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> bendable(unsigned int id, const deform::Stack& deformers) const;
 
     /**
      * Give a figure its slots, attachments and skins. A new record takes its id from
@@ -353,7 +363,7 @@ class Scene final {
 
     /**
      * The kinds of deformer a mesh item can be given, and a document can be read with. They are the
-     * editor's rather than the document's, so clear() keeps them.
+     * editor's rather than the document's, so clear() keeps them. A new scene has deform::Skin.
      **/
     const deform::Kinds& kinds() const noexcept;
     deform::Kinds& kinds() noexcept;

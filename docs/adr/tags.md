@@ -324,6 +324,7 @@ reported, so the table lists only tags in use.
 | [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
+| [0336](editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) | Editor: a skin blends linearly or by dual quaternions |
 | [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig |
 | [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
@@ -425,6 +426,7 @@ reported, so the table lists only tags in use.
 | [0328](scene/0328-animation-a-kind-of-constraint-is-a-class.md) | Animation: a kind of constraint is a class |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
 | [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks |
+| [0336](editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) | Editor: a skin blends linearly or by dual quaternions |
 | [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig |
 | [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
@@ -763,6 +765,7 @@ reported, so the table lists only tags in use.
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine |
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
+| [0336](editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) | Editor: a skin blends linearly or by dual quaternions |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 
 ### swapchain

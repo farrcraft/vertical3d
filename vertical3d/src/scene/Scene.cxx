@@ -11,6 +11,7 @@
 #include <api/material/Material.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/deform/Kinds.h>
+#include <vertical3d/src/scene/deform/Skin.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
@@ -108,6 +109,7 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
 /**
  **/
 Scene::Scene() {
+    kinds_.add(boost::make_shared<deform::Skin>());
     revise();
 }
 
@@ -383,10 +385,10 @@ bool Scene::rest(unsigned int id, const Resting& resting) {
 /**
  **/
 bool Scene::deformers(unsigned int id, const deform::Stack& deformers) {
-    const boost::shared_ptr<item::Mesh> found = mesh(id);
-    if (!found) {
+    if (!bendable(id, deformers)) {
         return false;
     }
+    const boost::shared_ptr<item::Mesh> found = mesh(id);
     found->deformers(deformers);
     std::map<std::string, float>& settled = settled_[found->documentId()];
     for (const auto& [path, number] : deformers.numbers()) {
@@ -400,8 +402,28 @@ bool Scene::deformers(unsigned int id, const deform::Stack& deformers) {
             curves_.erase(owned);
         }
     }
+    // the evaluator has them now, so the next item's are checked against them
+    evaluator_.update(*found, edited(*found));
     revise();
     return true;
+}
+
+/**
+ **/
+std::expected<void, v3d::type::Failure> Scene::bendable(unsigned int id, const deform::Stack& deformers) const {
+    const boost::shared_ptr<item::Mesh> found = mesh(id);
+    if (!found) {
+        return v3d::type::fail("the scene has no mesh of that id");
+    }
+    const std::vector<unsigned int> cycle = evaluator_.cycle(id, deformers);
+    if (cycle.empty()) {
+        return {};
+    }
+    std::string reason = "the shape of " + found->name() + " would be made from itself";
+    for (std::size_t each = 1; each < cycle.size(); each++) {
+        reason += (each == 1 ? ", through " : " and ") + item(cycle[each])->name();
+    }
+    return v3d::type::fail(reason);
 }
 
 /**

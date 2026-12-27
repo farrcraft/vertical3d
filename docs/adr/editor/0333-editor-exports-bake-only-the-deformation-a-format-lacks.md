@@ -1,8 +1,9 @@
 # ADR-0333: Editor: exports bake only the deformation a format lacks
 
-**Status**: accepted
+**Status**: amended
 **Date**: 2026-12-23
 **Tags**: editor, interchange, animation
+**Amended by**: [ADR-0336](0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md)
 **Documented in**: [editor/Files.md](../../editor/Files.md#the-scene-an-export-writes)
 
 ## Context

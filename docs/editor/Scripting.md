@@ -337,8 +337,8 @@ gives it to none.
 Each `deform::*` command changes the deformers of one mesh item, which
 [Scene.md](Scene.md#deformers) describes. The `item` left out is the one selected mesh, and the
 `deformer` left out is the item's only one. Each then fills its parameter. A command with neither
-one to take nor one named is refused. None is on a menu. The editor has no kind of deformer of its
-own, so `deform::add` finds a kind only when a caller has added one to `Scene::kinds()`.
+one to take nor one named is refused. None is on a menu. The editor has one kind, `skin`, and a skin
+that `deform::add` makes follows no joint. A caller can add other kinds to `Scene::kinds()`.
 
 - **`deform::add`** adds a deformer of a `kind`, to run after the others. It is called `name`, or
   its kind's name with a capital when none is given. A name another of the item's deformers has is

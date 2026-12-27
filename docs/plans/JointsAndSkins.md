@@ -112,10 +112,9 @@ directory is full.
 | 0336 | How a skin blends its joints | [6](#step-6--the-skin) |
 | 0337 | How weights are made automatically | [7](#step-7--automatic-weights) |
 
-The owner chose 0334 and 0335 on 2026-12-24. 0336 and 0337 are open. Each of their steps lists its
-record's options and criteria. The step
-researches how established tools make the choice, and the owner chooses before the record is
-drafted.
+The owner chose 0334 and 0335 on 2026-12-24, and 0336 on 2026-12-26. 0337 is open. Its step lists
+the record's options and criteria. The step researches how established tools make the choice, and
+the owner chooses before the record is drafted.
 
 ---
 
@@ -129,7 +128,7 @@ drafted.
 | [3b](#step-3--joints-as-items) | Joints drawn and picked as bones | `src/view`, `src/tool`, `src/manipulator` | — | done |
 | [4](#step-4--weight-groups-on-a-mesh) | Weight groups on a mesh | `api/brep` | 0335 | done |
 | [5](#step-5--weight-groups-in-the-document) | Weight groups in the document | `src/store`, `src/command`, `src/app` | 0335 | done |
-| [6a](#step-6--the-skin) | The skin evaluated | `src/scene` | **0336**, 0331, 0332, 0334 | open |
+| [6a](#step-6--the-skin) | The skin evaluated | `src/scene` | **0336**, 0331, 0332, 0334 | done |
 | [6b](#step-6--the-skin) | The skin saved, and the commands that bind | `src/store`, `src/command`, `src/app` | 0332, 0334 | open |
 | [7](#step-7--automatic-weights) | Automatic weights | `api/brep`, `src/command`, `src/app` | **0337** | open |
 | [8a](#step-8--the-weight-brush) | Strokes by command, and weights as colours | `src/command`, `src/app`, `src/view` | — | open |
@@ -596,7 +595,9 @@ First the record. **ADR-0336** says how a skin blends its joints. The options:
 The criteria are what a game shows, what each format holds, how a joint's scale and shear blend,
 what the export has to bake, and the shapes the cat's shoulders and tail need.
 
-**State, 2026-12-26: the owner has chosen, and ADR-0336 is to be drafted.** A skin blends linearly
+**State, 2026-12-26: the owner has chosen, and
+[ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) records it.**
+The owner has still to approve its text. A skin blends linearly
 by default, and each skin can choose dual quaternions. glTF gets a dual quaternion skin as a linear
 one, with a note of the greatest distance between the two shapes, which amends ADR-0333.
 
@@ -631,10 +632,9 @@ one, with a note of the greatest distance between the two shapes, which amends A
 * **The choice has a second part.** ADR-0333 bakes what a format lacks, so a dual quaternion skin
   would reach glTF as fitted targets, and a game could not pose it. The owner chose to write it as
   a linear skin instead.
-* **What the choice adds**: `interchange::skin::Skin` gains the method. The USD reader then keeps
-  it, where it now reads the mesh as linear with a note, and the USD writer names it.
-  hdMoya renders both methods already.
-* **What is left**: the record, then 6a and 6b.
+* **What the choice adds**: the method in the neutral scene and in USD, which steps
+  [12](#step-12--skins-read-into-the-editor) and [13](#step-13--skins-exported) have. hdMoya
+  renders both methods already.
 
 Then the code, in two parts.
 
@@ -669,6 +669,38 @@ Cases of 6a:
 * A joint sits beneath the mesh it bends.
 * A frame that moves no joint keeps the shape's revision.
 * The skin runs before and after another deformer.
+
+**State, 2026-12-26: 6a is done.** `v3dtest_vertical3d` and
+`v3dtest_vertical3d_device` pass. The rules are under Deformers and Skins in
+`docs/editor/Scene.md`.
+
+* **Files.** `Skin`, `Skinning`, `Split`, `Motion`, `Reference` and `Kind.cxx` are new in
+  `src/scene/deform`. `Kind`, `Deformer`, `ShapeNode`, `Evaluator`, `Scene` and `Deformation`
+  changed. The cases are in `SkinTest.cxx` and `ReferenceTest.cxx` in `tests/scene/deform`, with one
+  in `ExportDeformedTest.cxx`.
+* **The map and the bind are on the deformer**, in `Deformer::skinning`, so a mesh with two skins
+  has two of each.
+* **Dual quaternions are held to numbers `BakeSkinning` gave** in Blender 5.3, for joints that are
+  turned, scaled and sheared.
+* **For 6b**:
+  * `Scene::deformers()` takes a bound stack. `Scene::bendable()` gives the reason for a refusal.
+  * A save writes a skin with no binds and no method, so it has to be saved before a command binds.
+  * Nothing checks that a bind names a joint, a group of the geometry, a group once, or a finite
+    matrix. The commands and the codec have to.
+  * `command::duplicate()` leaves a copied skin on the original joints, where a copied figure's mesh
+    follows the copies.
+  * `deform::add` already makes a skin, which follows nothing.
+  * Removing or renaming a weight group leaves a bind that names a group there is not. The skin
+    skips it.
+* **For step 13**: an export leaves a skin out with a note, in `Deformation::run()`, since it does
+  not evaluate the scene. A USD file matches a dual quaternion skin with scaled joints only when the
+  skeleton's origin is the mesh's, so the writer puts it there or the export notes the difference.
+* **For step 14**: the greatest distance between the two methods needs the shape with each. A skin
+  is a value, so a copy of the stack with the other method gives it.
+* **For EvaluationAndDeformers' steps 10 and 11**: `Kind::references()` names another item's world
+  matrix or shape, and `Given::found` holds them. The kind says which item from its deformer, so a
+  lattice needs a field on `Deformer` for the item it names.
+* **Left**: nothing.
 
 Cases of 6b save a skin and read it back, bind and unbind with undo, and remove a joint that a
 skin follows.
@@ -844,6 +876,9 @@ Blender exported, read one written with blend shapes and joints, and pass the Us
   it.
 * **Two joints of one name** give two groups, numbered as item names are.
 * **The notes that a skin was left out go**, and the import is one change with one undo.
+* **A skin's method is read.** `interchange::skin::Skin` gains the method record 0336 chose, linear
+  or dual quaternions, and linear for glTF. The USD reader fills it, where it now reads the mesh as
+  linear with a note, and the import gives it to the item's skin.
 
 Cases import the fixtures of steps 10 and 11, and compare each point at several frames with the
 engine's palette for glTF and with `BakeSkinning` for USD.
@@ -862,6 +897,9 @@ cannot.
   finds. A case the record does not decide goes to the owner.
 * **The joints are written though the skin is baked**, so what is parented to them still moves.
 * **The note names each skin that was baked**, and the points that lost an influence.
+* **A dual quaternion skin** is named as one by the USD writer, from the method step 12 adds to
+  `interchange::skin::Skin`. glTF gets it as a linear skin and not a baked one, and a note gives the
+  greatest distance between the two shapes over the exported frames, as record 0336 says.
 
 Cases export each order of stack in both formats, and read each back into the editor within the
 set distance.

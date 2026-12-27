@@ -39,9 +39,9 @@ class Offset final : public scene::deform::Kind {
     }
 
     void apply(const Given& given, std::span<glm::vec3> points) const override {
-        const glm::vec3 by(given.numbers.at("x"), given.numbers.at("y"), given.numbers.at("z"));
+        const glm::vec3 by(given.deformer.numbers.at("x"), given.deformer.numbers.at("y"), given.deformer.numbers.at("z"));
         for (std::size_t each = 0; each < points.size(); each++) {
-            if (given.numbers.at("half") < 0.5F || given.geometry.vertex(static_cast<v3d::brep::Index>(each))->point().y > 0.0F) {
+            if (given.deformer.numbers.at("half") < 0.5F || given.geometry.vertex(static_cast<v3d::brep::Index>(each))->point().y > 0.0F) {
                 points[each] += by;
             }
         }
@@ -72,7 +72,7 @@ class Turn final : public scene::deform::Kind {
 
     void apply(const Given& given, std::span<glm::vec3> points) const override {
         for (glm::vec3& point : points) {
-            point = by(given.numbers.at("angle")) * point;
+            point = by(given.deformer.numbers.at("angle")) * point;
         }
     }
 
@@ -101,7 +101,7 @@ class Bow final : public scene::deform::Kind {
 
     void apply(const Given& given, std::span<glm::vec3> points) const override {
         for (glm::vec3& point : points) {
-            point.x += given.numbers.at("amount") * point.y * point.y;
+            point.x += given.deformer.numbers.at("amount") * point.y * point.y;
         }
     }
 
@@ -128,7 +128,7 @@ class Blend final : public scene::deform::Kind {
     void apply(const Given& given, std::span<glm::vec3> points) const override {
         for (std::size_t each = 0; each < points.size(); each++) {
             if (given.geometry.vertex(static_cast<v3d::brep::Index>(each))->point().y > 0.0F) {
-                points[each].y += RISE * given.numbers.at("weight");
+                points[each].y += RISE * given.deformer.numbers.at("weight");
             }
         }
     }

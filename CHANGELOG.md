@@ -71,6 +71,12 @@ that section to its version, and the section becomes the release's notes.
 - An image of a cut-out figure can become a mesh that bends with the figure's joints. Modify >
   Figure Mesh makes, binds and unbinds one. Scripts also set its points and weights and link meshes,
   with `region.mesh()`, `region.bind()`, `region.weigh()`, `region.link()` and `region.source()`.
+- `v3d::interchange::gltf::write()` writes a scene's cut-out figures as `V3D_rig`, with a node for
+  each attachment, standard skins and an animation for each clip. A viewer without the extension
+  shows the figure at rest. What a file cannot hold has a note.
+- A mesh in the editor can be bent by a skin, which follows joints by the mesh's weight groups. It
+  blends them linearly, or by dual quaternions to keep the volume of a twist. No command binds one
+  yet.
 - moya renders UsdSkel characters. A mesh bent by a skeleton, by blend shapes or by both renders
   deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
 
@@ -92,6 +98,8 @@ that section to its version, and the section becomes the release's notes.
 
 ### Fixed
 
+- The deform keys of a cut-out mesh with more than one target are read from glTF. Such a file was
+  refused.
 - A USD export comes into Blender upright and in metres. The writer marked the stage's root as
   Blender's own, and Blender drops such a root along with its turn to z up and its scale. The root
   is now marked `vertical3d:generated`, and files with the old mark still read. Blender shows the

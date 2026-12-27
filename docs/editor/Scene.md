@@ -290,6 +290,7 @@ where it lives.
 
 A mesh holds **weight groups**: names, each with a weight for every point in it. A skin moves a
 point with the joints its groups stand for, and the mesh does not say which joints those are.
+[Skins](#skins) says what does.
 
 - **The names** are `BRep::groups()`, an ordered list. A name is not empty, and no other group has
   it. A material slot may have the same one.
@@ -1098,14 +1099,21 @@ two items that share one geometry each bend it by their own.
   and a number for each setting of its kind. One that is off moves nothing, and keeps its place and
   its numbers. Its id comes from the scene's next document id, so it is never reused.
 - **A kind** is a class derived from `deform::Kind`. It names itself and its settings, each with an
-  initial value and a range. Its `apply()` is given the geometry the item holds, the deformer's
-  numbers and the points. It can only change where a point is, so a deformer never adds a part or
-  takes one away. What it does depends on nothing else.
-- **`Scene::kinds()` holds the kinds there are**, by name. `Scene::clear()` keeps them. The editor
-  has none of its own. A document that holds a deformer of a kind the scene does not have is
+  initial value and a range. Its `apply()` is given the geometry the item holds, the deformer with
+  its numbers at the frame, what the deformer refers to, and the points. It can only change where a
+  point is, so a deformer never adds a part or takes one away. What it does depends on nothing else.
+- **A deformer can read other items.** `Kind::references()` lists what one reads, each as an item's
+  document id and one of its results: its world matrix, or the shape a mesh shows after its own
+  deformers. A document id of 0 is the deformer's own item. `apply()` is given each result in that
+  order, and nothing for an item the scene does not have or a shape of an item that is not a mesh.
+  The shape is computed again when one of them changes. A deformer that is off still refers to
+  what it does when it is on.
+- **`Scene::kinds()` holds the kinds there are**, by name. `Scene::clear()` keeps them. A new scene
+  has one, the [skin](#skins). A document that holds a deformer of a kind the scene does not have is
   refused.
 - **`Scene::deformers(id, stack)` gives an item its stack.** It takes out the curves of a deformer
-  the item no longer has.
+  the item no longer has. It refuses a stack that would make the item's shape from itself, through
+  any number of other items. `Scene::bendable()` gives the reason, which names those items.
 - **Each number can be keyed**, by the path [Animation.md](Animation.md#what-is-keyed) gives. A
   curve can pass its keys between them, so an evaluation holds the number within its setting's
   range.
@@ -1140,6 +1148,48 @@ geometry the item holds:
   document writes it.
 
 Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
+
+### Skins
+
+A skin is a deformer of the kind `skin`, `deform::Skin`, and moves a mesh's points with
+[joints](#joints). It is in the stack like any other deformer, so it takes the points the one before
+it left. What it follows is in `Deformer::skinning`, a `deform::Skinning`, so two items that share
+one geometry can follow two skeletons.
+
+- **The binds.** Each `Skinning::Bind` names one of the geometry's
+  [weight groups](#weights), the joint the group follows, by its document id, and a matrix. The
+  matrix takes a point from the mesh item's own space to the joint's, as both stood when the mesh
+  was bound. A group has one bind at most, and several groups can follow one joint.
+- **The weights.** A point follows the joints of its groups, each by its weight over their sum. A
+  group with no bind takes no part in the sum, and neither does one whose joint the scene does not
+  have. Such a joint leaves its share to the point's other joints, and has it again when an undo
+  puts it back. A point with no group left is not moved.
+- **The points stay in the mesh item's own space.** Moving a mesh and its joints together changes
+  nothing. Moving the mesh alone leaves its points where they are in the world, since they follow
+  the joints. A joint may be beneath the mesh it bends.
+- **The pose.** A mesh in the pose it was bound in is as it was modelled. That need not be the
+  joints' rest.
+
+**The method.** `Skinning::method` says how a skin blends its joints, for all its points:
+
+- **Linear**, which a new skin has, averages the points that each joint would give. Games and glTF
+  do the same, so the points are those `animation::palette()` gives for the same pose. A point that
+  follows two joints comes nearer the bone when one twists far from the other: halfway between two
+  joints a quarter turn apart, a tube has half its cross-section.
+- **Dual quaternions** average the turns and the moves instead, which keeps the volume of a twist
+  and makes a bend bulge. The turns are blended the short way round from that of the joint with the
+  most weight. Only a turn and a move can be blended so. Each joint's matrix is therefore split into
+  the two and a stretch before them, which holds its scale and shear, and the stretches are blended
+  linearly. OpenUSD's `BakeSkinning` splits it the same way, and gives the same points.
+
+The split depends on the space it is made in. It is made in the mesh's space at the scale the mesh
+was bound at, which the first bind's matrix gives. A mesh scaled along one axis is then twisted
+without a shear, and a scale on what holds both the mesh and its joints changes nothing. Where
+joints are scaled apart, the split also depends on the origin, which is the mesh item's. OpenUSD
+takes its skeleton's, so the two agree there only when the origins do.
+
+Background: [ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md),
+[ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 
 ### The graph
 

@@ -378,9 +378,10 @@ The next record is ADR-0345.
 | [0323](editor/0323-editor-items-map-a-geometrys-slots-to-materials.md) | Editor: items map a geometry's slots to materials | accepted | editor, materials, files, interchange |
 | [0331](editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md) | Editor: a graph between items, a deformer stack on each | accepted | editor, animation |
 | [0332](editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md) | Editor: rigs are scene items, translated for the engine | accepted | editor, animation, skinning, interchange |
-| [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks | accepted | editor, interchange, animation |
+| [0333](editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) | Editor: exports bake only the deformation a format lacks | amended by 0336 | editor, interchange, animation |
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind | accepted | editor, animation, skinning |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups | accepted | editor, skinning, files |
+| [0336](editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) | Editor: a skin blends linearly or by dual quaternions | accepted | editor, skinning, interchange |
 | [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig | accepted | editor, animation, interchange |
 | [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts | accepted | editor, images, files |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is | accepted | editor, animation, skinning, files |

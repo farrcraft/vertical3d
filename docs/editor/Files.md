@@ -611,6 +611,8 @@ deformer on. It runs the deformers itself, and does not evaluate the scene.
   point then stays within reach of its place at every frame. Its target is the offset as those
   deformers bend it. Otherwise it is baked with them. In USD a mesh with points at each frame keeps
   no blend shape, since a reader need not play both.
+- **A deformer that reads other items is left out**, as a skin is, since the export runs an item's
+  deformers alone. The note says so.
 - **An item with a baked deformer has a mesh of its own.** Items that show one geometry with the
   same targets and materials share a mesh, each with its own weights.
 

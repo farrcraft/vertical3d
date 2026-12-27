@@ -130,7 +130,7 @@ Deformation::Deformation(const item::Mesh& mesh, const Curves& curves, const Bak
 
     graph_.set({ .item = MESH, .value = node::ShapeNode::AUTHORED }, graph::Value::of(Geometry(geometry_)));
     // one node reads no node, so it cannot make a cycle
-    std::ignore = graph_.put({ boost::make_shared<node::ShapeNode>(MESH, true) });
+    std::ignore = graph_.put({ boost::make_shared<node::ShapeNode>(MESH, true, node::ShapeNode::Sources()) });
 }
 
 /**
@@ -432,7 +432,9 @@ Deformed Deformation::run() {
         made.weights.clear();
     }
     for (const std::size_t place : baked) {
-        made.baked.push_back("deformer " + deformers[place].name + " of mesh " + name_ + " is baked into " + into);
+        const deform::Deformer& deformer = deformers[place];
+        const bool alone = deformer.kind->references(deformer).empty();
+        made.baked.push_back("deformer " + deformer.name + " of mesh " + name_ + (alone ? " is baked into " + into : " is left out"));
     }
     return made;
 }

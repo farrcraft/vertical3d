@@ -86,8 +86,19 @@ class Evaluator final {
      * Take the values an item holds now, and which of its properties show them over their curves.
      * Values that are the ones taken before change nothing. A mesh's geometry has changed when it
      * is another one or has counted a change.
+     *
+     * Deformers that cycle() finds a cycle for are taken, and find none of what they refer to until
+     * the cycle is gone.
      **/
     void update(const item::Item& item, const std::set<std::string>& pending);
+
+    /**
+     * The cycle a mesh item's shape would be in if it had some deformers.
+     *
+     * @return the ids of the items whose shapes make it, the item's own first and each made from
+     *         the one after it, or none when there is no cycle
+     **/
+    std::vector<unsigned int> cycle(unsigned int id, const deform::Stack& deformers) const;
 
     /**
      * Find every item at a frame.
@@ -107,12 +118,15 @@ class Evaluator final {
      **/
     struct Held final {
         item::Item::Kind kind;
+        std::int64_t document;          /**< the item's document id **/
         Pose authored;
         std::set<std::string> pending{};
         bool keyed = false;             /**< whether any curve drives the pose **/
         node::ShapeNode::Geometry geometry{};   /**< a mesh's geometry, and empty for any other item **/
         std::uint64_t changes = 0;      /**< what the geometry had counted **/
         deform::Stack stack{};
+        std::set<std::int64_t> refers{};    /**< the document id of each other item the stack refers to **/
+        bool cut = false;               /**< whether the stack is in a cycle, and finds nothing it refers to **/
         Curves stackCurves{};           /**< the curves of the deformers' numbers **/
         std::set<std::string> stackPending{};
         Shape shape{};                  /**< the last shape the deformers made, or empty for none **/
@@ -128,7 +142,23 @@ class Evaluator final {
      * Give the graph an item's deformers with their curves and pending edits, and the nodes that
      * read them. It takes out what an item with no deformers does not need.
      **/
-    void putDeformers(unsigned int id, const Held& held);
+    void putDeformers(unsigned int id, Held* held);
+
+    /**
+     * Record which other items the deformers of an item refer to.
+     **/
+    void refer(unsigned int id, Held* held, const std::set<std::int64_t>& to);
+
+    /**
+     * Put the deformers of each item that refers to one of this document id, which has come or
+     * gone.
+     **/
+    void putReferrers(std::int64_t document);
+
+    /**
+     * What each reference of a stack on an item is read from.
+     **/
+    node::ShapeNode::Sources sourcesOf(unsigned int id, const deform::Stack& stack) const;
 
     /**
      * The shape to hand on for a geometry the deformers made. It has the last one's revision when
@@ -138,6 +168,10 @@ class Evaluator final {
 
     graph::Graph graph_;
     std::map<unsigned int, Held> held_;
+    // each item that has one, by its document id
+    std::map<std::int64_t, unsigned int> documents_;
+    // the items whose deformers refer to each document id, whether or not an item has it
+    std::map<std::int64_t, std::set<unsigned int>> referrers_;
     // how many shapes deformers have made. It never goes down, so an item taken out and put back
     // does not repeat a revision
     std::uint64_t shapes_ = 0;
