@@ -58,6 +58,16 @@ else()
 	target_compile_options("moya_cpu_avx512" PRIVATE -march=x86-64-v4)
 endif()
 
+# Every ray and every bounce of a render runs in these libraries. Under GCC and Clang they are
+# optimised in a Debug build too, where unoptimised code takes several times as long to draw the
+# same picture. The asserts stay. MSVC's Debug build is optimised throughout, and a build under the
+# sanitizers has a level of its own.
+if(NOT MSVC AND NOT V3D_SANITIZE)
+	foreach(isa IN LISTS isas)
+		target_compile_options("moya_cpu_${isa}" PRIVATE "$<$<CONFIG:Debug>:-O2>")
+	endforeach()
+endif()
+
 # Builds the CPU's libraries before an executable that loads them, and copies them beside it. The
 # copy is a target of its own that runs on every build, so a library that changed is copied even
 # when the executable is not linked again. OIDN's libraries, which denoise on the CPU, are copied

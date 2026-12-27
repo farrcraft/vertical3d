@@ -210,6 +210,10 @@ project nests this repository with `add_subdirectory`, `CMAKE_SOURCE_DIR` is tha
 - **A Debug build is optimised under MSVC.** It compiles with `/O2 /Ob2` in place of CMake's
   `/Od /Ob0`. MSVC does not accept `/RTC1` beside `/O2`, so the run-time checks are off. The
   Debug runtime, the iterator checks and the asserts stay on.
+- **moya's CPU libraries are optimised in Debug under GCC and Clang.** The `moya_cpu_*` libraries
+  compile with `-O2` there, because every ray of a render runs in them. The rest of a Debug build
+  is unoptimised under those compilers. A build under the sanitizers compiles everything with
+  `-O1` instead.
 - **A Debug link is not incremental under MSVC**, in any build directory. An incremental link
   against a static library the same build has just rebuilt can fail with LNK1235 or LNK1163
   although the library is sound. A consumer it does link can keep running the library's old

@@ -107,7 +107,7 @@ void quadrupled(scene::Scene & scene, const scene::Handle & vdf, const std::stri
 // each scene renders on the CPU as its committed render, every pixel and the picture's mean
 // within kAllowed of it. A scene with no committed render yet, or one whose pixels differ, leaves
 // what it rendered in data_out/
-BOOST_AUTO_TEST_CASE(moya_paths_references_every_scene_renders_as_committed_test) {
+BOOST_AUTO_TEST_CASE(moya_pathreferences_every_scene_renders_as_committed_test) {
     v3d::moya::device::CpuDevice device;
     references::pathsAsCommitted(device);
 }
@@ -121,7 +121,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_references_every_scene_renders_as_committed_test
  * earlier steps. Checked by giving a guided closure its own density in place of its mixture's,
  * which puts a pixel 7.7 errors from the twin.
  **/
-BOOST_AUTO_TEST_CASE(moya_paths_references_the_guided_room_agrees_with_its_unguided_twin_test) {
+BOOST_AUTO_TEST_CASE(moya_pathreferences_the_guided_room_agrees_with_its_unguided_twin_test) {
     const film::Snapshot guided = rendered("guiding-room", {});
     const film::Snapshot unguided = rendered("guiding-room", references::option("guiding", scene::Value::integer(0)));
     BOOST_TEST(guided.values != unguided.values);
@@ -132,7 +132,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_references_the_guided_room_agrees_with_its_ungui
 // a light twice as bright fails the comparison in every scene, so the comparison sees a change of
 // light and not only a change of picture. RI's constant surface emits its colour, and is the only
 // light of a scene that has no other, so it is twice as bright too
-BOOST_AUTO_TEST_CASE(moya_paths_references_a_brighter_light_fails_the_comparison_test) {
+BOOST_AUTO_TEST_CASE(moya_pathreferences_a_brighter_light_fails_the_comparison_test) {
     for (const std::string & name : references::pathScenes()) {
         BOOST_TEST_CONTEXT(name) {
             const film::Snapshot brighter = rendered(name, [](scene::Scene & scene) {
@@ -157,7 +157,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_references_a_brighter_light_fails_the_comparison
 
 // a base of half the weight fails the comparison in every material scene, so the comparison sees
 // a change of material and not only a change of light
-BOOST_AUTO_TEST_CASE(moya_paths_references_a_changed_material_fails_the_comparison_test) {
+BOOST_AUTO_TEST_CASE(moya_pathreferences_a_changed_material_fails_the_comparison_test) {
     for (const char * name : kMaterialScenes) {
         BOOST_TEST_CONTEXT(name) {
             const film::Snapshot halved = rendered(name, [](scene::Scene & scene) {
@@ -177,7 +177,7 @@ BOOST_AUTO_TEST_CASE(moya_paths_references_a_changed_material_fails_the_comparis
 // a changed medium fails the comparison in every scene of media or subsurface, so the comparison
 // sees a change of medium and not only a change of light. Each VDF's coefficients are four times
 // as large, and each subsurface colour a surface sets is halved
-BOOST_AUTO_TEST_CASE(moya_paths_references_a_changed_medium_fails_the_comparison_test) {
+BOOST_AUTO_TEST_CASE(moya_pathreferences_a_changed_medium_fails_the_comparison_test) {
     for (const char * name : kMediaScenes) {
         BOOST_TEST_CONTEXT(name) {
             const film::Snapshot changed = rendered(name, [](scene::Scene & scene) {

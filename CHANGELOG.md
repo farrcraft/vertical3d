@@ -94,6 +94,8 @@ that section to its version, and the section becomes the release's notes.
 
 ### Changed
 
+- moya's CPU libraries are optimised in a Debug build under GCC and Clang, so moya's test suites run
+  several times faster there.
 - A USD export writes half a turn as 180 degrees, never as -180, which is the same turn.
 - The editor computes an item again only when something it depends on changes. Scenes evaluate as
   before.
