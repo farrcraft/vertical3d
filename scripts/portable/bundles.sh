@@ -111,9 +111,17 @@ limited() {
     return "$code"
 }
 
-# The libraries a program loaded, by the paths dyld printed into a file
+# Runs a command as limited does, with dyld printing each library it loads. The variable is given to
+# the command alone, since limited's own sleep would print its libraries too.
+traced() {
+    limited env DYLD_PRINT_LIBRARIES=1 "$@"
+}
+
+# The libraries a program loaded, by the paths dyld printed into a file. A program and one it
+# started can print at once, so a line can begin with a part of another. Its last path is the whole
+# one.
 loaded() {
-    sed -n 's/^dyld\[[0-9]*\]: <[^>]*> //p' "$1"
+    sed -n 's/^.*dyld\[[0-9]*\]: <[^>]*> //p' "$1"
 }
 
 # Prints the libraries in a file of dyld's that are not macOS's, the bundle's or lavapipe's
@@ -138,7 +146,7 @@ through_link() {
     shift 4
     output="$pictures/$(echo "$name" | tr ' ,' '--').txt"
     ln -sfn "$bundles/$bundle/Contents/MacOS/$program" "$links/$program"
-    (cd "$pictures" && DYLD_PRINT_LIBRARIES=1 limited "$links/$program" "$@") > "$output" 2>&1 || code=$?
+    (cd "$pictures" && traced "$links/$program" "$@") > "$output" 2>&1 || code=$?
     {
         echo
         echo "==================== $name"
@@ -202,10 +210,12 @@ check_files() {
     result "$bundle is signed ad hoc, and verifies" "$code" "$(tail -n 1 "$log")"
 }
 
-# Checks that an app loaded Vulkan's loader and the driver from its bundle, from what dyld printed
+# Checks that an app loaded Vulkan's loader and the driver from its bundle, from what dyld printed.
+# dyld prints the file a link leads to, and libvulkan.1.dylib is a link to a name with the whole
+# version, so the loader is looked for by the start of its name.
 check_driver() {
     local bundle="$1" output="$2" library missing=""
-    for library in libvulkan.1.dylib libvulkan_kosmickrisp.dylib; do
+    for library in libvulkan.1. libvulkan_kosmickrisp.dylib; do
         if ! loaded "$output" | grep -F "$bundles/$bundle/Contents/" | grep -F "$library" > /dev/null; then
             missing="$missing $library"
         fi
@@ -230,7 +240,7 @@ check_app() {
     if [ -n "$lavapipe" ]; then
         # No device is found on such a machine, so how the app ends says nothing
         output="$pictures/$program-driver.txt"
-        (cd "$pictures" && DYLD_PRINT_LIBRARIES=1 limited "$links/$program" --capture "$pictures/$program-driver.png") > "$output" 2>&1 || true
+        (cd "$pictures" && traced "$links/$program" --capture "$pictures/$program-driver.png") > "$output" 2>&1 || true
     fi
     check_driver "$bundle" "$output"
 
