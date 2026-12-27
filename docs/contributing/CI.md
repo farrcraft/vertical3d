@@ -88,7 +88,7 @@ each has six hours, the longest a hosted job may run.
 | portable `clang (rgb)` | Ubuntu | moya's RGB build and its suite under both sanitizers | 16 min | 75 |
 | portable `clang (fuzz)` | Ubuntu | Each fuzz target, fuzzed for 60 seconds | 6 min | 20 |
 | portable `arm64` | Ubuntu on arm64 | moya and its suite under both sanitizers, with the CPU device's Advanced SIMD library | — | 75 |
-| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | — | 60 |
+| portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | 11 min | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
 | long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | — | 180 |

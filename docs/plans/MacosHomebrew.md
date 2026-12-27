@@ -130,7 +130,7 @@ the options before the record is drafted. Projects worth reading:
 | [3](#step-3--the-record-how-homebrew-installs-it) | The record: how Homebrew installs it | `docs/adr` | **0309** | accepted |
 | [4](#step-4--the-record-macos-in-ci) | The record: macOS in CI | `docs/adr` | **0310** | accepted |
 | [5](#step-5--the-dependencies-on-arm64-osx) | The dependencies on `arm64-osx` | `vcpkg.json`, `ports`, `triplets` | 0304 | done |
-| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | in progress |
+| [6](#step-6--the-platform-free-libraries-with-apple-clang) | The platform-free libraries with Apple Clang | `api`, `CMakeLists.txt` | 0310 | done |
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | done |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | done |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
@@ -296,7 +296,7 @@ with Apple's Clang and libc++. Each fault found is fixed in the library, not by 
 Apple. ADR-0160's oldest Clang is checked against the version Apple's toolchain on the runner
 matches.
 
-**State, 2026-12-23.** Built on the runner. One suite of 21 hangs there.
+**State, 2026-12-26. Done.** Every suite passes on the runner.
 
 * **The job.** portable.yml's `macos` job runs build.sh's `libraries` stage on `macos-26`,
   with Apple's Clang and libc++, under both sanitizers, from the `arm64-osx` packages that step
@@ -317,7 +317,9 @@ matches.
   Boost.Filesystem's uninstrumented code changes. The suite passes with that check off, and
   hung after the report with it on, with no `atos` running. build.sh and mac.sh now turn the
   check off and have a report exit rather than abort.
-* **Left.** A run of the job that passes, with its time recorded here.
+* **Passed on pull request 42, 2026-12-26.** All 22 suites pass, in 14 seconds, and the whole job
+  took 11 minutes 25 seconds, with Apple Clang 21.0.0 (clang-2100.1.1.101).
+* **Left.** Nothing.
 
 ### Step 7 — moya's CPU device on arm64
 
@@ -548,9 +550,11 @@ is recorded in the state note.
   each app from its own, and check that the loader finds the driver inside. The tree builds no
   bundle yet, so step 11 adds that to whole.yml's `macos` job with its install test.
 * **Files.** `whole.yml`, `long.yml`, `portable.yml`, `whole.sh`, CI.md, Build.md and Testing.md.
-* **Left.** A run of both `macos` jobs that passes, once packages.yml has filled the feed with the
-  macOS packages step 8 changed. Its label is `long-checks`. Record here, and in CI.md's table,
-  each job's time, and the free disk whole.yml's job prints. Then lower its limit to suit. The run
+* **The first run, on pull request 42, 2026-12-26.** packages.yml filled the feed with `arm64-osx`
+  in 2 hours 12 minutes, and portable.yml's job passed. GitHub had no macOS runner free for
+  whole.yml's job, and cancelled it after 15 minutes, before it started.
+* **Left.** A run of whole.yml's `macos` job that passes. Its label is `long-checks`. Record here,
+  and in CI.md's table, its time, and the free disk it prints. Then lower its limit to suit. The run
   also shows what no local check can: whether the window suites open their windows on the runner's
   desktop, and whether 7 GB of memory is enough for the build.
 
