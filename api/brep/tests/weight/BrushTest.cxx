@@ -152,6 +152,25 @@ BOOST_AUTO_TEST_CASE(stroke_is_the_same_however_it_is_drawn_test) {
 }
 
 /**
+ * A stroke whose brush was lifted begins a new line, and reaches nothing between the two. What it
+ * reached before stays reached.
+ **/
+BOOST_AUTO_TEST_CASE(stroke_lifted_reaches_nothing_between_test) {
+    const boost::shared_ptr<BRep> mesh = meshed(row(6, { 0.0F, 1.0F }));
+    const Brush brush{ .falloff = Brush::Falloff::Constant, .radius = 0.5F };
+    auto stroke = brush::Stroke::on(*mesh, STILL, brush, std::nullopt);
+    BOOST_REQUIRE(stroke.has_value());
+    stroke->lift();
+    BOOST_REQUIRE(stroke->to({ 1.0F, 0.0F, 0.0F }).has_value());
+    stroke->lift();
+    BOOST_REQUIRE(stroke->to({ 4.0F, 0.0F, 0.0F }).has_value());
+    using Places = std::set<std::array<float, 3>>;
+    BOOST_CHECK((reached(*mesh, stroke->shares()) == Places{ { 1.0F, 0.0F, 0.0F }, { 4.0F, 0.0F, 0.0F } }));
+    BOOST_REQUIRE(stroke->to({ 5.0F, 0.0F, 0.0F }).has_value());
+    BOOST_CHECK((reached(*mesh, stroke->shares()) == Places{ { 1.0F, 0.0F, 0.0F }, { 4.0F, 0.0F, 0.0F }, { 5.0F, 0.0F, 0.0F } }));
+}
+
+/**
  * The radius is measured where the mesh is placed, and the middle of the brush is on the surface
  * nearest to the place given. A place farther from the surface than the radius reaches nothing.
  **/

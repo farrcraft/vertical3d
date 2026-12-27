@@ -1,7 +1,7 @@
 # Picking and manipulators
 
-How a click finds an object or one of its parts, and how a manipulator's handles move the
-selection.
+How a click finds an object or one of its parts, how a manipulator's handles move the selection,
+and how a drag paints weights.
 
 ## Picking
 
@@ -337,3 +337,41 @@ holds is a 2D joint, only the handles that stay in the plane are drawn and grabb
 
 While auto key is on, a drag of a 2D joint keys only the numbers it changed.
 `manipulator::FlatJoint` does this for a `Target`, through `flat::compose()` and `flat::localise()`.
+
+## The weight brush
+
+`tool::WeightBrush` paints the weights of the selected mesh by a drag. The arithmetic is
+`v3d::brep::weight::brush`'s, which [Scene.md](Scene.md#weights) describes. The change is made by
+`command::weight::paint()`, as a scripted stroke's is. The tool turns the cursor into places on the
+mesh, and shows the result as it goes.
+
+- **Turning it on.** `brush::on` or one of `brush::add`, `remove`, `replace` and `smooth` does,
+  through `Tools::paint()`. That puts the manipulators and a latched camera move away. Choosing a
+  transform mode turns the brush off. While it is on, every view that shows meshes shows weights.
+- **What it paints.** The one selected mesh, in the group `view::weight::Shown` has the views show
+  it by. With a mesh to paint, a press anywhere in the view is the brush's, so a stroke may begin
+  beside the mesh and a miss does not clear the selection. With no mesh selected, or several, the
+  press goes on to the tools behind it, and a click selects. The router offers a press to the
+  camera, the brush, the manipulator and the select tool, in that order.
+- **Where a stroke goes.** `tool::Surface` holds the triangles of the mesh as it was shown at the
+  press, in the world. The brush casts a ray at them every 8 pixels along the drag. Where the ray
+  misses, `Stroke::lift()` ends the line, so a drag that leaves the mesh and comes back paints
+  nothing between. A skin follows its new weights during the stroke, but the brush stays on the
+  surface it began on.
+- **What it reaches.** In a view that culls the backs of faces, the brush lies on and reaches only
+  the faces that face the view. In any other view it reaches both sides.
+- **When it paints.** `motion()` and `button()` only note where the cursor went.
+  `WeightBrush::update()` runs once a frame, before the frame is drawn. It takes back what the
+  stroke changed, paints the stroke again as far as it has come, and keeps the change. The release
+  records the last one, so the drag is one step of the history. The console lists no line for it.
+- **Ending it early.** Escape calls `cancel()`, which puts the weights back. Opening another project
+  does as well. A stroke whose mesh something else changes, such as an undo, is dropped and leaves
+  that change.
+- **The settings.** `brush::set` sets each by name, and [Scripting.md](Scripting.md#weights) lists
+  them. The radius is in the world's units. Until one is chosen, it is a tenth of the longest side
+  of the first mesh the brush is used on. A step makes it 1.25 times larger, and a step of strength
+  is 0.1. A stroke keeps the settings it began with. A lock on a group the mesh does not have is
+  passed over. The settings belong to the session, and no document holds them.
+- **How it is drawn.** `view::weight::draw()` draws a `Cursor` flat on the surface, over everything
+  else, in the view the cursor is in. The outer ring is the radius, and the inner one is the
+  strength's share of it.

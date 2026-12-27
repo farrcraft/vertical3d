@@ -11,6 +11,10 @@
 #include <optional>
 #include <string>
 
+namespace v3d::editor::view {
+class ViewPort;
+};  // namespace v3d::editor::view
+
 /**
  * How a view shows the weights of a mesh's points: as colours on its surface, and as marks at the
  * points that need work.
@@ -30,6 +34,7 @@ struct Shown final {
 
     std::string group{};            /**< the chosen group's name, or empty for none **/
     unsigned int limit = LIMIT;     /**< a point in more groups than this is marked, or 0 to mark none for it **/
+    bool brushing = false;          /**< whether a brush that paints weights is on **/
 
     /**
      * @return the place of the group a mesh is shown by: the chosen one, or the mesh's only one
@@ -37,6 +42,12 @@ struct Shown final {
      *         is
      **/
     std::optional<v3d::brep::Index> of(const v3d::brep::BRep& mesh) const;
+
+    /**
+     * @return whether a view shows weights: it shows meshes, and either it is told to show weights
+     *         or a brush is on. A rendered view never does, since its picture has none
+     **/
+    bool in(const ViewPort& view) const;
 };
 
 };  // namespace v3d::editor::view::weight

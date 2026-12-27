@@ -110,6 +110,8 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `weight::mirror` | `item`, `parts`, `from`, `to`, `axis`, `offset`, `normalize`, `locked` | [Weights](#weights) |
 | `weight::copy` | `item`, `parts`, `from`, `normalize`, `locked` | [Weights](#weights) |
 | `weight::paint` | `item`, `group`, `stroke`, `brush`, `radius`, `strength`, `falloff`, `weight`, `eye`, `toward`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
+| `brush::set` | `brush`, `radius`, `strength`, `falloff`, `weight`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
+| `brush::on`, `brush::add`, `brush::remove`, `brush::replace`, `brush::smooth` | | [Weights](#weights) |
 | `view::weights` | `group`, `limit` | [Weights](#weights) |
 | `weight::automatic` | `item`, `parts`, `deformer`, `groups`, `resolution`, `falloff`, `locked` | [Weights](#weights) |
 | `select::weight_group` | `item`, `group` | [Weights](#weights) |
@@ -442,6 +444,12 @@ the command leaves them. A script that sets every weight of a mesh, one group af
   plane square to it at `offset`, which is 0.
 - **What stays.** `locked` and `normalize` are as for the other commands. `limit` is how many groups
   a point the stroke reaches may be in. With none given there is no limit.
+
+**The brush a drag paints with.** `brush::on` turns on the brush, and `brush::add`, `remove`,
+`replace` and `smooth` turn on one of that kind. `brush::set` sets it, and does not turn it on. Its
+parameters are those of `weight::paint`, and what is left out stays as it was. The mirror `""` and
+the limit 0 take the mirror and the limit away. None of these is a step of the history.
+[PickingAndManipulators.md](PickingAndManipulators.md#the-weight-brush) describes the tool.
 
 `view::weights` chooses the `group` whose weights the views show, and how many groups a point may be
 in before a view marks it, the `limit`. The group `""` chooses none, and the limit 0 marks no point

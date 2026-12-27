@@ -29,11 +29,12 @@ class Dabs;
 /**
  * A brush drawn over a mesh, and how much of it has reached each point.
  *
- * The stroke is a line of places in space. The brush is set down on the mesh's surface at each
- * place, and at steps of a small part of its radius between them. Each time its middle is the
- * nearest place on the surface, which is no farther than the radius or the brush reaches nothing. A
- * point's share is the greatest any of these gave it. A point the stroke crosses twice therefore
- * counts once, and neither the speed of a drag nor the number of its places changes the result.
+ * The stroke is one or more lines of places in space. The brush is set down on the mesh's surface
+ * at each place, and at steps of a small part of its radius between them. Each time its middle is
+ * the nearest place on the surface, which is no farther than the radius or the brush reaches
+ * nothing. A point's share is the greatest any of these gave it. A point the stroke crosses twice
+ * therefore counts once, and neither the speed of a drag nor the number of its places changes the
+ * result.
  *
  * Unless the brush goes through, it follows the surface: it reaches a point only across triangles
  * that touch within its radius. A finger beside the one that is painted is then not reached. With
@@ -78,6 +79,12 @@ class Stroke final {
      * @return nothing, or why it was not drawn: the place is not finite, or is too many steps away
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> to(const glm::vec3& place);
+
+    /**
+     * Lift the brush off the mesh. The next place begins a new line, and nothing between it and the
+     * last one is reached.
+     **/
+    void lift() noexcept;
 
     /**
      * @return each vertex's share of the brush so far, 0 for one it has not reached

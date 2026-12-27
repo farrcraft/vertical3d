@@ -13,6 +13,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/view/weight/Cursor.h>
 #include <vertical3d/src/view/weight/Marks.h>
 #include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/tests/support/Arms.h>
@@ -26,6 +27,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -104,6 +106,51 @@ BOOST_AUTO_TEST_CASE(a_view_shows_weights_when_told_to) {
     BOOST_CHECK(view.visible().weights);
     view.display().shading = v3d::editor::view::Shading::Rendered;
     BOOST_CHECK(!view.visible().weights);
+}
+
+/**
+ * A view that shows meshes shows weights while a brush is on, unless it is rendered.
+ **/
+BOOST_AUTO_TEST_CASE(a_view_shows_weights_while_a_brush_is_on) {
+    using v3d::editor::view::ViewPort;
+    ViewPort view("view", v3d::type::camera::Profile("view"));
+    weight::Shown shown;
+    BOOST_CHECK(!shown.in(view));
+    view.show(ViewPort::SHOW_WEIGHTS, true);
+    BOOST_CHECK(shown.in(view));
+    view.show(ViewPort::SHOW_WEIGHTS, false);
+    shown.brushing = true;
+    BOOST_CHECK(shown.in(view));
+    view.show(ViewPort::SHOW_MESH, false);
+    BOOST_CHECK(!shown.in(view));
+    view.show(ViewPort::SHOW_MESH, true);
+    view.display().shading = v3d::editor::view::Shading::Rendered;
+    BOOST_CHECK(!shown.in(view));
+}
+
+/**
+ * A brush is drawn as a ring as wide as it reaches and one inside it for its strength, flat on the
+ * surface. A brush with no strength has one ring.
+ **/
+BOOST_AUTO_TEST_CASE(a_brush_is_drawn_as_two_rings) {
+    const glm::vec3 middle(1.0F, 2.0F, 3.0F);
+    for (const glm::vec3& normal : { glm::vec3(1.0F, 0.0F, 0.0F), glm::vec3(0.0F, 1.0F, 0.0F), glm::vec3(0.0F, 0.6F, -0.8F) }) {
+        v3d::render::realtime::canvas::Line canvas;
+        weight::draw({ .middle = middle, .normal = normal, .radius = 2.0F, .strength = 0.25F }, &canvas);
+        std::size_t outer = 0;
+        for (const v3d::render::realtime::canvas::Line::Vertex& vertex : canvas.vertices()) {
+            const glm::vec3 apart = glm::vec3(vertex.position) - middle;
+            BOOST_CHECK_SMALL(glm::dot(apart, normal), 1.0e-5F);
+            const bool wide = glm::length(apart) > 1.0F;
+            BOOST_CHECK_CLOSE(glm::length(apart), wide ? 2.0F : 0.5F, 0.01F);
+            outer += wide ? 1 : 0;
+        }
+        BOOST_CHECK_GT(outer, 0U);
+        BOOST_CHECK_EQUAL(canvas.vertices().size(), 2 * outer);
+        canvas.clear();
+        weight::draw({ .middle = middle, .normal = normal, .radius = 2.0F, .strength = 0.0F }, &canvas);
+        BOOST_CHECK_EQUAL(canvas.vertices().size(), outer);
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

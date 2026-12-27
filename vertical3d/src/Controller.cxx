@@ -66,14 +66,9 @@
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/CameraLock.h>
-#include <vertical3d/src/tool/Router.h>
-#include <vertical3d/src/tool/Select.h>
-#include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/AreaLayout.h>
 #include <vertical3d/src/view/AreaViews.h>
-#include <vertical3d/src/store/Paths.h>
 #include <vertical3d/src/view/AxisEnd.h>
-#include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ViewOverlay.h>
@@ -300,21 +295,9 @@ view::AreaViews::Made Controller::makeView(const view::AreaLayout::Editor& edito
 /**
  **/
 void Controller::buildTools() {
-    const boost::shared_ptr<scene::Scene>& scene = document_->scene();
-    toolset_.camera = boost::make_shared<tool::CameraControl>();
+    tools_ = toolset_.make(document_, logger(), [this](const std::string& message) { std::ignore = reporter_.refuse(message); });
     cameraLock_ = boost::make_shared<tool::CameraLock>(document_->history());
     toolset_.camera->watch([this](view::ViewPort& view, tool::CameraControl::Navigated what) { navigated(view, what); });
-    toolset_.select = boost::make_shared<tool::Select>(scene, logger());
-    toolset_.figures = boost::make_shared<view::figure::Figures>(
-        [this](const std::string& path) { return store::fileOf(path, document_->project()->directory()); },
-        [this](const std::string& message) { std::ignore = reporter_.refuse(message); });
-    toolset_.select->figures(toolset_.figures);
-    toolset_.transform = boost::make_shared<tool::Transform>(scene, logger());
-    toolset_.transform->commands(document_->history());
-    tools_ = boost::make_shared<tool::Router>();
-    tools_->add(toolset_.camera);
-    tools_->add(toolset_.transform);
-    tools_->add(toolset_.select);
 }
 
 /**
@@ -334,6 +317,7 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     renderer_->scene(document_->scene());
     renderer_->transformTool(toolset_.transform);
     renderer_->selectTool(toolset_.select);
+    renderer_->weightBrush(toolset_.brush);
     renderer_->figures(toolset_.figures);
     renderer_->weights(toolset_.weights);
     reporter_.notices = boost::make_shared<control::chrome::Notices>();
@@ -708,7 +692,7 @@ control::chrome::Status Controller::status() const {
     control::chrome::Status made;
     const boost::shared_ptr<view::ViewPort> view = places_.activeView();
     const bool perspective = view && view->camera() && !view->camera()->orthographic();
-    made.buttons = control::chrome::StatusBar::buttons(*toolset_.camera, *toolset_.transform, *toolset_.select, perspective);
+    made.buttons = control::chrome::StatusBar::buttons(*toolset_.camera, *toolset_.transform, *toolset_.select, perspective, toolset_.brush.get());
     made.selection = control::chrome::StatusBar::selection(*document_->scene(), toolset_.select->mask());
     made.frame = control::chrome::StatusBar::frame(document_->scene()->timeline());
     made.rate = control::chrome::StatusBar::rate(statistics().mean());
@@ -722,6 +706,10 @@ bool Controller::quitRequested() {
     // Escape while a divider is held puts the divider back rather than quitting
     if (places_.pointer && places_.pointer->cancel()) {
         syncPointerShape();
+        return false;
+    }
+    // and while a stroke is drawn drops the stroke
+    if (toolset_.brush && toolset_.brush->cancel()) {
         return false;
     }
     if (!document_ || !document_->dirty()) {
@@ -828,6 +816,7 @@ std::expected<void, v3d::type::Failure> Controller::render() {
     }
     windows_.sync(shell_.screen()->shortcut(v3d::event::Event("area::maximise")), toolset_.select->mask());
     renderer_->status(status());
+    toolset_.brush->update();
     return renderer_->draw();
 }
 

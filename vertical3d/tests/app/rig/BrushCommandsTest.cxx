@@ -4,8 +4,10 @@
  */
 
 #include <api/brep/Index.h>
+#include <api/brep/weight/brush/Brush.h>
 #include <api/brep/weight/Edit.h>
 #include <api/event/Commands.h>
+#include <api/event/Event.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Reporter.h>
@@ -14,14 +16,20 @@
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/command/weight/Painting.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/script/Journal.h>
+#include <vertical3d/src/tool/CameraControl.h>
+#include <vertical3d/src/tool/Transform.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/tests/support/Arms.h>
 
 #include <cstddef>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -51,6 +59,18 @@ struct Desk {
         document = boost::make_shared<v3d::editor::document::Document>(reporter.logger, boost::filesystem::temp_directory_path() / "v3d_brush_commands");
         mesh = v3d::editor::test::arms(document->scene());
         mesh->selected(true);
+        std::ignore = tools.make(document, reporter.logger, [this](const std::string& reason) { std::ignore = reporter.refuse(reason); });
+    }
+
+    /** The commands that are drawn as chosen, among those the brush has. **/
+    std::vector<std::string> chosen() const {
+        std::vector<std::string> made;
+        for (const auto& [name, on] : table.checked()) {
+            if (on) {
+                made.push_back(name);
+            }
+        }
+        return made;
     }
 
     Desk(const Desk&) = delete;
@@ -193,6 +213,68 @@ BOOST_FIXTURE_TEST_CASE(a_stroke_that_cannot_be_painted_is_refused, Desk) {
     BOOST_CHECK_EQUAL(unpainted({}), "paint weights: a weight is one mesh's, so name the item or select it alone");
     BOOST_CHECK_EQUAL(this->look(), look);
     BOOST_CHECK_EQUAL(document->history()->undoDepth(), 0U);
+}
+
+/**
+ * Choosing a brush turns it on, in place of a manipulator and a latched camera move. The history
+ * does not hold it.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_chosen_brush_is_on, Desk) {
+    using v3d::editor::tool::CameraControl;
+    using v3d::editor::tool::Transform;
+    BOOST_CHECK(chosen().empty());
+    tools.transform->mode(Transform::Mode::Translate);
+    tools.camera->latch(CameraControl::CAMERA_MODE_DOLLY);
+    run("brush::on", {});
+    BOOST_CHECK(tools.brush->on());
+    BOOST_CHECK(tools.weights->brushing);
+    BOOST_CHECK(tools.transform->mode() == Transform::Mode::None);
+    BOOST_CHECK(tools.camera->latched() == CameraControl::CAMERA_MODE_NONE);
+    BOOST_CHECK((chosen() == std::vector<std::string>{ "brush::on", "brush::add" }));
+    tools.brush->on(false);
+    run("brush::smooth", {});
+    BOOST_CHECK((chosen() == std::vector<std::string>{ "brush::on", "brush::smooth" }));
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), 0U);
+}
+
+/**
+ * A setting that is left out stays as it is. No axis and a limit of 0 take the mirror and the limit
+ * away. The keys' commands step the radius and the strength.
+ **/
+BOOST_FIXTURE_TEST_CASE(the_brush_is_set_by_name, Desk) {
+    run("brush::set", { { "brush", "replace" }, { "radius", 0.75 }, { "strength", 0.25 }, { "falloff", "linear" }, { "weight", 0.5 }, { "through", true },
+        { "mirror", "x" }, { "offset", 2 }, { "locked", { "arm.L" } }, { "limit", 3 }, { "normalize", false } });
+    run("brush::set", { { "strength", 0.5 } });
+    const v3d::editor::command::weight::Painting set = tools.brush->painting();
+    BOOST_CHECK(set.brush.kind == v3d::brep::weight::brush::Brush::Kind::Replace);
+    BOOST_CHECK(set.brush.falloff == v3d::brep::weight::brush::Brush::Falloff::Linear);
+    BOOST_CHECK_EQUAL(set.brush.radius, 0.75F);
+    BOOST_CHECK_EQUAL(set.brush.strength, 0.5F);
+    BOOST_CHECK_EQUAL(set.brush.weight, 0.5F);
+    BOOST_CHECK(set.brush.through);
+    BOOST_CHECK(set.mirror.has_value());
+    BOOST_CHECK((set.locked == std::vector<std::string>{ "arm.L" }));
+    BOOST_CHECK(set.limit == std::optional<std::size_t>(3));
+    BOOST_CHECK(!set.whole);
+    BOOST_CHECK(!tools.brush->on());
+    run("brush::set", { { "mirror", "" }, { "limit", 0 }, { "locked", boost::json::array() } });
+    BOOST_CHECK(!tools.brush->painting().mirror.has_value());
+    BOOST_CHECK(!tools.brush->painting().limit.has_value());
+    BOOST_CHECK(tools.brush->painting().locked.empty());
+
+    BOOST_CHECK_EQUAL(refused("brush::set", { { "brush", "spray" } }), "set brush: spray is not a brush, which is add, remove, replace or smooth");
+    BOOST_CHECK_EQUAL(refused("brush::set", { { "radius", 0 } }), "set brush: the radius of a brush is a number above 0");
+    BOOST_CHECK_EQUAL(refused("brush::set", { { "limit", -1 } }), "set brush: the limit is 0 or more");
+    BOOST_CHECK_EQUAL(tools.brush->painting().brush.radius, 0.75F);
+
+    BOOST_CHECK(commands.invoke(v3d::event::Event("brush::larger")));
+    BOOST_CHECK_EQUAL(tools.brush->painting().brush.radius, 0.9375F);
+    BOOST_CHECK(commands.invoke(v3d::event::Event("brush::smaller")));
+    BOOST_CHECK_EQUAL(tools.brush->painting().brush.radius, 0.75F);
+    BOOST_CHECK(commands.invoke(v3d::event::Event("brush::stronger")));
+    BOOST_CHECK_CLOSE(tools.brush->painting().brush.strength, 0.6F, 0.01F);
+    BOOST_CHECK(commands.invoke(v3d::event::Event("brush::weaker")));
+    BOOST_CHECK_CLOSE(tools.brush->painting().brush.strength, 0.5F, 0.01F);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

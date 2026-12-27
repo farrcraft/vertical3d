@@ -25,6 +25,9 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | W | Modify > Move | Shows the Move manipulator |
 | E | Modify > Rotate | Shows the Rotate manipulator |
 | R | Modify > Scale | Shows the Scale manipulator |
+| B | Modify > Paint Weights > Brush | Turns on the brush that paints weights |
+| [, ] | Modify > Paint Weights > Smaller, Larger | Makes the brush smaller or larger |
+| Shift+[, Shift+] | Modify > Paint Weights > Weaker, Stronger | Makes the brush weaker or stronger |
 | I | Modify > Inset Face | Insets the selected faces |
 | J | Modify > Merge Vertices | Merges the selected vertices |
 | G | View > Show > Grid | Shows or hides the grid in the view |
@@ -61,9 +64,10 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | Ctrl+Page Up | Window > Previous Workspace | Shows the previous workspace |
 | Escape | File > Quit | Quits, asking first if the project has unsaved changes |
 
-Escape does something else in three cases. While the command search is open, it closes the
+Escape does something else in four cases. While the command search is open, it closes the
 search. While a divider is being dragged, it puts the divider back. While a node or a link of the
-pattern graph is being dragged, it drops the drag.
+pattern graph is being dragged, it drops the drag. While a stroke of the weight brush is being
+drawn, it takes the stroke back.
 
 ## Keys held with the mouse
 
@@ -83,6 +87,7 @@ cursor is over a view.
 |---|---|---|
 | Left click | A view | Selects what is under the cursor, or nothing |
 | Left drag on a handle | A view | Moves, turns or scales the selection |
+| Left drag | A view, with the weight brush on and a mesh selected | Paints the mesh's weights |
 | Left drag from empty space | A view | Draws a rectangle, and selects what is inside it |
 | Left drag | A view, with a move chosen on View > Navigate | Moves the camera that way |
 | Left click on a ball | A perspective view's navigation gizmo | Looks along that axis |

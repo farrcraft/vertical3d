@@ -43,7 +43,7 @@ figures_({ .reporter = parts.reporter, .document = parts.document, .choice = cho
 meshes_({ .reporter = parts.reporter, .document = parts.document }),
 outlines_({ .reporter = parts.reporter, .document = parts.document }),
 workspaces_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .choice = choice_ }),
-files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .transform = parts.tools.transform, .choice = choice_, .prompt = parts.prompt },
+files_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .tools = parts.tools, .choice = choice_, .prompt = parts.prompt },
     &workspaces_),
 playback_({ .reporter = parts.reporter, .document = parts.document, .playback = parts.playback }),
 render_({ .reporter = parts.reporter, .places = parts.places, .document = parts.document, .view = parts.renderView, .batch = parts.batch,

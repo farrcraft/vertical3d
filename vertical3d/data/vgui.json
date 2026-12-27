@@ -166,6 +166,23 @@
                   ]
                 },
                 {
+                  "label": "Paint Weights",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Brush", "type": "check", "context": "brush", "command": "on" },
+                    { "type": "separator" },
+                    { "label": "Add", "type": "radio", "context": "brush", "command": "add" },
+                    { "label": "Remove", "type": "radio", "context": "brush", "command": "remove" },
+                    { "label": "Replace", "type": "radio", "context": "brush", "command": "replace" },
+                    { "label": "Smooth", "type": "radio", "context": "brush", "command": "smooth" },
+                    { "type": "separator" },
+                    { "label": "Larger", "type": "action", "context": "brush", "command": "larger" },
+                    { "label": "Smaller", "type": "action", "context": "brush", "command": "smaller" },
+                    { "label": "Stronger", "type": "action", "context": "brush", "command": "stronger" },
+                    { "label": "Weaker", "type": "action", "context": "brush", "command": "weaker" }
+                  ]
+                },
+                {
                   "label": "Skin",
                   "type": "submenu",
                   "items": [
@@ -335,6 +352,7 @@
             { "label": "Move", "tooltip": "Move", "icon": "icon:move", "toggle": true, "context": "transform", "command": "translate" },
             { "label": "Rotate", "tooltip": "Rotate", "icon": "icon:rotate", "toggle": true, "context": "transform", "command": "rotate" },
             { "label": "Scale", "tooltip": "Scale", "icon": "icon:scale", "toggle": true, "context": "transform", "command": "scale" },
+            { "label": "Paint Weights", "tooltip": "Paint Weights", "icon": "icon:brush", "toggle": true, "context": "brush", "command": "on" },
             { "type": "separator" },
             { "label": "Extrude Face", "tooltip": "Extrude Face", "icon": "icon:extrude", "context": "transform", "command": "poly::extrude_face" },
             { "label": "Inset Face", "tooltip": "Inset Face", "icon": "icon:inset", "context": "transform", "command": "poly::inset_face" },

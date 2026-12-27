@@ -360,7 +360,7 @@ view or a tool. It is given places in space, a radius and a mesh, which may be f
 | Type or function | Does |
 |---|---|
 | `Brush` | The kind, `Add`, `Remove`, `Replace` or `Smooth`, with a radius, a strength, a falloff and the weight a `Replace` moves points toward |
-| `Stroke::on(shown, world, brush, eye)` | Begins a stroke on a mesh as it is shown. `to(place)` draws it on, and `shares()` is how much of the brush has reached each point, from 0 to 1 |
+| `Stroke::on(shown, world, brush, eye)` | Begins a stroke on a mesh as it is shown. `to(place)` draws it on, `lift()` has the next place begin a new line, and `shares()` is how much of the brush has reached each point, from 0 to 1 |
 | `Reflection::of(mesh, plane)` | Matches the points of the undeformed mesh across a plane. `across(shares)` is the stroke's mirror image |
 | `paint(mesh, coats, brush, keeping)` | Changes the weights by the shares, in one group or several at once. `Keeping` has the locked groups, the limit, and whether each point stays whole |
 
@@ -413,6 +413,8 @@ Group, Normalize, Smooth and Automatic. Select > Unweighted Points selects the p
   deformers, so the pose does not matter. The other side is painted in the group of the opposite
   name, such as `arm.R` for `arm.L`, which is added when the mesh does not have it. A group whose
   name has no side takes both.
+- **A drag of the brush in a view makes the same change.**
+  [PickingAndManipulators.md](PickingAndManipulators.md#the-weight-brush) describes the tool.
 - **A group taken out** leaves the points that were in it with their other weights, which are scaled
   to sum to one.
 - **Skins keep up with the groups.** Every [skin](#skins) of every item that shows the geometry
@@ -2187,12 +2189,14 @@ as `render::DisplayColours::baseOf()` gives it. That converts the colour to line
 to what the display can show, and encodes it. A colour or a weight that a texture, an attribute or a
 pattern feeds is drawn as its default. A face with no material keeps the mesh's own colour.
 
-**By weight.** A view whose `SHOW_WEIGHTS` flag is on draws a mesh by its points' weights in one
-group, in place of its colours and materials. `view::weight::Shown` says which group, for every
-view. A mesh that does not have the chosen group is drawn by its only one, and one that has several
-is drawn in its colours. A weight of 0 is blue, and the colour runs through cyan, green and yellow
-to red at 1. A copy of the mesh carries the weights in the red of its colour layer with an alpha of
-0, and the fragment shader finds the colour at each pixel. The colour is therefore right between two
+**By weight.** A view shows weights while its `SHOW_WEIGHTS` flag is on. Every view that shows
+meshes shows them while [the weight brush](PickingAndManipulators.md#the-weight-brush) is on. It
+draws a mesh by its points' weights in one group, in place of its colours and materials.
+`view::weight::Shown` says which group, for every view, and its `in()` whether a view shows weights.
+A mesh that does not have the chosen group is drawn by its only one, and one that has several is
+drawn in its colours. A weight of 0 is blue, and the colour runs through cyan, green and yellow to
+red at 1. A copy of the mesh carries the weights in the red of its colour layer with an alpha of 0,
+and the fragment shader finds the colour at each pixel. The colour is therefore right between two
 points as well. Each group shown has an upload of its own. A rendered view does not show weights.
 
 `view::weight::mark()` draws a small box round each point that needs work, over the surfaces. A

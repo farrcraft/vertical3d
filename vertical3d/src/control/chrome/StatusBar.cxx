@@ -11,6 +11,7 @@
 #include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/Topology.h>
+#include <api/brep/weight/brush/Brush.h>
 #include <api/ui/paint/Type.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
@@ -24,11 +25,13 @@
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <optional>
 #include <string>
@@ -43,13 +46,17 @@ namespace v3d::editor::control::chrome {
 /**
  **/
 std::vector<Status::Button> StatusBar::buttons(const tool::CameraControl& camera, const tool::Transform& transform, const tool::Select& select,
-    bool perspective) {
+    bool perspective, const tool::WeightBrush* brush) {
     std::vector<Status::Button> made;
     const auto left = [&made](const std::string& action, const std::string& modifier) {
         made.push_back({ .name = "Left", .action = action, .icon = std::string(LEFT_ICON), .modifier = modifier });
     };
     if (const std::optional<std::string> driven = cameraMove(camera.mode())) {
         left(*driven, std::string());
+    } else if (brush != nullptr && brush->on()) {
+        left(brush->subject() ? painting(*brush) : "Select a mesh to paint", std::string());
+        left("Dolly", "Alt");
+        left("Truck", "Ctrl");
     } else {
         std::string action = select.adding() ? "Add or remove" : "Select";
         if (const std::optional<std::string> verb = handles(transform.mode())) {
@@ -178,6 +185,28 @@ std::optional<std::string> StatusBar::cameraMove(tool::CameraControl::CameraMode
             break;
     }
     return std::nullopt;
+}
+
+/**
+ **/
+std::string StatusBar::painting(const tool::WeightBrush& brush) {
+    const v3d::brep::weight::brush::Brush& held = brush.painting().brush;
+    std::string made;
+    switch (held.kind) {
+        case v3d::brep::weight::brush::Brush::Kind::Add:
+            made = "Add weight";
+            break;
+        case v3d::brep::weight::brush::Brush::Kind::Remove:
+            made = "Remove weight";
+            break;
+        case v3d::brep::weight::brush::Brush::Kind::Replace:
+            made = "Replace weight";
+            break;
+        case v3d::brep::weight::brush::Brush::Kind::Smooth:
+            made = "Smooth weight";
+            break;
+    }
+    return made + std::string(PART_GAP) + std::format("Radius {:.3g}", held.radius) + std::string(PART_GAP) + std::format("Strength {:.2g}", held.strength);
 }
 
 /**

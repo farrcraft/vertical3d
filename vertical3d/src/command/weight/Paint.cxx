@@ -25,6 +25,7 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Change.h"
@@ -42,17 +43,23 @@ namespace brush = v3d::brep::weight::brush;
 /**
  * Add the mirror image of a stroke to what it paints: in the group on the other side, or in the one
  * it paints already when that has no side.
+ * @param reflection the mesh matched across the plane, or null to match it here
  * @return nothing, or why there is no image
  **/
-std::expected<void, v3d::type::Failure> mirror(brep::BRep* mesh, const std::string& group, const v3d::type::geometry::Plane& plane, std::vector<brush::Coat>* coats) {
-    const std::expected<brush::Reflection, v3d::type::Failure> reflection = brush::Reflection::of(*mesh, plane);
-    if (!reflection) {
-        return std::unexpected(reflection.error());
+std::expected<void, v3d::type::Failure> mirror(brep::BRep* mesh, const std::string& group, const v3d::type::geometry::Plane& plane,
+    const brush::Reflection* reflection, std::vector<brush::Coat>* coats) {
+    std::optional<brush::Reflection> made;
+    if (reflection == nullptr) {
+        std::expected<brush::Reflection, v3d::type::Failure> matched = brush::Reflection::of(*mesh, plane);
+        if (!matched) {
+            return std::unexpected(matched.error());
+        }
+        reflection = &made.emplace(std::move(*matched));
     }
     brush::Coat& first = coats->front();
     const std::vector<float> image = reflection->across(first.shares);
-    const bool matched = std::ranges::any_of(image, [](float share) { return share > 0.0F; });
-    if (!matched) {
+    const bool reached = std::ranges::any_of(image, [](float share) { return share > 0.0F; });
+    if (!reached) {
         return {};
     }
     const std::optional<std::string> opposite = brep::weight::oppositeOf(group);
@@ -103,7 +110,7 @@ std::expected<std::vector<float>, v3d::type::Failure> stroked(const Change::Subj
 
 /**
  **/
-Change::Made paint(const Change::Subject& subject, const Painting& painting, const std::vector<float>& shares) {
+Change::Made paint(const Change::Subject& subject, const Painting& painting, const std::vector<float>& shares, const brush::Reflection* reflection) {
     return Change::make(subject, "paint weights", [&](brep::BRep* mesh) -> std::expected<std::string, v3d::type::Failure> {
         brush::Keeping keeping{ .limit = painting.limit, .whole = painting.whole };
         for (const std::string& group : painting.locked) {
@@ -119,7 +126,7 @@ Change::Made paint(const Change::Subject& subject, const Painting& painting, con
         }
         std::vector<brush::Coat> coats{ { .group = *place, .shares = shares } };
         if (painting.mirror) {
-            if (const auto mirrored = mirror(mesh, painting.group, *painting.mirror, &coats); !mirrored) {
+            if (const auto mirrored = mirror(mesh, painting.group, *painting.mirror, reflection, &coats); !mirrored) {
                 return std::unexpected(mirrored.error());
             }
         }

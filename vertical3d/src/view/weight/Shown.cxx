@@ -8,6 +8,8 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/weight/Groups.h>
+#include <vertical3d/src/view/Shading.h>
+#include <vertical3d/src/view/ViewPort.h>
 
 #include <optional>
 
@@ -21,6 +23,13 @@ std::optional<v3d::brep::Index> Shown::of(const v3d::brep::BRep& mesh) const {
         found = 0;
     }
     return found;
+}
+
+/**
+ **/
+bool Shown::in(const ViewPort& view) const {
+    const ViewPort::Visible visible = view.visible();
+    return visible.meshes && (visible.weights || (brushing && view.display().shading != Shading::Rendered));
 }
 
 };  // namespace v3d::editor::view::weight

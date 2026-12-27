@@ -1,6 +1,15 @@
 // The commands a script can run in the editor. The editor writes this file from its own
 // commands, and a test checks the two agree.
 
+declare namespace brush {
+    function add(): void;
+    function on(): void;
+    function remove(): void;
+    function replace(): void;
+    function set(args?: { brush?: string; radius?: number; strength?: number; falloff?: string; weight?: number; through?: boolean; mirror?: string; offset?: number; locked?: string[]; limit?: number; normalize?: boolean }): void;
+    function smooth(): void;
+}
+
 declare namespace console {
     function log(...values: unknown[]): void;
 }

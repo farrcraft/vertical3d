@@ -166,6 +166,7 @@ v3d_add_test(vertical3d
 	"tool/SelectTest.cxx"
 	"tool/RouterTest.cxx"
 	"tool/TransformTest.cxx"
+	"tool/WeightBrushTest.cxx"
 
 	"manipulator/FlatJointTest.cxx"
 	"manipulator/ManipulatorTest.cxx"

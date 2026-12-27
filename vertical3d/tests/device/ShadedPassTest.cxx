@@ -17,6 +17,7 @@
 #include <api/brep/Primitives.h>
 #include <api/brep/Topology.h>
 #include <api/brep/Vertex.h>
+#include <api/brep/weight/brush/Brush.h>
 #include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Groups.h>
 #include <api/image/Image.h>
@@ -36,11 +37,13 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Look.h>
+#include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -56,6 +59,7 @@
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -493,6 +497,50 @@ BOOST_AUTO_TEST_CASE(a_mesh_with_no_weights_shown_keeps_its_colours) {
         BOOST_CHECK(middle(&headless, &shaded, scene, display, "shaded_weightless", 0, &shown) != expected);
         BOOST_CHECK(middle(&headless, &shaded, scene, display, "shaded_weightless") == expected);
     }
+}
+
+/**
+ * The colours a view draws change under the brush as a stroke is drawn, and go back when it is
+ * undone. The weights are not kept whole, since a point in one group would then be wholly in it. A
+ * view that is not told to show weights shows them while the brush is on.
+ **/
+BOOST_AUTO_TEST_CASE(a_stroke_changes_the_colours_a_view_draws) {
+    using v3d::brep::weight::brush::Brush;
+    using v3d::editor::view::ViewPort;
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> item = boost::make_shared<v3d::editor::scene::item::Mesh>(facing());
+    BOOST_REQUIRE(v3d::brep::weight::addGroup(*item->geometry(), "arm").has_value());
+    scene->add(item);
+    item->selected(true);
+    const boost::shared_ptr<ViewPort> view = boost::make_shared<ViewPort>("view", camera().profile());
+    view->resize(glm::vec4(0.0F, 0.0F, size, size));
+    const boost::shared_ptr<v3d::editor::view::weight::Shown> shown = boost::make_shared<v3d::editor::view::weight::Shown>();
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    v3d::editor::tool::WeightBrush brush({ .scene = scene, .commands = history, .shown = shown, .refuse = [](const std::string& reason) { BOOST_ERROR(reason); } });
+    brush.view(view);
+    brush.painting({ .brush = { .kind = Brush::Kind::Add, .falloff = Brush::Falloff::Constant, .radius = 4.0F, .strength = 0.5F }, .whole = false });
+    const auto drawn = [&](const std::string& name) {
+        return middle(&headless, &shaded, *scene, view->display(), name, 0, shown->in(*view) ? shown.get() : nullptr);
+    };
+
+    const glm::vec4 own = drawn("shaded_brush_off");
+    BOOST_CHECK(own != glm::vec4(0.0F, 0.0F, 0.0F, 1.0F));
+    brush.on(true);
+    const glm::vec4 none = drawn("shaded_brush_none");
+    BOOST_CHECK(none.b > 0.7F && none.r < 0.2F && none.g < 0.3F);
+    const glm::vec2 centre(static_cast<float>(size) / 2.0F);
+    brush.button(1, true, centre);
+    brush.update();
+    const glm::vec4 half = drawn("shaded_brush_half");
+    BOOST_CHECK(half.g > 0.6F && half.r < 0.4F && half.b < 0.4F);
+    brush.button(1, false, centre);
+    BOOST_CHECK(drawn("shaded_brush_half") == half);
+    BOOST_REQUIRE(history->undo());
+    BOOST_CHECK(drawn("shaded_brush_none") == none);
+    brush.on(false);
+    BOOST_CHECK(drawn("shaded_brush_off") == own);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

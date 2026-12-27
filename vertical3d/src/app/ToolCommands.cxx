@@ -51,7 +51,10 @@ void ToolCommands::registerCommands(CommandTable* table) const {
             transformMode(mode);
             return {};
         });
-        table->check(std::string("transform::") + named.name, [this, mode]() { return parts_.tools.transform->mode() == mode; });
+        table->check(std::string("transform::") + named.name, [this, mode]() {
+            // a brush that is on has taken the place of every mode
+            return !parts_.tools.brush->on() && parts_.tools.transform->mode() == mode;
+        });
     }
 
     // these are held: the modifier going down chooses what a drag of the primary button
@@ -78,8 +81,10 @@ void ToolCommands::registerCommands(CommandTable* table) const {
 /**
  **/
 void ToolCommands::transformMode(tool::Transform::Mode mode) const {
-    // choosing a manipulator asks for the handles, so a latched camera move lets them go
+    // choosing a manipulator asks for the handles, so a latched camera move and the brush
+    // let them go
     parts_.tools.camera->unlatch();
+    parts_.tools.brush->on(false);
     parts_.tools.transform->mode(mode);
 }
 

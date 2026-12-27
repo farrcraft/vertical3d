@@ -133,7 +133,7 @@ the owner chooses before the record is drafted.
 | [7a](#step-7--automatic-weights) | The record, and weights made from a mesh and joints | `docs/adr`, `api/brep` | **0337** | done |
 | [7b](#step-7--automatic-weights) | Commands that bind and weigh with them | `src/command`, `src/app` | 0337 | done |
 | [8a](#step-8--the-weight-brush) | Strokes by command, and weights as colours | `src/command`, `src/app`, `src/view` | — | done |
-| [8b](#step-8--the-weight-brush) | The brush in the views | `src/tool`, `src/view`, `src/app` | — | open |
+| [8b](#step-8--the-weight-brush) | The brush in the views | `src/tool`, `src/view`, `src/app` | — | done |
 | [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | open |
 | [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | done |
 | [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | done |
@@ -907,6 +907,28 @@ the limit and the mirror. A device case checks the colours a view draws.
 * **For step 16**: the list of groups sets `view::weight::Shown::group`. Renaming a group does not
   change the one that is chosen, and no locks are kept.
 * **Not checked**: the editor was not opened to look at the colours or the menu.
+* **Left**: nothing.
+
+**State, 2026-12-27: 8b is done.** `v3dtest_brep`, `v3dtest_vertical3d` and
+`v3dtest_vertical3d_device` pass. The rules are under The weight brush in
+`docs/editor/PickingAndManipulators.md`, and the commands in the Weights part of
+`docs/editor/Scripting.md`.
+
+* **Files.** New are `tool/WeightBrush`, `tool/Surface`, `view/weight/Cursor`,
+  `data/icons/brush.svg` and the cases `WeightBrushTest`. `api/brep/weight/brush/Stroke`,
+  `command/weight/Paint`, `view/weight/Shown`, `app/Tools`, `app/ToolCommands`,
+  `app/project/Files`, `app/rig/BrushCommands`, `control/chrome/StatusBar`, `Renderer`,
+  `Controller` and the menus, keys and declarations in `data/` changed.
+* **`Stroke::lift()` is new**, since a drag that left the mesh and came back painted a straight line
+  between.
+* **The commands are `brush::*`.** `brush::set` holds the settings, with the locks, the limit and
+  the mirror. `Tools::make()` makes every tool and the router.
+* **For Cut-Out Authoring**: `tool::Surface` and `view::weight::Cursor` know nothing of a mesh
+  item. `WeightBrush` takes its mesh from the selection and paints by `command::weight`, so a 2D
+  mesh needs its own subject and change there.
+* **For step 16**: a panel sets the brush by `WeightBrush::painting()`, whose `locked` holds the
+  locked groups by name.
+* **Not checked**: the editor was not opened to paint by hand, or to look at the rings and the icon.
 * **Left**: nothing.
 
 ### Step 9 — Joint tools

@@ -101,7 +101,7 @@ bool Files::offerRecovery(const std::function<void()>& answered) const {
     const std::function<void()> after = answered ? answered : []() {};
     parts.prompt->open("Recover the unsaved changes to " + parts.document->project()->directory().filename().string() + "?", {
         { "Recover", [parts, after]() {
-            parts.transform->cancel();
+            parts.tools.cancel();
             if (const std::expected<void, v3d::type::Failure> recovered = parts.document->recover(); !recovered) {
                 std::ignore = parts.reporter.refuse("The unsaved changes could not be recovered: " + recovered.error().describe());
             }
@@ -149,7 +149,7 @@ void Files::open() const {
 void Files::read(const boost::filesystem::path& manifest) const {
     // a gesture under way is holding the mesh it started on, which the read is about to take out
     // of the scene
-    parts_.transform->cancel();
+    parts_.tools.cancel();
     workspaces_->record();
     if (const std::expected<void, v3d::type::Failure> opened = parts_.document->open(manifest); !opened) {
         std::ignore = parts_.reporter.refuse("The project could not be opened: " + opened.error().describe());

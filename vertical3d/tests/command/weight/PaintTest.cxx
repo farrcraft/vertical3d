@@ -6,6 +6,7 @@
 #include <api/brep/Index.h>
 #include <api/brep/weight/brush/Brush.h>
 #include <api/brep/weight/brush/Eye.h>
+#include <api/brep/weight/brush/Reflection.h>
 #include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Groups.h>
 #include <api/type/geometry/Plane.h>
@@ -127,6 +128,23 @@ BOOST_FIXTURE_TEST_CASE(a_stroke_is_mirrored_to_the_other_side, Bench) {
     BOOST_CHECK_EQUAL(paint(painting, { { 4.0F, 3.0F, 0.0F } })->said(), "painted 2 vertices of Arms in spine");
     BOOST_CHECK_EQUAL(at(4.0F, 0.0F, "spine"), 0.5F);
     BOOST_CHECK_EQUAL(at(0.0F, 0.0F, "spine"), 0.5F);
+}
+
+/**
+ * A mirrored stroke paints the same with the mesh matched beforehand.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mirror_may_be_matched_beforehand, Bench) {
+    weight::Painting painting{ .group = "arm.L", .brush = half, .whole = false };
+    painting.mirror.emplace().set(glm::vec3(1.0F, 0.0F, 0.0F), 2.0F);
+    const auto shares = weight::stroked(subject(), half, { { 4.0F, 3.0F, 0.0F } }, std::nullopt);
+    BOOST_REQUIRE(shares.has_value());
+    const auto reflection = v3d::brep::weight::brush::Reflection::of(*mesh->geometry(), *painting.mirror);
+    BOOST_REQUIRE(reflection.has_value());
+    const weight::Change::Made given = weight::paint(subject(), painting, *shares, &*reflection);
+    BOOST_REQUIRE(given.has_value());
+    (*given)->redo();
+    BOOST_CHECK_EQUAL(at(4.0F, 0.0F, "arm.L"), 0.5F);
+    BOOST_CHECK_EQUAL(at(0.0F, 0.0F, "arm.R"), 0.5F);
 }
 
 /**

@@ -44,6 +44,7 @@
 #include <vertical3d/src/control/chrome/StatusBar.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/OverlayLook.h>
 #include <vertical3d/src/view/OverlayMetrics.h>
 #include <vertical3d/src/view/frame/AreaFrame.h>
@@ -55,6 +56,7 @@
 #include <vertical3d/src/view/figure/Outline.h>
 #include <vertical3d/src/view/figure/Pass.h>
 #include <vertical3d/src/view/figure/Traced.h>
+#include <vertical3d/src/view/weight/Cursor.h>
 #include <vertical3d/src/view/weight/Marks.h>
 #include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/src/view/RenderedViews.h>
@@ -317,6 +319,12 @@ void Renderer::transformTool(const boost::shared_ptr<tool::Transform>& transform
  **/
 void Renderer::selectTool(const boost::shared_ptr<tool::Select>& select) {
     select_ = select;
+}
+
+/**
+ **/
+void Renderer::weightBrush(const boost::shared_ptr<const tool::WeightBrush>& brush) {
+    brush_ = brush;
 }
 
 /**
@@ -586,8 +594,8 @@ void Renderer::retire(v3d::render::realtime::frame::Frame* frame, const std::vec
 
 /**
  **/
-void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort::Visible& visible, v3d::render::realtime::canvas::Line* canvas) const {
-    if (weights_ && visible.weights && visible.meshes) {
+void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas) const {
+    if (weights_ && weights_->in(view)) {
         view::weight::mark(scene, *weights_, canvas);
     }
 }
@@ -627,7 +635,7 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         // axis lines hide a handle in their plane, and a mesh's surface hides a joint or a part
         // inside it
         view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index]);
-        markWeights(scene, view->visible(mask), &canvases->scenes[index]);
+        markWeights(scene, *view, &canvases->scenes[index]);
         const bool parts = figures_ && parts_ && view->visible(mask).figures;
         if (parts) {
             view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
@@ -639,6 +647,9 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         }
         if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);
+        }
+        if (const std::optional<view::weight::Cursor> cursor = brush_ ? brush_->cursor(*view) : std::nullopt) {
+            view::weight::draw(*cursor, &canvases->handles[index]);
         }
 
         const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass = frame->pass(view->name());
@@ -689,7 +700,7 @@ void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& vie
         } else if (rendered) {
             surfaces.shading = view::Shading::Smooth;
         }
-        shaded_->submit(scene, surfaces, pass, view.visible().weights ? weights_.get() : nullptr);
+        shaded_->submit(scene, surfaces, pass, weights_ && weights_->in(view) ? weights_.get() : nullptr);
     }
     if (found != pictures_.end() && engine_.quads()) {
         drawPicture(view, found->second, canvas, pass);

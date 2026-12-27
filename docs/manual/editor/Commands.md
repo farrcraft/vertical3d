@@ -218,7 +218,8 @@ edit.set({ items: ["Joint.001"], path: "rotation.z", value: 45 });
 | `deform.bind()` | Binds the mesh `item` to `joints` where they stand now, with a weight group for each |
 | `weight.automatic()` | Weighs the points of the mesh `item` again by its joints. `parts` or `groups` weighs only some, and `locked` names the groups to leave alone |
 | `weight.paint()` | Paints the weights of a `group` with a stroke of a brush |
-| `view.weights()` | Chooses the `group` whose weights View > Show > Weights shows |
+| `brush.set()` | Sets the brush that [a drag paints with](Modelling.md#paint-weights) |
+| `view.weights()` | Chooses the `group` whose weights View > Show > Weights shows, and the brush paints |
 | `deform.unbind()` | Lets the mesh go from its joints. It keeps its weights |
 | `deform.map_group()` | Has a weight `group` of the mesh follow another `joint`, or none with `joint: ""` |
 | `deform.skin_method()` | Sets how the joints blend: `"linear"`, as a game does it, or `"dual_quaternion"`, which keeps the volume of a twist |
@@ -241,6 +242,15 @@ weight.paint({ item: "Body", stroke: [[0, 0, 1], [1, 0, 1]], radius: 0.25, mirro
 names the groups to leave alone, and `limit` is how many groups a point may be in. Undo takes a
 whole stroke back. The brush follows the surface. Give `through: true` to reach every point in its
 radius.
+
+`brush.set()` takes the same settings for the brush you drag in a view, and keeps those you leave
+out. This one paints both sides, and leaves the group `Joint` alone:
+
+```
+brush.set({ brush: "smooth", strength: 0.3, mirror: "x", locked: ["Joint"] });
+```
+
+The mirror `""` turns the mirror off, and the limit 0 the limit.
 
 ## Build a material
 

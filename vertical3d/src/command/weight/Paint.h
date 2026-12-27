@@ -7,6 +7,7 @@
 
 #include <api/brep/weight/brush/Brush.h>
 #include <api/brep/weight/brush/Eye.h>
+#include <api/brep/weight/brush/Reflection.h>
 #include <api/type/Failure.h>
 
 #include <expected>
@@ -39,7 +40,10 @@ namespace v3d::editor::command::weight {
  * side when the geometry does not have it.
  *
  * @param shares each point's share of the stroke, as stroked() gives them
+ * @param reflection the item's geometry matched across the mirror the painting names, for a caller
+ *        that paints one stroke again as it grows. Null has it matched here
  **/
-[[nodiscard]] Change::Made paint(const Change::Subject& subject, const Painting& painting, const std::vector<float>& shares);
+[[nodiscard]] Change::Made paint(const Change::Subject& subject, const Painting& painting, const std::vector<float>& shares,
+    const v3d::brep::weight::brush::Reflection* reflection = nullptr);
 
 };  // namespace v3d::editor::command::weight

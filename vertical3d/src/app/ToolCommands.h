@@ -40,7 +40,7 @@ class ToolCommands final {
 
  private:
     /**
-     * Choose the transform tool's mode.
+     * Choose the transform tool's mode, which turns the brush off.
      **/
     void transformMode(tool::Transform::Mode mode) const;
 

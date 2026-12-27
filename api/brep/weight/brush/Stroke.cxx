@@ -88,6 +88,12 @@ std::expected<void, v3d::type::Failure> Stroke::to(const glm::vec3& place) {
 
 /**
  **/
+void Stroke::lift() noexcept {
+    last_.reset();
+}
+
+/**
+ **/
 const std::vector<float>& Stroke::shares() const noexcept {
     return dabs_->shares();
 }

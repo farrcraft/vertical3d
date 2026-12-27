@@ -120,6 +120,10 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Weights > Normalize | | Scales the weights of each point to sum to one |
 | Weights > Smooth | | Moves the weights of each point toward those of its neighbours |
 | Weights > Automatic | | Weighs each point again by the joints near it, for a mesh that is bound to joints |
+| Paint Weights > Brush | B | Turns on the brush that [paints weights](Modelling.md#paint-weights) |
+| Paint Weights > Add, Remove, Replace, Smooth | | Turns on the brush, and chooses what it does |
+| Paint Weights > Larger, Smaller | ], [ | Makes the brush larger or smaller |
+| Paint Weights > Stronger, Weaker | Shift+], Shift+[ | Makes the brush stronger or weaker |
 | Skin > Bind to Joints | | Binds the selected mesh to the selected joints, and every joint beneath them, where they stand now |
 | Skin > Unbind | | Lets the mesh go from its joints. It keeps its weights for the next bind |
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |

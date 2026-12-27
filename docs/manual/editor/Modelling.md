@@ -208,6 +208,37 @@ materials.
 A script names its value instead, as [Commands.md](Commands.md#name-a-command-in-a-script)
 shows.
 
+## Paint weights
+
+A mesh that is bound to joints follows each by its weights. Paint them to change how the mesh bends:
+
+1. Select the mesh.
+2. Choose the weight group to paint, by its name, in the console:
+   `view.weights({ group: "Joint" })`. A mesh with one group needs no choice.
+3. Choose **Modify > Paint Weights > Brush**, press B, or click the brush on the toolbar. The views
+   show the weights, from blue at none to red at all.
+4. Drag over the mesh. The weights change as you paint, and a posed mesh moves with them.
+
+The two rings on the mesh are the brush. The outer one is as far as it reaches, and the inner one
+grows with its strength. Press [ and ] to make the brush smaller or larger, and Shift+[ and Shift+]
+to make it weaker or stronger. The status bar gives both.
+
+| Modify > Paint Weights | What a stroke does |
+|---|---|
+| Add | Adds to the weight |
+| Remove | Takes from the weight |
+| Replace | Moves the weight toward one value, which is 1 at first |
+| Smooth | Moves the weight toward that of the points around it |
+
+A stroke counts once where it crosses itself. Paint a second stroke for more. The other groups of
+each point give or take the difference. The brush paints the side of the mesh you see.
+
+Undo takes a whole stroke back, and Escape drops the one you are drawing. Choose **Modify >
+Select**, or a manipulator, to put the brush away.
+
+To mirror the strokes, lock groups or limit how many a point is in, set the brush with
+[`brush.set()`](Commands.md#bind-a-mesh-to-a-skeleton).
+
 ## Undo and redo
 
 | To | Choose | Or press |

@@ -19,6 +19,7 @@
 #include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Places.h>
 #include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/project/WorkspaceSwitcher.h>
 #include <vertical3d/src/document/Document.h>
@@ -26,7 +27,6 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Journal.h>
-#include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/tests/support/Dialogs.h>
 
 #include <deque>
@@ -61,13 +61,13 @@ struct Files {
         dialog(dialogs.dialog),
         choice({ .reporter = reporter, .dialog = dialog, .prompt = prompt }),
         workspaces({ .reporter = reporter, .places = places, .document = document, .choice = choice }),
-        files({ .reporter = reporter, .places = places, .document = document, .transform = transform, .choice = choice, .prompt = prompt }, &workspaces) {
+        files({ .reporter = reporter, .places = places, .document = document, .tools = tools, .choice = choice, .prompt = prompt }, &workspaces) {
         boost::filesystem::remove_all(project);
         reporter.logger = logger;
         places.logger = logger;
         reporter.journal = table.journal();
         document = boost::make_shared<v3d::editor::document::Document>(logger, project);
-        transform = boost::make_shared<v3d::editor::tool::Transform>(document->scene(), logger);
+        tools.make(document, logger, [this](const std::string& reason) { std::ignore = reporter.refuse(reason); });
         prompt = boost::make_shared<v3d::ui::shell::Prompt>(nullptr);
         files.registerCommands(&table);
         const boost::json::object shipped = boost::json::parse(R"({"workspaces": [{"name": "First", "root": {"editors": [{"kind": "outliner"}]}}]})").as_object();
@@ -119,7 +119,7 @@ struct Files {
     v3d::editor::app::Reporter reporter;
     v3d::editor::app::Places places;
     boost::shared_ptr<v3d::editor::document::Document> document;
-    boost::shared_ptr<v3d::editor::tool::Transform> transform;
+    v3d::editor::app::Tools tools;
     v3d::editor::test::Dialogs dialogs;
     boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt;

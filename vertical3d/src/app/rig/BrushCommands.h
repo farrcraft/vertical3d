@@ -24,8 +24,8 @@
 namespace v3d::editor::app::rig {
 
 /**
- * The command that paints a mesh's weights with a brush, and the one that chooses the weights the
- * views show.
+ * The command that paints a mesh's weights with a brush, those that turn on the brush a drag paints
+ * with and set it, and the one that chooses the weights the views show.
  **/
 class BrushCommands final {
  public:
@@ -50,6 +50,12 @@ class BrushCommands final {
     [[nodiscard]] Ran paint(script::Arguments* arguments) const;
 
     /**
+     * Set the brush a drag paints with. What is left out stays as it is. The history does not hold
+     * it.
+     **/
+    [[nodiscard]] Ran set(script::Arguments* arguments) const;
+
+    /**
      * Choose the group whose weights the views show, how many groups a point may be in before it is
      * marked, or both. The history does not hold it.
      **/
@@ -62,9 +68,10 @@ class BrushCommands final {
     [[nodiscard]] std::expected<std::string, v3d::type::Failure> group(const scene::item::Mesh& mesh, script::Arguments* arguments) const;
 
     /**
-     * What a stroke paints, from every parameter but the item and where the stroke goes.
+     * What a stroke paints, from every parameter but the item, the group and where the stroke goes.
+     * @param held what each parameter left out is
      **/
-    [[nodiscard]] std::expected<command::weight::Painting, v3d::type::Failure> painting(const scene::item::Mesh& mesh, script::Arguments* arguments) const;
+    [[nodiscard]] static std::expected<command::weight::Painting, v3d::type::Failure> painting(const command::weight::Painting& held, script::Arguments* arguments);
 
     /**
      * Where a stroke is seen from, or nothing when a script gives neither of its parameters.
