@@ -38,6 +38,7 @@ class Buffer final {
     /**
      * Append bytes to the buffer, at a multiple of four, as a view of their own.
      *
+     * @param data the bytes, which are copied
      * @param target the kind of data the view holds, as glTF numbers it, when it is a mesh's
      * @return the view's index
      **/
@@ -46,6 +47,9 @@ class Buffer final {
     /**
      * Add an accessor of floats, width to an element.
      *
+     * @param values the numbers of each element, one element after another
+     * @param width how many numbers an element has, from 1 to 4
+     * @param target the kind of data the accessor's view holds, as addView() takes it
      * @param bounds whether to give the least and greatest of each number, which a position
      *        and an animation's times require
      * @return the accessor's index

@@ -114,6 +114,7 @@ class Attachments final {
     /**
      * Write an attachment the first time a skin gives it.
      *
+     * @param key the attachment, with its slot and its name there
      * @param skin the skin that gives it
      * @return its place among the parts, or none when it is left out
      **/
@@ -168,7 +169,10 @@ class Attachments final {
     /**
      * Give an attachment that shows a sequence its frames.
      *
+     * @param images the images it shows. One alone is a sequence only when a clip keys it
+     * @param attachment the attachment, by its index in the rig
      * @param reach what the attachment's uvs reach across each image
+     * @param fields what V3D_rig holds on the attachment, which gains the sequence
      **/
     void addSequence(const v3d::animation::rig::attachment::Images& images, std::uint32_t attachment, const Extent& reach, boost::json::object* fields);
 

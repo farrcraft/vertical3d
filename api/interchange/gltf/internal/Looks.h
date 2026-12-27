@@ -55,6 +55,7 @@ class Looks final {
     /**
      * Add the textures of a cut-out figure's images. This comes before finish().
      *
+     * @param rig the figure's rig
      * @param notes gains a line for each that cannot be read or made. Its texture then has no image
      * @return by image of the rig: its texture
      **/

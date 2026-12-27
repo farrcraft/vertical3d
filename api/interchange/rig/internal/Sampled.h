@@ -31,6 +31,7 @@ struct Sampled final {
     /**
      * The keys of a sampler, each the given number of floats.
      *
+     * @param sampler the sampler, whose accessors are read
      * @param width how many numbers a value has
      * @param what names what the keys are of, for the reason they are refused
      * @param run how many values stand for one, as a mesh's weights do, one for each of its targets

@@ -20,6 +20,7 @@ namespace v3d::interchange::rig::write::internal {
  * @param name the clip's name
  * @param played what the animation holds, which is not empty
  * @param rig the rig's place among those of the file
+ * @param document given the animation
  * @return the animation's index
  **/
 std::size_t addAnimation(const std::string& name, const Played& played, std::size_t rig, Document* document);

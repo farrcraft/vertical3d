@@ -18,6 +18,8 @@ namespace v3d::interchange::rig::internal {
  * How V3D_rig names a value, the reverse of reading one of several words.
  *
  * @param names every value, by its name
+ * @param value the value to name
+ * @return its name, or an empty string when it has none
  **/
 template <typename T>
 std::string nameOf(const std::map<std::string, T, std::less<>>& names, T value) {
