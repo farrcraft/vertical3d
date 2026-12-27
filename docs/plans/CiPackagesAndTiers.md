@@ -81,10 +81,10 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [2](#step-2--the-record-the-compiler-in-the-abi) | The record: the compiler in the ABI | `docs/adr` | **0308** | done |
 | [3](#step-3--the-package-workflow) | The package workflow | `.github/workflows/packages.yml` | 0306 | done |
 | [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | done |
-| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | runs daily; a deletion waits for a version 14 days old |
+| [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | in part; a deletion is not verified yet |
 | [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | done |
-| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open; over its size |
-| [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | run by hand failed; its fix waits for main |
+| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open; within its size, hit rates not recorded |
+| [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | its fix is on main; a full run has not passed yet |
 | [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
 | [10](#step-10--the-documents) | The documents | `docs` | — | in part |
 
@@ -323,9 +323,16 @@ nothing.
   installed every set and ran `prune`, which passed in under a minute. Each reported "0 of 0
   versions unused for 14 days deleted". The oldest versions were pushed on 2026-12-17, so none is
   old enough to delete before 2026-12-31.
-* **Left to verify:** that the job's token can delete a version its workflow pushed, on the first
-  daily run from 2026-12-31. The feed's size and the packages near the cap wait for a month of
-  runs.
+* **A missing macOS runner skipped `prune`, 2026-12-22 to 27.** Five of those six daily runs
+  failed, all but the one on 2026-12-26. In each, GitHub had no macOS runner free and cancelled a
+  macOS job after 15 minutes, and `prune` needed every set.
+* **`prune` no longer needs the macOS sets, 2026-12-27.** When one is missing, the job passes
+  `--keep arm64-osx,arm64-osx-release`, and `scripts/prunefeed.ts` deletes nothing on those
+  triplets. It still needs every Windows and Linux set. The daily run itself still fails when a
+  macOS job is cancelled. The change has not run in CI, and the daily run takes it from main.
+* **Left to verify:** that `prune` runs on main without a macOS set, and that the job's token can
+  delete a version its workflow pushed, on the first daily run from 2026-12-31 that has the
+  change. The feed's size and the packages near the cap wait for a month of runs.
 
 ### Step 6 — The long checks on a label
 
@@ -394,7 +401,10 @@ The cache holds 10.12 GB in 7 entries:
 * **The Flatpak's modules are 9.19 GB of it.** Each Flatpak module entry is about 4.6 GB, and one
   pull request holds two under different keys. A third would push main's tools out.
 * **CodeQL's trap cache is in it too.** The list above leaves it out.
-* **The week of runs ends on 2026-12-24.** Its hit rates are recorded then.
+* **Within its size, 2026-12-27.** The cache holds 6.1 GB in 7 entries, all on main. The Flatpak's
+  modules are one entry of 4.7 GB, and CodeQL's trap cache is two, 0.9 GB together. A pull request
+  that saves its own Flatpak entry would take it over 10 GB again.
+* **Left to do:** the hit rate of each restore. The week of runs ended on 2026-12-24.
 
 ### Step 8 — The scheduled run on main
 
@@ -404,22 +414,27 @@ verification CI Workflows left open.
 * **A run by hand on main passes**, and a run that crashes a fuzz target opens its issue.
 * **The cold build's time is recorded**, since it is the time a release takes.
 
-**State, 2026-12-20.** Run by hand on main once. It failed, and its fix waits for main.
+**State, 2026-12-27.** Run by hand on main once. It failed, and its fix is now on main.
 
 * **Run 50202282648, 2026-12-18, on `87b8c393`.** It ran the fuzz job, ctest's cold build and
   every long check, and opened issue 38. Every job passed but ctest's `ci-release`. Every suite and
   the install passed there. Then the step that renders an OSL scene from the install named
   `data\osl-surfaces.rib`, but the fixture is now in `data\osl\`. Only a cold run takes that step.
-* **The fix is `c14e4b74`**, on pull request 39. Not yet on main.
+* **The fix is `c14e4b74`**, on main since pull request 39 merged on 2026-12-21.
+* **The scheduled runs since.** Monday's run 50789647263, 2026-12-21, was on `87b8c393`, before the
+  fix, and failed at the same step. Thursday's run 51570786463, 2026-12-24, was on `a68cff23` and
+  passed, but a Thursday run only fuzzes.
 * **The cold build's time.** `release-packages` built every package from source in 2 hours 30
   minutes, 01:34 to 04:04 UTC. The slowest test job after it, `ci, build`, ended at 07:16, 5 hours
   42 minutes after the start. The fuzz job ran 4 hours 35 minutes beside them.
-* **Left to verify:** a run by hand on main after pull request 39 merges, and a fuzz crash that
-  opens its issue.
+* **Left to verify:** a full run on main with the fix, which Monday's run on 2026-12-28 is the first
+  to be, and a fuzz crash that opens its issue.
 
 ### Step 9 — Required checks
 
 * **Branch protection on main names the core checks** that must pass before a merge.
+
+**State, 2026-12-27.** Open. Main is protected, but its list of required checks is empty.
 
 **Tests:** a pull request with a failing core check cannot merge.
 

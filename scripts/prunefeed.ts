@@ -12,13 +12,18 @@
  * it is older than the grace period. A branch that changes the manifest, and a runner image still
  * being rolled out, keep theirs for that long.
  *
+ * A set that did not install leaves no record, and its versions would look unused. --keep names the
+ * triplets that set is built for, and no version of a package on one of them is deleted.
+ *
  * Nothing is deleted when a record holds no package, since an empty set would make every version
  * look unused. A deletion GitHub refuses is reported as a warning, and the run goes on.
  *
- * Usage: node scripts/prunefeed.ts --used <directory> [--days <n>] [--dry-run]
+ * Usage: node scripts/prunefeed.ts --used <directory> [--days <n>] [--keep <triplets>] [--dry-run]
  *
  *   --used     a directory holding each job's status file and updates, at any depth.
  *   --days     the grace period, in days. 14 when it is not given.
+ *   --keep     the triplets whose packages are all kept, separated by commas.
+ *              Each is one of the repository's own, in triplets/.
  *   --dry-run  list the versions that would be deleted, and delete nothing.
  *
  * It reads GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_REPOSITORY_OWNER, as a workflow's step sets
@@ -32,7 +37,10 @@ import process from 'node:process';
 import { options, UsageError } from './lib/cli.ts';
 import { isEntryPoint } from './lib/entry.ts';
 
-const USAGE = 'usage: node scripts/prunefeed.ts --used <directory> [--days <n>] [--dry-run]';
+const USAGE = 'usage: node scripts/prunefeed.ts --used <directory> [--days <n>] [--keep <triplets>] [--dry-run]';
+
+/** The repository's own triplets, which every package in the feed is built for. */
+const TRIPLETS = path.join(import.meta.dirname, '..', 'triplets');
 
 /** GitHub's REST API, the most items one page of a listing holds, and a day in milliseconds. */
 const API = 'https://api.github.com';
@@ -95,6 +103,21 @@ export function installedAbis(records: readonly string[]): Set<string> {
 /** The ABI a version of a package names, or nothing when the version is not one vcpkg pushed. */
 export function abiOf(version: string): string | undefined {
     return /-vcpkg([0-9a-f]{64})$/iu.exec(version)?.[1]?.toLowerCase();
+}
+
+/**
+ * The triplet a package in the feed is built for. vcpkg names the package for the port and the
+ * triplet, with "_" between them.
+ */
+export function tripletOf(name: string): string | undefined {
+    const underscore = name.lastIndexOf('_');
+    return underscore < 0 ? undefined : name.slice(underscore + 1).toLowerCase();
+}
+
+/** Whether a package is built for one of the triplets whose packages are all kept. */
+export function isKept(name: string, keep: ReadonlySet<string>): boolean {
+    const triplet = tripletOf(name);
+    return triplet !== undefined && keep.has(triplet);
 }
 
 /**
@@ -218,7 +241,12 @@ async function remove(owner: string, name: string, stale: readonly Version[], al
 }
 
 async function main(): Promise<number> {
-    const { values } = options(USAGE, { used: { type: 'string' }, days: { type: 'string' }, 'dry-run': { type: 'boolean' } });
+    const { values } = options(USAGE, {
+        used: { type: 'string' },
+        days: { type: 'string' },
+        keep: { type: 'string' },
+        'dry-run': { type: 'boolean' },
+    });
     const token = process.env['GITHUB_TOKEN'];
     const repository = process.env['GITHUB_REPOSITORY'];
     const owner = process.env['GITHUB_REPOSITORY_OWNER'];
@@ -227,6 +255,14 @@ async function main(): Promise<number> {
         console.error(USAGE);
         console.error('GITHUB_TOKEN, GITHUB_REPOSITORY and GITHUB_REPOSITORY_OWNER must be set, and --days is a whole number of days');
         return 2;
+    }
+
+    const keep = new Set((values.keep ?? '').split(',').filter((triplet) => triplet !== ''));
+    for (const triplet of keep) {
+        if (!existsSync(path.join(TRIPLETS, `${triplet}.cmake`))) {
+            console.error(`${triplet} is not a triplet in triplets/, so its packages cannot be kept`);
+            return 2;
+        }
     }
 
     const directories = recordDirectories(values.used);
@@ -247,7 +283,12 @@ async function main(): Promise<number> {
 
     const now = Date.now();
     const dryRun = values['dry-run'] === true;
-    const results = await inBatches(await packages(owner, repository, token), BATCH, async ({ name }) => {
+    const listed = await packages(owner, repository, token);
+    const checked = listed.filter(({ name }) => !isKept(name, keep));
+    if (keep.size > 0) {
+        console.log(`${listed.length - checked.length} packages kept on ${[...keep].join(', ')}`);
+    }
+    const results = await inBatches(checked, BATCH, async ({ name }) => {
         const versions = (
             await listing(`${API}/users/${owner}/packages/nuget/${encodeURIComponent(name)}/versions?state=active`, token)
         ).filter(isVersion);

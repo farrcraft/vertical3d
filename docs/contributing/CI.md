@@ -198,7 +198,9 @@ holds the rest of what a job would otherwise build or download on every run.
   builds what it changed.
 - **packages.yml deletes the versions no set uses.** Each of its jobs keeps vcpkg's record of what
   it installed, in which every package carries its ABI, and a version in the feed names its ABI.
-  Its `prune` job runs on `main`'s daily run and a run by hand, once every set has installed.
+  Its `prune` job runs on `main`'s daily run and a run by hand, once every Windows and Linux set
+  has installed. GitHub cancels a macOS job when it has no runner free, and that set leaves no
+  record. `prune` then deletes nothing on the macOS triplets, and still deletes on the others.
   It deletes each version whose ABI no set holds and that is more than 14 days old, through
   [scripts/prunefeed.ts](../../scripts/prunefeed.ts). A branch that changes the manifest, and a
   runner image still being rolled out, keep their packages for those 14 days. GitHub's Packages API
