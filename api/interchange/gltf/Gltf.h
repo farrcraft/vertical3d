@@ -46,7 +46,7 @@ namespace v3d::interchange::gltf {
  * weights, is read as keys of the node's weights. The mesh and the node each have a note.
  *
  * A skin that a node wears is one of the scene's, with every set of JOINTS_n and WEIGHTS_n its mesh
- * has. A skin without inverse bind matrices binds each joint by the identity. The node has a note.
+ * has. A skin without inverse bind matrices binds each joint by the identity. Every skin is linear.
  *
  * Each rig of the file's V3D_rig is a figure of the scene, read as a game's loader reads it. Its
  * joints are nodes. Its attachments are neither nodes nor meshes, and a material only they wear is

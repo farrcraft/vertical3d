@@ -109,7 +109,6 @@ void SkinReader::finish(const std::unordered_map<const cgltf_node*, std::size_t>
             notes->push_back("node " + wearer.name + " wears a skin that does not fit its mesh or the scene, so the skin is left out");
             continue;
         }
-        notes->push_back("node " + wearer.name + " is skinned, and its mesh is read at rest");
         const auto found = std::ranges::find(scene->skins, *skin);
         wearer.skin = static_cast<std::size_t>(found - scene->skins.begin());
         if (found == scene->skins.end()) {

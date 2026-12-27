@@ -43,9 +43,9 @@ class SkinReader final {
     void wear(std::size_t node, const cgltf_skin& skin);
 
     /**
-     * Read the skins the nodes wear, in the order the nodes were kept, each once. A skin that does
-     * not fit its node's mesh, that names a node outside the scene, or that has no matrix for a
-     * joint is left out. Each node that wears a skin has a note, whether it is read or not.
+     * Read the skins the nodes wear, in the order the nodes were kept, each once. A skin is left
+     * out, with a note for each node that wears it, when it does not fit the node's mesh, names a
+     * node outside the scene or has no matrix for a joint.
      *
      * @param nodes the index in the scene of each of the file's nodes that was read
      **/

@@ -464,10 +464,31 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
   - **Creases** go on the edges and vertices the file's points became.
   - **Left out, with a note:** an attribute that does not hold one value for each part of its
     domain, and one whose name another attribute of the mesh has. The names of the layers the
-    editor gives a meaning, such as `material`, are taken too. A crease at points no edge
-    joins is left out too.
+    editor gives a meaning, such as `material` and `weights`, are taken too. A crease at points no
+    edge joins is left out too.
 - **Materials.** Each material of the file becomes one of the scene's, as
   [below](#imported-materials).
+- **Joints.** A node that a skin names becomes a [joint](Scene.md#joints), and any other stays the
+  kind it was. A mesh, a camera or a light that the node holds goes beneath the joint.
+  - The joint rests where the file places its node, and its keys are measured from that rest. A
+    scale of zero on an axis is no rest. The joint then rests at a scale of 1 there and is scaled to
+    zero from it.
+  - A file holds no bones, so `lengthen()` in `src/scene/exchange/Joints.h` gives each joint a
+    length and an axis. The bone runs to where the first joint directly beneath it rests, along the
+    axis nearest to it. A joint with none beneath it takes both from the joint above it.
+- **Skins.** `exchange::Skins` gives a mesh that wears a skin its [weight groups](Scene.md#weights),
+  and its item a [skin](Scene.md#skins) that follows the joints.
+  - The geometry has a group for each of the skin's joints, named after it, with a number when two
+    joints share a name. A point's weights are its shares, which sum to one. A point the file gives
+    no weight is in no group, and stays with the mesh.
+  - The bind is the file's, whatever pose the joints rest in, so the mesh shows as the file poses
+    it. The method is the file's too.
+  - Two nodes that show one mesh with two skins give two items of one geometry. The groups have the
+    names of the first skin's joints, and each item binds them to its own.
+  - A file splits a point for its normals or UVs, and welding makes it one again. Points in one
+    place that follow different joints, such as those of two closed lips, stay apart.
+  - A joint whose matrix is not finite moves nothing, and a skin that does not fit its mesh is left
+    out. Each has a note.
 - **Cameras and lights.** A file's camera or light points along -z and the editor's along +z, so
   each is turned half a turn about its own y. Its children and its keys are turned back, so they
   stay where the file put them. A perspective angle is taken across the picture's shorter side.
@@ -486,11 +507,14 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
   `emission.delta`, the outer cone less the inner. The timeline's range is not changed.
 - **Units.** A file is read in metres, a USD stage scaled by its own `metersPerUnit`. Every
   length is then scaled into the document's unit of length by `interchange::rescale()`: points,
-  positions, translation keys, curves and their width, and a camera's clipping and extent.
+  positions, translation keys, the moves of a skin's binds, curves and their width, and a camera's
+  clipping and extent.
 
-Background: [ADR-0140](../adr/editor/0140-editor-a-project-names-its-unit-of-length.md)
+Background: [ADR-0140](../adr/editor/0140-editor-a-project-names-its-unit-of-length.md),
+[ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md),
+[ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 
-What the file holds that the editor cannot, such as a skin or a mesh of lines, is logged as a
+What the file holds that the editor cannot, such as morph targets or a mesh of lines, is logged as a
 warning, one line each, and the outcome counts them. A file that cannot be read, or that holds
 neither an item nor a material, is refused, and the document is left as it was.
 

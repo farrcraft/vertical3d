@@ -267,8 +267,8 @@ BOOST_AUTO_TEST_CASE(usd_reads_blenders_skin_test) {
     BOOST_CHECK(mesh.others.empty());
     BOOST_CHECK(std::ranges::any_of(mesh.influences, [](const Influences& influences) { return influences.size() == 5; }));
     BOOST_CHECK(mesh.influences[0].empty());
-    BOOST_CHECK_EQUAL(read.notes.size(), 1U);
-    BOOST_CHECK_EQUAL(notesWith(read.notes, "node Arm is skinned, and its mesh is read at rest"), 1U);
+    BOOST_CHECK(scene.skins[0].method == Skin::Method::Linear);
+    BOOST_CHECK(read.notes.empty());
 
     const boost::json::object shown = documentOf("data/skins.json");
     for (const auto& [frame, time] : { std::pair("1", 1.0F / 24.0F), std::pair("3", 3.0F / 24.0F), std::pair("5", 5.0F / 24.0F) }) {
@@ -482,13 +482,15 @@ BOOST_AUTO_TEST_CASE(usd_reads_each_form_a_skeleton_takes_test) {
     BOOST_CHECK_EQUAL(skinOf(scene, "Plank").joints[0].node, nodeCalled(scene, "tip"));
     checkBaked("data/skeleton_forms.usda", scene, { { "Plank", "/Rig/Plank" } });
 
+    // the two meshes name one skeleton and two methods, so each has a skin
+    BOOST_CHECK(skinOf(scene, "Plank").method == Skin::Method::Linear);
+    BOOST_CHECK(skinOf(scene, "Curl").method == Skin::Method::DualQuaternion);
     BOOST_CHECK_EQUAL(skinOf(scene, "Curl").joints.size(), 3U);
     BOOST_CHECK(scene.meshes[*scene.nodes[nodeCalled(scene, "Curl")].mesh].influences[2].empty());
     BOOST_CHECK(!scene.nodes[nodeCalled(scene, "Stray")].skin);
     BOOST_CHECK(!scene.nodes[nodeCalled(scene, "Loose")].skin);
     BOOST_CHECK(scene.nodes[nodeCalled(scene, "only")].parent == std::optional(nodeCalled(scene, "Rig")));
-    BOOST_CHECK_EQUAL(imported.notes.size(), 7U);
-    BOOST_CHECK_EQUAL(notesWith(imported.notes, "mesh Curl is skinned by dual quaternions"), 1U);
+    BOOST_CHECK_EQUAL(imported.notes.size(), 4U);
     BOOST_CHECK_EQUAL(notesWith(imported.notes, "node Stray wears a skin that does not fit"), 1U);
     BOOST_CHECK_EQUAL(notesWith(imported.notes, "mesh Loose has joint influences that bind it to no skeleton"), 1U);
     BOOST_CHECK_EQUAL(notesWith(imported.notes, "skeleton Tangled has joints that make no hierarchy"), 1U);

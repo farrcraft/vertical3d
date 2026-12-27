@@ -6,11 +6,15 @@
 #include "Import.h"
 
 #include <api/material/Material.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include <boost/shared_ptr.hpp>
@@ -46,6 +50,27 @@ void Import::redo() {
             scene_->curve(item->id(), path, curve);
         }
     }
+    for (const scene::exchange::Import::Skin& skin : imported_.skins) {
+        follow(skin);
+    }
+}
+
+/**
+ **/
+void Import::follow(const scene::exchange::Import::Skin& skin) {
+    const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(imported_.items[skin.item]);
+    if (!mesh->deformers().empty()) {
+        return;
+    }
+    scene::deform::Skinning skinning = skin.skinning;
+    for (std::size_t bind = 0; bind < skinning.binds.size(); bind++) {
+        skinning.binds[bind].joint = imported_.items[skin.joints[bind]]->documentId();
+    }
+    const std::int64_t id = scene_->nextDocumentId();
+    scene_->nextDocumentId(id + 1);
+    scene::deform::Stack stack;
+    stack.add({ .id = id, .name = "Skin", .kind = scene_->kinds().named("skin"), .skinning = skinning });
+    scene_->deformers(mesh->id(), stack);
 }
 
 /**

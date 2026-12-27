@@ -33,6 +33,8 @@
 #include <string_view>
 #include <vector>
 
+#include "Skins.h"
+
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/vec4.hpp>
@@ -165,7 +167,7 @@ class Importer final {
         const std::vector<Driven>& driven, float aspect) const;
 
     /**
-     * Note the item a node's camera or light became.
+     * Note the item a node's mesh, camera or light became.
      **/
     void remember(const item::Item& item, std::size_t node, std::size_t made);
 
@@ -189,11 +191,13 @@ class Importer final {
     std::vector<bool> built_;
     std::vector<glm::quat> corrections_;
     /**
-     * The item each node's camera and light became, by node.
+     * The item each node's mesh, camera and light became, by node.
      **/
+    std::vector<std::optional<std::size_t>> meshOf_;
     std::vector<std::optional<std::size_t>> cameraOf_;
     std::vector<std::optional<std::size_t>> lightOf_;
     Import import_;
+    Skins skins_;   // notes what it leaves out in import_, which is made first
 };
 
 };  // namespace v3d::editor::scene::exchange

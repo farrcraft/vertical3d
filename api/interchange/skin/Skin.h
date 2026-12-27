@@ -8,6 +8,7 @@
 #include <api/interchange/Mesh.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -29,8 +30,16 @@ namespace v3d::interchange::skin {
  * where the shares are its weights divided by their sum. The placement of the node that holds the
  * mesh does not move such a point. A point with no influence stands where that node puts it, as a
  * point of a mesh with no skin does. The mesh's targets move a point before its joints do.
+ *
+ * That is the linear method. By dual quaternions, the turns and moves of the joints are averaged by
+ * the same shares in place of the points each would give, which keeps the volume of a twist.
  **/
 struct Skin {
+    /**
+     * How the motions of a point's joints are blended.
+     **/
+    enum class Method : std::uint8_t { Linear, DualQuaternion };
+
     /**
      * A node of the scene, by its index, and its matrix at the bind.
      *
@@ -47,6 +56,7 @@ struct Skin {
 
     std::string name {};
     std::vector<Joint> joints {};   /**< each node once **/
+    Method method = Method::Linear;
 
     bool operator==(const Skin&) const = default;
 };

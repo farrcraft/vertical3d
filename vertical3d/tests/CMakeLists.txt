@@ -54,6 +54,7 @@ v3d_add_test(vertical3d
 	"scene/exchange/ExportDeformedTest.cxx"
 	"scene/exchange/ExportJointTest.cxx"
 	"scene/exchange/FitTest.cxx"
+	"scene/exchange/ImportSkinTest.cxx"
 	"scene/graph/GraphTest.cxx"
 	"scene/look/ImportedTest.cxx"
 	"script/ArgumentsTest.cxx"
@@ -199,6 +200,14 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_ui
 	Imath::Imath
 	OpenEXR::OpenEXR)
+
+# ImportSkinTest holds an imported skin to the skeleton a game loads, and to what OpenUSD itself
+# makes of the stage. Under GCC, OpenUSD's headers include libstdc++'s deprecated <ext/hash_set>,
+# whose #warning would stop the build
+target_link_libraries(v3dtest_vertical3d PRIVATE v3dlib_asset_media v3dlib_model gf sdf usd usdGeom usdSkel vt)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+	target_compile_options(v3dtest_vertical3d PRIVATE "-Wno-deprecated")
+endif()
 
 # the pattern case renders moya's reference scenes and compares them with moya's committed
 # renders, both read where they are kept

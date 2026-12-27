@@ -37,6 +37,7 @@
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/look/Imported.h>
@@ -60,6 +61,8 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include "Joints.h"
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -241,7 +244,7 @@ std::size_t addCreases(const interchange::Mesh& source, const v3d::brep::build::
 /**
  **/
 Importer::Importer(const interchange::Scene& scene, float rate) :
-    scene_(scene), rate_(rate), meshes_(scene.meshes.size()), built_(scene.meshes.size(), false) {
+    scene_(scene), rate_(rate), meshes_(scene.meshes.size()), built_(scene.meshes.size(), false), skins_(scene, &import_.notes) {
 }
 
 /**
@@ -251,11 +254,14 @@ Import Importer::run() {
     // the item each node became, and the turn its item has against the node's own frame
     std::vector<std::size_t> itemOf(scene_.nodes.size(), 0);
     corrections_.assign(scene_.nodes.size(), glm::identity<glm::quat>());
+    meshOf_.assign(scene_.nodes.size(), std::nullopt);
     cameraOf_.assign(scene_.nodes.size(), std::nullopt);
     lightOf_.assign(scene_.nodes.size(), std::nullopt);
     for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
         itemOf[index] = addNode(scene_.nodes[index], index, itemOf);
     }
+    lengthen(import_.items, import_.parents);
+    skins_.follow(itemOf, meshOf_, &import_);
     for (const interchange::Channel& channel : scene_.channels) {
         if (channel.node >= scene_.nodes.size()) {
             continue;
@@ -340,6 +346,9 @@ glm::quat Importer::parentCorrection(const interchange::Node& node) const {
  **/
 std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, const std::vector<std::size_t>& itemOf) {
     std::vector<boost::shared_ptr<item::Item>> made;
+    if (skins_.joint(index)) {
+        made.push_back(boost::make_shared<item::Joint>());
+    }
     if (node.mesh) {
         const boost::shared_ptr<v3d::brep::BRep> geometry = mesh(*node.mesh);
         if (geometry) {
@@ -387,7 +396,7 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
     v3d::type::Transform placement = node.placement;
     placement.position = back * placement.position;
     placement.rotation = back * placement.rotation * corrections_[index];
-    made.front()->placement(placement);
+    placeAt(made.front().get(), placement);
     made.front()->order(orderOf(node.order));
     std::optional<std::size_t> parent;
     if (node.parent && *node.parent < itemOf.size()) {
@@ -409,7 +418,9 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
 /**
  **/
 void Importer::remember(const item::Item& item, std::size_t node, std::size_t made) {
-    if (item.kind() == item::Item::Kind::Camera) {
+    if (item.kind() == item::Item::Kind::Mesh) {
+        meshOf_[node] = made;
+    } else if (item.kind() == item::Item::Kind::Camera) {
         cameraOf_[node] = made;
     } else if (item.kind() == item::Item::Kind::Light) {
         lightOf_[node] = made;
@@ -463,7 +474,13 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
         options.winding = v3d::brep::build::Winding::CounterClockwise;
         options.joinTriangles = source.triangulated;
         std::vector<std::string> onPoints;
-        const auto built = v3d::brep::build::mesh(polygonsOf(source, &onPoints), options);
+        v3d::brep::build::Polygons polygons = polygonsOf(source, &onPoints);
+        std::vector<v3d::brep::Index> became;
+        if (skins_.worn(index)) {
+            became = skins_.weld(index, &polygons);
+            options.weld = false;
+        }
+        auto built = v3d::brep::build::mesh(polygons, options);
         if (!built) {
             import_.notes.push_back("mesh " + source.name + " could not be built, because " + built.error().reason +
                 ", so its node is a group");
@@ -471,6 +488,10 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
             if (built->skipped > 0) {
                 import_.notes.push_back("mesh " + source.name + " has " + std::to_string(built->skipped) +
                     " faces with no area, which are left out");
+            }
+            if (skins_.worn(index)) {
+                built->vertices = became;
+                skins_.weigh(index, *built);
             }
             for (const std::string& name : onPoints) {
                 ontoPoints(built->mesh.get(), name);
@@ -551,7 +572,8 @@ v3d::brep::build::Polygons Importer::polygonsOf(const interchange::Mesh& source,
     // the first set of each kind takes the name the mesh gives it, and the others keep the file's
     std::set<std::string, std::less<>> taken{ std::string(v3d::brep::Attributes::SHARP), std::string(v3d::brep::Attributes::FLAT),
         std::string(v3d::brep::Attributes::EDGE_CREASE), std::string(v3d::brep::Attributes::POINT_CREASE),
-        std::string(v3d::brep::Attributes::CUSTOM_NORMAL), std::string(v3d::brep::Attributes::MATERIAL) };
+        std::string(v3d::brep::Attributes::CUSTOM_NORMAL), std::string(v3d::brep::Attributes::MATERIAL),
+        std::string(v3d::brep::Attributes::WEIGHTS) };
     const Corners corners{ .source = source, .faceOf = faceOf, .taken = &taken, .polygons = &polygons, .onPoints = onPoints };
     for (std::size_t set = 0; set < source.uvs.size(); set++) {
         addCorners(corners, source.uvs[set], set == 0 ? v3d::brep::Attributes::UV : source.uvs[set].name, v3d::brep::Type::Uv);
@@ -609,6 +631,7 @@ void Importer::addChannel(const interchange::Channel& channel, std::size_t item)
     const glm::quat back = glm::inverse(parentCorrection(scene_.nodes[channel.node]));
     const glm::quat correction = corrections_[channel.node];
     const scene::item::Item::Order order = import_.items[item]->order();
+    const v3d::type::Transform rest = restOf(*import_.items[item]);
     const std::size_t count = std::min(channel.times.size(), channel.values.size());
     const bool cubic = channel.interpolation == interchange::Channel::Interpolation::CubicSpline &&
         channel.inTangents.size() >= count && channel.outTangents.size() >= count;
@@ -626,18 +649,21 @@ void Importer::addChannel(const interchange::Channel& channel, std::size_t item)
         glm::vec3 in(0.0F);
         glm::vec3 out(0.0F);
         if (channel.path == interchange::Channel::Path::Rotation) {
-            const glm::quat rotation = back * glm::quat(raw.w, raw.x, raw.y, raw.z) * correction;
+            const glm::quat rotation = glm::inverse(rest.rotation) * back * glm::quat(raw.w, raw.x, raw.y, raw.z) * correction;
             value = eulerNear(glm::normalize(rotation), near, order);
             near = value;
         } else if (channel.path == interchange::Channel::Path::Translation) {
-            value = back * value;
+            value = (back * value) - rest.position;
             if (cubic) {
                 in = back * glm::vec3(channel.inTangents[index]);
                 out = back * glm::vec3(channel.outTangents[index]);
             }
-        } else if (cubic) {
-            in = glm::vec3(channel.inTangents[index]);
-            out = glm::vec3(channel.outTangents[index]);
+        } else {
+            value /= rest.scale;
+            if (cubic) {
+                in = glm::vec3(channel.inTangents[index]) / rest.scale;
+                out = glm::vec3(channel.outTangents[index]) / rest.scale;
+            }
         }
         for (std::size_t axis = 0; axis < 3; axis++) {
             const auto at = static_cast<glm::length_t>(axis);

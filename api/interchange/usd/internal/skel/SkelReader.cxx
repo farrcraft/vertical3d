@@ -301,9 +301,6 @@ void SkelReader::addInfluences(const pxr::UsdPrim& source, Mesh* mesh) const {
         notes_->push_back("mesh " + mesh->name + " does not hold as many joint influences as it has points, and they are left out");
         return;
     }
-    if (dual(query)) {
-        notes_->push_back("mesh " + mesh->name + " is skinned by dual quaternions, and is read as skinned linearly");
-    }
     // a joint write() added is no joint of the skin, so those after it move up a place, and a
     // point that follows it follows none
     std::vector<std::optional<std::uint32_t>> places;
@@ -338,7 +335,8 @@ void SkelReader::finish(Scene* scene) const {
         const auto skeleton = skeletons_.find(source.GetPath());
         const pxr::VtMatrix4dArray bound = valueOf(pxr::UsdSkelSkeleton(source).GetBindTransformsAttr(), rest_, pxr::VtMatrix4dArray());
         const glm::dmat4 place = toGlm(cache_.GetSkinningQuery(mesh).GetGeomBindTransform(rest_));
-        skin::Skin skin{ .name = source.GetName().GetString(), .joints = {} };
+        skin::Skin skin{ .name = source.GetName().GetString(), .joints = {},
+            .method = dual(cache_.GetSkinningQuery(mesh)) ? skin::Skin::Method::DualQuaternion : skin::Skin::Method::Linear };
         bool whole = skeleton != skeletons_.end() && bound.size() == skeleton->second.names.size();
         for (const pxr::TfToken& name : orderOf(mesh)) {
             if (!whole || stands(source, name)) {
@@ -355,7 +353,6 @@ void SkelReader::finish(Scene* scene) const {
             notes_->push_back("node " + wearer.name + " wears a skin that does not fit its mesh or the scene, so the skin is left out");
             continue;
         }
-        notes_->push_back("node " + wearer.name + " is skinned, and its mesh is read at rest");
         const auto found = std::ranges::find(scene->skins, skin);
         wearer.skin = static_cast<std::size_t>(found - scene->skins.begin());
         if (found == scene->skins.end()) {

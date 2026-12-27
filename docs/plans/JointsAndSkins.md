@@ -137,7 +137,7 @@ the owner chooses before the record is drafted.
 | [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | open |
 | [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | done |
 | [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | done |
-| [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334 | open |
+| [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334, 0336 | done |
 | [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange` | 0333 | open |
 | [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | open |
 | [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | done |
@@ -1032,6 +1032,28 @@ Blender exported, read one written with blend shapes and joints, and pass the Us
 
 Cases import the fixtures of steps 10 and 11, and compare each point at several frames with the
 engine's palette for glTF and with `BakeSkinning` for USD.
+
+**State, 2026-12-27: done.** `v3dtest_vertical3d` and the four `v3dtest_interchange` suites pass,
+and the step's sources are clean in the `verify` tree. The rules are under Importing in
+`docs/editor/Files.md`, and under The scene and the two readers in `docs/api/Interchange.md`.
+
+* **Files.** New are `Joints` and `Skins` in `src/scene/exchange`, and the cases in
+  `tests/scene/exchange/ImportSkinTest.cxx`. `Import` and `Importer` there, `command/Import`,
+  `interchange::skin::Skin` and both skin readers changed. `skeleton_forms.usda` now has points that
+  follow two joints by dual quaternions.
+* **Points in one place that follow different joints stay apart** in an imported mesh. Others are
+  welded as before.
+* **Every joint of a skin has a group**, also one that moves no point, as Blender's importer has it.
+  A point's weights are its shares.
+* **A joint's length and axis are made from the joint beneath it**, since no file holds them.
+* **A file's attribute that is named `weights`** is left out with a note, which step 4 left open.
+* **For step 13**: neither writer writes `skin::Skin::method`, and the USD one shares a skeleton
+  between skins without reading it. The binds of an imported skin are in the order of the file's
+  joints.
+* **For step 18**: between two keys of a turn about more than one axis, an imported joint can differ
+  from the file, since its three angles are interpolated and not a quaternion. On the keys they
+  agree.
+* **Not checked**: the editor was not opened to look at an imported skin.
 
 ### Step 13 — Skins exported
 

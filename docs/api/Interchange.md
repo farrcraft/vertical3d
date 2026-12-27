@@ -95,6 +95,10 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   - The node that holds the mesh does not move such a point. It places a point with no influence, as
     it does one of a mesh with no skin.
   - A mesh's targets move a point before its joints do.
+  - `Skin::method` is how the joints are blended. `Linear`, the default, is the sum above.
+    `DualQuaternion` averages the joints' turns and moves by the same shares instead, which keeps
+    the volume of a twist. The writers do not write the method, so a file they make holds every skin
+    as a linear one.
   - `skin::fits()` says whether a skin can move a mesh. Each joint must be a node of the scene and
     be there once, and the mesh must have a list for each point that names no other joint.
 - **Materials.** Each is a `material::Material`, as [Materials.md](Materials.md) describes one, with
@@ -205,7 +209,8 @@ What it reads:
 - **Skins.** Each skin a read node wears, once. A mesh's influences come from every `JOINTS_n` and
   `WEIGHTS_n` it has, so a point can have more than four. A weight of zero adds none, and two
   weights of one joint add. A skin with no `inverseBindMatrices` binds each joint by the
-  identity. A skin's `skeleton` is not read, since it moves nothing.
+  identity. Every skin is linear, since glTF has no other method. A skin's `skeleton` is not read,
+  since it moves nothing.
 - **Figures.** Each rig of the file, as [below](#rigs-in-gltf).
 - **Visibility.** A node `KHR_node_visibility` makes invisible is neither seen nor rendered.
 - **Cameras and lights.** Lights come from `KHR_lights_punctual`. A directional light is a
@@ -552,7 +557,8 @@ What it reads:
     each point's.
   - A point whose weights are all zero has no influence, and stays with the node that holds the
     mesh. OpenUSD itself would put it at the skeleton's origin.
-  - A mesh skinned by dual quaternions is read as skinned linearly, with a note.
+  - The skin has the method the mesh's `skinningMethod` names. Two meshes that follow one skeleton
+    by different methods wear two skins.
 - **Keyed points.** A mesh whose `points` the stage samples at several times has a key at each, with
   the normals there. Its points at rest are those at the start time.
 - **Up and units.** The scene is y up and in metres. A stage in another unit has every length

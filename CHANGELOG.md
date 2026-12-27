@@ -85,6 +85,10 @@ that section to its version, and the section becomes the release's notes.
   or smooth stroke over a posed mesh, as one change, with locked groups, a limit and a mirror.
   View > Show > Weights draws meshes in the colours of a weight group, which `view.weights()`
   chooses, and marks points in no group or in too many.
+- Importing a glTF or USD file keeps its skins. The nodes a skin names become joints with their
+  keys, the mesh gets a weight group for each joint, and its item gets a skin with the file's bind.
+  `interchange::skin::Skin` has a `method`, linear or dual quaternion, which the USD reader fills
+  from `skinningMethod`.
 - A slot of a cut-out figure can show a clip, a bounding box, a point or a path. A clip shows the
   parts from its slot to its end slot on one side of a polygon alone. The `slot.add_clip`,
   `slot.add_box`, `slot.add_point`, `slot.add_path`, `region.draw`, `region.clip` and `region.path`

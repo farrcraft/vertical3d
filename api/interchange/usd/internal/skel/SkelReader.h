@@ -36,7 +36,7 @@ class SkelReader final {
     /**
      * @param rest the time the stage is read at
      * @param shapes tells the skeletons that are there for blend shapes alone, which are not read
-     * @param notes gains a line for each thing left out, and for each node that wears a skin
+     * @param notes gains a line for each thing left out
      **/
     SkelReader(const pxr::UsdStageRefPtr& stage, pxr::UsdTimeCode rest, const shape::ShapeReader& shapes, std::vector<std::string>* notes);
 
@@ -66,7 +66,8 @@ class SkelReader final {
     void wear(const pxr::UsdPrim& mesh, std::size_t node);
 
     /**
-     * Give each node kept the skin its mesh wears. A skin two nodes wear is one.
+     * Give each node kept the skin its mesh wears, with the method the mesh names. A skin two nodes
+     * wear is one.
      **/
     void finish(Scene* scene) const;
 

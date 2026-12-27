@@ -102,7 +102,8 @@ BOOST_AUTO_TEST_CASE(gltf_reads_blenders_skin_test) {
     const Mesh& mesh = scene.meshes[*arm.mesh];
     BOOST_REQUIRE_EQUAL(mesh.influences.size(), mesh.points.size());
     BOOST_CHECK(std::ranges::any_of(mesh.influences, [](const Influences& influences) { return influences.size() == 5; }));
-    BOOST_CHECK_EQUAL(notesWith(read.notes, "node Arm is skinned, and its mesh is read at rest"), 1U);
+    BOOST_CHECK(scene.skins[0].method == v3d::interchange::skin::Skin::Method::Linear);
+    BOOST_CHECK_EQUAL(notesWith(read.notes, "node Arm"), 0U);
 
     const boost::json::object shown = documentOf("data/skins.json");
     float first = scene.channels.front().times.front();

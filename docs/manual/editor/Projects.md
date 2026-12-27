@@ -96,6 +96,8 @@ the import are selected afterwards.
 
 - Each node of the file becomes an item: a mesh, a camera, a light, a curve, or a group for a
   node with none of these. The file's parents are kept.
+- A node that bends a mesh becomes a joint. The mesh follows its joints as it does in the file, with
+  a weight group named after each.
 - Each item takes its node's name, with a number after it if the name is taken.
 - A glTF file holds only triangles. The editor joins pairs of triangles back into four-sided
   faces where they make one.
@@ -108,9 +110,9 @@ the import are selected afterwards.
   `assets/textures` folder.
 - Lengths are scaled from the file's units into the scene's unit of length.
 
-Anything the editor cannot hold, such as a skin, is left out. The notice says how many things
-were left out, and the log lists them. A file the editor cannot read changes nothing, and the
-notice says why.
+Anything the editor cannot hold, such as a mesh's blend shapes, is left out. The notice says how
+many things were left out, and the log lists them. A file the editor cannot read changes nothing,
+and the notice says why.
 
 ## Import a texture set
 

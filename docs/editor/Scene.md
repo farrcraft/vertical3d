@@ -856,6 +856,8 @@ and every joint beneath it. Any item may be a joint's parent, and a joint may be
 
   It is one change, named `rest`. An item that is not a joint is refused, and so is a joint scaled
   to zero on an axis. Joints that stand at their rest already change nothing.
+- **Import.** A node of a glTF or USD file that a skin names is read as a joint that rests where the
+  file places it, as [Files.md](Files.md) describes.
 - **Export.** A joint is written to glTF and USD as a node that names nothing, where its rest and
   its pose put it, with its keys measured in its parent's space. RIB holds its matrix in a block.
 
@@ -1312,6 +1314,8 @@ one geometry can follow two skeletons.
   the joints. A joint may be beneath the mesh it bends.
 - **The pose.** A mesh in the pose it was bound in is as it was modelled. That need not be the
   joints' rest.
+- **From a file.** An import gives a skinned mesh its groups, its binds and its method, as
+  [Files.md](Files.md) describes.
 
 **The method.** `Skinning::method` says how a skin blends its joints, for all its points:
 

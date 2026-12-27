@@ -74,9 +74,8 @@ namespace v3d::interchange::usd {
  *
  * Each joint of any other skeleton is a node, placed as it rests and with the keys of the
  * skeleton's animation. The skeleton itself is a node above them only when it places something.
- * A mesh bound to it wears a skin, with every influence it has, and its node has a note. A point
- * with no weight has no influence. A mesh skinned by dual quaternions is read as skinned
- * linearly, with a note.
+ * A mesh bound to it wears a skin, with every influence it has and the method the mesh names. A
+ * point with no weight has no influence.
  *
  * Every material is read, bound or not, from its network in the mtlx render context or else the
  * universal one. Its surface is one of MaterialX's definitions, as a .mtlx file the stage refers

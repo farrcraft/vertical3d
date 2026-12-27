@@ -22,6 +22,8 @@ namespace v3d::editor::command {
  *
  * Removing an item takes its links and its curves with it, so the command holds both and puts
  * them back each time it is redone. The items at the top of the import become the selection.
+ *
+ * A mesh item is given its skin the first time, once its joints have document ids, and keeps it.
  **/
 class Import final : public Command {
  public:
@@ -35,6 +37,11 @@ class Import final : public Command {
     std::string name() const override;
 
  private:
+    /**
+     * Give a mesh item in the scene the skin it was read with.
+     **/
+    void follow(const scene::exchange::Import::Skin& skin);
+
     boost::shared_ptr<scene::Scene> scene_;
     scene::exchange::Import imported_;
     std::string file_;

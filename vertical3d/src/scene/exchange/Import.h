@@ -7,6 +7,7 @@
 
 #include <api/interchange/Scene.h>
 #include <api/material/Material.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -33,10 +34,23 @@ namespace v3d::editor::scene::exchange {
  * its whole path, or an image the interchange scene holds by the image's name.
  **/
 struct Import final {
+    /**
+     * The skin of one mesh item, whose geometry has the weight groups it binds.
+     *
+     * An item has no document id until a scene gives it one. joints has the place in items of the
+     * joint of each bind, and the binds' own joints are 0.
+     **/
+    struct Skin final {
+        std::size_t item = 0;   /**< the mesh item's place in items **/
+        std::vector<std::size_t> joints;
+        deform::Skinning skinning;
+    };
+
     Items items;
     std::vector<std::optional<std::size_t>> parents;
     std::vector<Curves> curves;
     std::vector<v3d::material::Material> materials;
+    std::vector<Skin> skins{};
     /**
      * What the file held that the scene cannot, or what could not be made, one line each.
      **/
@@ -51,6 +65,11 @@ struct Import final {
  * the others as its children. A mesh is built with brep::build::mesh(), joining triangles back into
  * quads when the format stores only triangles. Nodes that share a mesh give items that share
  * one geometry. A mesh that cannot be built is noted, and its node becomes a group.
+ *
+ * A node that a skin names becomes a joint, and carries what else it holds beneath it. It rests
+ * where the file places it, and its keys are measured from there. A mesh that wears a skin has a
+ * weight group for each of the skin's joints, and its item a skin that binds them as the file does.
+ * Points of such a mesh that are in one place and follow different joints stay apart.
  *
  * A file's camera or light points along -z, and the editor's along +z, so each one is turned
  * half a turn about its own y. Its children and its keys are turned back, so they stay where
