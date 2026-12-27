@@ -186,16 +186,21 @@ std::vector<float> numbersOf(std::string line) {
     return numbers;
 }
 
+/** Checks that the numbers of an object of a description are those wanted, within kNear. **/
+void near(const std::vector<float> & made, const std::vector<float> & want, const std::string & object) {
+    BOOST_TEST_REQUIRE(made.size() == want.size(), object);
+    for (std::size_t at = 0; at < made.size(); at++) {
+        BOOST_TEST(std::fabs(made[at] - want[at]) < kNear, "number " << at << " of " << object << " is not " << want[at]);
+    }
+}
+
 /** Checks that a parameter of the sheet is alike in two descriptions, its times included. **/
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters) - the skinned scene, then OpenUSD's
 void alike(const std::string & skinned, const std::string & baked, const std::string & object, const std::string & parameter) {
     const std::vector<float> made = numbersOf(parametersOf(skinned, object)[parameter]);
     const std::vector<float> want = numbersOf(parametersOf(baked, object)[parameter]);
     BOOST_TEST_REQUIRE(!want.empty(), objectIn(baked, object));
-    BOOST_TEST_REQUIRE(made.size() == want.size(), objectIn(skinned, object));
-    for (std::size_t at = 0; at < made.size(); at++) {
-        BOOST_TEST(std::fabs(made[at] - want[at]) < kNear, "number " << at << " of " << objectIn(skinned, object) << " is not " << want[at]);
-    }
+    near(made, want, objectIn(skinned, object));
 }
 
 /** The mean difference of two pictures' floats. **/
@@ -254,7 +259,8 @@ BOOST_AUTO_TEST_CASE(hydra_a_skinned_mesh_has_the_points_openusd_bakes_test) {
     }
 }
 
-// the instances of a skinned mesh share a prototype with the points of one that is not instanced
+// a skinned mesh and the prototype its instances share both have the points OpenUSD bakes, and
+// each instance places that prototype
 BOOST_AUTO_TEST_CASE(hydra_a_skinned_mesh_is_instanced_test) {
     const PXR_NS::UsdStageRefPtr stage = rigOf("catmullClark", kJoints);
     for (const std::string name : { "/one", "/other" }) {
@@ -263,18 +269,28 @@ BOOST_AUTO_TEST_CASE(hydra_a_skinned_mesh_is_instanced_test) {
         BOOST_REQUIRE(instance.SetInstanceable(true));
     }
     Host host(stage, 4, 2);
+    Host baked(bakedOf("catmullClark", kJoints), 4, 2);
     host.at(1.0);
+    baked.at(1.0);
     const std::string described = host.describe();
-    const std::string want = parametersOf(described, "subdivision \"/Rig/sheet\"")["P"];
-    std::size_t sheets = 0;
+    const std::vector<float> want = numbersOf(parametersOf(baked.describe(), "subdivision \"/Rig/sheet\"")["P"]);
+    BOOST_TEST_REQUIRE(!want.empty());
+    // the scene gives the prototype's sheet a name of its own, which ends as the stage's does
+    const std::string start = "subdivision ";
+    std::vector<std::string> sheets;
     std::istringstream lines(described);
     for (std::string line; std::getline(lines, line);) {
-        if (line.starts_with("subdivision ") && line.ends_with("/sheet\"")) {
-            BOOST_TEST(parametersOf(described, line)["P"] == want);
-            sheets++;
+        if (line.starts_with(start) && line.ends_with("/sheet\"")) {
+            near(numbersOf(parametersOf(described, line)["P"]), want, objectIn(described, line));
+            sheets.push_back(line.substr(start.size()));
         }
     }
-    BOOST_TEST(sheets == 2U, described);
+    BOOST_TEST_REQUIRE(sheets.size() == 2U, described);
+    const std::string shared = sheets.front() == "\"/Rig/sheet\"" ? sheets.back() : sheets.front();
+    const std::string group = parametersOf(described, "instance " + shared)["group"];
+    BOOST_TEST(group.contains("group \""), described);
+    BOOST_TEST(parametersOf(described, "instance \"/one\"")["prototype"] == group);
+    BOOST_TEST(parametersOf(described, "instance \"/other\"")["prototype"] == group);
 }
 
 // a stage Blender exported from an armature has its points where OpenUSD's own skinning puts them
