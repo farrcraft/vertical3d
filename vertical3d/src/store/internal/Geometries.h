@@ -18,8 +18,8 @@
 namespace v3d::editor::store::internal {
 
 /**
- * The geometries an item names: a mesh's own, or that of each mesh of a figure, in the order of its
- * attachments. One it names twice is there twice.
+ * The geometries an item names: a mesh's own, or that of each attachment of a figure that has one,
+ * in their order. One it names twice is there twice.
  **/
 std::vector<boost::shared_ptr<v3d::brep::BRep>> geometriesOf(const scene::item::Item& item);
 

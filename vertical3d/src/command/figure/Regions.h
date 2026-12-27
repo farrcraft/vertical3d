@@ -23,8 +23,7 @@
 namespace v3d::editor::command::figure {
 
 /*
- * A region is any attachment here, a mesh or a linked mesh as well, unless a function says
- * otherwise.
+ * A region is any attachment here, whatever its kind, unless a function says otherwise.
  */
 
 /**
@@ -71,16 +70,20 @@ struct Placing final {
 [[nodiscard]] Change::Made renameRegion(const Change::Subject& subject, const std::string& name);
 
 /**
- * Set where a region stands on its joint and how large it is. It is refused for a mesh, whose
- * points say both.
+ * Set where a region stands on its joint and how large it is, or where a point does and which way
+ * it points. It is refused for any other kind, whose points say both, and for the scale or the size
+ * of a point.
  **/
 [[nodiscard]] Change::Made placeRegion(const Change::Subject& subject, const Placing& placing);
 
+/**
+ * Colour a region, a mesh or a linked mesh. It is refused for a kind that shows no image.
+ **/
 [[nodiscard]] Change::Made colourRegion(const Change::Subject& subject, const glm::vec4& colour);
 
 /**
  * Set the pictures a region shows, which of them is shown at rest, or its size from it. A mesh has
- * no size to set.
+ * no size to set, and it is refused for a kind that shows no image.
  **/
 [[nodiscard]] Change::Made showImages(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Showing& showing);
 

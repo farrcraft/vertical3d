@@ -919,8 +919,8 @@ it, and `Scene::setup()` puts another in its place.
 - **The setup draw order** is the order of the slots in the list, the back first.
 - **An attachment** belongs to one slot. A `flat::Region` is a rectangle that shows an image. It has
   a translation, an angle, a scale and a size in its joint's space, and a colour. It can hold a
-  sequence of images, of which it shows one at rest. The other two are
-  [meshes](#meshes-of-a-figure).
+  sequence of images, of which it shows one at rest. The others are
+  [meshes](#meshes-of-a-figure) and [what has no image](#clips-boxes-points-and-paths).
 - **A skin** is a set of the figure's attachments. The first is the default skin, which every figure
   has. A slot shows an attachment by name, and the skin says which attachment has the name. Two
   attachments of a slot can share a name when no skin holds both.
@@ -973,18 +973,58 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 - **A region becomes a mesh** with `makeMesh()`. With nothing given it is the region's rectangle in
   two triangles, and looks as the region did. Points given without UVs show what the region shows
   there, and UVs given without points lie where the region shows them.
-- **`bindMesh()` binds at the pose shown**, and no point moves. Each point that no bound group
+- **`bindRegion()` binds at the pose shown**, and no point moves. Each point that no bound group
   weighs yet goes wholly to the joint whose bone is nearest it, from the joint to its tip. Bound
   again, a mesh keeps its weights and takes the new pose.
-- **`weighMesh()` sets the weight** of points for one joint. The other joints of each point share
+- **`weighRegion()` sets the weight** of points for one joint. The other joints of each point share
   what is left, unless it is told not to normalize.
 - **A slot that moves to another joint in place** keeps its meshes where they are, whatever shear
   that needs. It is refused when a linked mesh with no binds has its source on another slot, since
   one of the two would move.
 
-**The engine's copy.** `scene/figure/Shape.h` gives the engine a mesh as vertices, triangles and
-influences. A point with several UVs is several vertices to it. A UV's v runs up from the bottom of
-an image in the geometry, and down from the top in the engine.
+**The engine's copy of a mesh.** `scene/figure/Shape.h` gives the engine a mesh as vertices,
+triangles and influences. A point with several UVs is several vertices to it. A UV's v runs up from
+the bottom of an image in the geometry, and down from the top in the engine.
+
+#### Clips, boxes, points and paths
+
+An attachment can also be one of four kinds that show no image. Their types are in
+`scene/item/flat/outline/`, and their points lie in the space of the slot's joint. A slot shows one
+as it shows a region, by its name.
+
+- **A clip**, a `Clipping`, is a polygon that shows the parts drawn after it on one side alone,
+  inside it or `outside` it. It runs from its own slot to its end slot in the draw order, both
+  included, or to the front with no end. Its end is never its own slot. A clip whose end slot is
+  removed runs to the front, and the message names it.
+- **A bounding box**, a `BoundingBox`, is a polygon that a game tests for a hit.
+- **A point**, a `Point`, has a place and an angle, where a game puts something.
+- **A path**, a `Path`, is a Bezier curve that joints can be placed along. It is open or closed.
+  With `constantSpeed` a distance along it is a true one as the path stands, and otherwise it is
+  measured by the lengths in the setup pose.
+
+**Their geometry.** A clip and a box hold a `brep::BRep` of one face with at least three points,
+all in the plane, and the face's loop is the order of the points. A path holds an `api/curve` curve.
+
+**Bound to joints.** A clip, a box and a path are bound, weighed and unbound as
+[a mesh](#meshes-of-a-figure) is, by the same functions. A clip and a box hold their weights in
+their geometry. A path has a list of influences for each control, which is a left handle, a point or
+a right handle. A bind and a weight give a point and its two handles the same joints. A point
+attachment is not bound. What the rules above say of a mesh and a joint that goes holds for these
+too, and so do a move to another figure and a slot that moves in place. A slot does not go to
+another figure without the end slot of a clip it has.
+
+**Making and changing them.** `command/figure/Outlines.h` holds the functions.
+
+- `addClip()`, `addBox()`, `addPoint()` and `addPath()` put one into a slot. A path's handles are
+  automatic unless they are given.
+- `drawRegion()` gives a clip, a box or a path other points. As many as it has keep the weights of
+  the ones in their places. Another number of them unbinds it, and the message says so.
+- `endClip()` and `changePath()` set the rest. `placeRegion()` moves and turns a point.
+
+**Numbered across the figure.** `outline/Parts.h` numbers the points of these attachments from zero
+across the figure, in the order of the attachments, as a curve item numbers its own. A clip and a
+box number theirs as their geometry's vertices. A change that gives a number to another point clears
+the figure's component selection.
 
 **Image files.** The scene holds one `image::File` for each image its figures show, in a list of
 their own as materials are. It has a UUID, a name no other has, the file's path, its size in pixels
@@ -1050,6 +1090,11 @@ A figure with no rig is left out too, and the console says why.
   moved a little toward the eye, by `figure::toward()`. That changes their depth and not their place
   on the screen. The outline is round the parts of a selected joint, and round every part of a
   selected figure. With joints in front the bones are on the handle canvas, as every joint's are.
+- **What has no image is traced.** `figure::trace()` draws each clip, box, point and path that a
+  slot shows, over the parts, where `rig::outline()` places it. A clip and a box are their polygon,
+  a path is its curve, and a point is a cross with an arrow the way it points. One on a selected
+  joint or in a selected figure is amber, and shows its points under the Vertex and Handle masks as
+  [a curve does](PickingAndManipulators.md). `view::show::figure_outline` leaves them out of a view.
 - **`view::show::figure`** leaves the parts out of a view. The bones stay, since they follow
   `view::show::joint`. A rendered view draws no parts, because its picture has none.
 
@@ -1498,7 +1543,7 @@ built as the editor runs and put before the editor's own container so its menus 
   - one named for the select mask, such as Object, holding the nine masks. The mask is the
     editor's, not the view's, so every header names the same one.
   - Overlays, shown as its icon, which toggles the grid, the meshes, the cameras, the lights, the
-    joints, whether they are in front, the figures and the handles the view draws.
+    joints, whether they are in front, the figures, their outlines and the handles the view draws.
 
   Each item marks what its own view holds, whichever view is active. These are the View menu's
   `view::camera::`, `view::shade::`, `view::rendermode::`, `view::cull::` and `view::show::`
@@ -1650,11 +1695,13 @@ no longer shown, its two passes are removed. When a view is shown that was not, 
 removed too, and is made again after the new view's, so the ui is always drawn last.
 
 **Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT`, `SHOW_JOINT`,
-`JOINT_IN_FRONT`, `SHOW_FIGURE` and `SHOW_HANDLE` all start on. The show commands
-(`view::show::grid`, `mesh`, `camera`, `light`, `joint`, `joint_in_front`, `figure` and `handle`)
+`JOINT_IN_FRONT`, `SHOW_FIGURE`, `SHOW_OUTLINE` and `SHOW_HANDLE` all start on. The show commands
+(`view::show::grid`, `mesh`, `camera`, `light`, `joint`, `joint_in_front`, `figure`,
+`figure_outline` and `handle`)
 toggle them on the *active view*, which is the view under the cursor. `SHOW_FIGURE` covers the
-parts of the figures and not their joints. `SHOW_HANDLE` covers both the manipulator's handles and
-a selected curve's Bezier handles. `JOINT_IN_FRONT` says whether joints are drawn over the meshes.
+parts of the figures and not their joints. `SHOW_OUTLINE` covers their clips, bounding boxes, points
+and paths. `SHOW_HANDLE` covers the manipulator's handles and the Bezier handles of a curve and of a
+figure's path. `JOINT_IN_FRONT` says whether joints are drawn over the meshes.
 Groups, curves and a figure's own glyph are always drawn. `ViewPort::visible()` turns the flags
 into a `ViewPort::Visible`, which says what the view draws and so what a click in it can pick.
 

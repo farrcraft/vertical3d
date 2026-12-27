@@ -4,28 +4,43 @@
  */
 
 #include <api/brep/Primitives.h>
+#include <api/curve/Curve.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/Outlines.h>
 #include <vertical3d/src/command/figure/Slots.h>
+#include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/scene/item/Components.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/outline/Grip.h>
+#include <vertical3d/src/scene/item/flat/outline/Parts.h>
+#include <vertical3d/src/scene/item/flat/outline/Spot.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Picker.h>
 #include <vertical3d/src/tool/Select.h>
+#include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/Glyphs.h>
 #include <vertical3d/src/view/Shading.h>
 #include <vertical3d/src/view/ViewPort.h>
 #include <vertical3d/tests/support/CutOut.h>
+#include <vertical3d/tests/support/Look.h>
 
+#include <cstddef>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
@@ -92,6 +107,67 @@ struct Scene : CutOut {
     Picker picker;
 };
 
+/**
+ * The scene with a slot on the arm, which is turned and is the one joint selected. The slot shows
+ * one of each kind that has no image, by its name.
+ **/
+struct Guided : Scene {
+    Guided() :
+        held(boost::shared_ptr<void>(), &scene),
+        history(boost::make_shared<v3d::editor::command::Stack>()),
+        dragger(held, nullptr) {
+        namespace command = v3d::editor::command::figure;
+        arm->pose({ .own = { .translation = glm::vec2(0.5F, 0.0F), .rotation = 90.0F, .scale = glm::vec2(2.0F, 1.0F) } });
+        const command::Change::Subject guide{ .scene = held, .figure = figure, .slot = "guide" };
+        done(command::addSlot({ .scene = held, .figure = figure }, arm, "guide"));
+        done(command::addClip(guide, { .points = triangle }, {}, "clip"));
+        done(command::addBox(guide, { .points = triangle }, "box"));
+        done(command::addPoint(guide, triangle[1], 0.0F, "point"));
+        done(command::addPath(guide, { .points = triangle }, {}, "path"));
+        scene.deselect();
+        arm->selected(true);
+        dragger.commands(history);
+        dragger.view(view);
+        dragger.mode(v3d::editor::tool::Transform::Mode::Translate);
+    }
+
+    static void done(const v3d::editor::command::figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    }
+
+    v3d::editor::command::figure::Change::Subject subject(const std::string& name) const {
+        return { .scene = held, .figure = figure, .slot = "guide", .region = name };
+    }
+
+    void shows(const std::string& name) const {
+        if (figure->setup().slots.back().shows != name) {
+            done(v3d::editor::command::figure::showInSlot(subject(name), name));
+        }
+    }
+
+    /**
+     * Drag the x handle a hundred pixels to the right, which is one unit.
+     **/
+    void drag() {
+        const glm::vec2 handle = screen(dragger.target().pivot()) + glm::vec2(45.0F, 0.0F);
+        dragger.motion(handle);
+        dragger.button(1, true, handle);
+        dragger.motion(handle + glm::vec2(100.0F, 0.0F));
+        dragger.button(1, false, handle + glm::vec2(100.0F, 0.0F));
+    }
+
+    /**
+     * The middle one is where a drag begins, and is not at the joint's origin.
+     **/
+    std::vector<glm::vec2> triangle{ { 0.0F, 0.0F }, { 0.25F, -0.5F }, { 0.5F, 0.5F } };
+
+    // the case's scene, which outlives the commands
+    boost::shared_ptr<v3d::editor::scene::Scene> held;
+    boost::shared_ptr<v3d::editor::command::Stack> history;
+    v3d::editor::tool::Transform dragger;
+};
+
 BOOST_AUTO_TEST_SUITE(figure_pick_test)
 
 /**
@@ -145,9 +221,9 @@ BOOST_FIXTURE_TEST_CASE(a_bent_mesh_is_hit_where_it_went, Scene) {
     BOOST_CHECK_EQUAL(pick(0.3F, -0.3F).slot, figure->setup().slots[1].id);
     BOOST_CHECK_EQUAL(picked(0.95F, 0.4F), 0U);
 
-    done(command::bindMesh(subject, { root, arm }));
-    done(command::weighMesh(subject, { .points = { 0, 1, 2, 3 }, .joint = root, .weight = 1.0F }));
-    done(command::weighMesh(subject, { .points = { 1 }, .joint = arm, .weight = 1.0F }));
+    done(command::bindRegion(subject, { root, arm }));
+    done(command::weighRegion(subject, { .points = { 0, 1, 2, 3 }, .joint = root, .weight = 1.0F }));
+    done(command::weighRegion(subject, { .points = { 1 }, .joint = arm, .weight = 1.0F }));
     done(command::linkMesh(subject, {}, { .slot = "arm", .name = "glove" }));
     // the lower right corner goes with the arm, and the other three stay
     arm->pose({ .own = { .translation = glm::vec2(1.0F, -0.5F) } });
@@ -158,6 +234,142 @@ BOOST_FIXTURE_TEST_CASE(a_bent_mesh_is_hit_where_it_went, Scene) {
             BOOST_CHECK_EQUAL(picked(1.4F, -0.4F), 0U);
         }
     }
+}
+
+/**
+ * A point of each kind is picked and dragged where the joint has it, and only it moves. An undo
+ * puts it back to the last bit.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_point_of_each_kind_is_picked_and_moved, Guided) {
+    namespace outline = flat::outline;
+    dragger.mask(SelectMask::Vertex);
+    for (const char* const name : { "clip", "box", "point", "path" }) {
+        BOOST_TEST_CONTEXT(name) {
+            shows(name);
+            // the joint turns by a quarter and doubles x, so the point at (0.25, -0.5) is at (1,
+            // 0.5)
+            const Picker::Hit hit = pick(1.0F, 0.5F, SelectMask::Vertex);
+            BOOST_REQUIRE(hit.valid);
+            BOOST_CHECK_EQUAL(hit.item, figure->id());
+            const std::optional<outline::Spot> found = outline::pointAt(figure->setup(), hit.component);
+            BOOST_REQUIRE(found.has_value());
+            const outline::Spot spot = found.value_or(outline::Spot{});
+            BOOST_CHECK_EQUAL(figure->setup().attachments[spot.attachment].name, name);
+
+            scene.components().clear();
+            scene.components().select(figure->id(), v3d::editor::scene::item::Component::Vertex, hit.component, true);
+            BOOST_CHECK_SMALL(glm::distance(dragger.target().pivot(), glm::vec3(1.0F, 0.5F, 0.0F)), 1e-4F);
+            const std::string before = v3d::editor::test::look(scene);
+            const flat::Setup was = figure->setup();
+            drag();
+            BOOST_CHECK(pick(2.0F, 0.5F, SelectMask::Vertex).component == hit.component);
+            BOOST_CHECK(!pick(1.0F, 0.5F, SelectMask::Vertex).valid);
+            for (std::size_t point = 0; point < outline::pointCount(was.attachments[spot.attachment]) && std::string(name) != "path"; point++) {
+                const glm::vec2 from = outline::controlOf(was.attachments[spot.attachment], point);
+                const glm::vec2 to = outline::controlOf(figure->setup().attachments[spot.attachment], point);
+                BOOST_CHECK_SMALL(glm::distance(to, point == spot.point ? from + glm::vec2(0.0F, -1.0F) : from), 0.02F);
+            }
+            const std::string after = v3d::editor::test::look(scene);
+            BOOST_REQUIRE(history->undo());
+            BOOST_CHECK_EQUAL(v3d::editor::test::look(scene), before);
+            BOOST_REQUIRE(history->redo());
+            BOOST_CHECK_EQUAL(v3d::editor::test::look(scene), after);
+        }
+    }
+    BOOST_CHECK_EQUAL(history->undoDepth(), 4U);
+}
+
+/**
+ * A point that another joint bends is dragged from where it is drawn, and goes as far as the
+ * cursor.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_bent_point_goes_with_the_cursor, Guided) {
+    namespace command = v3d::editor::command::figure;
+    dragger.mask(SelectMask::Vertex);
+    for (const char* const name : { "clip", "path" }) {
+        BOOST_TEST_CONTEXT(name) {
+            shows(name);
+            root->pose({});
+            done(command::bindRegion(subject(name), {}));
+            done(command::weighRegion(subject(name), { .points = { 0, 1, 2 }, .joint = arm, .weight = 1.0F }));
+            done(command::weighRegion(subject(name), { .points = { 0, 1, 2 }, .joint = root, .weight = 0.5F }));
+            arm->pose({ .own = { .translation = glm::vec2(0.5F, -0.5F), .rotation = 90.0F, .scale = glm::vec2(2.0F, 1.0F) } });
+            // half way between where the arm takes it and where it was
+            const Picker::Hit hit = pick(1.0F, 0.25F, SelectMask::Vertex);
+            BOOST_REQUIRE(hit.valid);
+            scene.components().clear();
+            scene.components().select(figure->id(), v3d::editor::scene::item::Component::Vertex, hit.component, true);
+            drag();
+            BOOST_CHECK(pick(2.0F, 0.25F, SelectMask::Vertex).component == hit.component);
+            BOOST_CHECK(!pick(1.0F, 0.25F, SelectMask::Vertex).valid);
+            arm->pose({ .own = { .translation = glm::vec2(0.5F, 0.0F), .rotation = 90.0F, .scale = glm::vec2(2.0F, 1.0F) } });
+        }
+    }
+}
+
+/**
+ * A path's handles are picked and dragged under the Handle mask, and its other points and handles
+ * stay. Nothing else has any.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_handle_of_a_path_is_picked_and_moved, Guided) {
+    namespace outline = flat::outline;
+    dragger.mask(SelectMask::Handle);
+    shows("path");
+    const flat::Setup was = figure->setup();
+    const flat::Attachment& path = was.attachments.back();
+    // the right handle of the middle point, which the joint turns and stretches
+    const glm::vec2 handle = outline::controlOf(path, 5);
+    const glm::vec2 stood(0.5F - handle.y, handle.x * 2.0F);
+    const Picker::Hit hit = pick(stood.x, stood.y, SelectMask::Handle);
+    BOOST_REQUIRE(hit.valid);
+    const std::optional<outline::Grip> found = outline::handleAt(was, hit.component);
+    BOOST_REQUIRE(found.has_value());
+    const outline::Grip grip = found.value_or(outline::Grip{});
+    BOOST_CHECK_EQUAL(grip.at.point, 1U);
+    BOOST_CHECK(grip.side == v3d::curve::Side::Right);
+    scene.components().select(figure->id(), v3d::editor::scene::item::Component::Handle, hit.component, true);
+    drag();
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    BOOST_CHECK_SMALL(glm::distance(outline::controlOf(figure->setup().attachments.back(), 5), handle + glm::vec2(0.0F, -1.0F)), 0.02F);
+    BOOST_CHECK(outline::controlOf(figure->setup().attachments.back(), 4) == outline::controlOf(path, 4));
+    history->undo();
+    BOOST_CHECK(figure->setup() == was);
+    shows("clip");
+    BOOST_CHECK(!pick(stood.x, stood.y, SelectMask::Handle).valid);
+}
+
+/**
+ * Only the points on a selected joint, or in a selected figure, are picked and moved, and only
+ * while the view shows them. A rectangle takes every one it holds.
+ **/
+BOOST_FIXTURE_TEST_CASE(points_are_picked_while_their_joint_is_selected, Guided) {
+    shows("box");
+    const auto within = [this]() { return picker.inside(scene, *view, glm::vec2(0.0F), glm::vec2(400.0F), SelectMask::Vertex).size(); };
+    BOOST_CHECK_EQUAL(within(), 3U);
+    scene.components().select(figure->id(), v3d::editor::scene::item::Component::Vertex, pick(1.0F, 0.5F, SelectMask::Vertex).component, true);
+    dragger.mask(SelectMask::Vertex);
+    BOOST_CHECK(!dragger.target().empty());
+    view->show(ViewPort::SHOW_OUTLINE, false);
+    BOOST_CHECK_EQUAL(within(), 0U);
+    view->show(ViewPort::SHOW_OUTLINE, true);
+    arm->selected(false);
+    root->selected(true);
+    BOOST_CHECK_EQUAL(within(), 0U);
+    BOOST_CHECK(dragger.target().empty());
+    root->selected(false);
+    figure->selected(true);
+    BOOST_CHECK_EQUAL(within(), 3U);
+    BOOST_CHECK(!dragger.target().empty());
+
+    // a press let go where it began records nothing and leaves the points as they were
+    const flat::Setup was = figure->setup();
+    const glm::vec2 handle = screen(dragger.target().pivot()) + glm::vec2(45.0F, 0.0F);
+    dragger.button(1, true, handle);
+    BOOST_REQUIRE(dragger.dragging());
+    dragger.motion(handle);
+    dragger.button(1, false, handle);
+    BOOST_CHECK_EQUAL(history->undoDepth(), 0U);
+    BOOST_CHECK(figure->setup() == was);
 }
 
 /**

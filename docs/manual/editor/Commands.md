@@ -178,8 +178,29 @@ joint of it is selected. The `slot` can be left out when it is the only one on t
 | `region.weigh()` | Sets the `weight` of `points` of the mesh for a `joint` |
 | `region.link()` | Adds a mesh that shares the shape of the `region` to the slot `to`, with other `files` |
 | `region.source()` | Links a linked mesh to another mesh, `source`, in `source_slot` |
+| `slot.add_clip()` | Adds a clip through `points` to the `slot`. It hides what is outside it in the slots up to `end`, or what is inside it with `outside: true` |
+| `slot.add_box()` | Adds a bounding box through `points`, which a game tests for a hit |
+| `slot.add_point()` | Adds a point at a `translation` with a `rotation`, where a game puts something |
+| `slot.add_path()` | Adds a curve through `points`, with `handles` or smooth, open or `closed: true` |
+| `region.draw()` | Gives a clip, a bounding box or a path other `points`, and a path other `handles` |
+| `region.clip()` | Sets the `end` slot of a clip and whether it shows what is `outside` it |
+| `region.path()` | Sets whether a path is `closed`, and its `constant_speed` |
 
 A mesh has no place or size of its own, so `region.place()` and `resize` do not work on one.
+
+These lines show the part in the slot `face` only inside a square. The clip has a slot of its own,
+which is first in the draw order:
+
+```
+slot.add({ joint: "Joint", name: "mask" });
+slot.reorder({ slot: "mask", place: 0 });
+slot.add_clip({ slot: "mask", points: [[-1, -1], [1, -1], [1, 1], [-1, 1]], end: "face" });
+```
+
+To move the points of a clip, a bounding box, a point or a path by hand, select the joint of its
+slot, choose Select > Vertex and drag its points as a mesh's. Select > Handle does the same for the
+handles of a path. `region.bind()`, `region.unbind()` and `region.weigh()` work on a clip, a
+bounding box and a path as on a mesh.
 
 ## Bind a mesh to a skeleton
 

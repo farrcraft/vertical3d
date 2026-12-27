@@ -9,7 +9,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
-#include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/outline/Clipping.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
@@ -28,6 +28,7 @@
 #include <vector>
 
 #include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::scene {
 
@@ -63,13 +64,14 @@ item::flat::Setup renumbered(const item::flat::Setup& setup, const std::map<std:
         attachment.slot = ids.at(attachment.slot);
     }
     for (item::flat::Attachment& attachment : made.attachments) {
-        if (auto* const mesh = std::get_if<item::flat::Mesh>(&attachment.shape)) {
-            mesh->geometry = boost::make_shared<v3d::brep::BRep>(*mesh->geometry);
-            for (item::flat::Mesh::Bind& bind : mesh->binds) {
-                bind.joint = by(joints, bind.joint);
-            }
-        } else if (auto* const linked = std::get_if<item::flat::LinkedMesh>(&attachment.shape)) {
+        if (const boost::shared_ptr<v3d::brep::BRep> geometry = attachment.geometry()) {
+            attachment.geometry(boost::make_shared<v3d::brep::BRep>(*geometry));
+        }
+        attachment.bindTo([&](std::int64_t joint) { return by(joints, joint); });
+        if (auto* const linked = std::get_if<item::flat::LinkedMesh>(&attachment.shape)) {
             linked->source = by(ids, linked->source);
+        } else if (auto* const clip = std::get_if<item::flat::outline::Clipping>(&attachment.shape)) {
+            clip->end = by(ids, clip->end);
         }
     }
     for (item::flat::Skin& skin : made.skins) {
@@ -83,18 +85,21 @@ item::flat::Setup renumbered(const item::flat::Setup& setup, const std::map<std:
 /**
  **/
 std::string parted(const item::flat::Setup& setup, const std::set<std::int64_t>& moving) {
-    const auto goes = [&setup, &moving](const item::flat::Attachment& attachment) { return moving.contains(setup.slot(attachment.slot)->joint); };
+    const auto goes = [&setup, &moving](std::int64_t slot) { return moving.contains(setup.slot(slot)->joint); };
     for (const item::flat::Attachment& attachment : setup.attachments) {
-        const std::string named = "the mesh " + attachment.name + " of the slot " + setup.slot(attachment.slot)->name;
-        const bool going = goes(attachment);
-        const auto* const mesh = std::get_if<item::flat::Mesh>(&attachment.shape);
-        const auto apart = [&moving, going](const item::flat::Mesh::Bind& bind) { return moving.contains(bind.joint) != going; };
-        if (mesh != nullptr && std::ranges::any_of(mesh->binds, apart)) {
+        const std::string named = "the " + std::string(attachment.kind()) + " " + attachment.name + " of the slot " + setup.slot(attachment.slot)->name;
+        const bool going = goes(attachment.slot);
+        const auto parts = [&moving, going](std::int64_t joint) { return moving.contains(joint) != going; };
+        if (std::ranges::any_of(attachment.joints(), parts)) {
             return named + " is bound to joints that would be in two figures";
         }
         const auto* const linked = std::get_if<item::flat::LinkedMesh>(&attachment.shape);
-        if (linked != nullptr && goes(*setup.attachment(linked->source)) != going) {
+        if (linked != nullptr && goes(setup.attachment(linked->source)->slot) != going) {
             return named + " is linked to one that would be in another figure";
+        }
+        const auto* const clip = std::get_if<item::flat::outline::Clipping>(&attachment.shape);
+        if (clip != nullptr && clip->end != 0 && goes(clip->end) != going) {
+            return named + " ends at a slot that would be in another figure";
         }
     }
     return {};

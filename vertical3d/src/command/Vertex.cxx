@@ -15,7 +15,12 @@
 #include <api/curve/Curves.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/outline/Parts.h>
+#include <vertical3d/src/scene/item/flat/outline/Path.h>
+#include <vertical3d/src/scene/item/flat/outline/Point.h>
 
+#include <cmath>
 #include <cstddef>
 #include <string>
 #include <tuple>
@@ -26,6 +31,15 @@
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::command {
+
+namespace {
+
+/**
+ * How far apart in degrees two directions of a point may be and still be the same one.
+ **/
+constexpr float TURN = 1e-3F;
+
+};  // namespace
 
 /**
  **/
@@ -118,10 +132,40 @@ bool Vertex::Outline::same(const Outline& other) const {
 
 /**
  **/
+bool Vertex::FigureChange::moved() const {
+    for (std::size_t each = 0; each < before.attachments.size(); each++) {
+        const scene::item::flat::Attachment& one = before.attachments[each];
+        const scene::item::flat::Attachment& other = after.attachments[each];
+        if (one == other) {
+            continue;
+        }
+        const auto* const path = std::get_if<scene::item::flat::outline::Path>(&one.shape);
+        if (path != nullptr) {
+            if (!sameCurve(path->curve, std::get<scene::item::flat::outline::Path>(other.shape).curve)) {
+                return true;
+            }
+            continue;
+        }
+        for (std::size_t point = 0; point < scene::item::flat::outline::pointCount(one); point++) {
+            if (glm::distance(scene::item::flat::outline::controlOf(one, point), scene::item::flat::outline::controlOf(other, point)) > tolerance) {
+                return true;
+            }
+        }
+        const auto* const turned = std::get_if<scene::item::flat::outline::Point>(&one.shape);
+        if (turned != nullptr && std::abs(turned->rotation - std::get<scene::item::flat::outline::Point>(other.shape).rotation) > TURN) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ **/
 Vertex::Vertex(const std::vector<Change>& changes, const std::vector<CurveChange>& curves,
-    const std::string& mode) :
+    const std::vector<FigureChange>& figures, const std::string& mode) :
     changes_(changes),
     curves_(curves),
+    figures_(figures),
     mode_(mode) {
 }
 
@@ -134,6 +178,10 @@ void Vertex::undo() {
     for (const CurveChange& change : curves_) {
         change.before.applyTo(change.part);
     }
+    for (const FigureChange& change : figures_) {
+        // the figure held both setups once, so neither is refused
+        std::ignore = change.figure->setup(change.before);
+    }
 }
 
 /**
@@ -144,6 +192,9 @@ void Vertex::redo() {
     }
     for (const CurveChange& change : curves_) {
         change.after.applyTo(change.part);
+    }
+    for (const FigureChange& change : figures_) {
+        std::ignore = change.figure->setup(change.after);
     }
 }
 

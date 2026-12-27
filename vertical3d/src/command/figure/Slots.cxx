@@ -5,9 +5,6 @@
 
 #include "Slots.h"
 
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
-#include <api/brep/Vertex.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
@@ -15,6 +12,7 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/outline/Parts.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
@@ -27,7 +25,6 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
-#include <set>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -36,7 +33,6 @@
 #include "Change.h"
 #include "Held.h"
 
-#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat2x2.hpp>
@@ -96,19 +92,19 @@ bool carry(const glm::mat3& by, flat::Region* region) {
 }
 
 /**
- * The same for a mesh, whose joints go on moving its points as they did.
+ * The same for the binds of any other kind, whose points are moved apart from this, so that its
+ * joints go on moving them as they did.
+ * @return true, since its points hold any shear
  **/
-void carry(const glm::mat3& by, flat::Mesh* mesh) {
-    mesh->geometry = boost::make_shared<v3d::brep::BRep>(*mesh->geometry);
-    for (v3d::brep::Index id = 0; id < mesh->geometry->vertexCount(); id++) {
-        v3d::brep::Vertex* const vertex = mesh->geometry->vertex(id);
-        vertex->point(glm::vec3(glm::vec2(by * glm::vec3(glm::vec2(vertex->point()), 1.0F)), 0.0F));
+template <typename Shape>
+bool carry(const glm::mat3& by, Shape* shape) {
+    if constexpr (requires { shape->binds; }) {
+        const glm::mat3 back = glm::inverse(by);
+        for (auto& bind : shape->binds) {
+            bind.matrix = bind.matrix * back;
+        }
     }
-    mesh->geometry->touch();
-    const glm::mat3 back = glm::inverse(by);
-    for (flat::Mesh::Bind& bind : mesh->binds) {
-        bind.matrix = bind.matrix * back;
-    }
+    return true;
 }
 
 /**
@@ -145,11 +141,8 @@ std::expected<bool, v3d::type::Failure> keep(const scene::Scene& scene, const fl
         if (each.slot != slot.id) {
             continue;
         }
-        if (flat::Region* const region = std::get_if<flat::Region>(&each.shape)) {
-            exact = carry(by, region) && exact;
-        } else if (flat::Mesh* const mesh = std::get_if<flat::Mesh>(&each.shape)) {
-            carry(by, mesh);
-        }
+        exact = std::visit([&by](auto& shape) { return carry(by, &shape); }, each.shape) && exact;
+        flat::outline::moveAll(&each, [&by](std::size_t /*control*/, const glm::vec2& point) { return glm::vec2(by * glm::vec3(point, 1.0F)); });
     }
     return exact;
 }
@@ -173,14 +166,7 @@ Change::Made addSlot(const Change::Subject& subject, const boost::shared_ptr<fla
 Change::Made removeSlot(const Change::Subject& subject) {
     return Change::ofSlot(subject, {}, "remove slot", [&subject](Change::Draft* draft, const flat::Slot* slot) -> Checked {
         const std::int64_t gone = slot->id;
-        std::set<std::int64_t> shown;
-        for (const flat::Attachment& each : draft->setup.attachments) {
-            if (each.slot == gone) {
-                shown.insert(each.id);
-            }
-        }
-        draft->setup.withoutAttachments(shown);
-        std::erase_if(draft->setup.slots, [gone](const flat::Slot& each) { return each.id == gone; });
+        draft->setup.withoutSlots([gone](const flat::Slot& each) { return each.id == gone; });
         draft->said = "removed the slot " + subject.slot + " from " + subject.figure->name() +
             lost({ .figure = subject.figure, .before = subject.figure->setup(), .after = draft->setup });
         return {};

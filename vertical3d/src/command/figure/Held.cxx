@@ -8,7 +8,8 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
-#include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/outline/Clipping.h>
+#include <vertical3d/src/scene/item/flat/outline/Parts.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -21,6 +22,9 @@ namespace v3d::editor::command::figure {
 /**
  **/
 void give(scene::Scene* scene, const scene::item::flat::Figure& figure, const scene::item::flat::Setup& setup) {
+    if (!scene::item::flat::outline::sameNumbers(figure.setup(), setup)) {
+        scene->components().clear(figure.id());
+    }
     if (const auto given = scene->setup(figure.id(), setup); !given) {
         throw std::logic_error("a figure's kept records are refused: " + given.error().reason);
     }
@@ -32,6 +36,7 @@ std::string lost(const Held& held) {
     const auto& [figure, before, after] = held;
     std::string linked;
     std::string bound;
+    std::string clips;
     const auto name = [&after](std::string* names, const scene::item::flat::Attachment& each) {
         *names += (names->empty() ? "" : ", ") + each.name + " of the slot " + after.slot(each.slot)->name;
     };
@@ -44,14 +49,17 @@ std::string lost(const Held& held) {
         if (left == nullptr && link != nullptr && after.attachment(link->source) == nullptr) {
             name(&linked, each);
         }
-        const auto* const was = std::get_if<scene::item::flat::Mesh>(&each.shape);
-        const auto* const is = left == nullptr ? nullptr : std::get_if<scene::item::flat::Mesh>(&left->shape);
-        if (was != nullptr && is != nullptr && is->binds.size() < was->binds.size()) {
+        if (left != nullptr && left->joints().size() < each.joints().size()) {
             name(&bound, each);
+        }
+        const auto* const clip = std::get_if<scene::item::flat::outline::Clipping>(&each.shape);
+        if (left != nullptr && clip != nullptr && clip->end != 0 && after.slot(clip->end) == nullptr) {
+            name(&clips, each);
         }
     }
     return (linked.empty() ? "" : ". Meshes linked to what was removed went with it: " + linked) +
-        (bound.empty() ? "" : ". Meshes are no longer bound to a joint that was removed: " + bound);
+        (bound.empty() ? "" : ". No longer bound to a joint that was removed: " + bound) +
+        (clips.empty() ? "" : ". Clips whose end slot was removed run to the front now: " + clips);
 }
 
 };  // namespace v3d::editor::command::figure

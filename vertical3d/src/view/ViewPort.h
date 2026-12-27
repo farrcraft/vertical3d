@@ -38,7 +38,7 @@ class ViewPort final {
      * Bit flags, ORed together into showFlags_. Each value owns a bit of its own, or
      * toggling one decoration would hide another.
      **/
-    typedef enum VisibleFilter : std::uint8_t {
+    typedef enum VisibleFilter : std::uint16_t {
         SHOW_GRID = (1 << 0),
         SHOW_CAMERA = (1 << 1),
         SHOW_HANDLE = (1 << 2),
@@ -46,7 +46,8 @@ class ViewPort final {
         SHOW_MESH = (1 << 4),
         SHOW_JOINT = (1 << 5),
         JOINT_IN_FRONT = (1 << 6),  /**< not a kind of thing drawn, but that joints are drawn over the meshes **/
-        SHOW_FIGURE = (1 << 7)      /**< the parts of the figures, and not their joints **/
+        SHOW_FIGURE = (1 << 7),     /**< the parts of the figures, and not their joints **/
+        SHOW_OUTLINE = (1 << 8)     /**< the clips, the bounding boxes, the points and the paths of the figures **/
     } VisibleFilter;
 
     /**
@@ -100,12 +101,16 @@ class ViewPort final {
          **/
         bool figures = true;
         /**
-         * Whether a selected curve shows its control points, which it does under the Vertex and
-         * Handle masks.
+         * Whether the clips, the bounding boxes, the points and the paths of the figures are drawn.
+         **/
+        bool outlines = true;
+        /**
+         * Whether a selected curve, and an outline of a selected joint, shows its control points,
+         * which it does under the Vertex and Handle masks.
          **/
         bool controls = false;
         /**
-         * Whether a selected curve that shows its control points shows its Bezier handles too.
+         * Whether what shows its control points shows its Bezier handles too.
          **/
         bool handles = false;
         /**

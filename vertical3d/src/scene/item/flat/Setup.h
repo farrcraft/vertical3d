@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <set>
 #include <vector>
 
@@ -56,8 +57,14 @@ struct Setup final {
     void withoutAttachments(const std::set<std::int64_t>& ids);
 
     /**
+     * Take out the slots a test takes, with their attachments as withoutAttachments() takes them. A
+     * clip that ended at one of them clips to the front of the draw order.
+     **/
+    void withoutSlots(const std::function<bool(const Slot& slot)>& taken);
+
+    /**
      * Take out the slots that stand on any of these joints, with their attachments as
-     * withoutAttachments() takes them. A mesh that stays is bound to none of the joints.
+     * withoutSlots() takes them. An attachment that stays is bound to none of the joints.
      **/
     void withoutJoints(const std::set<std::int64_t>& joints);
 
@@ -66,16 +73,17 @@ struct Setup final {
      * and is one record's alone. Every record has a name, which is unique among the slots and among
      * the skins. An attachment is on a slot there is. A skin holds an attachment once, and no two
      * of one slot with one name. A slot shows a name that a skin gives it. A linked mesh names a
-     * mesh of the figure that is not itself linked. Every mesh passes Mesh::check(). Every number is
-     * finite.
+     * mesh of the figure that is not itself linked. A clip ends at another slot of the figure, or
+     * at none. Every mesh passes Mesh::check(), and every path Path::check(). A clip and a bounding
+     * box are each one polygon. Every number is finite.
      *
      * @return nothing, or a failure that names the record that is wrong
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> check() const;
 
     /**
-     * Whether what the records refer to is there as well: each slot's joint, each joint a
-     * mesh is bound to, each image, and an id the document has given.
+     * Whether what the records refer to is there as well: each slot's joint, each joint an
+     * attachment is bound to, each image, and an id the document has given.
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> check(const Around& around) const;
 };

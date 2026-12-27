@@ -9,14 +9,12 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
-#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/store/internal/Loaded.h>
 
 #include <expected>
 #include <set>
-#include <variant>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -31,8 +29,8 @@ std::vector<boost::shared_ptr<v3d::brep::BRep>> geometriesOf(const scene::item::
         found.push_back(static_cast<const scene::item::Mesh&>(item).geometry());
     } else if (item.kind() == scene::item::Item::Kind::Figure) {
         for (const scene::item::flat::Attachment& attachment : static_cast<const scene::item::flat::Figure&>(item).setup().attachments) {
-            if (const auto* const mesh = std::get_if<scene::item::flat::Mesh>(&attachment.shape)) {
-                found.push_back(mesh->geometry);
+            if (const boost::shared_ptr<v3d::brep::BRep> geometry = attachment.geometry()) {
+                found.push_back(geometry);
             }
         }
     }

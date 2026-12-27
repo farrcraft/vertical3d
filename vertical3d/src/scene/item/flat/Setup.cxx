@@ -6,11 +6,17 @@
 #include "Setup.h"
 
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/item/flat/outline/BoundingBox.h>
+#include <vertical3d/src/scene/item/flat/outline/Clipping.h>
+#include <vertical3d/src/scene/item/flat/outline/Path.h>
+#include <vertical3d/src/scene/item/flat/outline/Point.h>
+#include <vertical3d/src/scene/item/flat/outline/Polygon.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <set>
 #include <string>
 #include <utility>
@@ -102,6 +108,26 @@ std::expected<void, v3d::type::Failure> checkShape(const Setup& /*setup*/, const
     return mesh.check();
 }
 
+std::expected<void, v3d::type::Failure> checkShape(const Setup& setup, const outline::Clipping& clip) {
+    if (clip.end != 0 && setup.slot(clip.end) == nullptr) {
+        return v3d::type::fail("ends at a slot the figure does not have");
+    }
+    return outline::checkPolygon(clip.geometry.get(), clip.binds);
+}
+
+std::expected<void, v3d::type::Failure> checkShape(const Setup& /*setup*/, const outline::BoundingBox& box) {
+    return outline::checkPolygon(box.geometry.get(), box.binds);
+}
+
+std::expected<void, v3d::type::Failure> checkShape(const Setup& /*setup*/, const outline::Point& point) {
+    const bool sound = std::isfinite(point.translation.x) && std::isfinite(point.translation.y) && std::isfinite(point.rotation);
+    return sound ? std::expected<void, v3d::type::Failure>() : v3d::type::fail("has a number that is not finite");
+}
+
+std::expected<void, v3d::type::Failure> checkShape(const Setup& /*setup*/, const outline::Path& path) {
+    return path.check();
+}
+
 std::expected<void, v3d::type::Failure> checkShape(const Setup& setup, const LinkedMesh& linked) {
     if (!linked.valid()) {
         return v3d::type::fail("has no image, or a number that is not finite");
@@ -127,6 +153,10 @@ std::expected<void, v3d::type::Failure> checkAttachments(const Setup& setup, std
         }
         if (!fresh(attachment.id, ids)) {
             return v3d::type::fail(called(setup, attachment) + " has no id of its own");
+        }
+        const auto* const clip = std::get_if<outline::Clipping>(&attachment.shape);
+        if (clip != nullptr && clip->end == attachment.slot) {
+            return v3d::type::fail(called(setup, attachment) + " ends at its own slot");
         }
         const auto shown = std::visit([&setup](const auto& shape) { return checkShape(setup, shape); }, attachment.shape);
         if (!shown) {
@@ -198,17 +228,26 @@ void Setup::withoutAttachments(const std::set<std::int64_t>& ids) {
 
 /**
  **/
-void Setup::withoutJoints(const std::set<std::int64_t>& joints) {
-    std::erase_if(slots, [&joints](const Slot& slot) { return joints.contains(slot.joint); });
+void Setup::withoutSlots(const std::function<bool(const Slot& slot)>& taken) {
+    std::erase_if(slots, taken);
     std::set<std::int64_t> gone;
     for (Attachment& each : attachments) {
         if (slot(each.slot) == nullptr) {
             gone.insert(each.id);
-        } else if (Mesh* const mesh = std::get_if<Mesh>(&each.shape)) {
-            std::erase_if(mesh->binds, [&joints](const Mesh::Bind& bind) { return joints.contains(bind.joint); });
+        } else if (auto* const clip = std::get_if<outline::Clipping>(&each.shape); clip != nullptr && slot(clip->end) == nullptr) {
+            clip->end = 0;
         }
     }
     withoutAttachments(gone);
+}
+
+/**
+ **/
+void Setup::withoutJoints(const std::set<std::int64_t>& joints) {
+    withoutSlots([&joints](const Slot& slot) { return joints.contains(slot.joint); });
+    for (Attachment& each : attachments) {
+        each.unbind(joints);
+    }
 }
 
 /**
@@ -268,9 +307,7 @@ std::expected<void, v3d::type::Failure> Setup::check(const Around& around) const
         if (!shown) {
             return v3d::type::fail(called(*this, attachment) + " shows an image the document does not hold");
         }
-        const Mesh* const mesh = std::get_if<Mesh>(&attachment.shape);
-        const bool within = mesh == nullptr || std::ranges::all_of(mesh->binds, [&around](const Mesh::Bind& bind) { return around.joints.contains(bind.joint); });
-        if (!within) {
+        if (!std::ranges::includes(around.joints, attachment.joints())) {
             return v3d::type::fail(called(*this, attachment) + " is bound to a joint that is not in the figure");
         }
     }

@@ -38,7 +38,7 @@ struct Translation final {
      *
      * It fails when a slot stands on a joint that is not in the figure. It fails when an attachment
      * is on no slot, shows an image that is not in the scene, is bound to a joint that is not in
-     * the figure or is linked to no mesh of it. Scene::setup() keeps these out of a scene. It fails
+     * the figure, is linked to no mesh of it or ends at no slot of it. Scene::setup() keeps these out of a scene. It fails
      * as well for more joints, slots or names of a slot than the engine can number.
      *
      * @return the translation, or a failure that says why there can be none

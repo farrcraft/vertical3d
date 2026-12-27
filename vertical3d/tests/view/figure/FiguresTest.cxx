@@ -4,21 +4,29 @@
  */
 
 #include <api/animation/rig/Part.h>
+#include <api/curve/Curves.h>
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Outlines.h>
+#include <vertical3d/src/command/figure/Slots.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/view/figure/Depth.h>
 #include <vertical3d/src/view/figure/Facing.h>
 #include <vertical3d/src/view/figure/Hit.h>
 #include <vertical3d/src/view/figure/Outline.h>
 #include <vertical3d/src/view/figure/Posed.h>
+#include <vertical3d/src/view/figure/Traced.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/src/view/WireframeVisitor.h>
 #include <vertical3d/tests/support/CutOut.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -203,6 +211,71 @@ BOOST_FIXTURE_TEST_CASE(what_is_selected_is_outlined, Dressed) {
     arm->selected(false);
     figure->selected(true);
     BOOST_CHECK_EQUAL(ends(), 2 * one);
+}
+
+/**
+ * What a slot shows without an image is drawn where its joint puts it, in the selection's colour
+ * while the joint is selected. Its points are marked while the view shows control points, and a
+ * path's handles while it shows handles too.
+ **/
+BOOST_FIXTURE_TEST_CASE(what_has_no_image_is_traced, Dressed) {
+    namespace command = v3d::editor::command::figure;
+    // the case's scene, which outlives the commands
+    const boost::shared_ptr<v3d::editor::scene::Scene> held(boost::shared_ptr<void>(), &scene);
+    const auto done = [](const command::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    const command::Change::Subject guide{ .scene = held, .figure = figure, .slot = "guide" };
+    const std::vector<glm::vec2> square{ { 0.0F, 0.0F }, { 1.0F, 0.0F }, { 1.0F, 1.0F }, { 0.0F, 1.0F } };
+    done(command::addSlot({ .scene = held, .figure = figure }, arm, "guide"));
+    done(command::addClip(guide, { .points = square }, {}, "clip"));
+    done(command::addBox(guide, { .points = square }, "box"));
+    done(command::addPoint(guide, glm::vec2(0.5F), 90.0F, "point"));
+    done(command::addPath(guide, { .points = square }, { .closed = true }, "path"));
+    scene.deselect();
+
+    const auto drawn = [this](const ViewPort::Visible& visible) {
+        v3d::render::realtime::canvas::Line lines;
+        figure::trace(figures->of(scene), glm::mat4(1.0F), visible, scene.components(), &lines);
+        return lines.vertices();
+    };
+    const ViewPort::Visible all{ .controls = true, .handles = true };
+    // the ends of the lines of a box round a point, and the lines of a square, an arrow and a curve
+    v3d::render::realtime::canvas::Line box;
+    box.box(glm::vec3(0.0F), glm::vec3(1.0F), glm::vec4(1.0F));
+    const std::size_t mark = box.vertices().size();
+    const std::size_t curve = static_cast<std::size_t>(4) * v3d::curve::Curves::DEFAULT_RESOLUTION * 2;
+    struct Look final {
+        std::string name;
+        std::size_t lines;      /**< how many ends its lines have **/
+        std::size_t points;
+        glm::vec3 first;        /**< an end of one of them **/
+    };
+    for (const Look& look : { Look{ "clip", 8U, 4U, glm::vec3(2.0F, 1.0F, 0.0F) }, Look{ "box", 8U, 4U, glm::vec3(2.0F, 1.0F, 0.0F) },
+             Look{ "point", 8U, 1U, glm::vec3(1.5F, 0.75F, 0.0F) }, Look{ "path", curve, 4U, glm::vec3(2.0F, 1.0F, 0.0F) } }) {
+        BOOST_TEST_CONTEXT(look.name) {
+            if (figure->setup().slots.back().shows != look.name) {
+                done(command::showInSlot(guide, look.name));
+            }
+            BOOST_CHECK(drawn({ .outlines = false }).empty());
+            const auto plainly = drawn(all);
+            BOOST_CHECK_EQUAL(plainly.size(), look.lines);
+            BOOST_CHECK(std::ranges::any_of(plainly, [&look](const auto& each) { return glm::distance(each.position, look.first) < 1e-4F; }));
+            BOOST_CHECK(std::ranges::all_of(plainly, [](const auto& each) { return each.colour == figure::OUTLINE; }));
+            arm->selected(true);
+            const auto chosen = drawn({});
+            BOOST_CHECK_EQUAL(chosen.size(), look.lines);
+            BOOST_CHECK(std::ranges::all_of(chosen, [](const auto& each) { return each.colour == v3d::editor::view::WireframeVisitor::selection; }));
+            BOOST_CHECK_EQUAL(drawn({ .controls = true }).size(), look.lines + (look.points * mark));
+            const std::size_t handles = look.name == "path" ? look.points * 2 : 0;
+            BOOST_CHECK_EQUAL(drawn(all).size(), look.lines + (look.points * mark) + (handles * (mark + 2)));
+            arm->selected(false);
+            arm->shown({ .views = false });
+            BOOST_CHECK(drawn(all).empty());
+            arm->shown({});
+        }
+    }
 }
 
 /**

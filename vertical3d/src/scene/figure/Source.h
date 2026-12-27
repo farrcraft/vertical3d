@@ -58,7 +58,7 @@ struct Source final {
     std::string name;               /**< the figure item's **/
     std::vector<Joint> joints{};    /**< each after its parent **/
     item::flat::Setup setup{};
-    std::vector<std::uint64_t> shapes{};    /**< how many times the geometry of each mesh has changed, in the attachments' order **/
+    std::vector<std::uint64_t> shapes{};    /**< how many times each geometry of its own has changed, in the attachments' order **/
     std::vector<Image> images{};    /**< each part an attachment shows, once, in the order they are first shown **/
 
     /**

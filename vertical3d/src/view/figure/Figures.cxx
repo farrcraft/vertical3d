@@ -6,6 +6,7 @@
 #include "Figures.h"
 
 #include <api/animation/rig/Part.h>
+#include <api/animation/rig/Pose.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/figure/Rigs.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
@@ -20,6 +21,7 @@
 
 #include "Images.h"
 #include "Posed.h"
+#include "Traced.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -75,11 +77,12 @@ const std::vector<Posed>& Figures::of(const scene::Scene& scene) {
             const auto joint = held.find(id);
             posed.joints.push_back(joint == held.end() ? nullptr : joint->second);
         }
-        rig::parts(posed.rig->rig, posed.rig->pose(scene, evaluation), 0, &posed.parts);
-        std::erase_if(posed.parts, [&](const rig::Part& part) {
-            const boost::shared_ptr<scene::item::Item> joint = posed.jointOf(part);
-            return draws(part) && (!joint || !scene.shown(joint->id()).views);
-        });
+        const rig::Pose pose = posed.rig->pose(scene, evaluation);
+        rig::parts(posed.rig->rig, pose, 0, &posed.parts);
+        posed.traced = traced(posed.rig->rig, pose);
+        const auto hidden = [&](const boost::shared_ptr<scene::item::Item>& joint) { return !joint || !scene.shown(joint->id()).views; };
+        std::erase_if(posed.parts, [&](const rig::Part& part) { return draws(part) && hidden(posed.jointOf(part)); });
+        std::erase_if(posed.traced, [&](const Traced& each) { return hidden(posed.jointOf(each.slot)); });
         posed_.push_back(std::move(posed));
     }
     return posed_;

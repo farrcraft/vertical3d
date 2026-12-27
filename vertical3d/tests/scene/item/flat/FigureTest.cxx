@@ -122,7 +122,7 @@ BOOST_AUTO_TEST_CASE(a_mesh_that_cannot_be_shown_is_refused) {
     const auto meshed = v3d::editor::command::figure::makeMesh(subject, {});
     BOOST_REQUIRE(meshed.has_value());
     (*meshed)->redo();
-    const auto bound = v3d::editor::command::figure::bindMesh(subject, {});
+    const auto bound = v3d::editor::command::figure::bindRegion(subject, {});
     BOOST_REQUIRE(bound.has_value());
     (*bound)->redo();
     const flat::Setup was = puppet.figure->setup();

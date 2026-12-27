@@ -10,7 +10,6 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
-#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -21,7 +20,6 @@
 #include <cstdint>
 #include <set>
 #include <string>
-#include <variant>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -57,8 +55,7 @@ std::vector<std::string> cutOff(const Scene& scene, const boost::shared_ptr<item
     const item::flat::Setup& setup = figure->setup();
     for (const item::flat::Slot& slot : setup.slots) {
         const auto bound = [&slot, &moving](const item::flat::Attachment& each) {
-            const auto* const mesh = each.slot == slot.id ? std::get_if<item::flat::Mesh>(&each.shape) : nullptr;
-            return mesh != nullptr && std::ranges::any_of(mesh->binds, [&moving](const item::flat::Mesh::Bind& bind) { return moving.contains(bind.joint); });
+            return each.slot == slot.id && std::ranges::any_of(each.joints(), [&moving](std::int64_t joint) { return moving.contains(joint); });
         };
         if (moving.contains(slot.joint) || std::ranges::any_of(setup.attachments, bound)) {
             names.push_back(slot.name);

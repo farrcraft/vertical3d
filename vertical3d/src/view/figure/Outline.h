@@ -17,8 +17,9 @@
 namespace v3d::editor::view::figure {
 
 /**
- * Draw the outline of each part that is selected: the parts on a selected joint, and every part
- * of a selected figure. A part that another covers is outlined whole.
+ * Draw the outline of each part that is selected: the parts on a selected joint, and every part of
+ * a selected figure. A part that another covers is outlined whole. What has no image has no part,
+ * and trace() draws it.
  *
  * @param toward moves the outline toward the eye, so that the parts do not cover it
  **/

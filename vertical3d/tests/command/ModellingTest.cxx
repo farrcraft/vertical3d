@@ -308,7 +308,7 @@ BOOST_AUTO_TEST_CASE(modelling_history_keeps_indices_test) {
     target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
     history.push(boost::make_shared<v3d::editor::command::Vertex>(std::vector<v3d::editor::command::Vertex::Change>{
         {.part = target.parts()[0], .before = shape, .after = v3d::editor::command::Vertex::Shape::of(target.parts()[0])}},
-        std::vector<v3d::editor::command::Vertex::CurveChange>{}, "translate"));
+        std::vector<v3d::editor::command::Vertex::CurveChange>{}, std::vector<v3d::editor::command::Vertex::FigureChange>{}, "translate"));
 
     scene->components().clear(cube->id());
     scene->components().select(cube->id(), v3d::editor::scene::item::Component::Edge, 0, true);
@@ -504,7 +504,7 @@ BOOST_AUTO_TEST_CASE(modelling_merge_history_keeps_indices_test) {
     target.move(motion, target.pivot(), glm::quat(1.0F, 0.0F, 0.0F, 0.0F));
     history.push(boost::make_shared<v3d::editor::command::Vertex>(std::vector<v3d::editor::command::Vertex::Change>{
         {.part = target.parts()[0], .before = shape, .after = v3d::editor::command::Vertex::Shape::of(target.parts()[0])}},
-        std::vector<v3d::editor::command::Vertex::CurveChange>{}, "translate"));
+        std::vector<v3d::editor::command::Vertex::CurveChange>{}, std::vector<v3d::editor::command::Vertex::FigureChange>{}, "translate"));
 
     // the two vertices merged are the ends of the second edge of the first face
     scene->components().clear(cube->id());

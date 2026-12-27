@@ -29,7 +29,7 @@ boost::shared_ptr<item::flat::Figure> figureWith(const Scene& scene, const boost
 
 /**
  * The slots that would lose a joint if an item went beneath another. They stand on the item, or on
- * a 2D joint beneath it, or have a mesh bound to one of these. That joint would leave the figure
+ * a 2D joint beneath it, or have something bound to one of these. That joint would leave the figure
  * that holds them.
  *
  * @param item what is to move

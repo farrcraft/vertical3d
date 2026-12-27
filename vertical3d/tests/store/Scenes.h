@@ -166,7 +166,7 @@ inline void sameAttributes(const v3d::brep::BRep& left, const v3d::brep::BRep& r
 
 /**
  * Whether a figure holds the slots, attachments and skins of a setup, with the same geometry in
- * each mesh.
+ * each attachment that has one.
  **/
 inline void sameSetup(const v3d::editor::scene::item::flat::Figure& figure, const v3d::editor::scene::item::flat::Setup& right) {
     namespace flat = v3d::editor::scene::item::flat;
@@ -174,11 +174,12 @@ inline void sameSetup(const v3d::editor::scene::item::flat::Figure& figure, cons
     flat::Setup actual = right;
     BOOST_REQUIRE_EQUAL(left.attachments.size(), actual.attachments.size());
     for (std::size_t place = 0; place < left.attachments.size(); place++) {
-        const auto* const expected = std::get_if<flat::Mesh>(&left.attachments[place].shape);
-        if (auto* const mesh = std::get_if<flat::Mesh>(&actual.attachments[place].shape); mesh != nullptr && expected != nullptr) {
-            sameGeometry(*expected->geometry, *mesh->geometry);
-            sameAttributes(*expected->geometry, *mesh->geometry);
-            mesh->geometry = expected->geometry;
+        const boost::shared_ptr<v3d::brep::BRep> expected = left.attachments[place].geometry();
+        const boost::shared_ptr<v3d::brep::BRep> geometry = actual.attachments[place].geometry();
+        if (geometry && expected) {
+            sameGeometry(*expected, *geometry);
+            sameAttributes(*expected, *geometry);
+            actual.attachments[place].geometry(expected);
         }
     }
     BOOST_CHECK(left == actual);

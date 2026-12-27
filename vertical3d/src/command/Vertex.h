@@ -7,20 +7,24 @@
 
 #include <api/curve/Curve.h>
 #include <vertical3d/src/manipulator/Target.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 
 #include <string>
 #include <vector>
 
 #include "Command.h"
 
+#include <boost/shared_ptr.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::command {
 
 /**
- * One gesture of a manipulator on components. It stores where the vertices it moved were, and
- * the normals of the faces around them, when the handle was grabbed and when it was let go. It
- * also stores the curves whose control points or handles it moved.
+ * One gesture of a manipulator on components. It stores where the vertices it moved were, and the
+ * normals of the faces around them, when the handle was grabbed and when it was let go. It also
+ * stores the curves whose control points or handles it moved, and the setup of each figure whose
+ * points or handles it moved.
  *
  * Undo and redo write the stored positions and normals back rather than applying the
  * inverse of the motion, so they restore both exactly. A curve is stored whole, so the types a
@@ -91,10 +95,26 @@ class Vertex final : public Command {
     };
 
     /**
+     * One figure's setup, before the change and after it.
+     **/
+    struct FigureChange {
+        boost::shared_ptr<scene::item::flat::Figure> figure;
+        scene::item::flat::Setup before;
+        scene::item::flat::Setup after;
+
+        /**
+         * @return whether a gesture that led from one setup to the other moved a point or a handle
+         *         further than the tolerance, or changed how a handle is placed
+         **/
+        bool moved() const;
+    };
+
+    /**
      * @param curves the curve items the gesture changed, which may be none
+     * @param figures the figures it changed, which may be none
      * @param mode which manipulator made the change, which is the name it reports
      **/
-    Vertex(const std::vector<Change>& changes, const std::vector<CurveChange>& curves, const std::string& mode);
+    Vertex(const std::vector<Change>& changes, const std::vector<CurveChange>& curves, const std::vector<FigureChange>& figures, const std::string& mode);
 
     void undo() override;
     void redo() override;
@@ -117,6 +137,7 @@ class Vertex final : public Command {
 
     std::vector<Change> changes_;
     std::vector<CurveChange> curves_;
+    std::vector<FigureChange> figures_;
     std::string mode_;
 };
 

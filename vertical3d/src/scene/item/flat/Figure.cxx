@@ -5,6 +5,7 @@
 
 #include "Figure.h"
 
+#include <api/brep/BRep.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/Item.h>
 
@@ -12,13 +13,13 @@
 #include <expected>
 #include <map>
 #include <utility>
-#include <variant>
 
 #include "Attachment.h"
-#include "Mesh.h"
 #include "Setup.h"
 #include "Skin.h"
 #include "Slot.h"
+
+#include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::scene::item::flat {
 
@@ -28,8 +29,8 @@ namespace {
  * How many times an attachment's geometry has changed, or 0 for one with none of its own.
  **/
 std::uint64_t changesOf(const Attachment& attachment) {
-    const Mesh* const mesh = std::get_if<Mesh>(&attachment.shape);
-    return mesh == nullptr ? 0 : mesh->geometry->changes();
+    const boost::shared_ptr<v3d::brep::BRep> geometry = attachment.geometry();
+    return geometry ? geometry->changes() : 0;
 }
 
 /**

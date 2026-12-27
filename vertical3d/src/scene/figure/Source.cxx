@@ -5,13 +5,13 @@
 
 #include "Source.h"
 
+#include <api/brep/BRep.h>
 #include <vertical3d/src/scene/image/Area.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
-#include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -20,7 +20,6 @@
 #include <cstdint>
 #include <optional>
 #include <set>
-#include <variant>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -59,8 +58,8 @@ Source Source::of(const Scene& scene, const item::flat::Figure& figure) {
     }
     std::set<std::int64_t> seen;
     for (const item::flat::Attachment& attachment : source.setup.attachments) {
-        if (const auto* const mesh = std::get_if<item::flat::Mesh>(&attachment.shape)) {
-            source.shapes.push_back(mesh->geometry->changes());
+        if (const boost::shared_ptr<v3d::brep::BRep> geometry = attachment.geometry()) {
+            source.shapes.push_back(geometry->changes());
         }
         for (const std::int64_t part : attachment.images()) {
             const boost::shared_ptr<const image::File> file = scene.imageOf(part);

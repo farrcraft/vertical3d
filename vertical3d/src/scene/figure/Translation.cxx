@@ -5,10 +5,15 @@
 
 #include "Translation.h"
 
+#include <api/animation/rig/attachment/BoundingBox.h>
+#include <api/animation/rig/attachment/Clipping.h>
 #include <api/animation/rig/attachment/Images.h>
 #include <api/animation/rig/attachment/LinkedMesh.h>
 #include <api/animation/rig/attachment/Mesh.h>
+#include <api/animation/rig/attachment/Path.h>
+#include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
+#include <api/animation/rig/attachment/Vertices.h>
 #include <api/animation/rig/Pose.h>
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/Skin.h>
@@ -18,6 +23,10 @@
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/outline/BoundingBox.h>
+#include <vertical3d/src/scene/item/flat/outline/Clipping.h>
+#include <vertical3d/src/scene/item/flat/outline/Path.h>
+#include <vertical3d/src/scene/item/flat/outline/Point.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/flat/Pose.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
@@ -37,6 +46,7 @@
 #include <variant>
 #include <vector>
 
+#include "Among.h"
 #include "Places.h"
 #include "Shape.h"
 #include "Source.h"
@@ -93,36 +103,60 @@ std::expected<void, v3d::type::Failure> addSlots(const Source& source, Translati
 
 /**
  * An attachment's shape in the engine's form.
- * @param made the translation, with every joint, slot, attachment and image in its place
- * @param standing the joint of the attachment's slot
- * @param images what it shows
  **/
-Shaped formOf(const item::flat::Region& region, const Translation& /*made*/, const Standing& /*standing*/, const rig::attachment::Images& images) {
+Shaped formOf(const item::flat::Region& region, const Among& among) {
     return rig::attachment::Region{ .translation = region.translation, .rotation = glm::radians(region.rotation), .scale = region.scale, .size = region.size,
-        .colour = region.colour, .images = images };
+        .colour = region.colour, .images = among.images };
 }
 
-Shaped formOf(const item::flat::Mesh& mesh, const Translation& made, const Standing& standing, const rig::attachment::Images& images) {
-    return shapeOf(mesh, standing, made.joints).transform([&](rig::attachment::Mesh shape) -> rig::Attachment {
+Shaped formOf(const item::flat::Mesh& mesh, const Among& among) {
+    return shapeOf(mesh, among.standing, among.made.joints).transform([&](rig::attachment::Mesh shape) -> rig::Attachment {
         shape.colour = mesh.colour;
-        shape.images = images;
+        shape.images = among.images;
         return shape;
     });
 }
 
-Shaped formOf(const item::flat::LinkedMesh& linked, const Translation& made, const Standing& /*standing*/, const rig::attachment::Images& images) {
-    const std::optional<std::size_t> source = made.attachments.of(linked.source);
+Shaped formOf(const item::flat::LinkedMesh& linked, const Among& among) {
+    const std::optional<std::size_t> source = among.made.attachments.of(linked.source);
     if (!source) {
         return v3d::type::fail("is linked to a mesh that is not in the figure");
     }
-    return rig::attachment::LinkedMesh{ .source = static_cast<std::uint32_t>(*source), .colour = linked.colour, .images = images };
+    return rig::attachment::LinkedMesh{ .source = static_cast<std::uint32_t>(*source), .colour = linked.colour, .images = among.images };
+}
+
+Shaped formOf(const item::flat::outline::Clipping& clip, const Among& among) {
+    const std::optional<std::size_t> end = among.made.slots.of(clip.end);
+    if (clip.end != 0 && !end) {
+        return v3d::type::fail("ends at a slot that is not in the figure");
+    }
+    return polygonOf(*clip.geometry, clip.binds, among.standing, among.made.joints).transform([&](const rig::attachment::Vertices& vertices) -> rig::Attachment {
+        return rig::attachment::Clipping{ .vertices = vertices, .end = end ? static_cast<std::int32_t>(*end) : -1, .outside = clip.outside };
+    });
+}
+
+Shaped formOf(const item::flat::outline::BoundingBox& box, const Among& among) {
+    return polygonOf(*box.geometry, box.binds, among.standing, among.made.joints).transform([](const rig::attachment::Vertices& vertices) -> rig::Attachment {
+        return rig::attachment::BoundingBox{ .vertices = vertices };
+    });
+}
+
+Shaped formOf(const item::flat::outline::Point& point, const Among& /*among*/) {
+    return rig::attachment::Point{ .translation = point.translation, .rotation = glm::radians(point.rotation) };
+}
+
+Shaped formOf(const item::flat::outline::Path& path, const Among& among) {
+    return controlsOf(path, among.standing, among.made.joints).transform([&](const rig::attachment::Vertices& vertices) -> rig::Attachment {
+        return rig::attachment::Path{ .vertices = vertices, .lengths = lengthsOf(path, vertices, among.setup), .closed = path.curve.closed,
+            .constantSpeed = path.constantSpeed };
+    });
 }
 
 /**
  * The images an attachment shows, or nothing when one is not among those the translation has.
  **/
 std::optional<rig::attachment::Images> imagesOf(const item::flat::Attachment& attachment, const Translation& made) {
-    rig::attachment::Images images{ .images = {}, .setup = std::visit([](const auto& each) { return static_cast<std::uint32_t>(each.shown); }, attachment.shape) };
+    rig::attachment::Images images{ .images = {}, .setup = static_cast<std::uint32_t>(attachment.shown()) };
     for (const std::int64_t part : attachment.images()) {
         const std::optional<std::size_t> image = made.images.of(part);
         if (!image) {
@@ -151,8 +185,8 @@ std::expected<void, v3d::type::Failure> addAttachments(const Source& source, Tra
             return v3d::type::fail("the attachment '" + attachment.name + "' " + (slot ? "shows an image that is not in the scene" : "is on no slot of the figure"));
         }
         const std::size_t joint = made->rig.slots[*slot].joint;
-        const Standing standing{ .joint = made->joints.ids()[joint], .setup = setup[joint] };
-        const Shaped shape = std::visit([&](const auto& each) { return formOf(each, *made, standing, *images); }, attachment.shape);
+        const Among among{ .made = *made, .setup = setup, .standing = { .joint = made->joints.ids()[joint], .setup = setup[joint] }, .images = *images };
+        const Shaped shape = std::visit([&among](const auto& each) { return formOf(each, among); }, attachment.shape);
         if (!shape) {
             return v3d::type::fail("the attachment '" + attachment.name + "' " + shape.error().reason);
         }

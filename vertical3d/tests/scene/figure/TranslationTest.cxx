@@ -4,8 +4,12 @@
  */
 
 #include <api/animation/Curve.h>
+#include <api/animation/rig/attachment/BoundingBox.h>
+#include <api/animation/rig/attachment/Clipping.h>
 #include <api/animation/rig/attachment/LinkedMesh.h>
 #include <api/animation/rig/attachment/Mesh.h>
+#include <api/animation/rig/attachment/Path.h>
+#include <api/animation/rig/attachment/Point.h>
 #include <api/animation/rig/attachment/Region.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Part.h>
@@ -19,6 +23,8 @@
 #include <api/brep/build/Polygons.h>
 #include <api/brep/Layer.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Outlines.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/figure/Places.h>
@@ -250,6 +256,56 @@ BOOST_AUTO_TEST_CASE(a_pose_shows_the_parts_of_the_rig_written_by_hand) {
         BOOST_CHECK_EQUAL(parts[index].image, expected[index].image);
         BOOST_CHECK_EQUAL(parts[index].slot, expected[index].slot);
     }
+}
+
+/**
+ * A clip names its end slot by its place, or none. A point turns in radians. A path has the length
+ * of each of its curves as its joints rest, whatever the pose.
+ **/
+BOOST_AUTO_TEST_CASE(what_has_no_image_is_translated) {
+    namespace command = v3d::editor::command::figure;
+    const Posed posed;
+    const auto done = [](const command::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    const command::Change::Subject arm{ .scene = posed.scene, .figure = posed.figure, .slot = "arm", .region = "path" };
+    const std::vector<glm::vec2> triangle{ { 0.0F, 0.0F }, { 1.0F, 0.0F }, { 0.0F, 1.0F } };
+    done(command::addClip(arm, { .points = triangle }, { .slot = "body", .outside = true }, "clip"));
+    done(command::addClip(arm, { .points = triangle }, {}, "rest"));
+    done(command::addBox(arm, { .points = triangle }, "box"));
+    done(command::addPoint(arm, glm::vec2(2.0F, 3.0F), 400.0F, "point"));
+    // a straight line
+    done(command::addPath(arm, { .points = { triangle[0], triangle[1] }, .handles = { triangle[0], triangle[0], triangle[1], triangle[1] } },
+        { .constantSpeed = false }, "path"));
+    const auto check = [&posed](const std::vector<glm::vec2>& ends) {
+        const auto found = posed.translated();
+        BOOST_REQUIRE(found.has_value());
+        const std::vector<rig::Attachment>& made = found->rig.attachments;
+        BOOST_REQUIRE_EQUAL(made.size(), 8U);
+        const auto& clip = std::get<rig::attachment::Clipping>(made[3]);
+        BOOST_CHECK_EQUAL(clip.end, 1);
+        BOOST_CHECK(clip.outside);
+        BOOST_CHECK_EQUAL(clip.vertices.positions.size(), 3U);
+        BOOST_CHECK_EQUAL(std::get<rig::attachment::Clipping>(made[4]).end, -1);
+        BOOST_CHECK(!std::get<rig::attachment::Clipping>(made[4]).outside);
+        BOOST_CHECK_EQUAL(std::get<rig::attachment::BoundingBox>(made[5]).vertices.positions.size(), 3U);
+        const auto& point = std::get<rig::attachment::Point>(made[6]);
+        BOOST_CHECK(point.translation == glm::vec2(2.0F, 3.0F));
+        BOOST_CHECK_EQUAL(point.rotation, glm::radians(400.0F));
+        const auto& path = std::get<rig::attachment::Path>(made[7]);
+        BOOST_CHECK(!path.closed);
+        BOOST_CHECK(!path.constantSpeed);
+        BOOST_REQUIRE_EQUAL(path.vertices.positions.size(), 6U);
+        BOOST_REQUIRE_EQUAL(path.lengths.size(), 1U);
+        std::vector<glm::mat3> rest;
+        rig::world(found->rig, rig::rest(found->rig), &rest);
+        const auto stood = [&rest](const glm::vec2& at) { return glm::vec2(rest[1] * glm::vec3(at, 1.0F)); };
+        BOOST_CHECK_CLOSE(path.lengths.front(), glm::distance(stood(ends[0]), stood(ends[1])), 0.1F);
+    };
+    check({ triangle[0], triangle[1] });
+    posed.arm->pose({ .own = { .scale = glm::vec2(3.0F) }, .rest = posed.arm->pose().rest, .inherit = posed.arm->pose().inherit });
+    check({ triangle[0], triangle[1] });
 }
 
 /**

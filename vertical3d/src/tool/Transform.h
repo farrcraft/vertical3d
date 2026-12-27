@@ -13,6 +13,7 @@
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Screen.h>
 #include <vertical3d/src/manipulator/Target.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -160,13 +161,15 @@ class Transform final : public Tool {
     void commit();
 
     /**
-     * Record a gesture on the parts of meshes and curves, if it moved any.
+     * Record a gesture on the parts of meshes, curves and figures. If it moved none, each figure is
+     * given back what it held.
      *
      * @param shapes what each mesh part held when it was grabbed, in the target's order
      * @param outlines what each curve part held
+     * @param setups what each figure held
      **/
     void commitParts(const manipulator::Target& target, const std::vector<command::Vertex::Shape>& shapes,
-        const std::vector<command::Vertex::Outline>& outlines) const;
+        const std::vector<command::Vertex::Outline>& outlines, const std::vector<scene::item::flat::Setup>& setups) const;
 
     /**
      * Record a gesture on whole items, keyed while auto key is on. If it moved none, each is given
@@ -208,6 +211,7 @@ class Transform final : public Tool {
     std::vector<scene::Pose> shown_;
     std::vector<command::Vertex::Shape> shapes_;
     std::vector<command::Vertex::Outline> outlines_;
+    std::vector<scene::item::flat::Setup> setups_;
 };
 
 /**

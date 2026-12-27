@@ -505,6 +505,32 @@ and the figure, slot and region left out are filled as above. Each is one step o
 `region::place` and the `resize` of `region::images` do not, since a mesh has points and no place or
 size.
 
+### Clips, boxes, points and paths of a figure
+
+These commands add and change the attachments that show no image, as
+[Scene.md](Scene.md#clips-boxes-points-and-paths) describes. Each of `points` is x and y in the
+space of the slot's joint. A slot that showed nothing shows what is added to it. Without a `name`,
+that is called `clip`, `bounding box`, `point` or `path`.
+
+- **`slot::add_clip`** adds a clip through at least three `points`. It ends at the slot `end`, and
+  left out it runs to the front. With `outside` true it shows what is outside it.
+- **`slot::add_box`** adds a bounding box through at least three `points`.
+- **`slot::add_point`** adds a point at its `translation`, turned by its `rotation` in degrees. Each
+  left out is zero.
+- **`slot::add_path`** adds a path through at least two `points`. `handles` gives the left and the
+  right handle of each point in turn, and without them the path is smooth. `closed` is false when
+  left out, and `constant_speed` is true.
+- **`region::draw`** gives a clip, a bounding box or a path other `points`, and a path its
+  `handles`. A bound one stays bound when it has as many points as before.
+- **`region::clip`** sets the `end` of a clip, empty for the front, and whether it shows the
+  `outside`. One left out stays as it is.
+- **`region::path`** sets whether a path is `closed`, and its `constant_speed`.
+
+`region::bind`, `region::unbind` and `region::weigh` take a clip, a bounding box and a path as they
+take a mesh. `region::place` sets the `translation` and the `rotation` of a point, and nothing of
+the other three. `region::rename` and `region::remove` take every kind. `region::color` and
+`region::images` take none of these, since they show no image.
+
 ## Setting values by name
 
 A script sets by value what a person sets with the properties editor, the timeline editor or a

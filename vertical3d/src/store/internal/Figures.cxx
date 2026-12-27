@@ -6,6 +6,8 @@
 #include "Figures.h"
 
 #include <api/brep/BRep.h>
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
 #include <api/database/Binder.h>
 #include <api/database/Columns.h>
 #include <api/database/Database.h>
@@ -18,6 +20,10 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/outline/BoundingBox.h>
+#include <vertical3d/src/scene/item/flat/outline/Clipping.h>
+#include <vertical3d/src/scene/item/flat/outline/Path.h>
+#include <vertical3d/src/scene/item/flat/outline/Point.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
@@ -45,6 +51,7 @@
 
 #include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
+#include <glm/gtc/type_ptr.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -70,6 +77,15 @@ constexpr std::int32_t FIGURE_TABLES = 9;
 constexpr const char* REGION = "region";
 constexpr const char* MESH = "mesh";
 constexpr const char* LINKED = "linked";
+constexpr const char* CLIPPING = "clip";
+constexpr const char* BOX = "box";
+constexpr const char* POINT = "point";
+constexpr const char* PATH = "path";
+
+/**
+ * The words a path's handles are stored by, in the order of curve::Handle.
+ **/
+constexpr std::array HANDLES = { "free", "aligned", "vector", "automatic" };
 
 /**
  * How many numbers a bind's matrix is kept in, which are the first two rows of its three columns.
@@ -173,7 +189,8 @@ std::expected<void, v3d::type::Failure> readSlot(Columns* row, std::int64_t id, 
 }
 
 /**
- * Read what every kind of attachment has: its colour, its images and which of them is shown.
+ * Read what every kind of attachment that shows images has: its colour, its images and which of
+ * them is shown.
  **/
 template <typename Shape>
 Parsed<Shape> readShown(const boost::json::object& payload, Shape shape) {
@@ -198,41 +215,161 @@ Parsed<flat::Region> readRegion(const boost::json::object& payload) {
 }
 
 /**
- * Read one of a mesh's binds. Its matrix is six numbers, the first two rows of each column in turn.
+ * Read a list, each entry an object of exactly these keys.
+ *
+ * @param what what an entry is, which begins a refusal of it
+ * @param read makes an entry of its fields
  **/
-Parsed<flat::Mesh::Bind> readBind(const boost::json::value& value) {
-    if (!value.is_object()) {
-        return v3d::type::fail("a bind of it is not an object");
+template <typename T, typename Read>
+Parsed<std::vector<T>> readList(const boost::json::value& value, std::initializer_list<const char*> keys, const std::string& what, const Read& read) {
+    if (!value.is_array()) {
+        return v3d::type::fail("its " + what + "s are not a list");
     }
-    const boost::json::object& fields = value.as_object();
-    return exactly(fields, { "group", "joint", "matrix" }).and_then([&fields]() -> Parsed<flat::Mesh::Bind> {
+    std::vector<T> made;
+    for (const boost::json::value& each : value.as_array()) {
+        if (!each.is_object()) {
+            return v3d::type::fail("a " + what + " of it is not an object");
+        }
+        const Parsed<T> entry = exactly(each.as_object(), keys).and_then([&]() -> Parsed<T> { return read(each.as_object()); });
+        if (!entry) {
+            return std::unexpected(entry.error());
+        }
+        made.push_back(*entry);
+    }
+    return made;
+}
+
+/**
+ * The matrix of a bind, whose six numbers are the first two rows of each column in turn.
+ **/
+std::optional<glm::mat3> matrixOf(const boost::json::value& value) {
+    std::array<float, MATRIX_NUMBERS> read{};
+    if (!numbers(value, read.size(), read.data())) {
+        return std::nullopt;
+    }
+    return glm::mat3(glm::make_mat3x2(read.data()));
+}
+
+/**
+ * Read the geometry and the binds of a kind that has them.
+ **/
+template <typename Shape>
+Parsed<Shape> readShaped(const boost::json::object& payload, const Records& records, Shape shape) {
+    const std::int64_t* const id = payload.at("geometry").if_int64();
+    shape.geometry = id == nullptr ? boost::shared_ptr<v3d::brep::BRep>() : records.geometry(*id);
+    if (!shape.geometry) {
+        return v3d::type::fail("its geometry is not one the document holds");
+    }
+    const auto bind = [](const boost::json::object& fields) -> Parsed<flat::Mesh::Bind> {
         const std::int64_t* const joint = fields.at("joint").if_int64();
-        std::array<float, MATRIX_NUMBERS> read{};
-        if (!fields.at("group").is_string() || joint == nullptr || !numbers(fields.at("matrix"), read.size(), read.data())) {
+        const std::optional<glm::mat3> matrix = matrixOf(fields.at("matrix"));
+        if (!fields.at("group").is_string() || joint == nullptr || !matrix) {
             return v3d::type::fail("a bind of it is not a weight group, a joint and a matrix");
         }
-        const glm::mat3 matrix(glm::vec3(read[0], read[1], 0.0F), glm::vec3(read[2], read[3], 0.0F), glm::vec3(read[4], read[5], 1.0F));
-        return flat::Mesh::Bind{ .group = std::string(word(fields.at("group"))), .joint = *joint, .matrix = matrix };
+        return flat::Mesh::Bind{ .group = std::string(word(fields.at("group"))), .joint = *joint, .matrix = *matrix };
+    };
+    return readList<flat::Mesh::Bind>(payload.at("binds"), { "group", "joint", "matrix" }, "bind", bind).transform([&](const std::vector<flat::Mesh::Bind>& binds) {
+        shape.binds = binds;
+        return shape;
     });
 }
 
-Parsed<flat::Mesh> readMesh(const boost::json::object& payload, const Records& records) {
-    const std::int64_t* const id = payload.at("geometry").if_int64();
-    flat::Mesh mesh{ .geometry = id == nullptr ? boost::shared_ptr<v3d::brep::BRep>() : records.geometry(*id) };
-    if (!mesh.geometry) {
-        return v3d::type::fail("its geometry is not one the document holds");
+Parsed<flat::outline::Clipping> readClipping(const boost::json::object& payload, const Records& records) {
+    const std::int64_t* const end = payload.at("end").if_int64();
+    const bool* const outside = payload.at("outside").if_bool();
+    if (end == nullptr || outside == nullptr) {
+        return v3d::type::fail("its end is not an id, or the side it shows is not a boolean");
     }
-    if (!payload.at("binds").is_array()) {
-        return v3d::type::fail("its binds are not a list");
+    return readShaped(payload, records, flat::outline::Clipping{ .geometry = {}, .end = *end, .outside = *outside });
+}
+
+Parsed<flat::outline::Point> readPoint(const boost::json::object& payload) {
+    flat::outline::Point point;
+    if (!numbers(payload.at("translation"), 2, &point.translation.x) || !numbers(payload.at("rotation"), 1, &point.rotation)) {
+        return v3d::type::fail(NOT_NUMBERS);
     }
-    for (const boost::json::value& each : payload.at("binds").as_array()) {
-        const Parsed<flat::Mesh::Bind> bind = readBind(each);
-        if (!bind) {
-            return std::unexpected(bind.error());
+    return point;
+}
+
+/**
+ * Read one point of a path: the point, its left handle and its right one, and how each handle is
+ * placed.
+ **/
+Parsed<v3d::curve::BezierPoint> readControl(const boost::json::object& fields) {
+    const auto placed = [](const boost::json::value& value) -> std::optional<v3d::curve::Handle> {
+        const auto found = std::ranges::find(HANDLES, word(value));
+        return found == HANDLES.end() ? std::nullopt : std::optional(static_cast<v3d::curve::Handle>(found - HANDLES.begin()));
+    };
+    v3d::curve::BezierPoint point;
+    const std::optional<v3d::curve::Handle> left = placed(fields.at("left_type"));
+    const std::optional<v3d::curve::Handle> right = placed(fields.at("right_type"));
+    if (!numbers(fields.at("position"), 2, &point.position.x) || !numbers(fields.at("left"), 2, &point.left.x) ||
+        !numbers(fields.at("right"), 2, &point.right.x) || !left || !right) {
+        return v3d::type::fail("a point of it is not three places and the types of two handles");
+    }
+    point.leftType = *left;
+    point.rightType = *right;
+    return point;
+}
+
+/**
+ * Read how much of each control of a path each joint has: a list for each, of a joint and a weight.
+ **/
+Parsed<std::vector<std::vector<flat::outline::Path::Influence>>> readInfluences(const boost::json::value& value) {
+    using Influence = flat::outline::Path::Influence;
+    if (!value.is_array()) {
+        return v3d::type::fail("its weights are not a list");
+    }
+    const auto influence = [](const boost::json::object& fields) -> Parsed<Influence> {
+        Influence made;
+        const std::int64_t* const joint = fields.at("joint").if_int64();
+        if (joint == nullptr || !numbers(fields.at("weight"), 1, &made.weight)) {
+            return v3d::type::fail("a weight of it is not a joint and a number");
         }
-        mesh.binds.push_back(*bind);
+        made.joint = *joint;
+        return made;
+    };
+    std::vector<std::vector<Influence>> read;
+    for (const boost::json::value& control : value.as_array()) {
+        const Parsed<std::vector<Influence>> list = readList<Influence>(control, { "joint", "weight" }, "weight", influence);
+        if (!list) {
+            return std::unexpected(list.error());
+        }
+        read.push_back(*list);
     }
-    return readShown(payload, mesh);
+    return read;
+}
+
+Parsed<flat::outline::Path> readPath(const boost::json::object& payload) {
+    using flat::outline::Path;
+    const bool* const closed = payload.at("closed").if_bool();
+    const bool* const constant = payload.at("constant_speed").if_bool();
+    if (closed == nullptr || constant == nullptr) {
+        return v3d::type::fail("whether it is closed, or of a constant speed, is not a boolean");
+    }
+    const auto bind = [](const boost::json::object& fields) -> Parsed<Path::Bind> {
+        const std::int64_t* const joint = fields.at("joint").if_int64();
+        const std::optional<glm::mat3> matrix = matrixOf(fields.at("matrix"));
+        if (joint == nullptr || !matrix) {
+            return v3d::type::fail("a bind of it is not a joint and a matrix");
+        }
+        return Path::Bind{ .joint = *joint, .matrix = *matrix };
+    };
+    Path path{ .constantSpeed = *constant };
+    path.curve.closed = *closed;
+    return readList<v3d::curve::BezierPoint>(payload.at("points"), { "position", "left", "right", "left_type", "right_type" }, "point", readControl)
+        .and_then([&](const std::vector<v3d::curve::BezierPoint>& points) {
+            path.curve.shape = v3d::curve::Bezier{ .points = points };
+            return readList<Path::Bind>(payload.at("binds"), { "joint", "matrix" }, "bind", bind);
+        })
+        .and_then([&](const std::vector<Path::Bind>& binds) {
+            path.binds = binds;
+            return readInfluences(payload.at("weights"));
+        })
+        .transform([&path](const std::vector<std::vector<Path::Influence>>& influences) {
+            path.influences = influences;
+            return path;
+        });
 }
 
 Parsed<flat::LinkedMesh> readLinked(const boost::json::object& payload) {
@@ -259,9 +396,21 @@ std::expected<void, v3d::type::Failure> readAttachment(Columns* row, std::int64_
             .and_then(readRegion).transform(keep);
     } else if (kind == MESH) {
         read = parse(version, ATTACHMENT_VERSION, text, { "geometry", "binds", "colour", "images", "shown" })
-            .and_then([&records](const boost::json::object& payload) { return readMesh(payload, records); }).transform(keep);
+            .and_then([&records](const boost::json::object& payload) {
+                return readShaped(payload, records, flat::Mesh{}).and_then([&payload](const flat::Mesh& mesh) { return readShown(payload, mesh); });
+            }).transform(keep);
     } else if (kind == LINKED) {
         read = parse(version, ATTACHMENT_VERSION, text, { "source", "colour", "images", "shown" }).and_then(readLinked).transform(keep);
+    } else if (kind == CLIPPING) {
+        read = parse(version, ATTACHMENT_VERSION, text, { "geometry", "binds", "end", "outside" })
+            .and_then([&records](const boost::json::object& payload) { return readClipping(payload, records); }).transform(keep);
+    } else if (kind == BOX) {
+        read = parse(version, ATTACHMENT_VERSION, text, { "geometry", "binds" })
+            .and_then([&records](const boost::json::object& payload) { return readShaped(payload, records, flat::outline::BoundingBox{}); }).transform(keep);
+    } else if (kind == POINT) {
+        read = parse(version, ATTACHMENT_VERSION, text, { "translation", "rotation" }).and_then(readPoint).transform(keep);
+    } else if (kind == PATH) {
+        read = parse(version, ATTACHMENT_VERSION, text, { "points", "closed", "constant_speed", "binds", "weights" }).and_then(readPath).transform(keep);
     } else {
         read = v3d::type::fail("its kind, " + kind + ", is not one this build reads");
     }
@@ -280,17 +429,66 @@ std::pair<const char*, boost::json::object> rowOf(const flat::Region& region, co
         { "size", listed(region.size) } } };
 }
 
-std::pair<const char*, boost::json::object> rowOf(const flat::Mesh& mesh, const Records& records) {
-    boost::json::array binds;
-    for (const flat::Mesh::Bind& bind : mesh.binds) {
-        boost::json::array matrix;
-        for (int column = 0; column < 3; column++) {
-            matrix.push_back(bind.matrix[column].x);
-            matrix.push_back(bind.matrix[column].y);
-        }
-        binds.push_back(boost::json::object{ { "group", bind.group }, { "joint", bind.joint }, { "matrix", matrix } });
+boost::json::array listed(const glm::mat3& matrix) {
+    boost::json::array made;
+    for (int column = 0; column < 3; column++) {
+        made.push_back(matrix[column].x);
+        made.push_back(matrix[column].y);
     }
-    return { MESH, { { "geometry", records.idOf(*mesh.geometry) }, { "binds", binds } } };
+    return made;
+}
+
+/**
+ * The fields of a kind that has geometry and binds.
+ **/
+template <typename Shape>
+boost::json::object shaped(const Shape& shape, const Records& records) {
+    boost::json::array binds;
+    for (const flat::Mesh::Bind& bind : shape.binds) {
+        binds.push_back(boost::json::object{ { "group", bind.group }, { "joint", bind.joint }, { "matrix", listed(bind.matrix) } });
+    }
+    return { { "geometry", records.idOf(*shape.geometry) }, { "binds", binds } };
+}
+
+std::pair<const char*, boost::json::object> rowOf(const flat::Mesh& mesh, const Records& records) {
+    return { MESH, shaped(mesh, records) };
+}
+
+std::pair<const char*, boost::json::object> rowOf(const flat::outline::Clipping& clip, const Records& records) {
+    boost::json::object made = shaped(clip, records);
+    made["end"] = clip.end;
+    made["outside"] = clip.outside;
+    return { CLIPPING, made };
+}
+
+std::pair<const char*, boost::json::object> rowOf(const flat::outline::BoundingBox& box, const Records& records) {
+    return { BOX, shaped(box, records) };
+}
+
+std::pair<const char*, boost::json::object> rowOf(const flat::outline::Point& point, const Records& /*records*/) {
+    return { POINT, { { "translation", listed(point.translation) }, { "rotation", point.rotation } } };
+}
+
+std::pair<const char*, boost::json::object> rowOf(const flat::outline::Path& path, const Records& /*records*/) {
+    boost::json::array points;
+    for (const v3d::curve::BezierPoint& point : std::get<v3d::curve::Bezier>(path.curve.shape).points) {
+        points.push_back(boost::json::object{ { "position", listed(glm::vec2(point.position)) }, { "left", listed(glm::vec2(point.left)) },
+            { "right", listed(glm::vec2(point.right)) }, { "left_type", HANDLES[static_cast<std::size_t>(point.leftType)] },
+            { "right_type", HANDLES[static_cast<std::size_t>(point.rightType)] } });
+    }
+    boost::json::array binds;
+    for (const flat::outline::Path::Bind& bind : path.binds) {
+        binds.push_back(boost::json::object{ { "joint", bind.joint }, { "matrix", listed(bind.matrix) } });
+    }
+    boost::json::array weights;
+    for (const std::vector<flat::outline::Path::Influence>& control : path.influences) {
+        boost::json::array list;
+        for (const flat::outline::Path::Influence& each : control) {
+            list.push_back(boost::json::object{ { "joint", each.joint }, { "weight", each.weight } });
+        }
+        weights.push_back(list);
+    }
+    return { PATH, { { "points", points }, { "closed", path.curve.closed }, { "constant_speed", path.constantSpeed }, { "binds", binds }, { "weights", weights } } };
 }
 
 std::pair<const char*, boost::json::object> rowOf(const flat::LinkedMesh& linked, const Records& /*records*/) {
@@ -448,9 +646,11 @@ bool storeFigure(Inserts* inserts, const Records& records, const scene::item::It
     return slots && std::ranges::all_of(setup.attachments, [&](const flat::Attachment& attachment) {
         const auto [kind, payload] = std::visit([&records](const auto& shape) {
             auto made = rowOf(shape, records);
-            made.second["colour"] = listed(shape.colour);
-            made.second["images"] = listed(shape.images);
-            made.second["shown"] = shape.shown;
+            if constexpr (requires { shape.images; }) {
+                made.second["colour"] = listed(shape.colour);
+                made.second["images"] = listed(shape.images);
+                made.second["shown"] = shape.shown;
+            }
             return made;
         }, attachment.shape);
         return Binder(&inserts->attachment).integer(figure).integer(attachment.id).integer(position++).text(attachment.name).integer(attachment.slot)

@@ -5,6 +5,7 @@
 
 #include "Target.h"
 
+#include "FigurePart.h"
 #include "FlatJoint.h"
 #include "Motion.h"
 
@@ -232,7 +233,15 @@ Target Target::selected(const scene::Scene& scene, selection::SelectMask mask) {
         // an item moved with its parent and again by the motion would move twice
         return objects(scene.uppermost(taken), evaluation);
     }
-    return components(scene.selection(), mask, scene.components(), evaluation);
+    Target target = components(scene.selection(), mask, scene.components(), evaluation);
+    if (mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Handle) {
+        const scene::item::Component kind = mask == selection::SelectMask::Vertex ? scene::item::Component::Vertex : scene::item::Component::Handle;
+        target.figures_ = FigurePart::selected(scene, kind, evaluation);
+        for (const FigurePart& part : target.figures_) {
+            target.items_.push_back(part.figure);
+        }
+    }
+    return target;
 }
 
 /**
@@ -267,6 +276,12 @@ const std::vector<Target::CurvePart>& Target::curves() const noexcept {
 
 /**
  **/
+const std::vector<FigurePart>& Target::figures() const noexcept {
+    return figures_;
+}
+
+/**
+ **/
 glm::vec3 Target::pivot() const {
     glm::vec3 sum(0.0F, 0.0F, 0.0F);
     std::size_t count = 0;
@@ -291,6 +306,12 @@ glm::vec3 Target::pivot() const {
             }
             for (const v3d::brep::Index handle : part.handles) {
                 sum += glm::vec3(part.world * glm::vec4(scene::item::handlePosition(geometry, *scene::item::handleAt(geometry, handle)), 1.0F));
+                count++;
+            }
+        }
+        for (const FigurePart& part : figures_) {
+            for (const glm::vec3& position : part.positions()) {
+                sum += position;
                 count++;
             }
         }
@@ -320,7 +341,10 @@ glm::quat Target::axes() const {
         return glm::quat(1.0F, 0.0F, 0.0F, 0.0F);
     }
     if (components_) {
-        return scene::evaluation::orientation(parts_.empty() ? curves_.front().world : parts_.front().world);
+        if (!parts_.empty()) {
+            return scene::evaluation::orientation(parts_.front().world);
+        }
+        return scene::evaluation::orientation(curves_.empty() ? figures_.front().world : curves_.front().world);
     }
     const Whole& first = wholes_.front();
     return first.flat ? first.flat->axes() : glm::normalize(scene::evaluation::orientation(first.parent) * first.stands().rotation);
@@ -447,6 +471,10 @@ void Target::reshape(const std::function<glm::vec3(const glm::mat4& world, const
         for (auto& [index, curve] : changed) {
             std::ignore = geometry.set(index, std::move(curve));
         }
+    }
+
+    for (const FigurePart& part : figures_) {
+        part.reshape(moved);
     }
 }
 

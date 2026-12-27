@@ -121,14 +121,13 @@ change and from after it. `Document::weigh()` does the change and records it.
 [Scene.md](Scene.md#changing-weights-in-the-editor) says what a change does.
 
 A change to a figure's slots, attachments or skins records one `command::figure::Change`. The
-functions of `command/figure/Slots.h`, `Regions.h` and `Meshes.h` each make one and leave the scene
-as it is.
-They refuse and report no change as those of `command::Material` do. The command holds the figure's
-whole setup from before the change and from after it, with each image file it added or read again.
-`Document::figure()` does the change and records it. An undo takes out the image files the change
-added. The command names each file by its whole path, and the scene names it from the project's
-directory, so an undo after Save As still names the right file. [Scene.md](Scene.md#figures) says
-what a figure holds.
+functions of `command/figure/Slots.h`, `Regions.h`, `Meshes.h` and `Outlines.h` each make one and
+leave the scene as it is. They refuse and report no change as those of `command::Material` do. The
+command holds the figure's whole setup from before the change and from after it, with each image
+file it added or read again. `Document::figure()` does the change and records it. An undo takes out
+the image files the change added. The command names each file by its whole path, and the scene names
+it from the project's directory, so an undo after Save As still names the right file.
+[Scene.md](Scene.md#figures) says what a figure holds.
 
 While auto key is on, a `command::Transform` or a `command::Edit` is recorded inside a
 `command::Keyed` with the key it set, as [Animation.md](Animation.md#auto-key) describes.
@@ -237,6 +236,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `rig::WeightCommands` | `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, `slot::*` and the `region::*` that any region takes |
 | `rig::MeshCommands` | `region::mesh`, `region::link`, `region::source`, `region::bind`, `region::unbind` and `region::weigh` |
+| `rig::OutlineCommands` | `slot::add_clip`, `slot::add_box`, `slot::add_point`, `slot::add_path`, `region::draw`, `region::clip` and `region::path` |
 | `ToolCommands` | `select::mask::*`, `select::add`, `camera::*`, `transform::<mode>` and the held `view::camera::*` |
 | `ViewCommands` | How a view draws: `view::shade::*`, `view::cull::*`, `view::rendermode::*`, `view::show::*`, the fixed views and `view::camera::figure` |
 | `AreaCommands` | `area::*` |

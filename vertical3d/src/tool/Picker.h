@@ -56,12 +56,16 @@ namespace v3d::editor::tool {
  * front by the order they are drawn in. What is before it hides it, as in the view. Only a click
  * finds a part, and a rectangle takes a joint by its ball and its bones.
  *
+ * The points of a figure's clips, bounding boxes, points and paths are found as a curve's control
+ * points are, and the handles of its paths as a curve's. The figure has to be selected, or the
+ * joint they stand on. The hit then names the figure.
+ *
  * A joint the view draws in front wins over everything that is not one, as it is drawn. Of the rest
  * a click hits, the nearest wins. Every candidate is measured by its depth in the view, so a mesh
  * and a glyph are compared fairly in a perspective view and an orthographic one.
  *
  * A mask that selects whole items considers only the kinds it takes. A component mask
- * considers only meshes and curves that are already selected: an object has to be selected
+ * considers only what is already selected: an object has to be selected
  * before any of its components can be. The Vertex mask finds a curve's control points, and the
  * Handle mask its Bezier handles.
  **/
@@ -84,9 +88,9 @@ class Picker final : public scene::Visitor {
          **/
         selection::SelectMask kind;
         /**
-         * The index of the vertex, half edge or face within that mesh, or the part number of
-         * the curve's control point or handle. Zero and meaningless when the mask selects
-         * whole items.
+         * The index of the vertex, half edge or face within that mesh, or the part number of the
+         * control point or handle of a curve or a figure. Zero and meaningless when the mask
+         * selects whole items.
          **/
         unsigned int component;
         /**
@@ -185,6 +189,12 @@ class Picker final : public scene::Visitor {
      * walked.
      **/
     void parts(const scene::Scene& scene);
+
+    /**
+     * Find the points or the handles of the figures, under a mask that names them, once the scene
+     * has been walked.
+     **/
+    void outlines(const scene::Scene& scene);
 
     /**
      * Ray against every triangle of the mesh, the nearest hit winning.

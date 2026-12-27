@@ -53,6 +53,7 @@
 #include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/figure/Outline.h>
 #include <vertical3d/src/view/figure/Pass.h>
+#include <vertical3d/src/view/figure/Traced.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/Shading.h>
@@ -613,6 +614,10 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         if (parts) {
             view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
                 view::WireframeVisitor::selection, &canvases->scenes[index]);
+        }
+        if (figures_) {
+            view::figure::trace(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS), view->visible(mask), scene.components(),
+                &canvases->scenes[index]);
         }
         if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);

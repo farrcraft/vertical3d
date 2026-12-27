@@ -233,7 +233,7 @@ BOOST_FIXTURE_TEST_CASE(a_shape_that_is_not_a_mesh_is_refused, Meshing) {
     run(figure::placeRegion(subject("body", "torso"), { .scale = glm::vec2(0.0F, 1.0F) }));
     BOOST_CHECK_EQUAL(refused(figure::makeMesh(subject("body", "torso"), { .points = points })),
         "make mesh: UVs are given with the points for a region that is scaled to nothing");
-    BOOST_CHECK_EQUAL(refused(figure::bindMesh(subject("body", "torso"), {})), "bind mesh: torso is not a mesh");
+    BOOST_CHECK_EQUAL(refused(figure::bindRegion(subject("body", "torso"), {})), "bind region: torso is a region, which has no points to bind");
 }
 
 /**
@@ -245,7 +245,7 @@ BOOST_FIXTURE_TEST_CASE(a_point_is_bound_to_its_nearest_joint, Meshing) {
     run(figure::makeMesh(subject("body", "torso"), strip()));
     arm->pose({ .own = { .rotation = 25.0F }, .rest = arm->pose().rest });
     const Points before = part("body").positions;
-    BOOST_CHECK_EQUAL(run(figure::bindMesh(subject("body", "torso"), {})), "bound the mesh torso to 2 joints");
+    BOOST_CHECK_EQUAL(run(figure::bindRegion(subject("body", "torso"), {})), "bound the mesh torso to 2 joints");
     close(part("body").positions, before);
 
     const flat::Mesh& bound = mesh("body", "torso");
@@ -260,15 +260,15 @@ BOOST_FIXTURE_TEST_CASE(a_point_is_bound_to_its_nearest_joint, Meshing) {
         }
     }
     // bound again at the same pose, nothing changes
-    const figure::Change::Made again = figure::bindMesh(subject("body", "torso"), {});
+    const figure::Change::Made again = figure::bindRegion(subject("body", "torso"), {});
     BOOST_REQUIRE(again.has_value());
     BOOST_CHECK((*again)->empty());
 
-    const figure::Change::Made none = figure::bindMesh(subject("body", "torso"), { nullptr });
-    BOOST_CHECK_EQUAL(refused(none), "bind mesh: what was given is not a joint of " + figure->name());
+    const figure::Change::Made none = figure::bindRegion(subject("body", "torso"), { nullptr });
+    BOOST_CHECK_EQUAL(refused(none), "bind region: what was given is not a joint of " + figure->name());
     arm->pose({ .own = { .scale = glm::vec2(0.0F, 1.0F) }, .rest = arm->pose().rest });
-    BOOST_CHECK_EQUAL(refused(figure::bindMesh(subject("body", "torso"), {})),
-        "bind mesh: a mesh cannot be bound where arm or the joint of its slot is scaled to nothing");
+    BOOST_CHECK_EQUAL(refused(figure::bindRegion(subject("body", "torso"), {})),
+        "bind region: nothing can be bound where arm or the joint of its slot is scaled to nothing");
 }
 
 /**
@@ -280,16 +280,16 @@ BOOST_FIXTURE_TEST_CASE(a_weighted_strip_bends_with_its_joints, Meshing) {
     run(figure::makeMesh(subject("body", "torso"), traced));
     body->pose({ .own = { .translation = glm::vec2(-0.5F, 0.0F), .rotation = 10.0F }, .rest = body->pose().rest });
     arm->pose({ .own = { .rotation = 35.0F }, .rest = arm->pose().rest });
-    run(figure::bindMesh(subject("body", "torso"), { body, arm }));
+    run(figure::bindRegion(subject("body", "torso"), { body, arm }));
     // the arm takes more of each column than of the one before
     for (Index column = 0; column < 5; column++) {
         const std::vector<Index> points{ column * 2, (column * 2) + 1 };
         const float share = static_cast<float>(column) * 0.25F;
-        run(figure::weighMesh(subject("body", "torso"), { .points = points, .joint = arm, .weight = share, .whole = false }));
-        run(figure::weighMesh(subject("body", "torso"), { .points = points, .joint = body, .weight = 1.0F - share, .whole = false }));
+        run(figure::weighRegion(subject("body", "torso"), { .points = points, .joint = arm, .weight = share, .whole = false }));
+        run(figure::weighRegion(subject("body", "torso"), { .points = points, .joint = body, .weight = 1.0F - share, .whole = false }));
     }
     // a point whose one joint is weighed less stays wholly its own when the weights are made whole
-    const figure::Change::Made less = figure::weighMesh(subject("body", "torso"), { .points = { 8 }, .joint = arm, .weight = 0.5F });
+    const figure::Change::Made less = figure::weighRegion(subject("body", "torso"), { .points = { 8 }, .joint = arm, .weight = 0.5F });
     BOOST_REQUIRE(less.has_value());
     BOOST_CHECK((*less)->empty());
     const glm::mat3 slot = stands(body);
@@ -315,16 +315,16 @@ BOOST_FIXTURE_TEST_CASE(a_weighted_strip_bends_with_its_joints, Meshing) {
     check();
 
     // bound where it now is, it is the strip again
-    run(figure::bindMesh(subject("body", "torso"), {}));
+    run(figure::bindRegion(subject("body", "torso"), {}));
     Points straight;
     for (const glm::vec2& point : traced.points) {
         straight.push_back(moved(stands(body), point));
     }
     close(part("body").positions, straight);
     arm->pose({ .own = { .rotation = 200.0F }, .rest = arm->pose().rest });
-    run(figure::unbindMesh(subject("body", "torso")));
+    run(figure::unbindRegion(subject("body", "torso")));
     close(part("body").positions, straight);
-    BOOST_CHECK_EQUAL(refused(figure::weighMesh(subject("body", "torso"), { .points = { 0 }, .joint = arm })), "mesh weights: torso is not bound to arm");
+    BOOST_CHECK_EQUAL(refused(figure::weighRegion(subject("body", "torso"), { .points = { 0 }, .joint = arm })), "region weights: torso is not bound to arm");
 }
 
 /**
@@ -334,10 +334,10 @@ BOOST_FIXTURE_TEST_CASE(a_weighted_strip_bends_with_its_joints, Meshing) {
 BOOST_FIXTURE_TEST_CASE(a_point_in_no_group_follows_the_slot, Meshing) {
     const figure::Tracing traced = strip();
     run(figure::makeMesh(subject("body", "torso"), traced));
-    run(figure::bindMesh(subject("body", "torso"), { arm }));
+    run(figure::bindRegion(subject("body", "torso"), { arm }));
     BOOST_REQUIRE_EQUAL(mesh("body", "torso").binds.size(), 1U);
     const glm::mat3 armBind = glm::inverse(stands(arm)) * stands(body);
-    run(figure::weighMesh(subject("body", "torso"), { .points = { 0, 1, 2, 3 }, .joint = arm, .weight = 0.0F }));
+    run(figure::weighRegion(subject("body", "torso"), { .points = { 0, 1, 2, 3 }, .joint = arm, .weight = 0.0F }));
     arm->pose({ .own = { .rotation = 90.0F }, .rest = arm->pose().rest });
     body->pose({ .own = { .translation = glm::vec2(0.0F, 1.0F) }, .rest = body->pose().rest });
     Points wanted;
@@ -359,13 +359,13 @@ BOOST_FIXTURE_TEST_CASE(a_linked_mesh_follows_its_source, Meshing) {
     BOOST_CHECK(mesh("body", "torso").colour == glm::vec4(1.0F));
     BOOST_CHECK(part("body").colour == glm::vec4(0.5F));
 
-    run(figure::bindMesh(subject("body", "torso"), {}));
-    run(figure::weighMesh(subject("body", "torso"), { .points = { 6, 7 }, .joint = arm, .weight = 0.5F }));
+    run(figure::bindRegion(subject("body", "torso"), {}));
+    run(figure::weighRegion(subject("body", "torso"), { .points = { 6, 7 }, .joint = arm, .weight = 0.5F }));
     arm->pose({ .own = { .rotation = 60.0F }, .rest = arm->pose().rest });
     const Points bent = part("body").positions;
     run(figure::showInSlot(subject("body", ""), "torso"));
     close(part("body").positions, bent);
-    BOOST_CHECK_EQUAL(refused(figure::bindMesh(subject("body", "coat"), {})), "bind mesh: coat is linked to torso of the slot body, which is bound instead");
+    BOOST_CHECK_EQUAL(refused(figure::bindRegion(subject("body", "coat"), {})), "bind region: coat is linked to torso of the slot body, which is bound instead");
 
     // one linked to a linked mesh has the same source
     run(figure::linkMesh(subject("body", "coat"), {}, { .slot = "arm" }));
@@ -421,7 +421,7 @@ BOOST_FIXTURE_TEST_CASE(a_linked_mesh_shows_other_pictures, Meshing) {
     BOOST_CHECK_EQUAL(refused(figure::showImages(subject("body", "torso"), project, { .resize = true })),
         "region images: torso is a mesh, and only a region has a place and a size of its own");
     BOOST_CHECK_EQUAL(refused(figure::placeRegion(subject("body", "torso.001"), { .rotation = 5.0F })),
-        "place region: torso.001 is a mesh, and only a region has a place and a size of its own");
+        "place region: torso.001 is a linked mesh, and only a region has a place and a size of its own");
 }
 
 /**
@@ -451,11 +451,11 @@ BOOST_FIXTURE_TEST_CASE(a_source_goes_with_its_links, Meshing) {
  **/
 BOOST_FIXTURE_TEST_CASE(a_joint_that_goes_is_bound_to_nothing, Meshing) {
     run(figure::makeMesh(subject("body", "torso"), strip()));
-    run(figure::bindMesh(subject("body", "torso"), {}));
+    run(figure::bindRegion(subject("body", "torso"), {}));
     const std::string before = look(*scene);
     v3d::editor::command::Remove remove(scene, { arm });
     remove.redo();
-    BOOST_CHECK_EQUAL(remove.lost(), ". Meshes are no longer bound to a joint that was removed: torso of the slot body");
+    BOOST_CHECK_EQUAL(remove.lost(), ". No longer bound to a joint that was removed: torso of the slot body");
     BOOST_REQUIRE_EQUAL(mesh("body", "torso").binds.size(), 1U);
     BOOST_CHECK_EQUAL(mesh("body", "torso").binds.front().joint, body->documentId());
     Points straight;
@@ -479,7 +479,7 @@ BOOST_FIXTURE_TEST_CASE(a_mesh_stays_in_place_on_another_joint, Meshing) {
     close(part("body").positions, before);
     run(figure::moveSlot(subject("body", ""), body, true));
 
-    run(figure::bindMesh(subject("body", "torso"), {}));
+    run(figure::bindRegion(subject("body", "torso"), {}));
     const auto bent = [this]() {
         arm->pose({ .own = { .rotation = 75.0F }, .rest = arm->pose().rest });
         const Points found = part("body").positions;
@@ -498,7 +498,7 @@ BOOST_FIXTURE_TEST_CASE(a_mesh_stays_in_place_on_another_joint, Meshing) {
  **/
 BOOST_FIXTURE_TEST_CASE(a_copy_has_a_mesh_of_its_own, Meshing) {
     run(figure::makeMesh(subject("arm", "wave"), strip()));
-    run(figure::bindMesh(subject("arm", "wave"), {}));
+    run(figure::bindRegion(subject("arm", "wave"), {}));
     run(figure::linkMesh(subject("arm", "wave"), {}, { .slot = "arm", .name = "glove" }));
     run(figure::duplicateSlot(subject("arm", ""), "copy"));
     BOOST_CHECK(mesh("copy", "wave").geometry != mesh("arm", "wave").geometry);
@@ -544,22 +544,22 @@ BOOST_FIXTURE_TEST_CASE(a_joint_a_mesh_is_bound_to_stays, Meshing) {
         return move.refused();
     };
     run(figure::makeMesh(subject("body", "torso"), {}));
-    run(figure::bindMesh(subject("body", "torso"), {}));
+    run(figure::bindRegion(subject("body", "torso"), {}));
     BOOST_CHECK_EQUAL(refusal(other.body), "the mesh torso of the slot body is bound to joints that would be in two figures");
     run(figure::removeSlot(subject("arm", "")));
     BOOST_CHECK((v3d::editor::scene::cutOff(*scene, arm, nullptr) == std::vector<std::string>{ "body" }));
     BOOST_CHECK(!scene->parent(arm->id(), 0));
     BOOST_CHECK_EQUAL(refusal(nullptr), "");
 
-    run(figure::unbindMesh(subject("body", "torso")));
+    run(figure::unbindRegion(subject("body", "torso")));
     run(figure::addSlot(subject("", ""), arm, "sleeve"));
     run(figure::linkMesh(subject("body", "torso"), {}, { .slot = "sleeve", .name = "patch" }));
-    BOOST_CHECK_EQUAL(refusal(other.body), "the mesh patch of the slot sleeve is linked to one that would be in another figure");
+    BOOST_CHECK_EQUAL(refusal(other.body), "the linked mesh patch of the slot sleeve is linked to one that would be in another figure");
 
     // bound to itself alone, the mesh goes with its slot
     run(figure::removeSlot(subject("sleeve", "")));
     run(figure::moveSlot(subject("body", ""), arm, true));
-    run(figure::bindMesh(subject("body", "torso"), { arm }));
+    run(figure::bindRegion(subject("body", "torso"), { arm }));
     v3d::editor::command::Parent move(scene, { .item = arm, .parent = other.body });
     BOOST_CHECK(!move.empty());
     move.redo();

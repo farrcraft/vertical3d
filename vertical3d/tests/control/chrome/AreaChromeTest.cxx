@@ -474,7 +474,13 @@ BOOST_FIXTURE_TEST_CASE(a_viewports_header_is_dressed_as_menus, Chrome) {
     BOOST_CHECK(bar->find("view::show::figure")->checked());
     views->of(1)->show(ViewPort::JOINT_IN_FRONT, false);
     views->of(1)->show(ViewPort::SHOW_FIGURE, false);
+    BOOST_REQUIRE(bar->find("view::show::figure_outline"));
+    BOOST_CHECK(bar->find("view::show::figure_outline")->checked());
     sync();
+    BOOST_CHECK(bar->find("view::show::figure_outline")->checked());
+    views->of(1)->show(ViewPort::SHOW_OUTLINE, false);
+    sync();
+    BOOST_CHECK(!bar->find("view::show::figure_outline")->checked());
     BOOST_CHECK(!bar->find("view::show::figure")->checked());
     BOOST_CHECK(bar->find("view::show::joint")->checked());
     BOOST_CHECK(!bar->find("view::show::joint_in_front")->checked());

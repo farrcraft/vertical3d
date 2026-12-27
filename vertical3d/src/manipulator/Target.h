@@ -22,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "FigurePart.h"
 #include "FlatJoint.h"
 #include "Motion.h"
 
@@ -35,18 +36,20 @@ namespace v3d::editor::manipulator {
 /**
  * What a manipulator moves, and where its pivot is.
  *
- * In object mode the target is the selected objects, which move through their transforms.
- * A motion is measured in world space and written back in each object's parent's space, so
- * an object beneath another moves as the motion says. In a component mode the target is the
- * distinct vertices of the selected components, or the selected control points and handles of
- * curves. They move in world space and are written back in each object's own space, and the
- * objects' transforms are left alone. A component target may span several objects, meshes and
- * curves together.
+ * In object mode the target is the selected objects, which move through their transforms. A motion
+ * is measured in world space and written back in each object's parent's space, so an object beneath
+ * another moves as the motion says. In a component mode the target is the distinct vertices of the
+ * selected components, or the selected control points and handles of curves and figures. They move
+ * in world space and are written back in each object's own space, and the objects' transforms are
+ * left alone. A component target may span several objects, meshes and curves together.
  *
  * A curve's control point carries its Bezier handles with it, and the curve then places its
  * automatic handles again. A handle moves as dragging one does: a moved automatic handle
  * becomes aligned and a moved vector handle free, and an aligned handle turns the point's
  * other aligned handle to stay in line.
+ *
+ * The points of a figure's clips, bounding boxes, points and paths move in its plane, as FigurePart
+ * says, and its paths' points and handles do what a curve's do.
  *
  * The parents' world matrices, and in a component mode the objects' own, are taken from an
  * evaluation of the scene when the target is made. A drag moves none of them, because no
@@ -125,7 +128,8 @@ class Target final {
     /**
      * The target the selection makes under a select mask: the selected items of the kinds the
      * mask takes when it selects whole items, and the selected components of the selected
-     * meshes and curves otherwise. An item beneath another item the mask takes is left out,
+     * meshes, curves and figures otherwise. The points of a figure are taken while it or the joint
+     * they stand on is selected. An item beneath another item the mask takes is left out,
      * because it moves with that item already.
      **/
     static Target selected(const scene::Scene& scene, selection::SelectMask mask);
@@ -142,7 +146,7 @@ class Target final {
 
     /**
      * @return the items the target moves, or the meshes and curves it moves parts of, the meshes
-     *         first and each in scene order
+     *         first, then the curves and then the figures, and each in scene order
      **/
     const scene::Items& items() const noexcept;
 
@@ -155,6 +159,11 @@ class Target final {
      * @return for a component target, each curve's control points and handles
      **/
     const std::vector<CurvePart>& curves() const noexcept;
+
+    /**
+     * @return for a component target, each figure's points and handles
+     **/
+    const std::vector<FigurePart>& figures() const noexcept;
 
     /**
      * @return the pivot in world space. The origin for an empty target
@@ -257,6 +266,7 @@ class Target final {
     std::vector<Whole> wholes_;
     std::vector<Part> parts_;
     std::vector<CurvePart> curves_;
+    std::vector<FigurePart> figures_;
     bool components_;
 };
 

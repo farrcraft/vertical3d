@@ -15,7 +15,13 @@
 #include <api/brep/Index.h>
 #include <api/curve/Bezier.h>
 #include <api/curve/Curves.h>
+#include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/outline/Parts.h>
+#include <vertical3d/src/scene/item/flat/outline/Path.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <variant>
 
@@ -47,8 +53,12 @@ bool hasKind(const Item& item, Component kind) {
         case Item::Kind::Group:
         case Item::Kind::Joint:
         case Item::Kind::Joint2D:
-        case Item::Kind::Figure:
             break;
+        case Item::Kind::Figure:
+            return std::ranges::any_of(static_cast<const flat::Figure&>(item).setup().attachments, [kind](const flat::Attachment& each) {
+                return (kind == Component::Vertex && flat::outline::pointCount(each) > 0) ||
+                    (kind == Component::Handle && std::holds_alternative<flat::outline::Path>(each.shape));
+            });
     }
     return false;
 }
@@ -69,6 +79,10 @@ bool holds(const Item& item, Component kind, v3d::brep::Index part) {
                 break;
         }
         return false;
+    }
+    if (item.kind() == Item::Kind::Figure) {
+        const flat::Setup& setup = static_cast<const flat::Figure&>(item).setup();
+        return (kind == Component::Vertex && flat::outline::pointAt(setup, part)) || (kind == Component::Handle && flat::outline::handleAt(setup, part));
     }
     if (item.kind() == Item::Kind::Curve) {
         const v3d::curve::Curves& curves = *static_cast<const Curve&>(item).geometry();

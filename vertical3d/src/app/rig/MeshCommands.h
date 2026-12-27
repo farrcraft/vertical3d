@@ -18,7 +18,7 @@ namespace v3d::editor::app::rig {
 
 /**
  * The commands of a figure's meshes: make a region a mesh, link one to it, bind it to joints and
- * weigh its points.
+ * weigh its points. The last two take a clip, a bounding box and a path as well.
  *
  * Each acts on the region of a slot, which it finds as the other commands of a region do.
  **/

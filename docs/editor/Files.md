@@ -110,8 +110,8 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `payload` | `shows`, the name of the attachment shown at rest, or empty. `colour`, four numbers. `dark`, three numbers or `null`. `blend`: `normal`, `additive`, `multiply` or `screen` |
 | `attachments` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The position is its place among the figure's attachments |
 | | `slot` | The id of its slot, in the same figure |
-| | `kind` | `region`, `mesh` or `linked` |
-| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest. A mesh has `geometry`, the id of its geometry, and `binds` in place of the first four: a list of objects, each with a weight `group`, a `joint` by its id and a `matrix` of six numbers, its three columns of x and y. A linked mesh has `source`, the id of the mesh it takes its shape from, in place of those four |
+| | `kind` | `region`, `mesh`, `linked`, `clip`, `box`, `point` or `path` |
+| | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest. A mesh has `geometry`, the id of its geometry, and `binds` in place of the first four: a list of objects, each with a weight `group`, a `joint` by its id and a `matrix` of six numbers, its three columns of x and y. A linked mesh has `source`, the id of the mesh it takes its shape from, in place of those four. The other kinds have none of these but what follows. A clip has a mesh's `geometry` and `binds`, `end`, the id of its end slot or 0, and `outside`, a boolean. A box has `geometry` and `binds`. A point has `translation` and `rotation`. A path has `closed` and `constant_speed`, two booleans, `points`, `binds` and `weights`. Each of its points is an object of `position`, `left` and `right`, two numbers each, with the `left_type` and the `right_type` of its handles: `free`, `aligned`, `vector` or `automatic`. Each of its binds is a `joint` and a `matrix`. Its weights are a list for the left handle, the point and the right handle of each point in turn, each of objects with a `joint` and a `weight`, or empty for a path that was never bound |
 | `skins` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The skin at position 0 is the default one |
 | | `payload` | `attachments`, a list of the ids of the attachments it holds |
 
@@ -225,7 +225,8 @@ caller's bug and throws `std::invalid_argument`.
 - an attribute's domain or type is not one there is, its name is empty or another attribute's,
   or it does not hold one value for each part of its domain
 - the geometry fails `BRep::validate()`
-- a geometry is one no mesh names, and no mesh of a figure either, or a blob belongs to no geometry
+- a geometry is one no mesh names, and no mesh, clip or box of a figure either, or a blob belongs to
+  no geometry
 - a curve item's blobs do not hold as many points, handles, weights and knots as its curves say,
   a type or handle type is not one there is, or `curve::validate()` refuses a curve
 - a blob belongs to an item whose kind writes none
@@ -248,8 +249,9 @@ caller's bug and throws `std::invalid_argument`.
 - a figure's slot stands on an item that is not one of the figure's joints
 - a slot, an attachment or a skin breaks one of [the rules of a figure](Scene.md#figures), such as a
   region that shows an image part the document does not hold
-- a mesh of a figure is bound to a joint of another figure, or a linked mesh has a source that is
-  not a mesh
+- a mesh, a clip, a box or a path of a figure is bound to a joint of another figure, or a linked
+  mesh has a source that is not a mesh
+- a clip ends at its own slot, or at one its figure does not have
 - an id of an image part, a slot, an attachment or a skin is another record's, or is not one the
   document has given
 - the timeline's rate is not a positive number, its range runs backwards, or its frame is

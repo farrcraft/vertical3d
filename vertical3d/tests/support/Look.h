@@ -9,6 +9,8 @@
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/brep/weight/Influence.h>
+#include <api/curve/Bezier.h>
+#include <api/curve/BezierPoint.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
@@ -17,6 +19,10 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/outline/BoundingBox.h>
+#include <vertical3d/src/scene/item/flat/outline/Clipping.h>
+#include <vertical3d/src/scene/item/flat/outline/Path.h>
+#include <vertical3d/src/scene/item/flat/outline/Point.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
@@ -28,23 +34,36 @@
 #include <sstream>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include <boost/shared_ptr.hpp>
+#include <glm/mat3x3.hpp>
 
 namespace v3d::editor::test {
 
 /**
- * Write what a region or a mesh of a figure has of its own.
+ * Write what an attachment of a figure has of its own, by its kind.
  **/
 inline void look(const v3d::editor::scene::item::flat::Region& region, std::ostringstream* made) {
     *made << " at " << region.translation.x << " " << region.translation.y << " turned " << region.rotation << " by " << region.scale.x << " " << region.scale.y
           << " of " << region.size.x << " " << region.size.y;
 }
 
-inline void look(const v3d::editor::scene::item::flat::Mesh& mesh, std::ostringstream* made) {
-    const v3d::brep::BRep& geometry = *mesh.geometry;
+/**
+ * Write a matrix of the plane, the first two rows of each column in turn.
+ **/
+inline void look(const glm::mat3& matrix, std::ostringstream* made) {
+    for (int column = 0; column < 3; column++) {
+        *made << " " << matrix[column].x << " " << matrix[column].y;
+    }
+}
+
+/**
+ * Write a geometry with the weights of its points, and what its groups are bound to.
+ **/
+inline void look(const v3d::brep::BRep& geometry, const std::vector<v3d::editor::scene::item::flat::Mesh::Bind>& binds, std::ostringstream* made) {
     const auto* const weights = geometry.attributes().values<v3d::brep::weight::Influences>(v3d::brep::Attributes::WEIGHTS);
-    *made << " a mesh of " << geometry.faceCount();
+    *made << " of " << geometry.faceCount();
     for (v3d::brep::Index id = 0; id < geometry.vertexCount(); id++) {
         *made << " (" << geometry.vertex(id)->point().x << " " << geometry.vertex(id)->point().y << " " << geometry.vertex(id)->point().z;
         for (const v3d::brep::weight::Influence& each : weights == nullptr ? v3d::brep::weight::Influences() : (*weights)[id]) {
@@ -52,11 +71,47 @@ inline void look(const v3d::editor::scene::item::flat::Mesh& mesh, std::ostrings
         }
         *made << ")";
     }
-    for (const v3d::editor::scene::item::flat::Mesh::Bind& bind : mesh.binds) {
+    for (const v3d::editor::scene::item::flat::Mesh::Bind& bind : binds) {
         *made << " bound " << bind.group << " to " << bind.joint;
-        for (int column = 0; column < 3; column++) {
-            *made << " " << bind.matrix[column].x << " " << bind.matrix[column].y;
+        look(bind.matrix, made);
+    }
+}
+
+inline void look(const v3d::editor::scene::item::flat::Mesh& mesh, std::ostringstream* made) {
+    *made << " a mesh";
+    look(*mesh.geometry, mesh.binds, made);
+}
+
+inline void look(const v3d::editor::scene::item::flat::outline::Clipping& clip, std::ostringstream* made) {
+    *made << " a clip to " << clip.end << (clip.outside ? " outside" : " inside");
+    look(*clip.geometry, clip.binds, made);
+}
+
+inline void look(const v3d::editor::scene::item::flat::outline::BoundingBox& box, std::ostringstream* made) {
+    *made << " a box";
+    look(*box.geometry, box.binds, made);
+}
+
+inline void look(const v3d::editor::scene::item::flat::outline::Point& point, std::ostringstream* made) {
+    *made << " a point at " << point.translation.x << " " << point.translation.y << " turned " << point.rotation;
+}
+
+inline void look(const v3d::editor::scene::item::flat::outline::Path& path, std::ostringstream* made) {
+    *made << " a path" << (path.curve.closed ? " closed" : "") << (path.constantSpeed ? " of constant speed" : "");
+    for (const v3d::curve::BezierPoint& point : std::get<v3d::curve::Bezier>(path.curve.shape).points) {
+        *made << " (" << point.left.x << " " << point.left.y << " " << point.position.x << " " << point.position.y << " " << point.right.x << " "
+              << point.right.y << " " << static_cast<int>(point.leftType) << " " << static_cast<int>(point.rightType) << ")";
+    }
+    for (const v3d::editor::scene::item::flat::outline::Path::Bind& bind : path.binds) {
+        *made << " bound to " << bind.joint;
+        look(bind.matrix, made);
+    }
+    for (const auto& control : path.influences) {
+        *made << " [";
+        for (const v3d::editor::scene::item::flat::outline::Path::Influence& each : control) {
+            *made << " " << each.joint << " " << each.weight;
         }
+        *made << " ]";
     }
 }
 
@@ -78,7 +133,9 @@ inline void look(const v3d::editor::scene::item::flat::Setup& setup, std::ostrin
         *made << "  region " << each.id << " " << each.name << " in " << each.slot;
         std::visit([made](const auto& shape) {
             look(shape, made);
-            *made << " " << shape.colour.r << " " << shape.colour.a << " shows " << shape.shown << " of";
+            if constexpr (requires { shape.colour; }) {
+                *made << " " << shape.colour.r << " " << shape.colour.a << " shows " << shape.shown << " of";
+            }
         }, each.shape);
         for (const std::int64_t image : each.images()) {
             *made << " " << image;

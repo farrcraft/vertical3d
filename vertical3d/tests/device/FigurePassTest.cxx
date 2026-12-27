@@ -23,6 +23,8 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/Outlines.h>
+#include <vertical3d/src/command/figure/Slots.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/figure/Rigs.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
@@ -242,16 +244,64 @@ BOOST_AUTO_TEST_CASE(a_bent_mesh_is_drawn_as_the_engine_draws_it) {
     for (const char* const name : { "body", "arm", "hand" }) {
         const figure::Change::Subject subject{ .scene = scene, .figure = cut.figure, .slot = name, .region = name };
         done(figure::makeMesh(subject, {}));
-        done(figure::bindMesh(subject, {}));
+        done(figure::bindRegion(subject, {}));
     }
     BOOST_CHECK_LE(different(*drawn(&headless, "figure_meshes", { views(&parts, cut) }), *regions), 4U);
 
     const boost::shared_ptr<flat::Joint> arm = v3d::editor::scene::item::as<flat::Joint>(cut.scene.named("arm"));
-    done(figure::weighMesh({ .scene = scene, .figure = cut.figure, .slot = "body", .region = "body" }, { .points = { 2, 3 }, .joint = arm, .weight = 0.5F }));
+    done(figure::weighRegion({ .scene = scene, .figure = cut.figure, .slot = "body", .region = "body" }, { .points = { 2, 3 }, .joint = arm, .weight = 0.5F }));
     arm->pose({ .own = { .translation = glm::vec2(0.4F, 0.3F), .rotation = -40.0F } });
     const boost::shared_ptr<v3d::image::Image> bent = drawn(&headless, "figure_bent", { views(&parts, cut) });
     BOOST_CHECK_GT(different(*bent, *regions), 100U);
     BOOST_CHECK_EQUAL(different(*bent, *drawn(&headless, "figure_bent_engine", { engine(&headless, cut) })), 0U);
+    BOOST_CHECK(cut.reports.empty());
+}
+
+/**
+ * A clip shows the parts after it on its own side only, from its slot to its end slot, and each
+ * part past that whole. With no end it runs to the front.
+ **/
+BOOST_AUTO_TEST_CASE(a_clip_runs_from_its_slot_to_its_end) {
+    namespace figure = v3d::editor::command::figure;
+    v3d::test::Headless headless(colourFormat, size, size);
+    CutOut cut("clip");
+    cut.image("red.png", plain(RED));
+    cut.image("grey.png", plain(GREY));
+    // the red part covers the left and the middle, and the grey one the right
+    cut.slot("body", *cut.root, "red.png", { .translation = glm::vec2(-0.5F, 0.0F), .size = glm::vec2(1.0F, 2.0F) });
+    cut.slot("hand", *cut.root, "grey.png", { .translation = glm::vec2(0.5F, 0.0F), .size = glm::vec2(1.0F, 2.0F) });
+    // the case's scene, which outlives the commands
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene(boost::shared_ptr<void>(), &cut.scene);
+    const auto done = [](const figure::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    const figure::Change::Subject mask{ .scene = scene, .figure = cut.figure, .slot = "mask", .region = "mask" };
+    done(figure::addSlot(mask, cut.root, "mask"));
+    done(figure::reorderSlot(mask, 0));
+    done(figure::addClip(mask, { .points = { { -0.9F, 0.0F }, { 0.9F, 0.0F }, { 0.9F, 0.9F }, { -0.9F, 0.9F } } }, { .slot = "body" }, "mask"));
+    v3d::editor::view::figure::Pass parts(headless.context, [](const std::string& message) { BOOST_ERROR(message); });
+    const glm::ivec3 red(RED.r, RED.g, RED.b);
+    const glm::ivec3 grey(GREY.r, GREY.g, GREY.b);
+    /** Whether each part shows above the middle, where the clip is, and below it. **/
+    struct Shown final {
+        bool redIn, redOut, greyIn, greyOut;
+    };
+    const auto check = [&](const std::string& name, const Shown& wanted) {
+        BOOST_TEST_CONTEXT(name) {
+            const boost::shared_ptr<v3d::image::Image> picture = drawn(&headless, name, { views(&parts, cut) }, true);
+            BOOST_CHECK_EQUAL(at(*picture, glm::vec3(-0.5F, 0.5F, 0.0F), true) == red, wanted.redIn);
+            BOOST_CHECK_EQUAL(at(*picture, glm::vec3(-0.5F, -0.5F, 0.0F), true) == red, wanted.redOut);
+            BOOST_CHECK_EQUAL(at(*picture, glm::vec3(0.5F, 0.5F, 0.0F), true) == grey, wanted.greyIn);
+            BOOST_CHECK_EQUAL(at(*picture, glm::vec3(0.5F, -0.5F, 0.0F), true) == grey, wanted.greyOut);
+            BOOST_CHECK_EQUAL(different(*picture, *drawn(&headless, "figure_clip_engine", { engine(&headless, cut) }, true)), 0U);
+        }
+    };
+    check("figure_clip", { .redIn = true, .redOut = false, .greyIn = true, .greyOut = true });
+    done(figure::endClip(mask, { .outside = true }));
+    check("figure_clip_outside", { .redIn = false, .redOut = true, .greyIn = true, .greyOut = true });
+    done(figure::endClip(mask, { .slot = "", .outside = false }));
+    check("figure_clip_to_the_front", { .redIn = true, .redOut = false, .greyIn = true, .greyOut = false });
     BOOST_CHECK(cut.reports.empty());
 }
 

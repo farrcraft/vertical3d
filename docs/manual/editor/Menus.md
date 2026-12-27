@@ -123,7 +123,7 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Skin > Bind to Joints | | Binds the selected mesh to the selected joints, and every joint beneath them, where they stand now |
 | Skin > Unbind | | Lets the mesh go from its joints. It keeps its weights for the next bind |
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
-| Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now |
+| Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
 
 To bind a mesh, select it and the top joint of its skeleton together. Each point follows the joints
@@ -161,6 +161,7 @@ Every item acts on one view, and each view keeps its own settings.
 | Show > Joint | | Shows or hides joints |
 | Show > Joint in Front | | Draws joints over the meshes, or lets the meshes hide them |
 | Show > Figure | | Shows or hides the parts of cut-out figures |
+| Show > Figure Outline | | Shows or hides the clips, bounding boxes, points and paths of cut-out figures |
 | Show > Handle | H | Shows or hides the manipulator and a curve's Bezier handles |
 | Show > Grid | G | Shows or hides the construction grid |
 | Navigate > Truck, Dolly, Zoom, Orbit, Pitch | | Makes a left drag with no key held move the camera that way, until the item is chosen again or a manipulator is chosen |
@@ -238,6 +239,6 @@ A viewport's header has four more menus. Each acts on that view, whatever view i
 | Camera | The camera the view shows, such as Front | The View menu's Camera items |
 | Shading | How the view draws: Flat, Smooth, Rendered, Wireframe or Points | The View menu's Shading items |
 | Mask | The select mask in use, such as Object | The Select menu's masks |
-| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights, Joints, Joints in Front, Figures and Handles, as on the View menu's Show submenu |
+| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights, Joints, Joints in Front, Figures, Figure Outlines and Handles, as on the View menu's Show submenu |
 
 The name of the camera menu is set on a pill while its area is active.

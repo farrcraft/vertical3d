@@ -56,6 +56,7 @@
 #include <vertical3d/src/command/Units.h>
 #include <vertical3d/src/command/Uvs.h>
 #include <vertical3d/src/command/Vertex.h>
+#include <vertical3d/src/manipulator/FigurePart.h>
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/render/RIBExportVisitor.h>
 #include <vertical3d/src/render/Shot.h>
@@ -630,6 +631,10 @@ Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset
     for (const manipulator::Target::CurvePart& part : target.curves()) {
         curves.push_back({ .part = part, .before = command::Vertex::Outline::of(part), .after = {} });
     }
+    std::vector<command::Vertex::FigureChange> figures;
+    for (const manipulator::FigurePart& part : target.figures()) {
+        figures.push_back({ .figure = part.figure, .before = part.figure->setup(), .after = {} });
+    }
     target.offset(offset);
     for (command::Vertex::Change& change : changes) {
         change.after = command::Vertex::Shape::of(change.part);
@@ -637,7 +642,10 @@ Outcome Document::moveParts(scene::item::Component kind, const glm::vec3& offset
     for (command::Vertex::CurveChange& change : curves) {
         change.after = command::Vertex::Outline::of(change.part);
     }
-    history_->push(boost::make_shared<command::Vertex>(changes, curves, "move"));
+    for (command::Vertex::FigureChange& change : figures) {
+        change.after = change.figure->setup();
+    }
+    history_->push(boost::make_shared<command::Vertex>(changes, curves, figures, "move"));
     return Done{ .message = "moved the selected parts", .undoable = true };
 }
 

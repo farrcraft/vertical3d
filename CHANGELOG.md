@@ -81,8 +81,16 @@ that section to its version, and the section becomes the release's notes.
   mesh. Modify > Weights > Automatic and `weight::automatic` weigh the chosen points or groups
   again, and leave locked groups alone. Both name the joints outside the mesh and count the points
   no joint reaches. `deform::bind` and `weight::automatic` take a `resolution` and a `falloff`.
+- A slot of a cut-out figure can show a clip, a bounding box, a point or a path. A clip shows the
+  parts from its slot to its end slot on one side of a polygon alone. The `slot.add_clip`,
+  `slot.add_box`, `slot.add_point`, `slot.add_path`, `region.draw`, `region.clip` and `region.path`
+  commands make and change them, and all but a point bind to joints as a mesh does. Their points are
+  picked and moved in the views, and View > Show > Figure Outline hides them. An older build does
+  not open a document that holds one.
 - moya renders UsdSkel characters. A mesh bent by a skeleton, by blend shapes or by both renders
   deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
+- On macOS, the install builds an app bundle for the editor and for each demo, with the Vulkan
+  driver inside. moya and imagetool are in the editor's bundle.
 
 ### Changed
 

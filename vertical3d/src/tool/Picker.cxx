@@ -19,6 +19,7 @@
 #include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
+#include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/CurveParts.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
@@ -34,6 +35,7 @@
 #include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/figure/Hit.h>
 #include <vertical3d/src/view/figure/Posed.h>
+#include <vertical3d/src/view/figure/Traced.h>
 #include <vertical3d/src/view/Glyphs.h>
 #include <vertical3d/src/view/ViewPort.h>
 
@@ -126,6 +128,7 @@ Picker::Hit Picker::pick(const scene::Scene& scene, const view::ViewPort& view, 
 
     scene.accept(this, scene::Scene::Showing::Views);
     parts(scene);
+    outlines(scene);
 
     camera_ = nullptr;
     return hit_;
@@ -142,6 +145,7 @@ std::vector<Picker::Hit> Picker::inside(const scene::Scene& scene, const view::V
 
     if (begin(view, mask)) {
         scene.accept(this, scene::Scene::Showing::Views);
+        outlines(scene);
     }
 
     camera_ = nullptr;
@@ -366,6 +370,21 @@ void Picker::points(const std::vector<std::pair<v3d::brep::Index, glm::vec3>>& p
         if (screen(point, &position, &depth) && glm::distance(position, cursor_) <= tolerance_) {
             offer({.item = current_, .component = part, .depth = depth});
         }
+    }
+}
+
+/**
+ **/
+void Picker::outlines(const scene::Scene& scene) {
+    const bool shown = mask_ == selection::SelectMask::Vertex ? visible_.controls : mask_ == selection::SelectMask::Handle && visible_.handles;
+    if (!figures_ || !visible_.outlines || !shown) {
+        return;
+    }
+    const scene::item::Component kind = mask_ == selection::SelectMask::Vertex ? scene::item::Component::Vertex : scene::item::Component::Handle;
+    for (const view::figure::Posed& posed : figures_->of(scene)) {
+        model_ = nearer_ * posed.world;
+        current_ = posed.figure->id();
+        points(view::figure::partsOf(posed, kind));
     }
 }
 

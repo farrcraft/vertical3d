@@ -115,10 +115,11 @@ Some graphics cards cannot draw points or lines. On such a card the side is draw
 | Joints | | View > Show > Joint |
 | Joints over the meshes they are inside | | View > Show > Joint in Front |
 | The parts of cut-out figures | | View > Show > Figure |
+| The clips, bounding boxes, points and paths of cut-out figures | | View > Show > Figure Outline |
 | Manipulator handles and a curve's Bezier handles | H | View > Show > Handle |
 
-A viewport's header has an **Overlays** menu with the same eight items. Each view keeps its own
-set, and each starts with all eight on. A curve or a group is always drawn.
+A viewport's header has an **Overlays** menu with the same nine items. Each view keeps its own
+set, and each starts with all nine on. A curve or a group is always drawn.
 
 A joint is drawn as a ball, with a bone from it to each joint beneath it. A joint with no joint
 beneath it has one bone, of its own length. Click the ball or its bone to select the joint. While

@@ -52,12 +52,12 @@ void MeshCommands::registerCommands(CommandTable* table) const {
         [this](const Subject& subject, script::Arguments* arguments) { return link(subject, arguments); });
     region("region::source", { { "source_slot", Type::Text }, { "source", Type::Text } }, "mesh source",
         [this](const Subject& subject, script::Arguments* arguments) { return source(subject, arguments); });
-    region("region::bind", { { "joints", Type::Items } }, "bind mesh",
+    region("region::bind", { { "joints", Type::Items } }, "bind region",
         [this](const Subject& subject, script::Arguments* arguments) { return bind(subject, arguments); });
-    region("region::unbind", {}, "unbind mesh", [this](const Subject& subject, script::Arguments* /*arguments*/) {
-        return parts_.document->figure(command::figure::unbindMesh(subject));
+    region("region::unbind", {}, "unbind region", [this](const Subject& subject, script::Arguments* /*arguments*/) {
+        return parts_.document->figure(command::figure::unbindRegion(subject));
     });
-    region("region::weigh", { { "points", Type::Integers }, { "joint", Type::Item }, { "weight", Type::Number }, { "normalize", Type::Boolean } }, "mesh weights",
+    region("region::weigh", { { "points", Type::Integers }, { "joint", Type::Item }, { "weight", Type::Number }, { "normalize", Type::Boolean } }, "region weights",
         [this](const Subject& subject, script::Arguments* arguments) { return weigh(subject, arguments); });
 }
 
@@ -99,29 +99,29 @@ document::Outcome MeshCommands::bind(const Subject& subject, script::Arguments* 
     for (const std::string& name : textsOf(arguments, "joints")) {
         const boost::shared_ptr<scene::item::flat::Joint> joint = scene::item::as<scene::item::flat::Joint>(subject.scene->named(name));
         if (!joint) {
-            return v3d::type::fail("bind mesh: there is no 2D joint called " + name);
+            return v3d::type::fail("bind region: there is no 2D joint called " + name);
         }
         joints.push_back(joint);
     }
-    return parts_.document->figure(command::figure::bindMesh(subject, joints));
+    return parts_.document->figure(command::figure::bindRegion(subject, joints));
 }
 
 /**
  **/
 document::Outcome MeshCommands::weigh(const Subject& subject, script::Arguments* arguments) const {
     if (!arguments->has("points") || !arguments->has("weight")) {
-        return v3d::type::fail("mesh weights: points and a weight are given");
+        return v3d::type::fail("region weights: points and a weight are given");
     }
-    return jointNamed(*parts_.document, arguments, "mesh weights").and_then([&](const boost::shared_ptr<scene::item::flat::Joint>& joint) -> document::Outcome {
+    return jointNamed(*parts_.document, arguments, "region weights").and_then([&](const boost::shared_ptr<scene::item::flat::Joint>& joint) -> document::Outcome {
         command::figure::Weighing weighing{ .points = {}, .joint = joint, .weight = static_cast<float>(arguments->number("weight", []() { return 1.0; })),
             .whole = arguments->boolean("normalize", []() { return true; }) };
         for (const int point : arguments->integers("points")) {
             if (point < 0) {
-                return v3d::type::fail("mesh weights: the first point of a mesh is point 0");
+                return v3d::type::fail("region weights: the first point is point 0");
             }
             weighing.points.push_back(static_cast<v3d::brep::Index>(point));
         }
-        return parts_.document->figure(command::figure::weighMesh(subject, weighing));
+        return parts_.document->figure(command::figure::weighRegion(subject, weighing));
     });
 }
 

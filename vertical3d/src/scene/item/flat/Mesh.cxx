@@ -14,15 +14,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <expected>
 #include <set>
 #include <string>
 #include <tuple>
 #include <vector>
 
-#include <glm/mat3x3.hpp>
-#include <glm/matrix.hpp>
+#include "Binds.h"
+
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -71,40 +70,6 @@ Checked checkGeometry(const v3d::brep::BRep& mesh) {
     // a mesh with no more corners than this has no more points either
     if (mesh.vertexCount() > Mesh::MOST || (mesh.edgeCount() > Mesh::MOST && numbered(mesh, *uvs) > Mesh::MOST)) {
         return v3d::type::fail("has more than " + std::to_string(Mesh::MOST) + " points");
-    }
-    return {};
-}
-
-/**
- * Whether a matrix moves points within the plane and can be undone.
- **/
-bool placing(const glm::mat3& matrix) {
-    for (int column = 0; column < 3; column++) {
-        if (!std::isfinite(matrix[column].x) || !std::isfinite(matrix[column].y) || matrix[column].z != (column == 2 ? 1.0F : 0.0F)) {
-            return false;
-        }
-    }
-    const float area = glm::determinant(matrix);
-    return std::isfinite(area) && area != 0.0F;
-}
-
-/**
- * Whether each bind is of a group the geometry has, with one joint for a group and one group for a
- * joint.
- **/
-Checked checkBinds(const std::vector<Mesh::Bind>& binds, const std::vector<std::string>& groups) {
-    std::set<std::string> bound;
-    std::set<std::int64_t> joints;
-    for (const Mesh::Bind& bind : binds) {
-        if (std::ranges::find(groups, bind.group) == groups.end()) {
-            return v3d::type::fail("binds the weight group '" + bind.group + "', which it does not have");
-        }
-        if (!bound.insert(bind.group).second || !joints.insert(bind.joint).second) {
-            return v3d::type::fail("binds a weight group or a joint twice");
-        }
-        if (!placing(bind.matrix)) {
-            return v3d::type::fail("binds the weight group '" + bind.group + "' with a matrix that cannot be used");
-        }
     }
     return {};
 }

@@ -14,6 +14,7 @@
 #include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/rig/MeshCommands.h>
+#include <vertical3d/src/app/rig/OutlineCommands.h>
 #include <vertical3d/src/app/Scripting.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Stack.h>
@@ -22,6 +23,9 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
+#include <vertical3d/src/scene/item/flat/outline/Clipping.h>
+#include <vertical3d/src/scene/item/flat/outline/Path.h>
+#include <vertical3d/src/scene/item/flat/outline/Point.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -68,7 +72,8 @@ struct Desk {
         choice({ .reporter = reporter, .dialog = dialog, .prompt = prompt }),
         joints({ .reporter = reporter, .document = document }),
         figures({ .reporter = reporter, .document = document, .choice = choice }),
-        meshes({ .reporter = reporter, .document = document }) {
+        meshes({ .reporter = reporter, .document = document }),
+        outlines({ .reporter = reporter, .document = document }) {
         boost::filesystem::remove_all(project);
         v3d::editor::test::picture(project / "torso.png", glm::uvec2(100U, 200U));
         v3d::editor::test::picture(project / "arm.png", glm::uvec2(50U, 25U));
@@ -76,6 +81,7 @@ struct Desk {
         joints.registerCommands(&table);
         figures.registerCommands(&table);
         meshes.registerCommands(&table);
+        outlines.registerCommands(&table);
         scripting.bind();
         reporter.logger = boost::make_shared<v3d::log::Logger>();
         reporter.journal = table.journal();
@@ -139,6 +145,7 @@ struct Desk {
     v3d::editor::app::rig::JointCommands joints;
     v3d::editor::app::rig::FigureCommands figures;
     v3d::editor::app::rig::MeshCommands meshes;
+    v3d::editor::app::rig::OutlineCommands outlines;
 };
 
 BOOST_AUTO_TEST_SUITE(figure_commands_test)
@@ -245,11 +252,63 @@ BOOST_FIXTURE_TEST_CASE(a_script_bends_a_mesh, Desk) {
     BOOST_CHECK_EQUAL(std::get<flat::LinkedMesh>(held().attachments[2].shape).source, held().attachments[1].id);
     BOOST_CHECK_EQUAL(document->scene()->images().size(), 3U);
 
-    BOOST_CHECK_EQUAL(refused("region::weigh", { { "slot", "arm" } }), "mesh weights: points and a weight are given");
+    BOOST_CHECK_EQUAL(refused("region::weigh", { { "slot", "arm" } }), "region weights: points and a weight are given");
     BOOST_CHECK_EQUAL(refused("region::mesh", { { "slot", "arm" }, { "triangles", array{ -1, 0, 1 } } }), "make mesh: the first point of a mesh is point 0");
     BOOST_CHECK_EQUAL(refused("region::source", { { "slot", "arm" }, { "region", "glove" } }), "mesh source: a source is given, by the name of a mesh");
-    BOOST_CHECK_EQUAL(refused("region::bind", { { "slot", "arm" }, { "joints", array{ "Nobody" } } }), "bind mesh: there is no 2D joint called Nobody");
+    BOOST_CHECK_EQUAL(refused("region::bind", { { "slot", "arm" }, { "joints", array{ "Nobody" } } }), "bind region: there is no 2D joint called Nobody");
     BOOST_CHECK_EQUAL(refused("region::link", { { "slot", "arm" }, { "to", "leg" } }), "link mesh: Figure has no slot called leg");
+}
+
+/**
+ * A script adds a clip, a bounding box, a point and a path, changes and binds them, and clips from
+ * one slot to another. Each command is one entry of the history, which an undo and a redo go over.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_outlines_a_slot, Desk) {
+    using boost::json::array;
+    using boost::json::object;
+    run("create::figure", { { "name", "Figure" } });
+    run("create::joint_2d", { { "parent", "root" } });
+    run("figure::add_images", { { "files", array{ "arm.png" } }, { "joint", "Figure" } });
+    run("slot::add", { { "joint", "root" }, { "name", "guide" } });
+    const array square{ array{ 0, 0 }, array{ 1, 0 }, array{ 1, 1 }, array{ 0, 1 } };
+    const std::vector<std::pair<std::string, object>> steps{
+        { "slot::add_clip", { { "slot", "guide" }, { "points", square }, { "end", "arm" }, { "outside", true }, { "name", "mask" } } },
+        { "slot::add_box", { { "slot", "guide" }, { "points", square } } },
+        { "slot::add_point", { { "slot", "guide" }, { "translation", array{ 1, 2 } }, { "rotation", 30 }, { "name", "muzzle" } } },
+        { "slot::add_path", { { "slot", "guide" }, { "points", square }, { "closed", true }, { "constant_speed", false }, { "name", "track" } } },
+        { "region::clip", { { "slot", "guide" }, { "region", "mask" }, { "end", "" } } },
+        { "region::draw", { { "slot", "guide" }, { "region", "bounding box" }, { "points", array{ array{ 0, 0 }, array{ 2, 0 }, array{ 1, 1 } } } } },
+        { "region::draw", { { "slot", "guide" }, { "region", "track" }, { "points", array{ array{ 0, 0 }, array{ 2, 0 } } },
+            { "handles", array{ array{ -1, 0 }, array{ 1, 0 }, array{ 1, 0 }, array{ 3, 0 } } } } },
+        { "region::path", { { "slot", "guide" }, { "region", "track" }, { "closed", false }, { "constant_speed", true } } },
+        { "region::place", { { "slot", "guide" }, { "region", "muzzle" }, { "rotation", 45 } } },
+        { "region::bind", { { "slot", "guide" }, { "region", "mask" }, { "joints", array{ "root", "Joint" } } } } };
+    std::vector<std::string> looks{ look(*document->scene()) };
+    for (const auto& [name, given] : steps) {
+        BOOST_TEST_CONTEXT(name) {
+            run(name, given);
+            const std::string after = look(*document->scene());
+            BOOST_CHECK(after != looks.back());
+            std::ignore = document->undo();
+            BOOST_CHECK_EQUAL(look(*document->scene()), looks.back());
+            std::ignore = document->redo();
+            BOOST_CHECK_EQUAL(look(*document->scene()), after);
+            looks.push_back(after);
+        }
+    }
+    BOOST_REQUIRE_EQUAL(held().attachments.size(), 5U);
+    BOOST_CHECK_EQUAL(held().slots.back().shows, "mask");
+    const auto& clip = std::get<flat::outline::Clipping>(held().attachments[1].shape);
+    BOOST_CHECK(clip.outside);
+    BOOST_CHECK_EQUAL(clip.end, 0);
+    BOOST_CHECK_EQUAL(clip.binds.size(), 2U);
+    BOOST_CHECK_EQUAL(std::get<flat::outline::Point>(held().attachments[3].shape).rotation, 45.0F);
+    BOOST_CHECK(!std::get<flat::outline::Path>(held().attachments[4].shape).curve.closed);
+
+    const object mask{ { "slot", "guide" }, { "region", "mask" } };
+    BOOST_CHECK_EQUAL(refused("region::clip", mask), "end clip: give the slot it ends at, or whether it shows what is outside it");
+    BOOST_CHECK_EQUAL(refused("region::path", mask), "change path: give whether it is closed, or whether its speed is constant");
+    BOOST_CHECK_EQUAL(refused("slot::add_box", { { "slot", "leg" }, { "points", square } }), "add bounding box: Figure has no slot called leg");
 }
 
 /**

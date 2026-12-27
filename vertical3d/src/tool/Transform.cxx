@@ -11,6 +11,7 @@
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/Transform.h>
 #include <vertical3d/src/command/Vertex.h>
+#include <vertical3d/src/manipulator/FigurePart.h>
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Rotate.h>
 #include <vertical3d/src/manipulator/Scale.h>
@@ -18,6 +19,8 @@
 #include <vertical3d/src/manipulator/Target.h>
 #include <vertical3d/src/manipulator/Translate.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -26,6 +29,7 @@
 
 #include <cstddef>
 #include <span>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -203,6 +207,7 @@ void Transform::cancel() {
     shown_.clear();
     shapes_.clear();
     outlines_.clear();
+    setups_.clear();
     const boost::shared_ptr<manipulator::Manipulator> current = manipulator();
     if (current) {
         current->active(false);
@@ -223,12 +228,14 @@ void Transform::commit() {
     shapes.swap(shapes_);
     std::vector<command::Vertex::Outline> outlines;
     outlines.swap(outlines_);
+    std::vector<scene::item::flat::Setup> setups;
+    setups.swap(setups_);
     if (!commands_ || target.empty()) {
         return;
     }
 
     if (target.components()) {
-        commitParts(target, shapes, outlines);
+        commitParts(target, shapes, outlines, setups);
     } else {
         commitItems(target.items(), before, shown);
     }
@@ -237,7 +244,7 @@ void Transform::commit() {
 /**
  **/
 void Transform::commitParts(const manipulator::Target& target, const std::vector<command::Vertex::Shape>& shapes,
-    const std::vector<command::Vertex::Outline>& outlines) const {
+    const std::vector<command::Vertex::Outline>& outlines, const std::vector<scene::item::flat::Setup>& setups) const {
     std::vector<command::Vertex::Change> changes;
     bool moved = false;
     for (std::size_t index = 0; index < target.parts().size() && index < shapes.size(); index++) {
@@ -253,8 +260,19 @@ void Transform::commitParts(const manipulator::Target& target, const std::vector
         moved = moved || !after.same(outlines[index]);
         curves.push_back({.part = part, .before = outlines[index], .after = after});
     }
+    std::vector<command::Vertex::FigureChange> figures;
+    for (std::size_t index = 0; index < target.figures().size() && index < setups.size(); index++) {
+        const boost::shared_ptr<scene::item::flat::Figure>& figure = target.figures()[index].figure;
+        figures.push_back({ .figure = figure, .before = setups[index], .after = figure->setup() });
+        moved = moved || figures.back().moved();
+    }
     if (moved) {
-        commands_->push(boost::make_shared<command::Vertex>(changes, curves, transformModeName(mode_)));
+        commands_->push(boost::make_shared<command::Vertex>(changes, curves, figures, transformModeName(mode_)));
+        return;
+    }
+    // a drag that measured nothing still copied the geometry of what it held
+    for (const command::Vertex::FigureChange& change : figures) {
+        std::ignore = change.figure->setup(change.before);
     }
 }
 
@@ -384,12 +402,16 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
     shown_.clear();
     shapes_.clear();
     outlines_.clear();
+    setups_.clear();
     if (target.components()) {
         for (const manipulator::Target::Part& part : target.parts()) {
             shapes_.push_back(command::Vertex::Shape::of(part));
         }
         for (const manipulator::Target::CurvePart& part : target.curves()) {
             outlines_.push_back(command::Vertex::Outline::of(part));
+        }
+        for (const manipulator::FigurePart& part : target.figures()) {
+            setups_.push_back(part.figure->setup());
         }
     } else {
         const scene::evaluation::Evaluation evaluation = scene_->evaluate();

@@ -9,6 +9,7 @@
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/outline/Point.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -44,9 +45,43 @@ using Checked = std::expected<void, v3d::type::Failure>;
  **/
 std::expected<flat::Region*, v3d::type::Failure> regionOf(flat::Attachment* attachment) {
     if (!std::holds_alternative<flat::Region>(attachment->shape)) {
-        return v3d::type::fail(attachment->name + " is a mesh, and only a region has a place and a size of its own");
+        return v3d::type::fail(attachment->name + " is a " + std::string(attachment->kind()) + ", and only a region has a place and a size of its own");
     }
     return &std::get<flat::Region>(attachment->shape);
+}
+
+/**
+ * Why nothing can be done with the images of an attachment, or nothing when it shows some.
+ **/
+Checked imaged(const flat::Attachment& attachment) {
+    if (attachment.images().empty()) {
+        return v3d::type::fail(attachment.name + " is a " + std::string(attachment.kind()) + ", which shows no image");
+    }
+    return {};
+}
+
+/**
+ * Set the parts of images an attachment shows, and which of them is shown at rest.
+ **/
+void showParts(const std::vector<std::int64_t>& parts, std::size_t shown, flat::Attachment* attachment) {
+    std::visit([&parts, shown](auto& shape) {
+        if constexpr (requires { shape.images; }) {
+            shape.images = parts;
+            shape.shown = shown;
+        }
+    }, attachment->shape);
+}
+
+/**
+ * Set where a point stands and which way it points.
+ **/
+Checked place(const Placing& placing, flat::outline::Point* point) {
+    if (placing.scale || placing.size) {
+        return v3d::type::fail("a point has a translation and a rotation, and no scale or size");
+    }
+    point->translation = placing.translation.value_or(point->translation);
+    point->rotation = placing.rotation.value_or(point->rotation);
+    return {};
 }
 
 };  // namespace
@@ -134,7 +169,11 @@ Change::Made renameRegion(const Change::Subject& subject, const std::string& nam
 /**
  **/
 Change::Made placeRegion(const Change::Subject& subject, const Placing& placing) {
-    return Change::ofRegion(subject, {}, "place region", [&](Change::Draft* draft, const flat::Slot* /*slot*/, flat::Attachment* attachment) {
+    return Change::ofRegion(subject, {}, "place region", [&](Change::Draft* draft, const flat::Slot* /*slot*/, flat::Attachment* attachment) -> Checked {
+        if (auto* const point = std::get_if<flat::outline::Point>(&attachment->shape)) {
+            draft->said = "placed the point " + subject.region;
+            return place(placing, point);
+        }
         return regionOf(attachment).transform([&](flat::Region* region) {
             region->translation = placing.translation.value_or(region->translation);
             region->rotation = placing.rotation.value_or(region->rotation);
@@ -149,9 +188,13 @@ Change::Made placeRegion(const Change::Subject& subject, const Placing& placing)
  **/
 Change::Made colourRegion(const Change::Subject& subject, const glm::vec4& colour) {
     return Change::ofRegion(subject, {}, "color region", [&](Change::Draft* draft, const flat::Slot* /*slot*/, flat::Attachment* attachment) -> Checked {
-        std::visit([&colour](auto& shape) { shape.colour = colour; }, attachment->shape);
+        std::visit([&colour](auto& shape) {
+            if constexpr (requires { shape.colour; }) {
+                shape.colour = colour;
+            }
+        }, attachment->shape);
         draft->said = "colored the region " + subject.region;
-        return {};
+        return imaged(*attachment);
     });
 }
 
@@ -159,6 +202,9 @@ Change::Made colourRegion(const Change::Subject& subject, const glm::vec4& colou
  **/
 Change::Made showImages(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Showing& showing) {
     return Change::ofRegion(subject, project, "region images", [&](Change::Draft* draft, const flat::Slot* /*slot*/, flat::Attachment* attachment) -> Checked {
+        if (Checked shows = imaged(*attachment); !shows) {
+            return shows;
+        }
         const std::expected<flat::Region*, v3d::type::Failure> region = regionOf(attachment);
         if (showing.resize && !region) {
             return std::unexpected(region.error());
@@ -174,17 +220,14 @@ Change::Made showImages(const Change::Subject& subject, const boost::shared_ptr<
             if (!parts) {
                 return std::unexpected(parts.error());
             }
-            std::visit([&parts](auto& shape) {
-                shape.images = *parts;
-                shape.shown = 0;
-            }, attachment->shape);
+            showParts(*parts, 0, attachment);
         }
-        const std::vector<std::int64_t>& images = attachment->images();
-        const std::size_t shown = showing.shown.value_or(std::visit([](const auto& shape) { return shape.shown; }, attachment->shape));
+        const std::vector<std::int64_t> images = attachment->images();
+        const std::size_t shown = showing.shown.value_or(attachment->shown());
         if (shown >= images.size()) {
             return v3d::type::fail(subject.region + " shows " + std::to_string(images.size()) + " images, and the first is at place 0");
         }
-        std::visit([shown](auto& shape) { shape.shown = shown; }, attachment->shape);
+        showParts(images, shown, attachment);
         if (showing.resize) {
             (*region)->size = records.units(images[shown]);
         }

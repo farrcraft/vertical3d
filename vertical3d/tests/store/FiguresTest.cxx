@@ -9,6 +9,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Meshes.h>
+#include <vertical3d/src/command/figure/Outlines.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/File.h>
@@ -139,8 +140,8 @@ BOOST_AUTO_TEST_CASE(store_saves_the_meshes_of_a_figure) {
     const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
     done(figure::makeMesh(torso, {}));
     BOOST_CHECK_EQUAL(geometries(), 2);
-    done(figure::bindMesh(torso, {}));
-    done(figure::weighMesh(torso, { .points = { 0, 2 }, .joint = puppet.arm, .weight = 0.3F }));
+    done(figure::bindRegion(torso, {}));
+    done(figure::weighRegion(torso, { .points = { 0, 2 }, .joint = puppet.arm, .weight = 0.3F }));
     done(figure::linkMesh(torso, {}, { .slot = "arm", .name = "patch" }));
     BOOST_CHECK_EQUAL(geometries(), 2);
     BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM attachments WHERE kind = 'mesh'"), 1);
@@ -187,7 +188,7 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_broken_mesh_of_a_figure) {
             const Puppet puppet;
             const figure::Change::Subject torso{ .scene = puppet.scene, .figure = puppet.figure, .slot = "body", .region = "torso" };
             const std::vector<std::function<figure::Change::Made()>> makes{ [&]() { return figure::makeMesh(torso, {}); },
-                [&]() { return figure::bindMesh(torso, {}); }, [&]() { return figure::linkMesh(torso, {}, { .slot = "arm" }); } };
+                [&]() { return figure::bindRegion(torso, {}); }, [&]() { return figure::linkMesh(torso, {}, { .slot = "arm" }); } };
             for (const auto& make : makes) {
                 const figure::Change::Made made = make();
                 BOOST_REQUIRE(made.has_value());
@@ -199,6 +200,91 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_broken_mesh_of_a_figure) {
             const std::expected<void, v3d::type::Failure> read = boost::make_shared<v3d::editor::store::Scene>(logger())->read(scratch.path(), &kept);
             BOOST_REQUIRE(!read.has_value());
             BOOST_CHECK_MESSAGE(read.error().reason.find(reason) != std::string::npos, read.error().reason);
+        }
+    }
+}
+
+/**
+ * What gives a slot of a puppet a clip that ends at the other, a box, a point and a path, each
+ * bound to both joints but the point.
+ **/
+std::vector<std::function<v3d::editor::command::figure::Change::Made()>> outlines(const Puppet& puppet) {
+    namespace figure = v3d::editor::command::figure;
+    const auto on = [&puppet](const std::string& name) {
+        return figure::Change::Subject{ .scene = puppet.scene, .figure = puppet.figure, .slot = "arm", .region = name };
+    };
+    const std::vector<glm::vec2> points{ { 0.0F, 0.1F }, { 1.0F, 0.0F }, { 0.7F, 1.3F } };
+    return { [=]() { return figure::addClip(on(""), { .points = points }, { .slot = "body", .outside = true }, "clip"); },
+        [=]() { return figure::bindRegion(on("clip"), {}); }, [=]() { return figure::addBox(on(""), { .points = points }, "box"); },
+        [=]() { return figure::bindRegion(on("box"), {}); }, [=]() { return figure::addPoint(on(""), glm::vec2(0.3F, -2.0F), 400.0F, "point"); },
+        [=]() { return figure::addPath(on(""), { .points = points }, { .closed = true, .constantSpeed = false }, "path"); },
+        [=]() { return figure::bindRegion(on("path"), {}); },
+        [=]() { return figure::weighRegion(on("path"), { .points = { 1 }, .joint = puppet.body, .weight = 0.3F }); },
+        [=]() { return figure::addPath(on(""), { .points = { points[0], points[1] }, .handles = { points[0], points[1], points[2], points[1] } }, {}, "open"); } };
+}
+
+/**
+ * A clip, a box, a point and a path come back as they were, and so does each after another command.
+ **/
+BOOST_AUTO_TEST_CASE(store_saves_what_a_slot_shows_without_an_image) {
+    const Scratch scratch("figure_outlines");
+    const Puppet puppet;
+    puppet.arm->pose({ .own = { .rotation = 30.0F }, .rest = { .translation = glm::vec2(0.3F, 0.1F), .rotation = 11.0F } });
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    for (const auto& make : outlines(puppet)) {
+        const v3d::editor::command::figure::Change::Made made = make();
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+        BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+        BOOST_CHECK_EQUAL(store.written().rows, 1U);
+        readsBack(scratch, *puppet.scene);
+    }
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM geometry"), 2);
+    for (const char* const kind : { "clip", "box", "point" }) {
+        BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM attachments WHERE kind = '" + std::string(kind) + "'"), 1);
+    }
+    BOOST_CHECK_EQUAL(query(scratch, "SELECT count(*) FROM attachments WHERE kind = 'path'"), 2);
+}
+
+/**
+ * A document whose clip, box, point or path is broken is refused, with a reason that says what is
+ * wrong.
+ **/
+BOOST_AUTO_TEST_CASE(store_refuses_a_broken_outline) {
+    struct Broken final {
+        std::string reason;
+        std::string kind;
+        std::string path;
+        std::string value;
+    };
+    const std::vector<Broken> broken{ { "its end is not an id", "clip", "$.end", "'body'" }, { "the side it shows is not a boolean", "clip", "$.outside", "1" },
+        { "ends at a slot the figure does not have", "clip", "$.end", "900" }, { "ends at its own slot", "clip", "$.end", "slot" },
+        { "its geometry is not one the document holds", "box", "$.geometry", "900" }, { "its binds are not a list", "box", "$.binds", "3" },
+        { "a number of it is not", "point", "$.rotation", "'right'" }, { "a number of it is not", "point", "$.translation", "json('[1]')" },
+        { "is not a boolean", "path", "$.closed", "3" }, { "its points are not a list", "path", "$.points", "3" },
+        { "a point of it is not an object", "path", "$.points[0]", "3" },
+        { "a point of it is not three places and the types of two handles", "path", "$.points[0].left_type", "'sharp'" },
+        { "a point of it is not three places and the types of two handles", "path", "$.points[0].left", "json('[1]')" },
+        { "a bind of it is not a joint and a matrix", "path", "$.binds[0].matrix", "json('[1]')" },
+        { "is bound to a joint that is not in the figure", "path", "$.binds[0].joint", "900" }, { "its weights are not a list", "path", "$.weights", "3" },
+        { "a weight of it is not a joint and a number", "path", "$.weights[0][0].weight", "'half'" } };
+    for (const Broken& each : broken) {
+        const std::string sql = "UPDATE attachments SET payload = json_set(payload, '" + each.path + "', " + each.value + ") WHERE name = '" + each.kind + "'";
+        BOOST_TEST_CONTEXT(sql) {
+            const Scratch scratch("figure_outline_broken");
+            const Puppet puppet;
+            for (const auto& make : outlines(puppet)) {
+                const v3d::editor::command::figure::Change::Made made = make();
+                BOOST_REQUIRE(made.has_value());
+                (*made)->redo();
+            }
+            BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->write(scratch.path(), *puppet.scene).has_value());
+            alter(scratch, sql);
+            v3d::editor::scene::Scene kept;
+            const std::expected<void, v3d::type::Failure> read = boost::make_shared<v3d::editor::store::Scene>(logger())->read(scratch.path(), &kept);
+            BOOST_REQUIRE(!read.has_value());
+            BOOST_CHECK_MESSAGE(read.error().reason.find(each.reason) != std::string::npos, read.error().reason);
         }
     }
 }

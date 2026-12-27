@@ -187,7 +187,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [6](#step-6--points-with-a-bind) | Points with a bind, in the engine | `api/animation/rig`, `api/asset/media` | 0334 | done |
 | [7a](#step-7--mesh-attachments) | The record: a mesh attachment's shape | `docs/adr` | **0340** | done |
 | [7b](#step-7--mesh-attachments) | Meshes and linked meshes | `src/scene`, `src/store`, `src/command`, `src/app` | 0340, 0334, 0335 | done |
-| [7c](#step-7--mesh-attachments) | Clipping, boxes, points and paths | `src/scene`, `src/store`, `src/command`, `src/view` | 0340 | open |
+| [7c](#step-7--mesh-attachments) | Clipping, boxes, points and paths | `src/scene`, `src/store`, `src/command`, `src/view` | 0340 | done |
 | [8](#step-8--skins) | Skins | `src/scene`, `src/store`, `src/command`, `src/app` | 0338 | open |
 | [9a](#step-9--a-figure-in-the-panels) | A figure in the outliner | `src/control` | — | open |
 | [9b](#step-9--a-figure-in-the-panels) | A figure in the properties editor | `src/control` | — | open |
@@ -952,6 +952,37 @@ What later steps need to know:
 
 Cases clip a part from its slot to its end slot, move a point of each kind with undo, and save
 them all.
+
+**State, 2026-12-26: 7c is done.** An attachment can be a clip, a bounding box, a point or a path.
+The rules are in [Scene.md](../editor/Scene.md#clips-boxes-points-and-paths), and the commands in
+[Scripting.md](../editor/Scripting.md#clips-boxes-points-and-paths-of-a-figure). The code is in
+`src/scene/item/flat/outline/`, `src/scene/figure/Shape` and `Translation`,
+`src/store/internal/Figures`, `src/command/figure/Outlines`, `src/app/rig/OutlineCommands`,
+`src/view/figure/Traced`, `src/manipulator/FigurePart`, `src/tool/Picker` and `Transform`, and
+`src/command/Vertex`. `src/Renderer.cxx` draws the outlines and `src/control/chrome/Area.cxx` has
+their switch. The cases are in `tests/command/figure/OutlinesTest.cxx` and beside the code of each
+part. The whole `verify` tree builds clean with it.
+
+* **A path's point and its two handles** are bound and weighed together, though the format holds a
+  list of influences for each of the three.
+* **A clip whose end slot goes** runs to the front, and the message names it. A clip cannot end at
+  its own slot, or go to another figure without its end slot.
+* **`bindMesh()`, `unbindMesh()` and `weighMesh()`** are now `bindRegion()`, `unbindRegion()` and
+  `weighRegion()`, since they take every kind that has points.
+
+What later steps need to know:
+
+* **For step 8.** `outline::sameNumbers()` compares the points of two setups across all the
+  attachments. A change of the skins alone therefore keeps the selected points.
+  `figure::traced()` reads skin 0, as `figure::Figures` does for the parts.
+* **For steps 9 and 10.** A figure's points are numbered across its attachments, whichever its slots
+  show. A mesh's points have no such numbers, so no view selects them yet. The menus have no item
+  that adds a clip, a box, a point or a path.
+* **For step 13.** A reader gives a clip and a box as a polygon of one face, whose loop order is its
+  points' order. A path keeps the weights of each handle apart. `Path::influences` is empty for a
+  path that was never bound.
+* **For the steps that solve constraints.** `scene::figure::Translation` gives a path its lengths in
+  the setup pose, and its joints by their places in the rig.
 
 ### Step 8 — Skins
 
