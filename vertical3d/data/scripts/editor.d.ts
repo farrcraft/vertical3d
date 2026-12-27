@@ -42,7 +42,7 @@ declare namespace create.poly {
 
 declare namespace deform {
     function add(args?: { item?: string; kind?: string; name?: string }): void;
-    function bind(args?: { item?: string; deformer?: string; joints?: string[] }): void;
+    function bind(args?: { item?: string; deformer?: string; joints?: string[]; resolution?: number; falloff?: number }): void;
     function enable(args?: { item?: string; deformer?: string; on?: boolean }): void;
     function map_group(args?: { item?: string; deformer?: string; group?: string; joint?: string }): void;
     function remove(args?: { item?: string; deformer?: string }): void;
@@ -208,6 +208,7 @@ declare namespace transform.poly {
 declare namespace weight {
     function add(args?: { item?: string; parts?: string[]; group?: string; amount?: number; normalize?: boolean; locked?: string[] }): void;
     function add_group(args?: { item?: string; name?: string }): void;
+    function automatic(args?: { item?: string; parts?: string[]; deformer?: string; groups?: string[]; resolution?: number; falloff?: number; locked?: string[] }): void;
     function copy(args?: { item?: string; parts?: string[]; from?: string; normalize?: boolean; locked?: string[] }): void;
     function limit(args?: { item?: string; parts?: string[]; count?: number; normalize?: boolean; locked?: string[] }): void;
     function mirror(args?: { item?: string; parts?: string[]; from?: string; to?: string; axis?: string; offset?: number; normalize?: boolean; locked?: string[] }): void;

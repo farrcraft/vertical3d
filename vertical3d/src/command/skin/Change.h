@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/brep/weight/Spread.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Deform.h>
@@ -53,13 +54,14 @@ class Change final : public Command {
      *
      * An item with no skin is given one, to run after its other deformers. A joint the skin follows
      * already keeps its weight groups, and any other has the group of its name, which is added when
-     * the geometry does not have it. A point in none of these groups is put wholly in that of the
-     * joint whose bone is nearest. Every other weight stays as it is, those in the groups of other
-     * skins too.
+     * the geometry does not have it. A point in none of these groups is weighed by weighByJoints().
+     * One that no joint reaches stays in none of them, and does not move. Every other weight stays
+     * as it is, those in the groups of other skins too.
      *
      * @param joints one that is given twice is bound once
+     * @param spread how distances from the joints become weights
      **/
-    [[nodiscard]] static Made bind(const Subject& subject, const Joints& joints);
+    [[nodiscard]] static Made bind(const Subject& subject, const Joints& joints, const v3d::brep::weight::Spread& spread = {});
 
     /**
      * Take every joint from a skin, so it moves nothing. It keeps its place in the stack and its

@@ -5,6 +5,7 @@
 
 #include "Subjects.h"
 
+#include <api/brep/weight/Spread.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
@@ -13,6 +14,7 @@
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/Tools.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
@@ -29,6 +31,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
@@ -75,6 +78,34 @@ std::expected<boost::shared_ptr<scene::item::Mesh>, v3d::type::Failure> mesh(con
         return v3d::type::fail(what + ": " + named + " is not a mesh");
     }
     return found;
+}
+
+/**
+ **/
+std::string skin(const scene::item::Mesh& item, script::Arguments* arguments) {
+    std::vector<std::string> skins;
+    for (const scene::deform::Deformer& each : item.deformers().deformers()) {
+        if (each.kind->binds()) {
+            skins.push_back(each.name);
+        }
+    }
+    if (!arguments->has("deformer") && skins.size() != 1) {
+        return "";
+    }
+    return arguments->text("deformer", [&skins]() { return skins.front(); });
+}
+
+/**
+ **/
+v3d::brep::weight::Spread spread(script::Arguments* arguments) {
+    v3d::brep::weight::Spread made;
+    if (arguments->has("resolution")) {
+        made.resolution = static_cast<std::uint32_t>(std::max(arguments->integer("resolution", {}), 0));
+    }
+    if (arguments->has("falloff")) {
+        made.falloff = static_cast<float>(arguments->number("falloff", {}));
+    }
+    return made;
 }
 
 /**

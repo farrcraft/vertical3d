@@ -347,7 +347,8 @@ surface, mixed from the three points of the triangle it is in:
 | `transfer(mesh, points, from, toSource, locked)` | Gives points the weights of another mesh. `toSource` takes a point from the mesh's space to the other's. Groups match by name, and those the mesh does not have are added. Each point leaves every unlocked group its new weights are not in |
 | `mirror(mesh, points, from, to, plane, locked)` | Gives points, in one group, the weight another group has at their reflection in a plane. With one group for both, the points given take the other side's weights |
 
-**From joints**, in `Automatic.h`. No command uses it yet:
+**From joints**, in `Automatic.h`. [Automatic weights](#automatic-weights) says how the editor uses
+it:
 
 | Function | Does |
 |---|---|
@@ -369,8 +370,8 @@ shader no value for them.
 #### Changing weights in the editor
 
 Each function above that changes a mesh is a command, which
-[Scripting.md](Scripting.md#weights) lists. Modify > Weights has three that need no number: Add
-Group, Normalize and Smooth. Select > Unweighted Points selects the points in no group.
+[Scripting.md](Scripting.md#weights) lists. Modify > Weights has four that need no number: Add
+Group, Normalize, Smooth and Automatic. Select > Unweighted Points selects the points in no group.
 
 - **A group belongs to the geometry.** Every item that shows the geometry sees a change to its
   groups or weights. Make Unique gives an item groups and weights of its own.
@@ -1212,9 +1213,9 @@ skin follows. Each is one `command::skin::Change`, made by one of its functions 
   is given and no other.
 - **Each joint has a weight group.** One the skin follows already keeps its groups. Any other takes
   the group of its own name, which is added when the geometry does not have it.
-- **A point in none of these groups goes wholly to the nearest joint.** That is the joint whose bone
-  is nearest it. The bones are those a view draws, from the joint to each joint beneath it, or to
-  its own tip when there is none. Where two are as near, the first joint given has the point.
+- **A point in none of these groups is weighed by the joints**, as [Automatic
+  weights](#automatic-weights) describes. A point that no joint reaches stays in none of the groups,
+  and does not move.
 - **Weights are kept.** A point that is in one of the skin's groups keeps its weights, so a mesh
   that is bound again, or bound after an unbind, keeps what was painted. The weights in every other
   group stay too, because another item that shows the geometry may follow them. Such a point's
@@ -1226,11 +1227,41 @@ skin follows. Each is one `command::skin::Change`, made by one of its functions 
 - **`map()` gives one group a joint, or none.** A joint the skin follows already is bound where it
   stood at the bind. Any other is bound as it stands, so map one while the skeleton is in the pose
   the mesh was bound in.
-- **What is refused.** A skin follows the [joints](#joints) of the scene, and not
-  [2D joints](#2d-joints), which bend the meshes of their own figure. A mesh or a joint that is
-  scaled to nothing cannot be bound.
+- **What is refused.** A skin follows the [joints](#joints) of the scene, and not [2D
+  joints](#2d-joints), which bend the meshes of their own figure. A mesh or a joint that is scaled
+  to nothing cannot be bound. Neither can a mesh with a point to weigh and no face to weigh it
+  through.
+
+#### Automatic weights
+
+`command/skin/Automatic.h` weighs a mesh's points by the joints its skin follows, with
+`brep::weight::automatic()`. A bind does it for the points it finds in none of the skin's groups.
+`skin::automatic()`, which the command `weight::automatic` runs, does it again for the points it is
+given. It is one `command::weight::Change`.
+
+- **The distance is measured inside the mesh** as it was modelled, on a grid of cells, so a finger
+  is not weighed by the joints of the finger beside it. The resolution of the grid and the falloff
+  with distance are settings of both commands. Two parts closer together than about two cells share
+  weights until the resolution is raised.
+- **The bones are those a view draws**, from a joint to each joint beneath it, or to its own tip
+  when there is none. Each joint is where it stood at the bind, so the pose shown does not change
+  the weights. A joint beneath that the skin does not follow is where it now stands from its parent
+  joint.
+- **The distances are in the mesh item's own space.** A scale on the item that differs from axis to
+  axis does not count.
+- **Only the skin's groups change.** A locked group keeps its weights, and the joints share what it
+  leaves. The groups the skin does not bind keep theirs. Several groups that follow one joint share
+  its weight equally.
+- **Some of the groups can be weighed alone.** Each takes the weight it would have if every group
+  were weighed. The skin's other groups share the rest in the proportions they had. A point in none
+  of those has them weighed too.
+- **What cannot be weighed is reported.** The message names each joint that has no part of a bone
+  in the mesh, and counts the points no joint reaches, such as those of a piece that floats apart.
+  Those points keep the weights they had. Select > Unweighted Points finds the ones in no group.
+  When no point can be weighed again, the command is refused.
 
 Background: [ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md),
+[ADR-0337](../adr/editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md),
 [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 
 ### The graph

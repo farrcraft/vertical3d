@@ -5,18 +5,44 @@
 
 #include "Held.h"
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <algorithm>
+#include <expected>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::command::skin {
+
+/**
+ **/
+std::expected<const scene::deform::Deformer*, v3d::type::Failure> skinNamed(const scene::item::Mesh& mesh, const std::string& deformer) {
+    const scene::deform::Stack& stack = mesh.deformers();
+    if (deformer.empty()) {
+        const auto skins = [](const scene::deform::Deformer& each) { return each.kind->binds(); };
+        const auto count = std::ranges::count_if(stack.deformers(), skins);
+        if (count != 1) {
+            return v3d::type::fail(mesh.name() + (count == 0 ? " has no skin" : " has several skins, so name one"));
+        }
+        return &*std::ranges::find_if(stack.deformers(), skins);
+    }
+    const scene::deform::Deformer* const named = stack.named(deformer);
+    if (named == nullptr) {
+        return v3d::type::fail(mesh.name() + " has no deformer called " + deformer);
+    }
+    if (!named->kind->binds()) {
+        return v3d::type::fail(deformer + " is not a skin");
+    }
+    return named;
+}
 
 /**
  **/

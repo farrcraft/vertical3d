@@ -8,10 +8,9 @@
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/Index.h>
-#include <api/brep/Vertex.h>
-#include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Groups.h>
 #include <api/brep/weight/Influence.h>
+#include <api/brep/weight/Spread.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/weight/Change.h>
 #include <vertical3d/src/document/Counted.h>
@@ -28,19 +27,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
-#include <limits>
 #include <string>
 #include <unordered_set>
 #include <vector>
 
-#include "Bones.h"
+#include "Automatic.h"
 #include "Held.h"
+#include "Weighed.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/mat4x4.hpp>
 #include <glm/matrix.hpp>
-#include <glm/vec3.hpp>
-#include <glm/vec4.hpp>
 
 namespace v3d::editor::command::skin {
 
@@ -129,43 +126,18 @@ std::expected<std::vector<v3d::brep::Index>, v3d::type::Failure> grouped(v3d::br
 }
 
 /**
- * Put each point that is in none of some groups wholly in the one whose bones are nearest.
- *
- * @param bones one for each group, where the first of two as near is taken
- * @param world the matrix that takes the geometry's points to where they are in the scene
- * @return how many points there were, or why they could not be put there
+ * The points of a geometry that are in none of some groups.
  **/
-std::expected<std::size_t, v3d::type::Failure> assign(v3d::brep::BRep* geometry, const std::vector<v3d::brep::Index>& groups,
-    const std::vector<Bones>& bones, const glm::mat4& world) {
-    const auto* const weights = geometry->attributes().values<Influences>(v3d::brep::Attributes::WEIGHTS);
+std::vector<v3d::brep::Index> loose(const v3d::brep::BRep& geometry, const std::vector<v3d::brep::Index>& groups) {
+    const auto* const weights = geometry.attributes().values<Influences>(v3d::brep::Attributes::WEIGHTS);
     const auto follows = [&groups](const Influence& each) { return std::ranges::find(groups, each.group) != groups.end(); };
-    std::vector<std::vector<v3d::brep::Index>> given(groups.size());
-    std::size_t count = 0;
-    for (v3d::brep::Index id = 0; id < geometry->vertexCount(); id++) {
-        if (weights != nullptr && std::ranges::any_of((*weights)[id], follows)) {
-            continue;
-        }
-        const glm::vec3 point(world * glm::vec4(geometry->vertex(id)->point(), 1.0F));
-        std::size_t nearest = 0;
-        float least = std::numeric_limits<float>::infinity();
-        for (std::size_t each = 0; each < bones.size(); each++) {
-            if (const float far = bones[each].distance(point); far < least) {
-                nearest = each;
-                least = far;
-            }
-        }
-        given[nearest].push_back(id);
-        count++;
-    }
-    for (std::size_t each = 0; each < given.size(); each++) {
-        if (given[each].empty()) {
-            continue;
-        }
-        if (const auto set = v3d::brep::weight::set(*geometry, given[each], groups[each], 1.0F, {}); !set) {
-            return std::unexpected(set.error());
+    std::vector<v3d::brep::Index> found;
+    for (v3d::brep::Index id = 0; id < geometry.vertexCount(); id++) {
+        if (weights == nullptr || std::ranges::none_of((*weights)[id], follows)) {
+            found.push_back(id);
         }
     }
-    return count;
+    return found;
 }
 
 };  // namespace
@@ -185,28 +157,17 @@ Change::Made Change::begun(const Subject& subject, const std::string& name, bool
     if (!subject.scene || !subject.mesh || subject.scene->mesh(subject.mesh->id()) != subject.mesh) {
         return v3d::type::fail(name + ": a mesh of the scene is given");
     }
-    const scene::deform::Stack& stack = subject.mesh->deformers();
     boost::shared_ptr<Change> made(new Change(subject, name));
-    if (subject.deformer.empty()) {
-        const auto skins = [](const scene::deform::Deformer& each) { return each.kind->binds(); };
-        const auto count = std::ranges::count_if(stack.deformers(), skins);
-        if (count == 0 && adds) {
-            made->addSkin();
-            return made;
-        }
-        if (count != 1) {
-            return v3d::type::fail(name + ": " + subject.mesh->name() + (count == 0 ? " has no skin" : " has several skins, so name one"));
-        }
-        made->deformer_ = std::ranges::find_if(stack.deformers(), skins)->name;
+    const bool skinned = std::ranges::any_of(subject.mesh->deformers().deformers(), [](const auto& each) { return each.kind->binds(); });
+    if (adds && !skinned && subject.deformer.empty()) {
+        made->addSkin();
         return made;
     }
-    const scene::deform::Deformer* const named = stack.named(subject.deformer);
-    if (named == nullptr) {
-        return v3d::type::fail(name + ": " + subject.mesh->name() + " has no deformer called " + subject.deformer);
+    const std::expected<const scene::deform::Deformer*, v3d::type::Failure> found = skinNamed(*subject.mesh, subject.deformer);
+    if (!found) {
+        return v3d::type::fail(name + ": " + found.error().reason);
     }
-    if (!named->kind->binds()) {
-        return v3d::type::fail(name + ": " + subject.deformer + " is not a skin");
-    }
+    made->deformer_ = (*found)->name;
     return made;
 }
 
@@ -236,7 +197,7 @@ void Change::addSkin() {
 
 /**
  **/
-Change::Made Change::bind(const Subject& subject, const Joints& joints) {
+Change::Made Change::bind(const Subject& subject, const Joints& joints, const v3d::brep::weight::Spread& spread) {
     const std::string name = "bind skin";
     if (joints.empty()) {
         return v3d::type::fail(name + ": joints to follow are named or selected, and there were none");
@@ -252,20 +213,24 @@ Change::Made Change::bind(const Subject& subject, const Joints& joints) {
         return v3d::type::fail(name + ": " + skinning.error().reason);
     }
 
-    const scene::evaluation::Evaluation evaluation = subject.scene->evaluate();
-    std::vector<Bones> bones;
     std::unordered_set<std::int64_t> followed;
     for (const Skinning::Bind& bind : skinning->binds) {
         followed.insert(bind.joint);
-        const auto joint = std::ranges::find_if(joints, [&bind](const auto& each) { return each->documentId() == bind.joint; });
-        bones.emplace_back(*subject.scene, evaluation, **joint);
     }
     std::string said = "bound " + mesh.name() + " to " + document::counted(followed.size(), "joint", "joints");
+    std::string trouble;
     const weight::Change::Made weights = weight::Change::make({ .scene = subject.scene, .mesh = subject.mesh }, name, [&](v3d::brep::BRep* geometry) -> Said {
-        return grouped(geometry, *skinning).and_then([&](const std::vector<v3d::brep::Index>& groups) {
-            return assign(geometry, groups, bones, evaluation.placed(mesh.id()).world);
-        }).transform([&said](std::size_t count) {
-            said += count == 0 ? "" : ", and gave " + document::counted(count, "vertex", "vertices") + " to the nearest";
+        const std::expected<std::vector<v3d::brep::Index>, v3d::type::Failure> groups = grouped(geometry, *skinning);
+        if (!groups) {
+            return std::unexpected(groups.error());
+        }
+        const std::vector<v3d::brep::Index> points = loose(*geometry, *groups);
+        if (points.empty()) {
+            return said;
+        }
+        return weighByJoints(geometry, *subject.scene, *skinning, { .points = points, .spread = spread }).transform([&](const Weighed& done) {
+            said += done.weighed == 0 ? "" : ", and weighed " + document::counted(done.weighed, "vertex", "vertices");
+            trouble = done.trouble();
             return said;
         });
     });
@@ -277,9 +242,9 @@ Change::Made Change::bind(const Subject& subject, const Joints& joints) {
     }
     // a skin that was added takes the id it was given
     subject.scene->nextDocumentId(std::max(subject.scene->nextDocumentId(), change.skin().id + 1));
-    change.follow(*skinning, said);
+    change.follow(*skinning, said + trouble);
     if (change.empty()) {
-        change.said_ = name + ": " + mesh.name() + " is bound to them there already";
+        change.said_ = name + ": " + mesh.name() + " is bound to them there already" + trouble;
     }
     return made;
 }

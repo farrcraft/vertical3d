@@ -144,6 +144,7 @@ v3d_add_test(vertical3d
 	"command/PlaceTest.cxx"
 	"command/rig/FlatJointTest.cxx"
 	"command/rig/RestTest.cxx"
+	"command/skin/AutomaticTest.cxx"
 	"command/skin/SkinTest.cxx"
 	"command/weight/WeightsTest.cxx"
 

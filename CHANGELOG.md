@@ -77,6 +77,10 @@ that section to its version, and the section becomes the release's notes.
   them linearly, or by dual quaternions to keep the volume of a twist. Modify > Skin and the
   `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` commands make and
   change a skin with undo, and a document saves it. An older build does not open that document.
+- Binding a mesh to joints weighs its points by each joint's distance through the inside of the
+  mesh. Modify > Weights > Automatic and `weight::automatic` weigh the chosen points or groups
+  again, and leave locked groups alone. Both name the joints outside the mesh and count the points
+  no joint reaches. `deform::bind` and `weight::automatic` take a `resolution` and a `falloff`.
 - moya renders UsdSkel characters. A mesh bent by a skeleton, by blend shapes or by both renders
   deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
 

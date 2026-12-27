@@ -10,6 +10,7 @@
 #include <api/event/Commands.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/deform/SkinCommands.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/rig/WeightCommands.h>
 #include <vertical3d/src/app/Scripting.h>
@@ -41,6 +42,7 @@
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
+#include <glm/vec3.hpp>
 
 namespace {
 
@@ -56,15 +58,18 @@ using Points = std::vector<v3d::brep::Index>;
 using Step = std::pair<std::string, boost::json::object>;
 
 /**
- * The weight commands, in a table and bound into a runtime, over a document holding a cube and a
- * cone. Nothing is selected, and nothing is written to its project.
+ * The weight commands and those of skins, in a table and bound into a runtime, over a document
+ * holding a cube, a cone, and two joints in the cube called Joint and Joint.001. Nothing is
+ * selected, and nothing is written to its project.
  **/
 struct Desk {
     Desk() :
         table(&commands, []() {}),
         scripting(&table),
-        weights({ .reporter = reporter, .tools = tools, .document = document }) {
+        weights({ .reporter = reporter, .tools = tools, .document = document }),
+        skins({ .reporter = reporter, .document = document }) {
         weights.registerCommands(&table);
+        skins.registerCommands(&table);
         scripting.bind();
         reporter.logger = boost::make_shared<v3d::log::Logger>();
         reporter.journal = table.journal();
@@ -73,6 +78,8 @@ struct Desk {
         tools.transform = boost::make_shared<v3d::editor::tool::Transform>(document->scene(), reporter.logger);
         std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cube);
         std::ignore = document->createPrimitive(v3d::editor::document::Document::Primitive::Cone);
+        BOOST_REQUIRE(document->createJoint(nullptr, glm::vec3(-0.25F, 0.0F, 0.0F)).has_value());
+        BOOST_REQUIRE(document->createJoint(document->scene()->named("Joint"), glm::vec3(0.25F, 0.0F, 0.0F)).has_value());
         document->scene()->deselect();
     }
 
@@ -139,6 +146,7 @@ struct Desk {
     v3d::editor::app::Tools tools;
     boost::shared_ptr<v3d::editor::document::Document> document;
     v3d::editor::app::rig::WeightCommands weights;
+    v3d::editor::app::deform::SkinCommands skins;
 };
 
 /**
@@ -163,7 +171,11 @@ std::vector<Step> everything() {
         { "weight::mirror", { { "item", "Cube" }, { "from", "arm.L" }, { "axis", "y" }, { "offset", 0.25 } } },
         { "weight::reorder_group", { { "item", "Cube" }, { "group", "hand" }, { "place", 0 } } },
         { "weight::copy", { { "item", "Cone" }, { "from", "Cube" } } },
-        { "weight::remove_group", { { "item", "Cube" }, { "group", "hip" } } } };
+        { "weight::remove_group", { { "item", "Cube" }, { "group", "hip" } } },
+        { "deform::bind", { { "item", "Cube" }, { "joints", { "Joint", "Joint.001" } }, { "resolution", 16 } } },
+        { "weight::automatic", { { "item", "Cube" }, { "resolution", 16 }, { "falloff", 1 } } },
+        { "weight::automatic", { { "parts", { "Cube.v[0:3]" } }, { "deformer", "Skin" }, { "groups", { "Joint" } }, { "resolution", 16 },
+            { "locked", { "hand" } } } } };
 }
 
 BOOST_AUTO_TEST_SUITE(weight_commands_test)
@@ -250,6 +262,22 @@ BOOST_FIXTURE_TEST_CASE(what_can_be_told_is_left_out, Desk) {
         BOOST_CHECK_EQUAL(std::ranges::count_if(*lists, [](const v3d::brep::weight::Influences& list) { return list.empty(); }), count);
         BOOST_REQUIRE(document->history()->undo());
     }
+}
+
+/**
+ * With one mesh selected, its skin and its points are told. The groups stay untold, and all of
+ * them are weighed. The notice names what was done.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_skinned_mesh_is_weighed, Desk) {
+    mesh("Cube")->selected(true);
+    BOOST_CHECK_EQUAL(refused("weight::automatic", {}), "weigh by joints: Cube has no skin");
+    run("deform::bind", { { "joints", { "Joint", "Joint.001" } }, { "resolution", 16 } });
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "bound Cube to 2 joints, and weighed 8 vertices");
+    run("weight::automatic", { { "resolution", 16 }, { "falloff", 1 } });
+    BOOST_CHECK_EQUAL(line(), R"(weight.automatic({ item: "Cube", parts: ["Cube.v[0:7]"], deformer: "Skin", resolution: 16, falloff: 1 }))");
+    BOOST_CHECK_EQUAL(table.journal()->entries().back().text, "weighed 8 vertices of Cube by joints");
+    BOOST_CHECK_EQUAL(refused("weight::automatic", { { "resolution", -5 } }), "weigh by joints: the grid's resolution is 0: expected 1 to 256");
+    BOOST_CHECK_EQUAL(refused("deform::bind", { { "joints", { "Joint" } }, { "deformer", "Fold" } }), "bind skin: Cube has no deformer called Fold");
 }
 
 /**

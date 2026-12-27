@@ -5,12 +5,16 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
+#include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <expected>
 #include <functional>
+#include <string>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -28,6 +32,12 @@ struct Held final {
     scene::deform::Stack before{};
     scene::deform::Stack after{};
 };
+
+/**
+ * @param deformer the skin's name, or empty for the item's only one
+ * @return a skin of a mesh item, which the item holds, or why there is none
+ **/
+[[nodiscard]] std::expected<const scene::deform::Deformer*, v3d::type::Failure> skinNamed(const scene::item::Mesh& mesh, const std::string& deformer);
 
 /**
  * Change what one skin follows.

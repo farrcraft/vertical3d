@@ -103,4 +103,10 @@ const std::string& Change::said() const noexcept {
     return said_;
 }
 
+/**
+ **/
+void Change::also(const std::string& more) {
+    said_ += more;
+}
+
 };  // namespace v3d::editor::command::weight

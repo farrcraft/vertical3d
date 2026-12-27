@@ -35,8 +35,8 @@ namespace v3d::editor::command::weight {
  * selection is kept. A skin names the groups it follows, so a change that renames or removes a
  * group also changes every skin of those items that names it.
  *
- * The functions of Groups.h and Points.h make one. Each leaves the scene as it is, and redo() makes
- * the change.
+ * The functions of Groups.h and Points.h, and skin::automatic(), make one. Each leaves the scene as
+ * it is, and redo() makes the change.
  **/
 class Change final : public Command {
  public:
@@ -97,6 +97,11 @@ class Change final : public Command {
      * @return what the change did, in words, or that it changes nothing
      **/
     const std::string& said() const noexcept;
+
+    /**
+     * Add to what said() gives, such as what the change could not do.
+     **/
+    void also(const std::string& more);
 
  private:
     Change(const Subject& subject, const std::string& name);

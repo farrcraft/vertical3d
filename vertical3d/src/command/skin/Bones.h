@@ -5,36 +5,28 @@
 
 #pragma once
 
+#include <api/brep/weight/Bones.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
-#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <vector>
 
-#include <glm/vec3.hpp>
-
 namespace v3d::editor::command::skin {
 
 /**
- * The bones of one joint in the scene, as a view draws them. There is one to each joint beneath it,
- * past an item of another kind that stands between the two. A joint with none beneath it has one to
- * its own tip.
+ * The bones of a joint a skin follows, as a view draws them, in the space of the skin's mesh item.
+ *
+ * There is one to each joint beneath it, past an item of another kind that stands between the two.
+ * A joint with none beneath it has one to its own tip. Each joint the skin follows is where it was
+ * when the mesh was bound to it, so the bones fit the mesh as it was modelled in any pose. A joint
+ * beneath it that the skin does not follow is where it now stands from the joint.
+ *
+ * @param evaluation where the scene's items are
+ * @param bind the joint's, which is one of the skinning's
+ * @return the bones, or none when the scene does not have the joint
  **/
-class Bones final {
- public:
-    /**
-     * @param evaluation where the scene's items are
-     **/
-    Bones(const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation, const scene::item::Joint& joint);
-
-    /**
-     * @return how far a point of the scene is from the nearest of the bones
-     **/
-    float distance(const glm::vec3& point) const;
-
- private:
-    glm::vec3 start_;
-    std::vector<glm::vec3> ends_;
-};
+std::vector<v3d::brep::weight::Bones::Segment> bones(const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
+    const scene::deform::Skinning& skinning, const scene::deform::Skinning::Bind& bind);
 
 };  // namespace v3d::editor::command::skin

@@ -114,10 +114,11 @@ commands share that change the skins of other items along with something else: a
 a weight group that is renamed or taken out.
 
 A change to a mesh's weight groups or weights records one `command::weight::Change`. The functions
-of `command/weight/Groups.h` and `Points.h` each make one and leave the scene as it is. They refuse
-and report no change as those of `command::Material` do. The command holds the geometry's groups and
-attributes from before the change and from after it. `Document::weigh()` does the change and records
-it. [Scene.md](Scene.md#changing-weights-in-the-editor) says what a change does.
+of `command/weight/Groups.h` and `Points.h`, and `automatic()` of `command/skin/Automatic.h`, each
+make one and leave the scene as it is. They refuse and report no change as those of
+`command::Material` do. The command holds the geometry's groups and attributes from before the
+change and from after it. `Document::weigh()` does the change and records it.
+[Scene.md](Scene.md#changing-weights-in-the-editor) says what a change does.
 
 A change to a figure's slots, attachments or skins records one `command::figure::Change`. The
 functions of `command/figure/Slots.h`, `Regions.h` and `Meshes.h` each make one and leave the scene

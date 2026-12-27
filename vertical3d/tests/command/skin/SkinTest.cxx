@@ -52,7 +52,8 @@ using Points = std::vector<glm::vec3>;
 
 /**
  * A chain of three joints along x, called hip, knee and foot, and a flat mesh of four points called
- * Leg, which stands two above the chain. Its points are nearest hip, knee, foot and hip.
+ * Leg, which stands two above its own origin. It is a sliver round the chain, whose points are so
+ * near the bones of hip, knee, foot and hip that each is wholly in the group of that joint.
  **/
 struct Bench {
     Bench() {
@@ -146,7 +147,7 @@ struct Bench {
         return found.size() == expected.size();
     }
 
-    const Points held{ { 0.2F, 0.0F, 0.0F }, { 1.4F, 0.0F, 0.0F }, { 2.6F, 0.0F, 0.0F }, { 0.8F, 0.0F, 0.0F } };
+    const Points held{ { 0.2F, -2.002F, 0.0F }, { 1.4F, -2.002F, 0.0F }, { 2.6F, -1.998F, 0.0F }, { 0.8F, -1.998F, 0.0F } };
     const Points still{ glm::vec3(0.0F), glm::vec3(0.0F), glm::vec3(0.0F), glm::vec3(0.0F) };
     const glm::vec3 up{ 0.0F, 3.0F, 0.0F };
     boost::shared_ptr<Scene> scene = boost::make_shared<Scene>();
@@ -157,16 +158,16 @@ struct Bench {
 BOOST_AUTO_TEST_SUITE(skin_command_test)
 
 /**
- * Binding adds a skin and a group for each joint, and gives each point to the joint whose bone is
- * nearest. The mesh is as it was modelled until a joint moves. Undo takes all of it back.
+ * Binding adds a skin and a group for each joint, and weighs each point by the joints near it. The
+ * mesh is as it was modelled until a joint moves. Undo takes all of it back.
  **/
-BOOST_FIXTURE_TEST_CASE(a_mesh_is_bound_to_its_nearest_joints, Bench) {
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_bound_to_joints, Bench) {
     const Change::Made made = Change::bind(subject(), joints);
     BOOST_REQUIRE(made.has_value());
     BOOST_CHECK(leg->deformers().empty());
     BOOST_CHECK(leg->geometry()->groups().empty());
     const boost::shared_ptr<Change> command = done(made);
-    BOOST_CHECK_EQUAL(command->said(), "bound Leg to 3 joints, and gave 4 vertices to the nearest");
+    BOOST_CHECK_EQUAL(command->said(), "bound Leg to 3 joints, and weighed 4 vertices");
     BOOST_CHECK(leg->geometry()->groups() == (Names{ "hip", "knee", "foot" }));
     BOOST_CHECK(follows(*leg) == (Names{ "hip hip", "knee knee", "foot foot" }));
     BOOST_CHECK(wholly(*leg) == (Names{ "hip", "knee", "foot", "hip" }));
@@ -192,21 +193,31 @@ BOOST_FIXTURE_TEST_CASE(a_point_is_measured_from_the_bones_a_view_draws, Bench) 
     const boost::shared_ptr<v3d::editor::scene::item::Group> between = boost::make_shared<v3d::editor::scene::item::Group>();
     const boost::shared_ptr<Joint> toe = boost::make_shared<Joint>();
     const boost::shared_ptr<Joint> heel = boost::make_shared<Joint>();
+    toe->name("toe");
     toe->rest({ .position = glm::vec3(0.0F, 5.0F, 0.0F) });
-    heel->rest({ .position = glm::vec3(0.0F, 0.0F, 5.0F) });
+    heel->rest({ .position = glm::vec3(0.0F, -4.0F, 0.0F) });
     scene->add(between);
     scene->add(toe);
     scene->add(heel);
     BOOST_REQUIRE(scene->parent(between->id(), joints[2]->id()));
     BOOST_REQUIRE(scene->parent(toe->id(), between->id()));
     BOOST_REQUIRE(scene->parent(heel->id(), joints[2]->id()));
-    const Points points{ { 2.4F, 0.5F, 0.0F }, { 2.4F, -2.0F, 2.0F }, { 2.3F, 3.5F, 0.0F }, { 1.2F, -2.0F, 0.1F } };
+    const Points points{ { 0.5F, -2.2F, 0.0F }, { 2.3F, -5.0F, 0.0F }, { 2.3F, 1.0F, 0.0F }, { 2.6F, 3.5F, 0.0F } };
     for (std::size_t each = 0; each < points.size(); each++) {
         leg->geometry()->vertex(static_cast<Index>(each))->point(points[each]);
     }
     leg->geometry()->touch();
     done(Change::bind(subject(), { joints[0], joints[1], joints[2], toe, heel }));
-    BOOST_CHECK(wholly(*leg) == (Names{ "foot", "foot", toe->name(), "knee" }));
+    const v3d::brep::BRep& geometry = *leg->geometry();
+    Names most;
+    for (Index point = 0; point < geometry.vertexCount(); point++) {
+        Index greatest = 0;
+        for (Index group = 0; group < geometry.groups().size(); group++) {
+            greatest = v3d::brep::weight::weightOf(geometry, point, group) > v3d::brep::weight::weightOf(geometry, point, greatest) ? group : greatest;
+        }
+        most.push_back(geometry.groups()[greatest]);
+    }
+    BOOST_CHECK(most == (Names{ "hip", "foot", "foot", "toe" }));
 }
 
 /**
@@ -232,6 +243,8 @@ BOOST_FIXTURE_TEST_CASE(a_mesh_is_bound_again_where_it_stands, Bench) {
     BOOST_CHECK((*same)->empty());
     BOOST_CHECK_EQUAL((*same)->said(), "bind skin: Leg is bound to them there already");
 
+    joints[1]->translation(glm::vec3(0.0F));
+    leg->translation(glm::vec3(0.0F, 2.0F, 0.0F));
     done(Change::bind(subject(), { joints[2], joints[2] }));
     BOOST_CHECK(follows(*leg) == Names{ "foot foot" });
     // a point that was in the groups of the others follows none of them, so it goes to the foot
@@ -272,6 +285,7 @@ BOOST_FIXTURE_TEST_CASE(two_items_of_a_geometry_are_bound_apart, Bench) {
     const boost::shared_ptr<Mesh> other = boost::make_shared<Mesh>(leg->geometry());
     const boost::shared_ptr<Joint> pole = boost::make_shared<Joint>();
     pole->name("pole");
+    other->translation(leg->translation());
     scene->add(other);
     scene->add(pole);
     done(Change::bind({ .scene = scene, .mesh = other }, { pole }));

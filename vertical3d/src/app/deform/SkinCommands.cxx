@@ -131,13 +131,14 @@ SkinCommands::SkinCommands(const Parts& parts) :
  **/
 void SkinCommands::registerCommands(CommandTable* table) const {
     using script::Type;
-    table->script("deform::bind", { { "item", Type::Item }, { "deformer", Type::Text }, { "joints", Type::Items } }, [this](script::Arguments* arguments) {
-        return changed(arguments, "bind skin", [arguments](const Subject& subject) {
-            return jointsToFollow(subject, arguments, "bind skin").and_then([&subject](const command::skin::Change::Joints& joints) {
-                return command::skin::Change::bind(subject, joints);
+    table->script("deform::bind", { { "item", Type::Item }, { "deformer", Type::Text }, { "joints", Type::Items }, { "resolution", Type::Integer },
+        { "falloff", Type::Number } }, [this](script::Arguments* arguments) {
+            return changed(arguments, "bind skin", [arguments](const Subject& subject) {
+                return jointsToFollow(subject, arguments, "bind skin").and_then([&](const command::skin::Change::Joints& joints) {
+                    return command::skin::Change::bind(subject, joints, spread(arguments));
+                });
             });
         });
-    });
     table->script("deform::unbind", { { "item", Type::Item }, { "deformer", Type::Text } },
         [this](script::Arguments* arguments) { return changed(arguments, "unbind skin", command::skin::Change::unbind); });
     table->script("deform::map_group", { { "item", Type::Item }, { "deformer", Type::Text }, { "group", Type::Text }, { "joint", Type::Item } },
@@ -165,17 +166,7 @@ void SkinCommands::registerCommands(CommandTable* table) const {
  **/
 Ran SkinCommands::changed(script::Arguments* arguments, const std::string& what, const Edit& edit) const {
     return parts_.reporter.report(mesh(*parts_.document->scene(), arguments, what, "a skin").and_then([&](const boost::shared_ptr<scene::item::Mesh>& item) {
-        Subject subject{ .scene = parts_.document->scene(), .mesh = item };
-        std::vector<std::string> skins;
-        for (const scene::deform::Deformer& each : item->deformers().deformers()) {
-            if (each.kind->binds()) {
-                skins.push_back(each.name);
-            }
-        }
-        if (arguments->has("deformer") || skins.size() == 1) {
-            subject.deformer = arguments->text("deformer", [&skins]() { return skins.front(); });
-        }
-        return parts_.document->deform(edit(subject));
+        return parts_.document->deform(edit({ .scene = parts_.document->scene(), .mesh = item, .deformer = skin(*item, arguments) }));
     }));
 }
 

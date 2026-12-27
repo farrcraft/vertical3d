@@ -160,12 +160,12 @@ struct Desk {
  **/
 std::vector<Step> everything() {
     return {
-        { "deform::bind", { { "item", "Cube" }, { "joints", { "Joint", "Joint.001" } } } },
+        { "deform::bind", { { "item", "Cube" }, { "joints", { "Joint", "Joint.001" } }, { "resolution", 16 }, { "falloff", 2 } } },
         { "deform::skin_method", { { "item", "Cube" }, { "deformer", "Skin" }, { "method", "dual_quaternion" } } },
         { "deform::map_group", { { "item", "Cube" }, { "deformer", "Skin" }, { "group", "Joint.001" }, { "joint", "Joint" } } },
         { "deform::map_group", { { "item", "Cube" }, { "deformer", "Skin" }, { "group", "Joint" }, { "joint", "" } } },
         { "deform::unbind", { { "item", "Cube" }, { "deformer", "Skin" } } },
-        { "deform::bind", { { "item", "Cube" }, { "deformer", "Skin" }, { "joints", { "Joint" } } } } };
+        { "deform::bind", { { "item", "Cube" }, { "deformer", "Skin" }, { "joints", { "Joint" } }, { "resolution", 16 } } } };
 }
 
 BOOST_AUTO_TEST_SUITE(skin_commands_test)
@@ -216,8 +216,8 @@ BOOST_AUTO_TEST_CASE(a_script_and_the_table_make_the_same_skin) {
 BOOST_FIXTURE_TEST_CASE(what_can_be_told_is_left_out, Desk) {
     cube()->selected(true);
     document->scene()->named("Joint")->selected(true);
-    run("deform::bind", {});
-    BOOST_CHECK_EQUAL(line(), "deform.bind({ item: \"Cube\", joints: [\"Joint\", \"Joint.001\"] })");
+    run("deform::bind", { { "resolution", 16 } });
+    BOOST_CHECK_EQUAL(line(), "deform.bind({ item: \"Cube\", joints: [\"Joint\", \"Joint.001\"], resolution: 16 })");
     BOOST_CHECK(follows("Skin") == (std::vector<std::string>{ "Joint Joint", "Joint.001 Joint.001" }));
     run("deform::map_group", { { "group", "Joint.001" } });
     BOOST_CHECK(follows("Skin") == (std::vector<std::string>{ "Joint Joint", "Joint.001 Joint" }));
@@ -244,7 +244,7 @@ BOOST_FIXTURE_TEST_CASE(what_cannot_be_done_is_refused, Desk) {
     BOOST_CHECK_EQUAL(refused("deform::bind", { { "item", "Cube" } }), "bind skin: joints to follow are named or selected, and there were none");
     BOOST_CHECK_EQUAL(refused("deform::bind", { { "item", "Cube" }, { "joints", { "Cube" } } }), "bind skin: Cube is not a joint a skin can follow");
     BOOST_CHECK_EQUAL(refused("deform::unbind", { { "item", "Cube" } }), "unbind skin: Cube has no skin");
-    run("deform::bind", { { "item", "Cube" }, { "joints", { "Joint", "Joint.001" } } });
+    run("deform::bind", { { "item", "Cube" }, { "joints", { "Joint", "Joint.001" } }, { "resolution", 16 } });
 
     const std::string look = this->look();
     const std::size_t depth = document->history()->undoDepth();
@@ -265,7 +265,7 @@ BOOST_FIXTURE_TEST_CASE(what_cannot_be_done_is_refused, Desk) {
  * Deleting a joint says which skins it leaves without it.
  **/
 BOOST_FIXTURE_TEST_CASE(a_deleted_joint_names_the_skins_that_followed_it, Desk) {
-    run("deform::bind", { { "item", "Cube" }, { "joints", { "Joint", "Joint.001" } } });
+    run("deform::bind", { { "item", "Cube" }, { "joints", { "Joint", "Joint.001" } }, { "resolution", 16 } });
     const v3d::editor::document::Outcome done = document->remove({ document->scene()->named("Joint.001") });
     BOOST_REQUIRE(done.has_value());
     BOOST_CHECK_EQUAL(done->message, "deleted 1 item. Skins no longer follow a joint that was removed: Skin of Cube");

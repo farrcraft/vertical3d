@@ -131,7 +131,7 @@ the owner chooses before the record is drafted.
 | [6a](#step-6--the-skin) | The skin evaluated | `src/scene` | **0336**, 0331, 0332, 0334 | done |
 | [6b](#step-6--the-skin) | The skin saved, and the commands that bind | `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
 | [7a](#step-7--automatic-weights) | The record, and weights made from a mesh and joints | `docs/adr`, `api/brep` | **0337** | done |
-| [7b](#step-7--automatic-weights) | Commands that bind and weigh with them | `src/command`, `src/app` | 0337 | open |
+| [7b](#step-7--automatic-weights) | Commands that bind and weigh with them | `src/command`, `src/app` | 0337 | done |
 | [8a](#step-8--the-weight-brush) | Strokes by command, and weights as colours | `src/command`, `src/app`, `src/view` | — | open |
 | [8b](#step-8--the-weight-brush) | The brush in the views | `src/tool`, `src/view`, `src/app` | — | open |
 | [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | open |
@@ -837,6 +837,28 @@ weights of the selected points or groups again and leaves locked groups alone. A
 joints are outside the mesh, and how many points it could not weigh.
 
 Cases bind and weigh with undo, leave a locked group alone, and report a joint outside the mesh.
+
+**State, 2026-12-26: 7b is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. The
+rules are under Automatic weights in `docs/editor/Scene.md`, and the commands in the Skins and
+Weights parts of `docs/editor/Scripting.md`.
+
+* **Files.** New are `Automatic`, `Shares`, `Weighed` and `Weighing` in `command/skin`, and
+  `tests/command/skin/AutomaticTest.cxx`. `command/skin/Bones`, `Change` and `Held`,
+  `command/weight/Change`, `app/Subjects`, `app/deform/SkinCommands` and `app/rig/WeightCommands`
+  changed.
+* **The command is `weight::automatic`**, which is Modify > Weights > Automatic. It and
+  `deform::bind` take a `resolution` and a `falloff`. The least distance has no parameter.
+* **Joints are measured where they stood at the bind**, from the binds' matrices, so a posed mesh
+  is weighed as it was bound.
+* **A point no joint reaches is left in no group** by a bind, and is counted in the message. It
+  does not go to the nearest joint.
+* **Groups that are named** take their automatic weights, and the skin's others share the rest.
+* **For step 8**: `skinNamed()` in `command/skin/Held.h` finds a mesh's skin, and `app::skin()`
+  fills a command's `deformer`.
+* **Time**: a bind blocks the editor while it weighs, for the times under 7a. In a Debug build a
+  solid cube and two joints take 2 s at the default resolution, so a test gives a resolution of 16.
+* **Not checked**: the editor was not opened to look at the menu.
+* **Left**: nothing.
 
 ### Step 8 — The weight brush
 

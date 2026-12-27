@@ -195,9 +195,14 @@ edit.set({ items: ["Joint.001"], path: "rotation.z", value: 45 });
 | Command | What it does |
 |---|---|
 | `deform.bind()` | Binds the mesh `item` to `joints` where they stand now, with a weight group for each |
+| `weight.automatic()` | Weighs the points of the mesh `item` again by its joints. `parts` or `groups` weighs only some, and `locked` names the groups to leave alone |
 | `deform.unbind()` | Lets the mesh go from its joints. It keeps its weights |
 | `deform.map_group()` | Has a weight `group` of the mesh follow another `joint`, or none with `joint: ""` |
 | `deform.skin_method()` | Sets how the joints blend: `"linear"`, as a game does it, or `"dual_quaternion"`, which keeps the volume of a twist |
+
+Binding weighs the points by the joints near them. `deform.bind()` and `weight.automatic()` take a
+`resolution`, which is 128. Raise it, up to 256, when fingers that are close together share weights.
+A `falloff` below 4 blends the joints over a wider part of the mesh.
 
 A mesh with several skins needs the `deformer` too, which is the name of one.
 

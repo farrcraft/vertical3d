@@ -14,6 +14,8 @@
 #include <api/brep/weight/Influence.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/Subjects.h>
+#include <vertical3d/src/command/skin/Automatic.h>
 #include <vertical3d/src/command/weight/Change.h>
 #include <vertical3d/src/command/weight/Groups.h>
 #include <vertical3d/src/command/weight/Mirroring.h>
@@ -241,6 +243,15 @@ void WeightCommands::registerWeights(CommandTable* table) const {
             return command::weight::prune(subject, points, number(arguments, "below"));
         });
     });
+    // groups left out weigh every group the skin binds that is not locked, so they are not filled
+    table->script("weight::automatic", weighing({ { "deformer", Type::Text }, { "groups", Type::Texts }, { "resolution", Type::Integer },
+        { "falloff", Type::Number } }), [this](script::Arguments* arguments) {
+            return weighed(arguments, "weigh by joints", [arguments](const Subject& subject, const command::weight::Points& points) {
+                return command::skin::automatic({ .scene = subject.scene, .mesh = subject.mesh, .deformer = skin(*subject.mesh, arguments) },
+                    { .points = points.points, .groups = arguments->has("groups") ? arguments->names("groups", {}) : std::vector<std::string>(),
+                        .locked = points.locked, .spread = spread(arguments) });
+            });
+        });
     // a group left out smooths every group that is not locked, so it is not filled
     table->script("weight::smooth", weighing({ { "group", Type::Text }, { "strength", Type::Number }, { "normalize", Type::Boolean } }),
         [this](script::Arguments* arguments) {

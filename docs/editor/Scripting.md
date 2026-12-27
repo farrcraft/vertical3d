@@ -84,7 +84,7 @@ camera move or an area's command, is not one, nor is a dialog's button.
 | `deform::enable` | `item`, `deformer`, `on` | [Deformers](#deformers) |
 | `deform::reorder` | `item`, `deformer`, `place` | [Deformers](#deformers) |
 | `deform::set` | `item`, `deformer`, `setting`, `value` | [Deformers](#deformers) |
-| `deform::bind` | `item`, `deformer`, `joints` | [Skins](#skins) |
+| `deform::bind` | `item`, `deformer`, `joints`, `resolution`, `falloff` | [Skins](#skins) |
 | `deform::unbind` | `item`, `deformer` | [Skins](#skins) |
 | `deform::map_group` | `item`, `deformer`, `group`, `joint` | [Skins](#skins) |
 | `deform::skin_method` | `item`, `deformer`, `method` | [Skins](#skins) |
@@ -108,6 +108,7 @@ camera move or an area's command, is not one, nor is a dialog's button.
 | `weight::smooth` | `item`, `parts`, `group`, `strength`, `normalize`, `locked` | [Weights](#weights) |
 | `weight::mirror` | `item`, `parts`, `from`, `to`, `axis`, `offset`, `normalize`, `locked` | [Weights](#weights) |
 | `weight::copy` | `item`, `parts`, `from`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::automatic` | `item`, `parts`, `deformer`, `groups`, `resolution`, `falloff`, `locked` | [Weights](#weights) |
 | `select::weight_group` | `item`, `group` | [Weights](#weights) |
 | `select::unweighted` | `item` | [Weights](#weights) |
 | `create::figure` | `name` | [Figures](#figures) |
@@ -366,7 +367,8 @@ is one step of the history. Modify > Skin has the first two.
 - **`deform::bind`** binds the skin to `joints` where they and the mesh stand at the current frame.
   Left out, they are the selected joints and every joint beneath them. With no joint selected they
   are those the skin follows already, which binds it again. An item with no skin is given one. When
-  it has several, name one.
+  it has several, name one. The points in none of the skin's groups are weighed as
+  [`weight::automatic`](#weights) weighs them, with the same `resolution` and `falloff`.
 - **`deform::unbind`** takes every joint from the skin, which stays in the stack.
 - **`deform::map_group`** gives a weight `group` of the mesh a `joint` to follow. The group left out
   is the mesh's only one, and the joint left out is the one selected. The joint `""` leaves the
@@ -412,6 +414,14 @@ the command leaves them. A script that sets every weight of a mesh, one group af
 - **`weight::copy`** gives the points the weights that the surface of the mesh `from` has nearest to
   each, with both where the current frame shows them. No deformer is applied. Groups are matched by
   name, and those the mesh does not have are added.
+
+- **`weight::automatic`** weighs the points by the joints the mesh's skin follows, as
+  [Scene.md](Scene.md#automatic-weights) describes. The `deformer` left out is the item's only skin.
+  `groups` names the groups to weigh, and left out it is each that the skin binds and that is not
+  locked. The `resolution` is how many cells the grid has along the mesh's longest side, from 1 to
+  256, and is 128 when left out. Twice as many take about ten times as long. The `falloff` is how
+  fast a joint's weight falls with distance, above 0, and is 4 when left out. A smaller one blends
+  joints over a wider part of the mesh.
 
 **Selecting by group.** `select::weight_group` selects the points in a `group`, and
 `select::unweighted` those in none. Each chooses the vertex mask, and selects the mesh and those
