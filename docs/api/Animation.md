@@ -791,6 +791,7 @@ and draws nothing. `asset::media` reads a rig from glTF ([Models.md](Models.md#r
 | `compose(local, parent)`, `localise(world, parent, &local)` | One joint's matrix from its parent's and its own place, by the rule `world()` follows, and the place that gives a matrix. |
 | `solve(rig, pose, skin, &solved)` | Poses the figure by the rig's [constraints](#constraints). |
 | `parts(rig, pose, skin, &out)` | What the figure draws, in draw order. A form takes the solved pose instead of the pose. |
+| `PolygonClip` | Cuts triangles to a polygon, for whoever draws the parts of a clip. |
 | `outline(rig, pose, skin, slot)` | Where a slot's bounding box, point or path stands. A form takes the solved pose instead of the pose. |
 
 **Joints.** A joint inherits all of its parent's transform, or only the translation, or all but
@@ -879,6 +880,15 @@ mode. A clipping attachment gives a `ClipStart` holding its polygon and whether 
 outside it. A `ClipEnd` follows its end slot, or the end of the order when it has none or names
 its own slot. One clip is open at a time, and another met while it is open is ignored. `out` is
 reused, so a caller can keep one list across frames.
+
+**Cutting to a clip.** `PolygonClip`
+([api/animation/rig/PolygonClip.h](../../api/animation/rig/PolygonClip.h)) cuts a part to a clip's
+polygon. `set(polygon, keep)` takes the polygon and which side of it is kept, `Inside` or
+`Outside`. The polygon may be concave and may run either way round. One with fewer than three
+corners, no area or edges that cross is refused: `set()` returns false and no polygon is held, and
+the parts are drawn uncut. `cut(triangle, &kept)` gives what is left of a triangle as convex
+polygons, whose corners are weights over the triangle's three. The caller blends the position, uv
+and colour of the corners by them. The engine's world canvas and the editor's renders both cut so.
 
 Background: [ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md)
 

@@ -7,7 +7,6 @@ v3d_add_test(render
 	"canvas/DepthOrderTest.cpp"
 	"canvas/FigureTest.cpp"
 	"canvas/LineCanvasTest.cpp"
-	"canvas/PolygonClipTest.cpp"
 	"canvas/WorldCanvasTest.cpp"
 	"entity/ParticleTest.cpp"
 	"entity/SpriteTest.cpp"

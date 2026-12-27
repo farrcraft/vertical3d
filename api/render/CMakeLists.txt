@@ -12,7 +12,6 @@ v3d_add_api_library(render
 	"realtime/canvas/ClipStack.h" "realtime/canvas/ClipStack.cpp"
 	"realtime/canvas/Line.h" "realtime/canvas/Line.cpp"
 	"realtime/canvas/World.h" "realtime/canvas/World.cpp"
-	"realtime/canvas/PolygonClip.h" "realtime/canvas/PolygonClip.cpp"
 	"realtime/canvas/DepthOrder.h" "realtime/canvas/DepthOrder.cpp" "realtime/canvas/FieldRamp.h"
 	"realtime/canvas/Figure.h" "realtime/canvas/Figure.cpp"
 	"realtime/entity/Billboard.h"

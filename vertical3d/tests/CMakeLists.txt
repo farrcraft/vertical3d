@@ -32,6 +32,7 @@ v3d_add_test(vertical3d
 	"scene/FiguresTest.cxx"
 	"scene/SlotsTest.cxx"
 	"scene/figure/RigsTest.cxx"
+	"scene/figure/SurfacesTest.cxx"
 	"scene/figure/TranslationTest.cxx"
 	"scene/item/flat/FigureTest.cxx"
 	"scene/item/flat/JointTest.cxx"
@@ -59,6 +60,7 @@ v3d_add_test(vertical3d
 	"view/GlyphsTest.cxx"
 	"view/BonesTest.cxx"
 	"view/WireframeVisitorTest.cxx"
+	"render/FigureLookTest.cxx"
 	"render/RIBExportVisitorTest.cxx"
 	"render/SceneTranslatorTest.cxx"
 	"render/MaterialsTest.cxx"
@@ -184,6 +186,7 @@ target_link_libraries(v3dtest_vertical3d PRIVATE
 	v3dlib_interchange_usd
 	v3dlib_log
 	v3dlib_material
+	v3dlib_material_materialx
 	v3dlib_material_textures
 	v3dlib_moya
 	v3dlib_render

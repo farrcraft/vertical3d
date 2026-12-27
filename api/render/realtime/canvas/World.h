@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/rig/PolygonClip.h>
 #include <api/render/realtime/resource/Handle.h>
 
 #include <array>
@@ -14,7 +15,6 @@
 #include <span>
 #include <vector>
 
-#include "PolygonClip.h"
 #include "TransformStack.h"
 
 #include <glm/mat4x4.hpp>
@@ -234,7 +234,7 @@ class World final {
      * @return false, leaving nothing clipped, when the polygon crosses itself or has no area, or
      *         the plane has no inverse
      **/
-    bool clip(std::span<const glm::vec2> polygon, PolygonClip::Keep keep, const glm::mat4& plane = glm::mat4(1.0F));
+    bool clip(std::span<const glm::vec2> polygon, animation::rig::PolygonClip::Keep keep, const glm::mat4& plane = glm::mat4(1.0F));
 
     /**
      * Stop cutting what is added. Nothing happens when no clip is open.
@@ -418,7 +418,7 @@ class World final {
     void cut(const Start& from, std::vector<Stream>* stream);
 
     TransformStack transforms_;
-    PolygonClip clip_;
+    animation::rig::PolygonClip clip_;
     glm::mat4 toClip_;  /**< from the world into the clip polygon's plane **/
     glm::vec4 tint_;
     std::vector<Vertex> vertices_;

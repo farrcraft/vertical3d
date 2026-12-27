@@ -174,11 +174,13 @@ inside the polygon, or what lies outside.
 
 ```cpp
 const std::array<glm::vec2, 6> mask = {...};                     // in order around its edge
-world.clip(mask, canvas::PolygonClip::Keep::Inside, figure);     // in the plane z = 0 of figure
+world.clip(mask, animation::rig::PolygonClip::Keep::Inside, figure);  // in the plane z = 0 of figure
 world.triangles(points, indices, colour, sheet);                 // cut as it is added
 world.unclip();
 ```
 
+- `animation::rig::PolygonClip` makes the cut, as [Animation.md](../Animation.md#drawing-a-rig)
+  describes. It draws nothing, so what is not a canvas can cut by it too.
 - The polygon lies in the plane z = 0 of the current transform times the matrix given, the
   identity by default. What is added is cut by where it falls along that plane's z axis. A
   figure drawn in its own 2D space gives its polygon in that space.

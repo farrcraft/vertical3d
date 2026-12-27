@@ -96,6 +96,8 @@ that section to its version, and the section becomes the release's notes.
 
 - moya's CPU libraries are optimised in a Debug build under GCC and Clang, so moya's test suites run
   several times faster there.
+- `v3d::render::realtime::canvas::PolygonClip` is now `v3d::animation::rig::PolygonClip`, in
+  `api/animation/rig/PolygonClip.h`. Code that names it changes its include and its namespace.
 - A USD export writes half a turn as 180 degrees, never as -180, which is the same turn.
 - The editor computes an item again only when something it depends on changes. Scenes evaluate as
   before.

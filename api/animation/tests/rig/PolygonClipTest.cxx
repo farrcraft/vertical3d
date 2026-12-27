@@ -3,7 +3,7 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include <api/render/realtime/canvas/PolygonClip.h>
+#include <api/animation/rig/PolygonClip.h>
 
 #include <array>
 #include <cmath>
@@ -14,7 +14,7 @@
 
 #include <glm/vec2.hpp>
 
-using v3d::render::realtime::canvas::PolygonClip;
+using v3d::animation::rig::PolygonClip;
 
 namespace {
 

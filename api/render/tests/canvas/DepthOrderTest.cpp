@@ -3,9 +3,9 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
+#include <api/animation/rig/PolygonClip.h>
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/canvas/DepthOrder.h>
-#include <api/render/realtime/canvas/PolygonClip.h>
 #include <api/render/realtime/canvas/World.h>
 
 #include <array>
@@ -402,7 +402,7 @@ BOOST_AUTO_TEST_CASE(clearing_drops_groups_and_an_open_group) {
  * group, so an entry outside the group is drawn whole. A clip with no group open is refused.
  **/
 BOOST_AUTO_TEST_CASE(a_clip_lives_in_its_group) {
-    using v3d::render::realtime::canvas::PolygonClip;
+    using v3d::animation::rig::PolygonClip;
     // the half of the ground plane's first tile nearer x = 0, in the plane the tiles lie in
     const std::array<glm::vec2, 4> half{ glm::vec2(-1.0F, -1.0F), glm::vec2(0.5F, -1.0F), glm::vec2(0.5F, 2.0F), glm::vec2(-1.0F, 2.0F) };
     const glm::mat4 ground = glm::rotate(glm::mat4(1.0F), glm::radians(90.0F), glm::vec3(1.0F, 0.0F, 0.0F));

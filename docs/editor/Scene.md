@@ -1069,6 +1069,59 @@ no device.
   rig. A reader asks for a rig after an evaluation, and an evaluation costs no more for the figures
   in the scene.
 
+#### A figure as surfaces
+
+`figure::Surfaces` in `src/scene/figure/` makes meshes and materials of the parts the engine gives,
+for whatever does not draw with the engine's canvas. The renders and the exports all start from it,
+so that they show the same thing. It needs no device.
+
+- **It is given each figure as a `figure::Shown`**: the rig, the pose's draw order, the parts of
+  `rig::parts()` and the figure's matrix. A part that is hidden is taken out first. All the figures
+  are given at each call.
+- **A `figure::Surface` is one drawn part.** Its points are in the world and lie in the figure's
+  plane. Its UVs are on the whole image, with v running up, and its triangles are in the order the
+  engine draws them. It names its figure and its slot.
+- **Its `order` is the slot's place in the draw order**, from 0 at the back. The highest number is
+  in front from either side, whatever the distances are. Two slots never have one number, and hiding
+  one does not change another's.
+- **A clip cuts the triangles**, by [the engine's own cut](../api/Animation.md#drawing-a-rig). A
+  part it leaves nothing of has no surface, and a polygon the cut refuses leaves the parts whole.
+- **`lightless` marks a surface that is seen and lights nothing.** It is set on every part of a
+  figure that shows its own colours, and on the additive and screen parts of a lit one. `Rig::lit`
+  says which a figure is.
+- **A `figure::Look` is the material of a `figure::Paint`**: the image, the colours, the blend mode
+  and whether the scene lights it. Parts with equal paints share one look, and so do two figures.
+  Its name is made from the paint alone, so it is the same in every run and in every frame of a
+  batch.
+- **What does not change is the same pointer again.** A joint that turns makes the parts it moves
+  again and no material. A reader keeps what it made from a surface or a look while it is given the
+  same pointer.
+
+A look is a `material::Material`, so it is written as any other material is.
+
+| Part | In its own colours | Lit by the scene |
+|---|---|---|
+| Normal | OpenPBR that only emits, cut out by its alpha | OpenPBR that is matte, cut out by its alpha |
+| Additive | A thin OpenPBR sheet that emits and passes all | The same |
+| Multiply | A thin OpenPBR sheet that passes a tint and emits nothing | The same |
+| Screen | A thin OpenPBR sheet that emits and passes a tint | The sum of a matte node and a clear thin one |
+
+- **`Look::blended` is set for every mode but normal.** moya needs [its
+  mark](../offline/Materials.md#a-blended-material) on such a material, or the sheet is glass.
+- **Colours are mixed as a view mixes them**, from the values an image stores: the two-colour tint
+  first, then the slot's colour. The nodes then take the result to linear light. An image that no
+  colour tints is read as any sRGB texture.
+- **An image's alpha is read as a view reads it.** `Surfaces` is given a function that finds an
+  image's file and says whether it is premultiplied. A premultiplied colour is divided by its alpha
+  before it becomes light, so a soft edge has no dark fringe. An image the function does not find
+  shows as white.
+- **What is behind a part is blended with it in linear light**, where a view blends displayed
+  values. A glow is therefore weaker in a render, and a soft light edge looks wider.
+
+Background: [ADR-0342](../adr/offline/0342-offline-a-figures-parts-are-ordered-by-number.md),
+[ADR-0343](../adr/editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md),
+[ADR-0344](../adr/offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md)
+
 #### Figures in a view
 
 `src/view/figure/` shows the figures. `figure::Figures` holds each figure of the scene as the

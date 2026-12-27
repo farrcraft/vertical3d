@@ -5,6 +5,8 @@
 
 #include "World.h"
 
+#include <api/animation/rig/PolygonClip.h>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -19,8 +21,6 @@
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
-#include "PolygonClip.h"
-
 namespace v3d::render::realtime::canvas {
 
 namespace {
@@ -29,7 +29,7 @@ namespace {
  * @return a vertex of text or a picture at a point of a triangle, its fields mixed by the
  *         point's weights
  **/
-World::Vertex mixed(const std::array<const World::Vertex*, 3>& corners, const PolygonClip::Weights& weights) {
+World::Vertex mixed(const std::array<const World::Vertex*, 3>& corners, const animation::rig::PolygonClip::Weights& weights) {
     World::Vertex blended = *corners[0];
     blended.position = (corners[0]->position * weights.x) + (corners[1]->position * weights.y) + (corners[2]->position * weights.z);
     blended.uv = (corners[0]->uv * weights.x) + (corners[1]->uv * weights.y) + (corners[2]->uv * weights.z);
@@ -41,7 +41,7 @@ World::Vertex mixed(const std::array<const World::Vertex*, 3>& corners, const Po
  * @return a vertex of a two-coloured picture at a point of a triangle, its fields mixed by the
  *         point's weights
  **/
-World::DarkVertex mixed(const std::array<const World::DarkVertex*, 3>& corners, const PolygonClip::Weights& weights) {
+World::DarkVertex mixed(const std::array<const World::DarkVertex*, 3>& corners, const animation::rig::PolygonClip::Weights& weights) {
     World::DarkVertex blended = *corners[0];
     blended.position = (corners[0]->position * weights.x) + (corners[1]->position * weights.y) + (corners[2]->position * weights.z);
     blended.uv = (corners[0]->uv * weights.x) + (corners[1]->uv * weights.y) + (corners[2]->uv * weights.z);
@@ -121,7 +121,7 @@ const glm::vec4& World::tint() const noexcept {
 
 /**
  **/
-bool World::clip(std::span<const glm::vec2> polygon, PolygonClip::Keep keep, const glm::mat4& plane) {
+bool World::clip(std::span<const glm::vec2> polygon, animation::rig::PolygonClip::Keep keep, const glm::mat4& plane) {
     clip_.reset();
     const glm::mat4 toWorld = transforms_.top() * plane;
     if (glm::determinant(toWorld) == 0.0F || !clip_.set(polygon, keep)) {
@@ -362,7 +362,7 @@ void World::cut(const Start& from, std::vector<Stream>* stream) {
     indices_.resize(firstIndex);
     batches_.back().indices -= static_cast<uint32_t>(triangles.size());
 
-    std::vector<std::vector<PolygonClip::Weights>> kept;
+    std::vector<std::vector<animation::rig::PolygonClip::Weights>> kept;
     for (std::size_t triangle = 0; triangle + 2 < triangles.size(); triangle += 3) {
         const std::array<const Stream*, 3> corners{&added[triangles[triangle] - firstVertex], &added[triangles[triangle + 1] - firstVertex],
             &added[triangles[triangle + 2] - firstVertex]};
@@ -371,10 +371,10 @@ void World::cut(const Start& from, std::vector<Stream>* stream) {
             flat[corner] = glm::vec2(toClip_ * glm::vec4(corners[corner]->position, 1.0F));
         }
         clip_.cut(flat, &kept);
-        for (const std::vector<PolygonClip::Weights>& polygon : kept) {
+        for (const std::vector<animation::rig::PolygonClip::Weights>& polygon : kept) {
             // the corners are already in the world and tinted, so they go straight in
             const uint32_t first = static_cast<uint32_t>(stream->size());
-            for (const PolygonClip::Weights& weights : polygon) {
+            for (const animation::rig::PolygonClip::Weights& weights : polygon) {
                 stream->push_back(mixed(corners, weights));
             }
             for (uint32_t corner = 1; corner + 1 < polygon.size(); corner++) {

@@ -14,7 +14,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::render::realtime::canvas {
+namespace v3d::animation::rig {
 
 /**
  * A polygon that triangles are cut against, keeping what lies inside it or what lies outside.
@@ -101,4 +101,4 @@ class PolygonClip final {
     Keep keep_ = Keep::Inside;
 };
 
-};  // namespace v3d::render::realtime::canvas
+};  // namespace v3d::animation::rig

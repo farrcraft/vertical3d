@@ -6,11 +6,11 @@
 #include "Figure.h"
 
 #include <api/animation/rig/Part.h>
+#include <api/animation/rig/PolygonClip.h>
 #include <api/animation/rig/Slot.h>
 #include <api/render/realtime/resource/Handle.h>
 
 #include "DepthOrder.h"
-#include "PolygonClip.h"
 #include "World.h"
 
 #include <cstddef>
@@ -52,8 +52,8 @@ resource::TextureHandle textureOf(const Part& part, std::span<const resource::Te
     return part.image < textures.size() ? textures[part.image] : resource::TextureHandle();
 }
 
-PolygonClip::Keep keepOf(const Part& part) noexcept {
-    return part.outside ? PolygonClip::Keep::Outside : PolygonClip::Keep::Inside;
+animation::rig::PolygonClip::Keep keepOf(const Part& part) noexcept {
+    return part.outside ? animation::rig::PolygonClip::Keep::Outside : animation::rig::PolygonClip::Keep::Inside;
 }
 
 };  // namespace

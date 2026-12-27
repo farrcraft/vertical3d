@@ -48,6 +48,7 @@ v3d_add_api_library(animation
 	"rig/Layers.h" "rig/Layers.cxx"
 	"rig/Outline.h" "rig/Outline.cxx"
 	"rig/Part.h" "rig/Part.cxx"
+	"rig/PolygonClip.h" "rig/PolygonClip.cxx"
 	"rig/Pose.h" "rig/Pose.cxx"
 	"rig/Rig.h"
 	"rig/Skin.h"

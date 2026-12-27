@@ -200,7 +200,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [16a](#step-16--the-records-a-figure-in-a-render) | The record: the draw order in a render | `docs/adr` | **0342** | done |
 | [16b](#step-16--the-records-a-figure-in-a-render) | The record: a figure's light | `docs/adr` | **0343** | done |
 | [16c](#step-16--the-records-a-figure-in-a-render) | The record: blend modes in a render | `docs/adr` | **0344** | done |
-| [17](#step-17--a-figure-as-geometry-and-materials) | A figure as geometry and materials | `src/scene/figure`, `api/animation/rig` | 0342, 0343, 0344 | open |
+| [17](#step-17--a-figure-as-geometry-and-materials) | A figure as geometry and materials | `src/scene/figure`, `api/animation/rig` | 0342, 0343, 0344 | done |
 | [18a](#step-18--what-moya-gains) | The order of a figure's parts in moya | `moya/libmoya` | 0342 | done |
 | [18b](#step-18--what-moya-gains) | The blend modes in moya | `moya/libmoya` | 0344 | done |
 | [18c](#step-18--what-moya-gains) | A surface that is seen and lights nothing | `moya/libmoya` | 0343 | done |
@@ -1553,6 +1553,29 @@ accepted.
 
 Cases give it rigs written by hand with every kind of drawn part. They hold each mesh to the parts
 it came from, count the materials, and check a clip of each side and a figure turned in the world.
+
+**State, 2026-12-26: done.** Nothing is left. The rules are in
+[Scene.md](../editor/Scene.md#a-figure-as-surfaces). `PolygonClip` is now
+`v3d::animation::rig::PolygonClip`, in `api/animation/rig/`, with its cases in that library's suite.
+The rest is `Surfaces`, `Surface`, `Shown`, `Look` and `Paint` in `src/scene/figure/`. The cases are
+in `tests/scene/figure/SurfacesTest.cxx` and `tests/render/FigureLookTest.cxx`, which renders each
+look.
+
+What later steps need to know:
+
+* **For steps 19 and 20.** A `Shown` is made from what the views' `Posed` holds. The caller takes
+  out the parts on hidden joints and slots, and never a `ClipStart` or `ClipEnd`. `Shown::rig` can
+  share a `Translation`'s pointer, as `boost::shared_ptr<const Rig>(rig, &rig->rig)`.
+* **`Surface::figure` is a document id of 64 bits**, and moya's `figure` holds 32. Step 19 narrows
+  it.
+* **`Networks` writes a look's material and not its mark.** `Look::blended` and `Surface::lightless`
+  are given to moya apart, and so are `figure` and `order`.
+* **`Rig::lit` is never set by the translation yet.** Step 19a adds the switch to the figure, and to
+  `figure::Source`.
+* **An image that is repainted** keeps its look, whose file is the same. Its texture is moya's to
+  read again.
+* **The images' function** gives each file whole, or relative to the working directory, since
+  `Networks` takes it from there.
 
 ### Step 18 — What moya gains
 

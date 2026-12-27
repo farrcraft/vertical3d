@@ -16,7 +16,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
-namespace v3d::render::realtime::canvas {
+namespace v3d::animation::rig {
 
 namespace {
 
@@ -335,4 +335,4 @@ void PolygonClip::cut(const std::array<glm::vec2, 3>& triangle, std::vector<std:
     }
 }
 
-};  // namespace v3d::render::realtime::canvas
+};  // namespace v3d::animation::rig
