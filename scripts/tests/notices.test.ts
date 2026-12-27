@@ -11,6 +11,8 @@ import { formatFinding } from '../lib/cli.ts';
 import {
     DATA,
     HIP_BACK_END,
+    VULKAN_DRIVER,
+    carriesDriver,
     compose,
     families,
     hipFile,
@@ -19,6 +21,7 @@ import {
     merge,
     missingCodeNotices,
     missingDataNotices,
+    missingDriverNotice,
     missingPackages,
     shipsCode,
     unlicensedFonts,
@@ -152,4 +155,16 @@ test('notices lists the packages of several installs once each, in name order', 
             ['zlib 1.3.2', 'z'],
         ],
     );
+});
+
+test('notices finds the Vulkan driver in an app bundle, and not in another install', () => {
+    assert.ok(carriesDriver(['Pong.app/Contents/MacOS/pong', 'Pong.app/Contents/Frameworks/libvulkan_kosmickrisp.dylib']));
+    assert.ok(!carriesDriver(['Pong.app/Contents/Frameworks/libvulkan.1.dylib', 'vulkan-1.dll']));
+});
+
+test('notices reports the Vulkan driver when its notice is not in the tree', () => {
+    assert.deepEqual(missingDriverNotice([VULKAN_DRIVER.notice]), []);
+    assert.deepEqual(missingDriverNotice(['LICENSE']).map(formatFinding), [
+        'scripts/notices/KosmicKrisp.txt: no-code-notice: the Vulkan driver needs this notice, and it is not in the tree',
+    ]);
 });

@@ -53,6 +53,10 @@ any other: the portability handling above applies only if it offers those extens
 26.3's KosmicKrisp does not offer `fillModeNonSolid`, so the editor draws faces filled in
 place of line and point fill.
 
+An app started from a macOS bundle runs on the driver inside it. The engine names that driver's
+manifest in `VK_DRIVER_FILES` before it makes the Vulkan instance, unless the user has
+already named one there or in `VK_ICD_FILENAMES`.
+
 Background: [ADR-0305](../../adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md)
 
 ## Features asked for

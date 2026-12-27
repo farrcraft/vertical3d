@@ -135,7 +135,7 @@ the options before the record is drafted. Projects worth reading:
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | done |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | in progress |
-| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | open |
+| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | in progress |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
 | [13](#step-13--signing-ad-hoc) | Signing ad hoc | `.github/workflows`, `Releasing.md` | 0309 | open |
 | [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0309 | open |
@@ -546,9 +546,7 @@ is recorded in the state note.
 * **Checked locally.** `whole.sh` was rehearsed under bash 3.2 with stand-in tools, through a skip
   with the variable at 0 and at 1, a pass and a failure. actionlint, zizmor and the review gates
   pass on the changed files.
-* **The bundles are left to step 11.** ADR-0310 also has the long check install the app bundles, run
-  each app from its own, and check that the loader finds the driver inside. The tree builds no
-  bundle yet, so step 11 adds that to whole.yml's `macos` job with its install test.
+* **The bundles were left to step 11**, which adds their check to whole.yml's `macos` job.
 * **Files.** `whole.yml`, `long.yml`, `portable.yml`, `whole.sh`, CI.md, Build.md and Testing.md.
 * **The first run, on pull request 42, 2026-12-26.** packages.yml filled the feed with `arm64-osx`
   in 2 hours 12 minutes, and portable.yml's job passed. GitHub had no macOS runner free for
@@ -572,6 +570,29 @@ them. The step's test installs the tree and runs every app from it, as the Windo
 allocator, `libtbbmalloc`, so a scan of the apps' imports misses it, and oneTBB runs without it and
 reports nothing. The install rule names it, and the test checks that it is there. An editor's
 bundle holds one copy of each, which moya, `hdMoya` and OpenUSD's libraries all load.
+
+**State, 2026-12-26.** Written. It has not run on a Mac or in CI.
+
+* **The bundles.** One for each windowed app. The editor's also holds moya, imagetool and
+  `vertical3d-headless`. [Build.md](../contributing/Build.md#on-macos) gives the layout and the
+  rules, and [Dependencies.md](../contributing/Dependencies.md#the-vulkan-driver-on-macos) the
+  driver, which is LunarG's build.
+* **The apps.** The engine finds `Contents/Resources` from the executable's own path, and names
+  the bundle's driver to Vulkan's loader. The editor finds moya through the engine's
+  `programsPath()`, which leads from a bundle's resources to its programs.
+* **The check** is `scripts/portable/bundles.sh`. whole.yml's `macos` job runs it with lavapipe
+  after the suites, and fetches the driver with `driver.sh` before the build.
+* **Checked on Windows.** The generated install rules are the same as before the change. The
+  bundle rules ran in the Linux image on a stand-in project that Clang built for arm64 macOS, and
+  `bundles.sh` under bash 3.2 with stand-in tools, through a pass and through each failure.
+  Only the download of `driver.sh`, its hash and the place of the installer in it were checked.
+* **Files.** `cmake/v3dInstall.cmake`, `v3dInstallBundle.cmake`, `Info.plist.in`,
+  `v3dHelpers.cmake`, the two `CMakeLists.txt` of moya and its OSL library, `api/engine/Bundle.*`
+  and `Application.*`, `Controller.cxx`, `scripts/icns.ts`, `notices.ts`, `precommit.ts`,
+  `driver.sh`, `bundles.sh`, `whole.sh` and `whole.yml`.
+* **Left.** The owner runs `bash scripts/portable/bundles.sh` on the Mac, and looks at the
+  pictures in `out/mac/bundles-pictures`. A run of whole.yml's `macos` job then has to pass. Step
+  12 checks that `oslc` starts from the bundle, since the check's build has no OSL.
 
 ### Step 12 — The macOS release in the workflow
 

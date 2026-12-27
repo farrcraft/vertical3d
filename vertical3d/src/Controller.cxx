@@ -8,6 +8,7 @@
 #include <api/asset/Json.h>
 #include <api/asset/media/Loaders.h>
 #include <api/engine/Application.h>
+#include <api/engine/Bundle.h>
 #include <api/engine/CameraProfiles.h>
 #include <api/engine/Engine.h>
 #include <api/engine/Feature.h>
@@ -260,8 +261,8 @@ std::expected<void, v3d::type::Failure> Controller::buildDocument() {
     document_ = boost::make_shared<document::Document>(logger(),
         named ? boost::filesystem::path(*named) : boost::filesystem::path(documents.empty() ? path_ : documents) / "project");
     playback_ = boost::make_shared<control::Playback>(document_);
-    // moya.exe is built beside the editor
-    batch_ = boost::make_shared<render::Batch>(logger(), boost::filesystem::path(path_) / MOYA);
+    // moya is beside the editor's executable
+    batch_ = boost::make_shared<render::Batch>(logger(), boost::filesystem::path(v3d::engine::programsPath(path_)) / MOYA);
     profiles_ = boost::make_shared<v3d::engine::CameraProfiles>(logger());
     const boost::json::object* cameras = document(v3d::engine::CameraProfiles::DOCUMENT);
     if (cameras == nullptr) {

@@ -23,18 +23,59 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#elifdef __APPLE__
+#include <mach-o/dyld.h>
 #endif
 
+#include <cstdint>
 #include <cstdio>
 #include <iostream>
 #include <string>
 #include <vector>
 
+#ifdef __APPLE__
+#include <api/engine/Bundle.h>
+
+#include <boost/filesystem/operations.hpp>
+#include <boost/filesystem/path.hpp>
+#include <boost/system/error_code.hpp>
+#endif
+
 namespace v3d::engine {
+
+#ifdef __APPLE__
+namespace {
+
+/**
+ * The running executable's path with every link in it followed, or an empty string when the
+ * platform cannot say. macOS reports the path the executable was started by, which may be a link.
+ **/
+std::string executablePath() {
+    // the first call gives the size the path takes, with its closing zero
+    std::uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::vector<char> buffer(size);
+    if (size == 0 || _NSGetExecutablePath(buffer.data(), &size) != 0) {
+        return std::string();
+    }
+    boost::system::error_code error;
+    const boost::filesystem::path executable = boost::filesystem::canonical(buffer.data(), error);
+    return error ? std::string() : executable.string();
+}
+
+};  // namespace
+#endif
 
 /**
  **/
 std::string appPath() {
+#ifdef __APPLE__
+    // SDL asks macOS for the app's bundle, which macOS may not find for an app started through a
+    // link from outside it. The executable's own path always says
+    if (std::string resources = bundleResources(executablePath()); !resources.empty()) {
+        return resources;
+    }
+#endif
     // SDL owns the string, ends it with a separator, and needs no SDL_Init()
     const char* path = SDL_GetBasePath();
     if (path == nullptr) {

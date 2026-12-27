@@ -165,9 +165,12 @@ packages.yml builds the macOS packages, portable's `macos` job is the core check
   no driver or no validation layer, and the window suites where no window opens. The runner has
   all three, so a skip there means the renderer was not checked. The job sets `V3D_WHOLE_SKIPS=0`,
   and the log says why each suite skipped.
-- **The long checks also cover the app bundles**, once the install rules build them. They install
-  the bundles, run each app from its own, and check that the Vulkan loader finds the driver
-  inside each. No job does so yet, since the tree builds no bundle.
+- **The long checks also cover the app bundles.** whole.yml's `macos` job runs
+  [scripts/portable/bundles.sh](../../scripts/portable/bundles.sh) after the suites. It installs
+  the bundles, signs them ad hoc, and runs each app from its own with lavapipe. It runs each once
+  more without lavapipe, and checks that the Vulkan loader opens the driver inside the bundle.
+  [driver.sh](../../scripts/portable/driver.sh) downloads that driver in each run. When the job
+  fails it uploads what the apps drew, in the artifact below.
 - **The device tests run on lavapipe**, installed from Homebrew's `mesa`, against the same
   reference images as the other platforms. When a suite fails, the job uploads what the suites
   drew as the artifact `data-out-macos`. The runner's GPU is a virtual device without Metal 4,

@@ -268,16 +268,22 @@ endfunction()
 
 # An app's own assets are committed under <app>/data, and are copied into data/<executable>/
 # beside the executable. The engine reads that directory first and the shared data/ after it,
-# which is the layout an install has too, so the same directory is installed there.
+# which is the layout an install has too, so the same directory is installed there. On macOS
+# v3d_install_release installs it in the app's bundle.
 function(v3d_add_app_data target)
 	v3d_copy_data(${target} app "${CMAKE_CURRENT_SOURCE_DIR}/data" "$<TARGET_FILE_BASE_NAME:${target}>")
+	if(APPLE)
+		set_target_properties(${target} PROPERTIES V3D_APP_DATA "${CMAKE_CURRENT_SOURCE_DIR}/data")
+		return()
+	endif()
 	install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data/"
 		DESTINATION "${V3D_INSTALL_APP_DIR}/data/$<TARGET_FILE_BASE_NAME:${target}>")
 endfunction()
 
 # An app's icon is an SVG. On Windows the build draws it into an .ico with appicon and embeds
 # that in the executable as its first icon resource, which Explorer, shortcuts and the taskbar
-# show. The window's own icon comes from the window config at run time, from the same SVG.
+# show. On macOS v3d_install_release draws it for the app's bundle. The window's own icon comes from
+# the window config at run time, from the same SVG.
 #
 # The .ico and the resource script are written to the target's binary directory. The script
 # compiles again when the .ico changes, because the resource compiler does not track it.
@@ -285,6 +291,9 @@ endfunction()
 # @param target the executable the icon is embedded in
 # @param svg the icon's SVG, relative to the calling directory
 function(v3d_add_app_icon target svg)
+	if(APPLE)
+		set_target_properties(${target} PROPERTIES V3D_APP_ICON "${CMAKE_CURRENT_SOURCE_DIR}/${svg}")
+	endif()
 	if(NOT WIN32)
 		return()
 	endif()

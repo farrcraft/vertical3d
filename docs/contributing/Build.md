@@ -313,6 +313,16 @@ has a `macos` job, which runs on macOS, outside the image.
   `mesa`, under the validation layer. The script starts the next app when one is quit, asks whether
   each looked right, and ends by printing that with each app's exit code, device and warnings. The
   names of apps as arguments run those alone. The report is kept in `out/mac/apps.log`.
+- **`scripts/portable/bundles.sh` builds the app bundles on a Mac and runs every app from its
+  own**: `bash scripts/portable/bundles.sh`. It fetches the Vulkan driver with `driver.sh`, builds
+  the tree with `whole.sh`, and installs it into `out/mac/bundles`. It checks what each bundle
+  holds, signs it ad hoc and has `codesign` verify it. Each program is run through a link outside
+  its bundle, and may load no library from outside it but macOS's own. Each windowed app is also
+  opened as Finder does. moya denoises a RIB file and a USD file, and the headless editor renders a
+  batch. It needs Node, and ends by listing what passed and failed. The pictures the apps drew are
+  in `out/mac/bundles-pictures`, and the full output in `out/mac/bundles.log`. `check` as an
+  argument checks the last build again. `V3D_BUNDLES_LAVAPIPE=1` draws with lavapipe, on a machine
+  whose GPU KosmicKrisp does not run on.
 - **The tree is built for macOS 26 or later.** The root CMakeLists.txt sets
   `CMAKE_OSX_DEPLOYMENT_TARGET` to the version the macOS triplets build for, and the three change
   together.
@@ -396,10 +406,10 @@ guard has to cover the whole file.
 | `v3d_add_api_library(<name> <sources>)` | Declares `v3dlib_<name>` and its alias `v3d::<name>`. Adds the repository root as a PUBLIC include directory, gives it `/EHsc` and `/utf-8` PUBLIC under MSVC, and links `Boost::headers` PUBLIC |
 | `v3d_add_shared_data(<target>)` | Copies the root [data/](../../data) directory into `data/` beside the executable |
 | `v3d_add_app_data(<target>)` | Copies `<app>/data` into `data/<executable>/` beside the executable, and installs it there. See [The install tree](#the-install-tree) |
-| `v3d_install_app(<target> <name>)` | Installs an app's executable into the install root, gives it a version resource, and names its Start menu entry. See [The install tree](#the-install-tree) |
+| `v3d_install_app(<target> <name>)` | Installs an app's executable into the install root, gives it a version resource, and names its Start menu entry. On macOS it names the app's bundle. See [The install tree](#the-install-tree) |
 | `v3d_position_independent(<target>)` | Compiles every static library of the tree's that a shared library or a module links, directly or not, position independent, which Linux needs to link them into it. vcpkg's packages already are |
 | `v3d_private_symbols(<target>)` | Makes a module that is loaded by its path export no symbol, so that it runs its own copies of the static libraries it links. See [Hydra.md](../offline/Hydra.md#the-module) |
-| `v3d_add_app_icon(<target> <svg>)` | On Windows, draws the SVG into an `.ico` with `appicon` and embeds it as the executable's icon. See [App icons](#app-icons) |
+| `v3d_add_app_icon(<target> <svg>)` | On Windows, draws the SVG into an `.ico` with `appicon` and embeds it as the executable's icon. On macOS it is the bundle's icon. See [App icons](#app-icons) |
 | `v3d_add_test(<lib> <sources>)` | Builds `v3dtest_<lib>` and registers it with ctest. See [Testing.md](Testing.md#writing-a-test) |
 | `v3d_test_parts(<lib> PART <name> [RENDERS] CASES <pattern>... [PART ...])` | Declares, before `v3d_add_test`, the parts a suite runs as, each a ctest entry `<lib>_<name>`, and the entry `<lib>_parts` that checks each case is in one. See [Testing.md](Testing.md#writing-a-test) |
 | `v3d_add_fuzzer(<name> <source> LIBRARIES <target>... CORPUS <directory>...)` | Builds `v3dfuzz_<name>` and registers it with ctest to run its corpus once. See [Testing.md](Testing.md#fuzz-targets) |
@@ -439,7 +449,9 @@ vertical3d. All of them but moya also call `v3d_add_shared_data`.
 Every app has an icon, drawn from one SVG. An app that opens a window keeps it at
 `<app>/data/icon.svg`, and its `window.json` names it, so the window shows it at run time. moya
 and imagetool open no window and keep theirs at `<app>/icon.svg`. Each app's CMakeLists calls
-`v3d_add_app_icon` with its SVG, so its executable carries the same icon on Windows.
+`v3d_add_app_icon` with its SVG, so its executable carries the same icon on Windows, and its
+bundle on macOS. [scripts/icns.ts](../../scripts/icns.ts) puts the largest image of the `.ico` in
+macOS's format.
 
 - The SVG is a square with a size of its own, 256 by 256 in the tree. It is drawn at 16 to 256
   pixels, so it keeps its detail large enough to read at 16.
@@ -542,7 +554,53 @@ An app run through its link resolves it to the executable, so it reads `data/` f
 brings its own libraries and their licences, and [Releasing.md](Releasing.md#the-flatpak)
 describes it.
 
-Background: [ADR-0176](../adr/project/0176-releases-the-windows-release-links-its-libraries-as-dlls.md),
+### On macOS
+
+The install tree holds app bundles. Each windowed app is one, named by the second argument of its
+`v3d_install_app`: `Vertical3D Editor.app`, and `Pong.app` and the other demos'. moya, imagetool and
+the headless editor open no window, and are in the editor's. In a bundle's `Contents`:
+
+- **`MacOS/` holds the programs**, and in the editor's bundle the modules moya loads from beside
+  itself: `moya_cpu_neon.dylib`, `hdMoya/hdMoya.so`, and with `V3D_MOYA_OSL` on, `moya_osl`, `oslc`
+  and `oslinfo`.
+- **`Frameworks/` holds the libraries they load**: oneTBB's two, every library of OpenUSD's,
+  Vulkan's loader and KosmicKrisp, the Vulkan driver. Every program's run path is
+  `@executable_path/../Frameworks`. The packages linked statically have no file.
+- **`Resources/` holds every other file**: `data/`, laid out as on Windows, `materialx/`,
+  OpenUSD's plugins in `usd/`, hdMoya's `plugInfo.json`, `osl/`, the driver's manifest in
+  `vulkan/icd.d/`, the icon and `NOTICES.txt`. macOS signs a bundle only when it holds no data
+  beside its code. moya and OpenUSD look beside their own files, so a relative link there leads
+  to each of theirs. `v3d_install_beside_moya` installs a file of moya's so.
+- **`Info.plist`** comes from [cmake/Info.plist.in](../../cmake/Info.plist.in), with the release's
+  version and the app's identifier. The identifiers are the Flatpak's names.
+
+The rules differ from the other platforms' in these ways:
+
+- **The bundles are installed from the root**, by `v3d_install_release`, once every app is declared.
+  `v3d_install_app`, `v3d_add_app_data` and `v3d_add_app_icon` only record what each app has.
+- **The libraries are found from the build's programs**, by
+  [cmake/v3dInstallBundle.cmake](../../cmake/v3dInstallBundle.cmake), since their run paths name
+  vcpkg's directory. A library from anywhere else but macOS itself stops the install. Those opened
+  by name while running are named in the script: Vulkan's loader, OpenUSD's libraries and oneTBB's
+  allocator.
+- **`V3D_VULKAN_DRIVER` names KosmicKrisp's library**, and an install without it stops.
+  `scripts/portable/driver.sh` fetches the one a bundle carries, which
+  [Dependencies.md](Dependencies.md#the-vulkan-driver-on-macos) describes.
+- **An app finds its data from its executable's own path**, with every link followed, so it runs
+  from a link outside its bundle. The engine reads `Contents/Resources` when the executable is in
+  a bundle, and the executable's directory otherwise. The editor finds moya in the bundle's
+  `Contents/MacOS`, from the same path.
+- **An app names the driver in its bundle to Vulkan's loader**, through `VK_DRIVER_FILES`, before
+  the engine starts. The loader finds it by itself only when macOS can say which bundle the app
+  is in. An environment that already sets `VK_DRIVER_FILES` or `VK_ICD_FILENAMES` is left as it
+  is.
+- **The install signs nothing.** A bundle is signed as a whole once nothing in it will change.
+
+`bash scripts/portable/bundles.sh` installs the bundles on a Mac and checks them, as
+[Building off MSVC](#building-off-msvc) describes.
+
+Background: [ADR-0309](../adr/project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md),
+[ADR-0176](../adr/project/0176-releases-the-windows-release-links-its-libraries-as-dlls.md),
 [ADR-0179](../adr/project/0179-releases-an-nsis-installer-built-by-cpack.md)
 
 ## Shaders

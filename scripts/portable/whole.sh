@@ -88,9 +88,16 @@ build="$work/whole-$(basename "${CC:-cc}")"
 # macOS's own bash is 3.2, which takes an empty array for an unset variable, so the options are
 # named only when there are some.
 #
+# On macOS the install rules put a Vulkan driver in each app bundle, and driver.sh fetches it. A tree
+# without it builds and runs its suites as one with it.
+#
 # vcpkg and vcpkg_options are set by vcpkg.sh
 # shellcheck disable=SC2154
 configure() {
+    local driver="$work/driver/libvulkan_kosmickrisp.dylib"
+    if [ "$macos" = 0 ] || [ ! -f "$driver" ]; then
+        driver=""
+    fi
     "${CXX:-c++}" --version
     rm -f "$vcpkg"/buildtrees/*/error-logs-*.txt
     cmake -S "$src" -B "$build" -G Ninja \
@@ -98,6 +105,7 @@ configure() {
         -DCMAKE_TOOLCHAIN_FILE="$vcpkg/scripts/buildsystems/vcpkg.cmake" \
         -DV3D_BUILD_APPS=ON \
         -DV3D_BUILD_TESTS=ON \
+        ${driver:+"-DV3D_VULKAN_DRIVER=$driver"} \
         ${vcpkg_options[@]+"${vcpkg_options[@]}"} && return
     package_logs
     return 1

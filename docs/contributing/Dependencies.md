@@ -168,6 +168,23 @@ task started in one copy must not run in another.
   system's allocator and reports nothing. A Debug build's are `libtbb_debug.12.20.dylib` and
   `libtbbmalloc_debug.2.dylib`. The numbers move with oneTBB's version.
 
+### The Vulkan driver on macOS
+
+macOS has no Vulkan driver of its own, so each app bundle carries KosmicKrisp and Vulkan's loader.
+vcpkg's `vulkan-loader` gives the loader, and no vcpkg package gives the driver.
+
+- **The driver is the build in LunarG's Vulkan SDK.** It is made to go inside a bundle: it loads
+  only macOS's own libraries, and its name for the linker is relative to the run path. Homebrew's
+  build, in `mesa`, loads others of Homebrew's by their full paths.
+- **[scripts/portable/driver.sh](../../scripts/portable/driver.sh) fetches it** from the SDK's
+  download, whose version and SHA-256 the script pins. The two change together, with the tag that
+  `scripts/notices/KosmicKrisp.txt` names. A new version may link other code, whose notices go in
+  the same file.
+- **`V3D_VULKAN_DRIVER` names the library to the build.** Only the install rules read it, and
+  `whole.sh` sets it when the driver has been fetched.
+
+Background: [ADR-0305](../adr/rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md)
+
 ### The ICU overlay port
 
 ICU's data holds every locale's formats, collations and conversions, and is about 30 MB. The
@@ -706,7 +723,10 @@ A release shows a licence for everything it ships, in one notices file.
    `DATA` in `notices.ts` names for it;
 4. the copyright file of each vcpkg package that ships code;
 5. when the install holds moya's HIP back end, the notices in `scripts/notices/` of what is
-   compiled into it: ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW.
+   compiled into it: ROCm's device libraries, HIP, Clang's wrapper headers, Orochi and HIPEW;
+6. when the install holds KosmicKrisp, its notice, `scripts/notices/KosmicKrisp.txt`.
+
+On macOS each app bundle holds a notices file of its own.
 
 The Flatpak has no notices file. flatpak-builder installs each module's licences under
 `share/licenses/`, and the manifest names those of the data tables, of the HIP back end and of AMD's
@@ -719,7 +739,8 @@ when:
 
 - **a package installs code and has no copyright file.** A package that installs files only
   under `share/` ships no code: vcpkg's build helpers and meta-packages are such packages.
-- **a notice of the HIP back end is missing.** `HIP_BACK_END` in `notices.ts` names each.
+- **a notice of the HIP back end or the Vulkan driver is missing.** `HIP_BACK_END` and
+  `VULKAN_DRIVER` in `notices.ts` name them.
 - **an install holds the HIP back end and no `hiprt` package is found.**
 - **a data table's notice is missing.** Each entry in `DATA` names a notice file, which has to
   be in the tree. The CIE's tables in `moya/libmoya/kernel/spectrum/` are the only entry.
