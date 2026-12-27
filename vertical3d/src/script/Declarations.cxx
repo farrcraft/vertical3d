@@ -30,6 +30,8 @@ std::string_view typed(Type type) {
             return "number";
         case Type::Vector:
             return "[number, number, number]";
+        case Type::Vectors:
+            return "[number, number, number][]";
         case Type::Pair:
             return "[number, number]";
         case Type::Pairs:

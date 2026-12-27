@@ -116,10 +116,17 @@ Some graphics cards cannot draw points or lines. On such a card the side is draw
 | Joints over the meshes they are inside | | View > Show > Joint in Front |
 | The parts of cut-out figures | | View > Show > Figure |
 | The clips, bounding boxes, points and paths of cut-out figures | | View > Show > Figure Outline |
+| Meshes in the colours of their weights | | View > Show > Weights |
 | Manipulator handles and a curve's Bezier handles | H | View > Show > Handle |
 
-A viewport's header has an **Overlays** menu with the same nine items. Each view keeps its own
-set, and each starts with all nine on. A curve or a group is always drawn.
+A viewport's header has an **Overlays** menu with the same ten items. Each view keeps its own
+set, and each starts with all but the weights on. A curve or a group is always drawn.
+
+Weights are drawn in blue where a point is not in the chosen weight group, through green at a half,
+to red where it is wholly in it. The `view.weights()` command chooses the group, as
+[Commands.md](Commands.md#bind-a-mesh-to-a-skeleton) describes. A mesh with one group needs no
+choice. A white box marks a point in no group, and a magenta one a point in more than four. A
+rendered view does not show weights.
 
 A joint is drawn as a ball, with a bone from it to each joint beneath it. A joint with no joint
 beneath it has one bone, of its own length. Click the ball or its bone to select the joint. While

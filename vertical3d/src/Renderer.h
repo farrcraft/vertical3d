@@ -34,6 +34,7 @@
 #include <vertical3d/src/view/ConstructionPlane.h>
 #include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/figure/Pass.h>
+#include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/ViewOverlay.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -136,6 +137,11 @@ class Renderer final {
      * The scene's figures, whose parts every view that shows figures draws, or null to draw none.
      **/
     void figures(const boost::shared_ptr<view::figure::Figures>& figures);
+
+    /**
+     * Which weights every view that shows weights shows, or null to show none.
+     **/
+    void weights(const boost::shared_ptr<const view::weight::Shown>& weights);
 
     /**
      * The sheet an image source naming an icon is resolved from. Set it before the ui, whose
@@ -493,6 +499,7 @@ class Renderer final {
     boost::shared_ptr<tool::Transform> transform_;
     boost::shared_ptr<tool::Select> select_;
     boost::shared_ptr<view::figure::Figures> figures_;
+    boost::shared_ptr<const view::weight::Shown> weights_;
     // when the files of the figures' images were last looked at, by the ui's clock
     double looked_ = 0.0;
     boost::shared_ptr<view::AreaViews> views_;
@@ -529,6 +536,11 @@ class Renderer final {
      **/
     void drawPicture(const view::ViewPort& view, const v3d::render::realtime::resource::TextureHandle& picture,
         v3d::render::realtime::canvas::Canvas* canvas, v3d::render::realtime::frame::Pass* pass);
+
+    /**
+     * Mark the points whose weights need work, in a view that shows weights.
+     **/
+    void markWeights(const scene::Scene& scene, const view::ViewPort::Visible& visible, v3d::render::realtime::canvas::Line* canvas) const;
 
     /**
      * Draw each view shown into a pass of its own in a frame, with its handles over it.

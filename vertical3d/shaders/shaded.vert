@@ -5,7 +5,8 @@
  *
  * The mesh's placement comes in a push constant, so a mesh is uploaded once and drawn wherever
  * its item is. The colour of the material the faces wear comes the same way, and takes the place of
- * the mesh's own. The normal is carried into view space, where the eye looks along z, and the
+ * the mesh's own. A colour whose alpha is zero holds a weight in its red, which the fragment shader
+ * turns into a colour. The normal is carried into view space, where the eye looks along z, and the
  * colour is passed on to be lit.
  **/
 
@@ -36,7 +37,7 @@ void main() {
     // square to the surface
     mat3 toWorld = transpose(inverse(mat3(object.model)));
     viewNormal = mat3(camera.view) * (toWorld * normal);
-    surface = vec4(mix(colour.rgb, object.material.rgb, object.material.a), 1.0);
+    surface = vec4(mix(colour.rgb, object.material.rgb, object.material.a), max(colour.a, object.material.a));
     gl_Position = camera.viewProjection * object.model * vec4(position, 1.0);
     // a pipeline that draws a triangle as its corners needs a point size, and one pixel is the
     // only size every device offers

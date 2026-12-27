@@ -335,6 +335,7 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     renderer_->transformTool(toolset_.transform);
     renderer_->selectTool(toolset_.select);
     renderer_->figures(toolset_.figures);
+    renderer_->weights(toolset_.weights);
     reporter_.notices = boost::make_shared<control::chrome::Notices>();
     renderer_->notices(reporter_.notices);
     return {};

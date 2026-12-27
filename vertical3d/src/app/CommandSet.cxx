@@ -34,6 +34,7 @@ deformers_({ .reporter = parts.reporter, .document = parts.document }),
 skins_({ .reporter = parts.reporter, .document = parts.document }),
 joints_({ .reporter = parts.reporter, .document = parts.document }),
 weights_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
+brush_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 tools_({ .tools = parts.tools, .pointer = parts.places.pointer }),
 views_({ .reporter = parts.reporter, .places = parts.places, .profiles = parts.profiles, .document = parts.document, .tools = parts.tools }),
 areas_(parts.places),
@@ -58,6 +59,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     skins_.registerCommands(table);
     joints_.registerCommands(table);
     weights_.registerCommands(table);
+    brush_.registerCommands(table);
     figures_.registerCommands(table);
     meshes_.registerCommands(table);
     outlines_.registerCommands(table);

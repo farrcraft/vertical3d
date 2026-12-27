@@ -212,6 +212,10 @@ declare namespace transform.poly {
     function split_face(args?: { parts?: string[] }): void;
 }
 
+declare namespace view {
+    function weights(args?: { group?: string; limit?: number }): void;
+}
+
 declare namespace weight {
     function add(args?: { item?: string; parts?: string[]; group?: string; amount?: number; normalize?: boolean; locked?: string[] }): void;
     function add_group(args?: { item?: string; name?: string }): void;
@@ -220,6 +224,7 @@ declare namespace weight {
     function limit(args?: { item?: string; parts?: string[]; count?: number; normalize?: boolean; locked?: string[] }): void;
     function mirror(args?: { item?: string; parts?: string[]; from?: string; to?: string; axis?: string; offset?: number; normalize?: boolean; locked?: string[] }): void;
     function normalize(args?: { item?: string; parts?: string[]; locked?: string[] }): void;
+    function paint(args?: { item?: string; group?: string; stroke?: [number, number, number][]; brush?: string; radius?: number; strength?: number; falloff?: string; weight?: number; eye?: [number, number, number]; toward?: [number, number, number]; through?: boolean; mirror?: string; offset?: number; locked?: string[]; limit?: number; normalize?: boolean }): void;
     function prune(args?: { item?: string; parts?: string[]; below?: number; normalize?: boolean; locked?: string[] }): void;
     function remove_group(args?: { item?: string; group?: string }): void;
     function rename_group(args?: { item?: string; group?: string; name?: string }): void;

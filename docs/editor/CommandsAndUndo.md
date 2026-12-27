@@ -114,10 +114,10 @@ commands share that change the skins of other items along with something else: a
 a weight group that is renamed or taken out.
 
 A change to a mesh's weight groups or weights records one `command::weight::Change`. The functions
-of `command/weight/Groups.h` and `Points.h`, and `automatic()` of `command/skin/Automatic.h`, each
-make one and leave the scene as it is. They refuse and report no change as those of
-`command::Material` do. The command holds the geometry's groups and attributes from before the
-change and from after it. `Document::weigh()` does the change and records it.
+of `command/weight/Groups.h`, `Points.h` and `Paint.h`, and `automatic()` of
+`command/skin/Automatic.h`, each make one and leave the scene as it is. They refuse and report no
+change as those of `command::Material` do. The command holds the geometry's groups and attributes
+from before the change and from after it. `Document::weigh()` does the change and records it.
 [Scene.md](Scene.md#changing-weights-in-the-editor) says what a change does.
 
 A change to a figure's slots, attachments or skins records one `command::figure::Change`. The
@@ -233,7 +233,8 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `deform::DeformerCommands` | The other `deform::*` |
 | `deform::SkinCommands` | `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` |
 | `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
-| `rig::WeightCommands` | `weight::*`, `select::weight_group` and `select::unweighted` |
+| `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |
+| `rig::BrushCommands` | `weight::paint` and `view::weights` |
 | `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, `slot::*` and the `region::*` that any region takes |
 | `rig::MeshCommands` | `region::mesh`, `region::link`, `region::source`, `region::bind`, `region::unbind` and `region::weigh` |
 | `rig::OutlineCommands` | `slot::add_clip`, `slot::add_box`, `slot::add_point`, `slot::add_path`, `region::draw`, `region::clip` and `region::path` |

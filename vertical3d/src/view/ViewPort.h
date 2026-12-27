@@ -47,7 +47,8 @@ class ViewPort final {
         SHOW_JOINT = (1 << 5),
         JOINT_IN_FRONT = (1 << 6),  /**< not a kind of thing drawn, but that joints are drawn over the meshes **/
         SHOW_FIGURE = (1 << 7),     /**< the parts of the figures, and not their joints **/
-        SHOW_OUTLINE = (1 << 8)     /**< the clips, the bounding boxes, the points and the paths of the figures **/
+        SHOW_OUTLINE = (1 << 8),    /**< the clips, the bounding boxes, the points and the paths of the figures **/
+        SHOW_WEIGHTS = (1 << 9)     /**< not a kind of thing drawn, but that meshes are drawn in the colours of their weights **/
     } VisibleFilter;
 
     /**
@@ -104,6 +105,11 @@ class ViewPort final {
          * Whether the clips, the bounding boxes, the points and the paths of the figures are drawn.
          **/
         bool outlines = true;
+        /**
+         * Whether meshes are drawn in the colours of their weights, with the points that need work
+         * marked. A rendered view draws none, since its picture has none.
+         **/
+        bool weights = false;
         /**
          * Whether a selected curve, and an outline of a selected joint, shows its control points,
          * which it does under the Vertex and Handle masks.

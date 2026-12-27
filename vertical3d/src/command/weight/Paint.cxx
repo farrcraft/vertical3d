@@ -1,0 +1,137 @@
+/*
+ * Vertical3D
+ * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
+ */
+
+#include "Paint.h"
+
+#include <api/brep/BRep.h>
+#include <api/brep/Index.h>
+#include <api/brep/weight/brush/Brush.h>
+#include <api/brep/weight/brush/Coat.h>
+#include <api/brep/weight/brush/Eye.h>
+#include <api/brep/weight/brush/Keeping.h>
+#include <api/brep/weight/brush/Paint.h>
+#include <api/brep/weight/brush/Reflection.h>
+#include <api/brep/weight/brush/Stroke.h>
+#include <api/brep/weight/Groups.h>
+#include <api/type/Failure.h>
+#include <api/type/geometry/Plane.h>
+#include <vertical3d/src/document/Counted.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <expected>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Change.h"
+#include "Painting.h"
+
+#include <glm/vec3.hpp>
+
+namespace v3d::editor::command::weight {
+
+namespace {
+
+namespace brep = v3d::brep;
+namespace brush = v3d::brep::weight::brush;
+
+/**
+ * Add the mirror image of a stroke to what it paints: in the group on the other side, or in the one
+ * it paints already when that has no side.
+ * @return nothing, or why there is no image
+ **/
+std::expected<void, v3d::type::Failure> mirror(brep::BRep* mesh, const std::string& group, const v3d::type::geometry::Plane& plane, std::vector<brush::Coat>* coats) {
+    const std::expected<brush::Reflection, v3d::type::Failure> reflection = brush::Reflection::of(*mesh, plane);
+    if (!reflection) {
+        return std::unexpected(reflection.error());
+    }
+    brush::Coat& first = coats->front();
+    const std::vector<float> image = reflection->across(first.shares);
+    const bool matched = std::ranges::any_of(image, [](float share) { return share > 0.0F; });
+    if (!matched) {
+        return {};
+    }
+    const std::optional<std::string> opposite = brep::weight::oppositeOf(group);
+    if (!opposite) {
+        std::ranges::transform(first.shares, image, first.shares.begin(), [](float own, float across) { return std::max(own, across); });
+        return {};
+    }
+    std::optional<brep::Index> place = brep::weight::groupNamed(*mesh, *opposite);
+    if (!place) {
+        const std::expected<brep::Index, v3d::type::Failure> added = brep::weight::addGroup(*mesh, *opposite);
+        if (!added) {
+            return std::unexpected(added.error());
+        }
+        place = *added;
+    }
+    coats->push_back({ .group = *place, .shares = image });
+    return {};
+}
+
+};  // namespace
+
+/**
+ **/
+std::expected<std::vector<float>, v3d::type::Failure> stroked(const Change::Subject& subject, const brush::Brush& brush, const std::vector<glm::vec3>& places,
+    const std::optional<brush::Eye>& eye) {
+    if (!subject.scene || !subject.mesh) {
+        return v3d::type::fail("a mesh is given");
+    }
+    if (places.empty()) {
+        return v3d::type::fail("a stroke has at least one place");
+    }
+    const scene::evaluation::Evaluation shown = subject.scene->evaluate();
+    std::expected<brush::Stroke, v3d::type::Failure> stroke = brush::Stroke::on(*shown.shape(*subject.mesh).geometry,
+        shown.placed(subject.mesh->id()).world, brush, eye);
+    if (!stroke) {
+        return std::unexpected(stroke.error());
+    }
+    for (const glm::vec3& place : places) {
+        if (const auto drawn = stroke->to(place); !drawn) {
+            return std::unexpected(drawn.error());
+        }
+    }
+    if (stroke->reached() == 0) {
+        return v3d::type::fail("the stroke reaches no vertex of " + subject.mesh->name());
+    }
+    return stroke->shares();
+}
+
+/**
+ **/
+Change::Made paint(const Change::Subject& subject, const Painting& painting, const std::vector<float>& shares) {
+    return Change::make(subject, "paint weights", [&](brep::BRep* mesh) -> std::expected<std::string, v3d::type::Failure> {
+        brush::Keeping keeping{ .limit = painting.limit, .whole = painting.whole };
+        for (const std::string& group : painting.locked) {
+            const std::expected<brep::Index, v3d::type::Failure> place = Change::placeOf(*subject.mesh, group);
+            if (!place) {
+                return std::unexpected(place.error());
+            }
+            keeping.locked.push_back(*place);
+        }
+        const std::expected<brep::Index, v3d::type::Failure> place = Change::placeOf(*subject.mesh, painting.group);
+        if (!place) {
+            return std::unexpected(place.error());
+        }
+        std::vector<brush::Coat> coats{ { .group = *place, .shares = shares } };
+        if (painting.mirror) {
+            if (const auto mirrored = mirror(mesh, painting.group, *painting.mirror, &coats); !mirrored) {
+                return std::unexpected(mirrored.error());
+            }
+        }
+        return brush::paint(*mesh, coats, painting.brush, keeping).transform([&](bool /*changed*/) {
+            std::size_t reached = 0;
+            for (std::size_t point = 0; point < shares.size(); point++) {
+                reached += std::ranges::any_of(coats, [point](const brush::Coat& coat) { return coat.shares[point] > 0.0F; }) ? 1 : 0;
+            }
+            const std::string said = "painted " + document::counted(reached, "vertex", "vertices") + " of " + subject.mesh->name() + " in " + painting.group;
+            return coats.size() > 1 ? said + " and " + mesh->groups()[coats.back().group] : said;
+        });
+    });
+}
+
+};  // namespace v3d::editor::command::weight

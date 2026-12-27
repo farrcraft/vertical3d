@@ -14,24 +14,28 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <utility>
 #include <vector>
 
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
+#include <glm/vec4.hpp>
 
 namespace v3d::brep::weight::internal {
 
 /**
  **/
-Surface::Surface(const BRep& mesh) {
+Surface::Surface(const BRep& mesh, const glm::mat4& placed) {
     positions_.reserve(mesh.vertexCount());
     for (Index vertex = 0; vertex < mesh.vertexCount(); vertex++) {
-        positions_.push_back(mesh.vertex(vertex)->point());
+        positions_.emplace_back(placed * glm::vec4(mesh.vertex(vertex)->point(), 1.0F));
     }
     for (Index face = 0; face < mesh.faceCount(); face++) {
         const std::vector<std::array<Index, 3>> cut = triangulateFace(mesh, face);
@@ -55,7 +59,7 @@ bool Surface::empty() const noexcept {
  **/
 std::vector<Attributes::Weight> Surface::nearest(const glm::vec3& point) const {
     Found found{ .distance = std::numeric_limits<float>::max(), .triangle = triangles_.size(), .shares = {} };
-    search(0, point, &found);
+    search(0, point, nullptr, &found);
     std::vector<Attributes::Weight> shares;
     if (found.triangle == triangles_.size()) {
         return shares;
@@ -66,6 +70,38 @@ std::vector<Attributes::Weight> Surface::nearest(const glm::vec3& point) const {
         }
     }
     return shares;
+}
+
+/**
+ **/
+std::optional<Surface::Place> Surface::nearest(const glm::vec3& point, float within, const std::vector<bool>& among) const {
+    if (triangles_.empty()) {
+        return std::nullopt;
+    }
+    // a place as far as the limit is found too, so the search starts just past it
+    const float limit = std::nextafter(within * within, std::numeric_limits<float>::max());
+    Found found{ .distance = limit, .triangle = triangles_.size(), .shares = {} };
+    search(0, point, &among, &found);
+    if (found.triangle == triangles_.size()) {
+        return std::nullopt;
+    }
+    Place place{ .point = glm::vec3(0.0F), .triangle = found.triangle };
+    for (std::size_t corner = 0; corner < found.shares.size(); corner++) {
+        place.point += positions_[triangles_[found.triangle][corner]] * found.shares[corner];
+    }
+    return place;
+}
+
+/**
+ **/
+const std::vector<glm::vec3>& Surface::positions() const noexcept {
+    return positions_;
+}
+
+/**
+ **/
+const std::vector<std::array<Index, 3>>& Surface::triangles() const noexcept {
+    return triangles_;
 }
 
 /**
@@ -102,11 +138,13 @@ void Surface::divide(std::size_t first, std::size_t count) {
 
 /**
  **/
-void Surface::search(std::size_t node, const glm::vec3& point, Found* found) const {
+void Surface::search(std::size_t node, const glm::vec3& point, const std::vector<bool>* among, Found* found) const {
     const Node& box = nodes_[node];
     if (box.second == 0) {
         for (std::size_t entry = box.first; entry < box.first + box.count; entry++) {
-            consider(order_[entry], point, found);
+            if (among == nullptr || (*among)[order_[entry]]) {
+                consider(order_[entry], point, found);
+            }
         }
         return;
     }
@@ -118,7 +156,7 @@ void Surface::search(std::size_t node, const glm::vec3& point, Found* found) con
     for (const auto& [distance, half] : halves) {
         // a box as near as the place found may hold a triangle that comes before its own
         if (distance <= found->distance) {
-            search(half, point, found);
+            search(half, point, among, found);
         }
     }
 }

@@ -495,6 +495,18 @@ BOOST_FIXTURE_TEST_CASE(a_viewports_header_is_dressed_as_menus, Chrome) {
 }
 
 /**
+ * A view's Overlays menu has a box for its weights, which is not checked until the view shows them.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_viewports_header_shows_weights, Chrome) {
+    sync();
+    BOOST_REQUIRE(header(1)->find("view::show::weights"));
+    BOOST_CHECK(!header(1)->find("view::show::weights")->checked());
+    views->of(1)->show(ViewPort::SHOW_WEIGHTS, true);
+    sync();
+    BOOST_CHECK(header(1)->find("view::show::weights")->checked());
+}
+
+/**
  * A change to what a view's menus are named for builds the header again under the new name.
  **/
 BOOST_FIXTURE_TEST_CASE(a_new_camera_renames_the_header, Chrome) {

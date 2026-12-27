@@ -21,6 +21,7 @@
 #include <vertical3d/src/app/project/Files.h>
 #include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/Reporter.h>
+#include <vertical3d/src/app/rig/BrushCommands.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/rig/MeshCommands.h>
@@ -126,6 +127,7 @@ class CommandSet final {
     deform::SkinCommands skins_;
     rig::JointCommands joints_;
     rig::WeightCommands weights_;
+    rig::BrushCommands brush_;
     ToolCommands tools_;
     ViewCommands views_;
     AreaCommands areas_;

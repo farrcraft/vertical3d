@@ -217,6 +217,8 @@ edit.set({ items: ["Joint.001"], path: "rotation.z", value: 45 });
 |---|---|
 | `deform.bind()` | Binds the mesh `item` to `joints` where they stand now, with a weight group for each |
 | `weight.automatic()` | Weighs the points of the mesh `item` again by its joints. `parts` or `groups` weighs only some, and `locked` names the groups to leave alone |
+| `weight.paint()` | Paints the weights of a `group` with a stroke of a brush |
+| `view.weights()` | Chooses the `group` whose weights View > Show > Weights shows |
 | `deform.unbind()` | Lets the mesh go from its joints. It keeps its weights |
 | `deform.map_group()` | Has a weight `group` of the mesh follow another `joint`, or none with `joint: ""` |
 | `deform.skin_method()` | Sets how the joints blend: `"linear"`, as a game does it, or `"dual_quaternion"`, which keeps the volume of a twist |
@@ -226,6 +228,19 @@ Binding weighs the points by the joints near them. `deform.bind()` and `weight.a
 A `falloff` below 4 blends the joints over a wider part of the mesh.
 
 A mesh with several skins needs the `deformer` too, which is the name of one.
+
+A stroke is a list of places on the mesh as it is posed. These lines add to the weight of `Joint`
+along a line, and to the other side of the mesh at once:
+
+```
+view.weights({ group: "Joint" });
+weight.paint({ item: "Body", stroke: [[0, 0, 1], [1, 0, 1]], radius: 0.25, mirror: "x" });
+```
+
+`brush` is `"add"`, `"remove"`, `"replace"` or `"smooth"`, and `strength` is from 0 to 1. `locked`
+names the groups to leave alone, and `limit` is how many groups a point may be in. Undo takes a
+whole stroke back. The brush follows the surface. Give `through: true` to reach every point in its
+radius.
 
 ## Build a material
 

@@ -8,9 +8,9 @@
 #include <api/brep/Assign.h>
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
-#include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
 #include <api/brep/weight/internal/Editor.h>
+#include <api/brep/weight/internal/Neighbours.h>
 #include <api/type/Failure.h>
 
 #include <algorithm>
@@ -69,37 +69,6 @@ Assigned eachWeight(BRep* mesh, const std::vector<Index>& points, Index group, c
         }
         return made;
     });
-}
-
-/**
- * The points an edge joins to each of some points.
- *
- * @return a list for every vertex of the mesh, empty for one that is not among the points
- **/
-std::vector<std::vector<Index>> neighbours(const BRep& mesh, const std::vector<Index>& points) {
-    std::vector<bool> chosen(mesh.vertexCount(), false);
-    for (const Index point : points) {
-        chosen[point] = true;
-    }
-    std::vector<std::vector<Index>> beside(mesh.vertexCount());
-    std::vector<bool> seen(mesh.fullEdgeCount(), false);
-    for (Index edge = 0; edge < mesh.edgeCount(); edge++) {
-        // the next half edge in a loop starts at the vertex this one ends at
-        const HalfEdge* next = mesh.edge(mesh.edge(edge)->next());
-        if (next == nullptr || seen[next->fullEdge()]) {
-            continue;
-        }
-        seen[next->fullEdge()] = true;
-        const Index from = mesh.edge(edge)->vertex();
-        const Index to = next->vertex();
-        if (chosen[from]) {
-            beside[from].push_back(to);
-        }
-        if (chosen[to]) {
-            beside[to].push_back(from);
-        }
-    }
-    return beside;
 }
 
 };  // namespace
@@ -220,7 +189,7 @@ Assigned smooth(BRep& mesh, const std::vector<Index>& points, const std::optiona
     if (lists == nullptr) {
         return false;
     }
-    const std::vector<std::vector<Index>> beside = neighbours(mesh, points);
+    const std::vector<std::vector<Index>> beside = internal::neighbours(mesh, points);
     std::vector<Influences> made;
     made.reserve(points.size());
     for (const Index point : points) {

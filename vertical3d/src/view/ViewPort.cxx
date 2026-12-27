@@ -167,7 +167,8 @@ ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
     const bool parts = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Edge || mask == selection::SelectMask::Face;
     return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .joints = shows(SHOW_JOINT),
         .jointsInFront = shows(JOINT_IN_FRONT), .figures = shows(SHOW_FIGURE) && display_.shading != Shading::Rendered, .outlines = shows(SHOW_OUTLINE),
-        .controls = controls, .handles = controls && shows(SHOW_HANDLE), .marked = mask == selection::SelectMask::Edge, .parts = parts, .manipulator = shows(SHOW_HANDLE),
+        .weights = shows(SHOW_WEIGHTS) && display_.shading != Shading::Rendered, .controls = controls, .handles = controls && shows(SHOW_HANDLE),
+        .marked = mask == selection::SelectMask::Edge, .parts = parts, .manipulator = shows(SHOW_HANDLE),
         .through = looking_ };
 }
 

@@ -67,11 +67,12 @@ class Arguments final {
     std::vector<float> numbers(std::string_view name) const;
 
     /**
-     * The whole numbers, or the pairs, given for a parameter that takes a list of them, or none
-     * when it was left out, which fills nothing.
+     * The whole numbers, the pairs or the vectors given for a parameter that takes a list of them,
+     * or none when it was left out, which fills nothing.
      **/
     std::vector<int> integers(std::string_view name) const;
     std::vector<glm::vec2> pairs(std::string_view name) const;
+    std::vector<glm::vec3> vectors(std::string_view name) const;
 
     /**
      * The strings given for a parameter of texts, items, parts or keys, or those fill makes.

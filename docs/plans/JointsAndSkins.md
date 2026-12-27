@@ -132,7 +132,7 @@ the owner chooses before the record is drafted.
 | [6b](#step-6--the-skin) | The skin saved, and the commands that bind | `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
 | [7a](#step-7--automatic-weights) | The record, and weights made from a mesh and joints | `docs/adr`, `api/brep` | **0337** | done |
 | [7b](#step-7--automatic-weights) | Commands that bind and weigh with them | `src/command`, `src/app` | 0337 | done |
-| [8a](#step-8--the-weight-brush) | Strokes by command, and weights as colours | `src/command`, `src/app`, `src/view` | — | open |
+| [8a](#step-8--the-weight-brush) | Strokes by command, and weights as colours | `src/command`, `src/app`, `src/view` | — | done |
 | [8b](#step-8--the-weight-brush) | The brush in the views | `src/tool`, `src/view`, `src/app` | — | open |
 | [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | open |
 | [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | done |
@@ -886,6 +886,28 @@ strength through a stroke.
 
 Cases run strokes by command and through the tool on a posed mesh, and check undo, a locked group,
 the limit and the mirror. A device case checks the colours a view draws.
+
+**State, 2026-12-26: 8a is done.** `v3dtest_brep`, `v3dtest_vertical3d` and
+`v3dtest_vertical3d_device` pass. The rules are under Weights, Display flags and Shaded views in
+`docs/editor/Scene.md`, and the commands in the Weights part of `docs/editor/Scripting.md`.
+
+* **Files.** New are `api/brep/weight/brush/`, `api/brep/weight/internal/Neighbours`, `Paint` and
+  `Painting` in `command/weight`, `view/weight/`, `app/rig/BrushCommands`, `tests/support/Arms.h`
+  and the cases `BrushTest`, `PaintTest`, `BrushCommandsTest` and `MarksTest`. The search in
+  `api/brep/weight/internal/Surface`, `view/ShadedPass` and its shaders, `view/ViewPort`,
+  `Renderer`, `app/Tools` and `src/script` changed.
+* **The commands are `weight::paint` and `view::weights`.** `weight::paint` takes the new parameter
+  type `Vectors`. `view::weights` chooses the group and the limit that is marked, for every view.
+* **A point's share is the greatest a stroke gave it**, so a stroke does not build up where it
+  crosses itself. Painting has no limit unless one is given.
+* **For 8b**: draw a `brush::Stroke` on with `to()`, and paint its shares on a copy of the mesh the
+  drag began on. `command::weight::paint()` makes the one change from the shares. Build the
+  `Reflection` once for a stroke. An orthographic view gives an `Eye` that is `parallel`. The
+  chosen group is `Tools::weights`.
+* **For step 16**: the list of groups sets `view::weight::Shown::group`. Renaming a group does not
+  change the one that is chosen, and no locks are kept.
+* **Not checked**: the editor was not opened to look at the colours or the menu.
+* **Left**: nothing.
 
 ### Step 9 — Joint tools
 

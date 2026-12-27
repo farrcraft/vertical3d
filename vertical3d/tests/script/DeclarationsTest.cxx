@@ -60,6 +60,14 @@ BOOST_AUTO_TEST_CASE(each_command_is_declared_in_its_namespace) {
         "}\n");
 }
 
+/**
+ * A list of vectors is declared as an array of three numbers each.
+ **/
+BOOST_AUTO_TEST_CASE(a_list_of_vectors_is_declared) {
+    const std::string declared = v3d::editor::script::declarations({ { "weight::paint", { { "stroke", Type::Vectors } } } });
+    BOOST_CHECK(declared.find("function paint(args?: { stroke?: [number, number, number][] }): void;") != std::string::npos);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

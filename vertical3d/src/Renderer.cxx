@@ -15,6 +15,7 @@
 #include <api/render/realtime/resource/Handle.h>
 #include <api/render/realtime/frame/Pass.h>
 #include <api/render/realtime/canvas/Canvas.h>
+#include <api/render/realtime/canvas/Line.h>
 #include <api/render/realtime/renderer/Line.h>
 #include <api/shell/Shell.h>
 #include <api/type/Failure.h>
@@ -54,6 +55,8 @@
 #include <vertical3d/src/view/figure/Outline.h>
 #include <vertical3d/src/view/figure/Pass.h>
 #include <vertical3d/src/view/figure/Traced.h>
+#include <vertical3d/src/view/weight/Marks.h>
+#include <vertical3d/src/view/weight/Shown.h>
 #include <vertical3d/src/view/RenderedViews.h>
 #include <vertical3d/src/view/ShadedPass.h>
 #include <vertical3d/src/view/Shading.h>
@@ -324,6 +327,12 @@ void Renderer::figures(const boost::shared_ptr<view::figure::Figures>& figures) 
 
 /**
  **/
+void Renderer::weights(const boost::shared_ptr<const view::weight::Shown>& weights) {
+    weights_ = weights;
+}
+
+/**
+ **/
 v3d::ui::paint::Type Renderer::type() const {
     return v3d::ui::paint::Type(screen_->text(), screen_->size());
 }
@@ -577,6 +586,14 @@ void Renderer::retire(v3d::render::realtime::frame::Frame* frame, const std::vec
 
 /**
  **/
+void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort::Visible& visible, v3d::render::realtime::canvas::Line* canvas) const {
+    if (weights_ && visible.weights && visible.meshes) {
+        view::weight::mark(scene, *weights_, canvas);
+    }
+}
+
+/**
+ **/
 void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::vector<boost::shared_ptr<view::ViewPort>>& views,
     ViewCanvases* canvases) {
     const boost::shared_ptr<v3d::render::realtime::renderer::Line> lines = engine_.lines();
@@ -610,6 +627,7 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         // axis lines hide a handle in their plane, and a mesh's surface hides a joint or a part
         // inside it
         view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index]);
+        markWeights(scene, view->visible(mask), &canvases->scenes[index]);
         const bool parts = figures_ && parts_ && view->visible(mask).figures;
         if (parts) {
             view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
@@ -671,7 +689,7 @@ void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& vie
         } else if (rendered) {
             surfaces.shading = view::Shading::Smooth;
         }
-        shaded_->submit(scene, surfaces, pass);
+        shaded_->submit(scene, surfaces, pass, view.visible().weights ? weights_.get() : nullptr);
     }
     if (found != pictures_.end() && engine_.quads()) {
         drawPicture(view, found->second, canvas, pass);

@@ -23,6 +23,7 @@ had been given.
 | `Number` | any finite number | |
 | `Integer` | a whole number an `int` holds, without a point. A frame is one | the current frame |
 | `Vector` | an array of three numbers, x, y and z | the active view's camera |
+| `Vectors` | an array of arrays of three numbers, of any length, such as places in space | |
 | `Pair` | an array of two numbers | |
 | `Numbers` | an array of two, three or four numbers | |
 | `Pairs` | an array of arrays of two numbers, of any length, such as points | |
@@ -41,10 +42,10 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
-`SkinCommands`, `JointCommands`, `WeightCommands`, `FigureCommands`, `PlaybackCommands` and
-`RenderCommands`, the select masks, the transform modes, `project::save`, `project::import_scene`,
-`project::export_scene` and `workspace::open`. A command that takes the whole event, such as a held
-camera move or an area's command, is not one, nor is a dialog's button.
+`SkinCommands`, `JointCommands`, `WeightCommands`, `BrushCommands`, `FigureCommands`,
+`PlaybackCommands` and `RenderCommands`, the select masks, the transform modes, `project::save`,
+`project::import_scene`, `project::export_scene` and `workspace::open`. A command that takes the
+whole event, such as a held camera move or an area's command, is not one, nor is a dialog's button.
 
 | Command | Takes | Described in |
 |---|---|---|
@@ -108,6 +109,8 @@ camera move or an area's command, is not one, nor is a dialog's button.
 | `weight::smooth` | `item`, `parts`, `group`, `strength`, `normalize`, `locked` | [Weights](#weights) |
 | `weight::mirror` | `item`, `parts`, `from`, `to`, `axis`, `offset`, `normalize`, `locked` | [Weights](#weights) |
 | `weight::copy` | `item`, `parts`, `from`, `normalize`, `locked` | [Weights](#weights) |
+| `weight::paint` | `item`, `group`, `stroke`, `brush`, `radius`, `strength`, `falloff`, `weight`, `eye`, `toward`, `through`, `mirror`, `offset`, `locked`, `limit`, `normalize` | [Weights](#weights) |
+| `view::weights` | `group`, `limit` | [Weights](#weights) |
 | `weight::automatic` | `item`, `parts`, `deformer`, `groups`, `resolution`, `falloff`, `locked` | [Weights](#weights) |
 | `select::weight_group` | `item`, `group` | [Weights](#weights) |
 | `select::unweighted` | `item` | [Weights](#weights) |
@@ -423,6 +426,28 @@ the command leaves them. A script that sets every weight of a mesh, one group af
   fast a joint's weight falls with distance, above 0, and is 4 when left out. A smaller one blends
   joints over a wider part of the mesh.
 
+**Painting.** `weight::paint` paints one stroke of a brush, as one change.
+[Scene.md](Scene.md#weights) describes the brush.
+
+- **Where.** `stroke` is a list of places in the world, on or near the mesh as the current frame
+  shows it. The `radius` is in the world's units too. Both have to be given.
+- **What.** The `group` left out is the one the views show the mesh by. `brush` is `add`, `remove`,
+  `replace` or `smooth`, and `falloff` is `smooth`, `linear` or `constant`. They are `add` and
+  `smooth` when left out. `strength` is from 0 to 1, and is 0.5. `weight` is what a `replace` moves
+  the points toward, and is 1.
+- **From where.** With an `eye`, a place, the brush reaches only what faces it. `toward` is a
+  direction to the viewer instead, as in an orthographic view. With neither, the stroke reaches
+  triangles whichever way they face. With `through` true it reaches every point in its radius.
+- **The other side.** `mirror` names an axis of the mesh, `x`, `y` or `z`, and paints across the
+  plane square to it at `offset`, which is 0.
+- **What stays.** `locked` and `normalize` are as for the other commands. `limit` is how many groups
+  a point the stroke reaches may be in. With none given there is no limit.
+
+`view::weights` chooses the `group` whose weights the views show, and how many groups a point may be
+in before a view marks it, the `limit`. The group `""` chooses none, and the limit 0 marks no point
+for it. What is left out stays as it was. It is not a step of the history.
+[Scene.md](Scene.md#shaded-views) describes the colours.
+
 **Selecting by group.** `select::weight_group` selects the points in a `group`, and
 `select::unweighted` those in none. Each chooses the vertex mask, and selects the mesh and those
 points and nothing else. Neither is a step of the history.
@@ -657,10 +682,10 @@ and binds it once every command is registered.
 or an author's editor to check a script against. `script::declarations()` writes it from the command
 table: each command is a function in the namespace of its path, and takes an optional object of its
 arguments, each optional. A boolean is `boolean`, a number or an integer is `number`, a vector is
-`[number, number, number]`, a pair is `[number, number]`, and numbers are a list of two, three or
-four. Text and an item are `string`, and items, parts, keys and texts are `string[]`. The editor
-suite checks the shipped file against the commands, so a command added or changed means writing the
-file again.
+`[number, number, number]`, vectors are an array of those, a pair is `[number, number]`, and numbers
+are a list of two, three or four. Text and an item are `string`, and items, parts, keys and texts
+are `string[]`. The editor suite checks the shipped file against the commands, so a command added or
+changed means writing the file again.
 
 **The examples.** `data/scripts/examples/` holds scripts that show how one is written: keying
 items, making primitives and taking one back, and catching a refusal. `pillars.ts` finishes a

@@ -12,8 +12,10 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::brep::weight::internal {
@@ -23,7 +25,19 @@ namespace v3d::brep::weight::internal {
  **/
 class Surface final {
  public:
-    explicit Surface(const BRep& mesh);
+    /**
+     * A place on the surface, and the triangle it is on.
+     **/
+    struct Place {
+        glm::vec3 point{ 0.0F };
+        std::size_t triangle = 0;
+    };
+
+    /**
+     * @param mesh the mesh whose faces the surface is
+     * @param placed takes a point of the mesh to the space the surface is in
+     **/
+    explicit Surface(const BRep& mesh, const glm::mat4& placed = glm::mat4(1.0F));
 
     /**
      * @return whether the mesh has no triangle, so no place is nearest to anything
@@ -38,6 +52,26 @@ class Surface final {
      * The surface must not be empty.
      **/
     std::vector<Attributes::Weight> nearest(const glm::vec3& point) const;
+
+    /**
+     * The place nearest to a point on some of the triangles.
+     *
+     * @param point the point, in the space of the surface
+     * @param within the greatest distance the place may be at
+     * @param among whether each triangle counts, by its place in triangles()
+     * @return the place, or nothing when no triangle that counts is that near
+     **/
+    std::optional<Place> nearest(const glm::vec3& point, float within, const std::vector<bool>& among) const;
+
+    /**
+     * @return where each vertex of the mesh is, in the space of the surface
+     **/
+    const std::vector<glm::vec3>& positions() const noexcept;
+
+    /**
+     * @return the vertices of each triangle, wound as triangulateFace() winds them
+     **/
+    const std::vector<std::array<Index, 3>>& triangles() const noexcept;
 
  private:
     /**
@@ -72,8 +106,9 @@ class Surface final {
 
     /**
      * Search a box and those it is divided into for a place nearer than the one found.
+     * @param among whether each triangle counts, or null when every one does
      **/
-    void search(std::size_t node, const glm::vec3& point, Found* found) const;
+    void search(std::size_t node, const glm::vec3& point, const std::vector<bool>* among, Found* found) const;
 
     /**
      * Take the place nearest to a point on one triangle, where it is nearer than the one found.

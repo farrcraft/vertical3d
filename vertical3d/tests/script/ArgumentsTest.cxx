@@ -119,6 +119,26 @@ BOOST_AUTO_TEST_CASE(pairs_and_integers_are_checked_and_read) {
 }
 
 /**
+ * Vectors are a list of any length of lists of three numbers, read as none when they were left out.
+ **/
+BOOST_AUTO_TEST_CASE(vectors_are_checked_and_read) {
+    const auto stroke = [](const char* text) { return Arguments::check(boost::json::parse(text).as_object(), { { "stroke", Type::Vectors } }).value_or(""); };
+    const std::string refusal = "stroke is a list of lists of three numbers";
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, -2.5, 3], [0, 0, 0]]})"), "");
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": []})"), "");
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [1, 2, 3]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, 2, 3], [4, 5]]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, 2, 3, 4]]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, "2", 3]]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": [[1, 2, null]]})"), refusal);
+    BOOST_CHECK_EQUAL(stroke(R"({"stroke": {"x": 1}})"), refusal);
+
+    const Arguments arguments(boost::json::parse(R"({"stroke": [[1, -2.5, 3], [0, 0.5, 0]]})").as_object());
+    BOOST_CHECK(arguments.vectors("stroke") == (std::vector<glm::vec3>{ glm::vec3(1.0F, -2.5F, 3.0F), glm::vec3(0.0F, 0.5F, 0.0F) }));
+    BOOST_CHECK(arguments.vectors("places").empty());
+}
+
+/**
  * A list of text is of any length, none included, and holds nothing but text.
  **/
 BOOST_AUTO_TEST_CASE(a_list_of_text_is_checked_and_read) {

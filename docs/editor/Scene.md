@@ -354,6 +354,29 @@ it:
 |---|---|
 | `automatic(mesh, points, joints, spread, locked)` | Weighs points by each joint's distance through the inside of the mesh, on a grid of cells. Reports the joints outside the mesh and the points no joint reaches |
 
+**With a brush**, in `brush/`, in `v3d::brep::weight::brush`. The brush does not depend on a
+view or a tool. It is given places in space, a radius and a mesh, which may be flat:
+
+| Type or function | Does |
+|---|---|
+| `Brush` | The kind, `Add`, `Remove`, `Replace` or `Smooth`, with a radius, a strength, a falloff and the weight a `Replace` moves points toward |
+| `Stroke::on(shown, world, brush, eye)` | Begins a stroke on a mesh as it is shown. `to(place)` draws it on, and `shares()` is how much of the brush has reached each point, from 0 to 1 |
+| `Reflection::of(mesh, plane)` | Matches the points of the undeformed mesh across a plane. `across(shares)` is the stroke's mirror image |
+| `paint(mesh, coats, brush, keeping)` | Changes the weights by the shares, in one group or several at once. `Keeping` has the locked groups, the limit, and whether each point stays whole |
+
+- **The brush is set down on the surface**, at the place nearest to each place of the stroke, and at
+  steps of an eighth of its radius between them. It reaches nothing where the surface is farther
+  than the radius.
+- **It follows the surface.** It reaches a point only across triangles that touch within its radius,
+  and, with an eye, only across those that face it. A finger beside the painted one is not reached.
+  A brush that goes `through` reaches every point within its radius.
+- **A point's share is the greatest the stroke gave it.** Crossing a point twice in one stroke
+  counts once, and the speed of a drag changes nothing. A second stroke adds to the first.
+- **The strength** is how much an `Add` or a `Remove` changes the weight at the middle of the brush.
+  For a `Replace` and a `Smooth` it is how far the weight moves toward its goal, where 1 reaches it.
+  A `Smooth` moves toward the average of the points an edge joins the point to.
+- **A stroke that grows** is painted from its start each time, on a copy of the mesh it began on.
+
 **One point's list**, in `Lists.h`. A writer or a preview that is held to a few influences uses
 these, so that each keeps the same ones:
 
@@ -382,6 +405,14 @@ Group, Normalize, Smooth and Automatic. Select > Unweighted Points selects the p
   other groups take the difference, in the proportions they had. Locked groups do not. Where the
   others cannot take all of it, the group that was changed does, so a point in one group keeps a
   weight of 1 there. A script can leave the sums as they fall.
+- **A stroke of a brush paints one group**, by `weight::paint`. It paints the mesh where the current
+  frame shows it, so a posed arm is painted where it is. It keeps each point's sum as the other
+  commands do, but a point it would leave in no group keeps its weights. With a limit, a point that
+  enters the group leaves the others it has least weight in, and never a locked one.
+- **A mirrored stroke paints both sides at once.** The sides are matched on the mesh before its
+  deformers, so the pose does not matter. The other side is painted in the group of the opposite
+  name, such as `arm.R` for `arm.L`, which is added when the mesh does not have it. A group whose
+  name has no side takes both.
 - **A group taken out** leaves the points that were in it with their other weights, which are scaled
   to sum to one.
 - **Skins keep up with the groups.** Every [skin](#skins) of every item that shows the geometry
@@ -1750,11 +1781,12 @@ removed too, and is made again after the new view's, so the ui is always drawn l
 **Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT`, `SHOW_JOINT`,
 `JOINT_IN_FRONT`, `SHOW_FIGURE`, `SHOW_OUTLINE` and `SHOW_HANDLE` all start on. The show commands
 (`view::show::grid`, `mesh`, `camera`, `light`, `joint`, `joint_in_front`, `figure`,
-`figure_outline` and `handle`)
+`figure_outline`, `handle` and `weights`)
 toggle them on the *active view*, which is the view under the cursor. `SHOW_FIGURE` covers the
 parts of the figures and not their joints. `SHOW_OUTLINE` covers their clips, bounding boxes, points
 and paths. `SHOW_HANDLE` covers the manipulator's handles and the Bezier handles of a curve and of a
-figure's path. `JOINT_IN_FRONT` says whether joints are drawn over the meshes.
+figure's path. `JOINT_IN_FRONT` says whether joints are drawn over the meshes. `SHOW_WEIGHTS` starts
+off, and has meshes drawn [by their weights](#shaded-views).
 Groups, curves and a figure's own glyph are always drawn. `ViewPort::visible()` turns the flags
 into a `ViewPort::Visible`, which says what the view draws and so what a click in it can pick.
 
@@ -2150,6 +2182,19 @@ A face that wears a material is drawn in the material's base colour instead, tim
 as `render::DisplayColours::baseOf()` gives it. That converts the colour to linear sRGB, clamps it
 to what the display can show, and encodes it. A colour or a weight that a texture, an attribute or a
 pattern feeds is drawn as its default. A face with no material keeps the mesh's own colour.
+
+**By weight.** A view whose `SHOW_WEIGHTS` flag is on draws a mesh by its points' weights in one
+group, in place of its colours and materials. `view::weight::Shown` says which group, for every
+view. A mesh that does not have the chosen group is drawn by its only one, and one that has several
+is drawn in its colours. A weight of 0 is blue, and the colour runs through cyan, green and yellow
+to red at 1. A copy of the mesh carries the weights in the red of its colour layer with an alpha of
+0, and the fragment shader finds the colour at each pixel. The colour is therefore right between two
+points as well. Each group shown has an upload of its own. A rendered view does not show weights.
+
+`view::weight::mark()` draws a small box round each point that needs work, over the surfaces. A
+white one is in no group. A magenta one is in more groups than the limit, which is 4 at first, and
+0 marks none. The group and the limit are settings of the session, which `view::weights`
+sets. No document or project holds them.
 
 An upload holds its triangles in the order of the material slots they are in. A mesh that wears a
 material is drawn once for each slot, and one that wears none is drawn once. The push constant holds

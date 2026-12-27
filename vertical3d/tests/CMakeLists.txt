@@ -4,6 +4,7 @@ v3d_add_test(vertical3d
 	"TestMain.cxx"
 	"BindingsTest.cxx"
 	"HeadlessTest.cxx"
+	"support/Arms.h"
 	"support/CutOut.h"
 	"support/Deformers.h"
 	"support/Dialogs.h"
@@ -24,6 +25,7 @@ v3d_add_test(vertical3d
 	"view/ViewportStateTest.cxx"
 	"view/figure/FiguresTest.cxx"
 	"view/figure/ImagesTest.cxx"
+	"view/weight/MarksTest.cxx"
 
 	"scene/ItemTest.cxx"
 	"scene/ComponentsTest.cxx"
@@ -108,6 +110,7 @@ v3d_add_test(vertical3d
 	"app/MaterialCommandsTest.cxx"
 	"app/deform/DeformerCommandsTest.cxx"
 	"app/deform/SkinCommandsTest.cxx"
+	"app/rig/BrushCommandsTest.cxx"
 	"app/rig/FigureCommandsTest.cxx"
 	"app/rig/FigureViewTest.cxx"
 	"app/rig/JointCommandsTest.cxx"
@@ -149,6 +152,7 @@ v3d_add_test(vertical3d
 	"command/rig/RestTest.cxx"
 	"command/skin/AutomaticTest.cxx"
 	"command/skin/SkinTest.cxx"
+	"command/weight/PaintTest.cxx"
 	"command/weight/WeightsTest.cxx"
 
 	"render/DelegateTest.cxx"

@@ -30,6 +30,7 @@
 
 #include "Shading.h"
 #include "ViewPort.h"
+#include "weight/Shown.h"
 
 #include <boost/shared_ptr.hpp>
 #include <boost/weak_ptr.hpp>
@@ -47,6 +48,10 @@ namespace v3d::editor::view {
  * shading lights every face by its own normal. A mesh with a colour attribute is drawn in its
  * colours, without their alpha, and one without in the surface colour. A face that wears a material
  * is drawn in the material's base colour instead, as render::DisplayColours::baseOf() gives it.
+ *
+ * A view that shows weights draws each mesh by its weights in one group instead. The colour runs
+ * from blue at 0 through cyan, green and yellow to red at 1, and is found at each pixel from the
+ * weight there. A mesh with no group to show is drawn as it is in any other view.
  *
  * Each shape is triangulated and uploaded once for each shading a view asks for, and uploaded
  * again only when its revision is another. Items that show one geometry as it is held share an
@@ -84,8 +89,10 @@ class ShadedPass final {
      * Draw every mesh of a scene into a pass where the scene's evaluation puts it, as a view's
      * display says. The pass gets the depth bias the surfaces are drawn at. Anything submitted
      * to the pass after this draws over the surfaces.
+     * @param weights which weights the meshes are drawn by, or null to draw them in their colours
      **/
-    void submit(const scene::Scene& scene, const ViewPort::Display& display, v3d::render::realtime::frame::Pass* pass);
+    void submit(const scene::Scene& scene, const ViewPort::Display& display, v3d::render::realtime::frame::Pass* pass,
+        const weight::Shown* weights = nullptr);
 
     /**
      * Let go of every upload no submit has drawn since the last call, so a mesh that has left
@@ -112,7 +119,7 @@ class ShadedPass final {
 
  private:
     /**
-     * One vertex as the pipeline reads it.
+     * One vertex as the pipeline reads it. A colour whose alpha is 0 holds a weight in its red.
      **/
     struct Vertex {
         glm::vec3 position;
@@ -171,12 +178,14 @@ class ShadedPass final {
 
     /**
      * What tells the uploads apart: whose shape it is, by the geometry its item holds and the item
-     * when its deformers changed it, and the shading.
+     * when its deformers changed it, and the shading. The group is the one whose weights it is
+     * drawn by, or nothing for its colours.
      **/
     struct Key final {
         const v3d::brep::BRep* geometry = nullptr;
         unsigned int item = 0;
         Shading shading = Shading::Smooth;
+        std::optional<v3d::brep::Index> group{};
 
         auto operator<=>(const Key&) const = default;
     };
@@ -196,9 +205,15 @@ class ShadedPass final {
     /**
      * The upload for a shape in a shading, built or rebuilt as its revision needs.
      *
+     * @param group the group whose weights it is drawn by, or nothing for its colours
      * @return null for a shape with no triangles
      **/
-    const Upload* upload(const scene::evaluation::Shape& shape, Shading shading);
+    const Upload* upload(const scene::evaluation::Shape& shape, Shading shading, const std::optional<v3d::brep::Index>& group);
+
+    /**
+     * A copy of a mesh whose only colour is its points' weights in a group, in red with no alpha.
+     **/
+    static v3d::brep::BRep weighted(const v3d::brep::BRep& mesh, v3d::brep::Index group);
 
     /**
      * Put a mesh's triangles in the order of the material slots they are in, those in none first.
@@ -206,6 +221,11 @@ class ShadedPass final {
      * @return the run of each slot that has a triangle
      **/
     static std::vector<Run> divide(const v3d::brep::BRep& mesh, std::vector<std::uint32_t>* indices);
+
+    /**
+     * @return every triangle of an upload as one run, in the mesh's own colours
+     **/
+    static std::pair<Run, glm::vec4> whole(const Upload& upload);
 
     /**
      * The runs of an upload one item draws, each with the colour its material gives it: one for

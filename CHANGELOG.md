@@ -81,6 +81,10 @@ that section to its version, and the section becomes the release's notes.
   mesh. Modify > Weights > Automatic and `weight::automatic` weigh the chosen points or groups
   again, and leave locked groups alone. Both name the joints outside the mesh and count the points
   no joint reaches. `deform::bind` and `weight::automatic` take a `resolution` and a `falloff`.
+- The editor paints weights with a brush by command. `weight.paint()` runs an add, remove, replace
+  or smooth stroke over a posed mesh, as one change, with locked groups, a limit and a mirror.
+  View > Show > Weights draws meshes in the colours of a weight group, which `view.weights()`
+  chooses, and marks points in no group or in too many.
 - A slot of a cut-out figure can show a clip, a bounding box, a point or a path. A clip shows the
   parts from its slot to its end slot on one side of a polygon alone. The `slot.add_clip`,
   `slot.add_box`, `slot.add_point`, `slot.add_path`, `region.draw`, `region.clip` and `region.path`
