@@ -2,14 +2,22 @@
 # one test. A part that renders scenes through the integrator is labelled renders; the others
 # check one piece of moya at a time. A new case's name starts with its file's prefix, which
 # puts it in that file's part.
+#
+# The committed renders are spectral, so an RGB build has no case that compares with them. A part
+# that matches nothing fails, so that build leaves these two parts out.
+set(reference_parts "")
+if(NOT V3D_MOYA_RGB)
+	set(reference_parts
+		PART references RENDERS CASES moya_paths_references_every_* moya_paths_references_the_*
+		PART changes RENDERS CASES moya_paths_references_a_*)
+endif()
 v3d_test_parts(moya
 	PART scattering CASES moya_bsdf_* moya_burley_* moya_conductor_* moya_dielectric_* moya_flattened_* moya_fuzz_* moya_hair_* moya_layering_*
 		moya_schlick_* moya_thin_* moya_geometric_*
 	PART lights RENDERS CASES moya_lights_*
 	PART paths RENDERS CASES moya_paths_a_* moya_paths_adaptive_* moya_paths_an_* moya_paths_ris_* moya_paths_russian_* moya_paths_the_* moya_paths_two_* moya_guiding_*
 	PART caustics RENDERS CASES moya_caustics_*
-	PART references RENDERS CASES moya_paths_references_every_* moya_paths_references_the_*
-	PART changes RENDERS CASES moya_paths_references_a_*
+	${reference_parts}
 	PART transport RENDERS CASES moya_lightpaths_* moya_lightsampling_* moya_opacity_* moya_figure_* moya_blend_* moya_lightless_* moya_outputs_* moya_lpe_* moya_cryptomatte_*
 		moya_deep_* moya_denoise_* moya_denoiser_* moya_denoisefeatures_* moya_firsthit_* moya_compositing_*
 	PART volumes RENDERS CASES moya_volume_* moya_media_* moya_subsurface_*
