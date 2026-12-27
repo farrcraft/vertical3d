@@ -509,8 +509,8 @@ KosmicKrisp. The owner ran every app on KosmicKrisp, and each looked right.
 
 * **The validation layer.** The layer's manifest names `libVkLayer_khronos_validation.dylib` without
   a directory, and macOS does not search Homebrew's directories for it. `whole.sh` names the
-  directory in `DYLD_FALLBACK_LIBRARY_PATH`. Without that no Vulkan instance is made, and the five
-  suites skip.
+  directory in `DYLD_FALLBACK_LIBRARY_PATH`. Without that the layer is not loaded, and the suites
+  that need validation fail.
 * **Run on the owner's M1 Pro, 2026-12-25.** `whole.sh test` without moya's suites: all 46 pass and
   none skips. `render_device`, `render_window`, `ui_device`, `ui_window` and `vertical3d_device`
   draw with lavapipe under the validation layer. The run used the programs step 8's third run
@@ -534,13 +534,14 @@ KosmicKrisp. The owner ran every app on KosmicKrisp, and each looked right.
 The workflows build and test what step 4's record names, on the events it names. Each job's time
 is recorded in the state note.
 
-**State, 2026-12-26.** Written, and not yet run in CI.
+**State, 2026-12-27.** Written, and run to its end three times on pull request 42. No run has passed
+in every part yet.
 
 * **The core check** is portable.yml's `macos` job, from step 6.
 * **The long check** is a new `macos` job in whole.yml, on `macos-26`. long.yml and scheduled.yml
   call whole.yml already, so it runs with the label, on a push to main and on Monday's schedule. It
   runs `whole.sh` as on the owner's Mac: the whole tree, and every suite, with lavapipe. Its
-  packages come from the feed. Its limit is 180 minutes until a run has shown its time.
+  packages come from the feed. Its limit is 120 minutes.
 * **A skip fails it.** `V3D_WHOLE_SKIPS=0` makes `whole.sh` fail when a suite is skipped, and name
   it at the end. The Linux jobs do not set it. The Mac's last runs skipped nothing.
 * **Checked locally.** `whole.sh` was rehearsed under bash 3.2 with stand-in tools, through a skip
@@ -551,10 +552,14 @@ is recorded in the state note.
 * **The first run, on pull request 42, 2026-12-26.** packages.yml filled the feed with `arm64-osx`
   in 2 hours 12 minutes, and portable.yml's job passed. GitHub had no macOS runner free for
   whole.yml's job, and cancelled it after 15 minutes, before it started.
-* **Left.** A run of whole.yml's `macos` job that passes. Its label is `long-checks`. Record here,
-  and in CI.md's table, its time, and the free disk it prints. Then lower its limit to suit. The run
-  also shows what no local check can: whether the window suites open their windows on the runner's
-  desktop, and whether 7 GB of memory is enough for the build.
+* **The three runs that reached the suites, 2026-12-27.** The build fits in the runner's memory, and
+  the window suites open their windows on its desktop. 80 GB of disk is free at the end.
+  * The first stopped `moya_paths` at its 30-minute limit. moya's CPU libraries are optimised in a
+    Debug build since then, and `moya_paths` is four suites.
+  * The second took 58 minutes. Every suite passed, and `bundles.sh` misread its own log.
+  * The third took 41 minutes. The bundles passed, and `engine` failed in one case, which assumed
+    that a 10 ms wait takes no longer than 33 ms. The case now measures the wait.
+* **Left.** A run of whole.yml's `macos` job that passes in every part. Its label is `long-checks`.
 
 ### Step 11 — The apps from a bundle
 
@@ -571,7 +576,8 @@ allocator, `libtbbmalloc`, so a scan of the apps' imports misses it, and oneTBB 
 reports nothing. The install rule names it, and the test checks that it is there. An editor's
 bundle holds one copy of each, which moya, `hdMoya` and OpenUSD's libraries all load.
 
-**State, 2026-12-26.** Written. It has not run on a Mac or in CI.
+**State, 2026-12-27.** Written, and run once on the owner's Mac, where the six windowed apps did
+not start. The cause is fixed, and the check has to run there again.
 
 * **The bundles.** One for each windowed app. The editor's also holds moya, imagetool and
   `vertical3d-headless`. [Build.md](../contributing/Build.md#on-macos) gives the layout and the
@@ -590,7 +596,16 @@ bundle holds one copy of each, which moya, `hdMoya` and OpenUSD's libraries all 
   `v3dHelpers.cmake`, the two `CMakeLists.txt` of moya and its OSL library, `api/engine/Bundle.*`
   and `Application.*`, `Controller.cxx`, `scripts/icns.ts`, `notices.ts`, `precommit.ts`,
   `driver.sh`, `bundles.sh`, `whole.sh` and `whole.yml`.
-* **Left.** The owner runs `bash scripts/portable/bundles.sh` on the Mac, and looks at the
+* **Run on the owner's M1 Pro, 2026-12-27.** `bundles.sh` passed the bundles, their signatures,
+  the apps' own driver, moya's two renders, imagetool and the batch. The six windowed apps stopped
+  with "Unable to create vulkan instance - layer not present". The loader listed Homebrew's
+  validation layer and could not load its library, as step 9's note on the layer says.
+* **The fix.** `Instance` makes the instance without the layer when its library cannot be loaded,
+  and logs a warning. `a_validation_layer_that_cannot_be_loaded_is_left_out` in `render_device`
+  covers it. Where the layer cannot be loaded, the suites that require it now fail, where they were
+  skipped. `ui_window` does not require it, and runs. Files:
+  `api/render/realtime/vulkan/device/Instance.*` and `api/render/tests/`.
+* **Left.** The owner runs `bash scripts/portable/bundles.sh` on the Mac again, and looks at the
   pictures in `out/mac/bundles-pictures`. A run of whole.yml's `macos` job then has to pass. Step
   12 checks that `oslc` starts from the bundle, since the check's build has no OSL.
 

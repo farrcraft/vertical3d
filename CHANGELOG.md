@@ -118,6 +118,9 @@ that section to its version, and the section becomes the release's notes.
 
 ### Fixed
 
+- An app starts when Vulkan's validation layer is installed but its library cannot be loaded, as
+  with Homebrew's on macOS. It logs a warning and runs without validation. It stopped with "layer
+  not present".
 - The deform keys of a cut-out mesh with more than one target are read from glTF. Such a file was
   refused.
 - A USD export comes into Blender upright and in metres. The writer marked the stage's root as

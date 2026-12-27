@@ -73,6 +73,13 @@ fi
 # A driver the shell names would hide the one in the bundle
 unset VK_DRIVER_FILES VK_ICD_FILENAMES
 
+{
+    echo "macOS $(sw_vers -productVersion), $(sysctl -n machdep.cpu.brand_string)"
+    if [ -f "$work/driver/sdk" ]; then
+        echo "The driver is from the Vulkan SDK with the hash $(cat "$work/driver/sdk")"
+    fi
+} | tee -a "$log"
+
 # The Mac does not sleep while this script runs
 caffeinate -i -w "$$" &
 
@@ -227,9 +234,17 @@ check_driver() {
     fi
 }
 
-# Runs an app that opens a window: through a link, for its driver, and as Finder starts it
+# Runs an app that opens a window: through a link, for its driver, and as Finder starts it. An app
+# says why it stopped in its own log and not on the terminal, so what it adds there is kept.
+#
+# $1 is the bundle, $2 the program, and $3 the app's directory under the user's files
 check_app() {
-    local bundle="$1" program="$2" output picture
+    local bundle="$1" program="$2" output picture before=0
+    local own="$HOME/Library/Application Support/Vertical3D/$3/v3d.log"
+    # The log holds earlier runs too, so only the lines after its present end are kept
+    if [ -f "$own" ]; then
+        before=$(wc -l < "$own")
+    fi
     picture="$pictures/$program.png"
     if [ -n "$lavapipe" ]; then
         export VK_DRIVER_FILES="$lavapipe"
@@ -256,6 +271,10 @@ check_app() {
     else
         result "$program as Finder starts it" 1 "open exited with status $code, and there is no picture"
     fi
+    {
+        echo "-------------------- what $program wrote in its own log"
+        tail -n "+$((before + 1))" "$own" || true
+    } >> "$log" 2>&1
 }
 
 for bundle in "$editor" Diorama.app Odyssey.app Pong.app Tetris.app Voxel.app; do
@@ -266,9 +285,9 @@ for bundle in "$editor" Diorama.app Odyssey.app Pong.app Tetris.app Voxel.app; d
     check_files "$bundle"
 done
 
-check_app "$editor" vertical3d
+check_app "$editor" vertical3d Editor
 for name in Diorama Odyssey Pong Tetris Voxel; do
-    check_app "$name.app" "$(echo "$name" | tr '[:upper:]' '[:lower:]')"
+    check_app "$name.app" "$(echo "$name" | tr '[:upper:]' '[:lower:]')" "$name"
 done
 
 scenes="$bundles/$editor/Contents/Resources/data/moya"

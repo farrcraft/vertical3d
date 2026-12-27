@@ -89,8 +89,12 @@ readout reads it rather than `physical()`, so it needs no Vulkan include.
 **Validation.** `Instance` enables `VK_LAYER_KHRONOS_validation` when it is installed, with a
 messenger that routes messages through the logger and counts errors and warnings
 (`errors()`, `warnings()`, `firstError()`, `firstWarning()`). Without the messenger the layer
-reports nowhere, which reads the same as a clean run. Check `validating()` alongside the
-counts. How the tests use this is in [contributing/Testing.md](../../contributing/Testing.md).
+reports nowhere, which reads the same as a clean run. The loader lists a layer from its manifest
+alone, and opens the library only when an instance asks for the layer. When the library cannot be
+loaded, `Instance` makes the instance without the layer and debug utils, and logs a warning.
+`validating()` is then false, as it is where the layer is not installed. Any other failure throws.
+Check `validating()` alongside the counts. How the tests use this is in
+[contributing/Testing.md](../../contributing/Testing.md).
 
 A `VkResult` that is not a success throws `device::Refused` through `device::check(result,
 what)`, naming the call and the result. Vulkan returns an error code only for what a correct

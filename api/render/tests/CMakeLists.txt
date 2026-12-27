@@ -71,6 +71,7 @@ v3d_add_test(render_device
 	"device/resource/TextureUpdateTest.cpp"
 	"device/resource/UploadBudgetTest.cpp"
 	"device/vulkan/device/DeviceDescriptionTest.cpp"
+	"device/vulkan/device/InstanceTest.cpp"
 	"device/vulkan/frame/TimingsTest.cpp"
 	"device/vulkan/memory/AllocatorTest.cpp"
 	"device/vulkan/memory/UploaderTest.cpp"

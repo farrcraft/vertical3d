@@ -25,6 +25,9 @@ namespace v3d::render::realtime::vulkan::device {
  * puts what it says through the logger. The messenger is not optional: a layer with
  * nowhere to report to is silent, which is indistinguishable from a clean run.
  *
+ * The loader can list a layer whose library it cannot load. The instance is then made without
+ * the layer, a warning says so, and validating() is false.
+ *
  * A loader hides a portability driver, one that implements vulkan over another API as MoltenVK
  * does, from an instance that has not asked for one. The instance asks whenever the loader
  * offers the extension that does it, so such a driver is found. On a loader without it nothing
@@ -79,7 +82,7 @@ class Instance final {
     VkInstance handle() const noexcept;
 
     /**
-     * @return whether the validation layer was found and enabled
+     * @return whether the validation layer was found, loaded and enabled
      **/
     bool validating() const noexcept;
 
@@ -87,7 +90,7 @@ class Instance final {
      * What the layer has reported since the instance was created. A render test asserts on
      * these.
      *
-     * Assert validating() alongside these: where the layer is not installed they stay zero
+     * Assert validating() alongside these: where the layer is not on they stay zero
      * because nothing was watching, which reads exactly like a clean run.
      *
      * @return how many messages arrived at error severity
@@ -139,8 +142,15 @@ class Instance final {
     static bool hasValidationLayer();
 
     /**
+     * Ask the loader for the instance, with the validation layer when validating_ is set.
+     *
+     * @return the loader's result. The instance is held only when it is VK_SUCCESS
+     **/
+    VkResult create(const VkApplicationInfo& app, const Enabling& enabling);
+
+    /**
      * Route the validation layer's messages to the logger. Does nothing when the layer
-     * is not installed, or when the debug utils extension is not there to carry them.
+     * is not on, or when the debug utils extension is not there to carry them.
      **/
     void createMessenger();
 

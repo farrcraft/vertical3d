@@ -472,6 +472,8 @@ back with `vulkan::frame::Capture`. Every case asserts two things:
   counts from `vulkan::device::Instance::errors()` and `warnings()` rather than from the log, and
   reports `firstError()` and `firstWarning()` when a count is not zero. A warning is a call the
   layer accepts but expects to be a mistake, such as a vertex attribute no shader reads.
+  `silent()` is false when the layer is not on, whether it is not installed or its library cannot
+  be loaded, so the case fails.
 - The pixels or values are what was drawn. A few cases compare against a committed reference
   image (see [Reference images](#reference-images)). The rest check chosen pixels or values by
   hand.
@@ -758,7 +760,7 @@ change locally by running an app and reading its log.
    validation layer is installed, the renderer turns it on and sends its messages to the log
    through `vulkan::device::Instance`. A clean run has no validation messages, so a silent log
    is the result you want. Without that routing, a loaded layer prints nothing, which looks the
-   same as a clean run.
+   same as a clean run. The log's "Created vulkan instance" line says whether validation is on.
 2. **Run with synchronization validation** after changing a barrier, an image layout or a
    semaphore wait stage. Set `VK_LAYER_VALIDATE_SYNC=1` in the environment. It reports hazards
    that ordinary validation does not, such as:

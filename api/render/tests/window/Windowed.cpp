@@ -91,7 +91,7 @@ bool Windowed::silent() const {
     // instance, so this is the one it reported to
     const boost::shared_ptr<render::realtime::vulkan::device::Instance> instance = render::realtime::sharedInstance(logger);
     if (!instance->validating()) {
-        BOOST_TEST_MESSAGE("the validation layer is not installed - this case asserts nothing");
+        BOOST_TEST_MESSAGE("the validation layer is not installed or could not be loaded - this case asserts nothing");
         return false;
     }
     if (instance->errors() > 0) {

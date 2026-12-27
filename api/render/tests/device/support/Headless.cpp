@@ -159,7 +159,7 @@ bool Headless::silent() const {
     // nothing reported means a clean run only when the layer is on. Without the layer nothing
     // checks the calls, and every run reports nothing
     if (!instance->validating()) {
-        BOOST_TEST_MESSAGE("the validation layer is not installed - this case asserts nothing");
+        BOOST_TEST_MESSAGE("the validation layer is not installed or could not be loaded - this case asserts nothing");
         return false;
     }
     if (instance->errors() > 0) {
