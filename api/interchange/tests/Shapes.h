@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -107,9 +108,9 @@ inline Scene deforming() {
 /**
  * The node of a scene with a name, which the test requires to be there.
  **/
-inline std::size_t nodeCalled(const Scene& scene, const std::string& name) {
+inline std::size_t nodeCalled(const Scene& scene, std::string_view name) {
     const auto found = std::ranges::find(scene.nodes, name, &Node::name);
-    BOOST_REQUIRE_MESSAGE(found != scene.nodes.end(), "no node is named " + name);
+    BOOST_REQUIRE_MESSAGE(found != scene.nodes.end(), "no node is named " << name);
     return static_cast<std::size_t>(found - scene.nodes.begin());
 }
 

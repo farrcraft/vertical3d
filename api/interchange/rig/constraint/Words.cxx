@@ -9,6 +9,7 @@
 #include <api/animation/constraint/Physics.h>
 #include <api/animation/constraint/Space.h>
 #include <api/interchange/rig/Fields.h>
+#include <api/interchange/rig/internal/Named.h>
 #include <api/type/Failure.h>
 
 #include <cstddef>
@@ -37,6 +38,16 @@ Read<boost::json::object> itself(const boost::json::object& object, const std::s
     return object;
 }
 
+const std::map<std::string, Layout::Measure, std::less<>>& measures() {
+    static const std::map<std::string, Layout::Measure, std::less<>> MEASURES{ { "length", Layout::Measure::Length }, { "fraction", Layout::Measure::Fraction } };
+    return MEASURES;
+}
+
+const std::map<std::string, Layout::Turn, std::less<>>& turns() {
+    static const std::map<std::string, Layout::Turn, std::less<>> TURNS{ { "tangent", Layout::Turn::Tangent }, { "chain", Layout::Turn::Chain } };
+    return TURNS;
+}
+
 };  // namespace
 
 std::expected<std::vector<boost::json::object>, v3d::type::Failure> constraintsOf(const boost::json::object& holder) {
@@ -59,17 +70,31 @@ const std::map<std::string, Space, std::less<>>& spaces() {
 }
 
 Layout layoutOf(Fields* fields) {
-    static const std::map<std::string, Layout::Measure, std::less<>> MEASURES{ { "length", Layout::Measure::Length }, { "fraction", Layout::Measure::Fraction } };
-    static const std::map<std::string, Layout::Turn, std::less<>> TURNS{ { "tangent", Layout::Turn::Tangent }, { "chain", Layout::Turn::Chain } };
     const Layout usual;
-    return { .position = fields->choice("positionMeasure", MEASURES, usual.position), .spacing = fields->choice("spacingMeasure", MEASURES, usual.spacing),
-        .turn = fields->choice("turn", TURNS, usual.turn) };
+    return { .position = fields->choice("positionMeasure", measures(), usual.position), .spacing = fields->choice("spacingMeasure", measures(), usual.spacing),
+        .turn = fields->choice("turn", turns(), usual.turn) };
+}
+
+void write(const Layout& layout, boost::json::object* constraint) {
+    (*constraint)["positionMeasure"] = internal::nameOf(measures(), layout.position);
+    (*constraint)["spacingMeasure"] = internal::nameOf(measures(), layout.spacing);
+    (*constraint)["turn"] = internal::nameOf(turns(), layout.turn);
 }
 
 Physics::Tuning tuningOf(Fields* fields, const Physics::Tuning& usual) {
     return { .inertia = fields->number("inertia", usual.inertia), .strength = fields->number("strength", usual.strength),
         .damping = fields->number("damping", usual.damping), .mass = fields->number("mass", usual.mass), .wind = fields->number("wind", usual.wind),
         .gravity = fields->number("gravity", usual.gravity), .limit = fields->number("limit", usual.limit) };
+}
+
+void write(const Physics::Tuning& tuning, boost::json::object* constraint) {
+    (*constraint)["inertia"] = tuning.inertia;
+    (*constraint)["strength"] = tuning.strength;
+    (*constraint)["damping"] = tuning.damping;
+    (*constraint)["mass"] = tuning.mass;
+    (*constraint)["wind"] = tuning.wind;
+    (*constraint)["gravity"] = tuning.gravity;
+    (*constraint)["limit"] = tuning.limit;
 }
 
 void chain(const Joints& joints, const std::vector<std::uint16_t>& listed, Fields* fields) {

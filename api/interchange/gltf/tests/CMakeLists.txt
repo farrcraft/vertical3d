@@ -8,12 +8,13 @@ v3d_add_test(interchange_gltf
 	"ShapeTest.cxx"
 	"SkinTest.cxx"
 	"TangentTest.cxx"
+	"WriteFigureTest.cxx"
 	"WriteMaterialTest.cxx"
 	"WriteTest.cxx")
 
 # Boost.Filesystem makes the directory the write cases write into. SkinTest holds what the writer
 # makes to the skeleton a game loads, which asset_media reads and animation poses. FigureTest holds
-# a scene's figures to the rigs a game loads.
+# a scene's figures to the rigs a game loads, and WriteFigureTest what the writer makes of them.
 target_link_libraries(v3dtest_interchange_gltf PRIVATE v3dlib_animation v3dlib_asset v3dlib_asset_media v3dlib_interchange_gltf v3dlib_interchange v3dlib_log v3dlib_material v3dlib_model v3dlib_type
 	Boost::filesystem Boost::json)
 target_compile_definitions(v3dtest_interchange_gltf PRIVATE V3D_MATERIALX_LIBRARIES="${MATERIALX_STDLIB_DIR}")

@@ -46,4 +46,20 @@ std::expected<std::vector<v3d::animation::Event>, v3d::type::Failure> readEvents
  **/
 std::expected<EventKeys, v3d::type::Failure> readEventKeys(const cgltf_animation& animation);
 
+/**
+ * Give a model or a rig the array readEvents() reads its events from.
+ *
+ * @param events events Event::validate() takes. With none, nothing is written
+ * @param holder the object that gains the array
+ **/
+void writeEvents(const std::vector<v3d::animation::Event>& events, boost::json::object* holder);
+
+/**
+ * Give an animation's entry for a model or a rig the array readEventKeys() reads its keys from.
+ *
+ * @param keys keys Event::validate() takes. With none, nothing is written
+ * @param holder the object that gains the array
+ **/
+void writeEventKeys(const std::vector<v3d::animation::Event::Key>& keys, boost::json::object* holder);
+
 };  // namespace v3d::interchange::rig

@@ -16,6 +16,10 @@
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
+#include <api/interchange/rig/write/Buffer.h>
+#include <api/interchange/rig/write/Document.h>
+#include <api/interchange/rig/write/Figures.h>
+#include <api/interchange/rig/write/Weighed.h>
 #include <api/interchange/Scene.h>
 #include <api/interchange/WeightKeys.h>
 
@@ -34,7 +38,6 @@
 #include <variant>
 #include <vector>
 
-#include "Buffer.h"
 #include "Looks.h"
 #include "SkinWriter.h"
 #include "Tangents.h"
@@ -190,8 +193,10 @@ void Writer::run(const std::string& folder) {
     looks_.run();
     notes_ = looks_.notes();
     skins_.plan(&notes_);
+    std::vector<std::vector<std::size_t>> textures;
+    textures.reserve(scene_.figures.size());
     for (const figure::Figure& figure : scene_.figures) {
-        notes_.push_back("the cut-out figure " + figure.rig.name + " is left out, and its joints are written as nodes");
+        textures.push_back(looks_.texturesOf(figure.rig, &notes_));
     }
     meshWeights_.resize(scene_.meshes.size());
     for (std::size_t mesh = 0; mesh < scene_.meshes.size(); mesh++) {
@@ -205,6 +210,8 @@ void Writer::run(const std::string& folder) {
     addLights();
     addNodes();
     addAnimation();
+    addFigures(textures);
+    addScene();
     buffer_.finish();
 }
 
@@ -542,7 +549,7 @@ boost::json::object Writer::primitiveOf(const Mesh& mesh, const Part& part, std:
     for (std::size_t index = 0; index < columns.size(); index++) {
         const Column& column = columns[index];
         const std::size_t accessor = column.name == JOINTS ? buffer_.addJoints(streams[index]) :
-            buffer_.addFloats(streams[index], column.width, Buffer::ARRAY_BUFFER, column.name == "POSITION");
+            buffer_.addFloats(streams[index], column.width, rig::write::Buffer::ARRAY_BUFFER, column.name == "POSITION");
         (column.target ? targets[*column.target] : attributes)[column.name] = accessor;
     }
     boost::json::object primitive{ { "attributes", std::move(attributes) }, { "indices", buffer_.addIndices(indices) },
@@ -592,7 +599,7 @@ std::optional<std::size_t> Writer::addMesh(std::size_t index) {
     }
     // one column for each attribute, each holding the value of every corner
     std::vector<Column> columns = columnsOf(mesh, faceOf);
-    if (std::optional<SkinWriter::Weighed> weighed = skins_.weigh(index)) {
+    if (std::optional<rig::write::Weighed> weighed = skins_.weigh(index)) {
         columns.push_back({ .name = std::string(JOINTS), .width = 4, .numbers = std::move(weighed->joints) });
         columns.push_back({ .name = "WEIGHTS_0", .width = 4, .numbers = std::move(weighed->weights) });
     }
@@ -684,32 +691,49 @@ void Writer::addLights() {
 }
 
 void Writer::addNodes() {
-    boost::json::array nodes;
     std::vector<boost::json::array> children(scene_.nodes.size());
-    boost::json::array roots;
     for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
         const Node& node = scene_.nodes[index];
         if (node.parent && *node.parent < index) {
             children[*node.parent].emplace_back(index);
         } else {
-            roots.emplace_back(index);
+            roots_.emplace_back(index);
         }
-        nodes.push_back(nodeOf(node));
+        nodes_.push_back(nodeOf(node));
     }
-    for (std::size_t index = 0; index < nodes.size(); index++) {
+    for (std::size_t index = 0; index < nodes_.size(); index++) {
         if (!children[index].empty()) {
-            nodes[index].as_object()["children"] = std::move(children[index]);
+            nodes_[index].as_object()["children"] = std::move(children[index]);
         }
     }
-    skins_.place(&nodes, &roots, &document_);
+    // a figure's joints are the joints of the skins its meshes wear
+    const auto held = [this](std::size_t joint) { return joint < scene_.nodes.size(); };
+    for (const figure::Figure& figure : scene_.figures) {
+        if (std::ranges::all_of(figure.joints, held)) {
+            skins_.join(figure.joints);
+        }
+    }
+    skins_.place(&nodes_, &roots_, &document_);
+}
+
+void Writer::addFigures(const std::vector<std::vector<std::size_t>>& textures) {
+    rig::write::Document written{ .root = &document_, .buffer = &buffer_, .nodes = &nodes_, .roots = &roots_ };
+    rig::write::writeFigures(scene_, textures, &written);
+    notes_.insert(notes_.end(), written.notes.begin(), written.notes.end());
+    for (const std::string& extension : written.extensions) {
+        use(extension);
+    }
+}
+
+void Writer::addScene() {
     boost::json::object scene;
-    if (!roots.empty()) {
-        scene["nodes"] = std::move(roots);
+    if (!roots_.empty()) {
+        scene["nodes"] = std::move(roots_);
     }
     document_["scene"] = 0;
     document_["scenes"] = boost::json::array{ std::move(scene) };
-    if (!nodes.empty()) {
-        document_["nodes"] = std::move(nodes);
+    if (!nodes_.empty()) {
+        document_["nodes"] = std::move(nodes_);
     }
 }
 

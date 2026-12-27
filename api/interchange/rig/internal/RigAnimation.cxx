@@ -11,6 +11,7 @@
 #include <api/animation/rig/Clip.h>
 #include <api/animation/rig/Joint.h>
 #include <api/animation/rig/Rig.h>
+#include <api/animation/rig/attachment/LinkedMesh.h>
 #include <api/animation/rig/attachment/Mesh.h>
 #include <api/animation/rig/constraint/Slider.h>
 #include <api/interchange/rig/Events.h>
@@ -68,6 +69,18 @@ rig::Clip::JointChannel::Path pathOf(cgltf_animation_path_type path) {
         return rig::Clip::JointChannel::Path::Translation;
     }
     return rig::Clip::JointChannel::Path::Scale;
+}
+
+/**
+ * The mesh whose targets an attachment's own deform keys weigh: a mesh, or the source of a linked
+ * mesh that does not bend by its source's keys. Null for any other attachment.
+ **/
+const rig::attachment::Mesh* weighed(const rig::Rig& rig, std::uint32_t attachment) {
+    const auto* const linked = std::get_if<rig::attachment::LinkedMesh>(&rig.attachments[attachment]);
+    if (linked != nullptr && linked->sourceDeform) {
+        return nullptr;
+    }
+    return std::get_if<rig::attachment::Mesh>(&rig.attachments[linked != nullptr ? linked->source : attachment]);
 }
 
 };  // namespace
@@ -134,6 +147,9 @@ RigAnimation::Read<void> RigAnimation::channel(const cgltf_animation_channel& ch
     const Read<std::optional<std::string>> keyed = pointerOf(channel);
     if (!keyed) {
         return std::unexpected(keyed.error());
+    }
+    if (!*keyed && channel.target_node == nullptr) {
+        return {};  // glTF has a reader ignore a channel that names no node
     }
     owner_ = ownerOf(channel, *keyed ? pointerParts(**keyed) : std::vector<std::string>());
     if (owner_) {
@@ -223,17 +239,17 @@ std::vector<glm::vec2> RigAnimation::turns(const Sampled& keys, float setup) {
 RigAnimation::Read<void> RigAnimation::weights(const cgltf_animation_channel& channel) {
     const std::string node = channel.target_node != nullptr && channel.target_node->name != nullptr ? channel.target_node->name : "a node";
     const std::optional<std::pair<std::size_t, std::uint32_t>> found = attachmentOf(channel.target_node);
-    const rig::attachment::Mesh* mesh = found ? std::get_if<rig::attachment::Mesh>(&file_->rigs[found->first].attachments[found->second]) : nullptr;
+    const rig::attachment::Mesh* mesh = found ? weighed(file_->rigs[found->first], found->second) : nullptr;
     if (mesh == nullptr) {
         leaveOut("the deform weights of " + node);
         return {};
     }
-    const Read<Sampled> keys = Sampled::read(*channel.sampler, 1, "the mesh '" + node + "'");
+    if (mesh->targets.empty()) {
+        return v3d::type::fail("the deform keys of the mesh '" + node + "' weight targets it does not have");
+    }
+    const Read<Sampled> keys = Sampled::read(*channel.sampler, 1, "the mesh '" + node + "'", mesh->targets.size());
     if (!keys) {
         return std::unexpected(keys.error());
-    }
-    if (mesh->targets.empty() || keys->values.size() != keys->times.size() * keys->perKey() * mesh->targets.size()) {
-        return v3d::type::fail("the deform keys of the mesh '" + node + "' do not weight each of its targets");
     }
     const auto [rig, index] = *found;
     rig::Clip::DeformChannel track;

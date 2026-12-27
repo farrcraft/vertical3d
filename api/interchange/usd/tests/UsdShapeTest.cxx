@@ -29,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -78,7 +79,7 @@ std::size_t notesWith(const std::vector<std::string>& notes, const std::string& 
     return static_cast<std::size_t>(std::ranges::count_if(notes, [&text](const std::string& note) { return note.contains(text); }));
 }
 
-const Mesh& meshOf(const Scene& scene, const std::string& node) {
+const Mesh& meshOf(const Scene& scene, std::string_view node) {
     return scene.meshes[*scene.nodes[nodeCalled(scene, node)].mesh];
 }
 

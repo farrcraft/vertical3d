@@ -39,7 +39,7 @@ is `v3d::type::camera`. Seven libraries sit inside another library's directory: 
 | [`input`](../../api/input/) | Keyboard and mouse devices, and the state of what is held and what changed this frame. |
 | [`interchange`](../../api/interchange/) | Scenes in no format's terms: nodes, polygon meshes, materials, cameras, lights, curves and keys. It opens every glTF file the api reads. See [Interchange.md](Interchange.md). |
 | [`interchange_gltf`](../../api/interchange/gltf/) | Scenes read from and written to glTF, with the materials a file holds translated onto OpenPBR. |
-| [`interchange_rig`](../../api/interchange/rig/) | The engine's glTF extension, `V3D_rig`, read into cut-out rigs with their clips, and into the events and constraints of a model. |
+| [`interchange_rig`](../../api/interchange/rig/) | The engine's glTF extension, `V3D_rig`, read into cut-out rigs with their clips, and into the events and constraints of a model. It writes rigs too. |
 | [`interchange_usd`](../../api/interchange/usd/) | Scenes read from and written to USD, with the materials a stage holds translated onto OpenPBR. It is the one library that links OpenUSD. |
 | [`log`](../../api/log/) | The process log, a thin wrapper over spdlog. |
 | [`material`](../../api/material/) | Materials as plain data: OpenPBR Surface's inputs, each a constant, a texture, a mesh attribute or a pattern's output, and OpenPBR's table of inputs. See [Materials.md](Materials.md). |

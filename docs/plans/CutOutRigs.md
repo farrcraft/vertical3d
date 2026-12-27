@@ -195,7 +195,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [11](#step-11--the-record-rigs-in-files) | The record: rigs in files | `docs/adr` | **0341** | done |
 | [12](#step-12--rigs-read-from-gltf) | Rigs read from glTF | `api/interchange`, `api/asset/media` | 0341, 0313 | done |
 | [13](#step-13--rigs-read-into-the-editor) | Rigs read into the editor | `src/scene/exchange`, `src/command` | 0341, 0332 | open |
-| [14](#step-14--rigs-written-as-gltf) | Rigs written as glTF | `api/interchange/gltf` | 0341, 0313 | open |
+| [14](#step-14--rigs-written-as-gltf) | Rigs written as glTF | `api/interchange/gltf` | 0341, 0313 | done |
 | [15](#step-15--rigs-exported) | Rigs exported from the editor | `src/scene/exchange` | 0341, 0332 | open |
 | [16a](#step-16--the-records-a-figure-in-a-render) | The record: the draw order in a render | `docs/adr` | **0342** | done |
 | [16b](#step-16--the-records-a-figure-in-a-render) | The record: a figure's light | `docs/adr` | **0343** | done |
@@ -1178,6 +1178,25 @@ into one scene.
 
 Cases write a rig with every kind of attachment and read it with `asset::media`, field by field.
 They pass the Khronos validator, and read each fixture, write it and read it again.
+
+**State, 2026-12-26: done.** `gltf::write()` writes a scene's figures.
+[Interchange.md](../api/Interchange.md#rigs-written-as-gltf) has the rules, and what is left out
+with a note.
+
+* **The writer is `api/interchange/rig/write`**, and `writeFigures()` in its `Figures.h` is what
+  the glTF writer calls. The buffer, the influences and the skin's JSON moved there from
+  `gltf/internal/`, so a mesh's skin and a figure's are one code.
+* **The reader changed in four ways.** The deform keys of a mesh with more than one target are read,
+  which it refused. A linked mesh that bends by its own keys is keyed by its own `weights`. A part
+  that turns about z alone keeps the sign of its scale. A channel that names no node is ignored.
+* **The cases** are in `gltf/tests/WriteFigureTest.cxx`, with `SameRig.h` beside it for comparing a
+  rig and a clip field by field.
+* **For step 15.** `Figure::joints` has to name a node for each joint, each beneath its parent's,
+  with the roots beneath one node. A figure without them is left out with a note. A texture of
+  the rig is a file by its whole path, or an image of the scene by its name. The keys of a
+  joint belong in the figure's clips and not in the scene's channels.
+* **Its `verify` objects are clean**: the object of each `.cxx` the step adds or changes.
+* **For step 20a.** The USD writer still leaves a figure out, with its own note.
 
 ### Step 15 — Rigs exported
 

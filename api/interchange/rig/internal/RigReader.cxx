@@ -24,6 +24,7 @@
 #include <api/interchange/rig/Events.h>
 #include <api/interchange/rig/Extension.h>
 #include <api/interchange/rig/Fields.h>
+#include <api/interchange/rig/internal/Named.h>
 #include <api/interchange/rig/internal/RigFile.h>
 #include <api/interchange/rig/internal/RigNodes.h>
 #include <api/interchange/rig/internal/attachment/Extent.h>
@@ -37,7 +38,6 @@
 #include <cstdint>
 #include <cstring>
 #include <expected>
-#include <functional>
 #include <limits>
 #include <map>
 #include <numbers>
@@ -142,6 +142,13 @@ RigReader::Placing RigReader::jointPlacing(const cgltf_node& node, const cgltf_n
         placing.scale = glm::vec2(node.scale[0], node.scale[1]);
     }
     return placing;
+}
+
+RigReader::Placing RigReader::partPlacing(const Holder& holder) {
+    // a node that turns about z alone gives its transform as it is, with the sign of each scale
+    const cgltf_node& node = *holder.node;
+    const bool flat = node.has_rotation == 0 || (node.rotation[0] == 0.0F && node.rotation[1] == 0.0F);
+    return node.parent == holder.joint && flat ? jointPlacing(node, holder.joint, true) : placingOf(localOf(holder));
 }
 
 RigReader::Read<void> RigReader::readRig(const boost::json::object& extension, std::size_t index) {
@@ -321,10 +328,8 @@ RigReader::Read<void> RigReader::slots(const boost::json::object& source) {
         if (*dark) {
             slot.dark = glm::vec3((**dark)[0], (**dark)[1], (**dark)[2]);
         }
-        static const std::map<std::string, rig::Slot::Blend, std::less<>> BLENDS{ { "normal", rig::Slot::Blend::Normal },
-            { "additive", rig::Slot::Blend::Additive }, { "multiply", rig::Slot::Blend::Multiply }, { "screen", rig::Slot::Blend::Screen } };
-        const auto mode = BLENDS.find(blend->value_or("normal"));
-        if (mode == BLENDS.end()) {
+        const auto mode = blends().find(blend->value_or("normal"));
+        if (mode == blends().end()) {
             return v3d::type::fail(named + "'s blend is not normal, additive, multiply or screen");
         }
         slot.blend = mode->second;
@@ -474,7 +479,7 @@ RigReader::Read<rig::Attachment> RigReader::attachmentOf(const Holder& holder, c
         return attachmentFrom(linkedMesh(holder, fields));
     }
     if (type == "point") {
-        const Placing placing = placingOf(glm::inverse(worldOf(holder.joint)) * worldOf(holder.node));
+        const Placing placing = partPlacing(holder);
         return rig::attachment::Point{ .translation = placing.translation, .rotation = placing.rotation };
     }
     Read<rig::attachment::Vertices> points = vertices(holder, fields);
@@ -622,9 +627,19 @@ RigReader::Read<rig::attachment::Images> RigReader::images(const Holder& holder,
     return shown;
 }
 
+glm::mat4 RigReader::localOf(const Holder& holder) {
+    if (holder.node->parent != holder.joint) {
+        return glm::inverse(worldOf(holder.joint)) * worldOf(holder.node);
+    }
+    // a joint scaled to nothing has no inverse to measure from
+    glm::mat4 local(1.0F);
+    cgltf_node_transform_local(holder.node, glm::value_ptr(local));
+    return local;
+}
+
 glm::mat3 RigReader::setupOf(const Holder& holder) const {
     // the node's xy plane into the joint's, and the joint's into the rig's at the setup pose
-    return setup_[nodes_.joints.at(holder.joint)] * attachment::Skinning::flat(glm::inverse(worldOf(holder.joint)) * worldOf(holder.node));
+    return setup_[nodes_.joints.at(holder.joint)] * attachment::Skinning::flat(localOf(holder));
 }
 
 RigReader::Read<rig::attachment::Region> RigReader::region(const Holder& holder, const boost::json::object& fields) {
@@ -664,8 +679,8 @@ RigReader::Read<rig::attachment::Region> RigReader::region(const Holder& holder,
     if (!shown) {
         return std::unexpected(shown.error());
     }
-    const glm::mat4 local = glm::inverse(worldOf(holder.joint)) * worldOf(holder.node);
-    const Placing placing = placingOf(local);
+    const glm::mat4 local = localOf(holder);
+    const Placing placing = partPlacing(holder);
     rig::attachment::Region region;
     region.translation = glm::vec2(local * glm::vec4(centre, 0.0F, 1.0F));
     region.rotation = placing.rotation;

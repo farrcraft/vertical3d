@@ -171,7 +171,7 @@ shows at rest, and plays its joints.
   but the setup attachments of the first skin.
 - **Each animation is a clip.** A joint's translation, rotation and scale are keyed on its node,
   and a deform weight by the mesh node's `weights`. Every other key is a
-  `KHR_animation_pointer` channel.
+  `KHR_animation_pointer` channel. A channel that names no node keys nothing, and is ignored.
 
 ### The extension
 
@@ -220,7 +220,7 @@ type.
 |---|---|---|
 | `region` | a mesh of one quad | `sequence` |
 | `mesh` | a mesh of triangles | `rectangle`, `sequence` |
-| `linkedMesh` | a mesh, for a viewer, whose material gives the texture and colour | `source`: the mesh node it takes its points, uvs, triangles, weights and targets from. `deform`: whether its source's deform keys bend it, default true. `rectangle`, `sequence` |
+| `linkedMesh` | a mesh, for a viewer, whose material gives the texture and colour | `source`: the mesh node it takes its points, uvs, triangles, weights and targets from. `deform`: whether its source's deform keys bend it, default true. When false, the `weights` of its own node do. `rectangle`, `sequence` |
 | `clipping` | no mesh | `vertices`. `end`: the last slot clipped, by index, or -1 for the end of the order, default -1. `outside`: whether the parts outside are kept, default false |
 | `boundingBox` | no mesh | `vertices` |
 | `point` | no mesh, placed by its transform | none |
@@ -355,8 +355,8 @@ then turns each joint a quarter about z so that x runs along the bone, keeping e
 and inverse bind matrix where it was. It writes the rest visibility, the extension, the nodes of
 the attachments that have no Blender object, and the pointer keys. It writes each marker on
 Blender's timeline as a key of the event the marker is named for, at the marker's frame. A marker
-holds a name and a frame alone, so the values a key overrides are written by the script. The editor
-is to write rigs in the same form.
+holds a name and a frame alone, so the values a key overrides are written by the script.
+[The interchange writer](Interchange.md#rigs-written-as-gltf) writes rigs in the same form.
 
 ## Events in glTF
 

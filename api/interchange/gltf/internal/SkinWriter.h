@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <api/interchange/rig/write/Buffer.h>
+#include <api/interchange/rig/write/Weighed.h>
 #include <api/interchange/Scene.h>
 
 #include <cstddef>
@@ -13,8 +15,6 @@
 #include <set>
 #include <string>
 #include <vector>
-
-#include "Buffer.h"
 
 #include <boost/json.hpp>
 
@@ -37,7 +37,7 @@ class SkinWriter final {
     /**
      * @param buffer where the matrices are written, which outlives the writer
      **/
-    SkinWriter(const Scene& scene, Buffer* buffer);
+    SkinWriter(const Scene& scene, rig::write::Buffer* buffer);
 
     /**
      * Work out which nodes wear the skins they name. This comes before any other call.
@@ -48,19 +48,19 @@ class SkinWriter final {
     void plan(std::vector<std::string>* notes);
 
     /**
-     * The joints and weights of a primitive, four of each to a corner.
+     * Put the joints of a skin that something else writes beneath one node, when they have no
+     * ancestor in common. This comes before place().
+     *
+     * @param joints the joints, by their nodes in the scene
      **/
-    struct Weighed {
-        std::vector<float> joints;
-        std::vector<float> weights;
-    };
+    void join(const std::vector<std::size_t>& joints);
 
     /**
      * @param mesh the mesh's index in the scene
      * @return the four largest influences of the point at each of the mesh's corners, with weights
      *         that sum to one, or nothing when no node wears a skin with it
      **/
-    std::optional<Weighed> weigh(std::size_t mesh) const;
+    std::optional<rig::write::Weighed> weigh(std::size_t mesh) const;
 
     /**
      * Write the skins, and give each to a node that holds its mesh.
@@ -78,9 +78,6 @@ class SkinWriter final {
     std::size_t holderOf(std::size_t node) const;
 
  private:
-    /** How many influences glTF's first set gives a point, which is all many readers take. **/
-    static constexpr std::size_t MOST = 4;
-
     /** The joints a short can number, less the one the writer adds. **/
     static constexpr std::size_t MOST_JOINTS = 65535;
 
@@ -103,12 +100,6 @@ class SkinWriter final {
     bool hidden(std::size_t node) const;
 
     /**
-     * Find the tops of the scene that hold the joints of a skin with no ancestor in common, which
-     * have to be put beneath one node.
-     **/
-    void gather(const std::vector<std::size_t>& wearers);
-
-    /**
      * Put a node in the place of the tops that were gathered.
      *
      * @param above the node's index in the document
@@ -123,10 +114,10 @@ class SkinWriter final {
     std::size_t skinFor(std::size_t node, boost::json::array* skins);
 
     const Scene& scene_;
-    Buffer* buffer_;
+    rig::write::Buffer* buffer_;
     std::map<std::size_t, Dressed> dressed_;
     std::vector<bool> worn_;
-    std::set<std::size_t> gathered_;
+    std::set<std::size_t> gathered_;  /**< the tops of the scene to put beneath one node **/
     std::map<std::size_t, std::size_t> holders_;
     /** The skins written, by the scene's skin, the added joint's place and the joint's node. **/
     std::map<std::vector<std::size_t>, std::size_t> written_;

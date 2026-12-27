@@ -56,9 +56,9 @@ class RigConstraints final {
     RigConstraints(const cgltf_data& data, const Joints& joints, v3d::animation::rig::Rig* rig);
 
     /**
-     * Each kind's fields that can be keyed, and what reads one, by its type.
+     * What reads each kind, by its type.
      **/
-    static const std::map<std::string, std::pair<Kind, Reader>, std::less<>>& readers();
+    static const std::map<std::string, Reader, std::less<>>& readers();
 
     /**
      * Give each skin the constraints it owns.

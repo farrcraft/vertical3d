@@ -166,6 +166,11 @@ class RigReader final {
     static glm::vec4 colourOf(const Holder& holder);
 
     /**
+     * An attachment's node in the space of its slot's joint, as the file places the two.
+     **/
+    static glm::mat4 localOf(const Holder& holder);
+
+    /**
      * Points in an attachment's node, in the rig's space at the setup pose: placed in its joint's
      * space by the file, and moved with the joint as the rig sets it up.
      **/
@@ -178,6 +183,11 @@ class RigReader final {
      * child of the space it is placed in, and the matrix between the two otherwise.
      **/
     static Placing jointPlacing(const cgltf_node& node, const cgltf_node* above, bool direct);
+
+    /**
+     * Where an attachment's node stands in the space of its slot's joint.
+     **/
+    static Placing partPlacing(const Holder& holder);
 
     const cgltf_data& data_;
     RigFile* file_;

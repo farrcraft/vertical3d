@@ -124,11 +124,14 @@ namespace v3d::interchange::gltf {
  * coat's colour or a displacement. The colour of a subsurface that is not thin walled is written as
  * the base's, with a note.
  *
- * A cut-out figure is left out with a note, and its joints are written as nodes. Left out too, each
- * with a note: creases, curves, a mesh with no face to write, a mesh's keyed points, and keys on a
- * camera, a light or targets the node does not have. A skin that does not fit its
- * node's mesh, or that no node wears, is left out too. A node that is seen and not
- * rendered is written as rendered, with a note.
+ * Each cut-out figure is a rig of V3D_rig, with a node for each attachment and an animation for
+ * each clip. A tool without the extension shows it at rest and plays its joints. What of it a file
+ * cannot hold has a note.
+ *
+ * Left out, each with a note: creases, curves, a mesh with no face to write, a mesh's keyed
+ * points, and keys on a camera, a light or targets the node does not have. A skin that does not fit
+ * its node's mesh, or that no node wears, is left out too. A node that is seen and not rendered is
+ * written as rendered, with a note.
  *
  * @param scene the scene to write
  * @param path the file to write, whose extension is .glb or .gltf

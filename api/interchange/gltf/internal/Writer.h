@@ -14,6 +14,7 @@
 #include <api/interchange/mesh/Attribute.h>
 #include <api/interchange/mesh/Target.h>
 #include <api/interchange/Node.h>
+#include <api/interchange/rig/write/Buffer.h>
 #include <api/interchange/Scene.h>
 
 #include <array>
@@ -24,7 +25,6 @@
 #include <string_view>
 #include <vector>
 
-#include "Buffer.h"
 #include "Looks.h"
 #include "SkinWriter.h"
 
@@ -102,7 +102,22 @@ class Writer final {
     /** Triangles, each of three of a mesh's corners. **/
     using Triangles = std::vector<std::array<std::size_t, 3>>;
 
+    /**
+     * Make a node of each of the scene's, and give the skins to those that wear them.
+     **/
     void addNodes();
+
+    /**
+     * Add the scene's cut-out figures to its nodes.
+     *
+     * @param textures by figure, and by image of its rig: the image's texture
+     **/
+    void addFigures(const std::vector<std::vector<std::size_t>>& textures);
+
+    /**
+     * Put the nodes in the document, under its one scene.
+     **/
+    void addScene();
 
     /**
      * @return a node as glTF holds it, without its children
@@ -257,7 +272,9 @@ class Writer final {
     const Scene& scene_;
     Looks looks_;
     boost::json::object document_;
-    Buffer buffer_;
+    boost::json::array nodes_;
+    boost::json::array roots_;  /**< the nodes at the top of the scene **/
+    rig::write::Buffer buffer_;
     SkinWriter skins_;
     std::vector<std::string> notes_;
     std::vector<std::optional<std::size_t>> meshes_;

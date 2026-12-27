@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <string>
@@ -20,7 +21,7 @@
 #include <glm/mat4x4.hpp>
 #include <glm/vec4.hpp>
 
-namespace v3d::interchange::gltf::internal {
+namespace v3d::interchange::rig::write {
 
 namespace {
 
@@ -30,6 +31,7 @@ constexpr std::int64_t ELEMENT_ARRAY_BUFFER = 34963;
  * The numbers glTF gives an accessor's component types.
  **/
 constexpr std::int64_t FLOAT = 5126;
+constexpr std::int64_t UNSIGNED_BYTE = 5121;
 constexpr std::int64_t UNSIGNED_SHORT = 5123;
 constexpr std::int64_t UNSIGNED_INT = 5125;
 
@@ -105,6 +107,16 @@ std::size_t Buffer::addJoints(const std::vector<float>& joints) {
     return add("accessors", { { "bufferView", view }, { "componentType", UNSIGNED_SHORT }, { "count", shorts.size() / 4 }, { "type", "VEC4" } });
 }
 
+std::size_t Buffer::addWholes(const std::vector<std::uint16_t>& values) {
+    const bool small = std::ranges::all_of(values, [](std::uint16_t value) { return value <= std::numeric_limits<std::uint8_t>::max(); });
+    std::vector<std::uint8_t> bytes;
+    if (small) {
+        std::ranges::transform(values, std::back_inserter(bytes), [](std::uint16_t value) { return static_cast<std::uint8_t>(value); });
+    }
+    const std::size_t view = addView(small ? bytesOf(bytes) : bytesOf(values), std::nullopt);
+    return add("accessors", { { "bufferView", view }, { "componentType", small ? UNSIGNED_BYTE : UNSIGNED_SHORT }, { "count", values.size() }, { "type", "SCALAR" } });
+}
+
 std::size_t Buffer::addMatrices(const std::vector<glm::mat4>& matrices) {
     std::vector<float> numbers;
     numbers.reserve(matrices.size() * 16);
@@ -132,4 +144,4 @@ const std::string& Buffer::bytes() const {
     return bytes_;
 }
 
-};  // namespace v3d::interchange::gltf::internal
+};  // namespace v3d::interchange::rig::write

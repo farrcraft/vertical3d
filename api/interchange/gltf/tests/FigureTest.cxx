@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -96,7 +97,7 @@ void keyTranslation(json::object& document, std::size_t node) {
     channels.push_back(json::object{ { "sampler", sampler }, { "target", { { "node", node }, { "path", "translation" } } } });
 }
 
-const Node& nodeNamed(const Scene& scene, const std::string& name) {
+const Node& nodeNamed(const Scene& scene, std::string_view name) {
     return scene.nodes[v3d::interchange::test::nodeCalled(scene, name)];
 }
 
@@ -327,15 +328,6 @@ BOOST_AUTO_TEST_CASE(a_model_with_no_rig_has_no_figure) {
     BOOST_TEST(read.scene.figures.empty());
     BOOST_TEST(read.scene.meshes.size() == 9U);
     BOOST_TEST(nodeNamed(read.scene, "head").parent.has_value());
-}
-
-/** Until a writer writes one, it says that it leaves a figure out. **/
-BOOST_AUTO_TEST_CASE(a_figure_that_is_not_written_is_noted) {
-    const Scene scene = imported(FIGURE, unchanged).scene;
-    boost::filesystem::create_directories("written");
-    const auto wrote = v3d::interchange::gltf::write(scene, "written/figure.glb", {});
-    BOOST_REQUIRE(wrote.has_value());
-    BOOST_TEST(std::ranges::contains(*wrote, "the cut-out figure figure is left out, and its joints are written as nodes"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -106,6 +106,27 @@ Read<std::vector<Event::Key>> rigKeysOf(const boost::json::object& rig, const st
     return keys;
 }
 
+/**
+ * Give an object the values a key holds, which valuesOf() reads.
+ **/
+void write(const Event::Key& values, boost::json::object* object) {
+    if (values.integer) {
+        (*object)["integer"] = *values.integer;
+    }
+    if (values.number) {
+        (*object)["number"] = *values.number;
+    }
+    if (values.text) {
+        (*object)["text"] = *values.text;
+    }
+    if (values.volume) {
+        (*object)["volume"] = *values.volume;
+    }
+    if (values.balance) {
+        (*object)["balance"] = *values.balance;
+    }
+}
+
 };  // namespace
 
 Read<std::vector<Event>> readEvents(const boost::json::object& holder) {
@@ -136,6 +157,40 @@ Read<EventKeys> readEventKeys(const cgltf_animation& animation) {
         return std::unexpected(rigs.error());
     }
     return EventKeys{ .model = std::move(*model), .rigs = std::move(*rigs) };
+}
+
+void writeEvents(const std::vector<Event>& events, boost::json::object* holder) {
+    boost::json::array written;
+    for (const Event& event : events) {
+        const Event::Values usual;
+        const Event::Values& own = event.defaults;
+        boost::json::object made{ { "name", event.name } };
+        if (!event.sound.empty()) {
+            made["sound"] = event.sound;
+        }
+        // a value an event holds without one is left out
+        write({ .integer = own.integer != usual.integer ? std::optional(own.integer) : std::nullopt,
+            .number = own.number != usual.number ? std::optional(own.number) : std::nullopt,
+            .text = own.text != usual.text ? std::optional(own.text) : std::nullopt,
+            .volume = own.volume != usual.volume ? std::optional(own.volume) : std::nullopt,
+            .balance = own.balance != usual.balance ? std::optional(own.balance) : std::nullopt }, &made);
+        written.push_back(std::move(made));
+    }
+    if (!written.empty()) {
+        (*holder)["events"] = std::move(written);
+    }
+}
+
+void writeEventKeys(const std::vector<Event::Key>& keys, boost::json::object* holder) {
+    boost::json::array written;
+    for (const Event::Key& key : keys) {
+        boost::json::object made{ { "time", key.time }, { "event", key.event } };
+        write(key, &made);
+        written.push_back(std::move(made));
+    }
+    if (!written.empty()) {
+        (*holder)["events"] = std::move(written);
+    }
 }
 
 };  // namespace v3d::interchange::rig

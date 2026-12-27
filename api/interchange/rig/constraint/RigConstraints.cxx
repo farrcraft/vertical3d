@@ -39,6 +39,7 @@
 #include "Fields.h"
 #include "Joints.h"
 #include "Kind.h"
+#include "RigKinds.h"
 #include "Words.h"
 
 namespace v3d::interchange::rig::constraint {
@@ -53,75 +54,6 @@ using rigs::constraint::Physics;
 using rigs::constraint::Slider;
 using rigs::constraint::Transform;
 using v3d::animation::constraint::Space;
-using Value = Kind::Value;
-
-constexpr std::array<Value, 5> IK{ {
-    { .field = "softness", .index = Ik::SOFTNESS },
-    { .field = "bend", .index = Ik::BEND, .width = 0 },
-    { .field = "compress", .index = Ik::COMPRESS, .width = 0 },
-    { .field = "stretch", .index = Ik::STRETCH, .width = 0 },
-    { .field = "uniform", .index = Ik::UNIFORM, .width = 0 },
-} };
-
-constexpr std::array<Value, 9> TRANSFORM{ {
-    { .field = "translation", .index = Transform::TRANSLATION, .width = 2 },
-    { .field = "rotation", .index = Transform::ROTATION },
-    { .field = "scale", .index = Transform::SCALE, .width = 2 },
-    { .field = "shear", .index = Transform::SHEAR },
-    { .field = "offsetTranslation", .index = Transform::OFFSET_TRANSLATION, .width = 2 },
-    { .field = "offsetRotation", .index = Transform::OFFSET_ROTATION },
-    { .field = "offsetScale", .index = Transform::OFFSET_SCALE, .width = 2 },
-    { .field = "offsetShear", .index = Transform::OFFSET_SHEAR, .width = 2 },
-    { .field = "add", .index = Transform::ADD, .width = 0 },
-} };
-
-constexpr std::array<Value, 6> MAPPING{ {
-    { .field = "inputStart", .index = Mapping::INPUT_START },
-    { .field = "inputEnd", .index = Mapping::INPUT_END },
-    { .field = "outputStart", .index = Mapping::OUTPUT_START },
-    { .field = "outputEnd", .index = Mapping::OUTPUT_END },
-    { .field = "add", .index = Mapping::ADD, .width = 0 },
-    { .field = "clamp", .index = Mapping::CLAMP, .width = 0 },
-} };
-
-constexpr std::array<Value, 5> PATH{ {
-    { .field = "position", .index = Path::POSITION },
-    { .field = "spacing", .index = Path::SPACING },
-    { .field = "translation", .index = Path::TRANSLATION, .width = 2 },
-    { .field = "rotation", .index = Path::ROTATION },
-    { .field = "offset", .index = Path::OFFSET },
-} };
-
-constexpr std::array<Value, 11> PHYSICS{ {
-    { .field = "inertia", .index = Physics::INERTIA },
-    { .field = "strength", .index = Physics::STRENGTH },
-    { .field = "damping", .index = Physics::DAMPING },
-    { .field = "mass", .index = Physics::MASS },
-    { .field = "wind", .index = Physics::WIND },
-    { .field = "gravity", .index = Physics::GRAVITY },
-    { .field = "limit", .index = Physics::LIMIT },
-    { .field = "translation", .index = Physics::TRANSLATION, .width = 2 },
-    { .field = "rotation", .index = Physics::ROTATION },
-    { .field = "scale", .index = Physics::SCALE },
-    { .field = "shear", .index = Physics::SHEAR },
-} };
-
-constexpr std::array<Value, 7> SLIDER{ {
-    { .field = "time", .index = Slider::TIME },
-    { .field = "inputStart", .index = Slider::INPUT_START },
-    { .field = "inputEnd", .index = Slider::INPUT_END },
-    { .field = "timeStart", .index = Slider::TIME_START },
-    { .field = "timeEnd", .index = Slider::TIME_END },
-    { .field = "add", .index = Slider::ADD, .width = 0 },
-    { .field = "loop", .index = Slider::LOOP, .width = 0 },
-} };
-
-const std::map<std::string, Mapping::Property, std::less<>>& properties() {
-    using Property = Mapping::Property;
-    static const std::map<std::string, Property, std::less<>> PROPERTIES{ { "translationX", Property::TranslationX }, { "translationY", Property::TranslationY },
-        { "rotation", Property::Rotation }, { "scaleX", Property::ScaleX }, { "scaleY", Property::ScaleY }, { "shearY", Property::ShearY } };
-    return PROPERTIES;
-}
 
 };  // namespace
 
@@ -132,14 +64,14 @@ RigConstraints::RigConstraints(const cgltf_data& data, const Joints& joints, rig
     rest_.start(*rig, rigs::rest(*rig));
 }
 
-const std::map<std::string, std::pair<Kind, RigConstraints::Reader>, std::less<>>& RigConstraints::readers() {
-    static const std::map<std::string, std::pair<Kind, Reader>, std::less<>> READERS{
-        { "ik", { { .type = "ik", .values = IK }, &RigConstraints::readIk } },
-        { "transform", { { .type = "transform", .values = TRANSFORM }, &RigConstraints::readTransform } },
-        { "mapping", { { .type = "mapping", .values = MAPPING }, &RigConstraints::readMapping } },
-        { "path", { { .type = "path", .values = PATH }, &RigConstraints::readPath } },
-        { "physics", { { .type = "physics", .values = PHYSICS, .springs = true }, &RigConstraints::readPhysics } },
-        { "slider", { { .type = "slider", .values = SLIDER }, &RigConstraints::readSlider } },
+const std::map<std::string, RigConstraints::Reader, std::less<>>& RigConstraints::readers() {
+    static const std::map<std::string, Reader, std::less<>> READERS{
+        { "ik", &RigConstraints::readIk },
+        { "transform", &RigConstraints::readTransform },
+        { "mapping", &RigConstraints::readMapping },
+        { "path", &RigConstraints::readPath },
+        { "physics", &RigConstraints::readPhysics },
+        { "slider", &RigConstraints::readSlider },
     };
     return READERS;
 }
@@ -178,8 +110,8 @@ void RigConstraints::readTransform(Fields* fields) {
 void RigConstraints::readMapping(Fields* fields) {
     using Property = Mapping::Property;
     rig_->constraints.push_back(boost::make_shared<const Mapping>(Mapping::Settings{ .name = fields->word("name"), .source = fields->joint("source"),
-        .from = fields->choice("sourceProperty", properties(), Property::TranslationX), .sourceSpace = fields->choice("sourceSpace", spaces(), Space::Local),
-        .joint = fields->joint("joint"), .to = fields->choice("jointProperty", properties(), Property::TranslationX),
+        .from = fields->choice("sourceProperty", rigProperties(), Property::TranslationX), .sourceSpace = fields->choice("sourceSpace", spaces(), Space::Local),
+        .joint = fields->joint("joint"), .to = fields->choice("jointProperty", rigProperties(), Property::TranslationX),
         .jointSpace = fields->choice("jointSpace", spaces(), Space::Local), .weight = fields->number("weight", 1.0F),
         .inputStart = fields->number("inputStart", 0.0F), .inputEnd = fields->number("inputEnd", 1.0F),
         .outputStart = fields->number("outputStart", 0.0F), .outputEnd = fields->number("outputEnd", 1.0F),
@@ -220,7 +152,7 @@ void RigConstraints::readSlider(Fields* fields) {
         .timeStart = fields->number("timeStart", 0.0F), .timeEnd = fields->numberIf("timeEnd"), .on = fields->flag("on", true),
         .add = fields->flag("add", false), .loop = fields->flag("loop", false) };
     if (const std::optional<std::uint16_t> source = fields->jointIf("source")) {
-        settings.source = Slider::Source{ .joint = *source, .property = fields->choice("sourceProperty", properties(), Mapping::Property::TranslationX),
+        settings.source = Slider::Source{ .joint = *source, .property = fields->choice("sourceProperty", rigProperties(), Mapping::Property::TranslationX),
             .space = fields->choice("sourceSpace", spaces(), Space::Local) };
     }
     found_.sliders.push_back({ .constraint = rig_->constraints.size(),
@@ -255,15 +187,16 @@ std::expected<void, v3d::type::Failure> RigConstraints::readOne(const boost::jso
     const std::string what = calledAt(object, found_.kinds.size());
     Fields fields(object, joints_, what);
     const std::string type = fields.word("type");
-    const auto kind = readers().find(type);
-    if (kind == readers().end()) {
+    const auto reader = readers().find(type);
+    const Kind* kind = rigKind(type);
+    if (reader == readers().end() || kind == nullptr) {
         return v3d::type::fail(what + " is of the type '" + type + "', which a rig does not hold");
     }
-    (this->*kind->second.second)(&fields);
+    (this->*reader->second)(&fields);
     if (Read<void> done = fields.checked(); !done) {
         return done;
     }
-    found_.kinds.push_back(kind->second.first);
+    found_.kinds.push_back(*kind);
     return {};
 }
 

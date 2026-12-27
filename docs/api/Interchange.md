@@ -2,13 +2,14 @@
 
 `api/interchange` (`v3dlib_interchange`, namespace `v3d::interchange`) holds a scene in terms of no
 format. Two libraries beside it read one from a file another tool wrote, and write one for
-another tool to read. A third reads the cut-out rigs of a glTF file:
+another tool to read. A third reads and writes the cut-out rigs of a glTF file:
 
 - `v3dlib_interchange_gltf`, in `api/interchange/gltf`, reads and writes glTF.
 - `v3dlib_interchange_usd`, in `api/interchange/usd`, reads and writes USD, and is the one library
   that links OpenUSD.
-- `v3dlib_interchange_rig`, in `api/interchange/rig`, reads [rigs](#rigs-in-gltf). It links
-  neither MaterialX nor OpenUSD, so a game's loader uses it too.
+- `v3dlib_interchange_rig`, in `api/interchange/rig`, reads [rigs](#rigs-in-gltf) and
+  [writes them](#rigs-written-as-gltf). It links neither MaterialX nor OpenUSD, so a game's loader
+  uses it too.
 
 The first two translate a file's materials through
 [material_materialx](Materials.md#translations-onto-openpbr), so both link MaterialX. The editor
@@ -368,17 +369,19 @@ What it writes:
   `zfar`.
 - **Lights.** `KHR_lights_punctual`, with a point or spot light's power times 683 lumens per
   watt as candela, and a distant light's as lux.
-- **Animation.** One animation holds every channel, each with its keys and its interpolation. A
-  channel on a camera's lens or a light's emission is written through `KHR_animation_pointer`,
-  one channel for each property it keys. `Magnification` is `xmag` and `ymag`, `Clipping` is
-  `znear` and `zfar`, and `Cone` is the outer and inner cone angles. A node's keyed weights are a
-  `weights` channel with their own interpolation.
+- **Cut-out figures.** Each figure is a rig of `V3D_rig`, as [below](#rigs-written-as-gltf). Its
+  clips are animations after the scene's own.
+- **Animation.** One animation holds every channel of the scene, each with its keys and its
+  interpolation. A channel on a camera's lens or a light's emission is written through
+  `KHR_animation_pointer`, one channel for each property it keys. `Magnification` is `xmag` and
+  `ymag`, `Clipping` is `znear` and `zfar`, and `Cone` is the outer and inner cone angles. A node's
+  keyed weights are a `weights` channel with their own interpolation.
 
 Left out, each with a note:
 
-- a cut-out figure. Its joints are written as the nodes they are, without its keys
 - creases, which glTF cannot hold
 - curves
+- a cut-out figure, or a part of one, that a file cannot hold, as [below](#rigs-written-as-gltf)
 - a mesh's keyed points, which glTF has no form for. The mesh is written at rest
 - a target that does not hold one offset for each point, which is written as one that moves nothing
 - keyed weights that do not match the targets of a mesh their node holds
@@ -406,6 +409,56 @@ for (const std::string& note : *written) {
 ```
 
 Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md)
+
+### Rigs written as glTF
+
+`rig::write::writeFigures()`
+([api/interchange/rig/write/Figures.h](../../api/interchange/rig/write/Figures.h)) adds a scene's
+figures to the document the glTF writer makes, in the form of
+[Models.md](Models.md#cut-out-rigs-in-gltf). What it writes, `rig::read()` gives again: the same
+joints, slots, attachments, skins, events, constraints and clips, in the same order.
+
+- **Joints.** The rig places each joint's node in the plane, and the node keeps its depth. The
+  joint's shear, inheritance and length are in `V3D_rig`. A joint with a node between it and its
+  parent stays where its node is, and its keys are left out.
+- **Attachments.** Each is a node with the name its slot has for it. One that several skins give by
+  that name is one node. One that a later skin gives has the skin's name after its own, as
+  `body.armour`.
+- **Weighted attachments.** They are skinned by all the rig's joints, through the code that writes a
+  scene's skins, with the four largest influences of each point. A skinned mesh is at the top of the
+  scene, since glTF places it by its joints alone. Its matrices make up for the shear and the
+  inheritance the nodes lack, so a viewer stands it right at the setup pose.
+- **A joint with no size at rest.** Nothing can be measured from it, so points on it are written as
+  weighted to it alone. They play as they did.
+- **Images.** Each image file is one image and one texture, which a scene's materials share. A mesh
+  whose uvs do not reach its image's edges has a `rectangle`. One whose uvs pass them has a larger
+  image, on which its uvs show the same texels.
+- **Materials.** Attachments that show one texture in one colour share a material. A figure that is
+  not `lit` has `KHR_materials_unlit` on each, so that a viewer shows its own colours.
+- **Clips.** Each is an animation of its name. A turn of half a circle or more between two keys
+  gains keys between them, since a quaternion turns the short way. The angle is the same at every
+  time. A clip of events alone has one channel that names no node, since glTF asks for a channel.
+- **A slot's attachment keys** are written on one node for each name. That is the first skin's, or
+  the first skin's that has the name.
+
+Left out, each with a note:
+
+- a figure whose joints are not nodes of the scene beneath each other as its rig has them, or whose
+  root joints are not children of one node. Its nodes are written as any other is
+- an attachment that has no size or no points, whose arrays do not match, or that shows an image
+  the rig does not hold
+- a constraint that `rig::read()` would refuse, such as one whose target moves with a joint it
+  poses, or a slider with no clip. Its keys go with it
+- keys whose times do not rise from 0, or that do not each have a value
+- keys of one number of a pair, such as a constraint's x and y, at other times than the other's
+- a clip that then has no keys
+
+A slider's clip that is not one of the figure's is written as one more of its clips, with a note. A
+mirrored image is written the right way round, with a note. An image that cannot be read has a
+note, and its parts have a texture without one.
+
+Background: [ADR-0341](../adr/scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md),
+[ADR-0313](../adr/scene/0313-animation-cut-out-rigs-are-gltf-with-an-engine-extension.md)
 
 ### Materials written as glTF
 

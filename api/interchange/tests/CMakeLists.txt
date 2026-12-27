@@ -1,6 +1,7 @@
 # The neutral scene, and what every reader shares. None of it needs a window or a device.
 v3d_add_test(interchange
 	"TestMain.cxx"
+	"InfluenceTest.cxx"
 	"RescaleFigureTest.cxx"
 	"RescaleTest.cxx"
 	"SceneTest.cxx")

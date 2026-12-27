@@ -50,12 +50,22 @@ const std::map<std::string, v3d::animation::constraint::Space, std::less<>>& spa
 v3d::animation::constraint::Layout layoutOf(Fields* fields);
 
 /**
+ * Give a constraint the fields layoutOf() reads a layout from.
+ **/
+void write(const v3d::animation::constraint::Layout& layout, boost::json::object* constraint);
+
+/**
  * How a joint springs.
  *
  * @param fields the constraint, whose fields are read
  * @param usual what a field left out is
  **/
 v3d::animation::constraint::Physics::Tuning tuningOf(Fields* fields, const v3d::animation::constraint::Physics::Tuning& usual);
+
+/**
+ * Give a constraint the fields tuningOf() reads a tuning from.
+ **/
+void write(const v3d::animation::constraint::Physics::Tuning& tuning, boost::json::object* constraint);
 
 /**
  * Refuse a chain for inverse kinematics that is not one joint, or two with the second below the

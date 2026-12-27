@@ -15,7 +15,11 @@
 #include <boost/json.hpp>
 #include <glm/mat4x4.hpp>
 
-namespace v3d::interchange::gltf::internal {
+/**
+ * Writes cut-out figures into a glTF document that something else makes the rest of, and holds what
+ * the two write alike: the buffer, a skin and the influences of its points.
+ **/
+namespace v3d::interchange::rig::write {
 
 /**
  * The one buffer of a glTF document, and the views and accessors that read it. Each is added to the
@@ -59,6 +63,12 @@ class Buffer final {
     std::size_t addJoints(const std::vector<float>& joints);
 
     /**
+     * Add an accessor of whole numbers, one to an element. It is of bytes when each fits in one,
+     * and of shorts otherwise.
+     **/
+    std::size_t addWholes(const std::vector<std::uint16_t>& values);
+
+    /**
      * Add an accessor of matrices that move, turn and scale, as a skin's are.
      **/
     std::size_t addMatrices(const std::vector<glm::mat4>& matrices);
@@ -82,4 +92,4 @@ class Buffer final {
     std::string bytes_;
 };
 
-};  // namespace v3d::interchange::gltf::internal
+};  // namespace v3d::interchange::rig::write

@@ -31,11 +31,14 @@ struct Sampled final {
     /**
      * The keys of a sampler, each the given number of floats.
      *
+     * @param width how many numbers a value has
      * @param what names what the keys are of, for the reason they are refused
+     * @param run how many values stand for one, as a mesh's weights do, one for each of its targets
      * @return the keys, at least one, or why not: they have no times, their times do not rise, or
-     *         they are not each a value of that width
+     *         they do not each have as many values of that width
      **/
-    static std::expected<Sampled, v3d::type::Failure> read(const cgltf_animation_sampler& sampler, std::size_t width, const std::string& what);
+    static std::expected<Sampled, v3d::type::Failure> read(const cgltf_animation_sampler& sampler, std::size_t width, const std::string& what,
+        std::size_t run = 1);
 
     /**
      * Keys of a whole number or a choice, which cannot be mixed.

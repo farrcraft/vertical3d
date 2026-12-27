@@ -22,7 +22,7 @@ using Interpolation = v3d::animation::Channel::Interpolation;
 
 };  // namespace
 
-std::expected<Sampled, v3d::type::Failure> Sampled::read(const cgltf_animation_sampler& sampler, std::size_t width, const std::string& what) {
+std::expected<Sampled, v3d::type::Failure> Sampled::read(const cgltf_animation_sampler& sampler, std::size_t width, const std::string& what, std::size_t run) {
     Sampled keys;
     keys.width = width;
     switch (sampler.interpolation) {
@@ -47,7 +47,7 @@ std::expected<Sampled, v3d::type::Failure> Sampled::read(const cgltf_animation_s
         return v3d::type::fail("the keys of " + what + " are not " + std::to_string(width) + " numbers each");
     }
     keys.values = floats(*sampler.output);
-    if (keys.values.size() != keys.times.size() * width * keys.perKey()) {
+    if (keys.values.size() != keys.times.size() * width * keys.perKey() * run) {
         return v3d::type::fail("the keys of " + what + " do not each have a value");
     }
     return keys;
