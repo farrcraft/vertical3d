@@ -325,6 +325,7 @@ reported, so the table lists only tags in use.
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
 | [0336](editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) | Editor: a skin blends linearly or by dual quaternions |
+| [0337](editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) | Editor: automatic weights measure distance inside the mesh |
 | [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig |
 | [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
@@ -504,6 +505,7 @@ reported, so the table lists only tags in use.
 |---|---|
 | [0010](rendering/0010-meshes-owned-by-the-app-that-built-them.md) | Meshes: owned by the app that built them |
 | [0065](rendering/0065-meshes-shared-registry-keyed-by-path.md) | Meshes: shared registry keyed by path |
+| [0337](editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) | Editor: automatic weights measure distance inside the mesh |
 
 ### models
 
@@ -766,6 +768,7 @@ reported, so the table lists only tags in use.
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups |
 | [0336](editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) | Editor: a skin blends linearly or by dual quaternions |
+| [0337](editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) | Editor: automatic weights measure distance inside the mesh |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 
 ### swapchain

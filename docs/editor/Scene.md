@@ -347,6 +347,12 @@ surface, mixed from the three points of the triangle it is in:
 | `transfer(mesh, points, from, toSource, locked)` | Gives points the weights of another mesh. `toSource` takes a point from the mesh's space to the other's. Groups match by name, and those the mesh does not have are added. Each point leaves every unlocked group its new weights are not in |
 | `mirror(mesh, points, from, to, plane, locked)` | Gives points, in one group, the weight another group has at their reflection in a plane. With one group for both, the points given take the other side's weights |
 
+**From joints**, in `Automatic.h`. No command uses it yet:
+
+| Function | Does |
+|---|---|
+| `automatic(mesh, points, joints, spread, locked)` | Weighs points by each joint's distance through the inside of the mesh, on a grid of cells. Reports the joints outside the mesh and the points no joint reaches |
+
 **One point's list**, in `Lists.h`. A writer or a preview that is held to a few influences uses
 these, so that each keeps the same ones:
 
@@ -377,6 +383,8 @@ Group, Normalize and Smooth. Select > Unweighted Points selects the points in no
   weight of 1 there. A script can leave the sums as they fall.
 - **A group taken out** leaves the points that were in it with their other weights, which are scaled
   to sum to one.
+- **Skins keep up with the groups.** Every [skin](#skins) of every item that shows the geometry
+  follows a group under its new name, and gives up one that is taken out. An undo puts both back.
 - **Locked groups are named for each command.** The document does not hold which groups are locked.
 - **A change is one `command::weight::Change`**, made by a function in `src/command/weight/` and
   done by `Document::weigh()`. It holds the geometry's groups and attributes from before the change
@@ -1075,6 +1083,8 @@ cannot call a function named `delete`, so the command is `remove`.
 - **A copy** goes beneath its original's parent, where the original is, and becomes the selection.
   It holds what the original holds, its curves too. Its geometry is its own, and its deformers have
   ids of their own. Its materials and the image files are the scene's, which it shares.
+- **A copied skin** follows the copies of the joints that were copied with its mesh, and the
+  originals of the others. A mesh copied with its whole skeleton is then a character of its own.
 - **A copied figure** has slots, attachments and skins of its own, and its joints keep their names
   in the rig.
 - **A copied joint** takes copies of the slots on it and beneath it, to the front of the figure's
@@ -1085,8 +1095,11 @@ cannot call a function named `delete`, so the command is `remove`.
 - **A deleted joint** takes the slots on it and beneath it out of its figure, with their attachments
   and what the skins hold of them. The message counts them, and names
   [the meshes that were linked or bound](#meshes-of-a-figure) to what went.
+- **A deleted joint that a skin follows** leaves its weight group with no joint. The weights stay,
+  and the message names the skins.
 - **An undo of a deletion** puts every item back in its place in the scene's order, with its parent,
-  its curves and its slots. Materials and image files stay in the scene all along.
+  its curves, its slots and what its skins follow. Materials and image files stay in the scene all
+  along.
 
 ### Deformers
 
@@ -1187,6 +1200,35 @@ was bound at, which the first bind's matrix gives. A mesh scaled along one axis 
 without a shear, and a scale on what holds both the mesh and its joints changes nothing. Where
 joints are scaled apart, the split also depends on the origin, which is the mesh item's. OpenUSD
 takes its skeleton's, so the two agree there only when the origins do.
+
+#### Binding a skin
+
+Modify > Skin > Bind to Joints and the commands in [Scripting.md](Scripting.md#skins) change what a
+skin follows. Each is one `command::skin::Change`, made by one of its functions and done by
+`Document::deform()`.
+
+- **`bind()` binds at the pose shown.** The mesh is then as it was modelled, wherever its joints
+  stand. An item with no skin is given one after its other deformers. The skin follows the joints it
+  is given and no other.
+- **Each joint has a weight group.** One the skin follows already keeps its groups. Any other takes
+  the group of its own name, which is added when the geometry does not have it.
+- **A point in none of these groups goes wholly to the nearest joint.** That is the joint whose bone
+  is nearest it. The bones are those a view draws, from the joint to each joint beneath it, or to
+  its own tip when there is none. Where two are as near, the first joint given has the point.
+- **Weights are kept.** A point that is in one of the skin's groups keeps its weights, so a mesh
+  that is bound again, or bound after an unbind, keeps what was painted. The weights in every other
+  group stay too, because another item that shows the geometry may follow them. Such a point's
+  weights can then sum to more than one, which moves nothing, since a skin reads only its own
+  groups.
+- **`unbind()` takes every joint from a skin.** The skin moves nothing, and keeps its place in the
+  stack and its method. The geometry keeps its groups and weights. `command::Deform::remove()` takes
+  the skin itself out.
+- **`map()` gives one group a joint, or none.** A joint the skin follows already is bound where it
+  stood at the bind. Any other is bound as it stands, so map one while the skeleton is in the pose
+  the mesh was bound in.
+- **What is refused.** A skin follows the [joints](#joints) of the scene, and not
+  [2D joints](#2d-joints), which bend the meshes of their own figure. A mesh or a joint that is
+  scaled to nothing cannot be bound.
 
 Background: [ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md),
 [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)

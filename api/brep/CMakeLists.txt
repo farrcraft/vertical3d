@@ -5,7 +5,8 @@ v3d_add_api_library(brep "BRep.h" "BRep.cxx" "Attributes.h" "Attributes.cxx" "As
 	"internal/Candidate.h" "internal/Carried.h" "internal/CornerSources.h" "internal/Copies.h" "internal/CubeFace.h" "internal/Faces.h" "internal/Fans.h" "internal/Fans.cxx" "internal/Kept.h" "internal/Merged.h" "internal/Outline.h" "internal/Quad.h" "internal/Rim.h" "internal/Sides.h" "internal/Smoothing.h"
 	"internal/Welder.h" "internal/Welder.cxx"
 	"weight/Influence.h" "weight/Lists.h" "weight/Lists.cxx" "weight/Groups.h" "weight/Groups.cxx" "weight/Edit.h" "weight/Edit.cxx" "weight/Transfer.h" "weight/Transfer.cxx"
-	"weight/internal/Editor.h" "weight/internal/Editor.cxx" "weight/internal/Surface.h" "weight/internal/Surface.cxx")
+	"weight/Automatic.h" "weight/Automatic.cxx" "weight/Bones.h" "weight/Spread.h" "weight/Weighed.h"
+	"weight/internal/Cells.h" "weight/internal/Cells.cxx" "weight/internal/Editor.h" "weight/internal/Editor.cxx" "weight/internal/Paths.h" "weight/internal/Paths.cxx" "weight/internal/Surface.h" "weight/internal/Surface.cxx")
 
 target_link_libraries(v3dlib_brep PUBLIC v3dlib_type glm::glm)
 

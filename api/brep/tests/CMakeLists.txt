@@ -12,6 +12,7 @@ v3d_add_test(brep
 	"FaceTest.cxx"
 	"HalfEdgeTest.cxx"
 	"VertexTest.cxx"
+	"weight/AutomaticTest.cxx"
 	"weight/CarryTest.cxx"
 	"weight/EditTest.cxx"
 	"weight/GroupsTest.cxx"

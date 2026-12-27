@@ -382,6 +382,7 @@ The next record is ADR-0345.
 | [0334](editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md) | Editor: a joint is keyed from its rest, each skin keeps its bind | accepted | editor, animation, skinning |
 | [0335](editor/0335-editor-weights-are-an-attribute-listing-each-points-groups.md) | Editor: weights are an attribute listing each point's groups | accepted | editor, skinning, files |
 | [0336](editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) | Editor: a skin blends linearly or by dual quaternions | accepted | editor, skinning, interchange |
+| [0337](editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) | Editor: automatic weights measure distance inside the mesh | accepted | editor, skinning, meshes |
 | [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig | accepted | editor, animation, interchange |
 | [0339](editor/0339-editor-one-record-for-each-image-file-holds-its-parts.md) | Editor: one record for each image file holds its parts | accepted | editor, images, files |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is | accepted | editor, animation, skinning, files |

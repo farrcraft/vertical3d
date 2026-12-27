@@ -112,8 +112,8 @@ directory is full.
 | 0336 | How a skin blends its joints | [6](#step-6--the-skin) |
 | 0337 | How weights are made automatically | [7](#step-7--automatic-weights) |
 
-The owner chose 0334 and 0335 on 2026-12-24, and 0336 on 2026-12-26. 0337 is open. Its step lists
-the record's options and criteria. The step researches how established tools make the choice, and
+The owner chose 0334 and 0335 on 2026-12-24, and 0336 and 0337 on 2026-12-26. Each step lists
+its record's options and criteria. The step researches how established tools make the choice, and
 the owner chooses before the record is drafted.
 
 ---
@@ -129,8 +129,9 @@ the owner chooses before the record is drafted.
 | [4](#step-4--weight-groups-on-a-mesh) | Weight groups on a mesh | `api/brep` | 0335 | done |
 | [5](#step-5--weight-groups-in-the-document) | Weight groups in the document | `src/store`, `src/command`, `src/app` | 0335 | done |
 | [6a](#step-6--the-skin) | The skin evaluated | `src/scene` | **0336**, 0331, 0332, 0334 | done |
-| [6b](#step-6--the-skin) | The skin saved, and the commands that bind | `src/store`, `src/command`, `src/app` | 0332, 0334 | open |
-| [7](#step-7--automatic-weights) | Automatic weights | `api/brep`, `src/command`, `src/app` | **0337** | open |
+| [6b](#step-6--the-skin) | The skin saved, and the commands that bind | `src/store`, `src/command`, `src/app` | 0332, 0334 | done |
+| [7a](#step-7--automatic-weights) | The record, and weights made from a mesh and joints | `docs/adr`, `api/brep` | **0337** | done |
+| [7b](#step-7--automatic-weights) | Commands that bind and weigh with them | `src/command`, `src/app` | 0337 | open |
 | [8a](#step-8--the-weight-brush) | Strokes by command, and weights as colours | `src/command`, `src/app`, `src/view` | — | open |
 | [8b](#step-8--the-weight-brush) | The brush in the views | `src/tool`, `src/view`, `src/app` | — | open |
 | [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | open |
@@ -597,9 +598,9 @@ what the export has to bake, and the shapes the cat's shoulders and tail need.
 
 **State, 2026-12-26: the owner has chosen, and
 [ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) records it.**
-The owner has still to approve its text. A skin blends linearly
-by default, and each skin can choose dual quaternions. glTF gets a dual quaternion skin as a linear
-one, with a note of the greatest distance between the two shapes, which amends ADR-0333.
+A skin blends linearly by default, and each skin can choose dual quaternions. glTF gets a dual
+quaternion skin as a linear one, with a note of the greatest distance between the two shapes, which
+amends ADR-0333.
 
 * **Each tool's choices:**
 
@@ -705,6 +706,34 @@ Cases of 6a:
 Cases of 6b save a skin and read it back, bind and unbind with undo, and remove a joint that a
 skin follows.
 
+**State, 2026-12-26: 6b is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. The
+rules are under Binding a skin in `docs/editor/Scene.md`, the commands in the Skins part of
+`docs/editor/Scripting.md`, and the written form in `docs/editor/Files.md`.
+
+* **Files.** New are `src/command/skin/`, `src/app/deform/SkinCommands`, `src/document/Skins.cxx`
+  and `src/scene/deform/Skinning.cxx`. `store/internal/Deformers`, `command/weight/Change` and
+  `Groups`, `command/Remove` and `command/Duplicate` changed. The cases are in
+  `tests/command/skin/SkinTest`, `tests/store/SkinsTest` and `tests/app/deform/SkinCommandsTest`.
+* **A deformer is at version 2.** The schema keeps its version. A bind is a group, a joint and
+  twelve numbers.
+* **The commands are `deform::bind`, `deform::unbind`, `deform::map_group` and
+  `deform::skin_method`.** `skin::*` is left for the skins of a cut-out figure.
+* **`deform::bind` on a skin that is bound binds it again.** It takes the pose shown, and keeps the
+  weights.
+* **An unbound skin stays in the stack.** `deform::remove` takes it out.
+* **A skin follows 3D joints alone.**
+* **For step 7**: a point that is in none of the skin's groups goes to the nearest joint, in
+  `assign()` in `command/skin/Change.cxx`. `skin::Bones` gives the distance to a joint's bones. The
+  groups the skin does not bind keep their weights, since another item may follow them.
+* **For step 9**: `deform::bind` with no joint given is the new bind pose, for one mesh. Moving a
+  joint with no change to its mesh can use `skin::Change::bind()` for each mesh that follows it.
+* **For steps 12 and 13**: `deform::fits()` checks binds against a geometry. A document is refused
+  when a bind names what is not a joint of it.
+* **For step 16**: `deform::map_group` and `deform::skin_method` have no menu item.
+* **Analysed**: the whole `verify` tree builds clean.
+* **Not checked**: the editor was not opened to look at the menus.
+* **Left**: nothing.
+
 ### Step 7 — Automatic weights
 
 First the record. **ADR-0337** says how weights are made from a mesh and its joints. Cut-Out
@@ -725,12 +754,89 @@ The criteria:
 * a dependency the tree would gain, and its licence
 * the same weights on every run and platform
 
-Then binding uses the method, and a command makes the weights of the selected points or groups
-again and leaves locked groups alone. The function is in `api/brep` and takes the joints as
-segments, so a 2D mesh uses it as well. A mesh the method cannot handle is reported, with the
-points it could not weigh.
+**State, 2026-12-26: the owner has chosen, and
+[ADR-0337](../adr/editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) records
+it.** Weights follow the distance through the mesh's inside
+on a grid, measured along straight lines. Heat over the surface, bounded biharmonic weights and heat
+through the grid are rejected. The grid's resolution and the falloff are settings, a small least
+distance keeps weights from jumping, and what cannot be weighed is reported.
 
-Cases weigh a tube of joints, two fingers close together, a mesh in two pieces and a flat sheet.
+* **Each tool's choices:**
+
+  | Tool | How it makes weights |
+  |---|---|
+  | Blender | heat over the surface. It stops at the first joint its solver fails for |
+  | Maya | geodesic voxel, heat map, or plain distance |
+  | Unreal | plain distance by default, or geodesic voxel with a grid of 256 |
+  | Houdini | biharmonic on tetrahedra, or plain distance |
+  | Unity's 2D animation | bounded biharmonic on the triangles of the sprite |
+  | Spine | a method that follows the mesh's shape, which it does not name |
+
+* **Measured** with a throwaway script in JavaScript, which is not in the tree. It ran on one
+  thread, with a grid of 128 cells along the longest side. The fingers are the legs of a U about 5
+  long, and the share is the most weight a finger gives the other's joints. The spread is how far
+  the weights differ round a ring of a straight tube. It should be 0.
+
+  | | Heat over the surface | Grid, steps between cells | Grid, straight lines |
+  |---|---|---|---|
+  | Spread round a tube's ring | 0.029 | 0.099 | 0.011 |
+  | Greatest difference where two pieces meet | 0.33 | 0 | 0 |
+  | Points of a loose button left with no weight | 26 of 26 | 0 | 0 |
+  | Share, fingers 0.1 apart | 0.011 | 0.064 | 0.057 |
+  | Share, fingers 0.03 apart | 0.014 | 0.49 | 0.47 |
+  | 50,000 points and 100 joints | 11 s | 5 s | 80 s |
+
+  Steps between cells go in 26 directions, so a finer grid does not remove their spread. A grid of
+  256 still joins the fingers 0.03 apart, a gap of one and a half cells.
+* **A flat mesh needs a least distance.** Its joints lie in it, so a point on a joint is at no
+  distance from it. The weights of neighbouring points then differ by 1 with heat and by 0.5 on the
+  grid. A least distance of 0.02 of the mesh's size brings the grid's to 0.13.
+* **An open tube** is filled when a cell counts as inside by two of three axes. Its weights match
+  the closed tube's.
+* **Bounded biharmonic weights were not measured.** Their paper gives 0.09 to 12 s for each joint,
+  in 2011. TetGen, which it cuts the inside with, is AGPL. fTetWild takes any triangles, needs GMP,
+  and takes up to two minutes for most models.
+* **Not measured by the script**: a mesh that is not manifold. Step 7a's cases cover one.
+
+Then the code, in two parts.
+
+**7a. Weights made from a mesh and joints.** The function is in `api/brep` and takes the joints as
+segments, so a 2D mesh uses it as well. A joint outside the mesh is reported, and so is each point
+it could not weigh. Cases weigh a tube of joints, two fingers close together, a mesh in several
+pieces, a flat sheet, and a mesh where more than two faces meet at an edge.
+
+**State, 2026-12-26: 7a is done.** `v3dtest_brep` passes. The rule is in the comment of
+`automatic()` in `api/brep/weight/Automatic.h`.
+
+* **Files.** New are `Automatic`, `Bones`, `Spread` and `Weighed` in `api/brep/weight`, `Cells` and
+  `Paths` in its `internal`, and `tests/weight/AutomaticTest.cxx`.
+* **Time in C++**: 50,000 points and 100 joints take 3.4 s in an optimised build, on one thread with
+  128 cells along the longest side. With 192 cells they take 12 s.
+* **Measured again in C++, as in the table above**, with a falloff of 4. The spread round a tube's
+  ring is 0.010, and 0.017 for an open one. Fingers 0.1 apart share nothing. Fingers 0.03 apart
+  share 0.39 on 128 cells, and nothing on 256.
+* **The default least distance is 0.02 of the longest side only for a mesh with no inside.** For any
+  other it is 0.005. A distance of 0.02 is 4 cm on a character 2 m tall, so three joints of a finger
+  shared the middle of it equally. With 0.005 the finger's own joint has 0.81 there.
+* **A flat mesh still jumps where two joints meet**, by 0.30 between points 0.025 of its size apart.
+  With almost no least distance it is 0.50.
+* **A joint with less than a hundredth of the greatest share of a point is left out**, so a point is
+  not in every joint's group.
+* **Only the joints' groups change**, so the groups of another skin keep their weights. The locked
+  groups count towards the sum of one.
+* **For 7b**: `Bones::Segment` is in the mesh's own space, and a joint has one for each of its
+  bones, as `command/skin/Bones` has them. A mesh item with an uneven scale measures distances
+  before that scale. `docs/editor/Scene.md` describes `automatic()`, and says that no
+  command uses it yet.
+* **Checked by hand**: clang-tidy and `/analyze` are clean on the new sources, run with the flags of
+  the `verify` tree and outside it.
+* **Left**: nothing.
+
+**7b. Commands that bind and weigh with them.** Binding uses the function, and a command makes the
+weights of the selected points or groups again and leaves locked groups alone. A command says which
+joints are outside the mesh, and how many points it could not weigh.
+
+Cases bind and weigh with undo, leave a locked group alone, and report a joint outside the mesh.
 
 ### Step 8 — The weight brush
 
