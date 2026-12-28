@@ -189,6 +189,7 @@ The gates support one environment:
 | `scripts/lib/entry.ts` | Whether a gate runs, and the version of Node it needs |
 | `scripts/tests/` | One test file for each gate and for each module of `lib/`, in a directory by what it tests: `lib/` for the modules of `lib/` and `gates.test.ts`, `docs/` for the documentation site and its pictures, `tree/` for the gates that read the tree, and `changes/` for those that read a change. The tests of the scripts that are neither, such as `precommit.ts`, are at the top. |
 | `scripts/lock.ts` | Running a command under the lock on the build trees, as [Agents.md](Agents.md) describes. It is not a gate |
+| `scripts/watchagent.ts` | Waiting until an agent falls silent, as [Agents.md](Agents.md#a-silent-agent) describes. It is not a gate |
 | `scripts/vcvars.cmd` | Entering the developer environment, for `build.cmd`, `test.cmd` and `failsfirst.ts` |
 
 The gates are held to the tree's rules. They are type-checked, no file is over 1000 lines, and

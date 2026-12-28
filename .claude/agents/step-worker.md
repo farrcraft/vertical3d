@@ -19,7 +19,13 @@ tree on another plan at the same time.
 ## While you work
 
 - Change only what your brief says you may. An error in any other file is another agent
-  mid-edit. Wait a minute and build again. Never edit it.
+  mid-edit. Wait a minute and build again, for up to 10 minutes. Never edit it. If it still
+  stops you, finish what needs no build and report `BLOCKED`, naming the file.
+- Never wait for a file, a name or a test that another step is expected to add. That step can end
+  without it.
+- Give every loop that waits for something a limit of 10 minutes, after which it fails. Run a
+  command in the foreground when it takes less than 10 minutes. Never end your turn to wait for
+  anything but a command of your own that will end by itself.
 - Run every build and test through the lock: `node scripts/lock.ts -- scripts\build.cmd <target>`
   and `node scripts/lock.ts -- scripts\test.cmd -R <suite>`. It waits while another agent
   builds. Never run ninja, ctest, `build.cmd` or `test.cmd` without it. Build only the targets

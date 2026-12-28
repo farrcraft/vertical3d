@@ -47,10 +47,19 @@ Tested through: <suites and apps, by target name>.
 
 Write nothing else into the brief. The agent reads the plan and `Agents.md` itself.
 
+Start `node scripts/watchagent.ts <agent id>` in the background with each agent, and again whenever
+you resume one. Stop it when the agent reports. When it ends by itself, look at the agent, as
+[A silent agent](../../../docs/contributing/Agents.md#a-silent-agent) says. "Still waiting on its
+own background work" is not a report: look at what it waits for.
+
 ## 4. Act on the report
 
+First send each agent still running what this report means for its work: what was added, what was
+left out, and any failure it names in that agent's files. Then:
+
 - **Done**: check that the plan's state notes changed, the tests ran and the gates are clean on
-  the agent's files. Go to step 5 once no other step is running.
+  the agent's files. Go to step 5 once no other step is running. If the
+  other step still runs after 30 minutes, start this lane's next step where the files allow it.
 - **Blocked**: record the reason in the plan's state note, and choose another step.
 - **Decision needed**: write the question and its options into the plan's "Waiting on the owner"
   section first. Then ask the owner with `AskUserQuestion`, putting the recommendation first.
