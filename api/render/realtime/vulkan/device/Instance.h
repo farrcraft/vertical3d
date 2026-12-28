@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "Loader.h"
+
 #include <api/log/Logger.h>
 
 #include <vulkan/vulkan.h>
@@ -38,8 +40,10 @@ class Instance final {
     /**
      * @param logger
      * @param extensions the instance extensions required by the windowing system
+     * @param loader what lists the layers and creates the instance
      **/
-    Instance(const boost::shared_ptr<v3d::log::Logger>& logger, const std::vector<const char*>& extensions);
+    Instance(const boost::shared_ptr<v3d::log::Logger>& logger, const std::vector<const char*>& extensions,
+        const Loader& loader = Loader());
 
     /**
      **/
@@ -139,14 +143,14 @@ class Instance final {
     /**
      * @return whether the loader advertises the Khronos validation layer
      **/
-    static bool hasValidationLayer();
+    static bool hasValidationLayer(const Loader& loader);
 
     /**
      * Ask the loader for the instance, with the validation layer when validating_ is set.
      *
      * @return the loader's result. The instance is held only when it is VK_SUCCESS
      **/
-    VkResult create(const VkApplicationInfo& app, const Enabling& enabling);
+    VkResult create(const Loader& loader, const VkApplicationInfo& app, const Enabling& enabling);
 
     /**
      * Route the validation layer's messages to the logger. Does nothing when the layer

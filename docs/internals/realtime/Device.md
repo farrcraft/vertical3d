@@ -93,7 +93,10 @@ reports nowhere, which reads the same as a clean run. The loader lists a layer f
 alone, and opens the library only when an instance asks for the layer. When the library cannot be
 loaded, `Instance` makes the instance without the layer and debug utils, and logs a warning.
 `validating()` is then false, as it is where the layer is not installed. Any other failure throws.
-Check `validating()` alongside the counts. How the tests use this is in
+The constructor takes a `Loader`, the two calls that list the layers and create the instance. It
+defaults to the Vulkan loader's own. A test passes others to answer as a loader that cannot open
+the library, because an elevated process on Windows ignores the variables that would point the
+real loader at such a layer. Check `validating()` alongside the counts. How the tests use this is in
 [contributing/Testing.md](../../contributing/Testing.md).
 
 A `VkResult` that is not a success throws `device::Refused` through `device::check(result,

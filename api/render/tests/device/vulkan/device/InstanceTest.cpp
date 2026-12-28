@@ -6,6 +6,7 @@
 #include <api/log/Logger.h>
 #include <api/render/realtime/vulkan/device/Device.h>
 #include <api/render/realtime/vulkan/device/Instance.h>
+#include <api/render/realtime/vulkan/device/Loader.h>
 
 #include <SDL3/SDL_stdinc.h>
 
@@ -34,6 +35,13 @@
 #include <boost/test/unit_test.hpp>
 
 namespace {
+
+using v3d::render::realtime::vulkan::device::Device;
+using v3d::render::realtime::vulkan::device::Instance;
+using v3d::render::realtime::vulkan::device::Loader;
+
+/** The layer the renderer asks for. **/
+constexpr std::string_view LAYER = "VK_LAYER_KHRONOS_validation";
 
 /** The variables that name where the loader looks for layers. **/
 constexpr std::array<const char*, 2> NAMES{ "VK_LAYER_PATH", "VK_ADD_LAYER_PATH" };
@@ -120,6 +128,38 @@ struct Heard final {
     spdlog::sink_ptr sink;
 };
 
+/** Lists the validation layer and no other. **/
+VKAPI_ATTR VkResult VKAPI_CALL listLayer(uint32_t* count, VkLayerProperties* layers) {
+    if (layers != nullptr) {
+        layers[0] = VkLayerProperties{};
+        std::ranges::copy(LAYER, layers[0].layerName);
+    }
+    *count = 1;
+    return VK_SUCCESS;
+}
+
+/** Refuses an instance that asks for a layer, as a loader that cannot open its library does. **/
+VKAPI_ATTR VkResult VKAPI_CALL refuseLayer(const VkInstanceCreateInfo* info, const VkAllocationCallbacks* allocator,
+    VkInstance* instance) {
+    return info->enabledLayerCount > 0 ? VK_ERROR_LAYER_NOT_PRESENT : vkCreateInstance(info, allocator, instance);
+}
+
+/** Checks that an instance made through a loader leaves the layer out and says so. **/
+void checkLeftOut(const Loader& loader) {
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const Heard heard(*logger);
+    const boost::shared_ptr<Instance> instance = boost::make_shared<Instance>(logger, std::vector<const char*>(), loader);
+
+    BOOST_REQUIRE(instance->handle() != VK_NULL_HANDLE);
+    BOOST_TEST(!instance->validating());
+    const Device device(logger, instance);
+    BOOST_CHECK(device.handle() != VK_NULL_HANDLE);
+
+    const std::string said = heard.text.str();
+    BOOST_TEST(said.find("[warning] Could not load VK_LAYER_KHRONOS_validation") != std::string::npos, said);
+    BOOST_TEST(said.find("validation off") != std::string::npos, said);
+}
+
 BOOST_AUTO_TEST_SUITE(instance_test)
 
 /**
@@ -127,29 +167,23 @@ BOOST_AUTO_TEST_SUITE(instance_test)
  * cannot be loaded. The instance is made without the layer, finds a device, and does not claim to
  * be validating.
  *
- * An elevated process on Windows ignores the variables, so the loader never lists this layer
- * there.
+ * The case gives the loader's answers itself, then has the real loader read a manifest whose
+ * library is missing. An elevated process on Windows ignores the variables that name the
+ * manifest, so only the first part runs there.
  **/
 BOOST_AUTO_TEST_CASE(a_validation_layer_that_cannot_be_loaded_is_left_out) {
-    const BrokenLayer layer;
-    if (!BrokenLayer::listed()) {
-        BOOST_TEST_MESSAGE("the loader ignores VK_LAYER_PATH in this process - this case asserts nothing");
-        return;
+    BOOST_TEST_CONTEXT("a loader that answers as one that cannot open the library") {
+        checkLeftOut(Loader{ listLayer, refuseLayer });
     }
 
-    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
-    const Heard heard(*logger);
-    const boost::shared_ptr<v3d::render::realtime::vulkan::device::Instance> instance =
-        boost::make_shared<v3d::render::realtime::vulkan::device::Instance>(logger, std::vector<const char*>());
-
-    BOOST_REQUIRE(instance->handle() != VK_NULL_HANDLE);
-    BOOST_TEST(!instance->validating());
-    const v3d::render::realtime::vulkan::device::Device device(logger, instance);
-    BOOST_CHECK(device.handle() != VK_NULL_HANDLE);
-
-    const std::string said = heard.text.str();
-    BOOST_TEST(said.find("[warning] Could not load VK_LAYER_KHRONOS_validation") != std::string::npos, said);
-    BOOST_TEST(said.find("validation off") != std::string::npos, said);
+    const BrokenLayer layer;
+    if (!BrokenLayer::listed()) {
+        BOOST_TEST_MESSAGE("the loader ignores VK_LAYER_PATH in this process - its own answers are not checked");
+        return;
+    }
+    BOOST_TEST_CONTEXT("the real loader") {
+        checkLeftOut(Loader());
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

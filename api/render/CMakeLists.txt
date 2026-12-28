@@ -40,6 +40,7 @@ v3d_add_api_library(render
 	"realtime/frame/Present.h" "realtime/frame/Present.cpp"
 	"realtime/vulkan/device/Result.h" "realtime/vulkan/device/Result.cxx" 
 	"realtime/vulkan/device/Instance.h" "realtime/vulkan/device/Instance.cxx" 
+	"realtime/vulkan/device/Loader.h"
 	"realtime/vulkan/device/Surface.h" "realtime/vulkan/device/Surface.cxx" 
 	"realtime/vulkan/device/Device.h" "realtime/vulkan/device/Device.cxx" 
 	"realtime/vulkan/frame/Swapchain.h" "realtime/vulkan/frame/Swapchain.cxx"

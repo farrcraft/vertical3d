@@ -478,6 +478,10 @@ back with `vulkan::frame::Capture`. Every case asserts two things:
   image (see [Reference images](#reference-images)). The rest check chosen pixels or values by
   hand.
 
+`InstanceTest.cpp` is the exception. It checks that the instance is made with validation off when
+the layer's library cannot be loaded, so it draws nothing. It gives the loader's answers itself, and
+also uses the real loader where the process is not elevated.
+
 A case builds a `v3d::test::Headless` from `device/support/Headless.h`: an instance, a device and a
 context of its own. For a frame whose every pass names its own target, `draw(frame, target,
 &capture)` records the frame, copies the target's colour or depth into the capture, submits, and

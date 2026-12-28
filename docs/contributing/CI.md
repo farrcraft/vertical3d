@@ -91,7 +91,7 @@ each has six hours, the longest a hosted job may run.
 | portable `macos` | macOS | The libraries without a window or a device, with Apple's Clang and libc++, their suites under both sanitizers | 11 min | 60 |
 | long `whole / whole (gcc)` | Ubuntu | The whole tree with GCC, and every suite | 57 min | 90 |
 | long `whole / whole (clang)` | Ubuntu | The whole tree with Clang, and every suite but moya's | — | 90 |
-| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | 58 min | 120 |
+| long `whole / macos` | macOS | The whole tree with Apple's Clang and libc++, and every suite, moya's included | 64 min | 120 |
 | long `hip / windows` | Windows | moya with its HIP back end for three GPUs, the HIP suite's skip and a render asked of the GPU | 36 min | 120 |
 | long `hip / linux` | Ubuntu | The same with Clang under both sanitizers, through build.sh's `hip` stage | 24 min | 90 |
 | long `blender / windows` | Windows | moya's add-on for Blender against Blender's libraries, the delegate's suite, and Blender rendering through the add-on | — | 90 |

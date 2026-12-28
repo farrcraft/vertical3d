@@ -5,6 +5,7 @@
 
 #include "Instance.h"
 
+#include "Loader.h"
 #include "Result.h"
 
 #include <api/version/Version.h>
@@ -57,7 +58,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL Instance::report(VkDebugUtilsMessageSeverityFlagB
 
 /**
  **/
-Instance::Instance(const boost::shared_ptr<v3d::log::Logger>& logger, const std::vector<const char*>& extensions) :
+Instance::Instance(const boost::shared_ptr<v3d::log::Logger>& logger, const std::vector<const char*>& extensions,
+    const Loader& loader) :
     instance_(VK_NULL_HANDLE),
     messenger_(VK_NULL_HANDLE),
     logger_(logger),
@@ -82,18 +84,18 @@ Instance::Instance(const boost::shared_ptr<v3d::log::Logger>& logger, const std:
     // the layer and the extension that carries its messages are both optional. A machine
     // without the SDK installed has neither, and still runs
     const std::vector<std::string> available = offered();
-    validating_ = hasValidationLayer() &&
+    validating_ = hasValidationLayer(loader) &&
         std::find(available.begin(), available.end(), VK_EXT_DEBUG_UTILS_EXTENSION_NAME) != available.end();
 
     Enabling enabling = enable(extensions, available, validating_);
-    VkResult result = create(appInfo, enabling);
+    VkResult result = create(loader, appInfo, enabling);
     if (validating_ && result == VK_ERROR_LAYER_NOT_PRESENT) {
         // the loader lists a layer from its manifest alone, and opens the library only here
         logger_->get()->warn("Could not load {}: the Vulkan loader lists it but cannot open its library. Validation is off.",
             validationLayer);
         validating_ = false;
         enabling = enable(extensions, available, validating_);
-        result = create(appInfo, enabling);
+        result = create(loader, appInfo, enabling);
     }
     check(result, "Unable to create vulkan instance");
     portability_ = enabling.portability;
@@ -159,7 +161,7 @@ const std::string& Instance::firstWarning() const noexcept {
 
 /**
  **/
-VkResult Instance::create(const VkApplicationInfo& app, const Enabling& enabling) {
+VkResult Instance::create(const Loader& loader, const VkApplicationInfo& app, const Enabling& enabling) {
     VkInstanceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     info.flags = enabling.flags;
@@ -170,7 +172,7 @@ VkResult Instance::create(const VkApplicationInfo& app, const Enabling& enabling
         info.enabledLayerCount = 1;
         info.ppEnabledLayerNames = &validationLayer;
     }
-    return vkCreateInstance(&info, nullptr, &instance_);
+    return loader.create(&info, nullptr, &instance_);
 }
 
 /**
@@ -207,14 +209,14 @@ void Instance::createMessenger() {
 
 /**
  **/
-bool Instance::hasValidationLayer() {
+bool Instance::hasValidationLayer(const Loader& loader) {
     uint32_t count = 0;
-    if (vkEnumerateInstanceLayerProperties(&count, nullptr) != VK_SUCCESS || count == 0) {
+    if (loader.layers(&count, nullptr) != VK_SUCCESS || count == 0) {
         return false;
     }
 
     std::vector<VkLayerProperties> available(count);
-    if (vkEnumerateInstanceLayerProperties(&count, available.data()) != VK_SUCCESS) {
+    if (loader.layers(&count, available.data()) != VK_SUCCESS) {
         return false;
     }
 

@@ -134,7 +134,7 @@ the options before the record is drafted. Projects worth reading:
 | [7](#step-7--moyas-cpu-device-on-arm64) | moya's CPU device on arm64 | `moya/libmoya/device` | — | done |
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | done |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
-| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | in progress |
+| [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | done |
 | [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | in progress |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
 | [13](#step-13--signing-ad-hoc) | Signing ad hoc | `.github/workflows`, `Releasing.md` | 0309 | open |
@@ -534,8 +534,8 @@ KosmicKrisp. The owner ran every app on KosmicKrisp, and each looked right.
 The workflows build and test what step 4's record names, on the events it names. Each job's time
 is recorded in the state note.
 
-**State, 2026-12-27.** Written, and run to its end three times on pull request 42. No run has passed
-in every part yet.
+**State, 2026-12-27: done.** The fourth run to reach the suites on pull request 42 passed in every
+part.
 
 * **The core check** is portable.yml's `macos` job, from step 6.
 * **The long check** is a new `macos` job in whole.yml, on `macos-26`. long.yml and scheduled.yml
@@ -552,14 +552,15 @@ in every part yet.
 * **The first run, on pull request 42, 2026-12-26.** packages.yml filled the feed with `arm64-osx`
   in 2 hours 12 minutes, and portable.yml's job passed. GitHub had no macOS runner free for
   whole.yml's job, and cancelled it after 15 minutes, before it started.
-* **The three runs that reached the suites, 2026-12-27.** The build fits in the runner's memory, and
+* **The four runs that reached the suites, 2026-12-27.** The build fits in the runner's memory, and
   the window suites open their windows on its desktop. 80 GB of disk is free at the end.
   * The first stopped `moya_paths` at its 30-minute limit. moya's CPU libraries are optimised in a
     Debug build since then, and `moya_paths` is four suites.
   * The second took 58 minutes. Every suite passed, and `bundles.sh` misread its own log.
   * The third took 41 minutes. The bundles passed, and `engine` failed in one case, which assumed
     that a 10 ms wait takes no longer than 33 ms. The case now measures the wait.
-* **Left.** A run of whole.yml's `macos` job that passes in every part. Its label is `long-checks`.
+  * The fourth passed in 64 minutes, with every suite and the bundles. 34 of them were the build.
+* **Left**: nothing.
 
 ### Step 11 — The apps from a bundle
 
@@ -606,8 +607,8 @@ not start. The cause is fixed, and the check has to run there again.
   skipped. `ui_window` does not require it, and runs. Files:
   `api/render/realtime/vulkan/device/Instance.*` and `api/render/tests/`.
 * **Left.** The owner runs `bash scripts/portable/bundles.sh` on the Mac again, and looks at the
-  pictures in `out/mac/bundles-pictures`. A run of whole.yml's `macos` job then has to pass. Step
-  12 checks that `oslc` starts from the bundle, since the check's build has no OSL.
+  pictures in `out/mac/bundles-pictures`. whole.yml's `macos` job passed with the check on
+  2026-12-27. Step 12 checks that `oslc` starts from the bundle, since the check's build has no OSL.
 
 ### Step 12 — The macOS release in the workflow
 
