@@ -113,7 +113,8 @@ been surveyed for the other decisions.
 ## Not in this roadmap
 
 - **Baked lighting.** Lighting maps are baked by moya in M20.
-- **Levels of detail and collision shapes**, which are M20's too.
+- **Levels of detail**, which are M20's too.
+- **Collision and moving a character**, which are [GamePlay.md](GamePlay.md)'s.
 - **Light that bounces in realtime** beyond the environment.
 - **A 2D look.** The canvases and cut-out figures are drawn as they are now.
 

@@ -7,7 +7,8 @@ of detail and its collision shapes to a game.
 
 - **Gated by**: nothing.
 - **Needs**: [M4](m04-UvsAndSubdivision.md), for UVs to bake onto, and
-  [M7](m07-JointsAndSkins.md), so a skinned asset's levels keep its skin.
+  [M7](m07-JointsAndSkins.md), so a skinned asset's levels keep its skin. Its collision shapes
+  need [GP1](../GamePlay.md#gp1-collision-shapes).
 - **Leads to**: nothing.
 
 ## What exists
@@ -20,8 +21,8 @@ of detail and its collision shapes to a game.
 - **There is no baking** in moya.
 - **There are no levels of detail** in `api/model` or the realtime renderer.
 - **There are no collision shapes.** `api/type`'s geometry holds boxes, frustums, planes and rays,
-  and a mesh registry entry has a bound. The only collision code is in the demos: voxel's player
-  and odyssey's board.
+  and a mesh registry entry has a bound. The only collision code is in odyssey's board. The
+  check of voxel's player is empty.
 
 [api/Models.md](../../api/Models.md) and [api/Assets.md](../../api/Assets.md) describe models and
 their loading.
@@ -35,7 +36,8 @@ their loading.
 - **The games half reads them**: the loader keeps the levels, and the renderer picks one by
   distance.
 - **Collision shapes**: boxes, spheres, capsules and convex hulls on an item, exported with the
-  asset and read by the games half.
+  asset and read by the games half as the shapes of
+  [GP1](../GamePlay.md#gp1-collision-shapes), which holds what a game does with them.
 - **The full material in a game**: the loader keeps the maps a bake writes, as
   [M3](m03-OneLookInBothRenderers.md)'s evaluation reads them.
 

@@ -698,6 +698,7 @@ reported, so the table lists only tags in use.
 | [0305](rendering/0305-vulkan-kosmickrisp-is-the-driver-on-macos.md) | Vulkan: KosmicKrisp is the driver on macOS |
 | [0309](project/0309-releases-an-unnotarized-macos-release-installed-by-a-homebrew-formula.md) | Releases: an unnotarized macOS release, installed by a Homebrew formula |
 | [0329](project/0329-releases-windows-uses-the-drivers-hip-the-flatpak-carries-amds.md) | Releases: Windows uses the driver's HIP, the Flatpak carries AMD's |
+| [0353](project/0353-releases-1-0-0-means-feature-completeness.md) | Releases: 1.0.0 means feature completeness |
 
 ### rendering
 
