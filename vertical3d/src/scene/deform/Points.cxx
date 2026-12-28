@@ -6,9 +6,17 @@
 #include "Points.h"
 
 #include <api/brep/BRep.h>
+#include <api/brep/Face.h>
+#include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
+#include <api/brep/Layer.h>
 #include <api/brep/Topology.h>
+#include <api/brep/Vertex.h>
+#include <api/brep/weight/Influence.h>
 
+#include <cstddef>
+#include <type_traits>
+#include <variant>
 #include <vector>
 
 #include <boost/make_shared.hpp>
@@ -51,6 +59,26 @@ boost::shared_ptr<const v3d::brep::BRep> moved(const v3d::brep::BRep& geometry, 
         }
     }
     return shape;
+}
+
+/**
+ **/
+std::size_t bytesOf(const v3d::brep::BRep& geometry) {
+    std::size_t bytes = sizeof(v3d::brep::BRep) + (geometry.vertexCount() * sizeof(v3d::brep::Vertex)) +
+        (geometry.edgeCount() * sizeof(v3d::brep::HalfEdge)) + (geometry.faceCount() * sizeof(v3d::brep::Face));
+    for (const v3d::brep::Layer& layer : geometry.attributes().layers()) {
+        bytes += std::visit([](const auto& values) {
+            using Element = std::remove_cvref_t<decltype(values)>::value_type;
+            std::size_t held = values.size() * sizeof(Element);
+            if constexpr (std::is_same_v<Element, v3d::brep::weight::Influences>) {
+                for (const v3d::brep::weight::Influences& point : values) {
+                    held += point.size() * sizeof(v3d::brep::weight::Influence);
+                }
+            }
+            return held;
+        }, layer.values);
+    }
+    return bytes;
 }
 
 };  // namespace v3d::editor::scene::deform

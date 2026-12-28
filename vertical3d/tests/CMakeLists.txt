@@ -49,6 +49,7 @@ v3d_add_test(vertical3d
 	"scene/deform/StackTest.cxx"
 	"scene/evaluation/EvaluationTest.cxx"
 	"scene/evaluation/EvaluatorTest.cxx"
+	"scene/evaluation/PlaybackTest.cxx"
 	"scene/PropertiesTest.cxx"
 	"scene/CreateItemTest.cxx"
 	"scene/exchange/ImportTest.cxx"

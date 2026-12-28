@@ -15,6 +15,7 @@
 #include <vertical3d/src/scene/node/ShapeNode.h>
 #include <vertical3d/src/scene/Properties.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <map>
@@ -24,6 +25,9 @@
 
 #include "Evaluation.h"
 #include "Shape.h"
+
+#include <boost/shared_ptr.hpp>
+#include <boost/weak_ptr.hpp>
 
 /**
  * What the items of a scene show at a frame, and how it is found.
@@ -43,6 +47,13 @@ namespace v3d::editor::scene::evaluation {
  * The shape is made from the stack and the geometry the item holds. Moving the item computes
  * neither, and changing a deformer computes no placement.
  *
+ * The results of the frames evaluated are kept, up to a bound in bytes, so a frame evaluated again
+ * computes nothing. A change drops those it reaches, at every frame. An item no curve reaches has
+ * one result for every frame.
+ *
+ * A pending edit is laid over the item's own values, for the evaluations that show edits. It drops
+ * no result of the others.
+ *
  * It is told of every change by the scene it belongs to, and holds no pointer to an item. Each
  * item is named by its id(). An id it was not given, or was told to remove, is refused with
  * std::out_of_range.
@@ -53,6 +64,11 @@ class Evaluator final {
      * The curves of one item, each by the path of the property it drives.
      **/
     using Curves = std::map<std::string, v3d::animation::Curve>;
+
+    /**
+     * Whether an evaluation shows the pending edits over their curves.
+     **/
+    enum class Edits : std::uint8_t { LeftOut, Shown };
 
     /**
      * Hold an item, with no parent and no curves. An item already held is left as it is.
@@ -85,7 +101,8 @@ class Evaluator final {
     /**
      * Take the values an item holds now, and which of its properties show them over their curves.
      * Values that are the ones taken before change nothing. A mesh's geometry has changed when it
-     * is another one or has counted a change.
+     * is another one or has counted a change. A value that a curve drives, and no edit is pending
+     * on, is shown nowhere, so a change to it changes nothing either.
      *
      * Deformers that cycle() finds a cycle for are taken, and find none of what they refer to until
      * the cycle is gone.
@@ -105,7 +122,24 @@ class Evaluator final {
      *
      * @throws std::invalid_argument when the frame is not finite
      **/
-    Evaluation evaluate(float frame);
+    Evaluation evaluate(float frame, Edits edits = Edits::Shown);
+
+    /**
+     * @return the frames whose every result is kept without the pending edits, rising. There is
+     *         none when no curve reaches any item, since every frame then shows the same
+     **/
+    std::vector<float> frames() const;
+
+    /**
+     * How many bytes the results kept for one frame each may take. The latest evaluation's are kept
+     * whatever they take.
+     **/
+    void bound(std::size_t bytes);
+
+    /**
+     * @return about how many bytes those results take
+     **/
+    std::size_t bytes() const noexcept;
 
     /**
      * @return the results the last evaluation computed, leaving out those it had kept
@@ -121,7 +155,8 @@ class Evaluator final {
         std::int64_t document;          /**< the item's document id **/
         Pose authored;
         std::set<std::string> pending{};
-        bool keyed = false;             /**< whether any curve drives the pose **/
+        Curves curves{};                /**< the curves that drive the pose **/
+        bool moving = false;            /**< whether any of its results depends on the frame **/
         node::ShapeNode::Geometry geometry{};   /**< a mesh's geometry, and empty for any other item **/
         std::uint64_t changes = 0;      /**< what the geometry had counted **/
         deform::Stack stack{};
@@ -130,6 +165,7 @@ class Evaluator final {
         Curves stackCurves{};           /**< the curves of the deformers' numbers **/
         std::set<std::string> stackPending{};
         Shape shape{};                  /**< the last shape the deformers made, or empty for none **/
+        std::map<boost::weak_ptr<const v3d::brep::BRep>, std::uint64_t> revisions{};    /**< that of each shape they made that is still held **/
         std::uint64_t shapeChanges = 0; /**< what the geometry had counted when it was made **/
     };
 
@@ -143,6 +179,18 @@ class Evaluator final {
      * read them. It takes out what an item with no deformers does not need.
      **/
     void putDeformers(unsigned int id, Held* held);
+
+    /**
+     * Lay an item's pending edits over the values a pose or a stack reads, or take them away when
+     * there is none.
+     **/
+    void coverPose(unsigned int id, const Held& held);
+    void coverStack(unsigned int id, const Held& held);
+
+    /**
+     * Find which items depend on the frame, after a change to the graph.
+     **/
+    void sort();
 
     /**
      * Record which other items the deformers of an item refer to.
@@ -161,8 +209,9 @@ class Evaluator final {
     node::ShapeNode::Sources sourcesOf(unsigned int id, const deform::Stack& stack) const;
 
     /**
-     * The shape to hand on for a geometry the deformers made. It has the last one's revision when
-     * it is the same, though it was computed again, and a new revision otherwise.
+     * The shape to hand on for a geometry the deformers made. One handed on before has the revision
+     * it had. A new one has the last one's revision when it is the same, and a new revision
+     * otherwise.
      **/
     Shape shaped(unsigned int id, Held* held, const node::ShapeNode::Geometry& geometry);
 
@@ -175,6 +224,10 @@ class Evaluator final {
     // how many shapes deformers have made. It never goes down, so an item taken out and put back
     // does not repeat a revision
     std::uint64_t shapes_ = 0;
+    // what the items that do not depend on the frame show, and how many changes the graph had
+    // counted when it was found
+    boost::shared_ptr<const Evaluation> resting_;
+    std::uint64_t rested_ = 0;
 };
 
 };  // namespace v3d::editor::scene::evaluation

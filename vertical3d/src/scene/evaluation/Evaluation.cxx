@@ -28,7 +28,10 @@ namespace v3d::editor::scene::evaluation {
  **/
 Placed Evaluation::placed(unsigned int id) const {
     const auto found = placed_.find(id);
-    return found == placed_.end() ? Placed() : found->second;
+    if (found != placed_.end()) {
+        return found->second;
+    }
+    return base_ ? base_->placed(id) : Placed();
 }
 
 /**
@@ -41,7 +44,10 @@ void Evaluation::place(unsigned int id, const Placed& placed) {
  **/
 Pose Evaluation::pose(const item::Item& item) const {
     const auto found = poses_.find(item.id());
-    return found == poses_.end() ? scene::pose(item) : found->second;
+    if (found != poses_.end()) {
+        return found->second;
+    }
+    return base_ ? base_->pose(item) : scene::pose(item);
 }
 
 /**
@@ -56,6 +62,9 @@ Shape Evaluation::shape(const item::Mesh& mesh) const {
     const auto found = shapes_.find(mesh.id());
     if (found != shapes_.end()) {
         return found->second;
+    }
+    if (base_) {
+        return base_->shape(mesh);
     }
     return { .geometry = mesh.geometry(), .source = { .geometry = mesh.geometry() }, .revision = mesh.geometry()->changes() };
 }

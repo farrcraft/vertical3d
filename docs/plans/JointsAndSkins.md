@@ -140,7 +140,7 @@ tools make the choice, and the owner chooses before the record is drafted.
 | [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | done |
 | [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334, 0336 | done |
 | [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange`, `api/interchange` | 0333, 0336, **0352** | done |
-| [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | open |
+| [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | done |
 | [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | done |
 | [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | open |
 | [17a](#step-17--a-demo-poses-the-cat) | The cat, made by a script | `data/scripts/examples` | — | open |

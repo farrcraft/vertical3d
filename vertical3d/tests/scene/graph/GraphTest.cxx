@@ -287,6 +287,141 @@ BOOST_AUTO_TEST_CASE(graph_earlier_input_test) {
     BOOST_TEST(bench.value("lagging", 1.0F) == 1.0F);
 }
 
+BOOST_AUTO_TEST_CASE(graph_kept_frames_test) {
+    Bench bench;
+    bench.set("start", 1.0F);
+    BOOST_TEST(bench.graph.frames().empty());
+    bench.put({ bench.clock("clock"), bench.sum("moving", { "clock", "start" }), bench.sum("still", { "start" }) });
+    BOOST_TEST(bench.graph.timed(Bench::named("moving")));
+    BOOST_TEST(!bench.graph.timed(Bench::named("still")));
+    for (const float frame : { 3.0F, 1.0F, 2.0F }) {
+        BOOST_TEST(bench.value("moving", frame) == frame + 2.0F);
+    }
+    BOOST_TEST(bench.graph.frames() == std::vector<float>({ 1.0F, 2.0F, 3.0F }), boost::test_tools::per_element());
+    bench.ran();
+    BOOST_TEST(bench.value("moving", 1.0F) == 3.0F);
+    BOOST_TEST(bench.value("moving", 3.0F) == 5.0F);
+    BOOST_TEST(bench.ran().empty());
+
+    // a change drops what is made from it at every frame, and leaves the rest at each
+    bench.set("start", 2.0F);
+    BOOST_TEST(bench.graph.frames().empty());
+    BOOST_TEST(bench.value("moving", 3.0F) == 6.0F);
+    BOOST_TEST(bench.value("moving", 1.0F) == 4.0F);
+    BOOST_TEST(bench.ran() == Runs({ "moving", "moving" }), boost::test_tools::per_element());
+
+    // a frame is one only while every value that depends on the frame is kept at it
+    bench.put({ bench.clock("other") });
+    BOOST_TEST(bench.graph.frames().empty());
+    bench.value("other", 3.0F);
+    BOOST_TEST(bench.graph.frames() == std::vector<float>({ 3.0F }), boost::test_tools::per_element());
+    bench.graph.remove(Bench::named("other"));
+    BOOST_TEST(bench.graph.frames() == std::vector<float>({ 1.0F, 3.0F }), boost::test_tools::per_element());
+    bench.graph.clear();
+    BOOST_TEST(bench.graph.frames().empty());
+    BOOST_TEST(bench.graph.bytes() == 0U);
+}
+
+BOOST_AUTO_TEST_CASE(graph_bound_test) {
+    Bench bench;
+    bench.put({ bench.clock("clock") });
+    bench.value("clock", 1.0F);
+    const std::size_t one = bench.graph.bytes();
+    BOOST_TEST(one > sizeof(float));
+    bench.graph.bound(one * 2);
+    bench.value("clock", 2.0F);
+    // a result used again is not the one used longest ago
+    bench.value("clock", 1.0F);
+    bench.value("clock", 3.0F);
+    BOOST_TEST(bench.graph.bytes() == one * 2);
+    BOOST_TEST(bench.graph.frames() == std::vector<float>({ 1.0F, 3.0F }), boost::test_tools::per_element());
+
+    // what the last evaluation used stays, though it is over the bound alone
+    bench.graph.bound(0);
+    BOOST_TEST(bench.graph.bytes() == 0U);
+    bench.value("clock", 4.0F);
+    bench.ran();
+    BOOST_TEST(bench.value("clock", 4.0F) == 4.0F);
+    BOOST_TEST(bench.ran().empty());
+
+    // a value holds what it is said to hold outside itself
+    BOOST_TEST(Value::of(1.0F, 100).bytes() == sizeof(float) + 100U);
+}
+
+BOOST_AUTO_TEST_CASE(graph_bound_earlier_test) {
+    // a simulation goes on from its earlier results, whatever the bound lets go on the way
+    for (const std::size_t bound : { std::size_t{ 0 }, std::size_t{ 1000 }, std::size_t{ 1000000 } }) {
+        Bench bench;
+        bench.graph.bound(bound);
+        bench.set("start", 1.0F);
+        const Declaration slow{ .output = Bench::named("slow"),
+            .inputs = { { .from = Bench::named("smoke") }, { .from = Bench::named("smoke"), .earlier = Input::Earlier{ .frames = 5.0F, .first = 1.0F } } } };
+        bench.put({ bench.simulation("smoke", "start"), boost::make_shared<Sum>(slow, 0.0F, bench.runs) });
+        BOOST_TEST(bench.value("slow", 60.0F) == 120.0F + 110.0F);
+        BOOST_TEST(bench.ran().size() == 61U);
+        // the one it reads is kept only if the bound allows it
+        BOOST_TEST(bench.value("slow", 61.0F) == 122.0F + 112.0F);
+        BOOST_TEST((bench.ran().size() == 2U) == (bound > 0U));
+    }
+}
+
+BOOST_AUTO_TEST_CASE(graph_overlay_test) {
+    Bench bench;
+    bench.set("start", 1.0F);
+    bench.set("other", 0.0F);
+    bench.put({ bench.clock("clock"), bench.sum("moving", { "clock", "start" }), bench.sum("still", { "start" }), bench.sum("apart", { "clock", "other" }) });
+    const auto read = [&bench](const std::string& name, float frame) {
+        return bench.graph.evaluate({ Bench::named(name) }, frame, Graph::Overlays::Read).front().as<float>();
+    };
+    BOOST_TEST(bench.value("moving", 3.0F) == 5.0F);
+    BOOST_TEST(bench.value("apart", 3.0F) == 4.0F);
+    BOOST_TEST(bench.value("still") == 2.0F);
+    bench.ran();
+
+    // only what is made from the overlay is computed for those that read it
+    const std::uint64_t changes = bench.graph.changes();
+    bench.graph.overlay(Bench::named("start"), Value::of(10.0F));
+    BOOST_TEST(bench.graph.changes() == changes);
+    BOOST_TEST(read("start", 3.0F) == 10.0F);
+    BOOST_TEST(read("moving", 3.0F) == 14.0F);
+    BOOST_TEST(read("still", 3.0F) == 11.0F);
+    BOOST_TEST(read("apart", 3.0F) == 4.0F);
+    BOOST_TEST(bench.ran() == Runs({ "moving", "still" }), boost::test_tools::per_element());
+    BOOST_TEST(read("moving", 3.0F) == 14.0F);
+    BOOST_TEST(read("still", 9.0F) == 11.0F);
+    BOOST_TEST(bench.ran().empty());
+
+    // the others read what they had
+    BOOST_TEST(bench.value("start") == 1.0F);
+    BOOST_TEST(bench.value("moving", 3.0F) == 5.0F);
+    BOOST_TEST(bench.value("still") == 2.0F);
+    BOOST_TEST(bench.graph.frames() == std::vector<float>({ 3.0F }), boost::test_tools::per_element());
+    BOOST_TEST(bench.ran().empty());
+
+    // another overlay, and a change under it, reach those that read it
+    bench.graph.overlay(Bench::named("start"), Value::of(20.0F));
+    BOOST_TEST(read("moving", 3.0F) == 24.0F);
+    bench.set("start", 2.0F);
+    BOOST_TEST(read("moving", 3.0F) == 24.0F);
+    BOOST_TEST(bench.value("moving", 3.0F) == 6.0F);
+    bench.ran();
+    bench.graph.uncover(Bench::named("start"));
+    bench.graph.uncover(Bench::named("start"));
+    BOOST_TEST(read("moving", 3.0F) == 6.0F);
+    BOOST_TEST(bench.ran().empty());
+
+    // an earlier time is read without it
+    bench.put({ bench.simulation("smoke", "start") });
+    BOOST_TEST(bench.value("smoke", 2.0F) == 6.0F);
+    bench.ran();
+    bench.graph.overlay(Bench::named("start"), Value::of(10.0F));
+    BOOST_TEST(read("smoke", 2.0F) == 14.0F);
+    BOOST_TEST(bench.ran() == Runs({ "smoke" }), boost::test_tools::per_element());
+
+    BOOST_CHECK_THROW(bench.graph.overlay(Bench::named("moving"), Value::of(1.0F)), std::invalid_argument);
+    BOOST_CHECK_THROW(bench.graph.overlay(Bench::named("nothing"), Value::of(1.0F)), std::invalid_argument);
+}
+
 BOOST_AUTO_TEST_CASE(graph_two_steps_test) {
     Bench bench;
     // two nodes that each read the other, one of them a frame earlier, are not a cycle

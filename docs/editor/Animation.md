@@ -143,7 +143,8 @@ own values, and playback moves no revision.
 - A keyed property takes its curve's value at the frame. Every other property takes its item's
   value.
 - A new frame computes the keyed items and everything beneath them. Every other item keeps the
-  result it had, as [Scene.md](Scene.md#hierarchy) describes.
+  result it had, as [Scene.md](Scene.md#hierarchy) describes. A frame evaluated before computes
+  nothing while its results are [kept](#kept-frames).
 - A frame is a finite number. `Scene::evaluate(frame)` throws `std::invalid_argument` for any
   other.
 - A lens and an emission are then moved into their ranges, as `Lens::valid()` and
@@ -172,6 +173,24 @@ same item does not make its keyed ones pending.
   placement from the evaluation, and writes the whole placement into the object as it moves.
 
 Background: [ADR-0120](../adr/editor/0120-editor-a-frame-is-evaluated-not-posed-into-items.md)
+
+### Kept frames
+
+The results of each frame evaluated are kept, so playing a range again computes nothing.
+
+- **An edit drops what is made from it**, at every kept frame, and nothing else. A new key on a
+  group drops the placements of the group and of everything beneath it, and keeps their shapes. A
+  rename drops nothing.
+- **A pending edit drops nothing.** The current frame shows it from results of its own, which are
+  not part of the kept frames.
+- **An item no curve reaches has one result**, which every frame shows.
+- **What is kept has a bound** of a gigabyte. Past it, the frames shown longest ago go first. The
+  frame shown last stays, however much it takes.
+- **`Scene::keptFrames()` gives the frames that would compute nothing.** It takes in every edit made
+  so far, evaluated or not. A frame that has lost any of its results is not one. There is none when
+  no curve drives anything.
+
+Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 
 ## The timeline
 
@@ -221,6 +240,8 @@ immediate layer.
 - **The ruler** counts frames in steps of 1, 2 or 5 times a power of ten, the smallest that
   leaves room for each number. The range's first frame sits half a frame in from the left of the
   tracks, and its last half a frame in from the right.
+- **A strip along the foot of the ruler** covers the [kept frames](#kept-frames), in the colour the
+  theme fills a bar with.
 - **A row** for each selected item shows its keys as diamonds. A key here is every key the item
   has on one frame, across its curves, a `scene::FrameKey`. The chosen keys are drawn in the
   selection's amber, and the playhead runs down the ruler and every row in the theme's

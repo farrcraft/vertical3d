@@ -96,7 +96,8 @@ graph::Value ShapeNode::compute(const graph::Reads& reads) const {
         next += count;
     }
 
-    return graph::Value::of(deform::moved(*authored, points));
+    const Geometry shape = deform::moved(*authored, points);
+    return graph::Value::of(shape, deform::bytesOf(*shape));
 }
 
 };  // namespace v3d::editor::scene::node

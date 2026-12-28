@@ -7,6 +7,7 @@
 
 #include <api/brep/BRep.h>
 
+#include <cstddef>
 #include <vector>
 
 #include <boost/shared_ptr.hpp>
@@ -29,5 +30,10 @@ std::vector<glm::vec3> pointsOf(const v3d::brep::BRep& geometry);
  * @param points one for each vertex, in the vertices' order
  **/
 boost::shared_ptr<const v3d::brep::BRep> moved(const v3d::brep::BRep& geometry, const std::vector<glm::vec3>& points);
+
+/**
+ * @return about how many bytes a geometry takes: its parts and the values of its attributes
+ **/
+std::size_t bytesOf(const v3d::brep::BRep& geometry);
 
 };  // namespace v3d::editor::scene::deform

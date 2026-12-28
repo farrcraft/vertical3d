@@ -10,7 +10,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <stdexcept>
@@ -20,6 +22,7 @@
 #include <utility>
 #include <vector>
 
+#include "Cache.h"
 #include "Declaration.h"
 #include "Input.h"
 #include "Name.h"
@@ -37,7 +40,8 @@ namespace v3d::editor::scene::graph {
 std::size_t Graph::Moment::Hash::operator()(const Moment& moment) const noexcept {
     std::size_t seed = 0;
     boost::hash_combine(seed, moment.entry);
-    boost::hash_combine(seed, moment.frame);
+    boost::hash_combine(seed, moment.time.frame);
+    boost::hash_combine(seed, moment.time.overlaid);
     return seed;
 }
 
@@ -48,8 +52,30 @@ void Graph::set(const Name& name, const Value& value) {
     if (found != entries_.end() && found->second.node) {
         throw std::invalid_argument(name.describe() + " is made by a node, and cannot be set");
     }
+    changes_++;
     reset(dependents({ name }));
     entries_[name].value = value;
+}
+
+/**
+ **/
+void Graph::overlay(const Name& name, const Value& value) {
+    const auto found = entries_.find(name);
+    if (found == entries_.end() || found->second.node) {
+        throw std::invalid_argument(name.describe() + " was not set, and nothing can be laid over it");
+    }
+    found->second.overlay = value;
+    cover(dependents({ name }));
+}
+
+/**
+ **/
+void Graph::uncover(const Name& name) {
+    const auto found = entries_.find(name);
+    if (found != entries_.end() && found->second.overlay) {
+        found->second.overlay.reset();
+        cover(dependents({ name }));
+    }
 }
 
 /**
@@ -64,6 +90,7 @@ std::expected<void, v3d::type::Failure> Graph::put(const Nodes& nodes) {
         return v3d::type::fail(reason + " depends on " + loop.front().describe());
     }
 
+    changes_++;
     std::vector<Name> names;
     names.reserve(nodes.size());
     for (const boost::shared_ptr<const Node>& node : nodes) {
@@ -139,6 +166,9 @@ bool Graph::remove(const Name& name) {
     if (found->second.node) {
         unread(*found->second.node);
     }
+    changes_++;
+    cache_.drop(&found->second.results);
+    timed_ -= found->second.timed ? 1 : 0;
     entries_.erase(found);
     reset(dependents({ name }));
     return true;
@@ -146,21 +176,25 @@ bool Graph::remove(const Name& name) {
 
 /**
  **/
-std::vector<Value> Graph::evaluate(const std::vector<Name>& wanted, float frame) {
+std::vector<Value> Graph::evaluate(const std::vector<Name>& wanted, float frame, Overlays overlays) {
     if (!std::isfinite(frame)) {
         throw std::invalid_argument("a graph was evaluated at a frame that is not finite");
     }
     std::vector<Moment> moments;
     moments.reserve(wanted.size());
     for (const Name& name : wanted) {
-        moments.push_back(moment(name, frame, nullptr));
+        moments.push_back(moment(name, { .frame = frame, .overlaid = overlays == Overlays::Read }, nullptr));
     }
 
-    Plan todo = plan(moments);
+    Plan todo = plan(moments, frame);
     for (const Moment& each : todo.order) {
         todo.found.emplace(each, compute(each, todo.found));
+        if (!todo.unread.empty()) {
+            release(each, &todo);
+        }
     }
-    keep(todo.found);
+    // no node is left to throw, so the results are kept together or not at all
+    keep(todo);
     computed_.clear();
     computed_.reserve(todo.order.size());
     for (const Moment& each : todo.order) {
@@ -183,7 +217,42 @@ const std::vector<Name>& Graph::computed() const noexcept {
 
 /**
  **/
+bool Graph::timed(const Name& name) const {
+    const auto found = entries_.find(name);
+    return found != entries_.end() && found->second.timed;
+}
+
+/**
+ **/
+std::vector<float> Graph::frames() const {
+    return timed_ == 0 ? std::vector<float>() : cache_.frames(timed_);
+}
+
+/**
+ **/
+std::uint64_t Graph::changes() const noexcept {
+    return changes_;
+}
+
+/**
+ **/
+void Graph::bound(std::size_t bytes) {
+    cache_.bound(bytes);
+    cache_.trim(0);
+}
+
+/**
+ **/
+std::size_t Graph::bytes() const noexcept {
+    return cache_.bytes();
+}
+
+/**
+ **/
 void Graph::clear() noexcept {
+    changes_++;
+    cache_.clear();
+    timed_ = 0;
     entries_.clear();
     readers_.clear();
     computed_.clear();
@@ -245,21 +314,43 @@ void Graph::reset(const Names& names) {
     for (const Name& name : names) {
         const auto found = entries_.find(name);
         if (found != entries_.end()) {
-            found->second.value.reset();
-            found->second.timed = false;
+            Entry& entry = found->second;
+            entry.value.reset();
+            cache_.drop(&entry.results);
+            timed_ -= entry.timed ? 1 : 0;
+            entry.timed = false;
         }
     }
+    spread(names, &Entry::timed, [this](const Entry& entry) { return entry.node && timed(*entry.node); });
+    timed_ += static_cast<std::size_t>(std::ranges::count_if(names, [this](const Name& name) { return timed(name); }));
+    cover(names);
+}
+
+/**
+ **/
+void Graph::cover(const Names& names) {
+    for (const Name& name : names) {
+        const auto found = entries_.find(name);
+        if (found != entries_.end()) {
+            cache_.dropOverlaid(&found->second.results);
+            found->second.overlaid = false;
+        }
+    }
+    spread(names, &Entry::overlaid, [this](const Entry& entry) { return overlaid(entry); });
+}
+
+/**
+ **/
+void Graph::spread(const Names& names, bool Entry::* flag, const std::function<bool(const Entry&)>& takes) {
     std::vector<Name> waiting;
     const auto mark = [&](const Name& name) {
         const auto found = entries_.find(name);
-        if (found != entries_.end() && found->second.node && !found->second.timed && timed(*found->second.node)) {
-            found->second.timed = true;
+        if (found != entries_.end() && !(found->second.*flag) && takes(found->second)) {
+            found->second.*flag = true;
             waiting.push_back(name);
         }
     };
-    for (const Name& name : names) {
-        mark(name);
-    }
+    std::ranges::for_each(names, mark);
     while (!waiting.empty()) {
         const auto readers = readers_.find(waiting.back());
         waiting.pop_back();
@@ -281,6 +372,15 @@ bool Graph::timed(const Node& node) const {
 
 /**
  **/
+bool Graph::overlaid(const Entry& entry) const {
+    return entry.overlay || (entry.node && std::ranges::any_of(entry.node->declaration().inputs, [this](const Input& input) {
+        const auto from = entries_.find(input.from);
+        return !input.earlier && from != entries_.end() && from->second.overlaid;
+    }));
+}
+
+/**
+ **/
 void Graph::unread(const Node& node) {
     for (const Input& input : node.declaration().inputs) {
         const auto readers = readers_.find(input.from);
@@ -296,35 +396,36 @@ void Graph::unread(const Node& node) {
 
 /**
  **/
-Graph::Moment Graph::moment(const Name& name, float frame, const Node* reader) {
+Graph::Moment Graph::moment(const Name& name, const Cache::Time& time, const Node* reader) {
     const auto found = entries_.find(name);
     if (found == entries_.end()) {
         const std::string by = reader == nullptr ? "" : ", which " + reader->declaration().output.describe() + " reads";
         throw std::logic_error("the graph holds no " + name.describe() + by);
     }
-    return { .entry = &found->second, .frame = found->second.timed ? frame : 0.0F };
+    Entry& entry = found->second;
+    return { .entry = &entry, .time = { .frame = entry.timed ? time.frame : 0.0F, .overlaid = time.overlaid && entry.overlaid } };
 }
 
 /**
  **/
-std::optional<Graph::Moment> Graph::source(const Node& node, const Input& input, float frame) {
+std::optional<Graph::Moment> Graph::source(const Node& node, const Input& input, const Cache::Time& time) {
     if (!input.earlier) {
-        return moment(input.from, frame, &node);
+        return moment(input.from, time, &node);
     }
-    const float before = frame - input.earlier->frames;
-    if (before >= frame) {
-        throw std::invalid_argument("frame " + std::to_string(frame) + " is too large to step back from");
+    const float before = time.frame - input.earlier->frames;
+    if (before >= time.frame) {
+        throw std::invalid_argument("frame " + std::to_string(time.frame) + " is too large to step back from");
     }
     if (before < input.earlier->first) {
         return std::nullopt;
     }
-    return moment(input.from, before, &node);
+    return moment(input.from, { .frame = before }, &node);
 }
 
 /**
  **/
-Graph::Plan Graph::plan(const std::vector<Moment>& wanted) {
-    Plan todo;
+Graph::Plan Graph::plan(const std::vector<Moment>& wanted, float frame) {
+    Plan todo{ .frame = frame };
     for (const Moment& each : wanted) {
         enter(each, &todo);
         while (!todo.path.empty()) {
@@ -337,8 +438,11 @@ Graph::Plan Graph::plan(const std::vector<Moment>& wanted) {
                 todo.path.pop_back();
                 continue;
             }
-            const std::optional<Moment> from = source(*at.entry->node, inputs[next], at.frame);
+            const std::optional<Moment> from = source(*at.entry->node, inputs[next], at.time);
             if (from) {
+                if (from->entry->timed && from->time.frame != frame) {
+                    todo.unread[*from]++;
+                }
                 enter(*from, &todo);
             }
         }
@@ -349,16 +453,13 @@ Graph::Plan Graph::plan(const std::vector<Moment>& wanted) {
 /**
  **/
 void Graph::enter(const Moment& moment, Plan* plan) {
-    if (plan->ordered.contains(moment) || plan->found.contains(moment)) {
+    // a constant value is read from its entry, which nothing replaces while the graph is evaluated
+    if (constant(moment) != nullptr || plan->ordered.contains(moment) || plan->found.contains(moment)) {
         return;
     }
-    // a value that is the same at every frame is read from its entry, which nothing replaces
-    // while the graph is evaluated
-    if (moment.entry->value && !moment.entry->timed) {
-        return;
-    }
-    if (moment.entry->value && moment.entry->frame == moment.frame) {
-        plan->found.emplace(moment, *moment.entry->value);
+    if (const Value* const kept = Cache::find(moment.entry->results, moment.time)) {
+        plan->found.emplace(moment, *kept);
+        plan->reused.push_back(moment);
         return;
     }
     plan->path.emplace_back(moment, 0);
@@ -366,8 +467,19 @@ void Graph::enter(const Moment& moment, Plan* plan) {
 
 /**
  **/
+const Value* Graph::constant(const Moment& moment) {
+    const Entry& entry = *moment.entry;
+    if (moment.time.overlaid) {
+        return entry.overlay ? &*entry.overlay : nullptr;
+    }
+    return entry.value ? &*entry.value : nullptr;
+}
+
+/**
+ **/
 const Value& Graph::read(const Moment& moment, const Found& found) {
-    return moment.entry->value && !moment.entry->timed ? *moment.entry->value : found.at(moment);
+    const Value* const value = constant(moment);
+    return value == nullptr ? found.at(moment) : *value;
 }
 
 /**
@@ -377,25 +489,53 @@ Value Graph::compute(const Moment& moment, const Found& found) {
     std::vector<std::optional<Value>> values;
     values.reserve(node.declaration().inputs.size());
     for (const Input& input : node.declaration().inputs) {
-        const std::optional<Moment> from = source(node, input, moment.frame);
+        const std::optional<Moment> from = source(node, input, moment.time);
         values.push_back(from ? std::optional<Value>(read(*from, found)) : std::nullopt);
     }
-    return node.compute(Reads(node.declaration(), values, moment.frame));
+    return node.compute(Reads(node.declaration(), values, moment.time.frame));
 }
 
 /**
  **/
-void Graph::keep(const Found& found) {
-    for (const auto& [moment, value] : found) {
-        moment.entry->value.reset();
-    }
-    for (const auto& [moment, value] : found) {
-        Entry& entry = *moment.entry;
-        if (!entry.value || entry.frame < moment.frame) {
-            entry.value = value;
-            entry.frame = moment.frame;
+void Graph::release(const Moment& moment, Plan* plan) {
+    const Node& node = *moment.entry->node;
+    for (const Input& input : node.declaration().inputs) {
+        const std::optional<Moment> from = source(node, input, moment.time);
+        const auto unread = from ? plan->unread.find(*from) : plan->unread.end();
+        if (unread != plan->unread.end() && --unread->second == 0) {
+            plan->spent.push_back(*from);
+            plan->spentBytes += read(*from, plan->found).bytes();
         }
     }
+    while (plan->spentBytes > cache_.bound() && plan->spentFrom < plan->spent.size()) {
+        const auto first = plan->found.find(plan->spent[plan->spentFrom++]);
+        plan->spentBytes -= first->second.bytes();
+        plan->found.erase(first);
+    }
+}
+
+/**
+ **/
+void Graph::keep(const Plan& plan) {
+    std::size_t recent = 0;
+    for (const bool own : { false, true }) {
+        for (const std::vector<Moment>* const moments : { &plan.reused, &plan.order }) {
+            for (const Moment& each : *moments) {
+                const auto found = plan.found.find(each);
+                const bool ofFrame = !each.entry->timed || each.time.frame == plan.frame;
+                if (found == plan.found.end() || ofFrame != own) {
+                    continue;
+                }
+                if (!each.entry->timed && !each.time.overlaid) {
+                    each.entry->value = found->second;
+                    continue;
+                }
+                cache_.keep(&each.entry->results, each.time, found->second);
+                recent += own ? 1 : 0;
+            }
+        }
+    }
+    cache_.trim(recent);
 }
 
 };  // namespace v3d::editor::scene::graph

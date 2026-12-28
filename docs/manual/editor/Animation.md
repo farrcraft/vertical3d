@@ -90,6 +90,10 @@ rate and starts again from the first frame after the last. While it plays, the b
 square. Choose **Animate > Stop**, or click the button again, to stop. Space plays and stops
 too.
 
+The editor keeps the frames it has worked out, and plays them again without working them out. A
+strip along the bottom of the timeline's ruler covers the frames that are kept. An edit that changes
+those frames takes the strip away, and it comes back as they play.
+
 ## Edit keys in the timeline
 
 The timeline shows a row for each selected item. A diamond marks each frame the item has a key

@@ -128,8 +128,9 @@ using Images = std::vector<boost::shared_ptr<const image::File>>;
  * keeps what it made from the scene compares revisions to know whether to make it again. The
  * scene keeps its latest evaluation of a frame with the revision it was made at, and an
  * evaluation of the same frame at the same revision is that one again. Any other evaluation
- * computes only the items a change reaches, and at a new frame the keyed items, each with what
- * is beneath it.
+ * computes only what is not kept: the items a change reaches, and at a frame not evaluated since
+ * the keyed items, each with what is beneath it. The results of many frames are kept, up to a
+ * bound in bytes, and a change drops only those it reaches.
  *
  * The scene is read and changed on one thread. An evaluation is kept by a const method.
  **/
@@ -422,6 +423,12 @@ class Scene final {
     evaluation::Evaluation evaluate(float frame) const;
 
     /**
+     * @return the frames evaluate(frame) computes nothing at, rising. There is none when no curve
+     *         drives anything, since every frame then shows the same
+     **/
+    std::vector<float> keptFrames() const;
+
+    /**
      * @return the item of that id, or an empty pointer
      **/
     boost::shared_ptr<item::Item> item(unsigned int id) const;
@@ -669,6 +676,12 @@ class Scene final {
     evaluation::Evaluation evaluated(float frame, bool pending) const;
 
     /**
+     * Tell the evaluator what the items hold now, unless it was told at this revision. An item
+     * changes without the scene being told, so each one's values are read again.
+     **/
+    void tell(const Revision& now) const;
+
+    /**
      * @return the paths of an item's properties whose values have changed since it was last
      *         settled. A changed rotation names all three of its angles
      **/
@@ -720,6 +733,7 @@ class Scene final {
     std::uint64_t changes_ = 0;
     // told of every link and curve as it is set, and of the items' values at each evaluation
     mutable evaluation::Evaluator evaluator_;
+    mutable std::optional<Revision> told_;      // the revision the evaluator was last told the items at
     mutable std::optional<Evaluated> evaluated_;
 };
 

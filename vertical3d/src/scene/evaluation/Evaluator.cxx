@@ -34,6 +34,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <iterator>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -41,6 +43,7 @@
 #include <vector>
 
 #include <boost/make_shared.hpp>
+#include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 
@@ -111,6 +114,41 @@ Pose placing(const item::Item& item) {
 }
 
 /**
+ * A pose or a stack with every number a curve drives put to 0. An edit that leaves it the same
+ * changes nothing the curves let show.
+ *
+ * A rotation some of whose angles have no curve stays as it is, since each angle is read from the
+ * whole of it.
+ **/
+Pose undriven(item::Item::Kind kind, const Pose& pose, const Evaluator::Curves& curves) {
+    const bool turned = curves.contains("rotation.x") && curves.contains("rotation.y") && curves.contains("rotation.z");
+    std::map<std::string, float> zeros;
+    for (const auto& [path, curve] : curves) {
+        if (turned || !path.starts_with("rotation.")) {
+            zeros.emplace(path, 0.0F);
+        }
+    }
+    return posed(kind, pose, zeros);
+}
+
+deform::Stack undriven(deform::Stack stack, const Evaluator::Curves& curves) {
+    for (const auto& [path, curve] : curves) {
+        stack.set(path, 0.0F);
+    }
+    return stack;
+}
+
+/**
+ * The paths edits are pending on that a curve drives. An edit of any other shows without being
+ * laid over anything.
+ **/
+std::set<std::string> covered(const std::set<std::string>& pending, const Evaluator::Curves& curves) {
+    std::set<std::string> found;
+    std::ranges::copy_if(pending, std::inserter(found, found.end()), [&curves](const std::string& path) { return curves.contains(path); });
+    return found;
+}
+
+/**
  * Whether two meshes made from one have the same points.
  **/
 bool same(const v3d::brep::BRep& first, const v3d::brep::BRep& second) {
@@ -171,6 +209,7 @@ void Evaluator::clear() noexcept {
     held_.clear();
     documents_.clear();
     referrers_.clear();
+    resting_.reset();
 }
 
 /**
@@ -197,52 +236,94 @@ void Evaluator::curves(unsigned int id, const Curves& curves) {
         putDeformers(id, &held);
     }
 
+    if (held.curves == posing) {
+        return;
+    }
     const bool keyed = !posing.empty();
+    const bool turned = keyed == held.curves.empty();
+    held.curves = posing;
+    // the graph may hold a value of a number that had a curve and has none now
+    graph_.set({ .item = id, .value = node::PoseNode::AUTHORED }, graph::Value::of(held.authored));
     if (keyed) {
         graph_.set({ .item = id, .value = node::PoseNode::CURVES }, graph::Value::of(posing));
     }
-    if (keyed == held.keyed) {
-        return;
+    if (turned && keyed) {
+        graph_.set({ .item = id, .value = node::PoseNode::PENDING }, graph::Value::of(node::PoseNode::Pending()));
     }
-    held.keyed = keyed;
-    if (keyed) {
-        graph_.set({ .item = id, .value = node::PoseNode::PENDING }, graph::Value::of(held.pending));
+    if (turned) {
+        // a pose reads only what is authored, so it cannot make a cycle
+        std::ignore = graph_.put({ boost::make_shared<node::PoseNode>(id, held.kind, keyed) });
     }
-    // a pose reads only what is authored, so it cannot make a cycle
-    std::ignore = graph_.put({ boost::make_shared<node::PoseNode>(id, held.kind, keyed) });
     if (!keyed) {
         graph_.remove({ .item = id, .value = node::PoseNode::CURVES });
         graph_.remove({ .item = id, .value = node::PoseNode::PENDING });
     }
+    coverPose(id, held);
 }
 
 /**
  **/
 void Evaluator::update(const item::Item& item, const std::set<std::string>& pending) {
-    Held& held = held_.at(item.id());
-    const Pose now = placing(item);
-    if (!same(held.kind, held.authored, now)) {
-        held.authored = now;
-        graph_.set({ .item = item.id(), .value = node::PoseNode::AUTHORED }, graph::Value::of(now));
-    }
+    const unsigned int id = item.id();
+    Held& held = held_.at(id);
     std::set<std::string> placed;
     std::set<std::string> bent;
     for (const std::string& path : pending) {
         (deform::Stack::owns(path) ? bent : placed).insert(path);
     }
-    if (held.pending != placed) {
-        held.pending = placed;
-        if (held.keyed) {
-            graph_.set({ .item = item.id(), .value = node::PoseNode::PENDING }, graph::Value::of(placed));
+
+    const Pose now = placing(item);
+    const bool moved = !same(held.kind, held.authored, now);
+    if (moved) {
+        const bool shows = !same(held.kind, undriven(held.kind, held.authored, held.curves), undriven(held.kind, now, held.curves));
+        held.authored = now;
+        if (shows) {
+            graph_.set({ .item = id, .value = node::PoseNode::AUTHORED }, graph::Value::of(now));
         }
     }
-    if (held.stackPending != bent) {
-        held.stackPending = bent;
-        putDeformers(item.id(), &held);
+    if (moved || held.pending != placed) {
+        held.pending = placed;
+        coverPose(id, held);
     }
+
+    const bool edited = held.stackPending != bent;
+    held.stackPending = bent;
     if (item.kind() == item::Item::Kind::Mesh) {
         updateMesh(static_cast<const item::Mesh&>(item), &held);
     }
+    if (edited) {
+        coverStack(id, held);
+    }
+}
+
+/**
+ **/
+void Evaluator::coverPose(unsigned int id, const Held& held) {
+    const graph::Name authored{ .item = id, .value = node::PoseNode::AUTHORED };
+    const graph::Name pending{ .item = id, .value = node::PoseNode::PENDING };
+    const std::set<std::string> over = covered(held.pending, held.curves);
+    if (over.empty()) {
+        graph_.uncover(authored);
+        graph_.uncover(pending);
+        return;
+    }
+    graph_.overlay(authored, graph::Value::of(held.authored));
+    graph_.overlay(pending, graph::Value::of(over));
+}
+
+/**
+ **/
+void Evaluator::coverStack(unsigned int id, const Held& held) {
+    const graph::Name authored{ .item = id, .value = node::StackNode::AUTHORED };
+    const graph::Name pending{ .item = id, .value = node::StackNode::PENDING };
+    const std::set<std::string> over = covered(held.stackPending, held.stackCurves);
+    if (over.empty() || held.stack.empty()) {
+        graph_.uncover(authored);
+        graph_.uncover(pending);
+        return;
+    }
+    graph_.overlay(authored, graph::Value::of(held.stack));
+    graph_.overlay(pending, graph::Value::of(over));
 }
 
 /**
@@ -254,12 +335,19 @@ void Evaluator::updateMesh(const item::Mesh& mesh, Held* held) {
         held->changes = mesh.geometry()->changes();
         graph_.set({ .item = mesh.id(), .value = node::ShapeNode::AUTHORED }, graph::Value::of(held->geometry));
     }
-    if (fresh || held->stack != mesh.deformers()) {
-        held->stack = mesh.deformers();
-        if (held->stack.empty()) {
-            held->shape = Shape();
-        }
+    if (!fresh && held->stack == mesh.deformers()) {
+        return;
+    }
+    const bool shows = fresh || undriven(held->stack, held->stackCurves) != undriven(mesh.deformers(), held->stackCurves);
+    held->stack = mesh.deformers();
+    if (held->stack.empty()) {
+        held->shape = Shape();
+        held->revisions.clear();
+    }
+    if (shows) {
         putDeformers(mesh.id(), held);
+    } else {
+        coverStack(mesh.id(), *held);
     }
 }
 
@@ -345,7 +433,7 @@ void Evaluator::putDeformers(unsigned int id, Held* held) {
     }
     if (keyed) {
         graph_.set({ .item = id, .value = node::StackNode::CURVES }, graph::Value::of(held->stackCurves));
-        graph_.set({ .item = id, .value = node::StackNode::PENDING }, graph::Value::of(held->stackPending));
+        graph_.set({ .item = id, .value = node::StackNode::PENDING }, graph::Value::of(node::PoseNode::Pending()));
     }
     graph::Graph::Nodes nodes{ boost::make_shared<node::ShapeNode>(id, deformed, sourcesOf(id, held->stack)) };
     if (deformed) {
@@ -365,6 +453,7 @@ void Evaluator::putDeformers(unsigned int id, Held* held) {
         graph_.remove({ .item = id, .value = node::StackNode::CURVES });
         graph_.remove({ .item = id, .value = node::StackNode::PENDING });
     }
+    coverStack(id, *held);
 }
 
 /**
@@ -374,25 +463,53 @@ Shape Evaluator::shaped(unsigned int id, Held* held, const node::ShapeNode::Geom
         return { .geometry = geometry, .source = { .geometry = geometry }, .revision = held->changes };
     }
     const Shape& last = held->shape;
+    const Shape::Source source{ .geometry = held->geometry, .item = id };
+    if (const auto handed = held->revisions.find(geometry); handed != held->revisions.end()) {
+        if (last.revision != handed->second) {
+            held->shape = { .geometry = geometry, .source = source, .revision = handed->second };
+        }
+        return held->shape;
+    }
     const bool current = last.source.geometry == held->geometry && held->shapeChanges == held->changes;
-    if (!current || (last.geometry != geometry && !same(*last.geometry, *geometry))) {
-        held->shape = { .geometry = geometry, .source = { .geometry = held->geometry, .item = id }, .revision = ++shapes_ };
+    if (!current || !same(*last.geometry, *geometry)) {
+        held->shape = { .geometry = geometry, .source = source, .revision = ++shapes_ };
         held->shapeChanges = held->changes;
     }
+    std::erase_if(held->revisions, [](const auto& each) { return each.first.expired(); });
+    held->revisions.emplace(geometry, held->shape.revision);
     return held->shape;
 }
 
 /**
  **/
-Evaluation Evaluator::evaluate(float frame) {
+void Evaluator::sort() {
     for (auto& [id, held] : held_) {
         if (held.cut) {
             putDeformers(id, &held);
         }
     }
+    for (auto& [id, held] : held_) {
+        held.moving = false;
+        for (const char* value : { node::PoseNode::OUTPUT, node::PlacedNode::OUTPUT, node::StackNode::OUTPUT, node::ShapeNode::OUTPUT }) {
+            held.moving = held.moving || graph_.timed({ .item = id, .value = value });
+        }
+    }
+}
+
+/**
+ **/
+Evaluation Evaluator::evaluate(float frame, Edits edits) {
+    // the items that do not depend on the frame are read again only after a change. A pending edit
+    // is laid over a keyed item alone, so it reaches none of them
+    const bool changed = !resting_ || rested_ != graph_.changes();
+    if (changed) {
+        sort();
+    }
     std::vector<graph::Name> wanted;
-    wanted.reserve(held_.size() * 2);
     for (const auto& [id, held] : held_) {
+        if (!held.moving && !changed) {
+            continue;
+        }
         wanted.push_back({ .item = id, .value = node::PoseNode::OUTPUT });
         wanted.push_back({ .item = id, .value = node::PlacedNode::OUTPUT });
         // a mesh with no deformers shows the geometry it holds, which needs no computing
@@ -401,11 +518,17 @@ Evaluation Evaluator::evaluate(float frame) {
             wanted.push_back({ .item = id, .value = node::ShapeNode::OUTPUT });
         }
     }
-    const std::vector<graph::Value> values = graph_.evaluate(wanted, frame);
+    const std::vector<graph::Value> values =
+        graph_.evaluate(wanted, frame, edits == Edits::Shown ? graph::Graph::Overlays::Read : graph::Graph::Overlays::Ignored);
 
-    Evaluation evaluation;
+    const boost::shared_ptr<Evaluation> resting = changed ? boost::make_shared<Evaluation>() : boost::shared_ptr<Evaluation>();
+    Evaluation moving(changed ? boost::shared_ptr<const Evaluation>(resting) : resting_);
     std::size_t at = 0;
     for (auto& [id, held] : held_) {
+        if (!held.moving && !changed) {
+            continue;
+        }
+        Evaluation& evaluation = held.moving ? moving : *resting;
         Pose pose = values[at++].as<Pose>();
         evaluation.place(id, values[at++].as<Placed>());
         if (!held.stack.empty()) {
@@ -418,7 +541,29 @@ Evaluation Evaluator::evaluate(float frame) {
         }
         evaluation.pose(id, pose);
     }
-    return evaluation;
+    if (changed) {
+        resting_ = resting;
+        rested_ = graph_.changes();
+    }
+    return moving;
+}
+
+/**
+ **/
+std::vector<float> Evaluator::frames() const {
+    return graph_.frames();
+}
+
+/**
+ **/
+void Evaluator::bound(std::size_t bytes) {
+    graph_.bound(bytes);
+}
+
+/**
+ **/
+std::size_t Evaluator::bytes() const noexcept {
+    return graph_.bytes();
 }
 
 /**

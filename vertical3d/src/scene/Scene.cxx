@@ -573,14 +573,30 @@ evaluation::Evaluation Scene::evaluate(float frame) const {
 evaluation::Evaluation Scene::evaluated(float frame, bool pending) const {
     const Revision now = revision();
     if (!evaluated_ || evaluated_->revision != now || evaluated_->frame != frame || evaluated_->pending != pending) {
-        // an item changes without the scene being told, so its values are read again here
-        for (const boost::shared_ptr<item::Item>& each : items_) {
-            const bool shows = pending && curves_.contains(each->documentId());
-            evaluator_.update(*each, shows ? edited(*each) : std::set<std::string>());
-        }
-        evaluated_ = Evaluated{ .revision = now, .frame = frame, .pending = pending, .evaluation = evaluator_.evaluate(frame) };
+        tell(now);
+        const evaluation::Evaluator::Edits edits = pending ? evaluation::Evaluator::Edits::Shown : evaluation::Evaluator::Edits::LeftOut;
+        evaluated_ = Evaluated{ .revision = now, .frame = frame, .pending = pending, .evaluation = evaluator_.evaluate(frame, edits) };
     }
     return evaluated_->evaluation;
+}
+
+/**
+ **/
+std::vector<float> Scene::keptFrames() const {
+    tell(revision());
+    return evaluator_.frames();
+}
+
+/**
+ **/
+void Scene::tell(const Revision& now) const {
+    if (told_ == now) {
+        return;
+    }
+    for (const boost::shared_ptr<item::Item>& each : items_) {
+        evaluator_.update(*each, curves_.contains(each->documentId()) ? edited(*each) : std::set<std::string>());
+    }
+    told_ = now;
 }
 
 /**
@@ -805,6 +821,7 @@ void Scene::clear() noexcept {
     timeline_ = Timeline();
     renderSettings_ = RenderSettings();
     nextDocumentId_ = 1;
+    told_.reset();
     evaluated_.reset();
     revise();
 }

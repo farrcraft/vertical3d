@@ -11,10 +11,12 @@
 #include <vertical3d/src/scene/Properties.h>
 
 #include <unordered_map>
+#include <utility>
 
 #include "Placed.h"
 #include "Shape.h"
 
+#include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/mat4x4.hpp>
 
@@ -30,6 +32,15 @@ namespace v3d::editor::scene::evaluation {
  **/
 class Evaluation final {
  public:
+    Evaluation() = default;
+
+    /**
+     * Start from another evaluation, which is shared and not copied. What is recorded in this one
+     * shows over it.
+     **/
+    explicit Evaluation(boost::shared_ptr<const Evaluation> base) : base_(std::move(base)) {
+    }
+
     /**
      * @return where the item of that id is, or the origin for an item the evaluation did not
      *         see. It is a copy, so it outlives the evaluation
@@ -64,6 +75,7 @@ class Evaluation final {
     void shape(unsigned int id, const Shape& shape);
 
  private:
+    boost::shared_ptr<const Evaluation> base_{};    /**< or empty for none **/
     std::unordered_map<unsigned int, Placed> placed_;
     std::unordered_map<unsigned int, Pose> poses_;
     std::unordered_map<unsigned int, Shape> shapes_;

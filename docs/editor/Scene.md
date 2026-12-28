@@ -748,6 +748,8 @@ share one `BRep`.
   rename computes nothing, and neither does an edit of the geometry of a mesh with no deformers.
   A mesh with deformers has two results more: its stack at the frame, and its shape. Moving the
   item computes neither, and a change to its deformers places nothing again.
+- **The results of many frames are kept**, so playing a range again computes nothing.
+  [Animation.md](Animation.md#kept-frames) says what an edit drops and how much is kept.
 - **The scene tells the evaluator of each item added or removed, each link and each curve.** An
   item changes without the scene being told, so every evaluation at a new revision compares each
   item's values with those the evaluator last took. `Evaluator::computed()` names what the last
@@ -1352,7 +1354,8 @@ as an `evaluation::Shape`:
 - **It says whose it is and when it changed.** `Shape::source` is the same for the same item's shape
   at every frame, and for every item that shows one geometry as it is. `Shape::revision` differs
   between two shapes of one source that are not the same. What a reader made from a shape is good
-  for any other of the same source and revision. A frame that moves no point keeps the revision.
+  for any other of the same source and revision. A frame that moves no point keeps the revision, and
+  a frame shown again has the revision it had.
   A shape [as a game shows it](#skins-as-a-game-shows-them) has a source of its own.
 
 **What reads the shape.** The views, a pick of a whole mesh, the interactive render, the RIB
@@ -1537,11 +1540,20 @@ again only when something it was made from changes. It holds no kind of item. Th
   to the scene or to an item.
 - **Order.** The nodes a value needs are computed in the order their declarations give, whatever
   order they were put in. A value two nodes read is computed once.
-- **Changes.** Setting a value, or putting or removing a node, drops every result made from it.
-  Nothing is computed until `Graph::evaluate()` asks for it.
+- **Changes.** Setting a value, or putting or removing a node, drops every result made from it, at
+  every frame. Nothing is computed until `Graph::evaluate()` asks for it.
 - **Frames.** A result depends on the frame when its node reads the frame or an earlier time, or
-  reads a value that depends on it. Any other result is the same at every frame. The graph keeps
-  one frame's result of each value.
+  reads a value that depends on it. Any other result is the same at every frame, and is kept once.
+- **What is kept.** A `graph::Cache` holds the results that depend on the frame, for each frame they
+  were computed at. `Graph::bound()` says how many bytes they may take, a gigabyte unless it is set.
+  Past it, the results used longest ago are dropped. What the last evaluation used at its own frame
+  stays, whatever it takes. `Value::of()` is told what a value holds outside itself, such as a
+  shape's points, so that it is counted.
+- **Who keeps a result.** Only `Graph::evaluate()` does, once every node it needs has run. A node
+  that throws therefore leaves the graph as it was.
+- **Overlays.** `Graph::overlay()` lays a value over one that was set, for the evaluations that ask
+  for overlays. What they make from it is kept apart, so an overlay drops no result of the others. A
+  pending edit is one.
 - **What was computed.** `Graph::computed()` names what the last evaluation computed, in order.
 - **An earlier time.** An input can be read a number of frames before the one computed, from a first
   frame the input names. Before that frame the input is absent, which `Reads::has()` tells. A

@@ -87,7 +87,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [6a](#step-6--every-reader-takes-evaluated-geometry) | The views, the picker and the renders take evaluated geometry | `src/view`, `src/tool`, `src/manipulator`, `src/render` | 0331 | done |
 | [6b](#step-6--every-reader-takes-evaluated-geometry) | Targets, weights and keyed points in the neutral scene | `api/interchange` | **0333** | done |
 | [6c](#step-6--every-reader-takes-evaluated-geometry) | The exports take evaluated geometry | `src/scene/exchange` | 0333 | done |
-| [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | open |
+| [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | done |
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | open |
 | [9](#step-9--blend-shapes) | Blend shapes | `src/scene`, `src/command`, `api/interchange` | 0331, 0333, 0352 | open |
 | [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | open |
@@ -577,6 +577,41 @@ blend shape among them.
 
 Cases compare cached playback with evaluation from scratch after each kind of edit, undo among
 them, and hold the bound.
+
+**State, 2026-12-28: done.** [Animation.md](../editor/Animation.md#kept-frames) says what is kept
+and what an edit drops, and [Scene.md](../editor/Scene.md#the-graph) how the graph keeps it. The new
+class is `graph::Cache`, in `vertical3d/src/scene/graph/`, and the timeline draws a strip in its
+ruler. The cases are in `vertical3d/tests`: `scene/evaluation/PlaybackTest.cxx`,
+`scene/graph/GraphTest.cxx` and `control/TimelineEditorTest.cxx`.
+
+What step 8 builds on:
+
+* **Only `Graph::evaluate()` keeps a result, on the thread that owns the graph.** It plans what to
+  compute, computes it, and keeps it all at the end in `Graph::keep()`. A worker hands back what it
+  computed and never writes to the graph or its cache.
+* **A background result can be out of date when it comes back.** The owner keeps one only if no
+  change has reached its value since the evaluation was planned. `Graph::changes()` counts every
+  change to the graph, which is enough to refuse all of them. A count on each value would let the
+  others be kept.
+* **`Graph::compute()` reads the graph's entries**, for the values set from outside and those that
+  are the same at every frame. A worker needs those copied into the plan, since an edit replaces
+  them. A copy of a `graph::Value` shares what it holds.
+* **A mesh's authored geometry is edited in place**, so a value that holds it is not a snapshot. A
+  background evaluation needs a copy of it, or an edit has to wait.
+* **Frames ahead are evaluated with the pending edits left out.** `Evaluator::Edits::LeftOut` does
+  so, and what the current frame shows of an edit is kept apart from them.
+* **Frames ahead can push out the frames in view.** The bound drops what was used longest ago, and
+  spares only the last evaluation's own frame. Step 8 decides how far ahead it goes in that room.
+* **`Evaluator::evaluate()` gives a shape its revision**, on the owner's thread, when the shape is
+  first handed on. A shape shown again has the one it had, so evaluating another frame in between
+  uploads nothing again.
+
+What else changed:
+
+* **The items no curve reaches are read once after a change**, and every frame's `Evaluation` shares
+  them. A frame reads only the items that depend on it. This was not timed. Step 13 measures it.
+* **An edit of a value a curve drives drops nothing**, since no other frame shows it.
+* **The bound is a gigabyte**, in `Cache::BOUND`, and no setting changes it.
 
 ### Step 8 — Evaluation on several threads
 
