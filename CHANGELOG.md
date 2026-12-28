@@ -154,6 +154,8 @@ that section to its version, and the section becomes the release's notes.
   Blender's own, and Blender drops such a root along with its turn to z up and its scale. The root
   is now marked `vertical3d:generated`, and files with the old mark still read. Blender shows the
   root as an empty named `root`.
+- moya no longer hangs, on rare occasions, as it exits on Windows after it has written the picture
+  of a USD file.
 
 ## [0.3.0] - 2026-12-23
 

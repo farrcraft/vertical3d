@@ -310,6 +310,20 @@ function(v3d_add_app_icon target svg)
 	target_sources(${target} PRIVATE "${script}" "${icon}")
 endfunction()
 
+# The seconds a ctest test may run before ctest ends it, with the programs it started, and reports
+# a failure. A test that hangs would otherwise run until someone ended it by hand. The limit is
+# about three times what the slowest suite takes in the slowest CI job. Configure a build that is
+# slower still, such as one under a sanitizer on a slow machine, with a larger one.
+set(V3D_TEST_TIMEOUT 1800 CACHE STRING "The seconds a ctest test may run before it is ended and fails")
+
+# Give a ctest test the time limit. Every add_test in the tree is followed by this. ctest's
+# --timeout does not change the limit, since it applies only to a test that has none.
+#
+# @param name the ctest test
+function(v3d_limit_test name)
+	set_tests_properties(${name} PROPERTIES TIMEOUT "${V3D_TEST_TIMEOUT}")
+endfunction()
+
 # A suite too slow to run as one ctest test is split into parts, each a ctest test of its own,
 # so ctest can run them at once and reports each one's time. The parts are declared before the
 # suite's v3d_add_test, which registers them in place of the whole suite.
@@ -375,6 +389,7 @@ function(v3d_validate_gltf lib)
 		COMMAND "${V3D_NODE}" "${V3D_ROOT}/api/interchange/tests/validate.ts" written
 		WORKING_DIRECTORY $<TARGET_FILE_DIR:v3dtest_${lib}>)
 	set_tests_properties(${lib}_gltf_valid PROPERTIES FIXTURES_REQUIRED ${lib}_gltf_written)
+	v3d_limit_test(${lib}_gltf_valid)
 endfunction()
 
 # Tests live next to the library they cover, in api/<lib>/tests, and each directory builds
@@ -384,7 +399,8 @@ endfunction()
 # wherever spdlog's bundled fmt is compiled. The working directory lets a test's data files
 # resolve the same way an app's do. Run them with ctest --test-dir out/build/<config>.
 #
-# The suite is one ctest test named <lib>, or the parts v3d_test_parts declared for it.
+# The suite is one ctest test named <lib>, or the parts v3d_test_parts declared for it. Each has
+# the time limit v3d_limit_test gives.
 function(v3d_add_test lib)
 	set(target "v3dtest_${lib}")
 	add_executable(${target} ${ARGN})
@@ -401,6 +417,7 @@ function(v3d_add_test lib)
 	get_property(parts GLOBAL PROPERTY V3D_TEST_PARTS_${lib})
 	if("${parts}" STREQUAL "")
 		add_test(NAME ${lib} COMMAND ${target} --detect_memory_leaks=0 WORKING_DIRECTORY $<TARGET_FILE_DIR:${target}>)
+		v3d_limit_test(${lib})
 		return()
 	endif()
 	# Each part's patterns go to the coverage check as name=pattern,pattern, with the parts apart
@@ -419,6 +436,7 @@ function(v3d_add_test lib)
 			list(APPEND labels renders)
 		endif()
 		set_tests_properties(${lib}_${part} PROPERTIES LABELS "${labels}")
+		v3d_limit_test(${lib}_${part})
 		string(REPLACE ";" "," joined "${cases}")
 		if(described STREQUAL "")
 			set(described "${part}=${joined}")
@@ -430,6 +448,7 @@ function(v3d_add_test lib)
 		COMMAND ${CMAKE_COMMAND} "-DEXECUTABLE=$<TARGET_FILE:${target}>" "-DPARTS=${described}" -P "${V3D_ROOT}/cmake/v3dTestParts.cmake"
 		WORKING_DIRECTORY $<TARGET_FILE_DIR:${target}>)
 	set_tests_properties(${lib}_parts PROPERTIES LABELS ${lib})
+	v3d_limit_test(${lib}_parts)
 endfunction()
 
 # A fuzz target passes one input to a parser through LLVMFuzzerTestOneInput, the entry point
@@ -459,6 +478,7 @@ function(v3d_add_fuzzer name source)
 	endif()
 	add_test(NAME fuzz_${name} COMMAND ${target} -runs=0 ${arg_CORPUS})
 	set_tests_properties(fuzz_${name} PROPERTIES LABELS fuzz)
+	v3d_limit_test(fuzz_${name})
 endfunction()
 
 # A generator is a program the build runs to write a source file, such as a table it integrates

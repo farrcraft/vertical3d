@@ -126,6 +126,7 @@ v3d_add_test(moya
 	"support/cases/Denoising.h" "support/cases/Denoising.cxx"
 	"support/References.h" "support/References.cxx"
 	"support/Runs.h" "support/Runs.cxx"
+	"support/Traced.h"
 	"support/cases/SessionEdits.h" "support/cases/SessionEdits.cxx"
 	"support/cases/Sessions.h" "support/cases/Sessions.cxx"
 	"scene/SceneBuildersTest.cxx"

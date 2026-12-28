@@ -9,7 +9,7 @@ if(V3D_BUILD_TESTS)
 	add_subdirectory("tests")
 endif()
 
-add_executable(moya "moya.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cxx")
+add_executable(moya "moya.cxx" "Ending.h" "Ending.cxx" "Stage.h" "Stage.cxx" "StageHost.h" "StageHost.cxx")
 
 # PRIVATE: moya renders a USD file as a Hydra host. It opens the stage through usd, sdf and tf,
 # chooses its settings prim and camera through usdRender and usdGeom, and makes its scene index

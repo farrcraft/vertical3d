@@ -213,10 +213,11 @@ stage_test() {
     # as the machine has cores. Run one at a time, they take longer than the job's limit. The
     # other suites run one at a time, since the device and window suites share one display and
     # one software driver. Both runs go ahead, so one report names every suite that failed. A suite
-    # that runs for thirty minutes has hung, and is stopped.
+    # that reaches the limit the build gives every suite, thirty minutes, has hung, and ctest stops
+    # it.
     # V3D_WHOLE_MOYA=0 leaves moya's suites out, for a compiler whose other job runs them.
     local failed=0
-    local suites=(ctest --test-dir "$build" --output-on-failure --timeout 1800)
+    local suites=(ctest --test-dir "$build" --output-on-failure)
     if [ "${V3D_WHOLE_MOYA:-1}" != 0 ]; then
         rm -f "$build/Testing/Temporary/LastTestsDisabled.log"
         "${suites[@]}" -L '^moya' -j "$cores" || failed=1
@@ -227,7 +228,7 @@ stage_test() {
         "${suites[@]}" -LE '^moya' || failed=1
     else
         # the window manager starts on the virtual display before the suites, and goes with it
-        xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure --timeout 1800 -LE '^moya'" || failed=1
+        xvfb-run --auto-servernum bash -c "openbox & sleep 1; ctest --test-dir '$build' --output-on-failure -LE '^moya'" || failed=1
     fi
     skipped || failed=1
     return "$failed"

@@ -786,6 +786,14 @@ Background: [ADR-0282](../adr/offline/0282-offline-a-hydra-render-pass-runs-a-se
   globals' `currentFrame` to the frame, syncs, asks for `moya:write`, and executes the pass until
   it converges. moya writes no file itself and reads no buffer back. Under `--hits` it asks for
   `moya:hits` and executes the pass once, in place of rendering.
+- **moya.exe ends without the teardown of its libraries.** Windows ends every other thread before
+  it destroys a library's static objects. OpenUSD's can then wait for ever for work that one of
+  oneTBB's threads held. Once the render has destroyed what it made and closed its files,
+  `endProcess()` in `moya/Ending.cxx` writes out the standard streams and ends the process with its
+  exit code. It calls `TerminateProcess` on Windows, since `_Exit` still tears the libraries down
+  there, and `_Exit` elsewhere. This holds for every run of moya.exe, whether it succeeds or fails,
+  and `moya_bench` ends the same way.
+  A Linux build under AddressSanitizer checks for leaks before it ends.
 
 Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-through-the-delegate.md)
 
@@ -919,7 +927,8 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   a stage with `--denoise`, and finds the denoised beauty in the file. Others render a stage on
   the device `--device`, the settings prim and `--gpu` ask for. They resume a stage from its
   checkpoint to the same picture, fail on a checkpoint that cannot be read, and write a stage's
-  hit view.
+  hit view. One has OpenUSD trace the program, and finds none of the report that OpenUSD's teardown
+  prints.
 - **The reference scenes are written in USD too**, as `<scene>.usda` beside each `.rib` file in
   `moya/tests/data/<group>/`, and a case for each group of scenes in `moya/tests/stages` holds each
   to its RIB file. moya.exe describes both, and the two descriptions agree but for the differences

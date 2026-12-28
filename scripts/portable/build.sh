@@ -83,12 +83,13 @@ configure() {
 # The libraries whose closure names neither SDL3, Vulkan nor OpenUSD. interchange_gltf brings
 # material_materialx, whose MaterialX is one of moya's packages. ctest runs as many suites at once
 # as the machine has cores. The slowest suite takes about ten seconds, so one that runs for five
-# minutes has hung, and ctest stops it and prints what it wrote.
+# minutes has hung. The configure gives each suite that limit, at which ctest stops it and prints
+# what it wrote.
 stage_libraries() {
     local libraries="asset;asset_media;brep;curve;database;ecs;event;font;grid;image;interchange;interchange_gltf;interchange_rig;log;rib;type"
-    configure "$work/build" -DV3D_BUILD_MOYA=OFF "-DV3D_LIBRARIES=$libraries"
+    configure "$work/build" -DV3D_BUILD_MOYA=OFF -DV3D_TEST_TIMEOUT=300 "-DV3D_LIBRARIES=$libraries"
     cmake --build "$work/build"
-    ctest --test-dir "$work/build" --output-on-failure --timeout 300 -j "$cores"
+    ctest --test-dir "$work/build" --output-on-failure -j "$cores"
 }
 
 # Configures a build directory for moya, which installs its vcpkg packages. The configure adds the
@@ -103,7 +104,7 @@ configure_moya() {
 }
 
 # Builds everything under moya/ and runs moya's suite. The slowest part takes about twelve minutes
-# in CI, so ctest stops one that runs for thirty.
+# in CI, and ctest stops one at the limit the build gives every suite, thirty minutes.
 #
 # @param 1 the build directory
 # @param ... the options that set the build apart
@@ -111,7 +112,7 @@ build_moya() {
     local build="$1"
     configure_moya "$@"
     cmake --build "$build" --target moya/all
-    ctest --test-dir "$build/moya" --output-on-failure --timeout 1800 -j "$cores"
+    ctest --test-dir "$build/moya" --output-on-failure -j "$cores"
 }
 
 stage_moya() {

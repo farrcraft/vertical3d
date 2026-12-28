@@ -44,6 +44,7 @@
 #include <utility>
 #include <vector>
 
+#include "Ending.h"
 #include "Stage.h"
 
 #include <boost/make_shared.hpp>
@@ -558,13 +559,13 @@ int run(int argc, char *argv[]) {
 
     if (var_map.count("help") != 0) {
         std::cout << opts_desc << "\n";
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
 
     if (var_map.count("version") != 0) {
         std::cout << "moya " << v3d::version::text() << "\n";
         notice();
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
 
     std::string infile;
@@ -588,7 +589,7 @@ int run(int argc, char *argv[]) {
 
     if (infile.empty()) {
         std::cout << opts_desc << "\n";
-        exit(EXIT_SUCCESS);
+        return EXIT_SUCCESS;
     }
 
     std::string refused = conflict(var_map);
@@ -628,18 +629,13 @@ int run(int argc, char *argv[]) {
     return render(var_map, infile, outfile, logger);
 }
 
-};  // namespace
-
-int main(int argc, char *argv[]) {
+/** Runs the command line, and prints what stops it. Gives the program's exit code. **/
+int guarded(int argc, char *argv[]) {
     // the option parser reports an error by throwing, and so does a failed allocation. An
     // exception leaving main aborts with no message. The catch blocks write through stdio,
     // not std::cout, because a last-resort handler must not throw
     try {
-        const int status = run(argc, argv);
-        // what the run printed is flushed before main returns. Windows may end the process
-        // during its teardown without flushing a redirected stdout, and the output is lost
-        std::cout << std::flush;
-        return status;
+        return run(argc, argv);
     } catch (const std::exception& error) {
         std::fputs("error: ", stderr);
         std::fputs(error.what(), stderr);
@@ -649,4 +645,11 @@ int main(int argc, char *argv[]) {
         std::fputs("error: unrecognised failure\n", stderr);
         return EXIT_FAILURE;
     }
+}
+
+};  // namespace
+
+int main(int argc, char *argv[]) {
+    // everything the run made is destroyed by now, and its files are closed
+    v3d::moya::endProcess(guarded(argc, argv));
 }

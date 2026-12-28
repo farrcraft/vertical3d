@@ -38,15 +38,6 @@ with OSL has run on a Mac.
 
 [Testing.md](contributing/Testing.md) describes what the suites cover.
 
-[] **moya.exe's process teardown on Windows ends without finishing.** In about one run in ten
-that reads a USD file, `main` returns but the stdout buffer never reaches its redirected file,
-though the exit status is the one `main` returned. A run that returns before it opens a stage
-never loses its output. The likely cause is a DLL that faults while it unloads, OpenUSD or oneTBB,
-which Windows ends silently. `main` flushes stdout before it returns, so no output is lost, but
-the fault is still there and could hide a failure after a successful render. Run moya on a stage
-64 times at once to reproduce it, and catch the fault under a debugger with first-chance
-exceptions on.
-
 [] **Two things need a window or a sound card to test:** `Feature::Window`, and whether
 `audio::Player` is audible. SDL's dummy audio driver tests what the mixer is told, not what is
 heard. A software Vulkan driver does not help with either.
@@ -67,13 +58,6 @@ rays, and the table prints a rate in millions of rays a second to two places. A 
 longer than about 0.2 s prints `0.00`, and the case fails. It failed for "large triangles" in a
 Debug run of every suite at once, and passed when `moya_tools` ran alone. The case reads the
 rounded cell, so it cannot tell a slow trace from one that traced nothing.
-
-[] **`moya` can hang while it exits, after a stage is rendered.** It happened once, in a Debug run
-of every suite at once. The render was written and `main` had returned. Windows had ended the worker
-threads, and OpenUSD's cleanup of its library then waited in TBB for them with no limit. The case
-`the_paths_scenes_agree_with_their_rib_files` waits for the program, so the suite never ended. Have
-`moya` end without that cleanup or wait for OpenUSD's work before `main` returns, and give the
-suites a time limit in `ctest`.
 
 ## Known review findings
 

@@ -4,6 +4,7 @@
  */
 
 #include <moya/tests/support/Runs.h>
+#include <moya/tests/support/Traced.h>
 #include <moya/tests/tools/Commands.h>
 
 #include <fstream>
@@ -21,6 +22,7 @@ using v3d::moya::tracing::commands::bytesOf;
 using v3d::moya::tracing::commands::kScene;
 using v3d::moya::tracing::commands::logged;
 using v3d::moya::tracing::commands::parametersIn;
+using v3d::moya::tracing::Traced;
 using v3d::moya::tracing::commands::stageOf;
 using v3d::moya::tracing::runs::moya;
 using v3d::moya::tracing::runs::Run;
@@ -59,6 +61,34 @@ BOOST_AUTO_TEST_CASE(moya_command_line_renders_an_empty_stage_test) {
     const Run described = moya("--file \"" + stage.string() + "\" --scene");
     BOOST_TEST(described.succeeded, described.printed);
     printedIn(described, "options \"options\"");
+
+    for (const boost::filesystem::path & file : { stage, picture }) {
+        boost::filesystem::remove(file, ignored);
+    }
+}
+
+// moya ends without the teardown of the libraries it loaded, whether it succeeds or fails, and what
+// it printed is complete. Teardown of OpenUSD's libraries can wait for ever on Windows. It would
+// print the trace's report
+BOOST_AUTO_TEST_CASE(moya_command_line_ends_without_the_libraries_teardown_test) {
+    const boost::filesystem::path stage = stageOf("ending", kLitWall);
+    const boost::filesystem::path picture = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_ending.exr";
+    const boost::filesystem::path missing = boost::filesystem::temp_directory_path() / "v3d_moya_command_line_ending_missing.usda";
+    boost::system::error_code ignored;
+    boost::filesystem::remove(picture, ignored);
+    boost::filesystem::remove(missing, ignored);
+    const Traced traced;
+
+    const Run rendered = moya("--file \"" + stage.string() + "\" --width 8 --height 6 --output \"" + picture.string() + "\"");
+    BOOST_TEST(rendered.succeeded, rendered.printed);
+    printedIn(rendered, "with no settings prim and the camera /camera");
+    BOOST_TEST(!Traced::reported(rendered.printed), rendered.printed);
+    BOOST_TEST((boost::filesystem::exists(picture) && boost::filesystem::file_size(picture) > 0U));
+
+    const Run failed = moya("--file \"" + missing.string() + "\"");
+    BOOST_TEST(!failed.succeeded);
+    printedIn(failed, "error reading usd file - could not open " + missing.string() + " as USD: ");
+    BOOST_TEST(!Traced::reported(failed.printed), failed.printed);
 
     for (const boost::filesystem::path & file : { stage, picture }) {
         boost::filesystem::remove(file, ignored);

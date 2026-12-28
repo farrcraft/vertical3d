@@ -33,6 +33,13 @@ ctest --test-dir out/build/x64-Debug -N            # list the suites
 It runs as many suites at once as the machine has cores, unless `CTEST_PARALLEL_LEVEL` is set or
 a `-j` argument names another number.
 
+**Every suite has a time limit of 30 minutes.** ctest ends a suite that runs longer, with the
+programs it started, and reports it as failed. The slowest suite takes about 10 minutes in the
+slowest CI job, so one that reaches the limit has hung. `cmake/v3dHelpers.cmake` sets the limit on
+each test it adds, from the CMake variable `V3D_TEST_TIMEOUT`, in seconds. A build whose suites are
+slower is configured with a larger one. ctest's `--timeout` option does not change the limit,
+because it applies only to a test that has none.
+
 To run one test case, run the suite's executable directly with Boost.Test's `--run_test`:
 
 ```
