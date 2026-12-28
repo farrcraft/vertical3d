@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/material/Id.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -65,6 +66,14 @@ class Records final {
      * @return nothing, or a failure when a rectangle of the file is no longer within it
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> resize(const Picture& picture);
+
+    /**
+     * Set the pixels to a unit of a file.
+     *
+     * @param image the id of a file the scene has a record of
+     * @return nothing, or a failure when the number is not one a file can have
+     **/
+    [[nodiscard]] std::expected<void, v3d::type::Failure> scale(const v3d::material::Id& image, float pixelsPerUnit);
 
     /**
      * How large a part is at its file's pixels to a unit.

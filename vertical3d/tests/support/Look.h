@@ -178,7 +178,7 @@ inline std::string look(const v3d::editor::scene::Scene& scene) {
         }
     }
     for (const boost::shared_ptr<const v3d::editor::scene::image::File>& file : scene.images()) {
-        made << "image " << file->name << " " << file->path << " " << file->size.x << " " << file->size.y;
+        made << "image " << file->name << " " << file->path << " " << file->size.x << " " << file->size.y << " at " << file->pixelsPerUnit;
         for (const v3d::editor::scene::image::Part& part : file->parts) {
             made << " " << part.id << " " << part.name;
         }

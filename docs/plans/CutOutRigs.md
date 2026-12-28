@@ -191,7 +191,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [7c](#step-7--mesh-attachments) | Clipping, boxes, points and paths | `src/scene`, `src/store`, `src/command`, `src/view` | 0340 | done |
 | [8](#step-8--skins) | Skins | `src/scene`, `src/store`, `src/command`, `src/app` | 0338 | done |
 | [9a](#step-9--a-figure-in-the-panels) | A figure in the outliner | `src/control` | — | done |
-| [9b](#step-9--a-figure-in-the-panels) | A figure in the properties editor | `src/control` | — | open |
+| [9b](#step-9--a-figure-in-the-panels) | A figure in the properties editor | `src/control` | — | done |
 | [10](#step-10--the-draw-order-view) | The draw order view | `src/control`, `src/command` | — | open |
 | [11](#step-11--the-record-rigs-in-files) | The record: rigs in files | `docs/adr` | **0341** | done |
 | [12](#step-12--rigs-read-from-gltf) | Rigs read from glTF | `api/interchange`, `api/asset/media` | 0341, 0313 | done |
@@ -1065,6 +1065,19 @@ What later steps need to know:
   have them.
 
 Cases drive each control and check the command it runs. A drag is one change.
+
+**State, 2026-12-28: done.** The rows are in `src/control/figure/properties/`, and the properties
+editor and `PanelSet` use them. The chosen slot and what it shows come above Transform on the Item
+tab. A 2D joint has the heading Rest, and a figure the heading Figure. The cases are in
+`tests/control/figure/PropertiesTest.cxx`, `FigureCommandsTest.cxx` and `JointCommandsTest.cxx`.
+
+* **Commands added.** `joint::length` sets the length of a bone of either kind, by
+  `command/figure/bone/Length`. `figure::pixels_per_unit` sets an image file's pixels to a unit, by
+  `scaleImages()`. The button Choose Images runs `region::choose_images`, which no script can run.
+* **A drag** is followed by `properties::LiveChange`. Each step undoes the one before, so what is
+  recorded runs from the start of the drag to its end.
+* **For step 10.** With several slots chosen on one joint the editor only counts them. No control
+  changes several slots at once.
 
 ### Step 10 — The draw order view
 

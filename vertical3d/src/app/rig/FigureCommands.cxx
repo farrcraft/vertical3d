@@ -51,6 +51,14 @@ FigureCommands::FigureCommands(const Parts& parts) :
 /**
  **/
 void FigureCommands::registerCommands(CommandTable* table) const {
+    registerFigures(table);
+    registerSlots(table);
+    registerRegions(table);
+}
+
+/**
+ **/
+void FigureCommands::registerFigures(CommandTable* table) const {
     using script::Type;
     table->script("create::figure", { { "name", Type::Text } }, [this](script::Arguments* arguments) {
         return parts_.reporter.report(parts_.document->createFigure(textOf(arguments, "name")));
@@ -65,8 +73,15 @@ void FigureCommands::registerCommands(CommandTable* table) const {
         return parts_.reporter.report(selectFigures(arguments));
     });
     table->press("create::figure_images", [this, table]() { chooseImages(table); });
-    registerSlots(table);
-    registerRegions(table);
+    table->script("figure::pixels_per_unit", { { "figure", Type::Item }, { "image", Type::Text }, { "pixels", Type::Number } }, [this](script::Arguments* arguments) {
+        return parts_.reporter.report(figureNamed(*parts_.document, arguments, "pixels per unit").and_then([&](const Change::Subject& subject) -> document::Outcome {
+            if (!arguments->has("pixels")) {
+                return v3d::type::fail("pixels per unit: a number of pixels is given, above 0");
+            }
+            const float pixels = static_cast<float>(arguments->number("pixels", []() { return 0.0; }));
+            return parts_.document->figure(command::figure::scaleImages(subject, parts_.document->project(), textOf(arguments, "image"), pixels));
+        }));
+    });
 }
 
 /**
@@ -174,6 +189,7 @@ void FigureCommands::registerRegions(CommandTable* table) const {
     });
     region("region::images", { { "files", Type::Texts }, { "shown", Type::Integer }, { "resize", Type::Boolean } }, "region images",
         [this](const Change::Subject& subject, script::Arguments* arguments) { return images(subject, arguments); });
+    table->press("region::choose_images", [this, table]() { chooseSequence(table); });
 }
 
 /**
@@ -185,24 +201,42 @@ void FigureCommands::chooseImages(CommandTable* table) const {
         std::ignore = parts_.reporter.refuse(joint.error().reason);
         return;
     }
+    askImages([table, named = (*joint)->name()](const boost::json::array& files) {
+        // the command says itself why it refused
+        std::ignore = table->run("figure::add_images", { { "files", files }, { "joint", named } });
+    });
+}
+
+/**
+ **/
+void FigureCommands::chooseSequence(CommandTable* table) const {
+    script::Arguments chosen;
+    const Subjected subject = regionNamed(*parts_.document, *parts_.slots, &chosen, "region images");
+    if (!subject) {
+        std::ignore = parts_.reporter.refuse(subject.error().reason);
+        return;
+    }
+    askImages([table, figure = subject->figure->name(), slot = subject->slot, region = subject->region](const boost::json::array& files) {
+        std::ignore = table->run("region::images", { { "figure", figure }, { "slot", slot }, { "region", region }, { "files", files } });
+    });
+}
+
+/**
+ **/
+void FigureCommands::askImages(const Picked& picked) const {
     v3d::ui::shell::FileDialog::Filter kind{ .name = "Images" };
     for (const std::string& each : v3d::image::Factory().readable()) {
         kind.extensions.push_back("." + each);
     }
-    parts_.choice.openSeveral(parts_.document->project()->directory(), kind,
-        [table, named = (*joint)->name()](const std::vector<boost::filesystem::path>& picked) {
-            std::vector<boost::filesystem::path> files = picked;
-            std::ranges::sort(files);
-            boost::json::array listed;
-            for (const boost::filesystem::path& file : files) {
-                listed.emplace_back(file.generic_string());
-            }
-            boost::json::object given;
-            given["files"] = listed;
-            given["joint"] = named;
-            // the command says itself why it refused
-            std::ignore = table->run("figure::add_images", given);
-        });
+    parts_.choice.openSeveral(parts_.document->project()->directory(), kind, [picked](const std::vector<boost::filesystem::path>& chosen) {
+        std::vector<boost::filesystem::path> files = chosen;
+        std::ranges::sort(files);
+        boost::json::array listed;
+        for (const boost::filesystem::path& file : files) {
+            listed.emplace_back(file.generic_string());
+        }
+        picked(listed);
+    });
 }
 
 /**

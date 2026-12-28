@@ -93,6 +93,20 @@ std::expected<std::vector<std::int64_t>, v3d::type::Failure> Records::wholes(con
 
 /**
  **/
+std::expected<void, v3d::type::Failure> Records::scale(const v3d::material::Id& image, float pixelsPerUnit) {
+    const auto found = std::ranges::find_if(files_, [&image](const Change& each) { return each.after.id == image; });
+    if (found == files_.end()) {
+        return v3d::type::fail("there is no such image");
+    }
+    found->after.pixelsPerUnit = pixelsPerUnit;
+    if (const auto checked = found->after.check(); !checked) {
+        return v3d::type::fail(found->after.name + " cannot be used: " + checked.error().reason);
+    }
+    return {};
+}
+
+/**
+ **/
 glm::vec2 Records::units(std::int64_t part) const {
     for (const Change& each : files_) {
         const auto found = std::ranges::find(each.after.parts, part, &scene::image::Part::id);

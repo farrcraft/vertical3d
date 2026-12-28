@@ -51,6 +51,14 @@ void JointCommands::registerCommands(CommandTable* table) const {
     });
     table->script("joint::inherit", { { "items", Type::Items }, { "inherit", Type::Text }, { "keep_place", Type::Boolean } },
         [this](script::Arguments* arguments) { return parts_.reporter.report(inherit(arguments)); });
+    table->script("joint::length", { { "items", Type::Items }, { "length", Type::Number } }, [this](script::Arguments* arguments) {
+        return parts_.reporter.report(items(*parts_.document->scene(), arguments, "items", "length").and_then([this, arguments](const scene::Items& items) -> document::Outcome {
+            if (!arguments->has("length")) {
+                return v3d::type::fail("length: a length is given, from 0");
+            }
+            return parts_.document->boneLength(items, static_cast<float>(arguments->number("length", []() { return 0.0; })));
+        }));
+    });
     table->script("joint::rig_name", { { "item", Type::Item }, { "name", Type::Text } }, [this](script::Arguments* arguments) {
         const scene::Scene& scene = *parts_.document->scene();
         const std::string named = arguments->text("item", [&scene]() {

@@ -903,6 +903,9 @@ A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine place
   can move when its choice changes. With `keep_place` true, its rest changes so that it stands where
   it did at the current frame. That is refused beneath a parent scaled to nothing. A choice left out
   is `normal`.
+- **Its length** is how far its bone runs. `joint::length` sets the `length` of `items`, the
+  selection by default, for joints of either kind. It is one change named `length`, and nothing
+  moves. A length below 0 is refused.
 - **Its name in the rig.** A file and a clip name a joint by its `rigName()`, which no other joint
   of its figure has. Joints in no figure can share one. It is the item's name, unless the joint has
   a `givenName()`. An item's name is unique in the whole scene, so two figures can each have a
@@ -2172,11 +2175,13 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
 - With nothing selected, it shows the scene's own settings: its unit of length, which a change
   records in the history as `unit of length`. With more than one item selected, it says how many
   are. With one, it shows that item under tabs.
-- The Item tab has three headings, and a click on one folds what is under it. Transform holds
-  the placement. The kind's name, Camera, Light or Curve, holds what that kind has of its own, and
-  a mesh, a group and a joint of either kind have no such heading. A 2D joint shows one angle and a
-  shear in place of three angles, and has no rotation order. Item holds the name and the parent.
-  Each properties editor keeps its own folds while the editor runs, and they are not saved.
+- The Item tab has headings, and a click on one folds what is under it. Transform holds the
+  placement. The kind's name, Camera, Light, Curve or Figure, holds what that kind has of its own.
+  A mesh, a group and a 3D joint have no such heading. A 2D joint has the heading Rest, and shows
+  one angle and a shear in place of three angles, with no rotation order. Item holds the name and
+  the parent. While a slot of a figure is chosen, [its headings](#a-figure-in-the-properties-editor)
+  come first. Each properties editor keeps its own folds while the editor runs, and they are not
+  saved.
 - Each number a curve can drive is under a group's name: Translation, Rotation and Scale under
   Transform, Lens under Camera and Emission under Light. Each is shown as the current frame shows
   it, so a keyed number follows playback. A rotation is shown as Euler angles in degrees, kept
@@ -2214,6 +2219,46 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
 - A change of parent, of what renders or of the unit of length is one of the document's
   operations: `Document::reparent()`, `renders()` and `units()`. The editor reports what each
   said, as it does for the timeline's and the graph's.
+
+#### A figure in the properties editor
+
+`figure::properties::Sections` in `src/control/figure/properties/` draws what the properties editor
+shows of a [cut-out figure](#figures).
+
+- **A 2D joint** shows its rest under Rest: a translation, an angle, a scale and a shear. Its Length
+  and the list Inherits are there too. A new choice of what it inherits keeps its rest, so the joint
+  can move, as `joint::inherit` does without `keep_place`.
+- **A figure** shows under Figure the skin it wears, and the pixels to a unit of each image file it
+  shows. That number is the image file's, so a change to it is a change for every figure of the
+  scene that shows the file. A region keeps its size.
+- **A chosen slot** is shown under Slot, above its joint's own headings. It has the slot's name, its
+  joint, what it shows, its blend mode, its colour with its alpha, and a check for a two-colour tint
+  with the dark colour. A slot given another joint keeps its parts where they are. A tint that is
+  turned on starts with black, which changes nothing until another colour is chosen.
+- **What the slot shows** is under the next heading, which is the name of its kind. It is the
+  attachment chosen with the slot, or the one the slot shows, or its only one, of those the worn
+  skin gives it. Every kind has a name.
+
+  | Kind | What is set |
+  |---|---|
+  | Region | Its translation, angle, scale, size, colour and images |
+  | Mesh, linked mesh | Its colour and images. The points of a mesh are counted, and the source of a linked mesh is named |
+  | Clip | The slot it ends at, and whether it keeps what is inside it or outside |
+  | Point | Its translation and angle |
+  | Path | Whether it is closed, and whether its speed is constant |
+  | Bounding box | Nothing. Its points are counted |
+
+- **Images** lists the sequence, and a click on one shows it at rest. Under it are the path, the
+  size and the pixels to a unit of the file shown. Choose Images runs `region::choose_images`, which
+  asks for files. Take Image Size, for a region, reads the images again and gives the region the
+  size of the one it shows.
+- With several slots of one joint chosen, the editor says how many and shows none of them.
+- **Each change is the one a script's command makes**, with the same name in the history. A number,
+  a colour or an alpha is written as it is dragged, and is one change when the drag ends.
+  `properties::LiveChange` takes each step back before it makes the next, so the command it records
+  goes from the start of the drag to its end. A value the command refuses is not written. A drag
+  ends too when its widget stops being shown or its editor closes. It is dropped when the figure is
+  changed by anything else.
 
 **The timeline** (`timeline`) plays the frames and shows the selected items' keys along them.
 `TimelineEditor` in `src/control/` draws it, and [Animation.md](Animation.md#the-timeline-editor)

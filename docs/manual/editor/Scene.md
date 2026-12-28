@@ -61,9 +61,11 @@ No two items in a scene share a name. If the name is taken, the editor adds a nu
 
 Select one item. The properties editor shows it under three tabs:
 
-- **Item** holds the item's values under three headings. Click a heading to fold it.
+- **Item** holds the item's values under headings. Click a heading to fold it.
   - **Transform** holds the translation, rotation and scale.
   - **Camera**, **Light** or **Curve** holds what that kind of item has of its own.
+  - **Rest**, for a 2D joint, and **Figure**, for a cut-out figure, are described under
+    [Change a figure in the properties editor](#change-a-figure-in-the-properties-editor).
   - **Item** holds its name, its parent and **Shown in renders**.
 - **Mesh**, for a mesh, counts its vertices and faces. For a mesh that shares its shape with
   other items, it says how many share it and has a **Make Unique** button, which gives the mesh
@@ -178,7 +180,29 @@ one first, and under each slot what it can show. The figure's skins are under it
   still selected, so a second **Edit > Delete** deletes the joint. The Delete key does not.
 - **Modify > Figure Skin** adds a skin, and copies or removes the one the figure wears.
 
-You place the parts on their joints with script commands, which
+### Change a figure in the properties editor
+
+Click a part in a view, or a slot in the outliner. The properties editor shows the slot at the top
+of its **Item** tab, and what the slot shows under it.
+
+- **Slot** holds its name, its joint, what it **Shows**, how it blends and its colour. Drag
+  **Alpha** to fade it. **Two-Colour Tint** adds a dark colour, which the darkest pixels take.
+- **Region** holds where the image stands on the joint, its angle, its scale and its size.
+- **Mesh**, **Linked mesh**, **Clip**, **Bounding box**, **Point** and **Path** take the place of
+  Region for a part of that kind. A clip has the slot it **Ends At**, and **Keeps** what is inside
+  it or outside.
+- **Images** lists the images of the part. Click one to show it. **Choose Images** asks for others,
+  and shows them in the order of their names. **Take Image Size** makes a region as large as its
+  image at the **Pixels per Unit** under the list.
+
+To show another part of the slot here, click that part in the outliner.
+
+Select a joint of the figure to change its **Rest**, the pose it stands in when nothing moves it.
+The **Length** of its bone and what it **Inherits** from the joint above it are there too. Select
+the whole figure to choose the **Skin** it wears, and to set the pixels per unit of each of its
+images.
+
+You can also change a figure with script commands, which
 [Commands.md](Commands.md#build-a-cut-out-figure) lists. A render does not show the figure yet.
 
 A figure can have several **skins**, such as outfits, and wears one at a time.

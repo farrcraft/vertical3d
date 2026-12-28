@@ -7,6 +7,7 @@
 
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/Figures.h>
+#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/outline/Point.h>
@@ -16,6 +17,7 @@
 #include <vertical3d/src/scene/Slots.h>
 #include <vertical3d/src/store/Project.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -233,6 +235,35 @@ Change::Made showImages(const Change::Subject& subject, const boost::shared_ptr<
         }
         draft->images = records.changes();
         draft->said = "changed what the region " + subject.region + " shows";
+        return {};
+    });
+}
+
+/**
+ **/
+Change::Made scaleImages(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const std::string& image,
+    float pixelsPerUnit) {
+    return Change::make(subject, project, "pixels per unit", [&](Change::Draft* draft) -> Checked {
+        std::vector<boost::shared_ptr<const scene::image::File>> files;
+        for (const flat::Attachment& each : draft->setup.attachments) {
+            for (const std::int64_t part : each.images()) {
+                const boost::shared_ptr<const scene::image::File> file = subject.scene->imageOf(part);
+                if (file && (image.empty() || file->name == image) && std::ranges::find(files, file) == files.end()) {
+                    files.push_back(file);
+                }
+            }
+        }
+        if (files.empty()) {
+            return v3d::type::fail(subject.figure->name() + " shows no image" + (image.empty() ? "" : " called " + image));
+        }
+        Records records(*subject.scene, project->directory());
+        for (const boost::shared_ptr<const scene::image::File>& file : files) {
+            if (Checked scaled = records.scale(file->id, pixelsPerUnit); !scaled) {
+                return scaled;
+            }
+        }
+        draft->images = records.changes();
+        draft->said = "set the pixels per unit of " + (files.size() == 1 ? "the image " + files.front()->name : std::to_string(files.size()) + " images");
         return {};
     });
 }

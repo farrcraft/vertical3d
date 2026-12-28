@@ -8,6 +8,7 @@
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/figure/properties/Sections.h>
 #include <vertical3d/src/control/Panel.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Stack.h>
@@ -18,6 +19,7 @@
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 
 #include <cstddef>
 #include <functional>
@@ -48,7 +50,9 @@ namespace v3d::editor::control {
  * crease of the selected edges and vertices, and the colour of the selected vertices and faces,
  * each as the mean of the parts. A drag sets every selected part to the value shown, and is
  * one change when it ends. A new parent is a change of its own, which keeps the item where it
- * is in the world.
+ * is in the world. A 2D joint adds its rest, its length and what it inherits, and a figure the
+ * skin it wears and the pixels to a unit of its images. With a slot of a figure chosen on the item,
+ * the slot and what it shows come first.
  *
  * An edit is written into the item as it happens, so the views follow a drag of a number. When
  * the edit ends, or its item stops being the one shown, it is recorded in the history as one
@@ -92,6 +96,16 @@ class PropertiesEditor final : public Panel {
     PropertiesEditor(const boost::shared_ptr<document::Document>& document, const Report& report);
 
     /**
+     * Share which slots of figures are chosen. Without it the editor shows no slot.
+     **/
+    void slots(const boost::shared_ptr<selection::ChosenSlots>& slots);
+
+    /**
+     * Give what runs a command by its name, for a button that asks for files.
+     **/
+    void commands(const std::function<void(const std::string& command)>& run);
+
+    /**
      * @return what a property path's value is shown with. A distance takes the scene's unit of
      *         length, a lens's angle or a rotation a degree sign, and a light's cone "rad". A
      *         scale, an intensity or a colour takes nothing
@@ -104,12 +118,13 @@ class PropertiesEditor final : public Panel {
      *
      * With nothing selected it shows the scene's own settings: its unit of length. With one
      * item selected it shows tabs. Item holds every number and setting the item has, under
-     * three headings that each fold. Transform holds its placement and its rotation order. The
-     * kind's name holds what a camera, a light or a curve has of its own. Item holds its name,
-     * its parent and whether it is shown in renders. Mesh, for a mesh, counts its vertices and
-     * faces. Keys lists the item's curves. A group of numbers along x, y and z is one row of
-     * three, each led by its axis's letter and edged on its left in the axis's colour. Each
-     * editor keeps its own folds while the editor runs.
+     * headings that each fold. Slot, and one of the kind of what the slot shows, are there while a
+     * slot is chosen. Transform holds the item's placement and its rotation order. The kind's name
+     * holds what a camera, a light, a curve or a figure has of its own, and Rest what a 2D joint
+     * has. Item holds its name, its parent and whether it is shown in renders. Mesh, for a mesh,
+     * counts its vertices and faces. Keys lists the item's curves. A group of numbers along x, y
+     * and z is one row of three, each led by its axis's letter and edged on its left in the axis's
+     * colour. Each editor keeps its own folds while the editor runs.
      *
      * @param editor the editor's id, which keeps its widgets apart from another's
      **/
@@ -121,7 +136,7 @@ class PropertiesEditor final : public Panel {
     void draw(const Drawn& drawn) override;
 
     /**
-     * Drop which headings an editor has folded.
+     * Drop which headings an editor has folded, and record the change under way in it.
      **/
     void forget(std::size_t editor) override;
 
@@ -291,6 +306,8 @@ class PropertiesEditor final : public Panel {
     boost::shared_ptr<scene::Scene> scene_;
     std::optional<Pending> pending_;
     std::optional<PendingAttributes> painting_;
+    // the rows of a figure, of a 2D joint, and of the slot chosen on one
+    figure::properties::Sections sections_;
     // the item the angles were last shown for, and the angles
     boost::shared_ptr<scene::item::Item> turned_;
     glm::vec3 angles_{ 0.0F };

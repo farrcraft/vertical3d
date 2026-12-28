@@ -160,6 +160,8 @@ is the only one on the selected joint.
 |---|---|
 | `create.figure()` | Makes a figure of a `name` with one joint |
 | `figure.add_images()` | Gives each of the `files` a slot and a region on the `joint`, in front of the others |
+| `figure.pixels_per_unit()` | Sets the `pixels` to a unit of an `image`, or of every image of the figure. New regions take their size from it |
+| `joint.length()` | Sets the `length` of the bones of the `items` |
 | `select.figure()` | Selects the figures that the `items` are in |
 | `slot.add()` | Adds an empty slot of a `name` to a `joint` |
 | `slot.duplicate()`, `slot.remove()` | Copies the `slot` with its regions, or deletes it |

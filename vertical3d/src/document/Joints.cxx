@@ -10,9 +10,11 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/Create.h>
 #include <vertical3d/src/command/Edit.h>
+#include <vertical3d/src/command/figure/bone/Length.h>
 #include <vertical3d/src/command/Rest.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
+#include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
@@ -120,6 +122,30 @@ Outcome Document::rigName(const boost::shared_ptr<scene::item::Item>& item, cons
     }
     return commit(boost::make_shared<command::Edit>(std::vector<command::Edit::Change>{ change }, "rig name"),
         [&joint]() { return "named " + joint->name() + " " + joint->rigName() + " in its rig"; });
+}
+
+Outcome Document::boneLength(const scene::Items& items, float length) {
+    if (items.empty()) {
+        return v3d::type::fail("length: joints are given a length, and none was given");
+    }
+    if (!scene::item::Bone::valid(length)) {
+        return v3d::type::fail("length: a joint has a length of 0 or more");
+    }
+    command::figure::bone::Length::Bones bones;
+    for (const boost::shared_ptr<scene::item::Item>& item : items) {
+        const boost::shared_ptr<scene::item::Bone> bone = command::figure::bone::Length::boneOf(item);
+        if (!bone) {
+            return v3d::type::fail("length: " + (item ? item->name() + " is not a joint" : "there is no item"));
+        }
+        if (std::ranges::find(bones, bone) == bones.end()) {
+            bones.push_back(bone);
+        }
+    }
+    const boost::shared_ptr<command::figure::bone::Length> command = boost::make_shared<command::figure::bone::Length>(bones, length);
+    if (command->empty()) {
+        return Done{ .message = "length: every joint given has that length already", .undoable = false };
+    }
+    return commit(command, "set the length of " + Document::items(bones.size()));
 }
 
 std::string Document::bearing(const scene::item::Item& joint, const scene::CutOff& cut) {

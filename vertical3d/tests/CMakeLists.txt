@@ -107,6 +107,7 @@ v3d_add_test(vertical3d
 	"control/chrome/NoticesTest.cxx"
 	"control/OutlinerTest.cxx"
 	"control/figure/OutlinerTest.cxx"
+	"control/figure/PropertiesTest.cxx"
 	"control/PanelsTest.cxx"
 	"selection/ChosenSlotsTest.cxx"
 	"control/PropertiesEditorTest.cxx"

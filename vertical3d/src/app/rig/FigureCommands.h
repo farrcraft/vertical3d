@@ -17,6 +17,7 @@
 #include <functional>
 #include <string>
 
+#include <boost/json.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::app::rig {
@@ -27,6 +28,8 @@ namespace v3d::editor::app::rig {
  *
  * A slot's command acts on the slot named, or on the figure's only one. A region's acts on the
  * region named, or on the one the slot shows.
+ *
+ * The figure's own command sets the pixels to a unit of the images it shows.
  **/
 class FigureCommands final {
  public:
@@ -61,6 +64,11 @@ class FigureCommands final {
     using Made = std::function<document::Outcome(const Change::Subject& subject, script::Arguments* arguments)>;
 
     /**
+     * Register the commands of the figure itself and of its images.
+     **/
+    void registerFigures(CommandTable* table) const;
+
+    /**
      * Select the figures that some items are in, and nothing else.
      **/
     [[nodiscard]] document::Outcome selectFigures(script::Arguments* arguments) const;
@@ -77,6 +85,22 @@ class FigureCommands final {
      * that can be relied on.
      **/
     void chooseImages(CommandTable* table) const;
+
+    /**
+     * Ask for the images of the region that is chosen, or that the chosen slot shows, and give it
+     * them through the command a script does. A sequence is in the order of the files' paths.
+     **/
+    void chooseSequence(CommandTable* table) const;
+
+    /**
+     * What is done with the image files chosen, in the order of their paths.
+     **/
+    using Picked = std::function<void(const boost::json::array& files)>;
+
+    /**
+     * Ask for image files, beginning in the project's directory. A cancel does nothing.
+     **/
+    void askImages(const Picked& picked) const;
 
     /**
      * Set a slot's color, which has to be given.

@@ -271,6 +271,34 @@ BOOST_AUTO_TEST_CASE(a_script_and_the_table_change_the_same_flat_joints) {
     BOOST_CHECK(ran.flatJoint("Joint.001")->givenName().empty());
 }
 
+/**
+ * The bones of joints of both kinds are given a length, which is one change and moves nothing.
+ **/
+BOOST_AUTO_TEST_CASE(joints_are_given_a_length) {
+    Desk desk;
+    desk.run("create::joint");
+    desk.document->scene()->deselect();
+    desk.run("create::joint_2d", { { "parent", "" } });
+    const std::string was = desk.look();
+    const std::size_t depth = desk.document->history()->undoDepth();
+    const boost::json::object given{ { "items", { "Joint", "Joint.001" } }, { "length", 2.5 } };
+    desk.run("joint::length", given);
+    BOOST_CHECK_EQUAL(desk.joint("Joint")->length(), 2.5F);
+    BOOST_CHECK_EQUAL(desk.flatJoint("Joint.001")->length(), 2.5F);
+    BOOST_CHECK_EQUAL(desk.look(), was);
+    // a second time it changes nothing
+    desk.run("joint::length", given);
+    BOOST_CHECK_EQUAL(desk.document->history()->undoDepth(), depth + 1);
+    BOOST_CHECK_EQUAL(desk.document->history()->undo()->name(), "length");
+    BOOST_CHECK_EQUAL(desk.joint("Joint")->length(), 1.0F);
+    desk.document->history()->redo();
+    BOOST_CHECK_EQUAL(desk.flatJoint("Joint.001")->length(), 2.5F);
+
+    BOOST_CHECK_EQUAL(desk.refused("joint::length", { { "items", { "Joint" } } }), "length: a length is given, from 0");
+    BOOST_CHECK_EQUAL(desk.refused("joint::length", { { "items", { "Joint" } }, { "length", -1 } }), "length: a joint has a length of 0 or more");
+    BOOST_CHECK_EQUAL(desk.refused("joint::length", { { "items", { "Cube" } }, { "length", 1 } }), "length: Cube is not a joint");
+}
+
 BOOST_AUTO_TEST_CASE(flat_joint_commands_refuse) {
     Desk desk;
     desk.run("create::joint_2d");

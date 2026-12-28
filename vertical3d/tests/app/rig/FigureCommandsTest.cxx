@@ -179,6 +179,8 @@ BOOST_FIXTURE_TEST_CASE(a_script_builds_a_figure, Desk) {
         { "region::place", { { "slot", "upper" }, { "translation", array{ 1, 2 } }, { "rotation", 30 } } },
         { "region::color", { { "slot", "upper" }, { "color", array{ 1, 1, 1, 0.5 } } } },
         { "region::images", { { "slot", "upper" }, { "files", array{ "hand.png", "torso.png" } }, { "shown", 1 }, { "resize", true } } },
+        { "figure::pixels_per_unit", { { "image", "hand" }, { "pixels", 50 } } },
+        { "figure::pixels_per_unit", { { "figure", "Figure" }, { "pixels", 200 } } },
         { "region::add", { { "slot", "torso" }, { "files", array{ "arm.png" } }, { "name", "back" } } },
         { "region::rename", { { "slot", "torso" }, { "region", "back" }, { "name", "rear" } } },
         { "slot::show", { { "slot", "torso" }, { "region", "rear" } } },
@@ -450,6 +452,35 @@ BOOST_FIXTURE_TEST_CASE(the_menu_asks_only_for_a_joint, Desk) {
     dialogs.answerSeveral(std::optional<std::vector<boost::filesystem::path>>());
     BOOST_CHECK(held().slots.empty());
     BOOST_CHECK_EQUAL(document->history()->undoDepth(), 1U);
+}
+
+/**
+ * The button of the properties editor asks for the images of the region it shows, and gives it them
+ * with the command a script does. It is refused before it asks when there is no such region.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_region_is_given_images_that_are_asked_for, Desk) {
+    run("create::figure", { { "name", "Figure" } });
+    commands.invoke(v3d::event::Event("region::choose_images"));
+    BOOST_CHECK(dialogs.asked.empty());
+    run("figure::add_images", { { "files", boost::json::array{ "torso.png" } }, { "joint", "Figure" } });
+    commands.invoke(v3d::event::Event("region::choose_images"));
+    BOOST_REQUIRE_EQUAL(dialogs.asked.size(), 1U);
+    dialogs.answerSeveral(std::optional(std::vector<boost::filesystem::path>{ project / "torso.png", project / "arm.png" }));
+    BOOST_CHECK_EQUAL(held().attachments.front().images().size(), 2U);
+    BOOST_CHECK_EQUAL(document->history()->undo()->name(), "region images");
+}
+
+/**
+ * The pixels to a unit of an image are set for every figure that shows it, and are above 0.
+ **/
+BOOST_FIXTURE_TEST_CASE(pixels_per_unit_are_refused, Desk) {
+    run("create::figure", { { "name", "Figure" } });
+    BOOST_CHECK_EQUAL(refused("figure::pixels_per_unit", { { "pixels", 50 } }), "pixels per unit: Figure shows no image");
+    run("figure::add_images", { { "files", boost::json::array{ "torso.png" } }, { "joint", "Figure" } });
+    BOOST_CHECK_EQUAL(refused("figure::pixels_per_unit", { { "image", "leg" }, { "pixels", 50 } }), "pixels per unit: Figure shows no image called leg");
+    BOOST_CHECK_EQUAL(refused("figure::pixels_per_unit"), "pixels per unit: a number of pixels is given, above 0");
+    BOOST_CHECK_EQUAL(refused("figure::pixels_per_unit", { { "pixels", 0 } }),
+        "pixels per unit: torso cannot be used: its pixels to a unit are not above zero");
 }
 
 /**

@@ -143,6 +143,12 @@ class Document final {
     Outcome rigName(const boost::shared_ptr<scene::item::Item>& item, const std::string& name);
 
     /**
+     * Set how far the bones of joints run, as one change. Nothing moves.
+     * @param length a length from 0
+     **/
+    Outcome boneLength(const scene::Items& items, float length);
+
+    /**
      * Make the pose joints have at the current frame their rest, as one change. A joint with keys
      * keeps either its keys, which are then measured from the new rest, or its motion. Joints that
      * stand at their rest already change nothing, and that is not a refusal.

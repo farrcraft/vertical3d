@@ -95,6 +95,10 @@ that section to its version, and the section becomes the release's notes.
   any item's row renames it.
 - While slots of a figure are chosen, Edit > Delete, Edit > Duplicate and the Delete key act on the
   slots and not on their joints. `edit.remove` and `edit.duplicate` take `slots`.
+- The editor's properties editor shows and changes a cut-out figure. It has the skin the figure
+  wears, a 2D joint's rest, length and inheritance, and the chosen slot. What the slot shows has its
+  image, place, size and colour. A drag is one change. `joint.length()` and
+  `figure.pixels_per_unit()` set two of the values from a script.
 - The editor's View > Show > Skins as in a Game shows skinned meshes with four joints to a point,
   blended linearly, and says how far that is from the editor's shape.
 - The editor exports skins to glTF and USD, with their joints, keys and weights. What does not move

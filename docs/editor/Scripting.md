@@ -95,6 +95,7 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `create::joint_2d` | `parent`, `translation` | [Scene.md](Scene.md#2d-joints) |
 | `joint::rest` | `items`, `keep_motion` | [Scene.md](Scene.md#joints) |
 | `joint::inherit` | `items`, `inherit`, `keep_place` | [Scene.md](Scene.md#2d-joints) |
+| `joint::length` | `items`, `length` | [Scene.md](Scene.md#2d-joints) |
 | `joint::rig_name` | `item`, `name` | [Scene.md](Scene.md#2d-joints) |
 | `weight::add_group` | `item`, `name` | [Weights](#weights) |
 | `weight::rename_group` | `item`, `group`, `name` | [Weights](#weights) |
@@ -118,6 +119,7 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `select::unweighted` | `item` | [Weights](#weights) |
 | `create::figure` | `name` | [Figures](#figures) |
 | `figure::add_images` | `files`, `joint` | [Figures](#figures) |
+| `figure::pixels_per_unit` | `figure`, `image`, `pixels` | [Figures](#figures) |
 | `select::figure` | `items` | [Figures](#figures) |
 | `slot::add` | `joint`, `name` | [Figures](#figures) |
 | `slot::remove` | `figure`, `slot` | [Figures](#figures) |
@@ -493,6 +495,10 @@ file, however many regions show it.
 - **`figure::add_images`** gives each file a slot and a region on the `joint`, named after the file.
   They go in front of the figure's other slots in the order given, so the last is the front one.
   Each region is centred on the joint, and is as large as its image at 100 pixels to a unit.
+- **`figure::pixels_per_unit`** sets the `pixels` to a unit of the `image` file of that name, or of
+  every one the figure shows when it is left out. The number belongs to the file, for every figure
+  that shows it. It sizes a region that is added, and one that takes its image's size. The regions
+  there are keep their size.
 - **`select::figure`** selects the figures the `items` are in, and nothing else. An item is a figure
   or a joint of one, and one in no figure is passed over. Left out, they are the selected items.
 - **`slot::add`** adds a slot that shows nothing, in front of the others.
@@ -520,7 +526,9 @@ file, however many regions show it.
 A name that is taken is made unique as an item's is. Create > Figure Images is
 `create::figure_images`, which no script can run. It asks for the files with the platform's dialog,
 then runs `figure::add_images` with them in the order of their paths, so the journal lists that
-line.
+line. The Choose Images button of the properties editor is `region::choose_images`, which no script
+can run either. It runs `region::images` in the same way, for the region that is chosen or that the
+chosen slot shows.
 
 ### Skins of a figure
 

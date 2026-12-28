@@ -59,7 +59,10 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     console_ = boost::make_shared<control::ConsoleEditor>(parts.journal, parts.line);
     const boost::shared_ptr<selection::ChosenMaterial> material = boost::make_shared<selection::ChosenMaterial>();
     panels_.add(control::Outliner::KIND, outliner);
-    panels_.add(control::PropertiesEditor::KIND, boost::make_shared<control::PropertiesEditor>(parts.document, parts.report));
+    const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(parts.document, parts.report);
+    properties->slots(parts.slots);
+    properties->commands(parts.run);
+    panels_.add(control::PropertiesEditor::KIND, properties);
     panels_.add(control::TimelineEditor::KIND, timeline);
     panels_.add(control::GraphEditor::KIND, graph);
     panels_.add(control::ConsoleEditor::KIND, console_);

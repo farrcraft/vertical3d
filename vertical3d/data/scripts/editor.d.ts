@@ -78,10 +78,12 @@ declare namespace edit {
 
 declare namespace figure {
     function add_images(args?: { files?: string[]; joint?: string }): void;
+    function pixels_per_unit(args?: { figure?: string; image?: string; pixels?: number }): void;
 }
 
 declare namespace joint {
     function inherit(args?: { items?: string[]; inherit?: string; keep_place?: boolean }): void;
+    function length(args?: { items?: string[]; length?: number }): void;
     function rest(args?: { items?: string[]; keep_motion?: boolean }): void;
     function rig_name(args?: { item?: string; name?: string }): void;
 }

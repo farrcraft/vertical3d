@@ -32,6 +32,7 @@
 #include <vertical3d/src/scene/Properties.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/src/view/OverlayLook.h>
 
 #include <algorithm>
@@ -79,7 +80,20 @@ PropertiesEditor::Field PropertiesEditor::field(const std::string& path) {
 PropertiesEditor::PropertiesEditor(const boost::shared_ptr<document::Document>& document, const Report& report) :
     document_(document),
     report_(report),
-    history_(document->history()) {
+    history_(document->history()),
+    sections_(document, [this](const document::Outcome& outcome) { run(outcome); }) {
+}
+
+/**
+ **/
+void PropertiesEditor::slots(const boost::shared_ptr<selection::ChosenSlots>& slots) {
+    sections_.slots(slots);
+}
+
+/**
+ **/
+void PropertiesEditor::commands(const std::function<void(const std::string& command)>& run) {
+    sections_.commands(run);
 }
 
 /**
@@ -99,6 +113,7 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
     const std::string id = "properties " + std::to_string(editor);
     ui->region(id, { .position = glm::vec2(region.x, region.y), .size = glm::vec2(region.z, region.w) }, 1.0F);
     ui->pushId(id);
+    sections_.begin(editor);
     const scene::Items selected = scene->selection();
     // an edit whose item is no longer shown cannot end at its field, so it ends here
     if (pending_ && (selected.size() != 1 || selected.front() != pending_->item)) {
@@ -128,6 +143,7 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
         }
         ui->endTabBar();
     }
+    sections_.end();
     ui->popId();
     ui->endRegion();
 }
@@ -143,11 +159,15 @@ void PropertiesEditor::itemTab(v3d::ui::Immediate* ui, const boost::shared_ptr<s
         const bool placing = path.starts_with("translation.") || path.starts_with("rotation") || path.starts_with("scale.") || path.starts_with("shear.");
         (placing ? placed : own).push_back(path);
     }
+    const auto folding = [this, ui](const std::string& title) { return heading(ui, title); };
+    if (sections_.chosen(ui, item, folding)) {
+        ui->separator();
+    }
     if (heading(ui, "Transform")) {
         numbers(ui, item, shown, scene->length(), placed);
     }
-    // what a kind has of its own is headed by the kind's name. A mesh, a group and a joint of
-    // either kind have nothing
+    sections_.own(ui, item, folding);
+    // what else a kind has of its own is headed by the kind's name
     if (!own.empty() || kind == scene::item::Item::Kind::Curve) {
         ui->separator();
         if (heading(ui, scene::item::name(kind))) {
@@ -605,6 +625,7 @@ void PropertiesEditor::draw(const Drawn& drawn) {
  **/
 void PropertiesEditor::forget(std::size_t editor) {
     folded_.erase(editor);
+    sections_.forget(editor);
 }
 
 };  // namespace v3d::editor::control

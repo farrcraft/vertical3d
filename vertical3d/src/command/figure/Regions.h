@@ -88,4 +88,15 @@ struct Placing final {
  **/
 [[nodiscard]] Change::Made showImages(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Showing& showing);
 
+/**
+ * Set the pixels to a unit of an image a figure shows, or of every one it shows. Each is one record
+ * for the whole scene. What shows it keeps its size until it takes the size of its image.
+ *
+ * @param subject the figure, whose slot is not read
+ * @param image the name of an image file, or empty for each that an attachment of the figure shows
+ * @param pixelsPerUnit a number above zero
+ **/
+[[nodiscard]] Change::Made scaleImages(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const std::string& image,
+    float pixelsPerUnit);
+
 };  // namespace v3d::editor::command::figure
