@@ -135,7 +135,7 @@ the options before the record is drafted. Projects worth reading:
 | [8](#step-8--the-whole-tree-on-macos) | The whole tree on macOS | all of the tree | 0304 | done |
 | [9](#step-9--the-renderer-on-the-portability-driver) | The renderer on the portability driver | `api/render/realtime` | 0305 | done |
 | [10](#step-10--the-macos-job-in-ci) | The macOS job in CI | `.github/workflows` | 0310 | done |
-| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | in progress |
+| [11](#step-11--the-apps-from-a-bundle) | The apps from a bundle | `cmake/v3dInstall.cmake`, `api/engine`, `vertical3d` | 0309 | done |
 | [12](#step-12--the-macos-release-in-the-workflow) | The macOS release in the workflow | `.github/workflows/release.yml` | 0304 | open |
 | [13](#step-13--signing-ad-hoc) | Signing ad hoc | `.github/workflows`, `Releasing.md` | 0309 | open |
 | [14](#step-14--the-homebrew-package) | The Homebrew package | the tap | 0309 | open |
@@ -577,8 +577,8 @@ allocator, `libtbbmalloc`, so a scan of the apps' imports misses it, and oneTBB 
 reports nothing. The install rule names it, and the test checks that it is there. An editor's
 bundle holds one copy of each, which moya, `hdMoya` and OpenUSD's libraries all load.
 
-**State, 2026-12-27.** Written, and run once on the owner's Mac, where the six windowed apps did
-not start. The cause is fixed, and the check has to run there again.
+**State, 2026-12-27: done.** `bundles.sh` passes on the owner's M1 Pro, with the driver the bundles
+carry, and in whole.yml's `macos` job.
 
 * **The bundles.** One for each windowed app. The editor's also holds moya, imagetool and
   `vertical3d-headless`. [Build.md](../contributing/Build.md#on-macos) gives the layout and the
@@ -606,9 +606,9 @@ not start. The cause is fixed, and the check has to run there again.
   covers it. Where the layer cannot be loaded, the suites that require it now fail, where they were
   skipped. `ui_window` does not require it, and runs. Files:
   `api/render/realtime/vulkan/device/Instance.*` and `api/render/tests/`.
-* **Left.** The owner runs `bash scripts/portable/bundles.sh` on the Mac again, and looks at the
-  pictures in `out/mac/bundles-pictures`. whole.yml's `macos` job passed with the check on
-  2026-12-27. Step 12 checks that `oslc` starts from the bundle, since the check's build has no OSL.
+* **Run again on the owner's M1 Pro, 2026-12-27.** Everything passed, the six windowed apps among
+  it.
+* **For step 12**: it checks that `oslc` starts from the bundle, since the check's build has no OSL.
 
 ### Step 12 — The macOS release in the workflow
 
