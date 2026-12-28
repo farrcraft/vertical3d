@@ -35,6 +35,7 @@
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/SlotSet.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -52,6 +53,7 @@
 #include <expected>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -195,9 +197,12 @@ class Document final {
     /**
      * Copy items with everything beneath them, or delete them, as one change. The slots on a joint
      * go with it.
+     *
+     * @param slots slots of figures to copy or delete in the same change, whose joints stay. One on
+     *        a joint that goes with the items goes with its joint
      **/
-    Outcome duplicate(const scene::Items& items);
-    Outcome remove(const scene::Items& items);
+    Outcome duplicate(const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots = {});
+    Outcome remove(const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots = {});
 
     /**
      * Gather items beneath a new group. A joint that slots stand on cannot be one of them.
@@ -556,6 +561,25 @@ class Document final {
         std::string name;
         std::string done;
     };
+
+    /**
+     * Makes a change to some slots of a figure.
+     **/
+    using OnSlots = std::function<command::figure::Change::Made(const command::figure::Change::Subject& subject, const std::set<std::int64_t>& slots)>;
+
+    /**
+     * Makes the change of the items that goes with it, on the scene as the slots' changes leave it,
+     * or null for none.
+     **/
+    using OnItems = std::function<boost::shared_ptr<command::Command>()>;
+
+    /**
+     * Do a change to slots and one to items as one, called name. A slot whose joint is one of the
+     * items, or is beneath one, is left to the change of the items.
+     * @param said what the change of the items did, in words, which is read once it is done
+     **/
+    Outcome together(const std::string& name, const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots, const OnSlots& onSlots,
+        const OnItems& onItems, const std::function<std::string()>& said);
 
     using Pictures = std::expected<std::vector<command::figure::Picture>, v3d::type::Failure>;
 

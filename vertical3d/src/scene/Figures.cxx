@@ -87,4 +87,16 @@ glm::mat3 standsAt(const Scene& scene, std::int64_t joint) {
     return scene.evaluate().placed((*found)->id()).flat.value_or(evaluation::Placed::Flat()).joint;
 }
 
+/**
+ **/
+std::vector<boost::shared_ptr<item::flat::Figure>> figuresOf(const Scene& scene) {
+    std::vector<boost::shared_ptr<item::flat::Figure>> found;
+    for (const boost::shared_ptr<item::Item>& each : scene.items()) {
+        if (const boost::shared_ptr<item::flat::Figure> figure = item::as<item::flat::Figure>(each)) {
+            found.push_back(figure);
+        }
+    }
+    return found;
+}
+
 };  // namespace v3d::editor::scene

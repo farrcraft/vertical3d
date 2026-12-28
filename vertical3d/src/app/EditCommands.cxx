@@ -10,6 +10,7 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/rig/FigureParts.h>
 #include <vertical3d/src/app/Subjects.h>
 #include <vertical3d/src/command/Keys.h>
 #include <vertical3d/src/command/Place.h>
@@ -22,17 +23,23 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
+#include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/item/flat/SlotSet.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
+#include <vertical3d/src/script/Text.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/src/selection/SelectMask.h>
 
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -45,6 +52,9 @@
 namespace v3d::editor::app {
 
 namespace {
+
+using Slots = std::vector<scene::item::flat::SlotSet>;
+using Taken = std::pair<scene::Items, Slots>;
 
 /**
  * The rotation order a command's "order" names.
@@ -145,6 +155,89 @@ std::expected<command::Placing, v3d::type::Failure> placing(script::Arguments* a
     return values;
 }
 
+/**
+ * The document ids of the joints some slots stand on.
+ **/
+std::set<std::int64_t> jointsOf(const Slots& slots) {
+    std::set<std::int64_t> joints;
+    for (const scene::item::flat::SlotSet& each : slots) {
+        for (const scene::item::flat::Slot& slot : each.figure->setup().slots) {
+            if (each.slots.contains(slot.id)) {
+                joints.insert(slot.joint);
+            }
+        }
+    }
+    return joints;
+}
+
+/**
+ * The items and the slots a command copies or deletes: those its "items" and "slots" name. With
+ * neither given, they are the chosen slots, and the selected items but the joints of those slots,
+ * which then fill the parameters.
+ **/
+std::expected<Taken, v3d::type::Failure> taken(const EditCommands::Parts& parts, script::Arguments* arguments, const std::string& what) {
+    const scene::Scene& scene = *parts.document->scene();
+    Slots chosen;
+    if (!arguments->has("items") && !arguments->has("slots")) {
+        chosen = rig::chosenSlots(scene, *parts.tools.slots);
+        const std::set<std::int64_t> joints = jointsOf(chosen);
+        scene::Items others;
+        for (const boost::shared_ptr<scene::item::Item>& item : scene.selection()) {
+            if (!joints.contains(item->documentId())) {
+                others.push_back(item);
+            }
+        }
+        if (!chosen.empty()) {
+            std::ignore = arguments->names("slots", [&chosen]() { return rig::slotTexts(chosen); });
+        }
+        if (!others.empty()) {
+            std::ignore = arguments->names("items", [&others]() { return script::names(others); });
+        }
+    }
+    const bool slotsAlone = arguments->has("slots") && !arguments->has("items");
+    const std::expected<scene::Items, v3d::type::Failure> named = slotsAlone ? scene::Items() : items(scene, arguments, "items", what);
+    if (!named) {
+        return std::unexpected(named.error());
+    }
+    if (chosen.empty() && arguments->has("slots")) {
+        return rig::slotsNamed(scene, rig::textsOf(arguments, "slots"), what).transform([&named](const Slots& slots) { return Taken(*named, slots); });
+    }
+    return Taken(*named, chosen);
+}
+
+/**
+ * The id of every slot of the figures of some slots.
+ **/
+std::set<std::int64_t> besides(const Slots& slots) {
+    std::set<std::int64_t> ids;
+    for (const scene::item::flat::SlotSet& each : slots) {
+        for (const scene::item::flat::Slot& slot : each.figure->setup().slots) {
+            ids.insert(slot.id);
+        }
+    }
+    return ids;
+}
+
+/**
+ * Choose the copies of some slots in their place. A copy stands on the joint its slot does, so the
+ * slots of a copied joint are not among them.
+ * @param before the slots the figures had before the copies
+ **/
+void chooseCopies(const EditCommands::Parts& parts, const Slots& copied, const std::set<std::int64_t>& before) {
+    if (copied.empty()) {
+        return;
+    }
+    const std::set<std::int64_t> joints = jointsOf(copied);
+    parts.tools.slots->clear();
+    for (const scene::item::flat::SlotSet& each : copied) {
+        for (const scene::item::flat::Slot& slot : each.figure->setup().slots) {
+            if (!before.contains(slot.id) && joints.contains(slot.joint)) {
+                parts.tools.slots->click(parts.document->scene().get(), { .slot = slot.id }, true);
+            }
+        }
+    }
+}
+
 };  // namespace
 
 /**
@@ -197,15 +290,19 @@ void EditCommands::registerCommands(CommandTable* table) const {
             return parts.document->isolate(items);
         }));
     });
-    table->script("edit::duplicate", { { "items", script::Type::Items } }, [parts](script::Arguments* arguments) {
-        return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "duplicate").and_then([parts](const scene::Items& items) {
-            return parts.document->duplicate(items);
+    table->script("edit::duplicate", { { "items", script::Type::Items }, { "slots", script::Type::Texts } }, [parts](script::Arguments* arguments) {
+        return parts.reporter.report(taken(parts, arguments, "duplicate").and_then([&parts](const Taken& taken) {
+            const std::set<std::int64_t> before = besides(taken.second);
+            return parts.document->duplicate(taken.first, taken.second).transform([&](const document::Done& done) {
+                chooseCopies(parts, taken.second, before);
+                return done;
+            });
         }));
     });
     // a script cannot call a function named delete
-    table->script("edit::remove", { { "items", script::Type::Items } }, [parts](script::Arguments* arguments) {
-        return parts.reporter.report(items(*parts.document->scene(), arguments, "items", "delete").and_then([parts](const scene::Items& items) {
-            return parts.document->remove(items);
+    table->script("edit::remove", { { "items", script::Type::Items }, { "slots", script::Type::Texts } }, [parts](script::Arguments* arguments) {
+        return parts.reporter.report(taken(parts, arguments, "delete").and_then([&parts](const Taken& taken) {
+            return parts.document->remove(taken.first, taken.second);
         }));
     });
     table->script("edit::make_unique", { { "items", script::Type::Items } }, [parts](script::Arguments* arguments) {

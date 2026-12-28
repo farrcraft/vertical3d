@@ -94,9 +94,10 @@ selected.
   figure, so `Picker::Hit::item` names it and not the joint.
 - Under a mask that selects whole items, a click on an item it takes selects that item and
   nothing else. A click on nothing clears the whole selection.
-- A click on a part of a figure selects the joint it is on, so the manipulator is on that joint at
-  once. Select > Whole Figure (`select::figure`) goes from there to the figure, or a click on the
-  figure's own box does. A slot is no item, so a click selects none. `Picker::Hit::slot` names it.
+- A click on a part of a figure [chooses its slot](Scene.md#chosen-slots) and selects the joint it
+  is on, so the manipulator is on that joint at once. Select > Whole Figure (`select::figure`) goes
+  from there to the figure, or a click on the figure's own box does. `Picker::Hit::slot` names the
+  slot.
 - In a component mode, a click on a part selects it and clears every other part of every mesh.
   A click on a part that is already selected clears it along with the rest. A click on nothing
   clears the components and keeps the objects selected.

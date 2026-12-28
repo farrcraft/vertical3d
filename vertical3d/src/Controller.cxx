@@ -363,7 +363,8 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
 /**
  **/
 void Controller::buildPanels() {
-    panels_.build({ .document = document_, .playback = playback_, .keys = keys_, .curveKey = curveKey_, .renderView = renderView_,
+    panels_.build({ .document = document_, .playback = playback_, .keys = keys_, .curveKey = curveKey_, .slots = toolset_.slots,
+        .run = [this](const std::string& command) { commands().invoke(v3d::event::Event(command)); }, .renderView = renderView_,
         .journal = table_.journal(),
         .report = [this](const document::Outcome& outcome) { std::ignore = reporter_.report(outcome); },
         .icons = [this](const std::string& source) { return renderer_->image(source); },
@@ -763,10 +764,9 @@ bool Controller::onEvent(const SDL_Event& event) {
         default:
             return uiKeys_ && uiKeys_->event(event);
     }
-    if (v3d::ui::shell::Keyboard* keys = windows_.typed(typed)) {
-        return keys->event(event);
-    }
-    return uiKeys_ && uiKeys_->event(event);
+    v3d::ui::shell::Keyboard* const other = windows_.typed(typed);
+    const bool taken = other != nullptr ? other->event(event) : uiKeys_ && uiKeys_->event(event);
+    return taken || (event.type == SDL_EVENT_KEY_DOWN && panels_.slotKey(event.key, places_));
 }
 
 /**

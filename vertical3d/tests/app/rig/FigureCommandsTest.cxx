@@ -32,6 +32,7 @@
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/tests/support/Dialogs.h>
 #include <vertical3d/tests/support/Look.h>
 #include <vertical3d/tests/support/Pictures.h>
@@ -73,10 +74,10 @@ struct Desk {
         scripting(&table),
         choice({ .reporter = reporter, .dialog = dialog, .prompt = prompt }),
         joints({ .reporter = reporter, .document = document }),
-        figures({ .reporter = reporter, .document = document, .choice = choice }),
-        meshes({ .reporter = reporter, .document = document }),
-        outlines({ .reporter = reporter, .document = document }),
-        skins({ .reporter = reporter, .document = document }) {
+        figures({ .reporter = reporter, .document = document, .slots = slots, .choice = choice }),
+        meshes({ .reporter = reporter, .document = document, .slots = slots }),
+        outlines({ .reporter = reporter, .document = document, .slots = slots }),
+        skins({ .reporter = reporter, .document = document, .slots = slots }) {
         boost::filesystem::remove_all(project);
         v3d::editor::test::picture(project / "torso.png", glm::uvec2(100U, 200U));
         v3d::editor::test::picture(project / "arm.png", glm::uvec2(50U, 25U));
@@ -145,6 +146,7 @@ struct Desk {
     boost::shared_ptr<v3d::ui::shell::FileDialog> dialog;
     boost::shared_ptr<v3d::ui::shell::Prompt> prompt;
     boost::shared_ptr<v3d::editor::document::Document> document;
+    boost::shared_ptr<v3d::editor::selection::ChosenSlots> slots = boost::make_shared<v3d::editor::selection::ChosenSlots>();
     v3d::editor::app::project::FileChoice choice;
     v3d::editor::app::rig::JointCommands joints;
     v3d::editor::app::rig::FigureCommands figures;
@@ -471,6 +473,29 @@ BOOST_FIXTURE_TEST_CASE(a_figure_is_selected_from_its_joint, Desk) {
     scene.deselect();
     BOOST_CHECK(!refused("select::figure").empty());
     BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth);
+}
+
+/**
+ * A command left without a slot acts on the one chosen, and on the attachment chosen with it,
+ * where the joint holds several. With two chosen it asks for a name.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_command_acts_on_the_chosen_slot, Desk) {
+    run("create::figure");
+    run("figure::add_images", { { "files", boost::json::array{ "arm.png", "hand.png" } } });
+    run("slot::add_point", { { "slot", "arm" }, { "name", "grip" } });
+    const flat::Setup setup = held();
+    v3d::editor::scene::Scene& scene = *document->scene();
+    slots->click(&scene, { .slot = setup.slots[0].id, .attachment = setup.attachments.back().id }, false);
+    run("region::rename", { { "name", "hold" } });
+    BOOST_CHECK_EQUAL(held().attachments.back().name, "hold");
+    run("region::color", { { "region", "arm" }, { "color", boost::json::array{ 1, 0, 0 } } });
+
+    slots->click(&scene, { .slot = setup.slots[1].id }, true);
+    BOOST_CHECK_EQUAL(refused("slot::remove"), "remove slot: Figure has several slots, so name one");
+    slots->click(&scene, { .slot = setup.slots[1].id }, false);
+    commands.invoke(v3d::event::Event("slot::remove"));
+    BOOST_REQUIRE_EQUAL(held().slots.size(), 1U);
+    BOOST_CHECK_EQUAL(held().slots[0].name, "arm");
 }
 
 /**

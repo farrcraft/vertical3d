@@ -8,6 +8,7 @@
 #include <api/event/Event.h>
 #include <api/log/Logger.h>
 #include <vertical3d/src/app/Places.h>
+#include <vertical3d/src/app/rig/FigureParts.h>
 #include <vertical3d/src/control/ConsoleEditor.h>
 #include <vertical3d/src/control/GraphEditor.h>
 #include <vertical3d/src/control/Outliner.h>
@@ -40,11 +41,14 @@ namespace v3d::editor {
 /**
  **/
 void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
+    parts_ = parts;
     const boost::shared_ptr<control::Outliner> outliner = boost::make_shared<control::Outliner>();
     outliner->icons(parts.icons);
     outliner->eye([document = parts.document, report = parts.report](const boost::shared_ptr<scene::item::Item>& item) {
         report(item->shown().views ? document->hide({ item }) : document->show({ item }));
     });
+    outliner->edits(parts.document, parts.report);
+    outliner->slots(parts.slots);
     outliner->source(parts.document->scene(), parts.adding);
     const boost::shared_ptr<control::TimelineEditor> timeline =
         boost::make_shared<control::TimelineEditor>(parts.document, parts.playback, parts.keys, parts.report);
@@ -98,6 +102,28 @@ bool PanelSet::key(const SDL_KeyboardEvent& pressed, const app::Places& places) 
     }
     const std::size_t editor = placed->layout->areas()[placed->area].editor().id;
     return pressed.key == SDLK_DELETE ? patterns_->remove(editor) : patterns_->cancel(editor);
+}
+
+/**
+ **/
+bool PanelSet::slotKey(const SDL_KeyboardEvent& pressed, const app::Places& places) const {
+    constexpr SDL_Keymod modifiers = SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI;
+    if (pressed.key != SDLK_DELETE || (pressed.mod & modifiers) != 0 || !parts_.slots) {
+        return false;
+    }
+    if (app::rig::chosenSlots(*parts_.document->scene(), *parts_.slots).empty()) {
+        return false;
+    }
+    const std::optional<app::Places::Placed> placed = places.placeOf(v3d::event::Event("panel"));
+    const bool timeline = placed && placed->area < placed->layout->areas().size() &&
+        placed->layout->areas()[placed->area].editor().kind == control::TimelineEditor::KIND;
+    if (timeline && !parts_.keys->all().empty()) {
+        return false;
+    }
+    if (!pressed.repeat) {
+        parts_.run("edit::remove");
+    }
+    return true;
 }
 
 };  // namespace v3d::editor

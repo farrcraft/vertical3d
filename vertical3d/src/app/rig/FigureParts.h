@@ -9,7 +9,10 @@
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/SlotSet.h>
+#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 
 #include <expected>
 #include <optional>
@@ -47,16 +50,38 @@ using Subjected = std::expected<command::figure::Change::Subject, v3d::type::Fai
 [[nodiscard]] Subjected figureNamed(const document::Document& document, script::Arguments* arguments, const std::string& what);
 
 /**
- * The slot that "slot" names of the figure that figureNamed() finds. Left out, it is the figure's
- * only one, or the only one on the joint that is selected alone, which then fills it.
+ * The slot that "slot" names of the figure that figureNamed() finds. Left out, it is the one of the
+ * figure's that is chosen, or its only one, or the only one on the joint that is selected alone.
+ * It then fills the parameter. With several chosen, none is found.
  **/
-[[nodiscard]] Subjected slotNamed(const document::Document& document, script::Arguments* arguments, const std::string& what);
+[[nodiscard]] Subjected slotNamed(const document::Document& document, const selection::ChosenSlots& chosen, script::Arguments* arguments,
+    const std::string& what);
 
 /**
- * The region that "region" names of the slot that slotNamed() finds. Left out, it is what the slot
- * shows, or its only one, which then fills it.
+ * The region that "region" names of the slot that slotNamed() finds. Left out, it is the one
+ * chosen with the slot, or what the slot shows, or its only one, which then fills it.
  **/
-[[nodiscard]] Subjected regionNamed(const document::Document& document, script::Arguments* arguments, const std::string& what);
+[[nodiscard]] Subjected regionNamed(const document::Document& document, const selection::ChosenSlots& chosen, script::Arguments* arguments,
+    const std::string& what);
+
+/**
+ * Slots of figures as a script names them together: the figure's name, a slash and the slot's, as
+ * "Puppet/arm".
+ **/
+std::vector<std::string> slotTexts(const std::vector<scene::item::flat::SlotSet>& slots);
+
+/**
+ * The slots some texts name.
+ * @param what what the command does, which begins a refusal
+ * @return the slots, each figure once, or why a text names none
+ **/
+[[nodiscard]] std::expected<std::vector<scene::item::flat::SlotSet>, v3d::type::Failure> slotsNamed(const scene::Scene& scene,
+    const std::vector<std::string>& texts, const std::string& what);
+
+/**
+ * The chosen slots, each figure once.
+ **/
+std::vector<scene::item::flat::SlotSet> chosenSlots(const scene::Scene& scene, const selection::ChosenSlots& chosen);
 
 /**
  * A text a command was given, or an empty one when it was left out, which fills nothing.

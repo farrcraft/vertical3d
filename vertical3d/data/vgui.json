@@ -191,6 +191,24 @@
                   ]
                 },
                 {
+                  "label": "Figure Slot",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Add", "type": "action", "context": "slot", "command": "add" },
+                    { "label": "Duplicate", "type": "action", "context": "slot", "command": "duplicate" },
+                    { "label": "Remove", "type": "action", "context": "slot", "command": "remove" }
+                  ]
+                },
+                {
+                  "label": "Figure Skin",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Add", "type": "action", "context": "skin", "command": "add" },
+                    { "label": "Duplicate", "type": "action", "context": "skin", "command": "duplicate" },
+                    { "label": "Remove", "type": "action", "context": "skin", "command": "remove" }
+                  ]
+                },
+                {
                   "label": "Figure Mesh",
                   "type": "submenu",
                   "items": [

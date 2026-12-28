@@ -25,10 +25,11 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_set>
-#include <utility>
 #include <variant>
+#include <vector>
 
 #include "Change.h"
 #include "Held.h"
@@ -147,6 +148,60 @@ std::expected<bool, v3d::type::Failure> keep(const scene::Scene& scene, const fl
     return exact;
 }
 
+/**
+ * Slots in words, by their names: "the slot a", or "the slots a, b".
+ **/
+std::string called(const std::vector<flat::Slot>& slots) {
+    std::string names;
+    for (const flat::Slot& slot : slots) {
+        names += (names.empty() ? "" : ", ") + slot.name;
+    }
+    return (slots.size() == 1 ? "the slot " : "the slots ") + names;
+}
+
+/**
+ * Take slots out of a figure's draft.
+ **/
+Checked takeOut(const Change::Subject& subject, const std::set<std::int64_t>& slots, Change::Draft* draft) {
+    const auto taken = [&slots](const flat::Slot& each) { return slots.contains(each.id); };
+    const std::vector<flat::Slot> gone = scene::slotsOf(draft->setup, taken).slots;
+    if (gone.empty()) {
+        return v3d::type::fail(subject.figure->name() + " has no such slot");
+    }
+    draft->setup.withoutSlots(taken);
+    draft->said = "removed " + called(gone) + " from " + subject.figure->name() +
+        lost({ .figure = subject.figure, .before = subject.figure->setup(), .after = draft->setup });
+    return {};
+}
+
+/**
+ * Copy slots of a figure's draft, in front of the frontmost of them.
+ * @param name what the copy of the only one is called, or empty for the slot's own name
+ **/
+Checked copyInFront(const std::set<std::int64_t>& slots, const std::string& name, Change::Draft* draft) {
+    const auto taken = [&slots](const flat::Slot& each) { return slots.contains(each.id); };
+    const flat::Setup originals = scene::slotsOf(draft->setup, taken);
+    if (originals.slots.empty()) {
+        return v3d::type::fail("a slot of the figure is given");
+    }
+    flat::Setup copies = scene::renumbered(originals, {}, &draft->next);
+    if (!name.empty()) {
+        copies.slots.front().name = name;
+    }
+    std::size_t place = 0;
+    for (std::size_t at = 0; at < draft->setup.slots.size(); at++) {
+        place = taken(draft->setup.slots[at]) ? at + 1 : place;
+    }
+    return scene::join(&draft->setup, copies, place).transform([&]() {
+        const auto first = draft->setup.slots.begin() + static_cast<std::ptrdiff_t>(place);
+        std::string names;
+        for (const flat::Slot& slot : std::vector<flat::Slot>(first, first + static_cast<std::ptrdiff_t>(copies.slots.size()))) {
+            names += (names.empty() ? "" : ", ") + slot.name;
+        }
+        draft->said = "copied " + called(originals.slots) + " as " + names;
+    });
+}
+
 };  // namespace
 
 /**
@@ -164,28 +219,25 @@ Change::Made addSlot(const Change::Subject& subject, const boost::shared_ptr<fla
 /**
  **/
 Change::Made removeSlot(const Change::Subject& subject) {
-    return Change::ofSlot(subject, {}, "remove slot", [&subject](Change::Draft* draft, const flat::Slot* slot) -> Checked {
-        const std::int64_t gone = slot->id;
-        draft->setup.withoutSlots([gone](const flat::Slot& each) { return each.id == gone; });
-        draft->said = "removed the slot " + subject.slot + " from " + subject.figure->name() +
-            lost({ .figure = subject.figure, .before = subject.figure->setup(), .after = draft->setup });
-        return {};
-    });
+    return Change::ofSlot(subject, {}, "remove slot", [&subject](Change::Draft* draft, const flat::Slot* slot) { return takeOut(subject, { slot->id }, draft); });
+}
+
+/**
+ **/
+Change::Made removeSlots(const Change::Subject& subject, const std::set<std::int64_t>& slots) {
+    return Change::make(subject, {}, "remove slot", [&](Change::Draft* draft) { return takeOut(subject, slots, draft); });
 }
 
 /**
  **/
 Change::Made duplicateSlot(const Change::Subject& subject, const std::string& name) {
-    return Change::ofSlot(subject, {}, "duplicate slot", [&](Change::Draft* draft, const flat::Slot* slot) {
-        const std::int64_t from = slot->id;
-        const std::size_t place = static_cast<std::size_t>(slot - draft->setup.slots.data()) + 1;
-        const flat::Setup one = scene::slotsOf(draft->setup, [from](const flat::Slot& each) { return each.id == from; });
-        flat::Setup copy = scene::renumbered(one, {}, &draft->next);
-        copy.slots.front().name = name.empty() ? subject.slot : name;
-        return scene::join(&draft->setup, copy, place).transform([&]() {
-            draft->said = "copied the slot " + subject.slot + " as " + draft->setup.slots[place].name;
-        });
-    });
+    return Change::ofSlot(subject, {}, "duplicate slot", [&](Change::Draft* draft, const flat::Slot* slot) { return copyInFront({ slot->id }, name, draft); });
+}
+
+/**
+ **/
+Change::Made duplicateSlots(const Change::Subject& subject, const std::set<std::int64_t>& slots) {
+    return Change::make(subject, {}, "duplicate slot", [&slots](Change::Draft* draft) { return copyInFront(slots, {}, draft); });
 }
 
 /**

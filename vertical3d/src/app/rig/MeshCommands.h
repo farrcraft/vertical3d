@@ -11,6 +11,7 @@
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/script/Arguments.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 
 #include <boost/shared_ptr.hpp>
 
@@ -31,6 +32,8 @@ class MeshCommands final {
     struct Parts final {
         const Reporter& reporter;
         const boost::shared_ptr<document::Document>& document;
+        // the slots chosen in the outliner and the views, which a command left without one acts on
+        const boost::shared_ptr<selection::ChosenSlots>& slots;
     };
 
     explicit MeshCommands(const Parts& parts);

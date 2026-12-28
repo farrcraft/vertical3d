@@ -75,7 +75,7 @@ void OutlineCommands::registerSlots(CommandTable* table) const {
         taken.push_back({ "name", Type::Text });
         taken.push_back({ "skin", Type::Text });
         table->script(name, taken, [this, what, made](script::Arguments* arguments) {
-            return parts_.reporter.report(slotNamed(*parts_.document, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
+            return parts_.reporter.report(slotNamed(*parts_.document, *parts_.slots, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
         });
     };
     add("slot::add_clip", { { "points", Type::Pairs }, { "end", Type::Text }, { "outside", Type::Boolean } }, "add clip",
@@ -105,7 +105,7 @@ void OutlineCommands::registerRegions(CommandTable* table) const {
         taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text } });
         taken.push_back({ "skin", Type::Text });
         table->script(name, taken, [this, what, made](script::Arguments* arguments) {
-            return parts_.reporter.report(regionNamed(*parts_.document, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
+            return parts_.reporter.report(regionNamed(*parts_.document, *parts_.slots, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
         });
     };
     region("region::draw", { { "points", Type::Pairs }, { "handles", Type::Pairs } }, "draw region",

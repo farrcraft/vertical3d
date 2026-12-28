@@ -11,6 +11,7 @@
 #include <api/image/Factory.h>
 #include <api/image/Reader.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/Command.h>
 #include <vertical3d/src/command/Duplicate.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Linking.h>
@@ -18,8 +19,10 @@
 #include <vertical3d/src/command/figure/Picture.h>
 #include <vertical3d/src/command/figure/Regions.h>
 #include <vertical3d/src/command/figure/Showing.h>
+#include <vertical3d/src/command/figure/Slots.h>
 #include <vertical3d/src/command/Insert.h>
 #include <vertical3d/src/command/Remove.h>
+#include <vertical3d/src/command/Together.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
@@ -29,6 +32,8 @@
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/item/flat/SlotSet.h>
+#include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Slots.h>
 #include <vertical3d/src/store/Paths.h>
@@ -38,6 +43,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
+#include <ranges>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <variant>
@@ -49,6 +57,31 @@
 #include <glm/vec2.hpp>
 
 namespace v3d::editor::document {
+
+namespace {
+
+/**
+ * The slots of a set whose joints are not among some items, nor beneath one of them.
+ **/
+std::set<std::int64_t> standingApart(const scene::Scene& scene, const scene::Items& items, const scene::item::flat::SlotSet& slots) {
+    std::set<std::int64_t> covered;
+    for (const boost::shared_ptr<scene::item::Item>& each : scene.items()) {
+        const scene::Items above = scene.ancestors(each->id());
+        const auto taken = [&items](const boost::shared_ptr<scene::item::Item>& one) { return std::ranges::find(items, one) != items.end(); };
+        if (taken(each) || std::ranges::any_of(above, taken)) {
+            covered.insert(each->documentId());
+        }
+    }
+    std::set<std::int64_t> apart;
+    for (const scene::item::flat::Slot& slot : slots.figure->setup().slots) {
+        if (slots.slots.contains(slot.id) && !covered.contains(slot.joint)) {
+            apart.insert(slot.id);
+        }
+    }
+    return apart;
+}
+
+};  // namespace
 
 Outcome Document::createFigure(const std::string& name) {
     const boost::shared_ptr<scene::item::flat::Figure> figure = boost::make_shared<scene::item::flat::Figure>();
@@ -143,22 +176,67 @@ Outcome Document::showImages(const command::figure::Change::Subject& subject, co
     return figure(command::figure::showImages(subject, project_, showing));
 }
 
-Outcome Document::duplicate(const scene::Items& items) {
-    const boost::shared_ptr<command::Insert> command = command::duplicate(scene_, items);
-    if (!command) {
+Outcome Document::together(const std::string& name, const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots, const OnSlots& onSlots,
+    const OnItems& onItems, const std::function<std::string()>& said) {
+    std::vector<boost::shared_ptr<command::Command>> parts;
+    std::string done;
+    std::expected<void, v3d::type::Failure> made;
+    for (const scene::item::flat::SlotSet& each : slots) {
+        const std::set<std::int64_t> apart = standingApart(*scene_, items, each);
+        if (apart.empty()) {
+            continue;
+        }
+        const command::figure::Change::Made change = onSlots({ .scene = scene_, .figure = each.figure }, apart);
+        if (!change) {
+            made = std::unexpected(change.error());
+            break;
+        }
+        // the next change starts from what this one makes
+        (*change)->redo();
+        parts.push_back(*change);
+        done += (done.empty() ? "" : "; ") + (*change)->said();
+    }
+    const boost::shared_ptr<command::Command> rest = made ? onItems() : nullptr;
+    for (const boost::shared_ptr<command::Command>& part : std::views::reverse(parts)) {
+        part->undo();
+    }
+    if (!made) {
+        return std::unexpected(made.error());
+    }
+    if (rest) {
+        parts.push_back(rest);
+    }
+    if (parts.empty()) {
+        return v3d::type::fail(name + ": items or slots are given, and there were none");
+    }
+    const boost::shared_ptr<command::Command> whole = parts.size() == 1 ? parts.front() : boost::make_shared<command::Together>(name, parts);
+    return commit(whole, [&]() { return rest ? done + (done.empty() ? "" : "; ") + said() : done; });
+}
+
+Outcome Document::duplicate(const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots) {
+    if (items.empty() && slots.empty()) {
         return v3d::type::fail("duplicate: items are copied, and none was given");
     }
     const std::size_t before = scene_->count();
-    return commit(command, [this, before]() { return "duplicated " + Document::items(scene_->count() - before); });
+    return together("duplicate", items, slots, &command::figure::duplicateSlots,
+        [&]() -> boost::shared_ptr<command::Command> { return items.empty() ? nullptr : command::duplicate(scene_, items); },
+        [this, before]() { return "duplicated " + Document::items(scene_->count() - before); });
 }
 
-Outcome Document::remove(const scene::Items& items) {
-    const boost::shared_ptr<command::Remove> command = boost::make_shared<command::Remove>(scene_, items);
-    if (command->empty()) {
+Outcome Document::remove(const scene::Items& items, const std::vector<scene::item::flat::SlotSet>& slots) {
+    if (items.empty() && slots.empty()) {
         return v3d::type::fail("delete: items are deleted, and none was given");
     }
-    const std::string slots = command->slots() == 0 ? "" : " and " + counted(command->slots(), "slot", "slots") + " that stood on them";
-    return commit(command, "deleted " + Document::items(command->size()) + slots + command->lost());
+    boost::shared_ptr<command::Remove> command;
+    return together("delete", items, slots, &command::figure::removeSlots,
+        [&]() -> boost::shared_ptr<command::Command> {
+            command = boost::make_shared<command::Remove>(scene_, items);
+            return command->empty() ? nullptr : command;
+        },
+        [&command]() {
+            const std::string stood = command->slots() == 0 ? "" : " and " + counted(command->slots(), "slot", "slots") + " that stood on them";
+            return "deleted " + Document::items(command->size()) + stood + command->lost();
+        });
 }
 
 std::expected<void, v3d::type::Failure> Document::saveAs(const boost::filesystem::path& directory) {

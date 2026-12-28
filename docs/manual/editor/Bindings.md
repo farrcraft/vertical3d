@@ -34,7 +34,7 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | M | View > Show > Mesh | Shows or hides meshes in the view |
 | H | View > Show > Handle | Shows or hides handles in the view |
 | P | View > Camera > Orthographic | Switches the view between orthographic and perspective |
-| Delete | Animate > Delete Keys | Deletes the keys chosen in the timeline. Over the pattern graph, deletes the selected nodes |
+| Delete | Animate > Delete Keys | Deletes the chosen slots of a figure. With none chosen, or over a timeline with chosen keys, deletes the keys chosen in the timeline. Over the pattern graph, deletes the selected nodes |
 | F3 | Help > Search Commands | Opens the command search |
 | F12 | Window > Statistics | Shows or hides the frame statistics |
 | Shift+F3 | | Shows the materials in the area |
@@ -52,8 +52,8 @@ The Alt, Ctrl and Shift bindings that are held are the left-hand keys only.
 | Space | Animate > Play, Animate > Stop | Plays the animation, or stops it while it plays |
 | Shift+Left, Shift+Right | Animate > First Frame, Last Frame | Goes to the start or the end of the range |
 | Up, Down | Animate > Next Key, Previous Key | Goes to the nearest keyed frame after or before the current one |
-| Ctrl+D | Edit > Duplicate | Copies the selected items and everything under them |
-| Ctrl+Delete | Edit > Delete | Deletes the selected items and everything under them |
+| Ctrl+D | Edit > Duplicate | Copies the selected items and everything under them, or the chosen slots of a figure |
+| Ctrl+Delete | Edit > Delete | Deletes the selected items and everything under them, or the chosen slots of a figure |
 | Ctrl+H | Edit > Hide | Hides the selected items from the views |
 | Ctrl+Shift+H | Edit > Show All | Shows every hidden item in the views |
 | Alt+H | Edit > Isolate | Shows only the selected items, the items above them and what is under them |
@@ -94,6 +94,8 @@ cursor is over a view.
 | Middle drag | A perspective view | Orbits the camera |
 | Left click | A row of the outliner | Selects its item |
 | Left click | The eye at the end of an outliner row | Hides or shows its item |
+| Double click | A row of the outliner | Opens a field for its name |
+| Left drag | The row of a figure's slot in the outliner | Puts the slot on the joint you drop it on |
 | Left drag | A divider between areas | Resizes the areas either side |
 | Double click | A divider | Gives the areas either side the same room |
 | Right click | While dragging a divider | Puts the divider back |

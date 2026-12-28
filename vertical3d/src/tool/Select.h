@@ -9,6 +9,7 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/figure/Figures.h>
 #include <vertical3d/src/view/ViewPort.h>
@@ -71,6 +72,12 @@ class Select final : public Tool {
      * is on.
      **/
     void figures(const boost::shared_ptr<view::figure::Figures>& figures);
+
+    /**
+     * Where a click on a figure's part chooses its slot. A click on anything else that replaces the
+     * selection chooses none. With null, a click chooses no slot.
+     **/
+    void slots(const boost::shared_ptr<selection::ChosenSlots>& slots);
 
     // tool overrides
     void motion(const glm::vec2& position) override;
@@ -149,6 +156,11 @@ class Select final : public Tool {
     void selectObject(unsigned int id);
 
     /**
+     * Choose the slot whose part a click hit, and select its joint.
+     **/
+    void chooseSlot(const Picker::Hit& hit);
+
+    /**
      * Toggle one component of a mesh. Unless adding, every other component of every mesh is
      * cleared first.
      **/
@@ -163,6 +175,7 @@ class Select final : public Tool {
     boost::shared_ptr<v3d::log::Logger> logger_;
     boost::shared_ptr<view::ViewPort> view_;
     Picker picker_;
+    boost::shared_ptr<selection::ChosenSlots> slots_;
     selection::SelectMask mask_;
     bool adding_;
     Picker::Hit hit_;

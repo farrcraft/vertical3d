@@ -85,13 +85,13 @@ void FigureSkinCommands::registerMembers(CommandTable* table) const {
     using script::Type;
     table->script("skin::put", { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text }, { "skin", Type::Text }, { "into", Type::Text } },
         [this](script::Arguments* arguments) {
-            return parts_.reporter.report(regionNamed(*parts_.document, arguments, "put in skin").and_then([&](const Subject& subject) {
+            return parts_.reporter.report(regionNamed(*parts_.document, *parts_.slots, arguments, "put in skin").and_then([&](const Subject& subject) {
                 return parts_.document->figure(command::figure::putInSkin(subject, textOf(arguments, "into")));
             }));
         });
     table->script("skin::take", { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text }, { "skin", Type::Text } },
         [this](script::Arguments* arguments) {
-            return parts_.reporter.report(regionNamed(*parts_.document, arguments, "take from skin").and_then([&](const Subject& subject) {
+            return parts_.reporter.report(regionNamed(*parts_.document, *parts_.slots, arguments, "take from skin").and_then([&](const Subject& subject) {
                 return parts_.document->figure(command::figure::takeFromSkin(subject));
             }));
         });

@@ -58,7 +58,7 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `timeline::playback::next_key`, `previous_key`, `first_key`, `last_key` | `items` | [Animation.md](Animation.md#the-timeline) |
 | `timeline::playback::toggle` | `on` | [Animation.md](Animation.md#the-timeline) |
 | `edit::hide`, `edit::isolate` | `items` | [Scene.md](Scene.md#the-scene) |
-| `edit::duplicate`, `edit::remove` | `items` | [Scene.md](Scene.md#copying-and-deleting) |
+| `edit::duplicate`, `edit::remove` | `items`, `slots` | [Scene.md](Scene.md#copying-and-deleting) |
 | `edit::make_unique` | `items` | [Scene.md](Scene.md#shared-geometry) |
 | `edit::rotation_order` | `items`, `order`, `keep_pose` | [Scene.md](Scene.md#the-scene) |
 | `edit::rename` | `item`, `name` | [Setting values by name](#setting-values-by-name) |
@@ -474,9 +474,10 @@ These commands build a cut-out figure, which [Scene.md](Scene.md#figures) descri
 
 **What they act on.** The `joint` left out is the one selected 2D joint. A figure with one joint at
 its top can be named, or selected, for that joint. The `figure` left out is the one the selection is
-in, and a joint of a figure can be named for it. The `slot` left out is the figure's only one, or
-the only one on the selected joint, so a click on a part chooses its slot. The `region` left out is
-the one the slot shows, or its only one. Each then fills its parameter.
+in, and a joint of a figure can be named for it. The `slot` left out is the [chosen
+one](Scene.md#chosen-slots), or the figure's only one, or the only one on the selected joint. The
+`region` left out is the one chosen with the slot, or the one the slot shows, or its only one. Each
+then fills its parameter.
 
 **Which skin.** Several [skins](#skins-of-a-figure) can each give a slot a region of one name. The
 commands of a region take a `skin` to find it in. Left out, it is the region the figure shows, and

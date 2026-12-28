@@ -22,6 +22,7 @@
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Picker.h>
 #include <vertical3d/src/tool/Select.h>
@@ -169,6 +170,38 @@ struct Guided : Scene {
 };
 
 BOOST_AUTO_TEST_SUITE(figure_pick_test)
+
+/**
+ * A click on a part selects its joint and chooses its slot. A click on nothing chooses none.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_click_on_a_part_chooses_its_slot, Scene) {
+    const boost::shared_ptr<v3d::editor::selection::ChosenSlots> slots = boost::make_shared<v3d::editor::selection::ChosenSlots>();
+    v3d::editor::tool::Select select(boost::shared_ptr<v3d::editor::scene::Scene>(boost::shared_ptr<void>(), &scene), nullptr);
+    select.figures(figures);
+    select.slots(slots);
+    select.view(view);
+    const auto click = [&](float across, float up) {
+        const glm::vec2 at = screen(glm::vec3(across, up, 0.0F));
+        select.button(1, true, at);
+        select.button(1, false, at);
+    };
+    click(0.3F, -0.3F);
+    BOOST_CHECK(arm->selected());
+    BOOST_REQUIRE_EQUAL(slots->all().size(), 1U);
+    BOOST_CHECK_EQUAL(slots->all()[0].slot, figure->setup().slots[1].id);
+
+    select.adding(true);
+    click(-0.6F, -0.6F);
+    BOOST_CHECK(arm->selected() && root->selected());
+    BOOST_CHECK_EQUAL(slots->all().size(), 2U);
+    click(-0.6F, -0.6F);
+    BOOST_CHECK(arm->selected() && !root->selected());
+
+    select.adding(false);
+    click(-1.5F, 1.5F);
+    BOOST_CHECK(slots->all().empty());
+    BOOST_CHECK(scene.selection().empty());
+}
 
 /**
  * A click finds the joint of the part in front, and names its slot. Where that part's image is

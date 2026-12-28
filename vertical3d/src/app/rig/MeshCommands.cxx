@@ -44,7 +44,7 @@ void MeshCommands::registerCommands(CommandTable* table) const {
         taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text } });
         taken.push_back({ "skin", Type::Text });
         table->script(name, taken, [this, what, made](script::Arguments* arguments) {
-            return parts_.reporter.report(regionNamed(*parts_.document, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
+            return parts_.reporter.report(regionNamed(*parts_.document, *parts_.slots, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
         });
     };
     region("region::mesh", { { "points", Type::Pairs }, { "uvs", Type::Pairs }, { "triangles", Type::Integers } }, "make mesh",

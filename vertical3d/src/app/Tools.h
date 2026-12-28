@@ -7,6 +7,7 @@
 
 #include <api/log/Logger.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
 #include <vertical3d/src/tool/Router.h>
@@ -65,6 +66,8 @@ struct Tools final {
     boost::shared_ptr<tool::WeightBrush> brush;
     // the figures as the views show them, which the select tool picks the parts of
     boost::shared_ptr<view::figure::Figures> figures;
+    // the slots of the figures that a click chooses, in a view or in the outliner
+    boost::shared_ptr<selection::ChosenSlots> slots = boost::make_shared<selection::ChosenSlots>();
     // the weights the views show, whose group is also the one a brush paints
     boost::shared_ptr<view::weight::Shown> weights = boost::make_shared<view::weight::Shown>();
 };

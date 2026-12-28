@@ -1011,6 +1011,31 @@ figures of one rig can wear different skins. The default skin is worn when no ot
 
 A figure's copy wears the copy of its skin. A copied joint is owned as its original is.
 
+#### Chosen slots
+
+A slot of a figure is no item, so it is chosen apart from the scene's selection.
+`selection::ChosenSlots` holds the chosen slots, and `app::Tools` has the one that the outliner, the
+select tool and the commands share. It is not saved, and it is no part of the history.
+
+- A chosen slot goes with its joint. Choosing one selects the joint, and a slot whose joint is no
+  longer selected is let go.
+- A click on a part in a view chooses the part's slot, as a click on its row does. A click on
+  anything else chooses none.
+- While Shift is held, a click adds a slot or lets it go. The joint stays selected while another
+  chosen slot stands on it.
+- An attachment can be chosen with its slot, by a click on its row.
+- A command left without a `slot` acts on the chosen one, and one left without a `region` on the
+  attachment chosen with it. With several slots chosen, such a command is refused.
+- Edit > Delete and Edit > Duplicate act on the chosen slots, and not on their joints, as
+  [Copying and deleting](#copying-and-deleting) says. Every other command of items acts on the
+  joint. Edit > Hide and Edit > Isolate set what the views show and change no figure. A slot is
+  hidden by showing nothing, which is part of the figure and is exported.
+- A deleted slot is no longer chosen, and its joint stays selected. An undo of the deletion brings
+  the slot back chosen, unless its joint was deselected in between.
+- The Delete key alone deletes the chosen slots too. Over a timeline editor that has chosen keys, it
+  deletes those. A field that is being typed in keeps the key. With no slot chosen, the key deletes
+  no item. `PanelSet::slotKey()` decides this.
+
 #### Meshes of a figure
 
 An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` holds a
@@ -1253,6 +1278,14 @@ Edit > Duplicate (`edit::duplicate`) and Edit > Delete (`edit::remove`) take the
 the `items` a script names, with everything beneath them. Each is one step of the history. A script
 cannot call a function named `delete`, so the command is `remove`.
 
+- **Chosen slots** are taken in place of their joints. The other selected items are taken with
+  them, in the same step: with a cube also selected, the slot and the cube go, and the slot's joint
+  stays. To delete the joint, select it with no slot of it chosen, by its own row or its bone.
+- **`slots`** names slots in a script, each as its figure's name, a slash and its own, such as
+  `"Puppet/arm"`. A line that gives `items`, `slots` or both takes those alone, whatever is chosen.
+- **A slot on a joint that is taken**, or beneath an item that is, goes with that item.
+- **Copied slots** stand on the joints of their originals, in front of the frontmost of them, and
+  become the chosen ones.
 - **A copy** goes beneath its original's parent, where the original is, and becomes the selection.
   It holds what the original holds, its curves too. Its geometry is its own, and its deformers have
   ids of their own. Its materials and the image files are the scene's, which it shares.
@@ -2084,8 +2117,8 @@ in `src/control/` draws it.
   selects nothing.
 - A row shows an icon for its item's kind, tinted the kind's colour, then the item's name, or
   its kind when it has none, indented a line for each level. A camera is grey, a light yellow, a
-  mesh orange, a curve green, and a group and a joint of either kind a darker grey, with one
-  icon between them. Siblings come in the scene's order.
+  mesh orange, a curve green, a figure violet, a joint of either kind blue, and a group a darker
+  grey. Siblings come in the scene's order.
 - A row with children has a mark before its label. A click on the mark folds the row, hiding
   everything beneath it, or opens it.
 - Each item's row ends in an eye, open while the item itself is shown in the views and closed
@@ -2098,6 +2131,24 @@ in `src/control/` draws it.
 - A click on a row selects its item and nothing else. While Shift is held, as for the select
   tool, a click selects an item that is not selected, deselects one that is, and leaves the
   rest. The selected items' rows are drawn on the theme's `selected` tint.
+- A second click on a row within 0.4 seconds of the first, with Shift up, puts a field for its name
+  in place of the label. The name is given as one change when the typing ends, and one that is
+  taken gets a number.
+- A row of a figure's joint holds the slots on it, the front of the draw order first, before the
+  joints beneath it. A slot's row holds what it can show while the figure wears the skin it does:
+  what that skin gives it, and what the default skin gives under any other name. The figure's
+  skins are under a Skins row, after its joints. These rows are violet, with an icon for each kind
+  of attachment, and they are filtered, folded and renamed as an item's are.
+- A click on a slot, or on what it can show, chooses the slot and selects its joint. A click on a
+  skin selects the figure. [Chosen slots](#chosen-slots) says what a chosen slot is.
+- The eye of what a slot shows is open. A click on a closed one shows that in its place, and a click
+  on an open one shows nothing. A slot's own eye hides what it shows, and shows it again. A slot
+  hidden otherwise shows its first attachment. A click on a skin's eye wears the skin, or takes it
+  off for the default one. A slot with nothing it can show has no eye. A slot is hidden by showing
+  nothing, so that is saved with the scene.
+- A slot dragged onto another joint of its figure goes to that joint, and its parts stay where they
+  are, as `slot::move` does with `keep_place`. The row of the joint under the cursor is tinted. Let
+  go anywhere else, the slot stays. A drag takes the one slot it began on.
 - The scene's materials are listed under a Materials row beneath the tree, in the order of their
   names. Its mark folds them, and the filter keeps those whose name holds every word typed. A click
   on one selects nothing. A scene with no material has no Materials row.

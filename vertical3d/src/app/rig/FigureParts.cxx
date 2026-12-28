@@ -13,9 +13,11 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
+#include <vertical3d/src/scene/item/flat/SlotSet.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
+#include <vertical3d/src/selection/ChosenSlots.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -49,11 +51,15 @@ boost::shared_ptr<scene::item::flat::Figure> selectedFigure(const scene::Scene& 
 }
 
 /**
- * The name of a figure's only slot, or of the only one on the joint that is selected alone. It is
- * empty when there is neither.
+ * The name of a figure's chosen slot, of its only one, or of the only one on the joint that is
+ * selected alone. It is empty when there is none of these, and when several are chosen.
  **/
-std::string onlySlot(const scene::Scene& scene, const scene::item::flat::Figure& figure) {
+std::string onlySlot(const scene::Scene& scene, const scene::item::flat::Figure& figure, const selection::ChosenSlots& chosen) {
     const std::vector<scene::item::flat::Slot>& slots = figure.setup().slots;
+    const std::vector<selection::ChosenSlots::Chosen> held = chosen.of(scene, figure);
+    if (!held.empty()) {
+        return held.size() == 1 ? figure.setup().slot(held.front().slot)->name : std::string();
+    }
     if (slots.size() == 1) {
         return slots.front().name;
     }
@@ -61,6 +67,25 @@ std::string onlySlot(const scene::Scene& scene, const scene::item::flat::Figure&
     const std::int64_t joint = selected.size() == 1 ? selected.front()->documentId() : 0;
     return std::ranges::count(slots, joint, &scene::item::flat::Slot::joint) == 1 ? std::ranges::find(slots, joint, &scene::item::flat::Slot::joint)->name
         : std::string();
+}
+
+/**
+ * Add a slot to those of its figure.
+ **/
+void add(const boost::shared_ptr<scene::item::flat::Figure>& figure, std::int64_t slot, std::vector<scene::item::flat::SlotSet>* sets) {
+    const auto held = std::ranges::find(*sets, figure, &scene::item::flat::SlotSet::figure);
+    if (held == sets->end()) {
+        sets->push_back({ .figure = figure, .slots = { slot } });
+    } else {
+        held->slots.insert(slot);
+    }
+}
+
+/**
+ * The failure of a command that was given a slot's text no slot has.
+ **/
+std::unexpected<v3d::type::Failure> noSlot(const std::string& what, const std::string& text) {
+    return v3d::type::fail(what + ": there is no slot called " + text + ", which is a figure's name, a slash and the slot's");
 }
 
 };  // namespace
@@ -119,10 +144,10 @@ Subjected figureNamed(const document::Document& document, script::Arguments* arg
 
 /**
  **/
-Subjected slotNamed(const document::Document& document, script::Arguments* arguments, const std::string& what) {
+Subjected slotNamed(const document::Document& document, const selection::ChosenSlots& chosen, script::Arguments* arguments, const std::string& what) {
     return figureNamed(document, arguments, what).and_then([&](command::figure::Change::Subject subject) -> Subjected {
         const scene::item::flat::Figure& figure = *subject.figure;
-        const auto only = [&]() { return onlySlot(*subject.scene, figure); };
+        const auto only = [&]() { return onlySlot(*subject.scene, figure, chosen); };
         if (!arguments->has("slot") && only().empty()) {
             return v3d::type::fail(what + ": " + figure.name() + " has " + (figure.setup().slots.empty() ? "no slot" : "several slots, so name one"));
         }
@@ -133,11 +158,18 @@ Subjected slotNamed(const document::Document& document, script::Arguments* argum
 
 /**
  **/
-Subjected regionNamed(const document::Document& document, script::Arguments* arguments, const std::string& what) {
-    return slotNamed(document, arguments, what).and_then([&](command::figure::Change::Subject subject) -> Subjected {
-        subject.region = arguments->text("region", [&subject]() {
+Subjected regionNamed(const document::Document& document, const selection::ChosenSlots& chosen, script::Arguments* arguments, const std::string& what) {
+    return slotNamed(document, chosen, arguments, what).and_then([&](command::figure::Change::Subject subject) -> Subjected {
+        subject.region = arguments->text("region", [&subject, &chosen]() {
             const auto& [slots, attachments, skins, worn] = subject.figure->setup();
             const auto slot = std::ranges::find(slots, subject.slot, &scene::item::flat::Slot::name);
+            if (slot != slots.end()) {
+                const std::vector<selection::ChosenSlots::Chosen> held = chosen.of(*subject.scene, *subject.figure);
+                const auto with = std::ranges::find(held, slot->id, &selection::ChosenSlots::Chosen::slot);
+                if (with != held.end() && with->attachment != 0) {
+                    return subject.figure->setup().attachment(with->attachment)->name;
+                }
+            }
             if (slot == slots.end() || !slot->shows.empty()) {
                 return slot == slots.end() ? std::string() : slot->shows;
             }
@@ -149,6 +181,55 @@ Subjected regionNamed(const document::Document& document, script::Arguments* arg
         }
         return subject;
     });
+}
+
+/**
+ **/
+std::vector<std::string> slotTexts(const std::vector<scene::item::flat::SlotSet>& slots) {
+    std::vector<std::string> texts;
+    for (const scene::item::flat::SlotSet& each : slots) {
+        for (const scene::item::flat::Slot& slot : each.figure->setup().slots) {
+            if (each.slots.contains(slot.id)) {
+                texts.push_back(each.figure->name() + "/" + slot.name);
+            }
+        }
+    }
+    return texts;
+}
+
+/**
+ **/
+std::expected<std::vector<scene::item::flat::SlotSet>, v3d::type::Failure> slotsNamed(const scene::Scene& scene, const std::vector<std::string>& texts,
+    const std::string& what) {
+    std::vector<scene::item::flat::SlotSet> found;
+    for (const std::string& text : texts) {
+        // both names may hold a slash, so the whole of each slot's text is compared
+        bool there = false;
+        for (const boost::shared_ptr<scene::item::flat::Figure>& figure : scene::figuresOf(scene)) {
+            for (const scene::item::flat::Slot& slot : figure->setup().slots) {
+                if (!there && figure->name() + "/" + slot.name == text) {
+                    add(figure, slot.id, &found);
+                    there = true;
+                }
+            }
+        }
+        if (!there) {
+            return noSlot(what, text);
+        }
+    }
+    return found;
+}
+
+/**
+ **/
+std::vector<scene::item::flat::SlotSet> chosenSlots(const scene::Scene& scene, const selection::ChosenSlots& chosen) {
+    std::vector<scene::item::flat::SlotSet> found;
+    for (const boost::shared_ptr<scene::item::flat::Figure>& figure : scene::figuresOf(scene)) {
+        for (const selection::ChosenSlots::Chosen& each : chosen.of(scene, *figure)) {
+            add(figure, each.slot, &found);
+        }
+    }
+    return found;
 }
 
 /**

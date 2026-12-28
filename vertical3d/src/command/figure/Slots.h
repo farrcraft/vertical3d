@@ -9,7 +9,9 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 
 #include "Change.h"
@@ -42,6 +44,16 @@ namespace v3d::editor::command::figure {
  * @param name what the copy is called, made unique as addSlot() makes it, or empty for the slot's
  **/
 [[nodiscard]] Change::Made duplicateSlot(const Change::Subject& subject, const std::string& name);
+
+/**
+ * Take several slots out, or copy them, as removeSlot() and duplicateSlot() do one. The copies go
+ * in front of the frontmost of them, in the same order, and each has its slot's name.
+ *
+ * @param subject the figure, whose slot is not read
+ * @param slots the slots' ids, at least one of them the figure's. Any other is left out
+ **/
+[[nodiscard]] Change::Made removeSlots(const Change::Subject& subject, const std::set<std::int64_t>& slots);
+[[nodiscard]] Change::Made duplicateSlots(const Change::Subject& subject, const std::set<std::int64_t>& slots);
 
 /**
  * Give a slot a name, made unique as addSlot() makes it.

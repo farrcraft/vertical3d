@@ -88,6 +88,13 @@ that section to its version, and the section becomes the release's notes.
 - The editor has a brush that paints a mesh's weights by a drag in a view, from Modify > Paint
   Weights or B. [ and ] change its radius, Shift+[ and Shift+] its strength, and `brush.set()` its
   locks, limit and mirror.
+- The editor's outliner shows a cut-out figure's slots, what each can show, and its skins. An eye
+  shows or hides a slot or a part, or puts on a skin, and a slot is dragged onto another joint. A
+  click on a part in a view chooses its slot, and the slot and region commands act on the chosen
+  one. Modify > Figure Slot and Modify > Figure Skin add, copy and remove them. A double click on
+  any item's row renames it.
+- While slots of a figure are chosen, Edit > Delete, Edit > Duplicate and the Delete key act on the
+  slots and not on their joints. `edit.remove` and `edit.duplicate` take `slots`.
 - The editor's View > Show > Skins as in a Game shows skinned meshes with four joints to a point,
   blended linearly, and says how far that is from the editor's shape.
 - The editor exports skins to glTF and USD, with their joints, keys and weights. What does not move

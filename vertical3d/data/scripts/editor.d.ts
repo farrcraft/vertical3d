@@ -63,12 +63,12 @@ declare namespace deform {
 }
 
 declare namespace edit {
-    function duplicate(args?: { items?: string[] }): void;
+    function duplicate(args?: { items?: string[]; slots?: string[] }): void;
     function hide(args?: { items?: string[] }): void;
     function isolate(args?: { items?: string[] }): void;
     function make_unique(args?: { items?: string[] }): void;
     function redo(): void;
-    function remove(args?: { items?: string[] }): void;
+    function remove(args?: { items?: string[]; slots?: string[] }): void;
     function rename(args?: { item?: string; name?: string }): void;
     function rotation_order(args?: { items?: string[]; order?: string; keep_pose?: boolean }): void;
     function set(args?: { items?: string[]; path?: string; value?: number }): void;

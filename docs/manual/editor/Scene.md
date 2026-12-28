@@ -17,12 +17,14 @@ its name.
   type, in any case. Each row that matches is shown with the rows above it.
 - **Click the eye** at the end of a row to hide its item from the views, or show it again.
 
+- **Double-click a row** to rename what it names. Type the name, and press Return or click away.
+
 The scene's materials are listed by name under a **Materials** row beneath the items. A click on one
 selects nothing.
 
-Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a
-light yellow and a group a darker grey. A mesh that shares its shape with other items says how
-many share it, counting itself, as in `Cube (shared by 3)`.
+Each row has an icon for its item's kind. A mesh is orange, a curve green, a camera grey, a light
+yellow, a figure violet, a joint blue and a group a darker grey. A mesh that shares its shape with
+other items says how many share it, counting itself, as in `Cube (shared by 3)`.
 
 To show an outliner in an area, move the cursor over it and press Shift+F9.
 
@@ -44,6 +46,8 @@ To leave an item out of renders while still seeing it in the views, select it, a
 a hidden node comes in hidden, and a guide or a proxy comes in left out of renders.
 
 ## Rename an item
+
+Double-click the item's row in the outliner, or:
 
 1. Select the item, and only that item.
 2. In the properties editor, click the **Item** tab.
@@ -121,7 +125,10 @@ item itself and everything under it. One undo takes the change back.
   where its original is, and the copies become the selection. A copy has a shape of its own, and
   wears the same materials.
 - **Edit > Delete** (Ctrl+Delete) deletes the selected items and everything under them. The Delete
-  key alone deletes keys on the timeline.
+  key alone deletes keys on the timeline, and the chosen slots of a figure.
+
+While a slot of a figure is chosen, both act on the slot and not on its joint.
+[Change a figure in the outliner](#change-a-figure-in-the-outliner) says more.
 
 Each is one step of the history, and one undo brings back everything a delete took.
 
@@ -142,15 +149,36 @@ whose image is missing is a plain rectangle, and the console names the file.
 
 To pose the figure:
 
-1. Click a part. That selects the joint it is on, and outlines the parts of that joint. Where a
-   part is clear, the click goes to what is behind it.
+1. Click a part. That chooses its slot and selects the joint it is on, and outlines the parts of
+   that joint. Where a part is clear, the click goes to what is behind it.
 2. Choose **Modify > Rotate**, or press E, and drag the ring. Move and Scale work the same way.
    Everything under the joint follows.
 
 To select the whole figure, choose **Select > Whole Figure** with one of its joints selected, or
 click the small box at its origin. Then you can move it.
 
-You arrange the parts on their joints with script commands, which
+### Change a figure in the outliner
+
+Each image stands in a **slot** on a joint. The outliner lists a joint's slots under it, the front
+one first, and under each slot what it can show. The figure's skins are under its **Skins** row.
+
+- **Click a slot** to choose it. Its joint is selected too. Hold Left Shift to choose several.
+- **Drag a slot onto a joint** to put it on that joint. Its parts stay where they are.
+- **Click the eye of a part** to show that part in its slot, in place of the one there. Click an
+  open eye to show nothing.
+- **Click the eye of a slot** to hide what it shows, or show it again.
+- **Click the eye of a skin** to put the skin on the figure, or to take it off.
+- **Double-click** a slot, a part or a skin to rename it.
+- **Modify > Figure Slot** adds a slot, and copies or removes the chosen one.
+- **Edit > Duplicate** copies the chosen slots, and the copies are then chosen.
+- **Edit > Delete** (Ctrl+Delete), or the **Delete** key, deletes the chosen slots. Their joints
+  stay, and so do the other slots. Other items you selected with a slot are deleted with it.
+- **To delete a joint**, click its own row or its bone, so that no slot is chosen, and choose
+  **Edit > Delete**. Every slot on the joint goes with it. After you delete a slot, its joint is
+  still selected, so a second **Edit > Delete** deletes the joint. The Delete key does not.
+- **Modify > Figure Skin** adds a skin, and copies or removes the one the figure wears.
+
+You place the parts on their joints with script commands, which
 [Commands.md](Commands.md#build-a-cut-out-figure) lists. A render does not show the figure yet.
 
 A figure can have several **skins**, such as outfits, and wears one at a time.

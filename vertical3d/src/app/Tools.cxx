@@ -35,6 +35,7 @@ boost::shared_ptr<tool::Router> Tools::make(const boost::shared_ptr<document::Do
     figures = boost::make_shared<view::figure::Figures>(
         [document](const std::string& path) { return store::fileOf(path, document->project()->directory()); }, refuse);
     select->figures(figures);
+    select->slots(slots);
     transform = boost::make_shared<tool::Transform>(scene, logger);
     transform->commands(document->history());
     brush = boost::make_shared<tool::WeightBrush>(tool::WeightBrush::Parts{ .scene = scene, .commands = document->history(), .shown = weights, .refuse = refuse });

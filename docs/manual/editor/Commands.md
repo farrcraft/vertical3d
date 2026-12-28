@@ -153,7 +153,8 @@ region.place({ slot: "arm", translation: [0.5, 0], rotation: 30 });
 ```
 
 A relative file is read from the project's directory. Add `figure` when neither the figure nor a
-joint of it is selected. The `slot` can be left out when it is the only one on the selected joint.
+joint of it is selected. The `slot` can be left out when it is chosen in the outliner or a view, or
+is the only one on the selected joint.
 
 | Command | What it does |
 |---|---|

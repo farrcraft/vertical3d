@@ -106,7 +106,9 @@ void FigureCommands::registerSlots(CommandTable* table) const {
     const auto slot = [this, table](const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made) {
         taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text } });
         table->script(name, taken, [this, what, made](script::Arguments* arguments) {
-            return parts_.reporter.report(slotNamed(*parts_.document, arguments, what).and_then([&](const Change::Subject& subject) { return made(subject, arguments); }));
+            return parts_.reporter.report(slotNamed(*parts_.document, *parts_.slots, arguments, what).and_then([&](const Change::Subject& subject) {
+                return made(subject, arguments);
+            }));
         });
     };
     // a script cannot call a function named delete
@@ -142,7 +144,7 @@ void FigureCommands::registerRegions(CommandTable* table) const {
     using script::Type;
     table->script("region::add", { { "figure", Type::Item }, { "slot", Type::Text }, { "files", Type::Texts }, { "name", Type::Text }, { "skin", Type::Text } },
         [this](script::Arguments* arguments) {
-            return parts_.reporter.report(slotNamed(*parts_.document, arguments, "add region").and_then([&](const Change::Subject& subject) {
+            return parts_.reporter.report(slotNamed(*parts_.document, *parts_.slots, arguments, "add region").and_then([&](const Change::Subject& subject) {
                 return parts_.document->addRegion(subject, textsOf(arguments, "files"), textOf(arguments, "name"));
             }));
         });
@@ -150,7 +152,9 @@ void FigureCommands::registerRegions(CommandTable* table) const {
         taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text } });
         taken.push_back({ "skin", Type::Text });
         table->script(name, taken, [this, what, made](script::Arguments* arguments) {
-            return parts_.reporter.report(regionNamed(*parts_.document, arguments, what).and_then([&](const Change::Subject& subject) { return made(subject, arguments); }));
+            return parts_.reporter.report(regionNamed(*parts_.document, *parts_.slots, arguments, what).and_then([&](const Change::Subject& subject) {
+                return made(subject, arguments);
+            }));
         });
     };
     region("region::remove", {}, "remove region", [this](const Change::Subject& subject, script::Arguments* /*arguments*/) {

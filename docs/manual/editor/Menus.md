@@ -52,8 +52,8 @@ This is the cube icon at the left end of the menu bar. The bar shows the icon an
 | Hide | Ctrl+H | Hides the selected items from the views |
 | Show All | Ctrl+Shift+H | Shows every hidden item in the views |
 | Isolate | Alt+H | Shows only the selected items, the items above them and what is under them |
-| Duplicate | Ctrl+D | Copies the selected items and everything under them, and selects the copies |
-| Delete | Ctrl+Delete | Deletes the selected items and everything under them |
+| Duplicate | Ctrl+D | Copies the selected items and everything under them, and selects the copies. Copies the chosen slots of a figure, and not their joints |
+| Delete | Ctrl+Delete | Deletes the selected items and everything under them. Deletes the chosen slots of a figure, and not their joints |
 | Make Unique | | Gives each selected mesh that shares its shape with other items a copy of its own |
 
 ### Create
@@ -126,6 +126,12 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Paint Weights > Stronger, Weaker | Shift+], Shift+[ | Makes the brush stronger or weaker |
 | Skin > Bind to Joints | | Binds the selected mesh to the selected joints, and every joint beneath them, where they stand now |
 | Skin > Unbind | | Lets the mesh go from its joints. It keeps its weights for the next bind |
+| Figure Slot > Add | | Adds an empty slot to the selected 2D joint, in front of the figure's others |
+| Figure Slot > Duplicate | | Copies the chosen slot and its parts, directly in front of it |
+| Figure Slot > Remove | | Removes the chosen slot and its parts |
+| Figure Skin > Add | | Adds an empty skin to the selected figure |
+| Figure Skin > Duplicate | | Copies the skin the figure wears |
+| Figure Skin > Remove | | Removes the skin the figure wears, and the parts no other skin has |
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
 | Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
@@ -136,8 +142,9 @@ The notice names the joints that are not, and says how many points no joint reac
 selected, Bind to Joints binds the mesh again to the joints it has, in the pose they are in, and
 its weights stay.
 
-The Figure Mesh items act on the slot that is on the selected joint. Click a part in a view to
-select its joint. When several slots are on it, name one from a script with `region.mesh()`.
+The Figure Slot and Figure Mesh items act on the chosen slot, or on the only one on the selected
+joint. Click a part in a view, or a slot in the outliner, to choose it. The Figure Skin items act on
+the figure the selection is in.
 
 Normalize, Smooth and Automatic change the selected points of one mesh, or all of them when none is
 selected.

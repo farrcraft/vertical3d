@@ -19,6 +19,11 @@
 namespace v3d::editor::scene {
 
 /**
+ * Every figure of a scene, in the scene's order.
+ **/
+std::vector<boost::shared_ptr<item::flat::Figure>> figuresOf(const Scene& scene);
+
+/**
  * The figure an item is, or the one a 2D joint is a joint of. A 2D joint is in a figure when every
  * item between them is a 2D joint.
  *

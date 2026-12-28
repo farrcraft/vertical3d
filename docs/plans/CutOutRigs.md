@@ -190,7 +190,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [7b](#step-7--mesh-attachments) | Meshes and linked meshes | `src/scene`, `src/store`, `src/command`, `src/app` | 0340, 0334, 0335 | done |
 | [7c](#step-7--mesh-attachments) | Clipping, boxes, points and paths | `src/scene`, `src/store`, `src/command`, `src/view` | 0340 | done |
 | [8](#step-8--skins) | Skins | `src/scene`, `src/store`, `src/command`, `src/app` | 0338 | done |
-| [9a](#step-9--a-figure-in-the-panels) | A figure in the outliner | `src/control` | — | open |
+| [9a](#step-9--a-figure-in-the-panels) | A figure in the outliner | `src/control` | — | done |
 | [9b](#step-9--a-figure-in-the-panels) | A figure in the properties editor | `src/control` | — | open |
 | [10](#step-10--the-draw-order-view) | The draw order view | `src/control`, `src/command` | — | open |
 | [11](#step-11--the-record-rigs-in-files) | The record: rigs in files | `docs/adr` | **0341** | done |
@@ -1030,6 +1030,30 @@ What later steps need to know:
   it that joint.
 * **Choosing a slot and choosing a joint** are shared with the views and the other panels.
 * **Each kind has an icon.**
+
+**State, 2026-12-27: 9a is done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. Its
+objects are clean in the `verify` tree. The rules are under The outliner and [Chosen
+slots](../editor/Scene.md#chosen-slots) in Scene.md. The step added `src/control/figure/`,
+`src/selection/ChosenSlots` and twelve icons. It changed `src/control/Outliner`, `src/PanelSet`,
+`src/tool/Select`, `src/app/Tools`, the figure commands in `src/app/rig/` and their lines in
+`CommandSet`, and the Modify menu. The cases are in `tests/control/figure/`, `tests/selection/`,
+`FigurePickTest` and `FigureCommandsTest`.
+
+* **A slot is hidden by showing nothing**, since a slot has no flag of its own.
+* **Every named row is renamed by a double click**, an item's too.
+* **Edit > Delete, Edit > Duplicate and the Delete key act on the chosen slots**, and not on their
+  joints. The owner decided the deletion on 2026-12-27. Scene.md has the rules under Copying and
+  deleting. `Document::remove()` and `duplicate()` take a `scene::item::flat::SlotSet` for each
+  figure, and `command::Together` makes the slots and the items one undo. The cases are in
+  `tests/app/rig/SlotEditsTest.cxx`.
+
+What later steps need to know:
+
+* **For step 9b.** `ChosenSlots::of()` gives a figure's chosen slots, each with the attachment
+  chosen with it or 0. The editor's one is `app::Tools::slots`, and `PanelSet::Parts` has it.
+  `control/figure/Records` lists what a slot can show with the worn skin.
+* **For step 10.** Several slots can be chosen, in the order they were clicked. A drag in the
+  outliner takes the one slot it began on. `Outliner::follow()` shows how a tree row is dragged.
 
 **9b. The properties editor.**
 
