@@ -959,21 +959,57 @@ it, and `Scene::setup()` puts another in its place.
 - **A skin** is a set of the figure's attachments. The first is the default skin, which every figure
   has. A slot shows an attachment by name, and the skin says which attachment has the name. Two
   attachments of a slot can share a name when no skin holds both.
+  [Skins of a figure](#skins-of-a-figure) has the rest.
 - **A setup that does not agree is refused**, and the reason names the record. A slot's joint has to
   be one of the figure's, an image has to be in the scene, and the name a slot shows has to be one
   that some skin gives it. `Setup::check()` holds every rule.
 - **A joint keeps its slots.** Removing a joint from the scene takes out the slots on it, their
   attachments and what the skins hold of them. A joint that slots stand on, that a mesh is bound to,
-  or that is above such a joint, can go to another figure, and nowhere else. The slots on it and
-  beneath it go along, to the front
-  of that figure's draw order and into its default skin, with new names where theirs are taken. One
-  whose attachments another skin of the old figure holds stays, and the refusal names the skin.
-  `scene::cutOff()` names the slots a move would cut off.
+  that a skin owns, or that is above such a joint, can go to another figure, and nowhere else. The
+  slots on it and beneath it go along, to the front of that figure's draw order and into its default
+  skin, with new names where theirs are taken. One whose attachments another skin of the old figure
+  holds stays, and so does one that such a skin owns. The refusal names the skin. `scene::cutOff()`
+  names the slots and the skins that a move would cut off.
 - **`scene/Slots.h` moves slots about.** `slotsOf()` takes some of a setup's slots with their
-  attachments, `renumbered()` gives them new ids, and `join()` puts them into another setup.
+  attachments, and `slotsOn()` those on some joints with what the skins own of these. `renumbered()`
+  gives them new ids, and `join()` puts them into another setup.
 - **Export.** A figure is written to glTF and USD as a node and to RIB as a block, with its joints
   beneath it. An export to glTF or USD notes the slots it leaves out. A render draws none of what
   its slots show. The views do, as [below](#figures-in-a-view).
+
+#### Skins of a figure
+
+A figure has any number of skins and wears one, `Setup::worn`. The document saves the choice, so two
+figures of one rig can wear different skins. The default skin is worn when no other is.
+
+- **What a slot shows.** The skin worn gives the attachment of the name the slot shows. Where it has
+  none of that name, the default skin gives its own. This is the engine's rule. A skin can thus
+  replace one sleeve and leave the rest of the figure as it is.
+- **An attachment can be in several skins**, and a change to it shows in each. A skin that needs an
+  image of its own on a shared mesh holds a [linked mesh](#meshes-of-a-figure).
+- **A skin can own joints.** A joint that some skin owns is there only while the figure wears one
+  that does. While it is left out, so is all beneath it: its bones, its parts and any item that
+  hangs from it. `Setup::leftOut()` gives the joints, and `Scene::shown()` and a walk of what is
+  shown leave them out of the views and the renders. A joint no skin owns is always there.
+- **Which region a name means.** A command takes the one the figure shows, and then the one of the
+  earliest skin. It can name the skin to look in. A new attachment goes into the default skin unless
+  another is named. Its name is made unique among those it shares a skin with, so another skin can
+  have the same name.
+
+`command/figure/Skins.h` holds the functions that change them.
+
+- **The default skin stays first.** It can be renamed, and is not removed or moved. `reorderSkin()`
+  orders the others.
+- **`duplicateSkin()`** gives the copy the same attachments and joints, and not copies of them.
+- **`putInSkin()`** is refused when the skin has another attachment of that name in the slot.
+  **`takeFromSkin()`** is refused for the last skin that holds an attachment, since nothing could
+  show it then.
+- **`removeSkin()`** takes out the attachments no other skin holds, with the meshes linked to them.
+  The joints it alone owned are there with every skin. A figure that wore it wears the default one.
+  The message names what went.
+- **`ownJoints()`** and **`disownJoints()`** change which joints a skin owns.
+
+A figure's copy wears the copy of its skin. A copied joint is owned as its original is.
 
 #### Meshes of a figure
 
@@ -1092,14 +1128,16 @@ no device.
   names of one slot.
 - **A `figure::Places` for each kind of record** gives a record's place in the rig from its id, and
   the id from the place. A part the engine draws names its slot by place, for example.
+- **`Translation::skin(setup)` is the skin worn**, as an index into the rig's skins. Whatever asks
+  the engine for a figure's parts gives it.
 - **`Translation::pose(scene, evaluation)` poses it** as an evaluation of any frame has it. The
   joints are where the evaluation puts them, to the last bit. The slots are in their setup state.
   The rig is in the figure's space, and the evaluation's `placed()` of the figure item puts that in
   the world.
 - **`figure::Rigs` keeps the rig of each figure**, and makes one again only when its source has
-  changed. A new frame, a pose, a key and a move of the figure keep it. A change to a rest, a slot,
-  an attachment or an image it shows makes a new one. A reader can keep what it made from a rig
-  while it is given the same pointer.
+  changed. A new frame, a pose, a key, a move of the figure and another skin worn keep it. A change
+  to a rest, a slot, an attachment or an image it shows makes a new one. A reader can keep what it
+  made from a rig while it is given the same pointer.
 - **It is not a node of [the graph](#the-graph)**, because no item's place depends on a figure's
   rig. A reader asks for a rig after an evaluation, and an evaluation costs no more for the figures
   in the scene.
@@ -1163,6 +1201,7 @@ Background: [ADR-0342](../adr/offline/0342-offline-a-figures-parts-are-ordered-b
 engine's parts for its rig and its pose, with the pixels of its images. The drawing, the picker and
 the outline of the selection all read it, so a click finds what is drawn. It works the figures out
 again only when the scene's revision moves. A figure or a joint hidden from the views is left out.
+Each figure is shown in the skin it wears, without the joints that skin leaves out.
 A figure with no rig is left out too, and the console says why.
 
 - **The engine draws the parts.** `figure::Pass` gives them to `canvas::Figure`, and the world quads

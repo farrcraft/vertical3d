@@ -139,6 +139,7 @@ v3d_add_test(vertical3d
 	"command/figure/MeshesTest.cxx"
 	"command/figure/OutlinesTest.cxx"
 	"command/figure/RegionsTest.cxx"
+	"command/figure/SkinsTest.cxx"
 	"command/figure/SlotsTest.cxx"
 	"command/ShowTest.cxx"
 	"command/keys/KeyTest.cxx"

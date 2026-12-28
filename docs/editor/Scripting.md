@@ -127,18 +127,25 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `slot::color`, `slot::dark_color` | `figure`, `slot`, `color` | [Figures](#figures) |
 | `slot::blend` | `figure`, `slot`, `blend` | [Figures](#figures) |
 | `slot::show` | `figure`, `slot`, `region` | [Figures](#figures) |
-| `region::add` | `figure`, `slot`, `files`, `name` | [Figures](#figures) |
-| `region::remove` | `figure`, `slot`, `region` | [Figures](#figures) |
-| `region::rename` | `figure`, `slot`, `region`, `name` | [Figures](#figures) |
-| `region::place` | `figure`, `slot`, `region`, `translation`, `rotation`, `scale`, `size` | [Figures](#figures) |
-| `region::color` | `figure`, `slot`, `region`, `color` | [Figures](#figures) |
-| `region::images` | `figure`, `slot`, `region`, `files`, `shown`, `resize` | [Figures](#figures) |
-| `region::mesh` | `figure`, `slot`, `region`, `points`, `uvs`, `triangles` | [Meshes](#meshes-of-a-figure) |
-| `region::link` | `figure`, `slot`, `region`, `to`, `name`, `files` | [Meshes](#meshes-of-a-figure) |
-| `region::source` | `figure`, `slot`, `region`, `source_slot`, `source` | [Meshes](#meshes-of-a-figure) |
-| `region::bind` | `figure`, `slot`, `region`, `joints` | [Meshes](#meshes-of-a-figure) |
-| `region::unbind` | `figure`, `slot`, `region` | [Meshes](#meshes-of-a-figure) |
-| `region::weigh` | `figure`, `slot`, `region`, `points`, `joint`, `weight`, `normalize` | [Meshes](#meshes-of-a-figure) |
+| `region::add` | `figure`, `slot`, `files`, `name`, `skin` | [Figures](#figures) |
+| `region::remove` | `figure`, `slot`, `region`, `skin` | [Figures](#figures) |
+| `region::rename` | `figure`, `slot`, `region`, `name`, `skin` | [Figures](#figures) |
+| `region::place` | `figure`, `slot`, `region`, `translation`, `rotation`, `scale`, `size`, `skin` | [Figures](#figures) |
+| `region::color` | `figure`, `slot`, `region`, `color`, `skin` | [Figures](#figures) |
+| `region::images` | `figure`, `slot`, `region`, `files`, `shown`, `resize`, `skin` | [Figures](#figures) |
+| `region::mesh` | `figure`, `slot`, `region`, `points`, `uvs`, `triangles`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::link` | `figure`, `slot`, `region`, `to`, `to_skin`, `name`, `files`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::source` | `figure`, `slot`, `region`, `source_slot`, `source`, `source_skin`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::bind` | `figure`, `slot`, `region`, `joints`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::unbind` | `figure`, `slot`, `region`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `region::weigh` | `figure`, `slot`, `region`, `points`, `joint`, `weight`, `normalize`, `skin` | [Meshes](#meshes-of-a-figure) |
+| `skin::add` | `figure`, `name` | [Skins](#skins-of-a-figure) |
+| `skin::remove`, `skin::wear` | `figure`, `skin` | [Skins](#skins-of-a-figure) |
+| `skin::duplicate`, `skin::rename` | `figure`, `skin`, `name` | [Skins](#skins-of-a-figure) |
+| `skin::reorder` | `figure`, `skin`, `place` | [Skins](#skins-of-a-figure) |
+| `skin::put` | `figure`, `slot`, `region`, `skin`, `into` | [Skins](#skins-of-a-figure) |
+| `skin::take` | `figure`, `slot`, `region`, `skin` | [Skins](#skins-of-a-figure) |
+| `skin::own`, `skin::disown` | `figure`, `skin`, `joints` | [Skins](#skins-of-a-figure) |
 | `create::light::point`, `distant`, `spot` | `translation`, `rotation` | below |
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
@@ -471,6 +478,11 @@ in, and a joint of a figure can be named for it. The `slot` left out is the figu
 the only one on the selected joint, so a click on a part chooses its slot. The `region` left out is
 the one the slot shows, or its only one. Each then fills its parameter.
 
+**Which skin.** Several [skins](#skins-of-a-figure) can each give a slot a region of one name. The
+commands of a region take a `skin` to find it in. Left out, it is the region the figure shows, and
+then that of the earliest skin. For a command that adds to a slot, `skin` is the one that takes what
+is added. Left out, that is the default skin.
+
 **Files.** Each of `files` is an image, from the project's directory or by its whole path. When one
 cannot be read, the command is refused and nothing changes. The scene keeps one image file for each
 file, however many regions show it.
@@ -509,6 +521,29 @@ A name that is taken is made unique as an item's is. Create > Figure Images is
 then runs `figure::add_images` with them in the order of their paths, so the journal lists that
 line.
 
+### Skins of a figure
+
+These commands change the skins a figure can wear, as [Scene.md](Scene.md#skins-of-a-figure)
+describes. The `skin` left out is the one the figure shows, but for `skin::wear`. Each is one step
+of the history. The skin that moves a mesh with its joints is a deformer, which [other
+commands](#skins) change.
+
+- **`skin::add`** adds an empty skin called `name`, or `skin`.
+- **`skin::wear`** has the figure wear a skin. Left out, it is the default one.
+- **`skin::duplicate`** adds a skin after another that holds the same regions and owns the same
+  joints.
+- **`skin::rename`** gives a skin a `name`.
+- **`skin::reorder`** moves a skin to a `place`, from 1. The default skin stays at place 0.
+- **`skin::remove`** takes a skin out with the regions no other skin holds. The default skin is not
+  removed.
+- **`skin::put`** puts a region in the skin `into` as well. The `skin` is one that holds it.
+- **`skin::take`** takes a region out of a skin, when another holds it too.
+- **`skin::own`** makes `joints` be there only while a skin that owns them is worn, and
+  **`skin::disown`** takes them from the skin. Left out, they are the selected joints.
+
+To give a skin a region of its own under a name the default skin has, name both in `region::add`. To
+give it another image on the same mesh, name the skin as the `to_skin` of `region::link`.
+
 ### Meshes of a figure
 
 These commands make a region a mesh that bends with the figure's joints, as
@@ -521,10 +556,11 @@ and the figure, slot and region left out are filled as above. Each is one step o
   from 0. Without `triangles` the points are the outline of one face, in order. Without `uvs` each
   point shows what the region shows there, and without `points` each lies where the region shows its
   UV. With none of the three, the mesh is the region's rectangle.
-- **`region::link`** adds a mesh linked to the region, to the slot `to` or the same one. It shows
-  the `files`, or what its source shows, and is called `name` or what its source is.
+- **`region::link`** adds a mesh linked to the region, to the slot `to` or the same one, in the skin
+  `to_skin` or the default one. It shows the `files`, or what its source shows, and is called `name`
+  or what its source is.
 - **`region::source`** links a linked mesh to another mesh, `source`, in `source_slot` or its own
-  slot.
+  slot. `source_skin` names the skin that holds it.
 - **`region::bind`** binds a mesh to `joints` at the current frame, and gives each point to its
   nearest. Left out, they are the joints it is bound to, or all of the figure's. A mesh that is
   bound already takes the new pose and keeps its weights.

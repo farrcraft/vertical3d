@@ -28,16 +28,24 @@ namespace v3d::editor::scene {
 boost::shared_ptr<item::flat::Figure> figureWith(const Scene& scene, const boost::shared_ptr<item::Item>& item);
 
 /**
- * The slots that would lose a joint if an item went beneath another. They stand on the item, or on
- * a 2D joint beneath it, or have something bound to one of these. That joint would leave the figure
- * that holds them.
+ * What of a figure would lose a joint, by the names of its slots and of its skins.
+ **/
+struct CutOff final {
+    std::vector<std::string> slots{};   /**< those with a part on the joint or bound to it, in the draw order **/
+    std::vector<std::string> skins{};   /**< those that own it, in their order **/
+
+    bool empty() const noexcept;
+};
+
+/**
+ * What would lose a joint if an item went beneath another. The joint is the item, or a 2D joint
+ * beneath it, and would leave the figure that holds the slot or the skin.
  *
  * @param item what is to move
  * @param parent what it is to go beneath, or none
- * @return the slots' names, in the draw order. There are none for an item that is not a joint of a
- *         figure, or that stays in its figure
+ * @return nothing, for an item that is not a joint of a figure or that stays in its figure
  **/
-std::vector<std::string> cutOff(const Scene& scene, const boost::shared_ptr<item::Item>& item, const boost::shared_ptr<item::Item>& parent);
+CutOff cutOff(const Scene& scene, const boost::shared_ptr<item::Item>& item, const boost::shared_ptr<item::Item>& parent);
 
 /**
  * From the space of a 2D joint to its figure's, at the current frame.

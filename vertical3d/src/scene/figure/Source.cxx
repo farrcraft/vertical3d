@@ -50,6 +50,7 @@ Source::Image imageOf(const image::File& file, std::int64_t part) {
  **/
 Source Source::of(const Scene& scene, const item::flat::Figure& figure) {
     Source source{ .name = figure.name(), .setup = figure.setup() };
+    source.setup.worn = 0;
     const boost::shared_ptr<item::Item> held = scene.item(figure.id());
     for (const boost::shared_ptr<item::flat::Joint>& joint : held ? flatJoints(scene, held) : FlatJoints()) {
         const boost::shared_ptr<item::flat::Joint> above = item::as<item::flat::Joint>(scene.parent(joint->id()));

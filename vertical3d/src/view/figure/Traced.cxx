@@ -197,7 +197,7 @@ void marks(const Posed& posed, const Traced& each, bool handles, const scene::it
 
 /**
  **/
-std::vector<Traced> traced(const rig::Rig& rig, const rig::Pose& pose) {
+std::vector<Traced> traced(const rig::Rig& rig, const rig::Pose& pose, std::size_t skin) {
     // the engine gives no outline for a clip, and one for a box of the same points
     std::optional<rig::Rig> boxed;
     for (std::size_t place = 0; place < rig.attachments.size(); place++) {
@@ -211,9 +211,12 @@ std::vector<Traced> traced(const rig::Rig& rig, const rig::Pose& pose) {
     const rig::Rig& read = boxed ? *boxed : rig;
     std::vector<Traced> found;
     for (std::size_t slot = 0; slot < rig.slots.size(); slot++) {
-        const std::optional<rig::Outline> at = rig::outline(read, pose, 0, static_cast<std::uint16_t>(slot));
+        const std::optional<rig::Outline> at = rig::outline(read, pose, skin, static_cast<std::uint16_t>(slot));
         if (at) {
-            const auto shown = rig.skins.front().attachments.find({ static_cast<std::uint16_t>(slot), static_cast<std::uint16_t>(pose.slots[slot].attachment) });
+            const std::pair name{ static_cast<std::uint16_t>(slot), static_cast<std::uint16_t>(pose.slots[slot].attachment) };
+            // the engine gives what the default skin has where the one worn has nothing of the name
+            const auto own = rig.skins[skin].attachments.find(name);
+            const auto shown = own != rig.skins[skin].attachments.end() ? own : rig.skins.front().attachments.find(name);
             found.push_back({ .attachment = shown->second, .slot = slot, .at = *at });
         }
     }

@@ -94,6 +94,9 @@ that section to its version, and the section becomes the release's notes.
   a note says how far the two differ.
 - `v3d::interchange::usd::write()` writes a skin's method, and `gltf::write()` notes a dual
   quaternion skin that it writes as linear.
+- A cut-out figure can have several skins and wears one. The `skin.*` script commands add, copy,
+  rename, order, remove and wear them, put regions in them, and give them joints that show only
+  while the skin is worn. The commands of a region take a `skin`.
 - Importing a glTF or USD file keeps its skins. The nodes a skin names become joints with their
   keys, the mesh gets a weight group for each joint, and its item gets a skin with the file's bind.
   `interchange::skin::Skin` has a `method`, linear or dual quaternion, which the USD reader fills

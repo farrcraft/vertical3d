@@ -10,13 +10,16 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/tests/support/Figures.h>
 #include <vertical3d/tests/support/Look.h>
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -168,6 +171,33 @@ BOOST_AUTO_TEST_CASE(a_joint_with_a_skin_of_its_figure_stays) {
     BOOST_CHECK(refused.empty());
     BOOST_CHECK_EQUAL(refused.refused(), "the skin 'armour' holds what its slots show");
     BOOST_CHECK(v3d::editor::command::Parent(first.scene, { .item = first.body, .parent = first.arm }).refused().empty());
+}
+
+/**
+ * A joint the default skin owns is the other figure's default skin's once it goes there, though no
+ * slot is on it. One that another skin owns stays.
+ **/
+BOOST_AUTO_TEST_CASE(a_joint_takes_who_owns_it_to_another_figure) {
+    const v3d::editor::test::Puppet first;
+    const v3d::editor::test::Puppet second(first.scene);
+    const auto tail = first.joint("tail", first.arm);
+    v3d::editor::scene::item::flat::Setup setup = first.figure->setup();
+    setup.skins.front().joints = { tail->documentId() };
+    BOOST_REQUIRE(first.scene->setup(first.figure->id(), setup).has_value());
+    const std::string before = v3d::editor::test::look(*first.scene);
+    v3d::editor::command::Parent command(first.scene, { .item = tail, .parent = second.body });
+    BOOST_REQUIRE(!command.empty());
+    command.redo();
+    BOOST_CHECK(first.figure->setup().skins.front().joints.empty());
+    BOOST_CHECK(second.figure->setup().skins.front().joints == std::vector<std::int64_t>{ tail->documentId() });
+    command.undo();
+    BOOST_CHECK_EQUAL(v3d::editor::test::look(*first.scene), before);
+
+    setup.skins.front().joints.clear();
+    setup.skins.push_back({ .id = first.scene->nextDocumentId(), .name = "armour", .joints = { tail->documentId() } });
+    first.scene->nextDocumentId(setup.skins.back().id + 1);
+    BOOST_REQUIRE(first.scene->setup(first.figure->id(), setup).has_value());
+    BOOST_CHECK_EQUAL(v3d::editor::command::Parent(first.scene, { .item = tail, .parent = second.body }).refused(), "the skin 'armour' owns one of its joints");
 }
 
 };  // namespace

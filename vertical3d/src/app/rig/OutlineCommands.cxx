@@ -73,6 +73,7 @@ void OutlineCommands::registerSlots(CommandTable* table) const {
     const auto add = [this, table](const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made) {
         taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text } });
         taken.push_back({ "name", Type::Text });
+        taken.push_back({ "skin", Type::Text });
         table->script(name, taken, [this, what, made](script::Arguments* arguments) {
             return parts_.reporter.report(slotNamed(*parts_.document, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
         });
@@ -102,6 +103,7 @@ void OutlineCommands::registerRegions(CommandTable* table) const {
     using script::Type;
     const auto region = [this, table](const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made) {
         taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text } });
+        taken.push_back({ "skin", Type::Text });
         table->script(name, taken, [this, what, made](script::Arguments* arguments) {
             return parts_.reporter.report(regionNamed(*parts_.document, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
         });

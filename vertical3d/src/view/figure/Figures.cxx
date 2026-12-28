@@ -13,6 +13,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -78,8 +79,9 @@ const std::vector<Posed>& Figures::of(const scene::Scene& scene) {
             posed.joints.push_back(joint == held.end() ? nullptr : joint->second);
         }
         const rig::Pose pose = posed.rig->pose(scene, evaluation);
-        rig::parts(posed.rig->rig, pose, 0, &posed.parts);
-        posed.traced = traced(posed.rig->rig, pose);
+        const std::size_t skin = posed.rig->skin(figure->setup());
+        rig::parts(posed.rig->rig, pose, skin, &posed.parts);
+        posed.traced = traced(posed.rig->rig, pose, skin);
         const auto hidden = [&](const boost::shared_ptr<scene::item::Item>& joint) { return !joint || !scene.shown(joint->id()).views; };
         std::erase_if(posed.parts, [&](const rig::Part& part) { return draws(part) && hidden(posed.jointOf(part)); });
         std::erase_if(posed.traced, [&](const Traced& each) { return hidden(posed.jointOf(each.slot)); });

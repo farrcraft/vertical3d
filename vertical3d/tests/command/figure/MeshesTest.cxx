@@ -99,7 +99,7 @@ struct Meshing : v3d::editor::test::Puppet {
     }
 
     const flat::Attachment& attachment(const figure::Named& named) const {
-        const auto& [slots, attachments, skins] = figure->setup();
+        const auto& [slots, attachments, skins, worn] = figure->setup();
         const auto in = std::ranges::find(slots, named.slot, &flat::Slot::name);
         BOOST_REQUIRE(in != slots.end());
         const auto found = std::ranges::find_if(attachments, [&](const flat::Attachment& each) { return each.slot == in->id && each.name == named.region; });
@@ -547,7 +547,7 @@ BOOST_FIXTURE_TEST_CASE(a_joint_a_mesh_is_bound_to_stays, Meshing) {
     run(figure::bindRegion(subject("body", "torso"), {}));
     BOOST_CHECK_EQUAL(refusal(other.body), "the mesh torso of the slot body is bound to joints that would be in two figures");
     run(figure::removeSlot(subject("arm", "")));
-    BOOST_CHECK((v3d::editor::scene::cutOff(*scene, arm, nullptr) == std::vector<std::string>{ "body" }));
+    BOOST_CHECK((v3d::editor::scene::cutOff(*scene, arm, nullptr).slots == std::vector<std::string>{ "body" }));
     BOOST_CHECK(!scene->parent(arm->id(), 0));
     BOOST_CHECK_EQUAL(refusal(nullptr), "");
 

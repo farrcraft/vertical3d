@@ -9,8 +9,10 @@
 #include <api/animation/rig/Rig.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cstddef>
 #include <expected>
 
 #include "Places.h"
@@ -36,10 +38,11 @@ struct Translation final {
     /**
      * Make the rig of a figure.
      *
-     * It fails when a slot stands on a joint that is not in the figure. It fails when an attachment
-     * is on no slot, shows an image that is not in the scene, is bound to a joint that is not in
-     * the figure, is linked to no mesh of it or ends at no slot of it. Scene::setup() keeps these out of a scene. It fails
-     * as well for more joints, slots or names of a slot than the engine can number.
+     * It fails when a slot stands on a joint that is not in the figure, or a skin owns one. It
+     * fails when an attachment is on no slot or shows an image that is not in the scene. It fails
+     * when one is bound to a joint that is not in the figure, is linked to no mesh of it or ends at
+     * no slot of it. Scene::setup() keeps these out of a scene. It fails as well for more joints,
+     * slots or names of a slot than the engine can number.
      *
      * @return the translation, or a failure that says why there can be none
      **/
@@ -53,6 +56,12 @@ struct Translation final {
      * @param evaluation an evaluation of that scene, at any frame
      **/
     v3d::animation::rig::Pose pose(const Scene& scene, const evaluation::Evaluation& evaluation) const;
+
+    /**
+     * The skin a figure wears, as an index into the rig's skins. It is the default skin's for one
+     * the rig does not have.
+     **/
+    std::size_t skin(const item::flat::Setup& setup) const;
 };
 
 };  // namespace v3d::editor::scene::figure

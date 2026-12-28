@@ -25,8 +25,8 @@ namespace v3d::editor::scene::figure {
 /**
  * Everything of a figure that its rig is made from. Two equal ones make the same rig.
  *
- * It leaves out what a rig does not hold: how the joints are posed and keyed, where the figure is
- * and whether it is shown.
+ * It leaves out what a rig does not hold: how the joints are posed and keyed, which skin the figure
+ * wears, where it is and whether it is shown.
  **/
 struct Source final {
     /**
@@ -57,7 +57,7 @@ struct Source final {
 
     std::string name;               /**< the figure item's **/
     std::vector<Joint> joints{};    /**< each after its parent **/
-    item::flat::Setup setup{};
+    item::flat::Setup setup{};      /**< the figure's, but for the skin it wears **/
     std::vector<std::uint64_t> shapes{};    /**< how many times each geometry of its own has changed, in the attachments' order **/
     std::vector<Image> images{};    /**< each part an attachment shows, once, in the order they are first shown **/
 

@@ -38,9 +38,17 @@ using Subjected = std::expected<command::figure::Change::Subject, v3d::type::Fai
     script::Arguments* arguments, const std::string& what);
 
 /**
- * The slot that "slot" names of the figure that "figure" names. The figure can be named by one of
- * its joints. Left out, it is the figure the selection is in, and the slot is the figure's only
- * one, or the only one on the joint that is selected alone. Each then fills its parameter.
+ * The figure that "figure" names, by its own name or by that of one of its joints. Left out, it is
+ * the figure the selection is in, which then fills the parameter.
+ *
+ * The skin is what "skin" names, for a command that takes one. Left out, it is empty and fills
+ * nothing.
+ **/
+[[nodiscard]] Subjected figureNamed(const document::Document& document, script::Arguments* arguments, const std::string& what);
+
+/**
+ * The slot that "slot" names of the figure that figureNamed() finds. Left out, it is the figure's
+ * only one, or the only one on the joint that is selected alone, which then fills it.
  **/
 [[nodiscard]] Subjected slotNamed(const document::Document& document, script::Arguments* arguments, const std::string& what);
 

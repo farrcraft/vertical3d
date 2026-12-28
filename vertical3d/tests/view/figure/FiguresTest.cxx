@@ -9,9 +9,13 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/figure/Change.h>
+#include <vertical3d/src/command/figure/Meshes.h>
 #include <vertical3d/src/command/figure/Outlines.h>
+#include <vertical3d/src/command/figure/Regions.h>
+#include <vertical3d/src/command/figure/Skins.h>
 #include <vertical3d/src/command/figure/Slots.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/view/figure/Depth.h>
 #include <vertical3d/src/view/figure/Facing.h>
 #include <vertical3d/src/view/figure/Hit.h>
@@ -115,6 +119,53 @@ BOOST_FIXTURE_TEST_CASE(a_point_finds_the_part_in_front_that_is_not_clear, Dress
     // the part goes with its joint
     arm->pose({ .own = { .translation = glm::vec2(-1.0F, 3.0F) } });
     BOOST_CHECK(hit(glm::vec2(-1.3F, 2.7F)) == std::optional<std::size_t>(1U));
+    BOOST_CHECK(!hit(glm::vec2(1.3F, -0.4F)));
+}
+
+/**
+ * A figure is drawn and picked in the skin it wears, and in the default skin where that has nothing
+ * of a name. What stands on a joint another skin owns is left out, and wearing a skin makes no new
+ * rig.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_figure_is_shown_in_the_skin_it_wears, Dressed) {
+    namespace command = v3d::editor::command::figure;
+    const boost::shared_ptr<v3d::editor::scene::Scene> shared(&scene, [](v3d::editor::scene::Scene* /*held*/) {});
+    const auto run = [](const command::Change::Made& made) {
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        (*made)->redo();
+    };
+    const auto on = [&](const std::string& skin, const std::string& slot) {
+        return command::Change::Subject{ .scene = shared, .figure = CutOut::figure, .slot = slot, .region = slot, .skin = skin };
+    };
+    run(command::addSkin(on("", ""), "red"));
+    run(command::makeMesh(on("", "body"), {}));
+    run(command::linkMesh(on("", "body"), {}, { .slot = "body", .skin = "red" }));
+    run(command::colourRegion(on("red", "body"), glm::vec4(1.0F, 0.0F, 0.0F, 1.0F)));
+    run(command::addBox(on("red", "arm"), { .points = { glm::vec2(0.0F), glm::vec2(1.0F, 0.0F), glm::vec2(1.0F) } }, "arm"));
+    BOOST_REQUIRE_EQUAL(posed().parts.size(), 2U);
+    BOOST_CHECK(posed().parts[0].colour == glm::vec4(1.0F));
+    BOOST_CHECK(posed().traced.empty());
+    const std::vector<glm::vec2> before = posed().parts[0].positions;
+    const auto rig = posed().rig;
+
+    // red shares the body's mesh, and has a box in place of the arm
+    run(command::wearSkin(on("red", "")));
+    BOOST_REQUIRE_EQUAL(posed().parts.size(), 1U);
+    BOOST_CHECK(posed().parts[0].colour == glm::vec4(1.0F, 0.0F, 0.0F, 1.0F));
+    BOOST_CHECK(posed().parts[0].positions == before);
+    BOOST_REQUIRE_EQUAL(posed().traced.size(), 1U);
+    BOOST_CHECK_EQUAL(posed().traced[0].attachment, 3U);
+    BOOST_CHECK(posed().rig == rig);
+
+    // with no arm of its own, it shows the default skin's
+    run(command::removeRegion(on("red", "arm")));
+    BOOST_CHECK_EQUAL(posed().parts.size(), 2U);
+    BOOST_CHECK(posed().traced.empty());
+
+    run(command::ownJoints(on("red", ""), { arm }));
+    BOOST_CHECK_EQUAL(posed().parts.size(), 2U);
+    run(command::wearSkin(on("", "")));
+    BOOST_CHECK_EQUAL(posed().parts.size(), 1U);
     BOOST_CHECK(!hit(glm::vec2(1.3F, -0.4F)));
 }
 

@@ -202,6 +202,9 @@ BOOST_AUTO_TEST_CASE(records_that_do_not_agree_are_refused) {
         { "shows an image the document does not hold", [](flat::Setup* setup) { std::get<flat::Region>(setup->attachments[0].shape).images = { 9000 }; } },
         { "holds an attachment the figure does not have", [](flat::Setup* setup) { setup->skins.front().attachments.push_back(9000); } },
         { "gives the slot 'arm' two attachments named 'wave'", [](flat::Setup* setup) { setup->attachments[2].name = "wave"; } },
+        { "owns a joint twice", [&puppet](flat::Setup* setup) { setup->skins.front().joints = { puppet.arm->documentId(), puppet.arm->documentId() }; } },
+        { "owns a joint that is not in the figure", [](flat::Setup* setup) { setup->skins.front().joints = { 9000 }; } },
+        { "wears a skin it does not have", [](flat::Setup* setup) { setup->worn = 9000; } },
         { "two skins are named 'default'", [](flat::Setup* setup) { setup->skins.push_back({ .id = 1, .name = "default" }); } },
     };
     for (const auto& [reason, wrong] : wrongs) {

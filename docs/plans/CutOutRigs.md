@@ -188,7 +188,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [7a](#step-7--mesh-attachments) | The record: a mesh attachment's shape | `docs/adr` | **0340** | done |
 | [7b](#step-7--mesh-attachments) | Meshes and linked meshes | `src/scene`, `src/store`, `src/command`, `src/app` | 0340, 0334, 0335 | done |
 | [7c](#step-7--mesh-attachments) | Clipping, boxes, points and paths | `src/scene`, `src/store`, `src/command`, `src/view` | 0340 | done |
-| [8](#step-8--skins) | Skins | `src/scene`, `src/store`, `src/command`, `src/app` | 0338 | open |
+| [8](#step-8--skins) | Skins | `src/scene`, `src/store`, `src/command`, `src/app` | 0338 | done |
 | [9a](#step-9--a-figure-in-the-panels) | A figure in the outliner | `src/control` | — | open |
 | [9b](#step-9--a-figure-in-the-panels) | A figure in the properties editor | `src/control` | — | open |
 | [10](#step-10--the-draw-order-view) | The draw order view | `src/control`, `src/command` | — | open |
@@ -972,9 +972,6 @@ part. The whole `verify` tree builds clean with it.
 
 What later steps need to know:
 
-* **For step 8.** `outline::sameNumbers()` compares the points of two setups across all the
-  attachments. A change of the skins alone therefore keeps the selected points.
-  `figure::traced()` reads skin 0, as `figure::Figures` does for the parts.
 * **For steps 9 and 10.** A figure's points are numbered across its attachments, whichever its slots
   show. A mesh's points have no such numbers, so no view selects them yet. The menus have no item
   that adds a clip, a box, a point or a path.
@@ -997,6 +994,30 @@ What later steps need to know:
 
 Cases show a figure in two skins that share a mesh through a linked mesh. They check the fallback,
 a joint owned by a skin, and undo of a removed skin.
+
+**State, 2026-12-27: 8 is done.** The rules are in
+[Scene.md](../editor/Scene.md#skins-of-a-figure), the stored form in
+[Files.md](../editor/Files.md), and the commands in
+[Scripting.md](../editor/Scripting.md#skins-of-a-figure). The code is in `src/scene/item/flat/Setup`
+and `Skin`, `src/scene/Slots`, `Figures` and `Scene`, `src/scene/figure/Translation`,
+`src/store/internal/Figures`, `src/command/figure/Skins` and `Change`, `src/document`,
+`src/app/rig/FigureSkinCommands` and `src/view/figure`. The cases are in
+`tests/command/figure/SkinsTest.cxx` and beside the code of each part.
+
+* **A document saves the skin a figure wears**, as `Setup::worn`. The payload of a `skins` row goes
+  to version 2 for it and for the joints a skin owns. Version 1 is still read.
+* **An attachment's name is unique in a skin**, and no longer in its slot. The commands of a region
+  take a `skin` to say which is meant.
+* **Another skin worn makes no new rig.** `Rigs` keeps the one it has.
+
+What later steps need to know:
+
+* **For step 9a.** The panel's actions are the `skin::*` commands. No menu has an item for them.
+  `Setup::shown()` is the skin worn, and `Setup::leftOut()` gives the joints it leaves out.
+* **For step 13.** `Skin::joints` holds document ids, and any skin may own joints, the default one
+  too. `worn` is 0 for a rig just read.
+* **For steps 15, 19 and 20.** `Translation::skin(setup)` is the index to give `rig::parts()`. A
+  walk of `Showing::Renders` leaves out the joints the skin worn does, with what hangs from them.
 
 ### Step 9 — A figure in the panels
 

@@ -101,7 +101,7 @@ std::expected<boost::shared_ptr<scene::item::flat::Joint>, v3d::type::Failure> j
 
 /**
  **/
-Subjected slotNamed(const document::Document& document, script::Arguments* arguments, const std::string& what) {
+Subjected figureNamed(const document::Document& document, script::Arguments* arguments, const std::string& what) {
     const scene::Scene& scene = *document.scene();
     const std::string named = arguments->text("figure", [&scene]() {
         const boost::shared_ptr<scene::item::flat::Figure> selected = selectedFigure(scene);
@@ -114,11 +114,21 @@ Subjected slotNamed(const document::Document& document, script::Arguments* argum
     if (!figure) {
         return v3d::type::fail(what + ": there is no figure called " + named);
     }
-    const auto only = [&]() { return onlySlot(scene, *figure); };
-    if (!arguments->has("slot") && only().empty()) {
-        return v3d::type::fail(what + ": " + figure->name() + " has " + (figure->setup().slots.empty() ? "no slot" : "several slots, so name one"));
-    }
-    return command::figure::Change::Subject{ .scene = document.scene(), .figure = figure, .slot = arguments->text("slot", only) };
+    return command::figure::Change::Subject{ .scene = document.scene(), .figure = figure, .skin = textOf(arguments, "skin") };
+}
+
+/**
+ **/
+Subjected slotNamed(const document::Document& document, script::Arguments* arguments, const std::string& what) {
+    return figureNamed(document, arguments, what).and_then([&](command::figure::Change::Subject subject) -> Subjected {
+        const scene::item::flat::Figure& figure = *subject.figure;
+        const auto only = [&]() { return onlySlot(*subject.scene, figure); };
+        if (!arguments->has("slot") && only().empty()) {
+            return v3d::type::fail(what + ": " + figure.name() + " has " + (figure.setup().slots.empty() ? "no slot" : "several slots, so name one"));
+        }
+        subject.slot = arguments->text("slot", only);
+        return subject;
+    });
 }
 
 /**
@@ -126,7 +136,7 @@ Subjected slotNamed(const document::Document& document, script::Arguments* argum
 Subjected regionNamed(const document::Document& document, script::Arguments* arguments, const std::string& what) {
     return slotNamed(document, arguments, what).and_then([&](command::figure::Change::Subject subject) -> Subjected {
         subject.region = arguments->text("region", [&subject]() {
-            const auto& [slots, attachments, skins] = subject.figure->setup();
+            const auto& [slots, attachments, skins, worn] = subject.figure->setup();
             const auto slot = std::ranges::find(slots, subject.slot, &scene::item::flat::Slot::name);
             if (slot == slots.end() || !slot->shows.empty()) {
                 return slot == slots.end() ? std::string() : slot->shows;

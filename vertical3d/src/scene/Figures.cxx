@@ -11,6 +11,7 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/RigNames.h>
@@ -39,8 +40,14 @@ boost::shared_ptr<item::flat::Figure> figureWith(const Scene& scene, const boost
 
 /**
  **/
-std::vector<std::string> cutOff(const Scene& scene, const boost::shared_ptr<item::Item>& item, const boost::shared_ptr<item::Item>& parent) {
-    std::vector<std::string> names;
+bool CutOff::empty() const noexcept {
+    return slots.empty() && skins.empty();
+}
+
+/**
+ **/
+CutOff cutOff(const Scene& scene, const boost::shared_ptr<item::Item>& item, const boost::shared_ptr<item::Item>& parent) {
+    CutOff names;
     if (!item || item->kind() != item::Item::Kind::Joint2D) {
         return names;
     }
@@ -58,7 +65,13 @@ std::vector<std::string> cutOff(const Scene& scene, const boost::shared_ptr<item
             return each.slot == slot.id && std::ranges::any_of(each.joints(), [&moving](std::int64_t joint) { return moving.contains(joint); });
         };
         if (moving.contains(slot.joint) || std::ranges::any_of(setup.attachments, bound)) {
-            names.push_back(slot.name);
+            names.slots.push_back(slot.name);
+        }
+    }
+    for (const item::flat::Skin& skin : setup.skins) {
+        const bool owns = std::ranges::any_of(skin.joints, [&moving](std::int64_t joint) { return moving.contains(joint); });
+        if (owns) {
+            names.skins.push_back(skin.name);
         }
     }
     return names;

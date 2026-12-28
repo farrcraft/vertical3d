@@ -23,7 +23,8 @@ namespace v3d::editor::scene::figure {
 /**
  * Keeps the rig of each figure of a scene, and makes one again only when its Source has changed.
  *
- * Posing or keying a joint, playing the animation and moving the figure keep a rig. A change to a
+ * Posing or keying a joint, playing the animation, moving the figure and wearing another of its
+ * skins keep a rig. A change to a
  * joint's rest, its name or its place in the hierarchy makes a new one. A change to a slot, an
  * attachment, a skin or an image it shows does too. A reader can therefore keep what it makes from
  * a rig for as long as it is given the same pointer.

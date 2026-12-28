@@ -34,9 +34,9 @@ namespace v3d::editor::command::figure {
  * give the figure either. An image file it added goes with an undo. A file is named by its whole
  * path in the command, and as the project names it in the scene.
  *
- * The functions of Slots.h, Regions.h and Meshes.h make one. Each leaves what the scene holds as
- * it is, and redo() makes the change. A new record takes the document's next id when the change is
- * made up.
+ * The functions of Slots.h, Regions.h, Meshes.h, Outlines.h and Skins.h make one. Each leaves what
+ * the scene holds as it is, and redo() makes the change. A new record takes the document's next id
+ * when the change is made up.
  **/
 class Change final : public Command {
  public:
@@ -46,13 +46,21 @@ class Change final : public Command {
     using Made = std::expected<boost::shared_ptr<Change>, v3d::type::Failure>;
 
     /**
-     * Which figure a change is to, and which of its slots and of that slot's regions, by name.
+     * Which figure a change is to, and which of its slots, of that slot's regions and of its
+     * skins, by name.
      **/
     struct Subject final {
         boost::shared_ptr<scene::Scene> scene;
         boost::shared_ptr<scene::item::flat::Figure> figure;
         std::string slot{};
         std::string region{};
+
+        /**
+         * The skin that holds the region, or that takes what the change adds. Empty, the region is
+         * the one the figure shows or else any other of its name, and the default skin takes what
+         * is added.
+         **/
+        std::string skin{};
     };
 
     /**
@@ -63,15 +71,18 @@ class Change final : public Command {
         std::int64_t next;                          /**< the next document id to give a new record **/
         std::string said{};                         /**< what the change did, in words **/
         std::vector<Records::Change> images{};
+        std::int64_t skin = 0;                      /**< the id of the skin the subject names, or 0 for none **/
 
         /**
-         * A name for an attachment of a slot, made unique in the slot as Scene::unused() makes it.
-         * @param id the attachment it is for, whose own name is free, or 0 for a new one
+         * A name for an attachment of a slot, made unique as Scene::unused() makes it. It is taken
+         * when an attachment of the slot has it that shares a skin with this one, or that is in no
+         * skin.
+         * @param id the attachment it is for, whose own name is free, or 0 for one that add() adds
          **/
         std::string available(std::int64_t slot, const std::string& wanted, std::int64_t id) const;
 
         /**
-         * Add an attachment to a slot and to the default skin.
+         * Add an attachment to a slot, and to the skin the subject names or the default one.
          * @return its name, which available() makes
          **/
         std::string add(std::int64_t slot, const std::string& wanted, const scene::item::flat::Attachment::Shape& shape);
@@ -90,8 +101,8 @@ class Change final : public Command {
     using RegionEdit = std::function<std::expected<void, v3d::type::Failure>(Draft* draft, scene::item::flat::Slot* slot, scene::item::flat::Attachment* region)>;
 
     /**
-     * Make a change. It is refused when the edit refuses it, or when the setup it makes does not
-     * agree with itself.
+     * Make a change. It is refused when the figure has no skin the subject names, when the edit
+     * refuses it, or when the setup it makes does not agree with itself.
      *
      * @param project the project the scene is in, which a change with images needs and any other
      *        can leave out
@@ -101,7 +112,7 @@ class Change final : public Command {
 
     /**
      * Make a change to the slot a subject names, or to its region. It is refused as well when the
-     * figure has no such slot, or the slot no such region.
+     * figure has no such slot, or the slot no such region in the skin the subject names.
      **/
     [[nodiscard]] static Made ofSlot(const Subject& subject, const boost::shared_ptr<const store::Project>& project, const std::string& name,
         const SlotEdit& edit);

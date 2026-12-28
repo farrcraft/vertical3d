@@ -11,6 +11,7 @@
 #include <expected>
 #include <functional>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "Attachment.h"
@@ -37,6 +38,7 @@ struct Setup final {
     std::vector<Slot> slots{};              /**< in the setup draw order, the back first **/
     std::vector<Attachment> attachments{};
     std::vector<Skin> skins{};              /**< the first is the default skin **/
+    std::int64_t worn = 0;                  /**< the id of the skin the figure shows, or 0 for the default one **/
 
     bool operator==(const Setup& other) const = default;
 
@@ -47,6 +49,24 @@ struct Setup final {
     const Slot* slot(std::int64_t id) const noexcept;
     const Attachment* attachment(std::int64_t id) const noexcept;
     const Skin* skin(std::int64_t id) const noexcept;
+
+    /**
+     * @return the skin of a name, or null when there is none
+     **/
+    const Skin* skin(const std::string& name) const noexcept;
+
+    /**
+     * @return the skin the figure shows. It needs a setup that check() takes
+     **/
+    const Skin& shown() const;
+
+    /**
+     * The joints that are not there while the figure wears the skin it does, since only other skins
+     * own them. The joints beneath them are not there either, and are not among these.
+     *
+     * @return the joints' document ids
+     **/
+    std::set<std::int64_t> leftOut() const;
 
     /**
      * Take out some attachments, with every linked mesh whose source goes, and what the skins hold
@@ -64,18 +84,29 @@ struct Setup final {
 
     /**
      * Take out the slots that stand on any of these joints, with their attachments as
-     * withoutSlots() takes them. An attachment that stays is bound to none of the joints.
+     * withoutSlots() takes them. An attachment that stays is bound to none of the joints,
+     * and no skin owns one.
      **/
     void withoutJoints(const std::set<std::int64_t>& joints);
+
+    /**
+     * Take out a skin, with the attachments that no other skin holds as withoutAttachments() takes
+     * them. The joints it alone owned are there with every skin. A figure that wears it shows the
+     * default skin.
+     *
+     * @param id the skin's id, which is not the default skin's
+     **/
+    void withoutSkin(std::int64_t id);
 
     /**
      * Whether the records agree with each other. There is a default skin. Every id is above zero
      * and is one record's alone. Every record has a name, which is unique among the slots and among
      * the skins. An attachment is on a slot there is. A skin holds an attachment once, and no two
-     * of one slot with one name. A slot shows a name that a skin gives it. A linked mesh names a
-     * mesh of the figure that is not itself linked. A clip ends at another slot of the figure, or
-     * at none. Every mesh passes Mesh::check(), and every path Path::check(). A clip and a bounding
-     * box are each one polygon. Every number is finite.
+     * of one slot with one name. It owns a joint once. The skin worn is one there is. A slot shows
+     * a name that a skin gives it. A linked mesh names a mesh of the figure that is not itself
+     * linked. A clip ends at another slot of the figure, or at none. Every mesh passes
+     * Mesh::check(), and every path Path::check(). A clip and a bounding box are each one polygon.
+     * Every number is finite.
      *
      * @return nothing, or a failure that names the record that is wrong
      **/
@@ -83,7 +114,7 @@ struct Setup final {
 
     /**
      * Whether what the records refer to is there as well: each slot's joint, each joint an
-     * attachment is bound to, each image, and an id the document has given.
+     * attachment is bound to or a skin owns, each image, and an id the document has given.
      **/
     [[nodiscard]] std::expected<void, v3d::type::Failure> check(const Around& around) const;
 };

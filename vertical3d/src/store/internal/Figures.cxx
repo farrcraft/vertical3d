@@ -496,17 +496,40 @@ std::pair<const char*, boost::json::object> rowOf(const flat::LinkedMesh& linked
 }
 
 /**
- * Add the skin a row describes, from its columns after the id.
+ * Read which joints a skin owns, and whether the figure wears it.
+ **/
+std::expected<void, v3d::type::Failure> readOwned(const boost::json::object& payload, flat::Skin* skin, flat::Setup* setup) {
+    const bool* const worn = payload.at("worn").if_bool();
+    if (!ids(payload.at("joints"), &skin->joints) || worn == nullptr) {
+        return v3d::type::fail("its joints are not a list of ids, or whether it is worn is not a boolean");
+    }
+    if (*worn && setup->worn != 0) {
+        return v3d::type::fail("the figure wears another skin");
+    }
+    setup->worn = *worn ? skin->id : setup->worn;
+    return {};
+}
+
+/**
+ * Add the skin a row describes, from its columns after the id. One at version 1 owns no joint and
+ * is not worn.
  **/
 std::expected<void, v3d::type::Failure> readSkin(Columns* row, std::int64_t id, flat::Setup* setup) {
     flat::Skin skin{ .id = id, .name = row->text() };
     const std::int64_t version = row->integer();
-    const std::expected<boost::json::object, v3d::type::Failure> payload = parse(version, SKIN_VERSION, row->text(), { "attachments" });
+    const std::string text = row->text();
+    const std::expected<boost::json::object, v3d::type::Failure> payload = version == 1 ? parse(version, SKIN_VERSION, text, { "attachments" })
+        : parse(version, SKIN_VERSION, text, { "attachments", "joints", "worn" });
     if (!payload) {
         return std::unexpected(payload.error());
     }
     if (!ids(payload->at("attachments"), &skin.attachments)) {
         return v3d::type::fail("its attachments are not a list of ids");
+    }
+    if (version > 1) {
+        if (const auto owned = readOwned(*payload, &skin, setup); !owned) {
+            return owned;
+        }
     }
     setup->skins.push_back(skin);
     return {};
@@ -656,7 +679,8 @@ bool storeFigure(Inserts* inserts, const Records& records, const scene::item::It
         return Binder(&inserts->attachment).integer(figure).integer(attachment.id).integer(position++).text(attachment.name).integer(attachment.slot)
             .text(kind).integer(ATTACHMENT_VERSION).text(boost::json::serialize(payload)).run();
     }) && std::ranges::all_of(setup.skins, [&](const flat::Skin& skin) {
-        const boost::json::object payload{ { "attachments", listed(skin.attachments) } };
+        const boost::json::object payload{ { "attachments", listed(skin.attachments) }, { "joints", listed(skin.joints) },
+            { "worn", setup.worn != 0 && setup.worn == skin.id } };
         // the first skin is the default one, so its place is kept as well
         const auto place = static_cast<std::int64_t>(&skin - setup.skins.data());
         return Binder(&inserts->skin).integer(figure).integer(skin.id).integer(place).text(skin.name).integer(SKIN_VERSION)

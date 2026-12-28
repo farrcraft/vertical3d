@@ -318,7 +318,8 @@ BOOST_AUTO_TEST_CASE(each_skin_gives_a_name_its_own_attachment) {
     const std::int64_t next = posed.scene->nextDocumentId();
     posed.scene->nextDocumentId(next + 2);
     setup.attachments.push_back({ .id = next, .name = "fist", .slot = setup.slots[0].id, .shape = flat::Region{ .images = { posed.atlas->parts[1].id } } });
-    setup.skins.push_back({ .id = next + 1, .name = "armoured", .attachments = { next } });
+    setup.skins.push_back({ .id = next + 1, .name = "armoured", .attachments = { next }, .joints = { setup.slots[0].joint } });
+    setup.worn = next + 1;
     setup.slots[0].shows = "fist";
     setup.slots[1].shows.clear();
     BOOST_REQUIRE(posed.scene->setup(posed.figure->id(), setup).has_value());
@@ -331,6 +332,11 @@ BOOST_AUTO_TEST_CASE(each_skin_gives_a_name_its_own_attachment) {
     BOOST_CHECK_EQUAL(found->rig.skins[0].attachments.at({ 0, 1 }), 2U);
     BOOST_CHECK_EQUAL(found->rig.skins[1].attachments.at({ 0, 1 }), 3U);
     BOOST_CHECK_EQUAL(found->rig.skins[1].attachments.size(), 1U);
+    BOOST_CHECK(found->rig.skins[0].joints.empty());
+    BOOST_CHECK((found->rig.skins[1].joints == std::vector<std::uint16_t>{ found->rig.slots[0].joint }));
+    BOOST_CHECK_EQUAL(found->skin(setup), 1U);
+    setup.worn = 0;
+    BOOST_CHECK_EQUAL(found->skin(setup), 0U);
 }
 
 /**

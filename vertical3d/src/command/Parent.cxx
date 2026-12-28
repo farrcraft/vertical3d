@@ -12,7 +12,6 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
-#include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -84,7 +83,7 @@ bool Parent::carry() {
     figure::Held left{ .figure = from, .before = from->setup(), .after = from->setup() };
     left.after.withoutJoints(moving);
     figure::Held taken{ .figure = to, .before = to->setup(), .after = to->setup() };
-    const scene::item::flat::Setup slots = scene::slotsOf(left.before, [&moving](const scene::item::flat::Slot& slot) { return moving.contains(slot.joint); });
+    const scene::item::flat::Setup slots = scene::slotsOn(left.before, [&moving](std::int64_t joint) { return moving.contains(joint); });
     if (const auto joined = scene::join(&taken.after, slots, taken.after.slots.size()); !joined) {
         refused_ = joined.error().reason;
         return false;

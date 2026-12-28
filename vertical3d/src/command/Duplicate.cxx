@@ -15,7 +15,6 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
-#include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -127,30 +126,29 @@ Insert::Entry copy(const scene::Scene& scene, const boost::shared_ptr<scene::ite
 }
 
 /**
- * Copy the slots of a figure that stand on copied joints. A copied figure is given them, and one
+ * Copy the slots of a figure that stand on copied joints. A skin owns the copy of a joint it owns,
+ * and a copy of the figure wears the copy of its skin. A copied figure is given them, and one
  * that is not copied is to take them in front of its own.
  * @return what a figure that is not copied holds before and after, or nothing when it takes none
  **/
 std::optional<figure::Held> copySlots(const boost::shared_ptr<scene::item::flat::Figure>& figure, Copied* copied) {
-    const auto standing = [copied](const scene::item::flat::Slot& slot) { return copied->ids.contains(slot.joint); };
-    scene::item::flat::Setup slots = scene::renumbered(scene::slotsOf(figure->setup(), standing), copied->ids, &copied->next);
+    const auto taken = [copied](std::int64_t joint) { return copied->ids.contains(joint); };
+    scene::item::flat::Setup slots = scene::renumbered(scene::slotsOn(figure->setup(), taken), copied->ids, &copied->next);
     if (copied->copies.contains(figure->id())) {
         for (scene::item::flat::Skin& skin : slots.skins) {
-            skin.id = copied->next++;
+            const std::int64_t was = std::exchange(skin.id, copied->next++);
+            slots.worn = slots.worn == was ? skin.id : slots.worn;
         }
         if (!scene::item::as<scene::item::flat::Figure>(copied->copies.at(figure->id()))->setup(slots)) {
             throw std::logic_error("a copied figure's records are refused");
         }
         return std::nullopt;
     }
-    if (slots.slots.empty()) {
-        return std::nullopt;
-    }
     figure::Held held{ .figure = figure, .before = figure->setup(), .after = figure->setup() };
     if (!scene::join(&held.after, slots, held.after.slots.size())) {
         throw std::logic_error("a copied joint's slots are refused");
     }
-    return held;
+    return held.after == held.before ? std::nullopt : std::optional(held);
 }
 
 };  // namespace

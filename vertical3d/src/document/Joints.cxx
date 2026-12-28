@@ -20,6 +20,7 @@
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/RigNames.h>
+#include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <algorithm>
@@ -121,8 +122,12 @@ Outcome Document::rigName(const boost::shared_ptr<scene::item::Item>& item, cons
         [&joint]() { return "named " + joint->name() + " " + joint->rigName() + " in its rig"; });
 }
 
-std::string Document::bearing(const scene::item::Item& joint, const std::vector<std::string>& slots) {
-    return joint.name() + " cannot leave its figure, since " + joined(slots) + (slots.size() == 1 ? " uses" : " use") + " it or a joint beneath it";
+std::string Document::bearing(const scene::item::Item& joint, const scene::CutOff& cut) {
+    std::vector<std::string> names = cut.slots;
+    for (const std::string& skin : cut.skins) {
+        names.push_back("the skin " + skin);
+    }
+    return joint.name() + " cannot leave its figure, since " + joined(names) + (names.size() == 1 ? " uses" : " use") + " it or a joint beneath it";
 }
 
 Outcome Document::rest(const scene::Items& items, command::Rest::Keep keep) {

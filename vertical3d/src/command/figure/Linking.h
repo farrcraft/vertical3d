@@ -17,7 +17,8 @@ namespace v3d::editor::command::figure {
  **/
 struct Linking final {
     std::string slot;                   /**< the name of a slot of the figure **/
-    std::string name{};                 /**< or empty for the source's. A name the slot has takes a number **/
+    std::string name{};                 /**< or empty for the source's. A name the slot has in the skin takes a number **/
+    std::string skin{};                 /**< the name of the skin it goes into, or empty for the default one **/
     std::vector<Picture> pictures{};    /**< what it shows, or none for what its source shows **/
 };
 

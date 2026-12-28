@@ -42,15 +42,16 @@ void MeshCommands::registerCommands(CommandTable* table) const {
     using Made = std::function<document::Outcome(const Subject& subject, script::Arguments* arguments)>;
     const auto region = [this, table](const std::string& name, std::vector<script::Parameter> taken, const std::string& what, const Made& made) {
         taken.insert(taken.begin(), { { "figure", Type::Item }, { "slot", Type::Text }, { "region", Type::Text } });
+        taken.push_back({ "skin", Type::Text });
         table->script(name, taken, [this, what, made](script::Arguments* arguments) {
             return parts_.reporter.report(regionNamed(*parts_.document, arguments, what).and_then([&](const Subject& subject) { return made(subject, arguments); }));
         });
     };
     region("region::mesh", { { "points", Type::Pairs }, { "uvs", Type::Pairs }, { "triangles", Type::Integers } }, "make mesh",
         [this](const Subject& subject, const script::Arguments* arguments) { return make(subject, *arguments); });
-    region("region::link", { { "to", Type::Text }, { "name", Type::Text }, { "files", Type::Texts } }, "link mesh",
+    region("region::link", { { "to", Type::Text }, { "to_skin", Type::Text }, { "name", Type::Text }, { "files", Type::Texts } }, "link mesh",
         [this](const Subject& subject, script::Arguments* arguments) { return link(subject, arguments); });
-    region("region::source", { { "source_slot", Type::Text }, { "source", Type::Text } }, "mesh source",
+    region("region::source", { { "source_slot", Type::Text }, { "source", Type::Text }, { "source_skin", Type::Text } }, "mesh source",
         [this](const Subject& subject, script::Arguments* arguments) { return source(subject, arguments); });
     region("region::bind", { { "joints", Type::Items } }, "bind region",
         [this](const Subject& subject, script::Arguments* arguments) { return bind(subject, arguments); });
@@ -78,7 +79,8 @@ document::Outcome MeshCommands::make(const Subject& subject, const script::Argum
  **/
 document::Outcome MeshCommands::link(const Subject& subject, script::Arguments* arguments) const {
     const std::string to = arguments->text("to", [&subject]() { return subject.slot; });
-    return parts_.document->linkMesh(subject, { .slot = to, .name = textOf(arguments, "name") }, textsOf(arguments, "files"));
+    return parts_.document->linkMesh(subject, { .slot = to, .name = textOf(arguments, "name"), .skin = textOf(arguments, "to_skin") },
+        textsOf(arguments, "files"));
 }
 
 /**
@@ -89,7 +91,7 @@ document::Outcome MeshCommands::source(const Subject& subject, script::Arguments
         return v3d::type::fail("mesh source: a source is given, by the name of a mesh");
     }
     const std::string slot = arguments->text("source_slot", [&subject]() { return subject.slot; });
-    return parts_.document->figure(command::figure::changeSource(subject, { .slot = slot, .region = named }));
+    return parts_.document->figure(command::figure::changeSource(subject, { .slot = slot, .region = named, .skin = textOf(arguments, "source_skin") }));
 }
 
 /**

@@ -213,7 +213,7 @@ std::int32_t named(const rig::Slot& slot, const std::string& name) {
 /**
  * Add the skins to a translation, which has every attachment by then.
  **/
-void addSkins(const Source& source, Translation* made) {
+std::expected<void, v3d::type::Failure> addSkins(const Source& source, Translation* made) {
     for (const item::flat::Skin& skin : source.setup.skins) {
         made->skins.add(skin.id);
         rig::Skin& worn = made->rig.skins.emplace_back();
@@ -229,7 +229,15 @@ void addSkins(const Source& source, Translation* made) {
                 worn.attachments[{ static_cast<std::uint16_t>(*slot), static_cast<std::uint16_t>(name) }] = static_cast<std::uint32_t>(*place);
             }
         }
+        for (const std::int64_t owned : skin.joints) {
+            const std::optional<std::size_t> joint = made->joints.of(owned);
+            if (!joint) {
+                return v3d::type::fail("the skin '" + skin.name + "' owns a joint that is not in the figure");
+            }
+            worn.joints.push_back(static_cast<std::uint16_t>(*joint));
+        }
     }
+    return {};
 }
 
 };  // namespace
@@ -255,8 +263,13 @@ std::expected<Translation, v3d::type::Failure> Translation::of(const Source& sou
         rig::Slot& slot = made.rig.slots[place];
         slot.attachment = named(slot, source.setup.slots[place].shows);
     }
-    addSkins(source, &made);
-    return made;
+    return addSkins(source, &made).transform([&made]() { return made; });
+}
+
+/**
+ **/
+std::size_t Translation::skin(const item::flat::Setup& setup) const {
+    return skins.of(setup.shown().id).value_or(0);
 }
 
 /**

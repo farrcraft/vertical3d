@@ -28,6 +28,7 @@
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/RigNames.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -222,9 +223,15 @@ std::expected<std::vector<flat::Mesh::Bind>*, v3d::type::Failure> bindsOf(const 
  **/
 std::expected<const flat::Attachment*, v3d::type::Failure> sourceOf(flat::Setup* setup, const Named& named) {
     const auto slot = std::ranges::find(setup->slots, named.slot, &flat::Slot::name);
-    const flat::Attachment* const found = slot == setup->slots.end() ? nullptr : scene::attachmentNamed(setup, slot->id, named.region);
+    const flat::Skin* const skin = setup->skin(named.skin);
+    if (skin == nullptr && !named.skin.empty()) {
+        return v3d::type::fail("there is no skin called " + named.skin);
+    }
+    const flat::Attachment* const found = slot == setup->slots.end() ? nullptr
+        : scene::attachmentNamed(setup, slot->id, named.region, skin == nullptr ? 0 : skin->id);
     if (found == nullptr) {
-        return v3d::type::fail("there is no slot called " + named.slot + " with a region called " + named.region);
+        return v3d::type::fail("there is no slot called " + named.slot + " with a region called " + named.region +
+            (named.skin.empty() ? "" : " in the skin " + named.skin));
     }
     if (const auto* const linked = std::get_if<flat::LinkedMesh>(&found->shape)) {
         return setup->attachment(linked->source);
@@ -482,9 +489,9 @@ Change::Made makeMesh(const Change::Subject& subject, const Tracing& tracing) {
 /**
  **/
 Change::Made linkMesh(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Linking& linking) {
-    const Change::Subject into{ .scene = subject.scene, .figure = subject.figure, .slot = linking.slot };
+    const Change::Subject into{ .scene = subject.scene, .figure = subject.figure, .slot = linking.slot, .skin = linking.skin };
     return Change::ofSlot(into, project, "link mesh", [&](Change::Draft* draft, flat::Slot* slot) -> Checked {
-        const std::expected<const flat::Attachment*, v3d::type::Failure> source = sourceOf(&draft->setup, { .slot = subject.slot, .region = subject.region });
+        const std::expected<const flat::Attachment*, v3d::type::Failure> source = sourceOf(&draft->setup, { .slot = subject.slot, .region = subject.region, .skin = subject.skin });
         if (!source) {
             return std::unexpected(source.error());
         }

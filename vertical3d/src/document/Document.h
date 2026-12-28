@@ -40,6 +40,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/CurveKey.h>
+#include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/Timeline.h>
@@ -575,9 +576,10 @@ class Document final {
     static std::string joined(const std::vector<std::string>& names);
 
     /**
-     * @return why a joint cannot leave its figure, naming the slots that would lose a joint
+     * @return why a joint cannot leave its figure, naming the slots and the skins that would lose a
+     *         joint
      **/
-    static std::string bearing(const scene::item::Item& joint, const std::vector<std::string>& slots);
+    static std::string bearing(const scene::item::Item& joint, const scene::CutOff& cut);
 
     /**
      * @return a count of keys, singular for one: "1 key", "3 keys"

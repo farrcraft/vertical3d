@@ -90,7 +90,7 @@ BOOST_AUTO_TEST_CASE(a_joint_with_slots_stays_in_its_figure) {
     BOOST_CHECK(!puppet.scene->parent(puppet.body->id(), 0));
     BOOST_CHECK(!puppet.scene->parent(puppet.arm->id(), other->id()));
     BOOST_CHECK(puppet.scene->parent(puppet.arm->id()) == puppet.body);
-    BOOST_CHECK((v3d::editor::scene::cutOff(*puppet.scene, puppet.body, other) == std::vector<std::string>{ "arm", "body" }));
+    BOOST_CHECK((v3d::editor::scene::cutOff(*puppet.scene, puppet.body, other).slots == std::vector<std::string>{ "arm", "body" }));
     BOOST_CHECK(v3d::editor::scene::cutOff(*puppet.scene, tail, other).empty());
     BOOST_CHECK(puppet.scene->parent(tail->id(), other->id()));
     BOOST_CHECK(puppet.scene->parent(puppet.arm->id(), puppet.figure->id()));

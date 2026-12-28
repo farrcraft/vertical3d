@@ -95,7 +95,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. A skin's also has `skinning`: its `method`, `linear` or `dual_quaternion`, and its `binds`, each with a `group`, the document id of its `joint` and a `matrix` of twelve numbers, the first three rows of each column in turn. The table checks that it is JSON |
 | `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
 | | `name` | What the image file is called |
-| | `type_version` | The version of its payload, which is 1, as is that of each table below |
+| | `type_version` | The version of its payload, which is 1, as is that of each table below but `skins`, which is 2 |
 | | `payload` | `path`, `size` as two whole numbers of pixels, and `pixels_per_unit`, above zero |
 | `image_parts` | `image` | The image file it is a part of. Deleting the file's row deletes its parts |
 | | `id` | The part's document id, which with `image` is the primary key |
@@ -113,7 +113,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `kind` | `region`, `mesh`, `linked`, `clip`, `box`, `point` or `path` |
 | | `payload` | `translation`, `scale` and `size` as two numbers each, `rotation` in degrees, `colour` as four numbers, `images`, a list of the ids of image parts, and `shown`, the place in the list of the one shown at rest. A mesh has `geometry`, the id of its geometry, and `binds` in place of the first four: a list of objects, each with a weight `group`, a `joint` by its id and a `matrix` of six numbers, its three columns of x and y. A linked mesh has `source`, the id of the mesh it takes its shape from, in place of those four. The other kinds have none of these but what follows. A clip has a mesh's `geometry` and `binds`, `end`, the id of its end slot or 0, and `outside`, a boolean. A box has `geometry` and `binds`. A point has `translation` and `rotation`. A path has `closed` and `constant_speed`, two booleans, `points`, `binds` and `weights`. Each of its points is an object of `position`, `left` and `right`, two numbers each, with the `left_type` and the `right_type` of its handles: `free`, `aligned`, `vector` or `automatic`. Each of its binds is a `joint` and a `matrix`. Its weights are a list for the left handle, the point and the right handle of each point in turn, each of objects with a `joint` and a `weight`, or empty for a path that was never bound |
 | `skins` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The skin at position 0 is the default one |
-| | `payload` | `attachments`, a list of the ids of the attachments it holds |
+| | `payload` | `attachments`, a list of the ids of the attachments it holds. `joints`, a list of the document ids of the joints it owns. `worn`, a boolean, true for the one skin the figure wears and for none when that is the default one. Version 1 has `attachments` alone, and reads as a skin that owns no joint and is not worn |
 
 **The kinds**, a mesh at version 3 and the others at version 2. Every kind's payload
 holds `order`, the item's rotation order, as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what
@@ -249,6 +249,8 @@ caller's bug and throws `std::invalid_argument`.
 - a figure's slot stands on an item that is not one of the figure's joints
 - a slot, an attachment or a skin breaks one of [the rules of a figure](Scene.md#figures), such as a
   region that shows an image part the document does not hold
+- a skin of a figure owns a joint that is not in its figure, or one joint twice, or the figure wears
+  two skins
 - a mesh, a clip, a box or a path of a figure is bound to a joint of another figure, or a linked
   mesh has a source that is not a mesh
 - a clip ends at its own slot, or at one its figure does not have

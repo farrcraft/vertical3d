@@ -211,8 +211,8 @@ class Scene final {
      *
      * @param parent the new parent, or 0 to leave the child with none
      * @return false, changing nothing, when either item is not in the scene, or when the
-     *         parent is the child or beneath it, or when cutOff() finds slots that would lose
-     *         their joint
+     *         parent is the child or beneath it, or when cutOff() finds slots or skins that
+     *         would lose a joint
      **/
     bool parent(unsigned int child, unsigned int parent);
 
@@ -559,13 +559,15 @@ class Scene final {
 
     /**
      * Where an item is shown once its ancestors are counted: in the views while it and every
-     * item above it are, and in renders likewise. Neither, for an item not in the scene.
+     * item above it are, and in renders likewise. Neither, for an item not in the scene, or for one
+     * that is or is beneath a joint its figure's skin leaves out.
      **/
     item::Item::Shown shown(unsigned int id) const;
 
     /**
      * Which items a walk visits: all of them, those shown in the views, or those shown in
-     * renders. A walk that leaves an item out leaves out everything beneath it too.
+     * renders. The last two leave out the joints that a figure's skin does, as shown() has it. A
+     * walk that leaves an item out leaves out everything beneath it too.
      **/
     enum class Showing : std::uint8_t { Every, Views, Renders };
 
@@ -614,14 +616,15 @@ class Scene final {
     using Tree = std::unordered_map<std::int64_t, Items>;
 
     /**
-     * What one walk is given: the visitor, the evaluation it reads, the tree, and which items it
-     * visits.
+     * What one walk is given: the visitor, the evaluation it reads, the tree, which items it
+     * visits, and the document ids of the joints the figures' skins leave out.
      **/
     struct Walk final {
         Visitor* visitor;
         const scene::evaluation::Evaluation& evaluation;
         const Tree& tree;
         Showing showing;
+        std::set<std::int64_t> leftOut;
     };
 
     /**

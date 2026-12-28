@@ -24,6 +24,7 @@
 #include <vertical3d/tests/support/Figures.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <string>
@@ -180,7 +181,7 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_broken_mesh_of_a_figure) {
         { "its source is not an id", "UPDATE attachments SET payload = json_set(payload, '$.source', 'torso') WHERE kind = 'linked'" },
         { "is linked to an attachment that is not a mesh", "UPDATE attachments SET payload = json_set(payload, '$.source', slot) WHERE kind = 'linked'" },
         { "it holds geometry no mesh refers to", "DELETE FROM attachments WHERE kind != 'region'; UPDATE slots SET payload = json_set(payload, '$.shows', ''); "
-            "UPDATE skins SET payload = json('{\"attachments\": []}')" },
+            "UPDATE skins SET payload = json_set(payload, '$.attachments', json('[]'))" },
     };
     for (const auto& [reason, sql] : broken) {
         BOOST_TEST_CONTEXT(sql) {
@@ -325,6 +326,36 @@ BOOST_AUTO_TEST_CASE(store_saves_a_slot_that_changes_its_figure) {
 }
 
 /**
+ * A figure's skins come back with their order, what they hold and own, and which is worn. A skin's
+ * row at version 1 has only what it holds, and is written again with its figure.
+ **/
+BOOST_AUTO_TEST_CASE(store_saves_the_skins_of_a_figure) {
+    const Scratch scratch("figure_skins");
+    const Puppet puppet;
+    v3d::editor::store::Scene store(logger());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    const flat::Setup plain = puppet.figure->setup();
+    flat::Setup setup = plain;
+    const std::int64_t next = puppet.scene->nextDocumentId();
+    puppet.scene->nextDocumentId(next + 2);
+    setup.skins.push_back({ .id = next + 1, .name = "red", .attachments = { setup.attachments[0].id }, .joints = { puppet.arm->documentId() } });
+    setup.skins.push_back({ .id = next, .name = "blue" });
+    setup.worn = next + 1;
+    BOOST_REQUIRE(puppet.scene->setup(puppet.figure->id(), setup).has_value());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    BOOST_CHECK_EQUAL(store.written().rows, 1U);
+    readsBack(scratch, *puppet.scene);
+    v3d::editor::scene::Scene read;
+    BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->read(scratch.path(), &read).has_value());
+    BOOST_CHECK(v3d::editor::scene::item::as<flat::Figure>(read.items().front())->setup() == setup);
+
+    BOOST_REQUIRE(puppet.scene->setup(puppet.figure->id(), plain).has_value());
+    BOOST_REQUIRE(store.write(scratch.path(), *puppet.scene).has_value());
+    alter(scratch, "UPDATE skins SET type_version = 1, payload = json_remove(payload, '$.joints', '$.worn')");
+    readsBack(scratch, *puppet.scene);
+}
+
+/**
  * A document of version 8 has no tables for figures, and reads as it did. Its first write adds them
  * and rewrites no row, and can save a figure.
  **/
@@ -379,8 +410,14 @@ BOOST_AUTO_TEST_CASE(store_refuses_a_broken_figure_test) {
         { "shows an image the document does not hold", "UPDATE attachments SET payload = json_set(payload, '$.images', json('[900]'), '$.shown', 0)" },
         { "shows an image the document does not hold", "DELETE FROM image_parts WHERE name = 'hand'" },
         { "no default skin", "DELETE FROM skins" },
-        { "holds an attachment the figure does not have", "UPDATE skins SET payload = json('{\"attachments\": [900]}')" },
-        { "its attachments are not a list", "UPDATE skins SET payload = json('{\"attachments\": \"all\"}')" },
+        { "holds an attachment the figure does not have", "UPDATE skins SET payload = json_set(payload, '$.attachments', json('[900]'))" },
+        { "its attachments are not a list", "UPDATE skins SET payload = json_set(payload, '$.attachments', 'all')" },
+        { "its joints are not a list of ids", "UPDATE skins SET payload = json_set(payload, '$.joints', 3)" },
+        { "whether it is worn is not a boolean", "UPDATE skins SET payload = json_set(payload, '$.worn', 1)" },
+        { "owns a joint that is not in the figure", "UPDATE skins SET payload = json_set(payload, '$.joints', json('[900]'))" },
+        { "the figure wears another skin", "UPDATE skins SET payload = json_set(payload, '$.worn', json('true')); "
+            "INSERT INTO skins SELECT figure, 900, 1, 'extra', 2, payload FROM skins" },
+        { "written by a later build", "UPDATE skins SET type_version = 3" },
         { "two attachments named 'wave'", "UPDATE attachments SET name = 'wave' WHERE name = 'fist'" },
         { "an id the document has not given", "UPDATE skins SET id = 900" },
         { "the id of something else", "UPDATE skins SET id = 1" },

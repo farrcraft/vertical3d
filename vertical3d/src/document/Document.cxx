@@ -181,8 +181,8 @@ Outcome Document::createCurve(scene::item::CurveType type) {
 
 Outcome Document::group(const scene::Items& items) {
     for (const boost::shared_ptr<scene::item::Item>& item : scene_->uppermost(items)) {
-        if (const std::vector<std::string> slots = scene::cutOff(*scene_, item, nullptr); !slots.empty()) {
-            return v3d::type::fail("group: " + bearing(*item, slots));
+        if (const scene::CutOff cut = scene::cutOff(*scene_, item, nullptr); !cut.empty()) {
+            return v3d::type::fail("group: " + bearing(*item, cut));
         }
     }
     const boost::shared_ptr<command::Group> command = boost::make_shared<command::Group>(scene_, items);
@@ -438,9 +438,9 @@ Outcome Document::settings(const scene::RenderSettings& settings) {
 }
 
 Outcome Document::reparent(const boost::shared_ptr<scene::item::Item>& item, const boost::shared_ptr<scene::item::Item>& parent) {
-    const std::vector<std::string> slots = scene::cutOff(*scene_, item, parent);
-    if (!slots.empty() && !scene::figureWith(*scene_, parent)) {
-        return v3d::type::fail("parent: " + bearing(*item, slots));
+    const scene::CutOff cut = scene::cutOff(*scene_, item, parent);
+    if (!cut.empty() && !scene::figureWith(*scene_, parent)) {
+        return v3d::type::fail("parent: " + bearing(*item, cut));
     }
     const boost::shared_ptr<command::Parent> command = boost::make_shared<command::Parent>(scene_, command::Parent::Move{ .item = item, .parent = parent });
     if (!command->refused().empty()) {
@@ -449,7 +449,7 @@ Outcome Document::reparent(const boost::shared_ptr<scene::item::Item>& item, con
     if (command->empty()) {
         return v3d::type::fail("parent: " + item->name() + " cannot go there, or is there already");
     }
-    const std::string along = slots.empty() ? "" : ", with " + counted(slots.size(), "slot", "slots");
+    const std::string along = cut.slots.empty() ? "" : ", with " + counted(cut.slots.size(), "slot", "slots");
     return commit(command, parent ? "put " + item->name() + " beneath " + parent->name() + along : "took " + item->name() + " from its parent");
 }
 

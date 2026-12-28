@@ -18,6 +18,8 @@
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
+#include <vertical3d/src/scene/item/flat/Joint.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Group.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
@@ -28,6 +30,7 @@
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/scene/Visitor.h>
+#include <vertical3d/tests/support/Figures.h>
 
 #include <algorithm>
 #include <cmath>
@@ -167,6 +170,41 @@ BOOST_AUTO_TEST_CASE(scene_shown_test) {
     CountingVisitor every;
     scene.accept(&every);
     BOOST_CHECK_EQUAL(every.visited.size(), 3U);
+}
+
+/**
+ * A walk of the views or of renders leaves out a joint that a skin the figure does not wear owns,
+ * with everything beneath it, and a walk of every item leaves out nothing.
+ **/
+BOOST_AUTO_TEST_CASE(scene_walks_the_skin_worn_test) {
+    using Showing = v3d::editor::scene::Scene::Showing;
+    const v3d::editor::test::Puppet puppet;
+    v3d::editor::scene::Scene& scene = *puppet.scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> held = emptyMesh();
+    scene.add(held);
+    BOOST_REQUIRE(scene.parent(held->id(), puppet.arm->id()));
+    v3d::editor::scene::item::flat::Setup setup = puppet.figure->setup();
+    const std::int64_t red = scene.nextDocumentId();
+    scene.nextDocumentId(red + 1);
+    setup.skins.push_back({ .id = red, .name = "red", .joints = { puppet.arm->documentId() } });
+    BOOST_REQUIRE(scene.setup(puppet.figure->id(), setup).has_value());
+    const auto walked = [&scene, &puppet, &held](Showing showing) {
+        CountingVisitor visitor;
+        scene.accept(&visitor, showing);
+        const std::vector<unsigned int>& ids = visitor.visited;
+        BOOST_CHECK(std::ranges::find(ids, puppet.body->id()) != ids.end());
+        const bool arm = std::ranges::find(ids, puppet.arm->id()) != ids.end();
+        BOOST_CHECK_EQUAL(std::ranges::find(ids, held->id()) != ids.end(), arm);
+        return arm;
+    };
+    BOOST_CHECK(!walked(Showing::Views));
+    BOOST_CHECK(!walked(Showing::Renders));
+    BOOST_CHECK(walked(Showing::Every));
+    BOOST_CHECK(!scene.shown(held->id()).views);
+    setup.worn = red;
+    BOOST_REQUIRE(scene.setup(puppet.figure->id(), setup).has_value());
+    BOOST_CHECK(walked(Showing::Views));
+    BOOST_CHECK(walked(Showing::Renders));
 }
 
 BOOST_AUTO_TEST_CASE(scene_add_test) {

@@ -17,9 +17,10 @@
 namespace v3d::editor::command::figure {
 
 /*
- * What a slot can show that has no image. Each function that adds one adds it to the default skin,
- * and a slot that shows nothing shows it. Without a name it is called after its kind, and a name
- * the slot has takes a number, as Scene::unused() gives it.
+ * What a slot can show that has no image. Each function that adds one adds it to the skin the
+ * subject names, or the default one, and a slot that shows nothing shows it. Without a name it is
+ * called after its kind, and a name the slot has in the skin takes a number, as Scene::unused()
+ * gives it.
  */
 
 /**

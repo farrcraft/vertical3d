@@ -65,7 +65,8 @@ namespace v3d::editor::scene {
  **/
 void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
     const item::Item::Shown& shown = item->shown();
-    if ((walk.showing == Showing::Views && !shown.views) || (walk.showing == Showing::Renders && !shown.renders)) {
+    if ((walk.showing == Showing::Views && !shown.views) || (walk.showing == Showing::Renders && !shown.renders) ||
+        walk.leftOut.contains(item->documentId())) {
         return;
     }
     Visitor* visitor = walk.visitor;
@@ -835,9 +836,19 @@ item::Item::Shown Scene::shown(unsigned int id) const {
         return { .views = false, .renders = false };
     }
     item::Item::Shown shown = found->shown();
+    // the document ids of the item and of what is above it, as far as the loop has come
+    std::set<std::int64_t> path{ found->documentId() };
     for (const boost::shared_ptr<item::Item>& above : ancestors(id)) {
         shown.views = shown.views && above->shown().views;
         shown.renders = shown.renders && above->shown().renders;
+        path.insert(above->documentId());
+        if (const boost::shared_ptr<item::flat::Figure> figure = as<item::flat::Figure>(above)) {
+            const std::set<std::int64_t> leftOut = figure->setup().leftOut();
+            const bool beneath = std::ranges::any_of(leftOut, [&path](std::int64_t joint) { return path.contains(joint); });
+            if (beneath) {
+                return { .views = false, .renders = false };
+            }
+        }
     }
     return shown;
 }
@@ -863,7 +874,13 @@ void Scene::accept(Visitor* visitor, const evaluation::Evaluation& evaluation, S
     if (roots == tree.end()) {
         return;
     }
-    const Walk walking{ .visitor = visitor, .evaluation = evaluation, .tree = tree, .showing = showing };
+    Walk walking{ .visitor = visitor, .evaluation = evaluation, .tree = tree, .showing = showing, .leftOut = {} };
+    for (const boost::shared_ptr<item::Item>& each : items_) {
+        const boost::shared_ptr<item::flat::Figure> figure = as<item::flat::Figure>(each);
+        if (figure && showing != Showing::Every) {
+            walking.leftOut.merge(figure->setup().leftOut());
+        }
+    }
     for (const boost::shared_ptr<item::Item>& each : roots->second) {
         walk(walking, each);
     }

@@ -47,12 +47,13 @@ struct Placing final {
     const boost::shared_ptr<scene::item::flat::Joint>& joint, const std::vector<Picture>& pictures);
 
 /**
- * Add a region to a slot and to the default skin. It shows a sequence of pictures, of which the
- * first is shown at rest, and is sized by it. A slot that shows nothing shows it.
+ * Add a region to a slot, and to the skin the subject names or the default one. It shows a sequence
+ * of pictures, of which the first is shown at rest, and is sized by it. A slot that shows nothing
+ * shows it.
  *
  * @param subject the figure and the slot
- * @param name what it is called, or empty for the first file's name. A name the slot has takes a
- *        number, as Scene::unused() gives it
+ * @param name what it is called, or empty for the first file's name. A name the slot has in the
+ *        skin takes a number, as Scene::unused() gives it
  **/
 [[nodiscard]] Change::Made addRegion(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project,
     const std::vector<Picture>& pictures, const std::string& name);

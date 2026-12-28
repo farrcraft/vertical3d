@@ -22,20 +22,27 @@ namespace v3d::editor::scene {
 
 /**
  * Some of a figure's slots, in the draw order, with their attachments and what each skin holds of
- * them. Every skin is there, though it may hold nothing. A linked mesh stays where its source is
- * not among them, and a clip where its end slot is not, so the setup may not pass Setup::check() by
- * itself.
+ * them. Every skin is there, though it may hold nothing, and owns no joint. A linked mesh stays
+ * where its source is not among them, and a clip where its end slot is not, so the setup may not
+ * pass Setup::check() by itself.
  * @param taken whether to take a slot
  **/
 item::flat::Setup slotsOf(const item::flat::Setup& setup, const std::function<bool(const item::flat::Slot& slot)>& taken);
+
+/**
+ * The slots that stand on some joints, as slotsOf() takes them, with what each skin owns of the
+ * joints.
+ * @param joints tells a joint by its document id
+ **/
+item::flat::Setup slotsOn(const item::flat::Setup& setup, const std::function<bool(std::int64_t joint)>& joints);
 
 /**
  * The same slots and attachments under ids of their own, each geometry copied. The skins keep
  * their ids. A linked mesh whose source is not among them stays linked to it, and a clip whose end
  * slot is not ends there still.
  *
- * @param joints the joint a copy stands on or is bound to, by the joint its original is. A slot or
- *        an attachment keeps any other joint
+ * @param joints the joint a copy stands on, is bound to or is owned by a skin as, by the joint its
+ *        original is. Any other joint stays as it is
  * @param next the next document id to give, which is moved past those given
  **/
 item::flat::Setup renumbered(const item::flat::Setup& setup, const std::map<std::int64_t, std::int64_t>& joints, std::int64_t* next);
@@ -52,23 +59,27 @@ std::string parted(const item::flat::Setup& setup, const std::set<std::int64_t>&
 
 /**
  * Put slots into a figure's setup, with their attachments. A slot whose name another has there
- * takes a number, as Scene::unused() gives it. What a skin holds goes to the skin of the same id, and
- * what the default skin holds goes to the default skin.
+ * takes a number, as Scene::unused() gives it. What a skin holds and owns goes to the skin of the
+ * same id, and what the default skin does goes to the default skin.
  *
  * @param into the setup, which is unchanged by a refusal
- * @param slots what slotsOf() or renumbered() gave
+ * @param slots what slotsOf(), slotsOn() or renumbered() gave
  * @param place where in the draw order the first of them goes, 0 for the back
- * @return nothing, or a failure that names a skin that holds one of the attachments and that the
- *         setup does not have
+ * @return nothing, or a failure that names a skin that the setup does not have, and that holds one
+ *         of the attachments or owns a joint
  **/
 [[nodiscard]] std::expected<void, v3d::type::Failure> join(item::flat::Setup* into, const item::flat::Setup& slots, std::size_t place);
 
 /**
- * An attachment of a slot, by its name. Of two of one name, it is the one of the earliest skin.
- * @return the attachment, or null when the slot has none of the name. A change to the setup ends
- *         the pointer
+ * An attachment of a slot, by its name. Of several of one name, it is the one that the skin the
+ * figure shows holds, and then the one of the earliest skin.
+ *
+ * @param slot the slot's id
+ * @param skin the id of the only skin to look in, or 0 for all of them and what none of them holds
+ * @return the attachment, or null when there is none of the name. A change to the setup ends the
+ *         pointer
  **/
-item::flat::Attachment* attachmentNamed(item::flat::Setup* setup, std::int64_t slot, const std::string& name);
+item::flat::Attachment* attachmentNamed(item::flat::Setup* setup, std::int64_t slot, const std::string& name, std::int64_t skin = 0);
 
 /**
  * Whether some skin gives a slot an attachment of a name, as it has to for the slot to show it.

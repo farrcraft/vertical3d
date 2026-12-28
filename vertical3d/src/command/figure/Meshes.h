@@ -30,8 +30,9 @@ namespace v3d::editor::command::figure {
 [[nodiscard]] Change::Made makeMesh(const Change::Subject& subject, const Tracing& tracing);
 
 /**
- * Add a mesh linked to the one the subject names, and put it in the default skin. A slot that shows
- * nothing shows it. When the subject names a linked mesh, its source is the new one's as well.
+ * Add a mesh linked to the one the subject names, and put it in the skin the linking names. A slot
+ * that shows nothing shows it. When the subject names a linked mesh, its source is the new one's as
+ * well.
  **/
 [[nodiscard]] Change::Made linkMesh(const Change::Subject& subject, const boost::shared_ptr<const store::Project>& project, const Linking& linking);
 

@@ -185,8 +185,26 @@ joint of it is selected. The `slot` can be left out when it is the only one on t
 | `region.draw()` | Gives a clip, a bounding box or a path other `points`, and a path other `handles` |
 | `region.clip()` | Sets the `end` slot of a clip and whether it shows what is `outside` it |
 | `region.path()` | Sets whether a path is `closed`, and its `constant_speed` |
+| `skin.add()` | Adds an empty skin of a `name` |
+| `skin.wear()` | Puts a `skin` on the figure, or the default one |
+| `skin.duplicate()`, `skin.rename()`, `skin.remove()` | Copies the `skin`, gives it a new `name`, or deletes it with the regions only it has |
+| `skin.reorder()` | Moves the `skin` to a `place` in the list, from 1 |
+| `skin.put()`, `skin.take()` | Puts the `region` in the skin `into` as well, or takes it out of the `skin` |
+| `skin.own()`, `skin.disown()` | Shows `joints` only while the figure wears the `skin`, or always again |
 
 A mesh has no place or size of its own, so `region.place()` and `resize` do not work on one.
+
+A **skin** is a set of regions that the figure wears together, such as an outfit. Every figure has
+the skin `default`, and shows its region wherever the skin it wears has none of that name. These
+lines make a skin with another image for the arm, and put it on:
+
+```
+skin.add({ name: "armor" });
+region.add({ slot: "arm", name: "arm", skin: "armor", files: ["images/steel_arm.png"] });
+skin.wear({ skin: "armor" });
+```
+
+The commands of a region act on the one the figure shows. Add `skin` to name another skin's.
 
 These lines show the part in the slot `face` only inside a square. The clip has a slot of its own,
 which is first in the draw order:

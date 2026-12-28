@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -40,6 +41,17 @@ item::flat::Setup slotsOf(const item::flat::Setup& setup, const std::function<bo
     std::erase_if(found.attachments, [&found](const item::flat::Attachment& each) { return found.slot(each.slot) == nullptr; });
     for (item::flat::Skin& skin : found.skins) {
         std::erase_if(skin.attachments, [&found](std::int64_t id) { return found.attachment(id) == nullptr; });
+        skin.joints.clear();
+    }
+    return found;
+}
+
+/**
+ **/
+item::flat::Setup slotsOn(const item::flat::Setup& setup, const std::function<bool(std::int64_t joint)>& joints) {
+    item::flat::Setup found = slotsOf(setup, [&joints](const item::flat::Slot& slot) { return joints(slot.joint); });
+    for (item::flat::Skin& skin : found.skins) {
+        std::ranges::copy_if(setup.skin(skin.id)->joints, std::back_inserter(skin.joints), joints);
     }
     return found;
 }
@@ -77,6 +89,9 @@ item::flat::Setup renumbered(const item::flat::Setup& setup, const std::map<std:
     for (item::flat::Skin& skin : made.skins) {
         for (std::int64_t& held : skin.attachments) {
             held = ids.at(held);
+        }
+        for (std::int64_t& owned : skin.joints) {
+            owned = by(joints, owned);
         }
     }
     return made;
@@ -116,8 +131,9 @@ std::expected<void, v3d::type::Failure> join(item::flat::Setup* into, const item
         }
         if (found != joined.skins.end()) {
             found->attachments.insert(found->attachments.end(), skin.attachments.begin(), skin.attachments.end());
-        } else if (!skin.attachments.empty()) {
-            return v3d::type::fail("the skin '" + skin.name + "' holds what its slots show");
+            found->joints.insert(found->joints.end(), skin.joints.begin(), skin.joints.end());
+        } else if (!skin.attachments.empty() || !skin.joints.empty()) {
+            return v3d::type::fail("the skin '" + skin.name + "' " + (skin.attachments.empty() ? "owns one of its joints" : "holds what its slots show"));
         }
     }
     std::unordered_set<std::string> names;
@@ -137,14 +153,22 @@ std::expected<void, v3d::type::Failure> join(item::flat::Setup* into, const item
 
 /**
  **/
-item::flat::Attachment* attachmentNamed(item::flat::Setup* setup, std::int64_t slot, const std::string& name) {
+item::flat::Attachment* attachmentNamed(item::flat::Setup* setup, std::int64_t slot, const std::string& name, std::int64_t skin) {
     const auto wanted = [slot, &name](const item::flat::Attachment& each) { return each.slot == slot && each.name == name; };
-    for (const item::flat::Skin& skin : setup->skins) {
-        for (const std::int64_t id : skin.attachments) {
-            const auto held = std::ranges::find(setup->attachments, id, &item::flat::Attachment::id);
-            if (held != setup->attachments.end() && wanted(*held)) {
-                return &*held;
-            }
+    const auto heldBy = [&](const item::flat::Skin& holder) -> item::flat::Attachment* {
+        const auto held = std::ranges::find_if(setup->attachments, [&](const item::flat::Attachment& each) {
+            return wanted(each) && std::ranges::find(holder.attachments, each.id) != holder.attachments.end();
+        });
+        return held == setup->attachments.end() ? nullptr : &*held;
+    };
+    const item::flat::Skin* const first = setup->skin(skin == 0 ? setup->worn : skin);
+    item::flat::Attachment* const shown = first == nullptr ? nullptr : heldBy(*first);
+    if (shown != nullptr || skin != 0) {
+        return shown;
+    }
+    for (const item::flat::Skin& each : setup->skins) {
+        if (item::flat::Attachment* const held = heldBy(each)) {
+            return held;
         }
     }
     const auto loose = std::ranges::find_if(setup->attachments, wanted);

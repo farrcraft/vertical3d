@@ -153,6 +153,9 @@ click the small box at its origin. Then you can move it.
 You arrange the parts on their joints with script commands, which
 [Commands.md](Commands.md#build-a-cut-out-figure) lists. A render does not show the figure yet.
 
+A figure can have several **skins**, such as outfits, and wears one at a time.
+[Commands.md](Commands.md#build-a-cut-out-figure) shows how to make one and put it on.
+
 Copying or deleting a joint takes its parts along. A joint moved to another figure takes them there.
 An image inside the project's directory is found again wherever the project goes.
 

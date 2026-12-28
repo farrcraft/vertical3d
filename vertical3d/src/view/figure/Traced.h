@@ -46,8 +46,10 @@ constexpr glm::vec4 OUTLINE{ 0.42F, 0.86F, 0.66F, 1.0F };
 /**
  * Every clip, bounding box, point and path that the slots of a rig show in a pose, in the setup
  * draw order.
+ *
+ * @param skin the skin worn, an index into the rig's
  **/
-std::vector<Traced> traced(const v3d::animation::rig::Rig& rig, const v3d::animation::rig::Pose& pose);
+std::vector<Traced> traced(const v3d::animation::rig::Rig& rig, const v3d::animation::rig::Pose& pose, std::size_t skin);
 
 /**
  * The points or the handles that can be picked in a figure, each with its number, on the figure's

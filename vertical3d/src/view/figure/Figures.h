@@ -25,7 +25,8 @@ namespace v3d::editor::view::figure {
  * The figures of one scene as its views show them, with the images they show. What draws them, what
  * picks them and what turns a view to face one all read them here, so a click finds what is drawn.
  *
- * A figure hidden from the views is left out, and so are the parts on a hidden joint.
+ * Each figure shows the skin it wears. One hidden from the views is left out, and so are the parts
+ * on a hidden joint.
  **/
 class Figures final {
  public:

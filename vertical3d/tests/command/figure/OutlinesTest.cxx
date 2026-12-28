@@ -106,7 +106,7 @@ struct Guided : v3d::editor::test::Puppet {
     Points drawn() {
         const v3d::editor::scene::figure::Rigs::Made made = rigs.of(*scene, *figure);
         BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
-        const std::vector<Traced> traced = v3d::editor::view::figure::traced((*made)->rig, (*made)->pose(*scene, scene->evaluate()));
+        const std::vector<Traced> traced = v3d::editor::view::figure::traced((*made)->rig, (*made)->pose(*scene, scene->evaluate()), (*made)->skin(figure->setup()));
         BOOST_REQUIRE_EQUAL(traced.size(), 1U);
         return traced.front().at.positions;
     }
@@ -183,7 +183,7 @@ BOOST_FIXTURE_TEST_CASE(a_clip_is_copied_with_its_slot, Guided) {
     run(figure::addClip(subject(), { .points = square }, { .slot = "arm" }, "mask"));
     run(figure::bindRegion(subject("mask"), {}));
     run(figure::duplicateSlot(subject(), "copy"));
-    const auto& [slots, attachments, skins] = figure->setup();
+    const auto& [slots, attachments, skins, worn] = figure->setup();
     const auto copied = std::ranges::find(slots, "copy", &flat::Slot::name);
     BOOST_REQUIRE(copied != slots.end());
     const auto shape = std::ranges::find(attachments, copied->id, &flat::Attachment::slot);

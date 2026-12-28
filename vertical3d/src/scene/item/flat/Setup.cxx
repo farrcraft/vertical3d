@@ -182,6 +182,9 @@ std::expected<Given, v3d::type::Failure> givenBy(const Skin& skin, const Setup& 
             return v3d::type::fail(named + " gives " + called(*setup.slot(each->slot)) + " two attachments named '" + each->name + "'");
         }
     }
+    if (std::set<std::int64_t>(skin.joints.begin(), skin.joints.end()).size() != skin.joints.size()) {
+        return v3d::type::fail(named + " owns a joint twice");
+    }
     return held;
 }
 
@@ -203,6 +206,35 @@ const Attachment* Setup::attachment(std::int64_t id) const noexcept {
  **/
 const Skin* Setup::skin(std::int64_t id) const noexcept {
     return withId(skins, id);
+}
+
+/**
+ **/
+const Skin* Setup::skin(const std::string& name) const noexcept {
+    const auto found = std::ranges::find_if(skins, [&name](const Skin& each) { return each.name == name; });
+    return found == skins.end() ? nullptr : &*found;
+}
+
+/**
+ **/
+const Skin& Setup::shown() const {
+    const Skin* const held = skin(worn);
+    return held == nullptr ? skins.front() : *held;
+}
+
+/**
+ **/
+std::set<std::int64_t> Setup::leftOut() const {
+    std::set<std::int64_t> owned;
+    for (const Skin& skin : skins) {
+        owned.insert(skin.joints.begin(), skin.joints.end());
+    }
+    if (!owned.empty()) {
+        for (const std::int64_t joint : shown().joints) {
+            owned.erase(joint);
+        }
+    }
+    return owned;
 }
 
 /**
@@ -248,6 +280,27 @@ void Setup::withoutJoints(const std::set<std::int64_t>& joints) {
     for (Attachment& each : attachments) {
         each.unbind(joints);
     }
+    for (Skin& skin : skins) {
+        std::erase_if(skin.joints, [&joints](std::int64_t joint) { return joints.contains(joint); });
+    }
+}
+
+/**
+ **/
+void Setup::withoutSkin(std::int64_t id) {
+    const Skin* const gone = skin(id);
+    if (gone == nullptr) {
+        return;
+    }
+    std::set<std::int64_t> alone(gone->attachments.begin(), gone->attachments.end());
+    std::erase_if(skins, [id](const Skin& each) { return each.id == id; });
+    for (const Skin& skin : skins) {
+        for (const std::int64_t held : skin.attachments) {
+            alone.erase(held);
+        }
+    }
+    worn = worn == id ? 0 : worn;
+    withoutAttachments(alone);
 }
 
 /**
@@ -275,6 +328,9 @@ std::expected<void, v3d::type::Failure> Setup::check() const {
             return std::unexpected(held.error());
         }
         given.merge(*held);
+    }
+    if (worn != 0 && skin(worn) == nullptr) {
+        return v3d::type::fail("it wears a skin it does not have");
     }
     for (const Slot& slot : slots) {
         if (!slot.shows.empty() && !given.contains({ slot.id, slot.shows })) {
@@ -314,6 +370,10 @@ std::expected<void, v3d::type::Failure> Setup::check(const Around& around) const
     for (const Skin& skin : skins) {
         if (skin.id >= around.next) {
             return v3d::type::fail(called(skin) + " has an id the document has not given");
+        }
+        const bool known = std::ranges::all_of(skin.joints, [&around](std::int64_t joint) { return around.joints.contains(joint); });
+        if (!known) {
+            return v3d::type::fail(called(skin) + " owns a joint that is not in the figure");
         }
     }
     return {};

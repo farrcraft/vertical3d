@@ -124,7 +124,7 @@ inline void look(const v3d::editor::scene::item::flat::LinkedMesh& linked, std::
  **/
 inline void look(const v3d::editor::scene::item::flat::Setup& setup, std::ostringstream* made) {
     namespace flat = v3d::editor::scene::item::flat;
-    const auto& [slots, attachments, skins] = setup;
+    const auto& [slots, attachments, skins, worn] = setup;
     for (const flat::Slot& slot : slots) {
         *made << "  slot " << slot.id << " " << slot.name << " on " << slot.joint << " shows '" << slot.shows << "' " << slot.colour.r << " " << slot.colour.g << " "
              << slot.colour.b << " " << slot.colour.a << " " << (slot.dark ? slot.dark->r : -1.0F) << " " << flat::name(slot.blend) << "\n";
@@ -147,7 +147,10 @@ inline void look(const v3d::editor::scene::item::flat::Setup& setup, std::ostrin
         for (const std::int64_t held : skin.attachments) {
             *made << " " << held;
         }
-        *made << "\n";
+        for (const std::int64_t joint : skin.joints) {
+            *made << " owns " << joint;
+        }
+        *made << (skin.id == worn ? " worn" : "") << "\n";
     }
 }
 

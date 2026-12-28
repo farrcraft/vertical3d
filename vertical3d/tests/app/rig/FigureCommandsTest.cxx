@@ -12,6 +12,7 @@
 #include <vertical3d/src/app/project/FileChoice.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
+#include <vertical3d/src/app/rig/FigureSkinCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
 #include <vertical3d/src/app/rig/MeshCommands.h>
 #include <vertical3d/src/app/rig/OutlineCommands.h>
@@ -26,6 +27,7 @@
 #include <vertical3d/src/scene/item/flat/outline/Clipping.h>
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/outline/Point.h>
+#include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -73,7 +75,8 @@ struct Desk {
         joints({ .reporter = reporter, .document = document }),
         figures({ .reporter = reporter, .document = document, .choice = choice }),
         meshes({ .reporter = reporter, .document = document }),
-        outlines({ .reporter = reporter, .document = document }) {
+        outlines({ .reporter = reporter, .document = document }),
+        skins({ .reporter = reporter, .document = document }) {
         boost::filesystem::remove_all(project);
         v3d::editor::test::picture(project / "torso.png", glm::uvec2(100U, 200U));
         v3d::editor::test::picture(project / "arm.png", glm::uvec2(50U, 25U));
@@ -82,6 +85,7 @@ struct Desk {
         figures.registerCommands(&table);
         meshes.registerCommands(&table);
         outlines.registerCommands(&table);
+        skins.registerCommands(&table);
         scripting.bind();
         reporter.logger = boost::make_shared<v3d::log::Logger>();
         reporter.journal = table.journal();
@@ -146,6 +150,7 @@ struct Desk {
     v3d::editor::app::rig::FigureCommands figures;
     v3d::editor::app::rig::MeshCommands meshes;
     v3d::editor::app::rig::OutlineCommands outlines;
+    v3d::editor::app::rig::FigureSkinCommands skins;
 };
 
 BOOST_AUTO_TEST_SUITE(figure_commands_test)
@@ -257,6 +262,66 @@ BOOST_FIXTURE_TEST_CASE(a_script_bends_a_mesh, Desk) {
     BOOST_CHECK_EQUAL(refused("region::source", { { "slot", "arm" }, { "region", "glove" } }), "mesh source: a source is given, by the name of a mesh");
     BOOST_CHECK_EQUAL(refused("region::bind", { { "slot", "arm" }, { "joints", array{ "Nobody" } } }), "bind region: there is no 2D joint called Nobody");
     BOOST_CHECK_EQUAL(refused("region::link", { { "slot", "arm" }, { "to", "leg" } }), "link mesh: Figure has no slot called leg");
+}
+
+/**
+ * A script gives a figure two skins that share a mesh, and a joint that one of them owns. Each
+ * command is one entry of the history, which an undo and a redo go over.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_script_dresses_a_figure, Desk) {
+    using boost::json::array;
+    using boost::json::object;
+    run("create::figure", { { "name", "Figure" } });
+    run("create::joint_2d", { { "parent", "root" } });
+    run("figure::add_images", { { "files", array{ "arm.png", "torso.png" } }, { "joint", "Figure" } });
+    const std::vector<std::pair<std::string, object>> steps{
+        { "skin::add", { { "name", "red" } } },
+        { "region::mesh", { { "slot", "arm" } } },
+        { "region::link", { { "slot", "arm" }, { "to_skin", "red" }, { "files", array{ "hand.png" } } } },
+        { "region::add", { { "slot", "torso" }, { "files", array{ "hand.png" } }, { "name", "torso" }, { "skin", "red" } } },
+        { "slot::add_point", { { "slot", "torso" }, { "name", "hook" }, { "skin", "red" } } },
+        { "skin::own", { { "skin", "red" }, { "joints", array{ "Joint" } } } },
+        { "skin::duplicate", { { "skin", "red" }, { "name", "blue" } } },
+        { "skin::rename", { { "skin", "blue" }, { "name", "green" } } },
+        { "skin::reorder", { { "skin", "green" }, { "place", 1 } } },
+        { "skin::wear", { { "skin", "red" } } },
+        { "region::color", { { "slot", "torso" }, { "color", array{ 0.5, 0, 0 } } } },
+        { "region::color", { { "slot", "torso" }, { "skin", "default" }, { "color", array{ 0, 1, 0 } } } },
+        { "skin::take", { { "slot", "torso" }, { "region", "hook" } } },
+        { "skin::put", { { "slot", "torso" }, { "region", "hook" }, { "into", "red" } } },
+        { "region::images", { { "slot", "torso" }, { "skin", "default" }, { "resize", true } } },
+        { "skin::disown", { { "joints", array{ "Joint" } } } },
+        { "skin::wear", {} },
+        { "skin::remove", { { "skin", "red" } } } };
+    // the image of the default skin's torso has another size by the time it is read again
+    v3d::editor::test::picture(project / "torso.png", glm::uvec2(300U, 400U));
+    std::vector<std::string> looks{ look(*document->scene()) };
+    for (const auto& [name, given] : steps) {
+        BOOST_TEST_CONTEXT(name) {
+            run(name, given);
+            const std::string after = look(*document->scene());
+            BOOST_CHECK(after != looks.back());
+            std::ignore = document->undo();
+            BOOST_CHECK_EQUAL(look(*document->scene()), looks.back());
+            std::ignore = document->redo();
+            BOOST_CHECK_EQUAL(look(*document->scene()), after);
+            looks.push_back(after);
+        }
+    }
+    BOOST_REQUIRE_EQUAL(held().skins.size(), 2U);
+    BOOST_CHECK_EQUAL(held().skins[1].name, "green");
+    BOOST_CHECK_EQUAL(held().skins[1].attachments.size(), 3U);
+    BOOST_CHECK_EQUAL(held().skins[1].joints.size(), 1U);
+    BOOST_CHECK(std::get<flat::Region>(held().attachments[1].shape).size == glm::vec2(3.0F, 4.0F));
+
+    BOOST_CHECK_EQUAL(refused("skin::reorder", { { "skin", "green" } }), "reorder skin: a place is given, from 1 for the first after the default skin");
+    BOOST_CHECK_EQUAL(refused("skin::wear", { { "skin", "red" } }), "wear skin: Figure has no skin called red");
+    BOOST_CHECK_EQUAL(refused("skin::own", { { "skin", "green" }, { "joints", array{ "Figure" } } }), "own joints: Figure is not a 2D joint");
+    // a joint a skin owns stays in its figure, though no slot is on it
+    BOOST_CHECK_EQUAL(document->reparent(document->scene()->named("Joint"), nullptr).error().reason,
+        "parent: Joint cannot leave its figure, since the skin green uses it or a joint beneath it");
+    BOOST_CHECK_EQUAL(document->group({ document->scene()->named("Joint") }).error().reason,
+        "group: Joint cannot leave its figure, since the skin green uses it or a joint beneath it");
 }
 
 /**

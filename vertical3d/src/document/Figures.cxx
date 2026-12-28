@@ -27,6 +27,7 @@
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
+#include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Slots.h>
@@ -112,7 +113,7 @@ Outcome Document::linkMesh(const command::figure::Change::Subject& subject, cons
     if (!read) {
         return v3d::type::fail("link mesh: " + read.error().reason);
     }
-    return figure(command::figure::linkMesh(subject, project_, { .slot = linking.slot, .name = linking.name, .pictures = *read }));
+    return figure(command::figure::linkMesh(subject, project_, { .slot = linking.slot, .name = linking.name, .skin = linking.skin, .pictures = *read }));
 }
 
 Outcome Document::showImages(const command::figure::Change::Subject& subject, const Shown& shown) {
@@ -121,7 +122,9 @@ Outcome Document::showImages(const command::figure::Change::Subject& subject, co
         // the files of the images it has are read again for their size
         scene::item::flat::Setup setup = subject.figure->setup();
         const auto slot = std::ranges::find(setup.slots, subject.slot, &scene::item::flat::Slot::name);
-        const scene::item::flat::Attachment* const attachment = slot == setup.slots.end() ? nullptr : scene::attachmentNamed(&setup, slot->id, subject.region);
+        const scene::item::flat::Skin* const skin = setup.skin(subject.skin);
+        const scene::item::flat::Attachment* const attachment = slot == setup.slots.end() ? nullptr
+            : scene::attachmentNamed(&setup, slot->id, subject.region, skin == nullptr ? 0 : skin->id);
         if (const auto* const region = attachment == nullptr ? nullptr : std::get_if<scene::item::flat::Region>(&attachment->shape)) {
             for (const std::int64_t part : region->images) {
                 const std::string file = scene_->imageOf(part)->path;
