@@ -67,6 +67,7 @@ mesh's morph targets and a node's keyed weights, and leaves both out.
 | 0331 | How the editor evaluates | [1](#step-1--the-record-how-the-editor-evaluates) |
 | 0332 | Where the editor's rigs and skins live | [2](#step-2--the-record-where-rigs-and-skins-live) |
 | 0333 | What a deformed mesh is written as in glTF and USD | [6](#step-6--every-reader-takes-evaluated-geometry) |
+| 0352 | What a blend shape that runs after a skin is exported as. Step 13 of [JointsAndSkins](JointsAndSkins.md) holds it | [9](#step-9--blend-shapes) |
 
 Each record researches how established tools make the choice, and the owner chooses among the
 options before the record is drafted. ADR-0332 gates M7 and the first section of Cut-Out
@@ -88,7 +89,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [6c](#step-6--every-reader-takes-evaluated-geometry) | The exports take evaluated geometry | `src/scene/exchange` | 0333 | done |
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | open |
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | open |
-| [9](#step-9--blend-shapes) | Blend shapes | `src/scene`, `src/command`, `api/interchange` | 0331, 0333 | open |
+| [9](#step-9--blend-shapes) | Blend shapes | `src/scene`, `src/command`, `api/interchange` | 0331, 0333, 0352 | open |
 | [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | open |
 | [11](#step-11--the-wrap) | The wrap | `src/scene`, `src/command` | 0331 | open |
 | [12](#step-12--the-stack-in-the-panels) | The stack in the panels | `src/control` | — | open |
@@ -597,8 +598,23 @@ the state note says what stands in for it.
   edit. An edit that changes the numbering carries the targets or drops them, and says which.
 * **glTF's morph targets and keyed weights are read in** through the neutral scene, and written
   back. Blend shapes are written to USD as ADR-0333 says.
+* **A blend shape that runs after a skin is written beneath it**, in glTF and USD.
+  [ADR-0352](../adr/editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) says
+  how. The exporter bakes the skin until this step.
+  * It covers a stack whose last skin is followed by blend shapes alone. Any other deformer after
+    the skin is still baked with it, and so is a skin that USD cannot keep over moving points.
+  * Each target's offset, and not the shape it gives, is turned back, through the skin as the file
+    holds it: the linear one in glTF for a dual quaternion skin. The frame is the one where that
+    target's weight is furthest from zero, and the earliest of equal ones.
+  * A direction the skin flattens at a point is left out of the offset there. The step sets how flat
+    that is by measuring, since a direction that is nearly flat gives an offset that is far too long
+    at every other pose.
+  * One note for each item gives the greatest distance over the frames, with all its blend shapes.
+  * Skins in an export in [Files.md](../editor/Files.md#skins-in-an-export) then states the rule.
 
 Cases blend two targets, key a weight, round-trip through glTF, and read a file Blender exported.
+Others export two blend shapes after one skin with their greatest weights at different frames, and
+one over a joint scaled to nothing. They hold each target at its frame, and the note's distance.
 
 ### Step 10 — The lattice
 

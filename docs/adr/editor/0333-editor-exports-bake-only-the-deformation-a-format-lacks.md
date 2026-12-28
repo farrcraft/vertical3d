@@ -3,7 +3,7 @@
 **Status**: amended
 **Date**: 2026-12-23
 **Tags**: editor, interchange, animation
-**Amended by**: [ADR-0336](0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md)
+**Amended by**: [ADR-0336](0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md), [ADR-0352](0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md)
 **Documented in**: [editor/Files.md](../../editor/Files.md#the-scene-an-export-writes)
 
 ## Context

@@ -111,10 +111,11 @@ directory is full.
 | 0335 | The form weights take on a geometry | [2](#step-2--the-record-weights-on-a-geometry) |
 | 0336 | How a skin blends its joints | [6](#step-6--the-skin) |
 | 0337 | How weights are made automatically | [7](#step-7--automatic-weights) |
+| 0352 | What a blend shape that runs after a skin is exported as | [13](#step-13--skins-exported) |
 
-The owner chose 0334 and 0335 on 2026-12-24, and 0336 and 0337 on 2026-12-26. Each step lists
-its record's options and criteria. The step researches how established tools make the choice, and
-the owner chooses before the record is drafted.
+The owner chose 0334 and 0335 on 2026-12-24, 0336 and 0337 on 2026-12-26, and 0352 on
+2026-12-27. Each step lists its record's options and criteria. The step researches how established
+tools make the choice, and the owner chooses before the record is drafted.
 
 ---
 
@@ -138,7 +139,7 @@ the owner chooses before the record is drafted.
 | [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | done |
 | [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | done |
 | [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334, 0336 | done |
-| [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange`, `api/interchange` | 0333, 0336 | done |
+| [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange`, `api/interchange` | 0333, 0336, **0352** | done |
 | [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | open |
 | [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | done |
 | [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | open |
@@ -1098,7 +1099,7 @@ cannot.
 Cases export each order of stack in both formats, and read each back into the editor within the
 set distance.
 
-**State, 2026-12-27: done, but for one question that is open for the owner.** `v3dtest_vertical3d`,
+**State, 2026-12-27: done.** `v3dtest_vertical3d`,
 `v3dtest_vertical3d_device` and the four `v3dtest_interchange` suites pass. The rules are under
 Skins in an export in `docs/editor/Files.md`, and under the two writers in
 `docs/api/Interchange.md`.
@@ -1113,9 +1114,31 @@ Skins in an export in `docs/editor/Files.md`, and under the two writers in
 * **A blend shape that runs after the skin.** Neither format plays that order. The owner chose on
   2026-12-27 to keep both. The blend shape is written beneath the skin, turned back through it at
   the frame of its greatest weight. A note gives the greatest distance from the editor's shape.
-  Maya's Shape Inverter makes the same conversion. The choice amends record 0333, and its own
-  record is not written yet. The older rule is in the code until step 9 of EvaluationAndDeformers
-  makes blend shapes: the skin is baked and glTF keeps the blend shape, while USD bakes both.
+  [ADR-0352](../adr/editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md)
+  records it and amends ADR-0333. The older rule is in the code until step 9 of
+  EvaluationAndDeformers makes blend shapes: the skin is baked and glTF keeps the blend shape, while
+  USD bakes both.
+* **What the record settles beside that choice.** Each target is turned back at the frame of its own
+  greatest weight, so several after one skin do not share a frame. Where the skin flattens a
+  direction at a point, the target leaves that direction out, and the skin is kept.
+* **What the formats and other tools do with that order**, from their own pages and source:
+  * **glTF 2.0** requires targets to be applied before skinning, by its
+    [specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html).
+  * **UsdSkel** says that blend shapes precede skinning, in its
+    [schemas](https://openusd.org/release/api/_usd_skel__schemas.html).
+  * **Maya** offers both orders, and names the later one for correcting skinned characters. The same
+    page says its Shape Inverter lets a blend shape be added before skinning:
+    [Blend Shape options](https://help.autodesk.com/cloudhelp/2026/ENU/Maya-Modeling/files/GUID-C954C197-6D56-4EB8-BEA0-70DD1BBBAD6B.htm).
+    No Autodesk page was found on how the inverter works.
+  * **[cvShapeInverter](https://www.chadvernon.com/blog/cvshapeinverter/)** turns a shape sculpted
+    on the posed mesh into one for the front of the chain. Its author calls Maya's `invertShape`
+    the equivalent.
+  * **Maya's USD writer** looks for blend shapes only upstream of the skin, so it does not find
+    one that runs after. This was read in its source, and not run:
+    [meshWriterBlendShapes.cpp](https://github.com/Autodesk/maya-usd/blob/dev/lib/usd/translators/meshWriterBlendShapes.cpp).
+    No statement was found of what Maya's FBX export does.
+  * **[Houdini](https://www.sidefx.com/docs/houdini/character/kinefx/blendshapes.html)** says blend
+    shapes are typically applied before the skeleton's deformation.
 * **A deformer that reads other items is now baked**, a lattice or a wrap as well as a skin, since
   `Bending` finds what it reads at each frame. Steps 10 and 11 of EvaluationAndDeformers need
   nothing more here than that `Kind::references()` names it.

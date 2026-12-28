@@ -97,6 +97,7 @@ reported, so the table lists only tags in use.
 | [0338](editor/0338-editor-a-cut-out-figure-is-an-item-that-holds-its-rig.md) | Editor: a cut-out figure is an item that holds its rig |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
 | [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
+| [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
 
 ### apps
 
@@ -332,6 +333,7 @@ reported, so the table lists only tags in use.
 | [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
 | [0343](editor/0343-editor-a-figure-shows-its-own-colours-unless-lit.md) | Editor: a figure shows its own colours unless lit |
+| [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
 
 ### files
 
@@ -432,6 +434,7 @@ reported, so the table lists only tags in use.
 | [0341](scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md) | Interchange: an imported scene holds the engine's rigs |
 | [0342](offline/0342-offline-a-figures-parts-are-ordered-by-number.md) | Offline: a figure's parts are ordered by number |
 | [0344](offline/0344-offline-a-blend-mode-adds-light-and-passes-each-colour.md) | Offline: a blend mode adds light and passes each colour |
+| [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
 
 ### lighting
 
@@ -770,6 +773,7 @@ reported, so the table lists only tags in use.
 | [0336](editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md) | Editor: a skin blends linearly or by dual quaternions |
 | [0337](editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md) | Editor: automatic weights measure distance inside the mesh |
 | [0340](editor/0340-editor-a-figures-mesh-is-a-geometry-as-a-mesh-items-is.md) | Editor: a figure's mesh is a geometry, as a mesh item's is |
+| [0352](editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) | Editor: a shape after the skin is exported beneath it |
 
 ### swapchain
 
