@@ -4,6 +4,7 @@ Milestone 1 of the [realtime rendering roadmap](../RealtimeRendering.md). A lit 
 brighter than the screen can show, and an exposure and a tone map bring it into range. Glow, fog
 and materials that emit light all build on it.
 
+- **Plan**: [LightAboveWhite](../../plans/LightAboveWhite.md).
 - **Gated by**: which tone map, and how it agrees with moya's display transform.
 - **Needs**: nothing.
 - **Leads to**: [RT3](rt03-PhysicallyBasedMaterials.md), [RT6](rt06-Glow.md),
