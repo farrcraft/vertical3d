@@ -335,6 +335,20 @@ product writes. The products need reading at each frame, as UsdRender lets `prod
 scene index names those primvars with no value, so a stage of many meshes fills the log. A
 primvar with no value needs leaving out without a warning.
 
+[] **`ReadArchive` is not read.** moya skips it with a warning, so a RIB file cannot take in
+another, and an asset used by many scenes is copied into each. Read the named file in place, in the
+current graphics state. Find it along `Option "searchpath" "archive"`, or beside the file that names
+it.
+
+[] **RIB cannot ask for a round curve.** moya draws round and flat curves, and a USD stage chooses
+with `primvars:moya:profile`. The RIB client makes flat ribbons alone. MaterialX's hair BSDF is
+modelled on a round fibre, so hair written in RIB is shaded on the wrong shape. Let a `Curves`
+request choose, and say in `docs/manual/moya/Curves.md` which shape the hair BSDF expects.
+
+[] **`Hydra.md` says a stage cannot reference a `.mtlx` file.** It says that the port builds no
+`usdMtlx` file format. The port builds it, as `docs/contributing/Dependencies.md` says. Correct the
+line in `docs/offline/Hydra.md`, and show such a reference in `docs/manual/moya/Usd.md`.
+
 [] **An OSL glass with no medium closure encloses nothing.** A closured material encloses a medium
 only when its group may give `medium_vdf` or `anisotropic_vdf`. A group of a refracting
 `dielectric_bsdf` alone is no closed surface, so a path inside it is in the air. A glass of it in
@@ -396,6 +410,12 @@ no material, in mid grey. No test compares the two. Give both the same look.
 Save As choose through the platform's file dialog, which a headless run does not have. A
 script that works on several projects, or saves a new one where it chooses, needs commands that take
 a directory.
+
+[] **A camera refused without a view does not say what is missing.** With no active view,
+`create::perspective::camera` and `create::ortho::camera` need every parameter. One left out is
+refused as "there is no active view", which names no parameter. A perspective camera also has to be
+given `extent`, which only an orthographic one uses, and an orthographic one `fov`. Name what is
+missing, and ask only for what the kind of camera uses.
 
 [] **Two user settings have no widget.** The interpolation of new keys and the frames a batch
 renders at once are set only by `timeline::new_key_interpolation` and `render::batch_processes`,
