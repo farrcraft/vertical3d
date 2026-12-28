@@ -95,11 +95,11 @@ test('notices names a notice for the CIE tables moya carries', () => {
 
 test('notices writes each notice under its heading, after the opening', () => {
     const text = compose([
-        { heading: 'Vertical3D', text: 'MIT\n' },
+        { heading: 'Vertical|3D', text: 'MIT\n' },
         { heading: 'zlib 1.3.2', text: '  zlib licence  ' },
     ]);
-    assert.match(text, /^Third-party notices for Vertical3D\n/);
-    assert.ok(text.indexOf('Vertical3D\n=') < text.indexOf('zlib 1.3.2\n='));
+    assert.match(text, /^Third-party notices for Vertical\|3D\n/);
+    assert.ok(text.indexOf('Vertical|3D\n=') < text.indexOf('zlib 1.3.2\n='));
     assert.match(text, /\nzlib 1\.3\.2\n=+\n\nzlib licence\n$/);
 });
 

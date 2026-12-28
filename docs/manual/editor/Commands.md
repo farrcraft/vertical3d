@@ -7,7 +7,7 @@ as making a cube or setting a key. Each menu item and each key runs one.
 ## Search for a command
 
 1. Press F3, or click **Search** at the right end of the top bar. **Search Commands** on the
-   Vertical3D menu and the Help menu does the same.
+   Vertical|3D menu and the Help menu does the same.
 2. Type words from the command's menu path, such as `cube` or `poly cone`.
 3. Press the up and down arrows to choose a row, then press Enter. Or click the row.
 

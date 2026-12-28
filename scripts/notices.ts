@@ -245,8 +245,8 @@ export interface Notice {
 /** The notices file: an opening paragraph, then each notice in the order given. */
 export function compose(notices: readonly Notice[]): string {
     const opening =
-        'Third-party notices for Vertical3D\n\n' +
-        'Vertical3D is under the MIT licence below. It ships the fonts, the data tables and the\n' +
+        'Third-party notices for Vertical|3D\n\n' +
+        'Vertical|3D is under the MIT licence below. It ships the fonts, the data tables and the\n' +
         'libraries that follow, each under the licence given with it.\n';
     return [opening, ...notices.map((notice) => section(notice.heading, notice.text))].join('\n');
 }
@@ -345,7 +345,7 @@ function main(): number {
         ...packages.flatMap((read) => read.findings),
     ];
     const notices: Notice[] = [
-        { heading: 'Vertical3D', text: repositoryText('LICENSE') },
+        { heading: 'Vertical|3D', text: repositoryText('LICENSE') },
         ...[...families(fonts)]
             .toSorted(([a], [b]) => a.localeCompare(b))
             .map(([family, file]) => ({ heading: `The ${family} fonts`, text: repositoryText(file) })),

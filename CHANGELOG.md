@@ -114,6 +114,8 @@ that section to its version, and the section becomes the release's notes.
 
 ### Changed
 
+- The Windows installer, the release's title, the third-party notices and the demos' Flatpak entries
+  give the name as Vertical|3D. The install directory and the Start menu entries keep Vertical3D.
 - moya's CPU libraries are optimised in a Debug build under GCC and Clang, so moya's test suites run
   several times faster there.
 - `v3d::render::realtime::canvas::PolygonClip` is now `v3d::animation::rig::PolygonClip`, in

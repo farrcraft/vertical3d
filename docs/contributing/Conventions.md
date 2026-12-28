@@ -328,8 +328,6 @@ not allow the bar in a file name. These are:
 
 The repository, the editor's executable and its directory are `vertical3d`.
 
-The editor's first menu is labelled `Vertical3D`, and the manual names the menu as its label does.
-
 ## Comments
 
 A comment explains the code beside it: a non-obvious invariant, a trap, a unit, or a

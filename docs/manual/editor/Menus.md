@@ -11,15 +11,15 @@ an area acts on the area the cursor was last over.
 
 ## The menu bar
 
-The menu bar runs along the top of the window. It holds the Vertical3D menu, then File, Edit,
+The menu bar runs along the top of the window. It holds the Vertical|3D menu, then File, Edit,
 Create, Select, Modify, View, Animate, Render, Window and Help. After the menus come a tab for
 each workspace, the open project's name, and the search. An amber dot follows the name while
 the project has unsaved changes. The search shows a magnifier, **Search commands** and its key,
 or only the magnifier and the key when the window is narrow.
 
-### Vertical3D
+### Vertical|3D
 
-The first menu shows the editor's mark.
+This is the cube icon at the left end of the menu bar. The bar shows the icon and not the name.
 
 | Item | Key | What it does |
 |---|---|---|
@@ -39,7 +39,7 @@ The first menu shows the editor's mark.
 | Export > glTF | | Writes the scene as a `.glb` or `.gltf` file you name |
 | Export > USD | | Writes the scene as a `.usda`, `.usdc`, `.usd` or `.usdz` file you name |
 | Export > RIB | | Writes the scene as a `.rib` file you name, for moya to render |
-| Quit | Escape | Closes the editor, as on the Vertical3D menu |
+| Quit | Escape | Closes the editor, as on the Vertical\|3D menu |
 
 [Projects.md](Projects.md) describes each of these.
 

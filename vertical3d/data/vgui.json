@@ -15,7 +15,7 @@
           "type": "menubar",
           "menus": [
             {
-              "label": "Vertical3D",
+              "label": "Vertical|3D",
               "icon": "icon:logo",
               "accent": true,
               "items": [
