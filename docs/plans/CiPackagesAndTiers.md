@@ -83,7 +83,7 @@ ADR-0308 on the same day from the options step 2 weighed.
 | [4](#step-4--the-jobs-read-the-feed) | The jobs read the feed | `.github/workflows`, `scripts/portable` | 0306 | done |
 | [5](#step-5--the-feed-kept-within-bounds) | The feed kept within bounds | `.github/workflows`, `scripts` | 0306 | in part; a deletion is not verified yet |
 | [6](#step-6--the-long-checks-on-a-label) | The long checks on a label | `.github/workflows` | 0307 | done |
-| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | open; within its size, hit rates not recorded |
+| [7](#step-7--the-actions-cache-within-its-size) | The Actions cache within its size | `.github/workflows` | — | done; a second Flatpak entry would take it over its size |
 | [8](#step-8--the-scheduled-run-on-main) | The scheduled run on main | `.github/workflows/scheduled.yml` | 0307 | its fix is on main; a full run has not passed yet |
 | [9](#step-9--required-checks) | Required checks | the repository's settings | 0307 | open |
 | [10](#step-10--the-documents) | The documents | `docs` | — | in part |
@@ -385,8 +385,8 @@ ones.
 
 **Tests:** the cache's size after a week of runs, against its 10 GB.
 
-**State, 2026-12-20.** Open, and over its size three days after the jobs began reading the feed.
-The cache holds 10.12 GB in 7 entries:
+**State, 2026-12-20.** Over its size three days after the jobs began reading the feed. The cache
+held 10.12 GB in 7 entries:
 
 | Entry | Ref | Size |
 |---|---|---|
@@ -404,7 +404,27 @@ The cache holds 10.12 GB in 7 entries:
 * **Within its size, 2026-12-27.** The cache holds 6.1 GB in 7 entries, all on main. The Flatpak's
   modules are one entry of 4.7 GB, and CodeQL's trap cache is two, 0.9 GB together. A pull request
   that saves its own Flatpak entry would take it over 10 GB again.
-* **Left to do:** the hit rate of each restore. The week of runs ended on 2026-12-24.
+* **The hit rates, 2026-12-17 to 24**, counted from the logs of the runs:
+
+  | Restore | Hits | Misses |
+  |---|---|---|
+  | The Vulkan SDK | 89 of 94 | on 2026-12-18, before main had saved its entry |
+  | lavapipe | 90 of 94 | the same |
+  | NSIS | 18 of 21 | one before the entry was first saved, two before main had saved its own |
+  | The fuzz corpus | 3 of 3 | none |
+  | CodeQL's trap cache for C++ | 28 of 28 | none; a run on main does not restore it |
+  | The Flatpak's modules | 15 of 25 | 7 on pull requests, 3 on main |
+
+* **What the counts leave out.** A release and the scheduled run's build may not read the cache, so
+  their 37 refused restores are not misses. Two runs of code from before the plan, and two cancelled
+  runs whose logs GitHub did not keep whole, are not counted either.
+* **A Flatpak miss is a new key or a push to main.** Each miss on a pull request was for a key with
+  no entry yet. All three pushes to main missed, because main cannot read a pull request's
+  entries, and rebuilt modules the pull request had built. Those runs took 95 to 173 minutes.
+* **The Flatpak's restores have all hit since.** Main saved its entry on 2026-12-24, and the six
+  runs on 2026-12-26 and 27 restored it and took 37 to 47 minutes.
+
+**Done.**
 
 ### Step 8 — The scheduled run on main
 
