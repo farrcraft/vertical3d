@@ -7,7 +7,8 @@ the editor animated.
 
 - **Gated by**: nothing.
 - **Needs**: [M7](m07-JointsAndSkins.md).
-- **Leads to**: nothing.
+- **Leads to**: [CO6](../cutout/co06-ConstraintsLive.md) and
+  [CO7](../cutout/co07-PlayingAsAGamePlays.md) of the cut-out authoring roadmap.
 
 ## What exists
 

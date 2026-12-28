@@ -1,8 +1,9 @@
 # Cut-Out Rigs — 2D Figures in the Editor's Scene
 
-Drafted 2026-12-24 against `9db517640`. This plan takes up [the first
-section](../roadmap/CutOutAuthoring.md#1-rigs-in-the-editors-scene) of the cut-out authoring
-roadmap. When it closes, the editor's scene holds a cut-out rig: 2D joints, slots, attachments,
+Drafted 2026-12-24 against `9db517640`. This plan takes up
+[CO1](../roadmap/cutout/co01-RigsInTheScene.md), the first milestone of the
+[cut-out authoring roadmap](../roadmap/CutOutAuthoring.md). A name such as CO5 is a milestone of
+it. When it closes, the editor's scene holds a cut-out rig: 2D joints, slots, attachments,
 skins and a draw order. An artist builds one from images, poses it and keys its joints. The views
 draw it with the engine's own code, so it looks as a game will show it. A rig made in Blender reads
 in, and every rig writes out as glTF with the engine's `V3D_rig` extension. A figure is in moya's
@@ -271,10 +272,10 @@ Paths without a root are under `vertical3d/`.
 | [20a](#step-20--figures-in-usd) | [11](JointsAndSkins.md#step-11--usdskel), [13](JointsAndSkins.md#step-13--skins-exported) | A weighted attachment written as a skin where USD can hold it |
 | [20b](#step-20--figures-in-usd) | [15](JointsAndSkins.md#step-15--hdmoya-reads-usdskel) | That skin rendered through Hydra |
 
-**What this plan opens.** Section 2 of [Cut-Out Authoring](../roadmap/CutOutAuthoring.md), images
-in, can start after step 4b. Section 3, meshes from images, can start after 7b, and section 4,
-weights, needs section 3. Section 5, keys a rig needs, can start after step 8. Section 6 needs step
-5a and M8, and section 8 needs step 15.
+**What this plan opens.** In [Cut-Out Authoring](../roadmap/CutOutAuthoring.md#the-milestones), CO2,
+images in, can start after step 4b. CO3, meshes from images, can start after 7b, and CO4, weights,
+needs CO3. CO5, keys a rig needs, can start after step 8. CO6 needs step 5a and M8, and CO8 needs
+step 15.
 
 ## How every step is verified
 
@@ -359,12 +360,12 @@ also writes its own section of `docs/editor/`, and names the section in its stat
 
 * **Keys of anything but a joint's numbers.** The attachment a slot shows, colours, deforms,
   sequences, the draw order and what a joint inherits are held and shown at their setup values.
-  [Section 5](../roadmap/CutOutAuthoring.md#5-keys-a-rig-needs) keys them. An import notes each
+  [CO5](../roadmap/cutout/co05-KeysARigNeeds.md) keys them. An import notes each
   such key that it leaves out.
-* **Constraints and events.** Sections 5 and 6 of the roadmap add them. An import notes them.
-* **Tracing and painting.** A mesh's shape and weights come from a script or a file until sections
-  3 and 4.
-* **Layered images and atlases**, which are sections 2 and 8.
+* **Constraints and events.** CO5 and CO6 add them. An import notes them.
+* **Tracing and painting.** A mesh's shape and weights come from a script or a file until CO3
+  and CO4.
+* **Layered images and atlases**, which are CO2 and CO8.
 * **A figure read back from USD.** A stage carries a figure's picture and motion as meshes, and not
   its slots, skins and draw order as records. A rig passes between tools as glTF.
 
@@ -475,7 +476,7 @@ The criteria:
 * an image painted again outside the editor while the figure is open
 * one image shown by several attachments, skins and sequences
 * a part cut from an atlas, which every Blender fixture is
-* a layered image read again after a change, for section 2, and the atlas packed for section 8
+* a layered image read again after a change, for CO2, and the atlas packed for CO8
 * a project moved to another folder or machine
 * whether materials and figures should name files the same way, and what it means for the editor's
   other uses of images
@@ -530,7 +531,7 @@ beside the files. What the research found:
   Removing one that is in use is refused, and the message names its users.
 * **A layer missing on a later read** leaves its part, marked missing. It never removes an
   attachment.
-* **A part can hold the layer's own name and id.** Section 2 of the roadmap decides which is
+* **A part can hold the layer's own name and id.** CO2 decides which is
   matched, and where a layer's pixels are kept.
 * **A file record's id** is a UUID, as a material's is. A sequence is a list of parts.
 
@@ -666,7 +667,7 @@ under [Figures](../editor/Scene.md#figures), and the tables are in
 * **`create::figure` makes one** with a root joint.
 * **Images become regions.** A command takes a list of files, and gives each a slot and a region on
   the chosen joint, in the order given. The menu asks for the files with the platform's dialog.
-  An artist reaches a posed figure by this, before section 2 reads layers.
+  An artist reaches a posed figure by this, before CO2 reads layers.
 * **Slots and regions are changed by command**: added, removed, renamed, placed and coloured, given
   another joint or image, and moved in the draw order. A slot given another joint can keep its
   parts where they are.
@@ -697,12 +698,12 @@ chooses several files. What later steps need to know:
 * **For step 8.** A joint whose slots a second skin holds does not go to another figure. A copy of a
   slot is in the skins its original is in.
 * **No command changes an image's own record**: its name, its pixels to a unit, its parts, or its
-  place on disk. One that nothing shows stays in the scene. Section 2 of the roadmap reads parts.
+  place on disk. One that nothing shows stays in the scene. CO2 reads parts.
 
 ### Step 5 — The figure in the views
 
 **5a. The translation into the engine's rig.** ADR-0332 has one translation, which the views, the
-constraints of section 6 and the export share.
+constraints of CO6 and the export share.
 
 * **A figure becomes a `rig::Rig`**, with a table each way between a record's id and its place in
   the engine's lists. It is made again only when the figure's structure changes.
@@ -722,7 +723,7 @@ scene once, and `flat/Placement`, whose `engine()` is public. What later steps n
 
 * **It is not a node of the evaluator's graph.** Nothing in an evaluation reads a rig yet, so a
   reader holds a `figure::Rigs` and asks it after evaluating. A rig is made from a `Source` alone
-  and a pose from joint poses alone. Constraints, in section 6 of the roadmap, place joints and what
+  and a pose from joint poses alone. Constraints, in CO6, place joints and what
   is beneath them, and can make both into nodes then.
 * **For step 5b.** `Rigs::of()` gives the rig, or a failure to show in the console.
   `Translation::pose()` gives the pose of an evaluation. `evaluation.placed(figure.id()).world` puts
@@ -839,9 +840,9 @@ What later steps need:
 
 The criteria:
 
-* section 3's tracing and its moved, added and removed points and inner edges
-* section 4's binding, automatic weights and brush, which are M7's
-* section 5's deform keys: what an offset names after a point is added or removed
+* CO3's tracing and its moved, added and removed points and inner edges
+* CO4's binding, automatic weights and brush, which are M7's
+* CO5's deform keys: what an offset names after a point is added or removed
 * a linked mesh, which shares another's shape and weights
 * the order of points and triangles through an import and an export
 * the polygons and paths that are not drawn, which need points and weights and no faces
@@ -895,7 +896,7 @@ accepted. It also rejects an outline whose triangles are worked out.
 * **Its points lie in z = 0.** A command that would move one out of the plane is refused.
 * **An edge attribute** marks the edges the artist set. New triangles never cross them.
 * **Deform shapes** are offsets on the geometry's points, as step 9 of EvaluationAndDeformers keeps
-  a blend shape's. Section 5 keys their weights on the figure.
+  a blend shape's. CO5 keys their weights on the figure.
 * **A linked mesh** names its source attachment and takes its geometry, joints and bind. It keeps
   its own images, colour and keys.
 * **A clipping polygon or a bounding box** is a geometry of one face, whose loop is its order.
@@ -1051,7 +1052,7 @@ Cases drive each control and check the command it runs. A drag is one change.
   keys.
 * **A row shows** the slot's name, its blend mode, whether it is hidden, and where a clipping
   polygon starts and ends.
-* **It is the setup order.** The panel's logic is apart from what it changes, so that section 5 can
+* **It is the setup order.** The panel's logic is apart from what it changes, so that CO5 can
   give it a keyed order.
 
 Cases drag one slot and several, run each command from a script, and check undo and the parts'
@@ -1078,7 +1079,7 @@ The criteria:
 
 * what the `V3D_rig` reader and writer share, so that one cannot take what the other refuses
 * names, order, binds, polygons and unknown fields through a round trip
-* what later sections add: clips and keys in 5, constraints in 6, events in 7 and an atlas in 8
+* what later milestones add: keys and events in CO5, constraints in CO6 and an atlas in CO8
 * a file that holds a figure beside 3D meshes, and one with several figures
 * what an app that only plays rigs has to link
 
@@ -1822,5 +1823,5 @@ Each step states its own rules in the reference documents. This one reads them t
 * **The user manual** gains a page on building, posing and rendering a figure from images, with no
   mention of another tool as a need. Its menus and bindings are current.
 * **The changelog** has an entry for each change a user sees.
-* **[The roadmap](../roadmap/CutOutAuthoring.md)** describes the tree as it then is, and marks its
-  first section done.
+* **[The roadmap](../roadmap/CutOutAuthoring.md)** describes the tree as it then is, and marks
+  [CO1](../roadmap/cutout/co01-RigsInTheScene.md) done.

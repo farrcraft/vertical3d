@@ -7,10 +7,10 @@ bound to them, with weights set by command, by a brush and automatically. Skins 
 and USD and written to both. A skinned mesh renders deformed in moya, from the editor and from a
 USD stage. A demo poses the character as the editor does.
 
-The first section of [Cut-Out
-Authoring](../roadmap/CutOutAuthoring.md#1-rigs-in-the-editors-scene) needs joints as items, and
-its later sections need weights as named groups. Those come first here. [What blocks
-what](#what-blocks-what) says which section can start after which step.
+[CO1](../roadmap/cutout/co01-RigsInTheScene.md), the first milestone of [Cut-Out
+Authoring](../roadmap/CutOutAuthoring.md), needs joints as items, and its later milestones need
+weights as named groups. Those come first here. [What blocks what](#what-blocks-what) says which
+milestone can start after which step.
 
 The plan starts from four accepted records:
 
@@ -179,16 +179,16 @@ Paths without a root are under `vertical3d/`.
 
 **What Cut-Out Authoring can start, and after which step:**
 
-| Section | After |
+| Milestone | After |
 |---|---|
-| 1, rigs in the editor's scene | [Step 3a](#step-3--joints-as-items). Its weighted mesh attachments also use [step 5](#step-5--weight-groups-in-the-document) |
-| 2, images in, and 3, meshes from images | Its own section 1 |
-| 4, weights | [Step 7](#step-7--automatic-weights) and [step 8](#step-8--the-weight-brush), with its own section 3 |
-| 5, keys a rig needs | Its own section 1 |
-| 6, constraints, live | [M8](../roadmap/production/m08-ConstraintsIkAndClips.md), which needs [step 14](#step-14--the-skin-as-a-game-plays-it) |
+| CO1, rigs in the editor's scene | [Step 3a](#step-3--joints-as-items). Its weighted mesh attachments also use [step 5](#step-5--weight-groups-in-the-document) |
+| CO2, images in, and CO3, meshes from images | CO1 |
+| CO4, weights | [Step 7](#step-7--automatic-weights) and [step 8](#step-8--the-weight-brush), with CO3 |
+| CO5, keys a rig needs | CO1 |
+| CO6, constraints, live | [M8](../roadmap/production/m08-ConstraintsIkAndClips.md), which needs [step 14](#step-14--the-skin-as-a-game-plays-it) |
 
-Its first five sections wait for nothing after step 8, so steps 1 to 8 go before the rest where
-the two compete for a turn. Its first section has a plan of its own, and that plan adds what a 2D
+CO1 to CO5 wait for nothing after step 8, so steps 1 to 8 go before the rest where
+the two compete for a turn. CO1 has a plan of its own, and that plan adds what a 2D
 joint needs beyond step 3.
 
 ## How every step is verified
@@ -352,7 +352,7 @@ What follows for later steps:
 * **The engine**: a game sees only the first of two binds, which step 14 has to note.
 * **Cut-out rigs**: `rig::attachment::Vertices` holds points at the setup pose alone. A mesh bound
   at another pose was off by 0.04 to 0.08 of a bone's length, so Cut-Out Authoring has to give
-  those points a bind. [Its fourth section](../roadmap/CutOutAuthoring.md#4-weights) says so.
+  those points a bind. [Step 6 of CutOutRigs](CutOutRigs.md#step-6--points-with-a-bind) does so.
 * **Placing a joint by value**: ADR-0219's command takes values in the parent's space or the
   scene's, and a joint's own numbers are in neither. Step 3a has to say what the command sets on a
   joint.
@@ -451,8 +451,8 @@ What was found and settled:
 * **It is drawn and picked as a group's glyph** until 3b.
 
 Cases create, parent, key, undo and save a chain of joints. They hold a posed chain's world
-matrices to `animation::Skeleton`'s, for each rotation order. Cut-Out Authoring's first section
-can start once 3a is committed.
+matrices to `animation::Skeleton`'s, for each rotation order. CO1 can start once 3a is
+committed.
 
 **State, 2026-12-24: 3a is done, and Cut-Out Authoring can start.** The rules are under Joints in
 `docs/editor/Scene.md`.
@@ -881,8 +881,8 @@ Weights parts of `docs/editor/Scripting.md`.
 a stroke of a drag. The weights change under the brush as it moves. Keys change the radius and
 strength.
 
-The brush's arithmetic is apart from the tool, in terms of points, a radius and a mesh. Cut-Out
-Authoring's fourth section uses it on a 2D mesh. A mouse has no pressure, so a brush has one
+The brush's arithmetic is apart from the tool, in terms of points, a radius and a mesh. CO4 of
+Cut-Out Authoring uses it on a 2D mesh. A mouse has no pressure, so a brush has one
 strength through a stroke.
 
 Cases run strokes by command and through the tool on a posed mesh, and check undo, a locked group,

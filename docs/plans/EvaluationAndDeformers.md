@@ -107,7 +107,7 @@ Paths without a root are under `vertical3d/`.
                                                        ├──> 7 Cache ──> 8 Threads ────────────┤
                                                        └──> 12 Panels ────────────────────────┴──> 13 Checks ──> 14 Documents
 
-2 ADR and 6 ──> M7, joints and skins ──> Cut-Out Authoring, section 1
+2 ADR and 6 ──> M7, joints and skins ──> Cut-Out Authoring, CO1
 ```
 
 Step 6 is three parts: 6a and 6b, and then 6c, which needs both. Steps 1 and 2 depend on nothing.
