@@ -133,7 +133,7 @@ ShadedPass::~ShadedPass() {
 /**
  **/
 void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& display, v3d::render::realtime::frame::Pass* pass,
-    const weight::Shown* weights) {
+    const weight::Shown* weights, const scene::evaluation::Evaluation* evaluation) {
     if (pass == nullptr) {
         return;
     }
@@ -143,13 +143,13 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
     }
     pass->depthBias(BIAS_CONSTANT, BIAS_SLOPE);
 
-    const scene::evaluation::Evaluation evaluation = scene.evaluate();
+    const scene::evaluation::Evaluation found = evaluation != nullptr ? *evaluation : scene.evaluate();
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
         const boost::shared_ptr<scene::item::Mesh> mesh = as<scene::item::Mesh>(item);
         if (!mesh || !scene.shown(mesh->id()).views) {
             continue;
         }
-        const scene::evaluation::Shape shape = evaluation.shape(*mesh);
+        const scene::evaluation::Shape shape = found.shape(*mesh);
         const std::optional<v3d::brep::Index> group = weights == nullptr ? std::nullopt : weights->of(*shape.geometry);
         const Upload* uploaded = upload(shape, display.shading, group);
         if (uploaded == nullptr) {
@@ -159,7 +159,7 @@ void ShadedPass::submit(const scene::Scene& scene, const ViewPort::Display& disp
         v3d::render::realtime::frame::DrawItem draw;
         uploaded->mesh->describe(&draw);
         draw.instances = 1;
-        const glm::mat4 world = evaluation.placed(mesh->id()).world;
+        const glm::mat4 world = found.placed(mesh->id()).world;
         // weights take the place of the materials, so the whole mesh is one run
         const std::vector<std::pair<Run, glm::vec4>> runs = group ? std::vector<std::pair<Run, glm::vec4>>{ whole(*uploaded) } :
             worn(scene, *mesh, *shape.geometry, *uploaded);
@@ -247,7 +247,8 @@ std::vector<ShadedPass::Run> ShadedPass::divide(const v3d::brep::BRep& mesh, std
 /**
  **/
 const ShadedPass::Upload* ShadedPass::upload(const scene::evaluation::Shape& shape, Shading shading, const std::optional<v3d::brep::Index>& group) {
-    Upload& upload = uploads_[Key{ .geometry = shape.source.geometry.get(), .item = shape.source.item, .shading = shading, .group = group }];
+    Upload& upload = uploads_[Key{ .geometry = shape.source.geometry.get(), .item = shape.source.item, .game = shape.source.game,
+        .shading = shading, .group = group }];
     upload.drawn = true;
     // a mesh freed and another made at its address is another mesh, so the pointer alone is
     // not enough to say an upload is current

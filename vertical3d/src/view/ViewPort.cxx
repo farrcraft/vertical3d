@@ -9,6 +9,7 @@
 #include <api/type/Checked.h>
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -167,7 +168,8 @@ ViewPort::Visible ViewPort::visible(selection::SelectMask mask) const noexcept {
     const bool parts = mask == selection::SelectMask::Vertex || mask == selection::SelectMask::Edge || mask == selection::SelectMask::Face;
     return Visible{ .meshes = shows(SHOW_MESH), .cameras = shows(SHOW_CAMERA), .lights = shows(SHOW_LIGHT), .joints = shows(SHOW_JOINT),
         .jointsInFront = shows(JOINT_IN_FRONT), .figures = shows(SHOW_FIGURE) && display_.shading != Shading::Rendered, .outlines = shows(SHOW_OUTLINE),
-        .weights = shows(SHOW_WEIGHTS) && display_.shading != Shading::Rendered, .controls = controls, .handles = controls && shows(SHOW_HANDLE),
+        .weights = shows(SHOW_WEIGHTS) && display_.shading != Shading::Rendered,
+        .gameSkins = shows(SHOW_GAME_SKINS) && display_.shading != Shading::Rendered, .controls = controls, .handles = controls && shows(SHOW_HANDLE),
         .marked = mask == selection::SelectMask::Edge, .parts = parts, .manipulator = shows(SHOW_HANDLE),
         .through = looking_ };
 }
@@ -193,7 +195,7 @@ ConstructionPlane& ViewPort::grid() noexcept {
 /**
  **/
 void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask,
-    v3d::render::realtime::canvas::Line* over) {
+    v3d::render::realtime::canvas::Line* over, const scene::evaluation::Evaluation* evaluation) {
     if (canvas == nullptr) {
         return;
     }
@@ -212,7 +214,11 @@ void ViewPort::draw(const scene::Scene& scene, v3d::render::realtime::canvas::Li
     }
 
     WireframeVisitor wireframe(canvas, visible(mask), &scene.components(), over, figure::toward(*camera_, figure::OVER_PARTS));
-    scene.accept(&wireframe, scene::Scene::Showing::Views);
+    if (evaluation != nullptr) {
+        scene.accept(&wireframe, *evaluation, scene::Scene::Showing::Views);
+    } else {
+        scene.accept(&wireframe, scene::Scene::Showing::Views);
+    }
 }
 
 /**

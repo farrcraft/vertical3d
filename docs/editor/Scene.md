@@ -1320,6 +1320,7 @@ as an `evaluation::Shape`:
   at every frame, and for every item that shows one geometry as it is. `Shape::revision` differs
   between two shapes of one source that are not the same. What a reader made from a shape is good
   for any other of the same source and revision. A frame that moves no point keeps the revision.
+  A shape [as a game shows it](#skins-as-a-game-shows-them) has a source of its own.
 
 **What reads the shape.** The views, a pick of a whole mesh, the interactive render, the RIB
 export and a batch show each mesh's shape. What they keep from one frame to the next, they key by
@@ -1436,7 +1437,53 @@ given. It is one `command::weight::Change`.
   Those points keep the weights they had. Select > Unweighted Points finds the ones in no group.
   When no point can be weighed again, the command is refused.
 
-Background: [ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md),
+#### Skins as a game shows them
+
+A game moves each point by four joints at most, and blends them linearly. A skin with more joints to
+a point, or one that blends by dual quaternions, looks different there. `src/scene/game/` works out
+what a game shows, with the engine's own records and functions.
+
+**The translation.** `game::Translation` is some joints of the scene as an `animation::Skeleton`:
+
+- **It is whole skeletons.** `game::Source::of()` takes any joints and reads the topmost joint above
+  each, with every joint beneath that. Each joint comes after its parent, under its item's name.
+  `Translation::items` gives the document id of the item each one came from.
+- **Items between two joints are folded** into the joint below them. The skeleton's root is the
+  world matrix of what is above the first joint, where the items hold it.
+- **The rest pose** is the joints' [rests](#joints). `pose()` gives the pose an evaluation found, at
+  any frame, and a palette of it is in the scene's world space. An engine's root does not move, so
+  what moves the items above a topmost joint moves that joint in the pose.
+- **An engine's joint has no shear.** A shear that an item between two joints gives is left out.
+- **For a mesh's skin**, the source has the binds as well. A joint bound at two poses is there
+  twice, as an export has it. `influences()` gives each point its four greatest influences, scaled
+  to sum to one. A point with no joint follows one made of the mesh item, so it stays with the mesh.
+- **A `Source` is what the skeleton is made from**, and two equal ones make the same. Posing or
+  keying a joint leaves it equal. A change to a rest, a name, the hierarchy or the binds does not,
+  and neither does a move of an item that is folded in.
+
+**The shapes.** `game::Shapes::of()` gives the scene's evaluation of its frame, with the shape a
+game shows in place of each skinned mesh's own. It keeps each skeleton until its source changes, and
+changes nothing in the scene.
+
+- **A game plays the skin that runs last**, over what the deformers before it make, as [an export
+  writes it](Files.md#skins-in-an-export). An export bakes a mesh whose last deformer is not a skin,
+  so that mesh is as the editor shows it.
+- **`Shape::source` says that a shape is a game's**, so a reader keeps it apart from the editor's
+  shape of the same mesh.
+- **`difference()` says how far the two are apart**: the greatest distance between a point's two
+  places, in the scene's unit, and the item it is on. A distance that rounding makes counts as none.
+- **It counts the meshes bound apart.** An engine's joint has one bind. A mesh that follows a joint
+  by another matrix than a mesh before it is counted, because a file of both plays only the first.
+  Each is still shown by its own bind.
+
+**In a view.** `view::show::game_skins` has the active view draw these shapes, on its surfaces, in
+its wireframe and under the marks of its weights. `game::draw()` in `src/view/game/` writes the
+difference in the view's top left corner. No document holds the switch. A render, an export and a
+rendered view never read these shapes. A click and the weight brush use the editor's shape in such a
+view too.
+
+Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md),
+[ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md),
 [ADR-0337](../adr/editor/0337-editor-automatic-weights-measure-distance-inside-the-mesh.md),
 [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 
@@ -1828,12 +1875,13 @@ removed too, and is made again after the new view's, so the ui is always drawn l
 **Display flags.** `ViewPort::SHOW_GRID`, `SHOW_MESH`, `SHOW_CAMERA`, `SHOW_LIGHT`, `SHOW_JOINT`,
 `JOINT_IN_FRONT`, `SHOW_FIGURE`, `SHOW_OUTLINE` and `SHOW_HANDLE` all start on. The show commands
 (`view::show::grid`, `mesh`, `camera`, `light`, `joint`, `joint_in_front`, `figure`,
-`figure_outline`, `handle` and `weights`)
+`figure_outline`, `handle`, `weights` and `game_skins`)
 toggle them on the *active view*, which is the view under the cursor. `SHOW_FIGURE` covers the
 parts of the figures and not their joints. `SHOW_OUTLINE` covers their clips, bounding boxes, points
 and paths. `SHOW_HANDLE` covers the manipulator's handles and the Bezier handles of a curve and of a
 figure's path. `JOINT_IN_FRONT` says whether joints are drawn over the meshes. `SHOW_WEIGHTS` starts
-off, and has meshes drawn [by their weights](#shaded-views).
+off, and has meshes drawn [by their weights](#shaded-views). `SHOW_GAME_SKINS` starts off too, and
+has skinned meshes drawn [as a game shows them](#skins-as-a-game-shows-them).
 Groups, curves and a figure's own glyph are always drawn. `ViewPort::visible()` turns the flags
 into a `ViewPort::Visible`, which says what the view draws and so what a click in it can pick.
 
@@ -2218,8 +2266,9 @@ a normal, a texture coordinate from the first `Uv` layer on corners, and a colou
 each shading a view draws it in, and again only when the shape's revision is another. A frame that
 moves none of its points uploads nothing. Neither does a move of the item, whose placement
 reaches the shader as a push constant at each draw. Items that show one geometry as it is held
-share an upload, and a deformed item has its own. An upload no view drew in a frame is let go,
-through the frame ring, once the frames that read it are done.
+share an upload, and a deformed item has its own, with another for its shape as a game shows it.
+An upload no view drew in a frame is let go, through the frame ring, once the frames that read it
+are done.
 
 **Colour.** A mesh with a `Color` layer is drawn in the colours `Triangles::colors` gives each
 vertex, without their alpha. A mesh without one is drawn in `ShadedPass::surface`, a light grey.

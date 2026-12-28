@@ -22,6 +22,8 @@
 #include <api/ui/paint/Type.h>
 #include <api/ui/shell/Screen.h>
 #include <api/window/Window.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/game/Shapes.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/control/chrome/DividerHint.h>
 #include <vertical3d/src/control/IconSheet.h>
@@ -507,6 +509,8 @@ class Renderer final {
     boost::shared_ptr<const tool::WeightBrush> brush_;
     boost::shared_ptr<view::figure::Figures> figures_;
     boost::shared_ptr<const view::weight::Shown> weights_;
+    // the skins as a game shows them, for the views that show them so
+    scene::game::Shapes game_;
     // when the files of the figures' images were last looked at, by the ui's clock
     double looked_ = 0.0;
     boost::shared_ptr<view::AreaViews> views_;
@@ -545,9 +549,16 @@ class Renderer final {
         v3d::render::realtime::canvas::Canvas* canvas, v3d::render::realtime::frame::Pass* pass);
 
     /**
-     * Mark the points whose weights need work, in a view that shows weights.
+     * @return the scene's shapes as a game shows them, or null for a view that shows the editor's
      **/
-    void markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas) const;
+    const scene::evaluation::Evaluation* gameShapes(const scene::Scene& scene, const view::ViewPort& view);
+
+    /**
+     * Mark the points whose weights need work, in a view that shows weights.
+     * @param shown what the view shows of the scene, or null for the scene's own evaluation
+     **/
+    void markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas,
+        const scene::evaluation::Evaluation* shown) const;
 
     /**
      * Draw each view shown into a pass of its own in a frame, with its handles over it.
@@ -561,7 +572,8 @@ class Renderer final {
 
     /**
      * Draw each view's axis marker and gizmo into a window's ui canvas, at its screen's scale. A
-     * view through a scene camera is dimmed outside the render's frame first.
+     * view through a scene camera is dimmed outside the render's frame first. A view that shows
+     * skins as a game does says how far they are from the editor's.
      **/
     void drawOverlays(v3d::render::realtime::canvas::Canvas* canvas, v3d::ui::shell::Screen& screen, const view::AreaViews& views,
         const control::chrome::Pointer& pointer) const;

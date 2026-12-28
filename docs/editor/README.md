@@ -54,12 +54,12 @@ a higher one is in the wrong place.
 
 | Path | Holds | Includes |
 |---|---|---|
-| `src/scene/` | The model. `item/` holds the kinds of item and their parts: which parts of each mesh are selected, and the items made from a view. The root holds the scene, its evaluation, animation and render settings, and the items an imported scene becomes. `look/` holds what makes a file's materials the scene's | nothing of the editor's |
+| `src/scene/` | The model. `item/` holds the kinds of item and their parts: which parts of each mesh are selected, and the items made from a view. The root holds the scene, its evaluation, animation and render settings, and the items an imported scene becomes. `look/` holds what makes a file's materials the scene's, and `game/` skeletons and skins as the engine plays them | nothing of the editor's |
 | `src/selection/` | What a select mask takes, the keys chosen in the timeline, and the chosen material | `scene/` |
 | `src/script/` | What a script names: a command's parameters and arguments, the text forms of items and parts, and the journal of what was run | `scene/` |
 | `src/store/` | The project directory and the scene document it saves, with a codec for each kind of item | `scene/` |
 | `src/render/` | Rendering the scene with moya: the RIB export, a shot, live render and batches, and the colours a display shows for a material's | `scene/` |
-| `src/view/` | The viewports and their layout, the construction plane, the wireframe and its glyphs, and the shaded pass. `figure/` holds the cut-out figures as the views draw and pick them, and `weight/` which weights the views show | `scene/`, `selection/`, `render/` |
+| `src/view/` | The viewports and their layout, the construction plane, the wireframe and its glyphs, and the shaded pass. `figure/` holds the cut-out figures as the views draw and pick them, `weight/` which weights the views show, and `game/` what a view says of skins shown as a game shows them | `scene/`, `selection/`, `render/` |
 | `src/manipulator/` | The translate, rotate and scale handles, and what they move | `scene/`, `selection/` |
 | `src/command/` | The undo records, the stack that holds them, and the modelling operations that make them | `scene/`, `manipulator/` |
 | `src/tool/` | The camera, select and transform tools, the brush that paints weights, the router that gives each press to one of them, and picking | `scene/`, `selection/`, `view/`, `manipulator/`, `command/` |

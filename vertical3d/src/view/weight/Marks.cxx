@@ -58,16 +58,17 @@ void mark(const v3d::brep::BRep& mesh, unsigned int limit, v3d::render::realtime
 
 /**
  **/
-void mark(const scene::Scene& scene, const Shown& shown, v3d::render::realtime::canvas::Line* canvas) {
-    const scene::evaluation::Evaluation evaluation = scene.evaluate();
+void mark(const scene::Scene& scene, const Shown& shown, v3d::render::realtime::canvas::Line* canvas,
+    const scene::evaluation::Evaluation* evaluation) {
+    const scene::evaluation::Evaluation found = evaluation != nullptr ? *evaluation : scene.evaluate();
     for (const boost::shared_ptr<scene::item::Item>& item : scene.items()) {
         const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
         if (!mesh || mesh->geometry()->groups().empty() || !scene.shown(mesh->id()).views) {
             continue;
         }
         canvas->push();
-        canvas->transform(evaluation.placed(mesh->id()).world);
-        mark(*evaluation.shape(*mesh).geometry, shown.limit, canvas);
+        canvas->transform(found.placed(mesh->id()).world);
+        mark(*found.shape(*mesh).geometry, shown.limit, canvas);
         canvas->pop();
     }
 }

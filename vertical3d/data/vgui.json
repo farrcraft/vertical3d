@@ -271,6 +271,7 @@
                     { "label": "Figure", "type": "check", "context": "view", "command": "show::figure" },
                     { "label": "Figure Outline", "type": "check", "context": "view", "command": "show::figure_outline" },
                     { "label": "Weights", "type": "check", "context": "view", "command": "show::weights" },
+                    { "label": "Skins as in a Game", "type": "check", "context": "view", "command": "show::game_skins" },
                     { "label": "Handle", "type": "check", "context": "view", "command": "show::handle" },
                     { "label": "Grid", "type": "check", "context": "view", "command": "show::grid" }
                   ]

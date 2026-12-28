@@ -507,6 +507,19 @@ BOOST_FIXTURE_TEST_CASE(a_viewports_header_shows_weights, Chrome) {
 }
 
 /**
+ * It has one for the skins as a game shows them, which each view turns on for itself.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_viewports_header_shows_game_skins, Chrome) {
+    sync();
+    BOOST_REQUIRE(header(1)->find("view::show::game_skins"));
+    BOOST_CHECK(!header(1)->find("view::show::game_skins")->checked());
+    views->of(1)->show(ViewPort::SHOW_GAME_SKINS, true);
+    sync();
+    BOOST_CHECK(header(1)->find("view::show::game_skins")->checked());
+    BOOST_CHECK(!header(0)->find("view::show::game_skins")->checked());
+}
+
+/**
  * A change to what a view's menus are named for builds the header again under the new name.
  **/
 BOOST_FIXTURE_TEST_CASE(a_new_camera_renames_the_header, Chrome) {

@@ -39,6 +39,7 @@
 #include <vertical3d/src/command/Look.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -112,10 +113,11 @@ boost::shared_ptr<v3d::brep::BRep> facing() {
  * Draw a scene through the shaded pass into a fresh target, as a view of that display would,
  * and read back the pixel at the middle, or that many pixels to its right.
  * @param weights which weights the view shows, or null for none
+ * @param evaluation what the view shows of the scene, or null for the scene's own
  **/
 glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* shaded, const v3d::editor::scene::Scene& scene,
     const v3d::editor::view::ViewPort::Display& display, const std::string& name, std::size_t right = 0,
-    const v3d::editor::view::weight::Shown* weights = nullptr) {
+    const v3d::editor::view::weight::Shown* weights = nullptr, const v3d::editor::scene::evaluation::Evaluation* evaluation = nullptr) {
     using v3d::render::realtime::vulkan::frame::Capture;
     using v3d::render::realtime::frame::Recorder;
     using v3d::render::realtime::frame::RenderTarget;
@@ -129,7 +131,7 @@ glm::vec4 middle(v3d::test::Headless* headless, v3d::editor::view::ShadedPass* s
     pass->clearColour(background);
     pass->depth(true);
     pass->camera(view.view(), view.projection());
-    shaded->submit(scene, display, pass.get(), weights);
+    shaded->submit(scene, display, pass.get(), weights, evaluation);
 
     Capture capture(headless->device, headless->context->ring(), headless->logger);
     VkCommandBuffer commands = headless->context->ring()->begin();
@@ -423,6 +425,35 @@ BOOST_AUTO_TEST_CASE(a_deformed_mesh_is_drawn_as_its_shape) {
     scene.add(boost::make_shared<v3d::editor::scene::item::Mesh>(bent->geometry()));
     BOOST_CHECK(lit(middle(&headless, &shaded, scene, display, "shaded_deformed_beside")));
     BOOST_CHECK_EQUAL(shaded.built(), 3U);
+    BOOST_CHECK_EQUAL(shaded.uploaded(), 2U);
+}
+
+/**
+ * A pass draws the shapes of the evaluation it is given. One view that shows a mesh as a game does
+ * and one that shows the editor's shape each keep an upload, and neither builds the other's again.
+ **/
+BOOST_AUTO_TEST_CASE(a_game_shape_has_an_upload_of_its_own) {
+    v3d::test::Headless headless(colourFormat, size, size);
+    v3d::editor::view::ShadedPass shaded(headless.context);
+    v3d::editor::scene::Scene scene;
+    const boost::shared_ptr<v3d::editor::scene::item::Mesh> bent = boost::make_shared<v3d::editor::scene::item::Mesh>(facing());
+    scene.add(bent);
+    BOOST_REQUIRE(scene.deformers(bent->id(), v3d::editor::test::offset(7, 8.0F)));
+    const v3d::editor::view::ViewPort::Display display;
+    v3d::editor::scene::evaluation::Evaluation game = scene.evaluate();
+    // the same revision as the editor's shape, so only the source tells the two apart
+    game.shape(bent->id(), { .geometry = bent->geometry(), .source = { .geometry = bent->geometry(), .item = bent->id(), .game = true },
+        .revision = game.shape(*bent).revision });
+
+    v3d::render::realtime::frame::Frame frame;
+    const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass = frame.pass("beside");
+    for (int each = 0; each < 3; each++) {
+        shaded.submit(scene, display, pass.get(), nullptr, &game);
+        BOOST_CHECK(!lit(middle(&headless, &shaded, scene, display, "shaded_editor_shape")));
+        shaded.submit(scene, display, pass.get());
+        BOOST_CHECK(lit(middle(&headless, &shaded, scene, display, "shaded_game_shape", 0, nullptr, &game)));
+    }
+    BOOST_CHECK_EQUAL(shaded.built(), 2U);
     BOOST_CHECK_EQUAL(shaded.uploaded(), 2U);
 }
 

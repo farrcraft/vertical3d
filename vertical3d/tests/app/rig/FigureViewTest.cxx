@@ -142,6 +142,21 @@ BOOST_FIXTURE_TEST_CASE(a_view_faces_the_selected_figure, Desk) {
     BOOST_CHECK(!face().empty());
 }
 
+/**
+ * A view shows skins as a game does after the command, and as the editor does after it again. The
+ * document does not change.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_view_is_told_to_show_game_skins, Desk) {
+    const auto before = document->scene()->revision();
+    v3d::event::Event chosen("view::show::game_skins");
+    chosen.data(static_cast<int>(places.layout->areas()[0].id));
+    commands.invoke(chosen);
+    BOOST_CHECK(places.views->of(0)->visible().gameSkins);
+    commands.invoke(chosen);
+    BOOST_CHECK(!places.views->of(0)->visible().gameSkins);
+    BOOST_CHECK(before == document->scene()->revision());
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 };  // namespace

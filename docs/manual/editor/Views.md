@@ -117,10 +117,12 @@ Some graphics cards cannot draw points or lines. On such a card the side is draw
 | The parts of cut-out figures | | View > Show > Figure |
 | The clips, bounding boxes, points and paths of cut-out figures | | View > Show > Figure Outline |
 | Meshes in the colours of their weights | | View > Show > Weights |
+| Skinned meshes as a game shows them | | View > Show > Skins as in a Game |
 | Manipulator handles and a curve's Bezier handles | H | View > Show > Handle |
 
-A viewport's header has an **Overlays** menu with the same ten items. Each view keeps its own
-set, and each starts with all but the weights on. A curve or a group is always drawn.
+A viewport's header has an **Overlays** menu with the same eleven items. Each view keeps its own
+set, and each starts with all but the weights and the game skins on. A curve or a group is always
+drawn.
 
 Weights are drawn in blue where a point is not in the chosen weight group, through green at a half,
 to red where it is wholly in it. The `view.weights()` command chooses the group, as
@@ -128,6 +130,14 @@ to red where it is wholly in it. The `view.weights()` command chooses the group,
 choice. Every view that shows meshes shows weights while the [weight
 brush](Modelling.md#paint-weights) is on. A white box marks a point in no group, and a magenta one a
 point in more than four. A rendered view does not show weights.
+
+A game moves each point of a mesh by four joints at most, and blends them linearly. **Skins as in a
+Game** shows a mesh bound to joints that way, so you can see what a game will do with it. The view
+names the mesh that differs most, and how far one of its points is from where the editor shows it.
+Put two views side by side, one with the item on, to compare them. When the difference is too large,
+take points out of the groups that matter least, or set the skin to blend linearly. Renders and
+exports do not read the item, and a rendered view leaves it out. A click still picks a mesh where
+the editor shows it.
 
 A joint is drawn as a ball, with a bone from it to each joint beneath it. A joint with no joint
 beneath it has one bone, of its own length. Click the ball or its bone to select the joint. While

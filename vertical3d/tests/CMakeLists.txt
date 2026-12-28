@@ -25,6 +25,7 @@ v3d_add_test(vertical3d
 	"view/ViewportStateTest.cxx"
 	"view/figure/FiguresTest.cxx"
 	"view/figure/ImagesTest.cxx"
+	"view/game/ReadoutTest.cxx"
 	"view/weight/MarksTest.cxx"
 
 	"scene/ItemTest.cxx"
@@ -33,6 +34,8 @@ v3d_add_test(vertical3d
 	"scene/SceneTest.cxx"
 	"scene/FiguresTest.cxx"
 	"scene/SlotsTest.cxx"
+	"scene/game/ShapesTest.cxx"
+	"scene/game/TranslationTest.cxx"
 	"scene/figure/RigsTest.cxx"
 	"scene/figure/SurfacesTest.cxx"
 	"scene/figure/TranslationTest.cxx"

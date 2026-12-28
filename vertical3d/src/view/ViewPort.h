@@ -7,6 +7,7 @@
 
 #include <api/render/realtime/canvas/Line.h>
 #include <api/type/camera/Camera.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/SelectMask.h>
@@ -48,7 +49,8 @@ class ViewPort final {
         JOINT_IN_FRONT = (1 << 6),  /**< not a kind of thing drawn, but that joints are drawn over the meshes **/
         SHOW_FIGURE = (1 << 7),     /**< the parts of the figures, and not their joints **/
         SHOW_OUTLINE = (1 << 8),    /**< the clips, the bounding boxes, the points and the paths of the figures **/
-        SHOW_WEIGHTS = (1 << 9)     /**< not a kind of thing drawn, but that meshes are drawn in the colours of their weights **/
+        SHOW_WEIGHTS = (1 << 9),    /**< not a kind of thing drawn, but that meshes are drawn in the colours of their weights **/
+        SHOW_GAME_SKINS = (1 << 10) /**< not a kind of thing drawn, but that skinned meshes are drawn as a game shows them **/
     } VisibleFilter;
 
     /**
@@ -110,6 +112,11 @@ class ViewPort final {
          * marked. A rendered view draws none, since its picture has none.
          **/
         bool weights = false;
+        /**
+         * Whether skinned meshes are drawn as a game shows them. A rendered view draws none so,
+         * since its picture is of the editor's.
+         **/
+        bool gameSkins = false;
         /**
          * Whether a selected curve, and an outline of a selected joint, shows its control points,
          * which it does under the Vertex and Handle masks.
@@ -292,9 +299,10 @@ class ViewPort final {
      * @param over where the joints drawn in front go, and the parts of a deformed mesh while they
      *        are picked. It is drawn over everything on the canvas, and is cleared first too. Null
      *        puts them on the canvas
+     * @param evaluation what the scene shows, or null for its own evaluation of the frame it is at
      **/
     void draw(const scene::Scene& scene, v3d::render::realtime::canvas::Line* canvas, selection::SelectMask mask = selection::SelectMask::Object,
-        v3d::render::realtime::canvas::Line* over = nullptr);
+        v3d::render::realtime::canvas::Line* over = nullptr, const scene::evaluation::Evaluation* evaluation = nullptr);
 
  private:
     std::string name_;

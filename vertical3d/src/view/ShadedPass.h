@@ -16,6 +16,7 @@
 #include <api/render/realtime/vulkan/frame/Ring.h>
 #include <api/render/realtime/vulkan/memory/Uploader.h>
 #include <vertical3d/src/render/DisplayColours.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -90,9 +91,10 @@ class ShadedPass final {
      * display says. The pass gets the depth bias the surfaces are drawn at. Anything submitted
      * to the pass after this draws over the surfaces.
      * @param weights which weights the meshes are drawn by, or null to draw them in their colours
+     * @param evaluation what the scene shows, or null for its own evaluation of the frame it is at
      **/
     void submit(const scene::Scene& scene, const ViewPort::Display& display, v3d::render::realtime::frame::Pass* pass,
-        const weight::Shown* weights = nullptr);
+        const weight::Shown* weights = nullptr, const scene::evaluation::Evaluation* evaluation = nullptr);
 
     /**
      * Let go of every upload no submit has drawn since the last call, so a mesh that has left
@@ -178,12 +180,13 @@ class ShadedPass final {
 
     /**
      * What tells the uploads apart: whose shape it is, by the geometry its item holds and the item
-     * when its deformers changed it, and the shading. The group is the one whose weights it is
-     * drawn by, or nothing for its colours.
+     * when its deformers changed it, whether that is as a game shows it, and the shading. The group
+     * is the one whose weights it is drawn by, or nothing for its colours.
      **/
     struct Key final {
         const v3d::brep::BRep* geometry = nullptr;
         unsigned int item = 0;
+        bool game = false;
         Shading shading = Shading::Smooth;
         std::optional<v3d::brep::Index> group{};
 

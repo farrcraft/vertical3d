@@ -5,11 +5,9 @@
 
 #include "ShapeNode.h"
 
-#include <api/brep/BRep.h>
-#include <api/brep/Index.h>
-#include <api/brep/Topology.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Kind.h>
+#include <vertical3d/src/scene/deform/Points.h>
 #include <vertical3d/src/scene/deform/Reference.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
@@ -26,8 +24,6 @@
 #include <span>
 #include <vector>
 
-#include <boost/make_shared.hpp>
-#include <boost/shared_ptr.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::node {
@@ -86,11 +82,7 @@ graph::Value ShapeNode::compute(const graph::Reads& reads) const {
         return graph::Value::of(authored);
     }
 
-    std::vector<glm::vec3> points;
-    points.reserve(authored->vertexCount());
-    for (v3d::brep::Index vertex = 0; vertex < authored->vertexCount(); ++vertex) {
-        points.push_back(authored->vertex(vertex)->point());
-    }
+    std::vector<glm::vec3> points = deform::pointsOf(*authored);
     std::vector<deform::Kind::Found> found = this->found(reads);
     std::size_t next = 0;
     for (const deform::Deformer& deformer : deformers) {
@@ -104,26 +96,7 @@ graph::Value ShapeNode::compute(const graph::Reads& reads) const {
         next += count;
     }
 
-    const boost::shared_ptr<v3d::brep::BRep> shape = boost::make_shared<v3d::brep::BRep>(*authored);
-    std::vector<bool> turned(shape->faceCount(), false);
-    for (v3d::brep::Index edge = 0; edge < shape->edgeCount(); ++edge) {
-        const v3d::brep::Index face = shape->edge(edge)->face();
-        const v3d::brep::Index vertex = shape->edge(edge)->vertex();
-        if (face < turned.size() && points[vertex] != authored->vertex(vertex)->point()) {
-            turned[face] = true;
-        }
-    }
-    for (v3d::brep::Index vertex = 0; vertex < shape->vertexCount(); ++vertex) {
-        shape->vertex(vertex)->point(points[vertex]);
-    }
-    for (v3d::brep::Index face = 0; face < shape->faceCount(); ++face) {
-        // a face squashed flat has no normal, and keeps the one it had
-        const glm::vec3 normal = turned[face] ? v3d::brep::newellNormal(*shape, face) : glm::vec3(0.0F);
-        if (normal != glm::vec3(0.0F)) {
-            shape->face(face)->normal(normal);
-        }
-    }
-    return graph::Value::of(Geometry(shape));
+    return graph::Value::of(deform::moved(*authored, points));
 }
 
 };  // namespace v3d::editor::scene::node

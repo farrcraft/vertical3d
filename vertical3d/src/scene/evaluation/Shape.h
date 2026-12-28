@@ -31,6 +31,7 @@ struct Shape final {
     struct Source final {
         boost::shared_ptr<const v3d::brep::BRep> geometry{};
         unsigned int item = 0;      /**< the item's id, or 0 for the geometry as it is held **/
+        bool game = false;          /**< whether it is the item's shape as a game shows it, and not the editor's **/
 
         bool operator==(const Source& other) const = default;
     };

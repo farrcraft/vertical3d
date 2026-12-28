@@ -88,6 +88,8 @@ that section to its version, and the section becomes the release's notes.
 - The editor has a brush that paints a mesh's weights by a drag in a view, from Modify > Paint
   Weights or B. [ and ] change its radius, Shift+[ and Shift+] its strength, and `brush.set()` its
   locks, limit and mirror.
+- The editor's View > Show > Skins as in a Game shows skinned meshes with four joints to a point,
+  blended linearly, and says how far that is from the editor's shape.
 - The editor exports skins to glTF and USD, with their joints, keys and weights. What does not move
   beneath a skin is baked into its mesh. A skin with another deformer after it is baked, and in USD
   so is one with a moving deformer beneath it. glTF gets a dual quaternion skin as a linear one, and

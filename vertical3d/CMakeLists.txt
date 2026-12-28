@@ -132,6 +132,10 @@ add_library("v3dlib_editor"
 	"src/scene/item/flat/outline/Point.h"
 	"src/scene/item/flat/outline/Polygon.h" "src/scene/item/flat/outline/Polygon.cxx"
 	"src/scene/item/flat/outline/Spot.h"
+	"src/scene/game/Difference.h"
+	"src/scene/game/Shapes.h" "src/scene/game/Shapes.cxx"
+	"src/scene/game/Source.h" "src/scene/game/Source.cxx"
+	"src/scene/game/Translation.h" "src/scene/game/Translation.cxx"
 	"src/scene/figure/Among.h"
 	"src/scene/figure/Look.h" "src/scene/figure/Look.cxx"
 	"src/scene/figure/Paint.h" "src/scene/figure/Paint.cxx"
@@ -179,6 +183,7 @@ add_library("v3dlib_editor"
 	"src/scene/deform/Kind.h" "src/scene/deform/Kind.cxx"
 	"src/scene/deform/Kinds.h" "src/scene/deform/Kinds.cxx"
 	"src/scene/deform/Motion.h"
+	"src/scene/deform/Points.h" "src/scene/deform/Points.cxx"
 	"src/scene/deform/Reference.h"
 	"src/scene/deform/Skin.h" "src/scene/deform/Skin.cxx"
 	"src/scene/deform/Skinning.h" "src/scene/deform/Skinning.cxx"
@@ -218,6 +223,7 @@ add_library("v3dlib_editor"
 	"src/view/Picture.h"
 	"src/view/bone/Figure.h" "src/view/bone/Figure.cxx"
 	"src/view/bone/Figures.h" "src/view/bone/Figures.cxx"
+	"src/view/game/Readout.h" "src/view/game/Readout.cxx"
 	"src/view/weight/Cursor.h" "src/view/weight/Cursor.cxx"
 	"src/view/weight/Marks.h" "src/view/weight/Marks.cxx"
 	"src/view/weight/Shown.h" "src/view/weight/Shown.cxx"
@@ -371,6 +377,7 @@ target_link_libraries("v3dlib_editor" PUBLIC
 	v3dlib_material
 	v3dlib_material_materialx
 	v3dlib_material_textures
+	v3dlib_model
 	v3dlib_moya
 	v3dlib_render
 	v3dlib_rib

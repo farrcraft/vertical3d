@@ -68,6 +68,13 @@ longer than about 0.2 s prints `0.00`, and the case fails. It failed for "large 
 Debug run of every suite at once, and passed when `moya_tools` ran alone. The case reads the
 rounded cell, so it cannot tell a slow trace from one that traced nothing.
 
+[] **`moya` can hang while it exits, after a stage is rendered.** It happened once, in a Debug run
+of every suite at once. The render was written and `main` had returned. Windows had ended the worker
+threads, and OpenUSD's cleanup of its library then waited in TBB for them with no limit. The case
+`the_paths_scenes_agree_with_their_rib_files` waits for the program, so the suite never ended. Have
+`moya` end without that cleanup or wait for OpenUSD's work before `main` returns, and give the
+suites a time limit in `ctest`.
+
 ## Known review findings
 
 Defects a review found that the change under review did not introduce.
@@ -123,6 +130,12 @@ test shows it yet.
 [] **A point with no weight in a weighted mesh lands at the rig's origin.** `docs/api/Animation.md`
 says that a point with no influences moves with its slot's joint. The code does so only when the
 whole mesh has no weights. A point whose weights are all zero should follow the slot's joint too.
+
+[] **A node between two joints loses its transform in the glTF loader.** `loader/Gltf.cpp` in
+`api/asset/media` takes the nearest joint above a joint as its parent, and the joint's rest from its
+own node alone. A group between the two that is moved, turned or scaled is left out, so the rig
+loads in the wrong pose. A clip's keys on such a group are left out too. Found by reading the code,
+and no test shows it yet.
 
 ## Offline rendering
 

@@ -98,7 +98,8 @@ void ViewCommands::registerCommands(CommandTable* table) const {
         { "grid", view::ViewPort::SHOW_GRID }, { "mesh", view::ViewPort::SHOW_MESH }, { "camera", view::ViewPort::SHOW_CAMERA },
         { "light", view::ViewPort::SHOW_LIGHT }, { "handle", view::ViewPort::SHOW_HANDLE }, { "joint", view::ViewPort::SHOW_JOINT },
         { "joint_in_front", view::ViewPort::JOINT_IN_FRONT }, { "figure", view::ViewPort::SHOW_FIGURE },
-        { "figure_outline", view::ViewPort::SHOW_OUTLINE }, { "weights", view::ViewPort::SHOW_WEIGHTS } }) {
+        { "figure_outline", view::ViewPort::SHOW_OUTLINE }, { "weights", view::ViewPort::SHOW_WEIGHTS },
+        { "game_skins", view::ViewPort::SHOW_GAME_SKINS } }) {
         display(table, std::string("view::show::") + name, [filter](const Places::Placed&, view::ViewPort* view) { view->show(filter, !view->shows(filter)); });
     }
     for (const control::chrome::Area::FixedView& fixed : control::chrome::Area::fixedViews()) {

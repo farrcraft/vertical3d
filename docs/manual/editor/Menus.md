@@ -167,6 +167,7 @@ Every item acts on one view, and each view keeps its own settings.
 | Show > Figure | | Shows or hides the parts of cut-out figures |
 | Show > Figure Outline | | Shows or hides the clips, bounding boxes, points and paths of cut-out figures |
 | Show > Weights | | Draws meshes in the colours of their weights, or in their own colours |
+| Show > Skins as in a Game | | Shows skinned meshes as a game does, with how far that is from the editor's shape, or as the editor does |
 | Show > Handle | H | Shows or hides the manipulator and a curve's Bezier handles |
 | Show > Grid | G | Shows or hides the construction grid |
 | Navigate > Truck, Dolly, Zoom, Orbit, Pitch | | Makes a left drag with no key held move the camera that way, until the item is chosen again or a manipulator is chosen |
@@ -244,6 +245,6 @@ A viewport's header has four more menus. Each acts on that view, whatever view i
 | Camera | The camera the view shows, such as Front | The View menu's Camera items |
 | Shading | How the view draws: Flat, Smooth, Rendered, Wireframe or Points | The View menu's Shading items |
 | Mask | The select mask in use, such as Object | The Select menu's masks |
-| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights, Joints, Joints in Front, Figures, Figure Outlines, Weights and Handles, as on the View menu's Show submenu |
+| Overlays | Shown as an icon | Grid, Meshes, Cameras, Lights, Joints, Joints in Front, Figures, Figure Outlines, Weights, Skins as in a Game and Handles, as on the View menu's Show submenu |
 
 The name of the camera menu is set on a pill while its area is active.

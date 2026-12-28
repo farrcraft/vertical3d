@@ -34,7 +34,9 @@
 #include <vertical3d/src/manipulator/Manipulator.h>
 #include <vertical3d/src/manipulator/Screen.h>
 #include <vertical3d/src/manipulator/Target.h>
+#include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/control/chrome/Area.h>
 #include <vertical3d/src/control/chrome/DividerHint.h>
@@ -56,6 +58,7 @@
 #include <vertical3d/src/view/figure/Outline.h>
 #include <vertical3d/src/view/figure/Pass.h>
 #include <vertical3d/src/view/figure/Traced.h>
+#include <vertical3d/src/view/game/Readout.h>
 #include <vertical3d/src/view/weight/Cursor.h>
 #include <vertical3d/src/view/weight/Marks.h>
 #include <vertical3d/src/view/weight/Shown.h>
@@ -594,9 +597,16 @@ void Renderer::retire(v3d::render::realtime::frame::Frame* frame, const std::vec
 
 /**
  **/
-void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas) const {
+const scene::evaluation::Evaluation* Renderer::gameShapes(const scene::Scene& scene, const view::ViewPort& view) {
+    return view.visible().gameSkins ? &game_.of(scene) : nullptr;
+}
+
+/**
+ **/
+void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas,
+    const scene::evaluation::Evaluation* shown) const {
     if (weights_ && weights_->in(view)) {
-        view::weight::mark(scene, *weights_, canvas);
+        view::weight::mark(scene, *weights_, canvas, shown);
     }
 }
 
@@ -634,8 +644,9 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         // test. On the scene's canvas they would be in the depth tested pass, where the grid's
         // axis lines hide a handle in their plane, and a mesh's surface hides a joint or a part
         // inside it
-        view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index]);
-        markWeights(scene, *view, &canvases->scenes[index]);
+        const scene::evaluation::Evaluation* const shown = gameShapes(scene, *view);
+        view->draw(scene, &canvases->scenes[index], mask, &canvases->handles[index], shown);
+        markWeights(scene, *view, &canvases->scenes[index], shown);
         const bool parts = figures_ && parts_ && view->visible(mask).figures;
         if (parts) {
             view::figure::outline(figures_->of(scene), view::figure::toward(*view->camera(), view::figure::OVER_PARTS),
@@ -700,7 +711,8 @@ void Renderer::drawSurfaces(const scene::Scene& scene, const view::ViewPort& vie
         } else if (rendered) {
             surfaces.shading = view::Shading::Smooth;
         }
-        shaded_->submit(scene, surfaces, pass, weights_ && weights_->in(view) ? weights_.get() : nullptr);
+        shaded_->submit(scene, surfaces, pass, weights_ && weights_->in(view) ? weights_.get() : nullptr,
+            gameShapes(scene, view));
     }
     if (found != pictures_.end() && engine_.quads()) {
         drawPicture(view, found->second, canvas, pass);
@@ -736,10 +748,15 @@ void Renderer::drawOverlays(v3d::render::realtime::canvas::Canvas* canvas, v3d::
     const view::OverlayMetrics metrics = overlay();
     const v3d::ui::paint::Type type(screen.text(), look.text, v3d::ui::paint::Weight::SemiBold);
     const glm::vec2& cursor = pointer.cursor();
+    const v3d::ui::paint::Dressing& dress = std::as_const(screen.components()).dressing();
+    const view::game::Look plate{ .plate = dress.panel, .text = dress.text, .padding = look.text / 2.0F, .radius = dress.radius,
+        .top = metrics.top, .right = (metrics.margin + metrics.gizmo + metrics.ball) * 2.0F };
+    const std::vector<std::string> said = view::game::lines(game_.difference(), scene_ ? scene_->length() : scene::Length::Metre);
     for (const boost::shared_ptr<view::ViewPort>& view : views.shown()) {
         const glm::vec4& region = view->region();
         const bool over = cursor.x >= region.x && cursor.x < region.x + region.z && cursor.y >= region.y && cursor.y < region.y + region.w;
         drawPassepartout(canvas, *view, look);
+        view::game::draw(canvas, *view, said, plate, type.in(v3d::ui::paint::Weight::Regular));
         drawOverlay(canvas, *view, metrics, look, type, over ? std::optional<glm::vec2>(cursor) : std::nullopt);
     }
 }

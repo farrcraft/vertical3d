@@ -1166,6 +1166,32 @@ Cases hold the translation to a skeleton worked out by hand, joint by joint and 
 export. [M8](../roadmap/production/m08-ConstraintsIkAndClips.md)'s constraints solve on what this
 step makes.
 
+**State, 2026-12-27: done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. The rules
+are in [Scene.md](../editor/Scene.md#skins-as-a-game-shows-them).
+
+* **The translation** is `src/scene/game/Translation`, made from a `game::Source`. It covers each
+  whole skeleton, not only the bound joints. It rests at `Joint::rest()`, and what moves the items
+  above a topmost joint is in that joint's pose, because an engine's root stays still.
+* **The shapes** are `game::Shapes`, made by `animation::palette()` from what
+  `exchange::skinnedBy()` gives an export. A mesh whose last deformer is not a skin is left as the
+  editor shows it, since an export bakes it.
+* **The switch** is `ViewPort::SHOW_GAME_SKINS`, `view::show::game_skins` in the menus. The view's
+  top left corner says how far the two differ and on which mesh, by `src/view/game/Readout`.
+* **One bind for each joint.** The readout counts the meshes bound to a joint by another matrix than
+  a mesh before them, which is step 1's note on the engine.
+* `deform::pointsOf()` and `deform::moved()` were taken out of `ShapeNode`, for the game's shapes to
+  share.
+
+For later steps:
+
+* **Step 18**: a file's rest is where the item is held. It equals the translation's when no joint
+  is held in an unkeyed pose. The asset loader leaves out the transform of a node that stands
+  between two joints and is not one, so a rig with a group between joints loads wrong. It also
+  reads one skin of a file. The game shapes are found again at each frame, with no cache of the
+  skin's influences, which is worth measuring.
+* **Step 19 and M8**: `Translation::items` names the item of each joint, to put a solved pose back.
+* A click still picks a mesh by the editor's shape, in `src/tool/Picker`.
+
 ### Step 15 — hdMoya reads UsdSkel
 
 A USD stage with a `SkelRoot` renders deformed through moya's Hydra delegate, in `moya.exe` and in
