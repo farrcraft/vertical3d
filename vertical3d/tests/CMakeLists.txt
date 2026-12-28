@@ -53,6 +53,7 @@ v3d_add_test(vertical3d
 	"scene/exchange/ExportTest.cxx"
 	"scene/exchange/ExportDeformedTest.cxx"
 	"scene/exchange/ExportJointTest.cxx"
+	"scene/exchange/ExportSkinTest.cxx"
 	"scene/exchange/FitTest.cxx"
 	"scene/exchange/ImportSkinTest.cxx"
 	"scene/graph/GraphTest.cxx"

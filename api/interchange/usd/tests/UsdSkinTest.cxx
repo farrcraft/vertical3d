@@ -27,6 +27,7 @@
 #include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdSkel/animation.h>
 #include <pxr/usd/usdSkel/bakeSkinning.h>
+#include <pxr/usd/usdSkel/bindingAPI.h>
 #include <pxr/usd/usdSkel/root.h>
 #include <pxr/usd/usdSkel/skeleton.h>
 
@@ -394,6 +395,29 @@ BOOST_AUTO_TEST_CASE(usd_two_skins_move_one_mesh_test) {
     checkPlaces(read, scene, "Twin");
     checkBaked("written/skinned_twins.usda", scene, { { "Body", "/root/Rig/Body" }, { "Twin", "/root/Twin" } });
     BOOST_CHECK(pxr::UsdStage::Open("written/skinned_twins.usda")->GetPrimAtPath(pxr::SdfPath("/root")).IsA<pxr::UsdSkelRoot>());
+}
+
+/**
+ * A mesh skinned by dual quaternions says so. One that follows the same skeleton by the linear
+ * method says nothing, and each is read back with its own.
+ **/
+BOOST_AUTO_TEST_CASE(usd_writes_how_a_skin_blends_test) {
+    Scene scene = following();
+    Node twin = holding("Twin", 0, { 0.0F, 1.0F }, 2.0F);
+    twin.skin = 1;
+    scene.nodes.push_back(twin);
+    scene.skins.push_back(scene.skins[0]);
+    scene.skins[1].method = Skin::Method::DualQuaternion;
+    BOOST_CHECK(writeFile(scene, "written/skinned_methods.usda").empty());
+
+    const pxr::UsdStageRefPtr stage = pxr::UsdStage::Open("written/skinned_methods.usda");
+    BOOST_CHECK_EQUAL(countOf<pxr::UsdSkelSkeleton>(stage), 1U);
+    const auto said = [&stage](const char* path) { return pxr::UsdSkelBindingAPI(stage->GetPrimAtPath(pxr::SdfPath(path))).GetSkinningMethodAttr().HasAuthoredValue(); };
+    BOOST_CHECK(said("/root/Twin"));
+    BOOST_CHECK(!said("/root/Rig/Body"));
+    const Scene read = readFile("written/skinned_methods.usda").scene;
+    BOOST_CHECK(skinOf(read, "Twin").method == Skin::Method::DualQuaternion);
+    BOOST_CHECK(skinOf(read, "Body").method == Skin::Method::Linear);
 }
 
 /**

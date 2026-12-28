@@ -8,8 +8,6 @@
 #include <api/brep/Index.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/Triangulation.h>
-#include <api/brep/weight/Edit.h>
-#include <api/brep/weight/Groups.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/gltf/Gltf.h>
 #include <api/interchange/Imported.h>
@@ -27,7 +25,6 @@
 #include <vertical3d/src/scene/exchange/Corners.h>
 #include <vertical3d/src/scene/exchange/Deformation.h>
 #include <vertical3d/src/scene/exchange/Export.h>
-#include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
@@ -199,7 +196,7 @@ void checkPlayed(const Bench& bench, const Export& exported, const Within& withi
 
 /** How far a baked point of a bench's cube may be off. **/
 float reach(const Bench& bench) {
-    return Deformation(*bench.cube, bench.scene.curves(bench.cube->id()), asTargets(), 24.0F).reach();
+    return Deformation(bench.scene, *bench.cube, bench.cube->deformers(), asTargets()).reach();
 }
 
 std::vector<std::string> targetsOf(const interchange::Mesh& mesh) {
@@ -401,33 +398,6 @@ BOOST_AUTO_TEST_CASE(a_moving_bend_takes_the_blend_shapes_beneath_it) {
     BOOST_CHECK_EQUAL(usd.baked.size(), 3U);
     BOOST_CHECK(usd.scene.meshes[0].targets.empty() && usd.scene.weightKeys.empty());
     checkPlayed(bench, usd, { .point = 0.0F, .normal = ROUNDING });
-}
-
-/**
- * A deformer that reads other items is left out with a note, and the others are baked without it.
- **/
-BOOST_AUTO_TEST_CASE(a_skin_is_left_out_with_a_note) {
-    for (const Baking& each : { asTargets(), asPoints() }) {
-        Bench bench;
-        BOOST_REQUIRE(v3d::brep::weight::addGroup(*bench.cube->geometry(), "Bone").has_value());
-        BOOST_REQUIRE(v3d::brep::weight::set(*bench.cube->geometry(), { 0 }, 0, 1.0F, {}).has_value());
-        bench.cube->geometry()->touch();
-        const auto joint = boost::make_shared<scene::item::Joint>();
-        bench.scene.add(joint);
-        bench.bend<Offset>(3, "Aside", "x", 5.0F);
-        Stack stack = bench.cube->deformers();
-        stack.add({ .id = 4, .name = "Skin", .kind = bench.scene.kinds().named("skin"),
-            .skinning = { .binds = { { .group = "Bone", .joint = joint->documentId() } } } });
-        BOOST_REQUIRE(bench.scene.deformers(bench.cube->id(), stack));
-        joint->translation(glm::vec3(0.0F, 9.0F, 0.0F));
-        BOOST_CHECK_CLOSE(pointsOf(*bench.scene.evaluate(1.0F).shape(*bench.cube).geometry).front().y, pointsOf(*bench.cube->geometry()).front().y + 9.0F, 0.001F);
-
-        const Export exported = scene::exchange::exportScene(bench.scene, each);
-        BOOST_CHECK((exported.baked == std::vector<std::string>{ "deformer Aside of mesh Cube is baked into its points", "deformer Skin of mesh Cube is left out" }));
-        BOOST_REQUIRE_EQUAL(exported.scene.meshes.size(), 1U);
-        const glm::vec3 first = exported.scene.meshes[0].points.front();
-        BOOST_CHECK_SMALL(glm::distance(first, pointsOf(*bench.cube->geometry()).front() + glm::vec3(5.0F, 0.0F, 0.0F)), 1e-5F);
-    }
 }
 
 /**

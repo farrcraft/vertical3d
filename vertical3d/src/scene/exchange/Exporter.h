@@ -11,9 +11,11 @@
 #include <api/interchange/Channel.h>
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
+#include <api/interchange/mesh/Influence.h>
 #include <api/interchange/mesh/Slot.h>
 #include <api/interchange/Node.h>
 #include <api/material/Id.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -22,6 +24,7 @@
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -31,9 +34,11 @@
 #include <vector>
 
 #include "Baking.h"
+#include "Bending.h"
 #include "Deformed.h"
 #include "Export.h"
 #include "Keys.h"
+#include "Skinned.h"
 
 #include <glm/ext/quaternion_float.hpp>
 #include <glm/vec4.hpp>
@@ -106,9 +111,31 @@ class Exporter final {
 
     /**
      * The index of the mesh an item shows, made the first time an item shows its geometry with its
-     * materials and its targets. An item with a baked deformer has a mesh of its own.
+     * materials, its targets and its influences. An item with a baked deformer has a mesh of its
+     * own.
      **/
-    std::size_t mesh(const item::Mesh& item, Deformed deformed);
+    std::size_t mesh(const item::Mesh& item, Deformed deformed, const std::vector<v3d::interchange::mesh::Influences>& influences);
+
+    /**
+     * Put what a mesh item's deformers do into what the format holds: a skin it can be written
+     * with, and the rest baked beneath it.
+     *
+     * @param skinned set to the skin, or to nothing when there is none or it was baked
+     **/
+    Deformed deformed(const item::Mesh& item, std::optional<Skinned>* skinned);
+
+    /**
+     * Note where a skin that is written shows another shape in the format than in the editor.
+     *
+     * @param scaled whether a joint is scaled from where it was bound
+     **/
+    void noteMethod(const item::Mesh& item, std::size_t place, bool scaled, Bending* bending);
+
+    /**
+     * Give each node of dressed_ its skin, once every joint has its node. Skins that are the same
+     * are one.
+     **/
+    void addSkins();
 
     /**
      * A geometry as an interchange mesh with no slots, its faces wound counter-clockwise.
@@ -156,6 +183,19 @@ class Exporter final {
      **/
     static Pose poseAt(const item::Item& item, const Curves& curves, float frame);
 
+    /** A node whose mesh wears a skin. **/
+    struct Dressed final {
+        std::size_t node;
+        std::string name;   /**< the skin's **/
+        deform::Skinning::Method method;
+        std::vector<Skinned::Joint> joints;
+    };
+
+    /**
+     * What a skin is called: the name of the joint at the top of the first one's chain.
+     **/
+    std::string skeletonOf(const Skinned& skinned) const;
+
     const Scene& scene_;
     Baking baking_;
     float rate_;
@@ -163,6 +203,8 @@ class Exporter final {
     std::unordered_map<const v3d::brep::BRep*, std::vector<Made>> meshes_;
     std::unordered_set<const v3d::brep::BRep*> noted_;
     std::map<v3d::material::Id, std::size_t> materials_;
+    std::vector<Dressed> dressed_;
+    std::unordered_map<std::int64_t, std::size_t> nodes_;   // of each item, by its document id
     Export export_;
 };
 

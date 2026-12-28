@@ -8,6 +8,7 @@
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Influence.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/skin/Skin.h>
 #include <api/interchange/usd/internal/Marks.h>
 #include <api/interchange/usd/internal/shape/Points.h>
 #include <api/interchange/usd/internal/shape/ShapeWriter.h>
@@ -34,6 +35,7 @@
 #include <pxr/usd/usdSkel/bindingAPI.h>
 #include <pxr/usd/usdSkel/root.h>
 #include <pxr/usd/usdSkel/skeleton.h>
+#include <pxr/usd/usdSkel/tokens.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -244,6 +246,11 @@ void SkelWriter::dress(const pxr::UsdPrim& mesh, std::size_t node) {
     binding.CreateGeomBindTransformAttr().Set(toUsd(dress.place));
     binding.CreateJointIndicesPrimvar(false, static_cast<int>(most)).Set(indices);
     binding.CreateJointWeightsPrimvar(false, static_cast<int>(most)).Set(weights);
+    if (scene_.skins[*scene_.nodes[node].skin].method == skin::Skin::Method::DualQuaternion) {
+        // the analyser sees a leak where a race for the token table is lost
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks)
+        binding.CreateSkinningMethodAttr().Set(pxr::UsdSkelTokens->dualQuaternion);
+    }
     meshes_[node] = mesh.GetPath();
 }
 

@@ -13,7 +13,7 @@
 namespace v3d::editor::scene::exchange {
 
 /**
- * How a scene is made for a format that has no deformers.
+ * How a scene is made for a format that has no deformers but skins and blend shapes.
  **/
 struct Baking final {
     /**
@@ -29,6 +29,14 @@ struct Baking final {
      * An empty function says none is.
      **/
     std::function<bool(const deform::Kind&)> blends{};
+
+    /**
+     * @return whether the format says how a skin blends its joints. USD does, which is given points
+     *         at each frame. glTF, which is given targets, has only the linear method
+     **/
+    bool methods() const noexcept {
+        return motion == Motion::Points;
+    }
 };
 
 };  // namespace v3d::editor::scene::exchange

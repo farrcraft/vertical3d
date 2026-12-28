@@ -48,6 +48,7 @@ using v3d::interchange::Imported;
 using v3d::interchange::Mesh;
 using v3d::interchange::Node;
 using v3d::interchange::Scene;
+using v3d::interchange::skin::Skin;
 using v3d::interchange::mesh::Influences;
 using v3d::interchange::test::blended;
 using v3d::interchange::test::checkNear;
@@ -239,6 +240,23 @@ BOOST_AUTO_TEST_CASE(gltf_writes_the_four_largest_influences_test) {
     BOOST_CHECK_CLOSE(kept[0].weight, 0.25F, 0.01F);
     BOOST_CHECK_CLOSE(kept[1].weight, 0.5F, 0.01F);
     BOOST_CHECK_CLOSE(kept[2].weight + kept[3].weight, 0.25F, 0.01F);
+}
+
+/**
+ * glTF has only the linear method, so a dual quaternion skin is written as a linear one, with one
+ * note however many nodes wear it.
+ **/
+BOOST_AUTO_TEST_CASE(gltf_writes_every_skin_as_linear_test) {
+    Scene scene = following();
+    scene.skins[0].method = Skin::Method::DualQuaternion;
+    Node twin = v3d::interchange::test::holding("Twin", 0, { 0.0F, 1.0F }, 2.0F);
+    twin.skin = 0;
+    scene.nodes.push_back(twin);
+
+    const std::vector<std::string> notes = writeFile(scene, "written/skinned_dual.glb");
+
+    BOOST_CHECK((notes == std::vector<std::string>{ "skin BodySkin blends its joints by dual quaternions, and is written as a linear one" }));
+    BOOST_CHECK(readFile("written/skinned_dual.glb").scene.skins.at(0).method == Skin::Method::Linear);
 }
 
 /**

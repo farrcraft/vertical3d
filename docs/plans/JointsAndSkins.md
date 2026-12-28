@@ -138,7 +138,7 @@ the owner chooses before the record is drafted.
 | [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | done |
 | [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | done |
 | [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334, 0336 | done |
-| [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange` | 0333 | open |
+| [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange`, `api/interchange` | 0333, 0336 | done |
 | [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | open |
 | [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | done |
 | [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | open |
@@ -1097,6 +1097,32 @@ cannot.
 
 Cases export each order of stack in both formats, and read each back into the editor within the
 set distance.
+
+**State, 2026-12-27: done, but for one question that is open for the owner.** `v3dtest_vertical3d`,
+`v3dtest_vertical3d_device` and the four `v3dtest_interchange` suites pass. The rules are under
+Skins in an export in `docs/editor/Files.md`, and under the two writers in
+`docs/api/Interchange.md`.
+
+* **Files.** New are `Bending` and `Skinned` in `src/scene/exchange`, and the cases in
+  `tests/scene/exchange/ExportSkinTest.cxx`. `Baking`, `Deformation` and `Exporter` there changed,
+  with `SkelWriter` and `SkinWriter` in `api/interchange` and the skin suites of both.
+* **What each format holds together.** Both play targets and then one skin. glTF therefore keeps a
+  skin over fitted targets. USD does not keep one over points at each frame, so there the skin is
+  baked with what moves beneath it. Of two skins the last is kept in glTF, and both are baked in
+  USD.
+* **A blend shape that runs after the skin.** Neither format plays that order. The owner chose on
+  2026-12-27 to keep both. The blend shape is written beneath the skin, turned back through it at
+  the frame of its greatest weight. A note gives the greatest distance from the editor's shape.
+  Maya's Shape Inverter makes the same conversion. The choice amends record 0333, and its own
+  record is not written yet. The older rule is in the code until step 9 of EvaluationAndDeformers
+  makes blend shapes: the skin is baked and glTF keeps the blend shape, while USD bakes both.
+* **A deformer that reads other items is now baked**, a lattice or a wrap as well as a skin, since
+  `Bending` finds what it reads at each frame. Steps 10 and 11 of EvaluationAndDeformers need
+  nothing more here than that `Kind::references()` names it.
+* **A stage holds keys on the timeline's frames alone**, so a motion keyed before the first of them
+  is cut there in USD. That was so before this step.
+* **`src/scene/exchange` holds 15 headers**, which is the limit.
+* **Not checked**: the editor was not opened to export a skin.
 
 ### Step 14 — The skin as a game plays it
 

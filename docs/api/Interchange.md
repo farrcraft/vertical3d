@@ -97,8 +97,7 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   - A mesh's targets move a point before its joints do.
   - `Skin::method` is how the joints are blended. `Linear`, the default, is the sum above.
     `DualQuaternion` averages the joints' turns and moves by the same shares instead, which keeps
-    the volume of a twist. The writers do not write the method, so a file they make holds every skin
-    as a linear one.
+    the volume of a twist. USD holds the method. glTF has only the linear one.
   - `skin::fits()` says whether a skin can move a mesh. Each joint must be a node of the scene and
     be there once, and the mesh must have a list for each point that names no other joint.
 - **Materials.** Each is a `material::Material`, as [Materials.md](Materials.md) describes one, with
@@ -355,7 +354,8 @@ What it writes:
   mesh has its own `weights`, and the mesh has the first node's, for a reader that takes only those.
 - **Skins.** Each skin a node wears, with its joints and their matrices. `JOINTS_0` and `WEIGHTS_0`
   hold the four largest influences of each point, with weights that sum to one, since many readers
-  take one set alone. A note says how many of a mesh's points had more. glTF asks for three things a
+  take one set alone. A note says how many of a mesh's points had more. A dual quaternion skin is
+  written as a linear one, with a note. glTF asks for three things a
   scene does not have, and the writer adds each only where it is needed:
   - glTF places a skinned mesh by its joints alone. A node that has a parent, or a placement that
     is keyed or is not the identity, therefore stays where it is without its mesh. A node added at
@@ -742,6 +742,8 @@ What it writes:
     its own. A skin that binds one at another pose has a second skeleton beside the first, of the
     same joints and the same animation.
   - Every influence is written, and a point's weights are divided by their sum.
+  - A mesh whose skin blends by dual quaternions has a `skinningMethod` of `dualQuaternion`. Meshes
+    that follow one skeleton can each have their own method.
   - The lowest prim that holds the skeleton and all its meshes is a `SkelRoot`. It is `root` itself
     when they have no node in common.
   - A joint is no prim. When it holds something, is hidden, or has a node beneath it that is no

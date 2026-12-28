@@ -64,9 +64,15 @@ struct Export final {
  * channel is the part's value on every frame from its first key to its last, as linear keys. A
  * rotation is a quaternion, which turns the short way between frames.
  *
- * A mesh item's deformers are written as Deformation says. A blend shape is a target with its
+ * A skin that runs after a mesh item's other deformers is written as a skin that names the joints'
+ * nodes. In a format that is given points at each frame it is so only when what is baked beneath it
+ * does not move. A format that has only the linear method is given a dual quaternion skin as a
+ * linear one, and a note says how far apart the two are.
+ *
+ * A mesh item's other deformers are written as Deformation says. A blend shape is a target with its
  * weight where it can be. Any other is baked into the mesh, into its points at each frame or into
- * fitted targets, and the item then has a mesh of its own.
+ * fitted targets, and the item then has a mesh of its own. A skin that is not written as one is
+ * baked in the same way, and its joints are written all the same.
  *
  * Every length is put into metres from the scene's unit.
  *

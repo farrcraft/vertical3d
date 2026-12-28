@@ -50,6 +50,15 @@ void SkinWriter::plan(std::vector<std::string>* notes) {
             return point < mesh.points.size() && mesh.influences[point].empty();
         }));
     }
+    std::set<std::size_t> dual;
+    for (std::size_t index = 0; index < scene_.nodes.size(); index++) {
+        if (worn_[index] && scene_.skins[*scene_.nodes[index].skin].method == skin::Skin::Method::DualQuaternion) {
+            dual.insert(*scene_.nodes[index].skin);
+        }
+    }
+    for (const std::size_t skin : dual) {
+        notes->push_back("skin " + scene_.skins[skin].name + " blends its joints by dual quaternions, and is written as a linear one");
+    }
     for (std::size_t index = 0; index < scene_.meshes.size(); index++) {
         const Mesh& mesh = scene_.meshes[index];
         const auto lost = std::ranges::count_if(mesh.influences, [](const mesh::Influences& influences) { return influences.size() > rig::write::Weighed::MOST; });

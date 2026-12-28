@@ -22,15 +22,18 @@
 #include <api/interchange/Light.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/Attribute.h>
+#include <api/interchange/mesh/Influence.h>
 #include <api/interchange/mesh/Slot.h>
 #include <api/interchange/Node.h>
 #include <api/interchange/Rescale.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/skin/Skin.h>
 #include <api/material/Input.h>
 #include <api/material/Material.h>
 #include <api/material/Texture.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
+#include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -49,6 +52,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <format>
 #include <limits>
 #include <map>
 #include <optional>
@@ -61,11 +65,13 @@
 #include <vector>
 
 #include "Baking.h"
+#include "Bending.h"
 #include "Corners.h"
 #include "Deformation.h"
 #include "Deformed.h"
 #include "Export.h"
 #include "Keys.h"
+#include "Skinned.h"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/shared_ptr.hpp>
@@ -263,6 +269,8 @@ Export Exporter::run() {
         push(scene_.children(next.item->id()), node, turned(*next.item) ? halfTurn() : glm::identity<glm::quat>());
     }
 
+    addSkins();
+
     const double metres = scene::metres(scene_.length());
     if (metres != 1.0) {
         v3d::interchange::rescale(&export_.scene, static_cast<float>(metres));
@@ -383,6 +391,7 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
     }
     const std::size_t index = made.nodes.size();
     made.nodes.push_back(std::move(node));
+    nodes_.emplace(item.documentId(), index);
 
     const Curves curves = scene_.curves(item.id());
     if (!curves.empty()) {
@@ -412,22 +421,111 @@ void Exporter::noteFlat(const item::flat::Joint& joint) {
 /**
  **/
 void Exporter::addMesh(const item::Mesh& item, std::size_t index, interchange::Node* node) {
-    Deformed deformed{ .rest = item.geometry() };
-    if (std::ranges::any_of(item.deformers().deformers(), &deform::Deformer::on)) {
-        deformed = Deformation(item, scene_.curves(item.id()), baking_, rate_).run();
-    }
+    std::optional<Skinned> skinned;
+    Deformed deformed = this->deformed(item, &skinned);
     export_.baked.insert(export_.baked.end(), deformed.baked.begin(), deformed.baked.end());
     node->weights = std::move(deformed.weights);
     if (deformed.weightKeys) {
         deformed.weightKeys->node = index;
         export_.scene.weightKeys.push_back(std::move(*deformed.weightKeys));
     }
-    node->mesh = mesh(item, std::move(deformed));
+    node->mesh = mesh(item, std::move(deformed), skinned ? skinned->influences : std::vector<interchange::mesh::Influences>());
+    if (skinned) {
+        const deform::Skinning::Method method = item.deformers().deformers()[skinned->place].skinning.method;
+        dressed_.push_back({ .node = index, .name = skeletonOf(*skinned),
+            .method = baking_.methods() ? method : deform::Skinning::Method::Linear, .joints = std::move(skinned->joints) });
+    }
 }
 
 /**
  **/
-std::size_t Exporter::mesh(const item::Mesh& item, Deformed deformed) {
+Deformed Exporter::deformed(const item::Mesh& item, std::optional<Skinned>* skinned) {
+    const auto running = [](const deform::Stack& stack) { return std::ranges::any_of(stack.deformers(), &deform::Deformer::on); };
+    const deform::Stack stack = working(scene_, item);
+    *skinned = skinnedBy(scene_, item, stack);
+    if (*skinned) {
+        const std::size_t place = (*skinned)->place;
+        Bending bending(scene_, item, stack);
+        const Skinned::Stretch stretch = stretchOf(bending, place);
+        deform::Stack beneath = stack;
+        beneath.enable(stack.deformers()[place].id, false);
+        Deformed made{ .rest = item.geometry() };
+        if (running(beneath)) {
+            made = Deformation(scene_, item, beneath, baking_, stretch.most).run();
+        }
+        // a reader need not move by a skin the points a mesh has at each frame
+        if (made.pointKeys.empty()) {
+            noteMethod(item, place, stretch.scaled, &bending);
+            return made;
+        }
+        skinned->reset();
+    }
+    return running(stack) ? Deformation(scene_, item, stack, baking_).run() : Deformed{ .rest = item.geometry() };
+}
+
+/**
+ **/
+void Exporter::noteMethod(const item::Mesh& item, std::size_t place, bool scaled, Bending* bending) {
+    const deform::Deformer& skin = item.deformers().deformers()[place];
+    if (skin.skinning.method == deform::Skinning::Method::Linear) {
+        return;
+    }
+    const std::string which = "skin " + skin.name + " of mesh " + item.name() + " blends its joints by dual quaternions";
+    if (!baking_.methods()) {
+        export_.notes.push_back(which + ", which the format does not, so it is written as a linear skin. A point is at most " +
+            std::format("{:.3g} {}", betweenMethods(bending, place), symbol(scene_.length())) + " from where the editor shows it");
+    } else if (scaled) {
+        export_.notes.push_back(which + " and a joint is scaled from where it was bound, so another program can show the mesh a little differently");
+    }
+}
+
+/**
+ **/
+std::string Exporter::skeletonOf(const Skinned& skinned) const {
+    const auto found = std::ranges::find(scene_.items(), skinned.joints.front().item, [](const boost::shared_ptr<item::Item>& each) { return each->documentId(); });
+    std::string name = (*found)->name();
+    for (const boost::shared_ptr<item::Item>& above : scene_.ancestors((*found)->id())) {
+        if (above->kind() != item::Item::Kind::Joint) {
+            break;
+        }
+        name = above->name();
+    }
+    return name;
+}
+
+/**
+ **/
+void Exporter::addSkins() {
+    interchange::Scene& made = export_.scene;
+    for (const Dressed& dressed : dressed_) {
+        interchange::skin::Skin skin{ .name = dressed.name };
+        if (dressed.method == deform::Skinning::Method::DualQuaternion) {
+            skin.method = interchange::skin::Skin::Method::DualQuaternion;
+        }
+        for (const Skinned::Joint& joint : dressed.joints) {
+            std::size_t node = nodes_.at(joint.item);
+            if (std::ranges::contains(skin.joints, node, &interchange::skin::Skin::Joint::node)) {
+                // a skin names a node once, so a joint bound at two poses has a second node that
+                // stands where it does
+                interchange::Node again;
+                again.name = made.nodes[node].name;
+                again.parent = node;
+                node = made.nodes.size();
+                made.nodes.push_back(std::move(again));
+            }
+            skin.joints.push_back({ .node = node, .inverseBind = joint.matrix });
+        }
+        const auto same = std::ranges::find(made.skins, skin);
+        made.nodes[dressed.node].skin = static_cast<std::size_t>(same - made.skins.begin());
+        if (same == made.skins.end()) {
+            made.skins.push_back(std::move(skin));
+        }
+    }
+}
+
+/**
+ **/
+std::size_t Exporter::mesh(const item::Mesh& item, Deformed deformed, const std::vector<interchange::mesh::Influences>& influences) {
     const v3d::brep::BRep& geometry = *item.geometry();
     std::vector<interchange::mesh::Slot> slots;
     for (const std::string& slot : geometry.slots()) {
@@ -437,7 +535,8 @@ std::size_t Exporter::mesh(const item::Mesh& item, Deformed deformed) {
     std::vector<Made>& made = meshes_[&geometry];
     const bool shared = deformed.baked.empty();
     const auto found = std::ranges::find_if(made, [&](const Made& each) {
-        return each.slots == slots && export_.scene.meshes[each.mesh].targets == deformed.targets;
+        const interchange::Mesh& mesh = export_.scene.meshes[each.mesh];
+        return each.slots == slots && mesh.targets == deformed.targets && mesh.influences == influences;
     });
     if (shared && found != made.end()) {
         return found->mesh;
@@ -446,6 +545,7 @@ std::size_t Exporter::mesh(const item::Mesh& item, Deformed deformed) {
     interchange::Mesh mesh = meshOf(*deformed.rest, item.name(), noted_.insert(&geometry).second);
     mesh.targets = std::move(deformed.targets);
     mesh.pointKeys = std::move(deformed.pointKeys);
+    mesh.influences = influences;
     if (!slots.empty()) {
         mesh.slots = slots;
         for (v3d::brep::Index face = 0; face < geometry.faceCount(); face++) {

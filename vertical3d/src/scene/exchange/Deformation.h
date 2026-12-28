@@ -10,7 +10,6 @@
 #include <api/interchange/mesh/Target.h>
 #include <api/interchange/WeightKeys.h>
 #include <vertical3d/src/scene/deform/Stack.h>
-#include <vertical3d/src/scene/graph/Graph.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -20,6 +19,7 @@
 #include <vector>
 
 #include "Baking.h"
+#include "Bending.h"
 #include "Deformed.h"
 
 #include <boost/shared_ptr.hpp>
@@ -40,9 +40,8 @@ namespace v3d::editor::scene::exchange {
  * every normal within NORMAL. A mesh with points at each frame keeps no blend shape, since no
  * format plays both.
  *
- * The mesh at rest is as the first frame has it. The frames run from the first key of the
- * deformers' curves to the last. A deformation runs once, and does not evaluate the scene. A
- * deformer that refers to other items therefore finds none of them, and is left out with a note.
+ * The mesh at rest is as the first frame has it. The frames are those of Bending. A deformation
+ * runs once.
  **/
 class Deformation final {
  public:
@@ -57,20 +56,21 @@ class Deformation final {
     static constexpr float NORMAL = 0.0872F;
 
     /**
-     * @param curves the item's curves. Those of its deformers' numbers are read
-     * @param rate the timeline's frames a second
+     * @param stack the deformers to put into the format, each of the item's own
+     * @param stretch the most that a skin written with the mesh makes a distance longer. A point is
+     *        kept that much nearer to its place, so it is within reach once the skin has moved it
      **/
-    Deformation(const item::Mesh& mesh, const Curves& curves, const Baking& baking, float rate);
+    Deformation(const Scene& scene, const item::Mesh& mesh, const deform::Stack& stack, const Baking& baking, float stretch = 1.0F);
 
     Deformed run();
 
     /**
-     * How far a point may be from its place, in the mesh's units.
+     * How far a point may be from its place, in the mesh's units, before any skin.
      **/
     float reach() const noexcept;
 
  private:
-    using Geometry = boost::shared_ptr<const v3d::brep::BRep>;
+    using Geometry = Bending::Geometry;
 
     /**
      * Some of the stack's deformers, each by its place in the order.
@@ -78,14 +78,9 @@ class Deformation final {
     using Places = std::vector<std::size_t>;
 
     /**
-     * The mesh as a stack bends it.
+     * The mesh's points as a stack bends them at a frame, then the normal of each corner.
      **/
-    Geometry shape(const deform::Stack& stack);
-
-    /**
-     * The mesh's points as a stack bends them, then the normal of each corner.
-     **/
-    std::vector<glm::vec3> surface(const deform::Stack& stack);
+    std::vector<glm::vec3> surface(const deform::Stack& stack, std::size_t frame);
 
     /**
      * A stack with every weight of some blend shapes at zero.
@@ -96,11 +91,6 @@ class Deformation final {
      * @return whether a deformer is on and is a blend shape
      **/
     bool blends(std::size_t place) const;
-
-    /**
-     * @return whether a deformer is on and its numbers change over the frames
-     **/
-    bool moves(std::size_t place) const;
 
     /**
      * Find the blend shapes to keep, in the order they run.
@@ -141,17 +131,13 @@ class Deformation final {
      **/
     std::optional<v3d::interchange::WeightKeys> keyed(const Places& blends) const;
 
+    Bending bending_;
     boost::shared_ptr<v3d::brep::BRep> geometry_;
     std::string name_;
-    deform::Stack stack_;
-    Curves curves_;
     Baking baking_;
     float rate_;
     float reach_;
     std::vector<v3d::brep::Index> corners_;
-    std::vector<float> frames_;
-    std::vector<deform::Stack> stacks_;     /**< the stack at each frame **/
-    graph::Graph graph_;
 };
 
 };  // namespace v3d::editor::scene::exchange

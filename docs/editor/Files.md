@@ -592,12 +592,11 @@ Background: [ADR-0325](../adr/scene/0325-materials-texture-sets-are-read-and-wri
 document, for a writer to write. It is the import reversed, so importing the scene it makes gives
 the document's items back, where they were at every frame.
 
-- **Nodes.** Each item becomes one node, parents before their children, with its name, its
-  flags, its placement and its rotation order. A mesh's node names a mesh, a camera's a camera, a
-  light's a light, a curve item's curves, and a group's nothing. Items that share a geometry
-  and wear the same materials name one mesh, and each other choice of materials is a mesh of its
-  own. A camera or a light is turned half a turn about its own y, and its children are
-  turned back.
+- **Nodes.** Each item becomes one node, parents before their children, with its name, its flags,
+  its placement and its rotation order. A mesh's node names a mesh, a camera's a camera, a light's a
+  light, a curve item's curves, and a group's nothing. Items that share a geometry name one mesh
+  when their materials, their targets and the joints that move them are the same. A camera or a
+  light is turned half a turn about its own y, and its children are turned back.
 - **Meshes.** Faces run counter-clockwise. `normals` gives each corner the normal it is lit by.
   Each UV and colour layer is carried on the part that holds it, in the mesh's order, so the
   first UV set and the first colour are first. Creases are carried on their edges and points.
@@ -618,7 +617,7 @@ the document's items back, where they were at every frame.
   keys a linear one, and any mix of linear and Bezier keys a cubic spline, a linear key's tangents
   along its line. Otherwise the channel is the part's value on every frame from its first key to
   its last, as linear keys, and a rotation is always so, as a quaternion.
-- **Deformers.** What a mesh's deformers do is written as [below](#deformed-meshes).
+- **Skins and other deformers.** What a mesh's deformers do is written as [below](#deformed-meshes).
 - **Units.** Every length is scaled into metres from the document's unit.
 
 Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-reader-reversed.md),
@@ -628,20 +627,21 @@ Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-read
 
 No format holds the editor's deformers. An export keeps what the format can hold of what they do,
 and bakes the rest. `Deformation` in `src/scene/exchange/` works it out for each mesh item with a
-deformer on. It runs the deformers itself, and does not evaluate the scene.
+deformer on. `Bending` runs the deformers there, at each frame something moves what they make, with
+what they read of other items at that frame.
 
 - **A blend shape is a target**, under its deformer's name, and its weight is the node's. The weight
   keeps its curve's keys as a channel does, and is sampled on each frame where keys cannot hold it.
+- **A [skin](Scene.md#skins) that runs last is a skin.** The rules are [below](#skins-in-an-export).
 - **Any other deformer is baked.** One that does not move is part of the mesh's points and normals.
-  What moves is, in USD, the points and normals at each frame, from the first key of the deformers'
-  curves to the last. In glTF it is fitted targets, named `baked`, whose weights are keyed on each
-  of those frames. The mesh at rest is the shape at the first frame.
+  What moves is, in USD, the points and normals at each frame, from the first key to the last of the
+  curves that move the deformers or the items they read. In glTF it is fitted targets, named
+  `baked`, whose weights are keyed on each of those frames. The mesh at rest is the shape at the
+  first frame.
 - **A blend shape with another deformer after it** is kept when no such deformer moves and every
   point then stays within reach of its place at every frame. Its target is the offset as those
   deformers bend it. Otherwise it is baked with them. In USD a mesh with points at each frame keeps
   no blend shape, since a reader need not play both.
-- **A deformer that reads other items is left out**, as a skin is, since the export runs an item's
-  deformers alone. The note says so.
 - **An item with a baked deformer has a mesh of its own.** Items that show one geometry with the
   same targets and materials share a mesh, each with its own weights.
 
@@ -658,7 +658,37 @@ both ways is two targets, because Blender holds an imported weight between 0 and
 `Baking` tells the exporter which of the two a format takes, and which kinds of deformer are blend
 shapes. The editor has no such kind, so it gives none.
 
-Background: [ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md)
+#### Skins in an export
+
+Both formats play a mesh's targets first and then one skin. `Skinned` in `src/scene/exchange/` finds
+the skin a stack ends with, and what is beneath it is baked as above into the mesh the skin bends:
+
+| Beneath the skin | glTF | USD |
+|---|---|---|
+| Nothing, or blend shapes alone | The skin, with the blend shapes as targets | The same |
+| A deformer that does not move | The skin, on the mesh as that deformer bends it | The same |
+| A deformer that moves, or another skin | The skin, on a mesh with fitted targets | All baked into points at each frame |
+
+- **USD has no skin beside points at each frame**, because OpenUSD's own baking of a skin does not
+  read such points.
+- **A skin with a deformer after it is baked** with that deformer, in both formats.
+- **The joints are always written**, with their keys, so what is beneath them still moves. The note
+  of a baked skin says that the file's joints do not move the mesh.
+- **The skin** names the nodes of its joints, with the matrices of its binds. It is named after the
+  joint at the top of the chain. Items whose skins are the same share one, and share a mesh when the
+  rest of it is the same too. A group whose joint the scene does not have is left out, so its share
+  goes to the point's other joints. A skin that follows no joint moves nothing, and is not written.
+- **A joint bound at two poses** by one skin has a second node, beneath the joint and where it
+  stands, because a skin names each node once.
+- **Reach is measured after the skin.** What is fitted beneath one is held closer by the most that
+  any joint makes the mesh larger.
+- **A dual quaternion skin** keeps its method in USD. glTF has only the linear one, so it gets a
+  linear skin, and the note gives the furthest any point then is from where the editor shows it,
+  over the frames. In USD a note says when a joint is scaled from where it was bound, because
+  OpenUSD splits the scale about the skeleton's origin and the editor about the mesh's.
+
+Background: [ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md),
+[ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md)
 
 ## Exporting
 

@@ -1318,6 +1318,8 @@ one geometry can follow two skeletons.
   joints' rest.
 - **From a file.** An import gives a skinned mesh its groups, its binds and its method, as
   [Files.md](Files.md) describes.
+- **Into a file.** An export writes a skin that runs after the other deformers as a skin, and bakes
+  [any other](Files.md#skins-in-an-export).
 
 **The method.** `Skinning::method` says how a skin blends its joints, for all its points:
 
