@@ -747,8 +747,11 @@ share one `BRep`.
   its `Placed`, made from its pose and its parent's `Placed`. Moving an item computes that item
   and everything beneath it. A new frame computes the keyed items and everything beneath them. A
   rename computes nothing, and neither does an edit of the geometry of a mesh with no deformers.
-  A mesh with deformers has two results more: its stack at the frame, and its shape. Moving the
-  item computes neither, and a change to its deformers places nothing again.
+- **A mesh with deformers has two results more**: its stack at the frame, and its shape. A change to
+  its deformers places nothing again. The shape is computed again when the geometry, the stack or
+  [anything a deformer reads](#deformers) changes. Moving a mesh that only blend shapes bend
+  therefore leaves its shape as it is. Moving one that a skin, a lattice or a wrap bends computes it
+  again, since each reads where the mesh is.
 - **The results of many frames are kept**, so playing a range again computes nothing.
   [Animation.md](Animation.md#kept-frames) says what an edit drops and how much is kept.
 - **The scene tells the evaluator of each item added or removed, each link and each curve.** An
@@ -1339,6 +1342,18 @@ two items that share one geometry each bend it by their own.
   the deformer's own item. `apply()` is given each result in that order, and nothing for an item the
   scene does not have or whose kind has no such result. The shape is computed again when one of them
   changes. A deformer that is off still refers to what it does when it is on.
+- **A kind says what else a deformer of it holds.** The commands, the panels, the document and the
+  exports ask it these:
+
+  | Function | Says that a deformer of the kind | Which is in |
+  |---|---|---|
+  | `binds()` | follows joints | `Deformer::skinning` |
+  | `blends()` | adds a target of the geometry | `Deformer::target` |
+  | `refers()` | bends by another item, and of which kind | `Deformer::item` |
+  | `wraps()` | is bound to the surface of the mesh it names | `Deformer::binding` |
+
+- **`apply()` runs on several threads at once**, for different items and for one item at different
+  frames. A kind therefore holds nothing that a call changes.
 - **`Scene::kinds()` holds the kinds there are**, by name. `Scene::clear()` keeps them. A new scene
   has four, the [skin](#skins), the [blend shape](#blend-shapes), the [lattice](#lattices) and the
   [wrap](#wraps). A document that holds a deformer of a kind the scene does not have is refused.

@@ -246,7 +246,21 @@ deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
 | `blend.rename()` | Gives a `target` another `name` |
 | `blend.remove()` | Removes a `target` and the blend shapes that add it |
 
-## Add a deformer to several meshes
+## Add and change deformers
+
+[Deformers.md](Deformers.md) says what a deformer does. These commands change the deformers of the
+mesh `item`, or of the selected mesh:
+
+| Command | What it does |
+|---|---|
+| `deform.add()` | Adds a deformer of a `kind`: `"blendshape"`, `"lattice"`, `"skin"` or `"wrap"`. `name` is what it is called |
+| `deform.set()` | Gives a `setting` of the `deformer` a `value`, such as a blend shape's `"weight"` |
+| `deform.enable()` | Switches the `deformer` on or off, as `on` says |
+| `deform.reorder()` | Moves the `deformer` to a `place` in the order, 0 for the first to run |
+| `deform.rename()` | Gives the `deformer` another `name` |
+| `deform.remove()` | Takes the `deformer` out |
+
+These add one to several meshes at once:
 
 | Command | What it does |
 |---|---|
@@ -254,8 +268,8 @@ deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
 | `deform.add_skin()` | Adds a skin with no joints to each |
 | `deform.add_wrap()` | Adds a wrap to each |
 
-Each is one step of the history. The new deformer does nothing until it has a target, joints or a
-surface.
+Each is one step of the history. A new deformer does nothing until it has a target, a lattice,
+joints or a surface.
 
 ## Bend a mesh with a lattice
 
@@ -276,8 +290,6 @@ edit.set({ items: ["Lattice"], path: "point.0.y", value: -0.25 });
 | `lattice.resize()` | Gives the lattice `item` other `counts`. Its points must have no keys |
 | `lattice.interpolate()` | Sets how the lattice `item` bends between its points |
 
-A lattice bends only the points inside its box.
-
 ## Have a mesh follow another
 
 This line has the mesh `Coat` follow the surface of the mesh `Body`, however `Body` bends:
@@ -290,8 +302,7 @@ wrap.bind({ item: "Coat", surface: "Body" });
 |---|---|
 | `wrap.bind()` | Binds the mesh `item` to the surface of the mesh `surface`, as both show. With no `surface`, it binds the item's wrap again. `deformer` names one of several wraps |
 
-Bind again after an edit that changes the vertices or faces of either mesh. Until then the mesh
-shows undeformed. Two meshes cannot wrap each other.
+[Deformers.md](Deformers.md#have-a-mesh-follow-another) says when a wrap has to be bound again.
 
 ## Bind a mesh to a skeleton
 

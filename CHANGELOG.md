@@ -147,7 +147,8 @@ that section to its version, and the section becomes the release's notes.
   scene that holds one.
 - A mesh in the editor can wrap another, and follows its surface as that mesh moves and deforms.
   The properties editor or `wrap.bind()` binds it, and Modify > Wrap > Bind Again binds it again.
-  An edit that changes either mesh's vertices or faces names the wraps to bind again.
+  An edit that changes either mesh's vertices or faces names the wraps to bind again. An export
+  bakes what a wrap does, and an older build does not open a scene that holds one.
 - A RIB `Curves` request can ask moya for round curves, with
   `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
 - The editor's robot example bends its antenna by a keyed lattice and narrows its visor by a keyed

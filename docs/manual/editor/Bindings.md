@@ -95,7 +95,7 @@ cursor is over a view.
 | Left click on a ball | A perspective view's navigation gizmo | Looks along that axis |
 | Middle drag | A perspective view | Orbits the camera |
 | Left click | A row of the outliner | Selects its item |
-| Left click | The eye at the end of an outliner row | Hides or shows its item |
+| Left click | The eye at the end of an outliner row | Hides or shows its item. On a deformer's row, switches the deformer off or on |
 | Double click | A row of the outliner | Opens a field for its name |
 | Left drag | The row of a figure's slot in the outliner | Puts the slot on the joint you drop it on |
 | Left drag | A row of the draw order | Moves the slot, or every chosen slot, in the draw order |

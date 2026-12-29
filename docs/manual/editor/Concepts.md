@@ -42,6 +42,13 @@ Several mesh items can **share** one shape. A file you import that places one me
 places comes in this way. A change to a shared shape changes every item that shows it, and
 Edit > Make Unique gives an item a copy of its own.
 
+## Deformers
+
+A **deformer** bends what a mesh item shows and leaves the mesh itself as it was. A blend shape, a
+lattice, a skin and a wrap are the kinds. A mesh item can have several, and they run in order. Items
+that share a shape each have deformers of their own. [Deformers.md](Deformers.md) says how to use
+them.
+
 ## Selection and select masks
 
 The **selection** is what the next command acts on. You select by clicking in a view, by

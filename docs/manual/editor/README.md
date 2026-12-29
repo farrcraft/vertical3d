@@ -26,6 +26,7 @@ word in a guide is new to you.
 | [Concepts.md](Concepts.md) | Explanation | Learn the words this manual uses: projects, items, masks, areas, keys |
 | [Modelling.md](Modelling.md) | How-to | Add primitives, select objects and their parts, move them, and split, extrude, inset and merge |
 | [Scene.md](Scene.md) | How-to | Name items, group them, add cameras, lights and curves, and edit their properties |
+| [Deformers.md](Deformers.md) | How-to | Bend a mesh with a lattice, blend it between shapes, and have it follow another |
 | [Materials.md](Materials.md) | How-to | Give meshes and faces materials, change their values, use images on them, and build patterns |
 | [Views.md](Views.md) | How-to | Move a view's camera, choose a fixed view, and change what a view draws |
 | [Animation.md](Animation.md) | How-to | Key properties, edit keys in the timeline and the graph editor, and play the animation |

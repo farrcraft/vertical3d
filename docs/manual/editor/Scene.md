@@ -1,8 +1,8 @@
 # Working with the scene
 
 How to find and name items, hide them, group them, add cameras, lights and curves, and edit their
-values. [Concepts.md](Concepts.md) defines items and parents, and [Materials.md](Materials.md) says
-how to give a mesh a material.
+values. [Concepts.md](Concepts.md) defines items and parents, [Materials.md](Materials.md) says how
+to give a mesh a material, and [Deformers.md](Deformers.md) how to bend one.
 
 ## Find an item in the outliner
 
@@ -26,8 +26,8 @@ Each row has an icon for its item's kind. A mesh is orange, a curve green, a cam
 yellow, a figure violet, a joint blue, a lattice teal and a group a darker grey. A mesh that shares
 its shape with other items says how many share it, counting itself, as in `Cube (shared by 3)`.
 
-A mesh's deformers are listed beneath it, before its child items, in the order they run. Their icons
-are pink. A click on one selects the mesh.
+A mesh's [deformers](Deformers.md) are listed beneath it, before its child items, in the order they
+run. Their icons are pink. A click on one selects the mesh.
 
 To show an outliner in an area, move the cursor over it and press Shift+F9.
 
@@ -69,9 +69,8 @@ Select one item. The properties editor shows it under three tabs:
   - **Camera**, **Light** or **Curve** holds what that kind of item has of its own.
   - **Rest**, for a 2D joint, and **Figure**, for a cut-out figure, are described under
     [Change a figure in the properties editor](#change-a-figure-in-the-properties-editor).
-  - **Deformers**, for a mesh, and **Lattice**, for a lattice, are described under
-    [Change a mesh's deformers](#change-a-meshs-deformers) and
-    [Change a lattice](#change-a-lattice).
+  - **Deformers**, for a mesh, and **Lattice**, for a lattice, are described in
+    [Deformers.md](Deformers.md#change-a-meshs-deformers).
   - **Item** holds its name, its parent and **Shown in renders**.
 - **Mesh**, for a mesh, counts its vertices and faces. For a mesh that shares its shape with
   other items, it says how many share it and has a **Make Unique** button, which gives the mesh
@@ -108,39 +107,6 @@ A camera and a light ignore their scale.
 
 With more than one item selected, the properties editor says how many are selected. With
 nothing selected, it shows the scene's settings.
-
-## Change a mesh's deformers
-
-A deformer bends what a mesh shows, and leaves the mesh itself as it was. Select the mesh, click the
-**Item** tab in the properties editor, and look under **Deformers**. They run from the top down.
-
-- **Add one** by choosing from a list under Add. A list with nothing to offer is not shown.
-
-  | List | What it adds |
-  |---|---|
-  | Blend Shape | A blend shape of one of the mesh's targets, with a weight of 0 |
-  | Shape of | A blend shape made from another mesh with as many vertices and faces |
-  | Lattice | A new lattice round the mesh, or a deformer that bends by a lattice in the scene |
-  | Wrap Round | A wrap that follows the surface of another mesh |
-
-- **Click a deformer's row** to fold what is under it. **Click its eye** to switch it off, or on.
-- **Click Move Up or Move Down** to change the order, and **Remove** to take it out.
-- **Type in its name** to rename it.
-- **Drag or type its numbers**, and key them, as you do the item's others.
-- **Choose what it refers to** from its list: Target, Lattice or Surface. A choice of surface binds
-  the wrap to that mesh.
-
-A wrap that no longer fits its mesh or its surface says why. Click **Bind Again** to bind it as both
-meshes show now.
-
-## Change a lattice
-
-Select the lattice, click the **Item** tab in the properties editor, and look under **Lattice**.
-
-- **Points** is how many it has along each axis, from 2 to 16. You cannot change it while a point
-  has keys.
-- **Interpolation** is how it bends between its points, Trilinear or B-Spline.
-- **The three numbers under a point's number** are how far the selected point is moved.
 
 ## Set the unit of length
 

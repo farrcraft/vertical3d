@@ -25,22 +25,30 @@ character skinned in the editor reaches a game as a glTF skin and a film as UsdS
 - **The realtime renderer skins** in its lit and shadow passes, with joint matrices in one storage
   buffer, as [api/rendering/Lighting.md](../../api/rendering/Lighting.md#skinned-models)
   describes.
-- **The editor has no joint or skin.** Its importer reads glTF through `interchange::gltf::read()`,
-  which reads a skinned mesh at rest and leaves the skin out. `editor::importScene()` logs the
-  skin as a warning.
-- **moya has no skin**, and its Hydra delegate does not read UsdSkel.
+- **The editor has joints and skins.** A joint is an item, drawn and picked as a bone, and keyed
+  from its rest. A skin is a deformer that bends a mesh by its joints.
+  [editor/Scene.md](../../editor/Scene.md#skins) describes both.
+- **Weights are made and painted in the editor**: automatically from the mesh and its joints, by
+  command, and with a brush in the views.
+  [editor/Scene.md](../../editor/Scene.md#weights) describes them.
+- **A view can show a skin as a game does**, with four influences to a point.
+- **glTF skins and UsdSkel are read and written**, by the editor's import and exports.
+  [editor/Files.md](../../editor/Files.md#skins-in-an-export) says what each keeps.
+- **moya renders a skinned mesh deformed**, from the editor and through Hydra, whose delegate reads
+  UsdSkel.
+
+[The plan's steps](../../plans/JointsAndSkins.md#the-steps) say which of the rest is done.
 
 [api/Animation.md](../../api/Animation.md) and [api/Models.md](../../api/Models.md) describe the
 games half.
 
 ## What it needs
 
-- **Joints** as items in the scene's hierarchy, drawn in the views and keyable.
-- **Skins**: a mesh bound to joints, with weights on its points, deformed by the evaluator.
-- **Weight painting** in the views, with normalising and a limit on influences.
-- **glTF skins read into the editor** rather than dropped, and UsdSkel read from USD.
-- **Skins exported** as glTF at four influences per vertex, and as UsdSkel.
-- **moya renders a skinned mesh deformed**, from the editor and through Hydra.
+- **Joint tools**: a chain drawn in the views, joints inserted, removed and mirrored, and a return
+  to the rest or the bind pose.
+- **Joints and skins in the panels**: a joint's rest pose, a skin's groups and their joints, the
+  weights of the selected points, and the brush's settings.
+- **The cat**, skinned by a script, and a demo that poses it from its glTF export.
 
 ## Decisions
 

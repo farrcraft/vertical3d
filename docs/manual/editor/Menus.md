@@ -70,11 +70,11 @@ joint is selected instead of the figure. One undo removes what was made.
 | Curve > Bezier, NURBS, Catmull-Rom, Poly | | Adds a curve of that type at the centre of the scene |
 | Camera > Perspective, Orthographic | | Adds a camera at the view's eye, looking the way the view looks |
 | Light > Point, Distant, Spot | | Adds a light at the view's eye, shining the way the view looks |
+| Lattice | | Adds a box of control points at the centre of the scene, for meshes to bend by |
 | Joint | | Adds a joint at the end of the selected joint, or at the origin when no one joint is selected |
 | 2D Joint | | Adds a joint of a cut-out figure, which stays in a plane, at the end of the selected joint, or at the origin when no one joint is selected |
 | Figure | | Adds a cut-out figure with one joint, at the origin |
 | Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
-| Lattice | | Adds a box of control points at the centre of the scene, for meshes to bend by |
 | Group | | Puts the selected items under a new group |
 
 [Modelling.md](Modelling.md#add-a-primitive) and [Scene.md](Scene.md) describe them.
@@ -161,6 +161,8 @@ The Figure Slot and Figure Mesh items act on the chosen slot, or on the only one
 joint. Click a part in a view, or a slot in the outliner, to choose it. With several slots chosen,
 the items that change the draw order move all of them. The Figure Skin items act on the figure the
 selection is in.
+
+[Deformers.md](Deformers.md) describes the Add Deformer, Blend Shape, Lattice and Wrap items.
 
 Normalize, Smooth and Automatic change the selected points of one mesh, or all of them when none is
 selected.

@@ -46,8 +46,9 @@ namespace v3d::editor::scene::evaluation {
  * computes the keyed items and what is beneath them.
  *
  * A mesh item has two more. The stack is made from its deformers and the curves of their numbers.
- * The shape is made from the stack and the geometry the item holds. Moving the item computes
- * neither, and changing a deformer computes no placement.
+ * The shape is made from the stack, the geometry the item holds and what its deformers read of
+ * other results, such as a lattice's points. Changing a deformer computes no placement. Moving the
+ * item computes its shape again only when a deformer reads where the item is.
  *
  * The results of the frames evaluated are kept, up to a bound in bytes, so a frame evaluated again
  * computes nothing. A change drops those it reaches, at every frame. An item no curve reaches has

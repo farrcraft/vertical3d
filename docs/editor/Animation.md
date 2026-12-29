@@ -147,9 +147,9 @@ own values, and playback moves no revision.
   from one, so it never changes the frame the user is on.
 - A keyed property takes its curve's value at the frame. Every other property takes its item's
   value.
-- A new frame computes the keyed items and everything beneath them. Every other item keeps the
-  result it had, as [Scene.md](Scene.md#hierarchy) describes. A frame evaluated before computes
-  nothing while its results are [kept](#kept-frames).
+- A new frame computes the keyed items, everything beneath them, and the meshes whose deformers read
+  any of these. Every other item keeps the result it had, as [Scene.md](Scene.md#hierarchy)
+  describes. A frame evaluated before computes nothing while its results are [kept](#kept-frames).
 - A frame is a finite number. `Scene::evaluate(frame)` throws `std::invalid_argument` for any
   other.
 - A lens and an emission are then moved into their ranges, as `Lens::valid()` and

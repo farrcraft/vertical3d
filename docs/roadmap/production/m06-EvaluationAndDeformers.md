@@ -4,7 +4,7 @@ Milestone 6 of the [production suite roadmap](../ProductionSuite.md). The editor
 that computes one item from others, and the first deformers that run on it: a lattice, blend
 shapes and a wrap. Every later character and effects milestone runs on this evaluator.
 
-- **Plan**: [EvaluationAndDeformers](../../plans/EvaluationAndDeformers.md).
+- **Plan**: [EvaluationAndDeformers](../../plans/EvaluationAndDeformers.md), done on 2026-12-29.
 - **Gated by**: nothing. How the editor evaluates is decided.
 - **Needs**: [M1](../completed/m01-MeshAttributesAndExport.md), because a deformer moves a
   mesh's points and its attributes with them.
@@ -13,33 +13,29 @@ shapes and a wrap. Every later character and effects milestone runs on this eval
 
 ## What exists
 
-- **A frame is evaluated, not posed into items.** `Scene::evaluate()` evaluates the current frame
-  and `Scene::evaluate(frame)` any frame. The result is an `Evaluation` in
-  [vertical3d/src/scene/evaluation/Evaluation.h](../../../vertical3d/src/scene/evaluation/Evaluation.h):
-  two maps keyed by item, `Placed` and `Pose`, held as a copy. A keyed property takes its curve's
-  value. An edit to a keyed property at the current frame stays pending until the frame is set.
-- **The hierarchy is the only relation between items.** A world matrix is the parent's world
-  matrix times the local one, and a child inherits the whole matrix. `Scene::parent()`,
-  `children()`, `ancestors()` and `uppermost()` hold it, and `command::Group` and
-  `command::Parent` change it.
-- **What can be keyed is fixed for each kind.** `properties(kind)`, `declares()` and `added(kind)`
-  in [vertical3d/src/scene/Properties.h](../../../vertical3d/src/scene/Properties.h) list the
-  paths. The kinds are mesh, camera, light, group and curve.
-- **Nothing is cached across times.** The scene keeps its latest evaluation, keyed by frame,
-  revision and whether pending edits show.
-- **The scene is read and changed on one thread.** A batch evaluates each frame on its own, and
-  runs frames as separate moya processes.
-- **No deformer exists anywhere.** There is no lattice, blend shape or wrap. `api/model`'s `Model`
-  has no morph targets, and the glTF reader in
-  [api/interchange/internal/Reader.cxx](../../../api/interchange/internal/Reader.cxx) logs and
-  drops morph targets and their keyed weights.
+The milestone is done, by the plan [EvaluationAndDeformers](../../plans/EvaluationAndDeformers.md).
 
-[ADR-0104](../../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md) chose the
-hierarchy over a dependency graph while nothing needed one.
-[ADR-0120](../../adr/editor/0120-editor-a-frame-is-evaluated-not-posed-into-items.md) names the
-evaluation as the place where constraints, drivers and evaluated geometry go.
-[editor/Animation.md](../../editor/Animation.md) and [editor/Scene.md](../../editor/Scene.md)
-describe the evaluation and the hierarchy.
+- **A graph computes one item from others.** Each item has a node for each of its results, and each
+  node names the results it reads. A result is computed again only when one of them changes. The
+  hierarchy is one kind of input. [editor/Scene.md](../../editor/Scene.md#the-graph) describes it.
+- **A mesh item has a stack of deformers**, applied in order, each with a name, a switch and numbers
+  that can be keyed. [editor/Scene.md](../../editor/Scene.md#deformers) gives the rules.
+- **The kinds are the blend shape, the lattice, the wrap and the skin.** The skin is
+  [M7](m07-JointsAndSkins.md)'s.
+- **The results of each frame are kept**, up to a gigabyte, and an edit drops only what is made from
+  it. [editor/Animation.md](../../editor/Animation.md#kept-frames) says more.
+- **Several threads evaluate a frame**, and give the result one thread does. While the scene plays,
+  the next frames are evaluated ahead.
+- **Every reader takes the deformed mesh**: the views, the picker, the interactive render, a batch,
+  and the RIB, glTF and USD exports.
+- **glTF's morph targets and UsdSkel's blend shapes are read and written**, with their weights and
+  keys. The exports bake a lattice's and a wrap's motion, as
+  [editor/Files.md](../../editor/Files.md#deformed-meshes) describes.
+- **The properties editor and the outliner list a mesh's deformers**, and a script runs every
+  operation on them.
+
+[ADR-0120](../../adr/editor/0120-editor-a-frame-is-evaluated-not-posed-into-items.md) makes an
+evaluation a value that changes nothing in the document.
 
 ## What it needs
 

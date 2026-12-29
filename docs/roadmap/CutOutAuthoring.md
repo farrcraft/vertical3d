@@ -28,7 +28,8 @@ decisions that gate it and a check that says when it is done.
   and reports their events, and constraints pose a rig after its clips.
   [Animation.md](../api/Animation.md#cut-out-rigs) describes it.
 - **The editor's scene holds a rig as a figure**, which commands build from images. The views draw
-  it through the engine, and its joints are posed and keyed there.
+  it through the engine, and its joints are posed and keyed there. The outliner, the properties
+  editor and a draw order view show it and change it.
   [editor/Scene.md](../editor/Scene.md#figures) describes it.
 - **glTF carries a rig** with the engine's `V3D_rig` extension, as
   [Models.md](../api/Models.md#cut-out-rigs-in-gltf) states. `api/interchange` reads and writes

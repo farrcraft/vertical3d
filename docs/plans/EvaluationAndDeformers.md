@@ -94,8 +94,8 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | done |
 | [11](#step-11--the-wrap) | The wrap | `src/scene`, `src/command`, `src/store` | 0331 | done |
 | [12](#step-12--the-stack-in-the-panels) | The stack in the panels | `src/control` | — | done |
-| [13](#step-13--the-milestones-checks) | The milestone's checks | `tests`, `data/scripts/examples` | — | open |
-| [14](#step-14--the-documents) | The documents | `docs` | — | open |
+| [13](#step-13--the-milestones-checks) | The milestone's checks | `tests`, `data/scripts/examples` | — | done |
+| [14](#step-14--the-documents) | The documents | `docs` | — | done |
 
 Paths without a root are under `vertical3d/`.
 
@@ -807,7 +807,7 @@ Step 12 builds on these:
 * **The time of a frame's evaluation is measured**, cold, cached and on several threads, and
   recorded here.
 
-**State, 2026-12-29: done, but for the Blender fixtures.** `robot.ts` cuts the antenna into four
+**State, 2026-12-29: done.** `robot.ts` cuts the antenna into four
 lengths, bends it and its tip by the lattice `Whip`, and narrows the head's visor by the blend shape
 `Squint`. Auto key keys both at frames 1, 13, 37 and 49. The cases are in
 `tests/scene/evaluation/ShotTest.cxx`, `tests/document/RobotFilesTest.cxx`,
@@ -820,12 +820,11 @@ the playback cases share.
 * **The glTF export** has the face as the target `Squint`, and the antenna and its tip as fitted
   targets. **The USD export** has the face as a blend shape, and the points of the other two at each
   frame. Each matches the editor at all 49 frames.
-* **moya shades the head of the USD export smooth**, because OpenUSD drops the normals of a mesh it
-  deforms. The render case therefore sets `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS`. A user who
-  does not set it sees a head without hard edges.
-* **Left**: run `make_blender_robot.py` and commit the two files it writes. Until then
-  `the_robot_keeps_its_attributes_and_keys_through_blender` fails. It passes with files made in a
-  scratch directory.
+* **OpenUSD drops the normals of a mesh it deforms**, unless
+  `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` is 1. `moya.exe` now sets it for itself, so the head
+  of the USD export keeps its hard edges.
+* **The Blender fixtures**, `blender_robot.glb` and `blender_robot.usda`, are made again from the
+  new robot by `make_blender_robot.py`.
 * **Not fixed**: a drag of a lattice's point under auto key, back to exactly the value the lattice
   holds, still sets no key. `command/lattice/Held.cxx` takes such a number as unmoved.
 
@@ -860,3 +859,20 @@ a frame that bends. New is the next frame of playback, and kept is one played be
 * **The user manual** gains a page on deformers, and its menus and bindings are current.
 * **The changelog** has an entry for each change a user sees.
 * **The roadmap** marks M6 done, and M7 and Cut-Out Authoring describe the tree as it then is.
+
+**State, 2026-12-29: done.** The new page is `docs/manual/editor/Deformers.md`. It takes over the
+two sections on deformers and lattices that `Scene.md` of the manual held.
+
+* **The reference documents** already stated the deformers, the cache, schema version 10 and the
+  exports, because each step wrote its own. This step corrected one rule in `Scene.md`,
+  `Animation.md` and the comment of `Evaluator.h`: moving a mesh computes its shape again when a
+  skin, a lattice or a wrap bends it. `Scene.md` also says what a kind of deformer tells of itself.
+* **The schema version** is 10 and not the 8 this step names. Version 9 is
+  [CutOutRigs](CutOutRigs.md)'s, and 10 came with the wrap.
+* **The manual** says that a blend shape's weight and a lattice's points can be keyed. `Commands.md`
+  lists the commands that change one deformer. The menu page was compared with `data/vgui.json`, and
+  the bindings with `data/mappings.json`.
+* **The roadmap** marks M6 done. M7, CO1, the production suite and Cut-Out Authoring describe the
+  tree as it is.
+* **Left**: nothing. When this plan moves to `completed/`, M6's document moves to
+  `docs/roadmap/completed/`, and the links to it follow.

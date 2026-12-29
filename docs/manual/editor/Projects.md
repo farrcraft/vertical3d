@@ -160,13 +160,13 @@ changes nothing in the project.
   the linear method, so a dual quaternion skin looks different there. The log says by how much.
 - **Blend shapes** stay blend shapes, with their weights and keys. One that runs after a skin is
   written before it, where both formats play it. The log says how far the mesh then is from the
-  editor's.
+  editor's. One with a moving lattice or wrap after it is baked with that deformer.
 - **Other deformers** are baked, since neither format has them. A lattice itself is written as an
-  empty group. The file holds the mesh as the editor shows it. If a deformer is keyed, USD holds
-  the mesh's points at each frame. glTF holds shapes to blend between, which can differ from the
-  editor by about a pixel when the mesh fills the picture. The notice says how many deformers were
-  baked, and the log lists them. A wrap that has to be bound again is left out, and the log says
-  so.
+  empty group. The file holds the mesh as the editor shows it. If the bend changes over the
+  animation, USD holds the mesh's points at each frame. glTF holds shapes to blend between, which
+  can differ from the editor by about a pixel when the mesh fills the picture. The notice says how
+  many deformers were baked, and the log lists them. A wrap that has to be bound again is left out,
+  and the log says so.
 - **RIB** is the scene format moya reads. A file of the same name ending in `.mtlx`, beside it,
   holds the materials when a mesh wears one. The file renders the current frame, as a render
   would, with the same render settings, from the selected camera, else from the view. Rendering it

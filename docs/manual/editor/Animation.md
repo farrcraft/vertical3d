@@ -11,9 +11,12 @@ graph editor and the console as tabs. Click its tab at the top of the window to 
 
 | Item | Properties |
 |---|---|
-| Every item | Translation, Rotation and Scale, each X, Y and Z |
+| Every item but a 2D joint | Translation, Rotation and Scale, each X, Y and Z |
+| 2D Joint | Translation, Scale and Shear, each X and Y, and Rotation, which is one angle |
 | Camera | Field of View, Extent, Near and Far |
 | Light | Intensity, Red, Green, Blue, Cone and Soft Edge |
+| Mesh | The Weight of each blend shape |
+| Lattice | How far each point is moved, along X, Y and Z |
 
 A rotation is keyed as three angles in degrees, turned about X, then Y, then Z, unless you
 choose another order for the item.
@@ -69,7 +72,8 @@ while auto key is on.
 
 While auto key is on, each move with a manipulator and each edit in the properties editor keys
 the properties it changed, at the current frame. The change and its keys are one step, which one
-undo takes back. A rename, or a move of a mesh's vertices, sets no key.
+undo takes back. A move of a lattice's points keys them too. A rename, or a move of a mesh's
+vertices, sets no key.
 
 Choose **Animate > Auto Key** again to turn it off. The project saves whether it is on.
 

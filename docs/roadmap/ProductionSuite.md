@@ -67,10 +67,11 @@ parts:
 |---|---|
 | Modelling | Cube, plane, cylinder and cone. Extrude, inset, split face, split edge and merge. Vertex, edge and face selection with manipulators |
 | Curves | Poly, Bezier, Catmull-Rom and NURBS curve items, with points and handles edited in the views |
-| Scene | Meshes, curves, cameras, point, distant and spot lights, and groups, in a hierarchy. Hide, show and isolate |
-| Animation | Scalar curves on transforms, lens and emission. A timeline, a graph editor and auto key |
+| Scene | Meshes, curves, cameras, point, distant and spot lights, groups, lattices, joints and cut-out figures, in a hierarchy. Hide, show and isolate |
+| Rigging | Joints and skins, with automatic weights and a weight brush. Blend shapes, a lattice and a wrap, in an ordered stack on each mesh |
+| Animation | Scalar curves on transforms, lens, emission, deformers' numbers and lattice points. A timeline, a graph editor and auto key. Frames evaluated on several threads and kept for playback |
 | Materials | OpenPBR materials with textures and MaterialX patterns, on items and faces, edited in the Shading workspace. Texture sets read by presets |
-| Files | A project directory with a SQLite scene document, autosave and migration. glTF and USD import and export, with materials. RIB export |
+| Files | A project directory with a SQLite scene document, autosave and migration. glTF and USD import and export, with materials, skins and blend shapes. RIB export |
 | Rendering | Interactive renders through moya's scene interface, and batches of frames through `moya.exe` |
 | Scripting | TypeScript on QuickJS against every named command, with a console and a journal |
 | Interface | Tiled areas, workspaces, command search, themes and display scaling |
@@ -81,18 +82,16 @@ between versions. moya's retained scene interface keeps interactive rendering ch
 
 ### What shapes the next work
 
-Four gaps in the editor's design shape everything below. Each is structural rather than a
+Three gaps in the editor's design shape everything below. Each is structural rather than a
 missing command.
 
 1. **A project holds one scene and refers to nothing.** A film shares each asset across many
    shots, and each shot changes some of it locally. The editor can only import a copy. This
    blocks every stage after asset building.
-2. **Items are five fixed kinds with fixed keyable paths.** Deformers, constraints and particles
-   each need inputs, outputs and an order of evaluation. Nothing in the editor evaluates one
-   item from another.
-3. **Animation stops at transforms.** `api/animation` has skeletons, skins and clips for games,
-   but the editor has no joint, skin or constraint, and no clip above its keys.
-4. **The viewports draw their own shaded pass.** It shows a material's base colour and nothing else
+2. **Nothing drives an item but its parent, its keys and its deformers.** The editor evaluates a
+   graph between items, and rigs bend by it. It has no constraint, IK or driver, and no clip above
+   its keys. `api/animation` has constraints and clips for games.
+3. **The viewports draw their own shaded pass.** It shows a material's base colour and nothing else
    of it. The realtime renderer has lit, shadowed and skinned passes. A view that used them would
    show the materials a game sees, and would serve as previz.
 
@@ -112,10 +111,10 @@ each stage outside the suite stays outside.
 | Sculpting | Detail beyond what subdivision gives | Outside tools, imported. In the editor is open | glTF and USD import | [M1](completed/m01-MeshAttributesAndExport.md) carries the detail in |
 | Lookdev | OpenPBR materials, textures, UDIMs, a lookdev light rig | Editor, moya | Materials with textures and patterns in the editor, and moya's OpenPBR BSDF and MaterialX graphs. No lookdev light rig | [M2](completed/m02-Materials.md), [M3](production/m03-OneLookInBothRenderers.md), [M4](production/m04-UvsAndSubdivision.md) |
 | Texture painting | Painted texture sets | Outside tools, imported. In the editor is open | Texture sets read in by presets | [M2](completed/m02-Materials.md) reads them in |
-| Rigging | Joints, skins, constraints, IK, deformers | Editor | Nothing | [M6](production/m06-EvaluationAndDeformers.md), [M7](production/m07-JointsAndSkins.md), [M8](production/m08-ConstraintsIkAndClips.md) |
+| Rigging | Joints, skins, constraints, IK, deformers | Editor | Joints, skins with weight painting, blend shapes, a lattice and a wrap. No constraints or IK | [M6](production/m06-EvaluationAndDeformers.md), [M7](production/m07-JointsAndSkins.md), [M8](production/m08-ConstraintsIkAndClips.md) |
 | Grooming | Hair curves on a surface | Outside tools first, then the editor | Curve items. moya's hair BSDF | [M12](production/m12-Caches.md), [M14](production/m14-Grooming.md) |
 | Layout, previz | Shots that reference published assets, physical cameras, a realtime view | Editor | Cameras, keys | [M5](production/m05-ShotsFromSharedAssets.md), [M9](production/m09-Layout.md), [M3](production/m03-OneLookInBothRenderers.md) |
-| Animation | Rigs posed and keyed, clips | Editor | Transform keys | [M8](production/m08-ConstraintsIkAndClips.md) |
+| Animation | Rigs posed and keyed, clips | Editor | Keys on joints, on every item's transform and on deformers. No clips | [M8](production/m08-ConstraintsIkAndClips.md) |
 | FX | Particles, rain, volumes, caches | Editor, and outside tools for large simulations | moya's volumes | [M12](production/m12-Caches.md), [M13](production/m13-ParticlesAndRain.md), [M15](production/m15-SmokeAndSteam.md) |
 | Lighting | Many lights, light linking, a dome, time of day | Editor, moya | Three light types in the editor. Every UsdLux light, linking and IES in moya | [M10](production/m10-LightsAndTimeOfDay.md) |
 | Rendering | A path tracer, AOVs, a denoiser, a farm | moya, an outside farm | A spectral path tracer with AOVs and a denoiser, on one machine | [M16](production/m16-FarmJobs.md) |
@@ -167,8 +166,8 @@ the [survey](ProductionSuiteSurvey.md) points, where it has evidence.
 | **What a material is**: OpenPBR's parameters stored directly, or a MaterialX graph for every material | M2 | Painter's texture sets and glTF's extensions both map onto the parameters |
 | **How the realtime renderer evaluates a material**: shaders generated by MaterialX through Slang or Vulkan GLSL, or a fixed lit shader that reads OpenPBR's parameters | M3 | Either way, the lobes it drops are written down and tested |
 | **Where an asset's versions live**: files on disk named by convention, a tracker reached through OpenAssetIO, or both behind one resolver | M5 | Both behind one resolver shaped like OpenAssetIO's, with a manager of the suite's own over the project directory |
-| **How the editor evaluates**: a full dependency graph, a stack of modifiers on each item, or a graph between items and a stack on each | M6 | The hybrid. Each evaluator declares its inputs, results are cached by time, and evaluation never writes to the document |
-| **Where the editor's skins live**: `api/animation`'s skeletons and skins, extended, or records of the editor's own translated on export | M7 | Not surveyed |
+| **How the editor evaluates**: a full dependency graph, a stack of modifiers on each item, or a graph between items and a stack on each | M6 | Decided by [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md): the hybrid. Each evaluator declares its inputs, results are cached by time, and evaluation never writes to the document |
+| **Where the editor's skins live**: `api/animation`'s skeletons and skins, extended, or records of the editor's own translated on export | M7 | Decided by [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md): the editor's own records, translated |
 | **What the suite writes for outside tools**: one ADR for each interchange, fixing its formats and naming | glTF and USD: M1. OTIO: M9 and M19. OpenJD: M16. EXR channel names and Cryptomatte: M18. Alembic and OpenVDB: M12 | Each format as the open tools in the survey read it |
 | **Where generators run**, before the deformers, after them or both, **and how a made part names its source** | M21 | Not surveyed |
 | **How the editor simulates smoke**: PhysX Flow 2, or a solver of moya's own | M15 | Not surveyed beyond PhysX Flow 2's licence and Vulkan back end |
@@ -191,7 +190,7 @@ production that says when it is done. When a milestone starts, it gets a plan in
 | M3 | [One look in both renderers](production/m03-OneLookInBothRenderers.md) | The viewports on the lit passes, held to moya by a test | Realtime material evaluation | M2 |
 | M4 | [UVs and subdivision](production/m04-UvsAndSubdivision.md) | xatlas unwrap, a UV view, UDIMs, subdivision surfaces | Nothing | M1 |
 | M5 | [Shots from shared assets](production/m05-ShotsFromSharedAssets.md) | References, overrides, publishing, a resolver, the pipeline command line | Composition; where versions live | M2 |
-| M6 | [Evaluation and deformers](production/m06-EvaluationAndDeformers.md), started by [EvaluationAndDeformers](../plans/EvaluationAndDeformers.md) | An evaluator between items, a deformer stack, lattice, blend shapes, wrap | How the editor evaluates | M1 |
+| M6 | [Evaluation and deformers](production/m06-EvaluationAndDeformers.md), done by [EvaluationAndDeformers](../plans/EvaluationAndDeformers.md) | An evaluator between items, a deformer stack, lattice, blend shapes, wrap | How the editor evaluates | M1 |
 | M7 | [Joints and skins](production/m07-JointsAndSkins.md), started by [JointsAndSkins](../plans/JointsAndSkins.md) | Joints, skins, weight painting, glTF skins and UsdSkel | Nothing | M6 |
 | M8 | [Constraints, IK and clips](production/m08-ConstraintsIkAndClips.md) | IK, constraints, drivers, FK and IK, clips, baked glTF animations | Nothing | M7 |
 | M9 | [Layout](production/m09-Layout.md) | Physical cameras, sequences and shots, OTIO, plates, audio, playblasts | OTIO | M5 |

@@ -19,6 +19,8 @@ builds one from images, poses it and keys its joints.
   point or a path. [editor/Scene.md](../../editor/Scene.md#figures) describes them.
 - **Commands build and change a figure**, each with undo, from a script or a menu. The views draw
   it through the engine, and a click on a part selects its joint.
+- **The panels show a figure.** The outliner lists its joints, slots and attachments, the properties
+  editor edits them, and a draw order view reorders its slots.
 - **`api/interchange` reads and writes rigs** in glTF, with the engine's `V3D_rig` extension, as
   [Interchange.md](../../api/Interchange.md#rigs-in-gltf) describes. The editor's import and
   export do not use it yet.
@@ -29,8 +31,6 @@ builds one from images, poses it and keys its joints.
 
 ## What it needs
 
-- **The panels**: a figure in the outliner and the properties editor, and a view that reorders its
-  slots.
 - **Rigs read into the editor and exported from it**, so one made in Blender reads in and every
   rig writes out.
 - **Figures in moya's renders**, interactive and batch, and in the RIB and USD exports, with their
