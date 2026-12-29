@@ -349,6 +349,39 @@ holds is a 2D joint, only the handles that stay in the plane are drawn and grabb
 While auto key is on, a drag of a 2D joint keys only the numbers it changed.
 `manipulator::FlatJoint` does this for a `Target`, through `flat::compose()` and `flat::localise()`.
 
+## Drawing joints
+
+`tool::JointDraw` draws a chain of joints, one with each click. `joint::draw` turns it on, through
+`Tools::drawJoints()`. That puts the brush, the manipulators and a latched camera move away, and
+choosing any of them turns it off. While it is on, every press in a view is its own.
+
+- **Where a joint goes.** Over a mesh, it goes in the middle of what the cursor's ray meets first:
+  half way between where the ray enters the mesh as it is shown and where it leaves. A sheet has no
+  other side, so the joint goes on it. Elsewhere it goes on the view's construction plane, the one
+  whose grid the view draws. A click over neither, such as one above the horizon, is refused.
+- **What it goes beneath.** The one selected joint, whose bone is turned to run to it when that
+  joint has no other joint beneath it. A mesh that is bound to it stays as it is. The new joint is
+  then the selected one, so the next click goes on from it. With no joint selected a click begins a
+  chain.
+- **Going on from a joint.** A press within 7 pixels of a joint selects it and makes none, so a
+  branch begins there.
+- **Placing one with care.** A press shows the joint and the bone to it, a drag moves them, and the
+  release makes the joint. Each joint is one change, named `draw joint`.
+- **The last joint** has a bone of no length until another goes beneath it.
+- **2D joints.** While a [2D joint or a figure](Scene.md#2d-joints) is selected, the joints are 2D.
+  They go on the figure's plane, whatever mesh is before it.
+- **Escape** goes back a step. It drops the joint that is held, or else ends the chain by selecting
+  nothing, or else turns the tool off.
+
+`command::chain::extend()` makes each joint. The status bar says what the next one goes beneath.
+
+## Moving joints alone
+
+While `joint::move_alone` is on, a drag of a manipulator on joints moves their rests. The meshes
+that follow them stay, and so do the joints beneath them, as [Chains of
+joints](Scene.md#chains-of-joints) describes. It applies when every selected item is a joint. A drag
+is measured from where it began, so the change is one `command::chain::Stay`.
+
 ## The weight brush
 
 `tool::WeightBrush` paints the weights of the selected mesh by a drag. The arithmetic is
@@ -363,7 +396,7 @@ mesh, and shows the result as it goes.
   it by. With a mesh to paint, a press anywhere in the view is the brush's, so a stroke may begin
   beside the mesh and a miss does not clear the selection. With no mesh selected, or several, the
   press goes on to the tools behind it, and a click selects. The router offers a press to the
-  camera, the brush, the manipulator and the select tool, in that order.
+  camera, the brush, the tool that draws joints, the manipulator and the select tool, in that order.
 - **Where a stroke goes.** `tool::Surface` holds the triangles of the mesh as it was shown at the
   press, in the world. The brush casts a ray at them every 8 pixels along the drag. Where the ray
   misses, `Stroke::lift()` ends the line, so a drag that leaves the mesh and comes back paints

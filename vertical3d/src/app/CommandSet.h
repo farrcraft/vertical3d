@@ -25,6 +25,7 @@
 #include <vertical3d/src/app/RenderCommands.h>
 #include <vertical3d/src/app/Reporter.h>
 #include <vertical3d/src/app/rig/BrushCommands.h>
+#include <vertical3d/src/app/rig/ChainCommands.h>
 #include <vertical3d/src/app/rig/FigureCommands.h>
 #include <vertical3d/src/app/rig/FigureSkinCommands.h>
 #include <vertical3d/src/app/rig/JointCommands.h>
@@ -134,6 +135,7 @@ class CommandSet final {
     deform::LatticeCommands lattices_;
     deform::WrapCommands wraps_;
     rig::JointCommands joints_;
+    rig::ChainCommands chains_;
     rig::WeightCommands weights_;
     rig::BrushCommands brush_;
     ToolCommands tools_;

@@ -72,6 +72,7 @@ joint is selected instead of the figure. One undo removes what was made.
 | Light > Point, Distant, Spot | | Adds a light at the view's eye, shining the way the view looks |
 | Lattice | | Adds a box of control points at the centre of the scene, for meshes to bend by |
 | Joint | | Adds a joint at the end of the selected joint, or at the origin when no one joint is selected |
+| Draw Joints | D | Turns on the tool that draws a chain of joints, one with each click |
 | 2D Joint | | Adds a joint of a cut-out figure, which stays in a plane, at the end of the selected joint, or at the origin when no one joint is selected |
 | Figure | | Adds a cut-out figure with one joint, at the origin |
 | Figure Images | | Asks for image files, and shows each on the selected joint of a figure |
@@ -129,6 +130,15 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Add Deformer > Lattice | | Puts a lattice round the selected meshes, and has each bend by it |
 | Add Deformer > Skin | | Adds a skin with no joints to each selected mesh |
 | Add Deformer > Wrap | | Adds a wrap to each selected mesh. Choose its surface in the properties editor |
+| Joints > Insert Joint | | Puts a joint half way between the selected joint and the one above it |
+| Joints > Remove Joints | | Removes the selected joints, and keeps what is beneath them where it is |
+| Joints > Connect Joints | | Puts the second of two selected joints, in the outliner's order, beneath the first |
+| Joints > Turn Along Bones | | Turns each selected joint so that its axis runs along its bone |
+| Joints > Mirror | | Makes the other side of the selected joints and all beneath them, across x, with left and right turned in the names |
+| Joints > Move Joints Alone | | While checked, a manipulator moves joints and leaves their meshes and the joints beneath them |
+| Joints > Make Pose the Rest | | Makes the pose shown the rest pose of the selected joints |
+| Joints > Go to Rest Pose | | Returns the selected joints to their rest pose |
+| Joints > Go to Bind Pose | | Returns the selected joints to where they were when a mesh was bound to them |
 | Skin > Bind to Joints | | Binds the selected mesh to the selected joints, and every joint beneath them, where they stand now |
 | Skin > Unbind | | Lets the mesh go from its joints. It keeps its weights for the next bind |
 | Blend Shape > Hold Shape | | Keeps the selected mesh's shape, before an edit that is to become a target |
@@ -150,6 +160,14 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Figure Mesh > Make Mesh | | Makes the image of the selected 2D joint a mesh of the same rectangle, which can bend |
 | Figure Mesh > Bind to Joints | | Binds that mesh to the joints of its figure where they stand now. It works on a clip, a bounding box and a path too |
 | Figure Mesh > Unbind | | Lets the mesh follow the joint of its slot alone again |
+
+To draw a chain of joints, choose Create > Draw Joints and click in a view. Each click adds a
+joint beneath the last one, in the middle of the mesh under the cursor, or on the grid's plane
+where there is no mesh. Click a joint to go on from it. Press Escape to end the chain, and again
+to turn the tool off.
+
+The Joints items keep a bound mesh as it shows, whatever they do to its joints. At another frame
+the mesh can show elsewhere than before, when a joint that was changed has keys.
 
 To bind a mesh, select it and the top joint of its skeleton together. Each point follows the joints
 near it, by the distance through the inside of the mesh. A joint has to be in the mesh to move it.
@@ -256,6 +274,7 @@ rests on it. A rule sets the manipulators apart from the modelling operations un
 | Button | Same as |
 |---|---|
 | Select, Move, Rotate, Scale | The Modify menu's items of those names. The one in use is checked |
+| Draw Joints | Create > Draw Joints. It is checked while the tool is on |
 | Extrude Face, Inset Face, Split Face, Split Edge, Merge Vertices | The Modify menu's items of those names |
 
 ## An area's header

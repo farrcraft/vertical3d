@@ -83,6 +83,27 @@ std::optional<Surface::Place> Surface::under(const v3d::type::geometry::Ray& ray
 
 /**
  **/
+std::optional<glm::vec3> Surface::middle(const v3d::type::geometry::Ray& ray) const {
+    /** A distance along the ray, and whether the ray enters there rather than leaves. **/
+    using Crossing = std::pair<float, bool>;
+    std::vector<Crossing> crossings;
+    for (const Triangle& triangle : triangles_) {
+        float met = 0.0F;
+        if (ray.intersects(triangle[0], triangle[1], triangle[2], &met)) {
+            crossings.emplace_back(met, glm::dot(normal(triangle), ray.direction()) < 0.0F);
+        }
+    }
+    if (crossings.empty()) {
+        return std::nullopt;
+    }
+    std::ranges::sort(crossings);
+    const Crossing first = crossings.front();
+    const auto last = std::ranges::find_if(crossings, [&first](const Crossing& each) { return each.second != first.second; });
+    return ray.point(last == crossings.end() ? first.first : (first.first + last->first) / 2.0F);
+}
+
+/**
+ **/
 float Surface::size() const noexcept {
     return size_;
 }

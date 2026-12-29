@@ -103,6 +103,15 @@ dialog's button.
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::joint` | `parent`, `translation` | [Scene.md](Scene.md#joints) |
 | `create::joint_2d` | `parent`, `translation` | [Scene.md](Scene.md#2d-joints) |
+| `joint::draw` | | [Drawing joints](PickingAndManipulators.md#drawing-joints) |
+| `joint::insert` | `item`, `at` | [Chains](Scene.md#chains-of-joints) |
+| `joint::remove` | `items` | [Chains](Scene.md#chains-of-joints) |
+| `joint::connect` | `item`, `to`, `to_tip` | [Chains](Scene.md#chains-of-joints) |
+| `joint::orient` | `items`, `axis`, `whole` | [Chains](Scene.md#chains-of-joints) |
+| `joint::mirror` | `items`, `across` | [Chains](Scene.md#chains-of-joints) |
+| `joint::move` | `items`, `translation`, `rotation`, `beneath` | [Chains](Scene.md#chains-of-joints) |
+| `joint::to_rest` | `items`, `whole` | [Chains](Scene.md#chains-of-joints) |
+| `joint::to_bind` | `items`, `mesh`, `whole` | [Chains](Scene.md#chains-of-joints) |
 | `joint::rest` | `items`, `keep_motion` | [Scene.md](Scene.md#joints) |
 | `joint::inherit` | `items`, `inherit`, `keep_place` | [Scene.md](Scene.md#2d-joints) |
 | `joint::length` | `items`, `length` | [Scene.md](Scene.md#2d-joints) |

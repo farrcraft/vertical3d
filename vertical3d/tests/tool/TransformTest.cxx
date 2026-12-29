@@ -29,9 +29,11 @@
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/view/ViewPort.h>
+#include <vertical3d/tests/support/Limb.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -749,6 +751,58 @@ BOOST_AUTO_TEST_CASE(transform_tool_curve_handle_test) {
     BOOST_CHECK(curves->curve(0) == before);
     history->redo();
     BOOST_CHECK(curves->curve(0) == after);
+}
+
+/**
+ * With joints moved alone, a drag moves the joint and neither the mesh that follows it nor the
+ * joint beneath it. It is one change, it leaves the joint's own numbers, and it sets no key.
+ **/
+BOOST_AUTO_TEST_CASE(transform_tool_moves_joints_alone_test) {
+    const boost::shared_ptr<v3d::editor::scene::Scene> scene = boost::make_shared<v3d::editor::scene::Scene>();
+    const v3d::editor::test::Limb limb(scene);
+    // the elbow is in the middle of the view
+    limb.spine->translation(-limb.at(*limb.elbow));
+    v3d::editor::scene::Timeline timeline = scene->timeline();
+    timeline.autoKey = true;
+    scene->timeline(timeline);
+    limb.elbow->selected(true);
+    const std::vector<glm::vec3> shown = limb.points();
+    const glm::vec3 wrist = limb.at(*limb.wrist);
+    const v3d::type::Transform own = limb.elbow->placement();
+    const boost::shared_ptr<v3d::editor::command::Stack> history = boost::make_shared<v3d::editor::command::Stack>();
+    const boost::shared_ptr<v3d::editor::tool::Transform> transformTool = tool(scene);
+    transformTool->commands(history);
+    transformTool->mode(v3d::editor::tool::Transform::Mode::Translate);
+    transformTool->alone(true);
+
+    const glm::vec2 handle = centre + glm::vec2(45.0F, 0.0F);
+    transformTool->motion(handle);
+    transformTool->button(1, true, handle);
+    for (const float along : { 30.0F, 70.0F, 100.0F }) {
+        transformTool->motion(handle + glm::vec2(along, 0.0F));
+        BOOST_CHECK_SMALL(v3d::editor::test::apart(limb.points(), shown), 2e-5F);
+    }
+    transformTool->button(1, false, handle + glm::vec2(100.0F, 0.0F));
+    const glm::vec3 there = limb.at(*limb.elbow);
+    BOOST_CHECK_SMALL(glm::distance(there, glm::vec3(0.5F, 0.0F, 0.0F)), 0.01F);
+    BOOST_CHECK_SMALL(glm::distance(limb.at(*limb.wrist), wrist), 1e-5F);
+    BOOST_CHECK(v3d::editor::command::same(limb.elbow->placement(), own));
+    BOOST_CHECK(scene->curves(limb.elbow->id()).empty());
+
+    BOOST_REQUIRE_EQUAL(history->undoDepth(), 1U);
+    history->undo();
+    BOOST_CHECK_SMALL(glm::distance(limb.at(*limb.elbow), glm::vec3(0.0F)), 1e-5F);
+    BOOST_CHECK(limb.points() == shown);
+    history->redo();
+    BOOST_CHECK(limb.at(*limb.elbow) == there);
+
+    // a mesh selected with the joint is moved as it always is, and so is the joint
+    limb.sleeve->selected(true);
+    transformTool->motion(handle);
+    transformTool->button(1, true, screen(*transformTool->view(), transformTool->target().pivot()) + glm::vec2(45.0F, 0.0F));
+    transformTool->motion(screen(*transformTool->view(), transformTool->target().pivot()) + glm::vec2(95.0F, 0.0F));
+    transformTool->button(1, false, handle);
+    BOOST_CHECK(!v3d::editor::command::same(limb.elbow->placement(), own));
 }
 
 };  // namespace

@@ -30,6 +30,7 @@
 #include <vertical3d/src/control/chrome/Notices.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
+#include <vertical3d/src/tool/JointDraw.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
@@ -137,9 +138,10 @@ class Renderer final {
     void selectTool(const boost::shared_ptr<tool::Select>& select);
 
     /**
-     * The brush that paints weights, drawn where it lies on the mesh in the view the cursor is in.
+     * The tools whose next press the views show, or null for either. The view the cursor is in
+     * draws the brush's reach, and every view draws the joint a click would make.
      **/
-    void weightBrush(const boost::shared_ptr<const tool::WeightBrush>& brush);
+    void previews(const boost::shared_ptr<const tool::WeightBrush>& brush, const boost::shared_ptr<const tool::JointDraw>& joints);
 
     /**
      * The scene's figures, whose parts every view that shows figures draws, or null to draw none.
@@ -507,6 +509,7 @@ class Renderer final {
     boost::shared_ptr<tool::Transform> transform_;
     boost::shared_ptr<tool::Select> select_;
     boost::shared_ptr<const tool::WeightBrush> brush_;
+    boost::shared_ptr<const tool::JointDraw> joints_;
     boost::shared_ptr<view::figure::Figures> figures_;
     boost::shared_ptr<const view::weight::Shown> weights_;
     // the skins as a game shows them, for the views that show them so
@@ -562,6 +565,11 @@ class Renderer final {
      **/
     void markWeights(const scene::Scene& scene, const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas,
         const scene::evaluation::Evaluation* shown) const;
+
+    /**
+     * Draw what the tools show of their next press, over the scene.
+     **/
+    void drawPreviews(const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas) const;
 
     /**
      * Draw each view shown into a pass of its own in a frame, with its handles over it.

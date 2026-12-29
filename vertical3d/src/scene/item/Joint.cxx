@@ -71,21 +71,7 @@ void Joint::axis(Axis axis) noexcept {
 /**
  **/
 glm::vec3 Joint::tip() const noexcept {
-    switch (axis_) {
-        case Axis::X:
-            break;
-        case Axis::Y:
-            return { 0.0F, length(), 0.0F };
-        case Axis::Z:
-            return { 0.0F, 0.0F, length() };
-        case Axis::MinusX:
-            return { -length(), 0.0F, 0.0F };
-        case Axis::MinusY:
-            return { 0.0F, -length(), 0.0F };
-        case Axis::MinusZ:
-            return { 0.0F, 0.0F, -length() };
-    }
-    return { length(), 0.0F, 0.0F };
+    return along(axis_) * length();
 }
 
 /**
@@ -117,6 +103,26 @@ std::optional<Joint::Axis> axisNamed(std::string_view text) noexcept {
         }
     }
     return std::nullopt;
+}
+
+/**
+ **/
+glm::vec3 along(Joint::Axis axis) noexcept {
+    switch (axis) {
+        case Joint::Axis::X:
+            break;
+        case Joint::Axis::Y:
+            return { 0.0F, 1.0F, 0.0F };
+        case Joint::Axis::Z:
+            return { 0.0F, 0.0F, 1.0F };
+        case Joint::Axis::MinusX:
+            return { -1.0F, 0.0F, 0.0F };
+        case Joint::Axis::MinusY:
+            return { 0.0F, -1.0F, 0.0F };
+        case Joint::Axis::MinusZ:
+            return { 0.0F, 0.0F, -1.0F };
+    }
+    return { 1.0F, 0.0F, 0.0F };
 }
 
 /**

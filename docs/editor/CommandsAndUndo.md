@@ -147,6 +147,13 @@ and records it. An undo takes out the image files the change added. The command 
 its whole path, and the scene names it from the project's directory, so an undo after Save As still
 names the right file. [Scene.md](Scene.md#figures) says what a figure holds.
 
+The functions of `src/command/chain/` change joints and what follows them. Each makes its change as
+it runs, since a later part is measured from an earlier one, and returns a `command::chain::Made`
+with the one command that holds it all. `Document::link()` records that command. A function that
+refuses part way takes back what it did. A `command::chain::Stay` is the part that moves joints by
+their rests and gives a new bind to what follows them. [Scene.md](Scene.md#chains-of-joints) says
+what each does.
+
 While auto key is on, a `command::Transform` or a `command::Edit` is recorded inside a
 `command::Keyed` with the key it set, as [Animation.md](Animation.md#auto-key) describes.
 Undo takes back the key and then the edit, and redo makes the edit and then the key.
@@ -255,7 +262,8 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `deform::LatticeCommands` | `create::lattice` and `lattice::*` |
 | `deform::SkinCommands` | `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` |
 | `deform::WrapCommands` | `wrap::bind` |
-| `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
+| `rig::JointCommands` | `create::joint`, `create::joint_2d` and the other `joint::*` |
+| `rig::ChainCommands` | `joint::draw`, `joint::move_alone`, and those that [change a chain](Scene.md#chains-of-joints) |
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::BrushCommands` | `weight::paint`, `brush::*` and `view::weights` |
 | `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, the other `slot::*`, `region::choose_images` and the `region::*` that any region takes |
@@ -383,20 +391,20 @@ keyboard is in. An area's command found there acts on that area.
 ## Tools
 
 `v3d::editor::tool::Tool` is the interface for something that holds a gesture of the mouse open
-across events: `view(view)`, `takes(position)`, `dragging()`, `motion(position)` and
-`button(button, pressed, position)`. `tool::CameraControl`, `tool::Select` and `tool::Transform`
-implement it. What a drag does is each tool's own typed mode, which the commands set: the camera
-move held or latched, the select mask, and the transform mode. `tool::transformModes()` names each
-transform mode, as `selection::selectMasks()` names each mask, and `ToolCommands` registers a
-command for each. `Tool` lives in the editor because no other app
+across events: `view(view)`, `takes(position)`, `dragging()`, `motion(position)` and `button(button,
+pressed, position)`. `tool::CameraControl`, `tool::Select` and `tool::Transform` implement it, and
+so do `tool::JointDraw` and `tool::WeightBrush`. What a drag does is each tool's own typed mode,
+which the commands set: the camera move held or latched, the select mask, and the transform mode.
+`tool::transformModes()` names each transform mode, as `selection::selectMasks()` names each mask,
+and `ToolCommands` registers a command for each. `Tool` lives in the editor because no other app
 holds a gesture open across events.
 
 **`tool::Router` gives the primary button to one tool at a time.** A press is offered to each tool
-in the order they were added, and the first whose `takes()` says yes has the gesture. The
-release goes to that tool alone. Every tool hears every motion and every change of view. The
-editor adds the camera tool, then the transform tool, then the select tool, so a new tool has a
-slot in that order. [PickingAndManipulators.md](PickingAndManipulators.md#picking) says what
-each one takes.
+in the order they were added, and the first whose `takes()` says yes has the gesture. The release
+goes to that tool alone. Every tool hears every motion and every change of view. The editor adds the
+camera tool, the brush, the tool that draws joints, the transform tool and then the select tool, so
+a new tool has a slot in that order. [PickingAndManipulators.md](PickingAndManipulators.md#picking)
+says what each one takes.
 
 `command::Stack` and `Tool` are in the editor rather than the api. No other app has a document
 to undo.

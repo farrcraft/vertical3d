@@ -318,7 +318,7 @@ std::expected<void, v3d::type::Failure> Controller::buildRenderer() {
     renderer_->scene(document_->scene());
     renderer_->transformTool(toolset_.transform);
     renderer_->selectTool(toolset_.select);
-    renderer_->weightBrush(toolset_.brush);
+    renderer_->previews(toolset_.brush, toolset_.joints);
     renderer_->figures(toolset_.figures);
     renderer_->weights(toolset_.weights);
     reporter_.notices = boost::make_shared<control::chrome::Notices>();
@@ -696,7 +696,8 @@ control::chrome::Status Controller::status() const {
     control::chrome::Status made;
     const boost::shared_ptr<view::ViewPort> view = places_.activeView();
     const bool perspective = view && view->camera() && !view->camera()->orthographic();
-    made.buttons = control::chrome::StatusBar::buttons(*toolset_.camera, *toolset_.transform, *toolset_.select, perspective, toolset_.brush.get());
+    made.buttons = control::chrome::StatusBar::buttons(*toolset_.camera, *toolset_.transform, *toolset_.select, perspective,
+        toolset_.brush.get(), toolset_.joints.get());
     made.selection = control::chrome::StatusBar::selection(*document_->scene(), toolset_.select->mask());
     made.frame = control::chrome::StatusBar::frame(document_->scene()->timeline());
     made.rate = control::chrome::StatusBar::rate(statistics().mean());
@@ -712,8 +713,8 @@ bool Controller::quitRequested() {
         syncPointerShape();
         return false;
     }
-    // and while a stroke is drawn drops the stroke
-    if (toolset_.brush && toolset_.brush->cancel()) {
+    // and while a stroke or a joint is drawn drops it, or ends the chain of joints
+    if (toolset_.escape()) {
         return false;
     }
     if (!document_ || !document_->dirty()) {
@@ -819,7 +820,7 @@ std::expected<void, v3d::type::Failure> Controller::render() {
     }
     windows_.sync(shell_.screen()->shortcut(v3d::event::Event("area::maximise")), toolset_.select->mask());
     renderer_->status(status());
-    toolset_.brush->update();
+    toolset_.update();
     return renderer_->draw();
 }
 

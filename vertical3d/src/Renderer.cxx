@@ -44,6 +44,7 @@
 #include <vertical3d/src/control/chrome/Notices.h>
 #include <vertical3d/src/control/chrome/Pointer.h>
 #include <vertical3d/src/control/chrome/StatusBar.h>
+#include <vertical3d/src/tool/JointDraw.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
@@ -51,6 +52,7 @@
 #include <vertical3d/src/view/OverlayMetrics.h>
 #include <vertical3d/src/view/frame/AreaFrame.h>
 #include <vertical3d/src/view/AreaLayout.h>
+#include <vertical3d/src/view/bone/Figure.h>
 #include <vertical3d/src/view/AreaViews.h>
 #include <vertical3d/src/view/ConstructionPlane.h>
 #include <vertical3d/src/view/figure/Depth.h>
@@ -326,8 +328,9 @@ void Renderer::selectTool(const boost::shared_ptr<tool::Select>& select) {
 
 /**
  **/
-void Renderer::weightBrush(const boost::shared_ptr<const tool::WeightBrush>& brush) {
+void Renderer::previews(const boost::shared_ptr<const tool::WeightBrush>& brush, const boost::shared_ptr<const tool::JointDraw>& joints) {
     brush_ = brush;
+    joints_ = joints;
 }
 
 /**
@@ -612,6 +615,17 @@ void Renderer::markWeights(const scene::Scene& scene, const view::ViewPort& view
 
 /**
  **/
+void Renderer::drawPreviews(const view::ViewPort& view, v3d::render::realtime::canvas::Line* canvas) const {
+    if (const std::optional<view::weight::Cursor> cursor = brush_ ? brush_->cursor(view) : std::nullopt) {
+        view::weight::draw(*cursor, canvas);
+    }
+    for (const view::bone::Figure& figure : joints_ ? joints_->preview() : std::vector<view::bone::Figure>()) {
+        view::bone::draw(figure, view::WireframeVisitor::selection, canvas);
+    }
+}
+
+/**
+ **/
 void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::vector<boost::shared_ptr<view::ViewPort>>& views,
     ViewCanvases* canvases) {
     const boost::shared_ptr<v3d::render::realtime::renderer::Line> lines = engine_.lines();
@@ -658,9 +672,7 @@ void Renderer::drawViews(v3d::render::realtime::frame::Frame* frame, const std::
         if (manipulator && view->visible(mask).manipulator) {
             manipulator->draw(target, manipulator::Screen{ .camera = view->camera(), .region = view->region() }, &canvases->handles[index]);
         }
-        if (const std::optional<view::weight::Cursor> cursor = brush_ ? brush_->cursor(*view) : std::nullopt) {
-            view::weight::draw(*cursor, &canvases->handles[index]);
-        }
+        drawPreviews(*view, &canvases->handles[index]);
 
         const boost::shared_ptr<v3d::render::realtime::frame::Pass> pass = frame->pass(view->name());
         pass->viewport(view->region());

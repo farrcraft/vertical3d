@@ -357,6 +357,32 @@ brush.set({ brush: "smooth", strength: 0.3, mirror: "x", locked: ["Joint"] });
 
 The mirror `""` turns the mirror off, and the limit 0 the limit.
 
+## Change a chain of joints
+
+These lines put a joint in the middle of an arm, then make the other arm:
+
+```
+joint.insert({ item: "wrist.L" });
+joint.mirror({ items: ["shoulder.L"] });
+```
+
+| Command | What it does |
+|---|---|
+| `joint.draw()` | Turns the tool that draws joints on or off |
+| `joint.insert()` | Puts a joint between `item` and the joint above it, `at` a share of the way down, or half way |
+| `joint.remove()` | Removes `items`, and keeps what is beneath them where it is |
+| `joint.connect()` | Puts `item` beneath the joint `to`, where it stands. With `to_tip` it moves to the end of that joint's bone |
+| `joint.orient()` | Turns each of `items` so that its `axis` runs along its bone |
+| `joint.mirror()` | Makes the other side of `items` and all beneath them, `across` x, y or z |
+| `joint.move()` | Moves `items` by a `translation` and a `rotation`. What is beneath them stays, unless `beneath` is true |
+| `joint.to_rest()` | Returns `items` to their rest pose |
+| `joint.to_bind()` | Returns `items` to where they were when a mesh was bound to them. It asks for the `mesh` when two of them differ |
+
+Items left out are the selected joints. `joint.orient()`, `joint.to_rest()` and `joint.to_bind()`
+take `whole: true` to act on each joint's whole skeleton. A bound mesh stays as it shows when its
+joints are changed, and only the last two pose it. Mirrored joints have no keys, and no mesh
+follows them until you bind one.
+
 ## Build a material
 
 The `material` commands do what the Shading workspace does. [Materials.md](Materials.md) describes

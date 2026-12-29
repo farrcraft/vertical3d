@@ -12,6 +12,7 @@
 #include <vertical3d/src/scene/Timeline.h>
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/tool/CameraControl.h>
+#include <vertical3d/src/tool/JointDraw.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
 #include <vertical3d/src/tool/WeightBrush.h>
@@ -44,11 +45,15 @@ class StatusBar final {
      * While the brush that paints weights is on, the left button paints with it instead, and its
      * radius and strength are given. With no mesh for it to paint, the button selects one.
      *
+     * While the tool that draws joints is on, the button places a joint. It is said which joint the
+     * new one goes beneath.
+     *
      * @param perspective whether the active view has a perspective camera
      * @param brush the brush, or null for none
+     * @param joints the tool that draws joints, or null for none
      **/
     static std::vector<Status::Button> buttons(const tool::CameraControl& camera, const tool::Transform& transform, const tool::Select& select,
-        bool perspective, const tool::WeightBrush* brush = nullptr);
+        bool perspective, const tool::WeightBrush* brush = nullptr, const tool::JointDraw* joints = nullptr);
 
     /**
      * @return what is selected under a mask, or "Nothing selected". Under a mask that selects
@@ -138,6 +143,11 @@ class StatusBar final {
      * @return what a press paints, with the brush's radius and strength
      **/
     static std::string painting(const tool::WeightBrush& brush);
+
+    /**
+     * @return what a press does while joints are drawn
+     **/
+    static std::string drawing(const tool::JointDraw& joints);
 
     /**
      * @return what a transform mode's handles do to the selection, or nothing for no handles

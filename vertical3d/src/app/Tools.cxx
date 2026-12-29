@@ -12,6 +12,7 @@
 #include <vertical3d/src/store/Paths.h>
 #include <vertical3d/src/store/Project.h>
 #include <vertical3d/src/tool/CameraControl.h>
+#include <vertical3d/src/tool/JointDraw.h>
 #include <vertical3d/src/tool/Router.h>
 #include <vertical3d/src/tool/Select.h>
 #include <vertical3d/src/tool/Transform.h>
@@ -39,9 +40,11 @@ boost::shared_ptr<tool::Router> Tools::make(const boost::shared_ptr<document::Do
     transform = boost::make_shared<tool::Transform>(scene, logger);
     transform->commands(document->history());
     brush = boost::make_shared<tool::WeightBrush>(tool::WeightBrush::Parts{ .scene = scene, .commands = document->history(), .shown = weights, .refuse = refuse });
+    joints = boost::make_shared<tool::JointDraw>(tool::JointDraw::Parts{ .scene = scene, .commands = document->history(), .refuse = refuse });
     const boost::shared_ptr<tool::Router> router = boost::make_shared<tool::Router>();
     router->add(camera);
     router->add(brush);
+    router->add(joints);
     router->add(transform);
     router->add(select);
     return router;
@@ -51,8 +54,46 @@ boost::shared_ptr<tool::Router> Tools::make(const boost::shared_ptr<document::Do
  **/
 void Tools::paint() const {
     camera->unlatch();
+    joints->on(false);
     transform->mode(tool::Transform::Mode::None);
     brush->on(true);
+}
+
+/**
+ **/
+void Tools::drawJoints() const {
+    camera->unlatch();
+    brush->on(false);
+    transform->mode(tool::Transform::Mode::None);
+    joints->on(true);
+}
+
+/**
+ **/
+void Tools::transformMode(tool::Transform::Mode mode) const {
+    camera->unlatch();
+    brush->on(false);
+    joints->on(false);
+    transform->mode(mode);
+}
+
+/**
+ **/
+bool Tools::selecting() const {
+    return !brush->on() && !joints->on();
+}
+
+/**
+ **/
+bool Tools::escape() const {
+    return brush && (brush->cancel() || joints->cancel());
+}
+
+/**
+ **/
+void Tools::update() const {
+    brush->update();
+    joints->update();
 }
 
 /**
@@ -60,6 +101,7 @@ void Tools::paint() const {
 void Tools::cancel() const {
     transform->cancel();
     brush->cancel();
+    joints->drop();
 }
 
 /**

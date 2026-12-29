@@ -37,6 +37,7 @@ blends_({ .reporter = parts.reporter, .document = parts.document }),
 lattices_({ .reporter = parts.reporter, .document = parts.document }),
 wraps_({ .reporter = parts.reporter, .document = parts.document }),
 joints_({ .reporter = parts.reporter, .document = parts.document }),
+chains_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 weights_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 brush_({ .reporter = parts.reporter, .tools = parts.tools, .document = parts.document }),
 tools_({ .tools = parts.tools, .pointer = parts.places.pointer }),
@@ -67,6 +68,7 @@ void CommandSet::registerCommands(CommandTable* table) {
     lattices_.registerCommands(table);
     wraps_.registerCommands(table);
     joints_.registerCommands(table);
+    chains_.registerCommands(table);
     weights_.registerCommands(table);
     brush_.registerCommands(table);
     figures_.registerCommands(table);

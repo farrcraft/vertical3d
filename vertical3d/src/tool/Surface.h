@@ -44,6 +44,15 @@ class Surface final {
     std::optional<Place> under(const v3d::type::geometry::Ray& ray, bool facing) const;
 
     /**
+     * The middle of what a ray passes through first: half way from where it enters the surface to
+     * where it next leaves.
+     *
+     * @return the place, which is on the surface when the ray does not leave it, or nothing when it
+     *         meets none
+     **/
+    std::optional<glm::vec3> middle(const v3d::type::geometry::Ray& ray) const;
+
+    /**
      * @return the longest side of the box the surface fills, along the scene's axes
      **/
     float size() const noexcept;

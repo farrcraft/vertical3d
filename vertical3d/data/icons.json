@@ -1,7 +1,7 @@
 {
   "directory": "icons",
   "names": [
-    "select", "move", "rotate", "scale", "brush", "extrude", "inset", "split-face", "split-edge", "merge", "maximise",
+    "select", "move", "rotate", "scale", "brush", "draw-joints", "extrude", "inset", "split-face", "split-edge", "merge", "maximise",
     "drop", "overlays",
     "editor-viewport", "editor-outliner", "editor-properties", "editor-timeline", "editor-graph", "editor-console",
     "editor-render-view", "editor-render-settings", "editor-materials", "editor-material", "editor-patterns",

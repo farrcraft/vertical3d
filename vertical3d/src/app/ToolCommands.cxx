@@ -48,12 +48,12 @@ void ToolCommands::registerCommands(CommandTable* table) const {
     for (const tool::Transform::NamedMode& named : tool::transformModes()) {
         const tool::Transform::Mode mode = named.mode;
         table->script(std::string("transform::") + named.name, [this, mode]() -> Ran {
-            transformMode(mode);
+            parts_.tools.transformMode(mode);
             return {};
         });
         table->check(std::string("transform::") + named.name, [this, mode]() {
-            // a brush that is on has taken the place of every mode
-            return !parts_.tools.brush->on() && parts_.tools.transform->mode() == mode;
+            // the brush and the tool that draws joints each take the place of every mode
+            return parts_.tools.selecting() && parts_.tools.transform->mode() == mode;
         });
     }
 
@@ -76,16 +76,6 @@ void ToolCommands::registerCommands(CommandTable* table) const {
     table->hold("select::add", [this](const v3d::event::Event& event) {
         parts_.tools.select->adding(event.state() != v3d::event::State::Released);
     });
-}
-
-/**
- **/
-void ToolCommands::transformMode(tool::Transform::Mode mode) const {
-    // choosing a manipulator asks for the handles, so a latched camera move and the brush
-    // let them go
-    parts_.tools.camera->unlatch();
-    parts_.tools.brush->on(false);
-    parts_.tools.transform->mode(mode);
 }
 
 /**

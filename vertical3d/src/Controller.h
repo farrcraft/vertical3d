@@ -161,7 +161,8 @@ class Controller final : public v3d::engine::Engine {
 
     /**
      * A quit with unsaved changes asks first, and quits once the user has saved or discarded
-     * them. While a divider is held or a stroke of the brush is drawn, it drops that instead. A
+     * them. While a divider is held or a stroke of the brush is drawn, it drops that instead.
+     * While joints are drawn it goes one step back in that. A
      * request that arrives while the editor is already asking is held, and changes
      * nothing.
      * @return whether to quit now

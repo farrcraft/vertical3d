@@ -6,6 +6,8 @@
 #include "Transform.h"
 
 #include <api/log/Logger.h>
+#include <vertical3d/src/command/chain/Joints.h>
+#include <vertical3d/src/command/chain/Stay.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/lattice/Held.h>
 #include <vertical3d/src/command/Placement.h>
@@ -28,6 +30,7 @@
 #include <vertical3d/src/selection/SelectMask.h>
 #include <vertical3d/src/view/ViewPort.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <tuple>
@@ -77,7 +80,21 @@ Transform::Transform(const boost::shared_ptr<scene::Scene>& scene,
     mode_(Mode::None),
     dragging_(false),
     last_(0.0F, 0.0F),
-    mask_(selection::SelectMask::Object) {
+    mask_(selection::SelectMask::Object),
+    alone_(false),
+    resting_(false) {
+}
+
+/**
+ **/
+bool Transform::alone() const noexcept {
+    return alone_;
+}
+
+/**
+ **/
+void Transform::alone(bool alone) noexcept {
+    alone_ = alone;
 }
 
 /**
@@ -204,6 +221,8 @@ bool Transform::takes(const glm::vec2& position) const {
  **/
 void Transform::cancel() {
     dragged_ = manipulator::Target();
+    handled_.clear();
+    stay_.reset();
     before_.clear();
     shown_.clear();
     parts_ = {};
@@ -224,7 +243,15 @@ void Transform::commit() {
     std::vector<scene::Pose> shown;
     shown.swap(shown_);
     const Before parts = std::exchange(parts_, {});
+    handled_.clear();
+    const boost::shared_ptr<command::chain::Stay> stay = std::exchange(stay_, nullptr);
     if (!commands_ || target.empty()) {
+        return;
+    }
+    if (resting_) {
+        if (stay && !stay->empty()) {
+            commands_->push(stay);
+        }
         return;
     }
 
@@ -343,12 +370,43 @@ void Transform::hover(const glm::vec2& position) {
 
 /**
  **/
+void Transform::moveAlone(const manipulator::Manipulator& current, const glm::vec2& position) {
+    const scene::Items& items = dragged_.items();
+    if (stay_) {
+        stay_->undo();
+        stay_.reset();
+    }
+    for (std::size_t index = 0; index < items.size(); index++) {
+        command::stand(items[index].get(), handled_[index]);
+    }
+    current.apply(&dragged_, screen(), last_, position);
+    std::vector<command::chain::Stay::Move> moves;
+    const scene::evaluation::Evaluation handled = scene_->evaluate();
+    for (const boost::shared_ptr<scene::item::Item>& item : scene_->selection()) {
+        moves.push_back({ .item = item, .world = handled.placed(item->id()).world });
+    }
+    for (std::size_t index = 0; index < items.size(); index++) {
+        handled_[index] = command::standOf(*items[index]);
+        command::stand(items[index].get(), before_[index]);
+    }
+    // a place no rest gives leaves the joints where the drag began, until it goes elsewhere
+    const command::chain::Stay::Made made = command::chain::Stay::displace(scene_, moves, transformModeName(mode_));
+    if (made) {
+        stay_ = *made;
+        stay_->redo();
+    }
+}
+
+/**
+ **/
 void Transform::motion(const glm::vec2& position) {
     const boost::shared_ptr<manipulator::Manipulator> current = manipulator();
     // a drag moves the set whose handle was grabbed rather than whatever is selected
     // now, so that a selection changing mid gesture cannot leave the record naming one
     // set and the movement landing on another
-    if (dragging_ && current && !dragged_.empty() && view_) {
+    if (dragging_ && resting_ && current && !dragged_.empty() && view_) {
+        moveAlone(*current, position);
+    } else if (dragging_ && current && !dragged_.empty() && view_) {
         current->apply(&dragged_, screen(), last_, position);
     } else {
         hover(position);
@@ -398,6 +456,8 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
     before_.clear();
     shown_.clear();
     parts_ = {};
+    resting_ = false;
+    stay_.reset();
     if (target.components()) {
         for (const manipulator::Target::Part& part : target.parts()) {
             parts_.shapes.push_back(command::Vertex::Shape::of(part));
@@ -417,6 +477,9 @@ void Transform::button(unsigned int button, bool pressed, const glm::vec2& posit
             before_.push_back(command::standOf(*item));
             shown_.push_back(evaluation.pose(*item));
         }
+        const scene::Items selected = scene_->selection();
+        resting_ = alone_ && std::ranges::all_of(selected, command::chain::isJoint);
+        handled_ = before_;
     }
 }
 

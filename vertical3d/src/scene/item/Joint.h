@@ -90,6 +90,11 @@ std::string_view name(Joint::Axis axis) noexcept;
 std::optional<Joint::Axis> axisNamed(std::string_view text) noexcept;
 
 /**
+ * @return the way an axis runs in the joint's own space, with a length of 1
+ **/
+glm::vec3 along(Joint::Axis axis) noexcept;
+
+/**
  * Where a joint stands in its parent's space.
  * @param own its placement, measured from the rest
  **/

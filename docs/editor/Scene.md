@@ -864,6 +864,8 @@ and every joint beneath it. Any item may be a joint's parent, and a joint may be
 
   It is one change, named `rest`. An item that is not a joint is refused, and so is a joint scaled
   to zero on an axis. Joints that stand at their rest already change nothing.
+- **Building a skeleton.** [Chains of joints](#chains-of-joints) has the tool that draws one and the
+  commands that change one.
 - **Import.** A node of a glTF or USD file that a skin names is read as a joint that rests where the
   file places it, as [Files.md](Files.md) describes.
 - **Export.** A joint is written to glTF and USD as a node that names nothing, where its rest and
@@ -947,6 +949,72 @@ A `flat::Joint` is a joint of a cut-out figure. It is placed as the engine place
   that inherits less is noted and can stand elsewhere in the file.
 
 Background: [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md)
+
+### Chains of joints
+
+A chain is drawn with [a tool](PickingAndManipulators.md#drawing-joints), and changed by the
+commands below. Each acts on joints of both kinds, is one change, and is named by what it does. The
+functions are in `src/command/chain/`.
+
+**What follows a joint stays.** A command that moves a joint changes its rest, and leaves its own
+numbers and its keys. Everything that follows the joint is given a new bind, measured from where the
+joint now stands. That is each skin of a mesh, and each slot and each mesh bound to a 2D joint. A
+bound mesh is shown exactly where it was, in whatever pose the skeleton is, and the joint moves it
+from there. `command::chain::Stay` does this for every command here.
+
+At another frame, a mesh whose joint is keyed can be shown elsewhere than before, since the joint
+now turns it about another place.
+
+| Command | What it does |
+|---|---|
+| `joint::insert` | Puts a joint between `item` and the joint above it, `at` a share of the way down, a half when left out. The bones meet at it. |
+| `joint::remove` | Takes `items` away. What was beneath one goes beneath its parent and stays, and what followed it follows the nearest joint above. |
+| `joint::connect` | Puts `item` beneath the joint `to`, where it stands. With `to_tip`, it moves to the end of that joint's bone, with what is beneath it. |
+| `joint::orient` | Turns each of `items` so that its bone runs to the joint beneath it, and is as long. |
+| `joint::mirror` | Makes the other side of `items` and all beneath them, `across` x, y or z. |
+| `joint::move` | Moves `items` by a `translation` and a `rotation` in the world. What is beneath them stays, unless `beneath` is true. |
+| `joint::to_rest` | Returns `items` to their rest pose. |
+| `joint::to_bind` | Returns `items` to where they stood when a mesh was bound to them. |
+
+The `items` left out are the selected joints. The `item` left out of `joint::insert` is the one
+selected joint, or the lower of two. Of the two joints selected for `joint::connect`, the later in
+the scene goes beneath the earlier. With `whole`, a command that takes it acts on each joint's whole
+skeleton.
+
+- **Inserting** leaves the motion as it was. The new joint has the turn of the one above it, and the
+  lower one is measured from it with its own numbers unchanged.
+- **Removing** a topmost joint that a skin follows leaves its group following nothing. When a mesh
+  of a figure is bound to both joints, the one that stays has the weights of both.
+- **Connecting** a joint beneath itself or one of its own is refused.
+- **Turning along the bone** takes the smallest turn that does it, so the other two axes stay as
+  near as they can. A joint with several joints beneath it aims at the first. A joint with none runs
+  the way the joint above it does, and keeps its length. `axis` chooses which axis runs along the
+  bone, and each joint keeps its own when it is left out.
+- **Mirroring** is across the plane through the middle of the skeleton's space, which is that of the
+  item the topmost joint is beneath, or the world's.
+  - The names are turned from one side to the other, as `L` and `R` or `left` and `right` in them
+    say. A name that is taken gains a number.
+  - The new joints are at their rest and have no keys, whatever pose the others are in. The same
+    turns of a joint and of its image pose the two as images of each other.
+  - An image goes beneath the image of its parent where there is one, and otherwise beneath the
+    parent itself. Items that are not joints are not copied, and no skin follows the new joints.
+- **Moving joints with a manipulator** does what `joint::move` does while `joint::move_alone` is on
+  and only joints are selected. Such a drag sets no key.
+- **Returning to a pose** changes the joints' own numbers and no rest. It is keyed while auto key is
+  on, as a drag of a manipulator is. `joint::to_bind` reads where each joint stood from the skins
+  that follow it. When two of them differ, the command asks for a `mesh`, whose skin it then reads.
+  A joint that no skin follows is refused by name. With `whole`, it is passed over.
+
+**A 2D joint** stays in its figure's plane.
+
+- `joint::move` takes the part of a translation in the plane, and the turn about its z.
+- `joint::orient` aims its +x, and refuses any other axis.
+- `joint::mirror` is across x or y of the figure. Every bone still runs along +x, so the opposite
+  turn poses the image. The slots are not copied.
+- `joint::connect` keeps a joint that slots stand on in its figure.
+- `joint::to_bind` is refused, since the bind pose of a figure is its rest.
+
+Background: [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 
 ### Figures
 

@@ -6,21 +6,17 @@
 #include "Slots.h"
 
 #include <api/type/Failure.h>
+#include <vertical3d/src/command/figure/bone/Carry.h>
 #include <vertical3d/src/scene/Figures.h>
-#include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Binds.h>
 #include <vertical3d/src/scene/item/flat/Blend.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
-#include <vertical3d/src/scene/item/flat/LinkedMesh.h>
-#include <vertical3d/src/scene/item/flat/Mesh.h>
-#include <vertical3d/src/scene/item/flat/outline/Parts.h>
-#include <vertical3d/src/scene/item/flat/Region.h>
 #include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Slots.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -28,19 +24,14 @@
 #include <set>
 #include <string>
 #include <unordered_set>
-#include <variant>
 #include <vector>
 
 #include "Change.h"
 #include "Held.h"
 
 #include <boost/shared_ptr.hpp>
-#include <glm/geometric.hpp>
-#include <glm/mat2x2.hpp>
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
-#include <glm/trigonometric.hpp>
-#include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -75,54 +66,6 @@ Checked standing(const Change::Subject& subject, const boost::shared_ptr<flat::J
 }
 
 /**
- * Change a region that is moved by a matrix of the plane so that it covers what it covered.
- * @return whether it does. Otherwise the matrix shears it, and it keeps its x axis and its area
- **/
-bool carry(const glm::mat3& by, flat::Region* region) {
-    const float turn = glm::radians(region->rotation);
-    const glm::mat2 linear = glm::mat2(by) * glm::mat2(std::cos(turn), std::sin(turn), -std::sin(turn), std::cos(turn));
-    const float length = glm::length(linear[0]);
-    region->translation = glm::vec2(by * glm::vec3(region->translation, 1.0F));
-    // the angle nearest to the one it had, so that a region turned twice stays so
-    const float angle = glm::degrees(std::atan2(linear[0].y, linear[0].x));
-    constexpr float FULL_TURN = 360.0F;
-    region->rotation = angle + (FULL_TURN * std::round((region->rotation - angle) / FULL_TURN));
-    region->scale *= glm::vec2(length, glm::determinant(linear) / length);
-    constexpr float SQUARE = 1e-4F;
-    return std::abs(glm::dot(linear[0], linear[1])) <= SQUARE * length * glm::length(linear[1]);
-}
-
-/**
- * The same for the binds of any other kind, whose points are moved apart from this, so that its
- * joints go on moving them as they did.
- * @return true, since its points hold any shear
- **/
-template <typename Shape>
-bool carry(const glm::mat3& by, Shape* shape) {
-    if constexpr (requires { shape->binds; }) {
-        const glm::mat3 back = glm::inverse(by);
-        for (auto& bind : shape->binds) {
-            bind.matrix = bind.matrix * back;
-        }
-    }
-    return true;
-}
-
-/**
- * A linked mesh that is not bound and is on another slot than its source, when the slot is that of
- * either. One of the two cannot move without the other.
- **/
-const flat::Attachment* linkedAcross(const flat::Setup& setup, std::int64_t slot) {
-    const auto across = [&setup, slot](const flat::Attachment& each) {
-        const auto* const linked = std::get_if<flat::LinkedMesh>(&each.shape);
-        const flat::Attachment* const source = linked == nullptr ? nullptr : setup.attachment(linked->source);
-        return source != nullptr && std::get<flat::Mesh>(source->shape).binds.empty() && (each.slot == slot) != (source->slot == slot);
-    };
-    const auto found = std::ranges::find_if(setup.attachments, across);
-    return found == setup.attachments.end() ? nullptr : &*found;
-}
-
-/**
  * Change a slot's regions so that they stay where they are on another joint.
  * @param joint the other joint's document id
  * @return whether they all do, or whether some would need a shear, or why none can
@@ -133,19 +76,7 @@ std::expected<bool, v3d::type::Failure> keep(const scene::Scene& scene, const fl
     if (glm::determinant(to) == 0.0F || glm::determinant(from) == 0.0F) {
         return v3d::type::fail("its parts cannot stay where they are, since a joint is scaled to nothing");
     }
-    if (const flat::Attachment* const linked = linkedAcross(*setup, slot.id)) {
-        return v3d::type::fail("its parts cannot stay where they are, since the mesh " + linked->name + " is linked to one of another slot and is not bound");
-    }
-    const glm::mat3 by = glm::inverse(to) * from;
-    bool exact = true;
-    for (flat::Attachment& each : setup->attachments) {
-        if (each.slot != slot.id) {
-            continue;
-        }
-        exact = std::visit([&by](auto& shape) { return carry(by, &shape); }, each.shape) && exact;
-        flat::outline::moveAll(&each, [&by](std::size_t /*control*/, const glm::vec2& point) { return glm::vec2(by * glm::vec3(point, 1.0F)); });
-    }
-    return exact;
+    return bone::carry(setup, slot.id, flat::undone(to) * from);
 }
 
 /**

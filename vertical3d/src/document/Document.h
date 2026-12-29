@@ -27,6 +27,7 @@
 #include <vertical3d/src/command/Place.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Rest.h>
+#include <vertical3d/src/command/chain/Made.h>
 #include <vertical3d/src/command/skin/Change.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/command/TextureSet.h>
@@ -434,6 +435,12 @@ class Document final {
      * functions of command::weight made, as one change, for every item that shares the geometry.
      **/
     Outcome weigh(const command::weight::Change::Made& made);
+
+    /**
+     * Put a change to the chains joints make, which one of the functions of command::chain made and
+     * did, in the history.
+     **/
+    Outcome link(const command::chain::Made& made);
 
     /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their

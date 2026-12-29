@@ -111,6 +111,7 @@
                 },
                 { "label": "Lattice", "type": "action", "context": "create", "command": "lattice" },
                 { "label": "Joint", "type": "action", "context": "create", "command": "joint" },
+                { "label": "Draw Joints", "type": "check", "context": "joint", "command": "draw" },
                 { "label": "2D Joint", "type": "action", "context": "create", "command": "joint_2d" },
                 { "label": "Figure", "type": "action", "context": "create", "command": "figure" },
                 { "label": "Figure Images", "type": "action", "context": "create", "command": "figure_images" },
@@ -191,6 +192,23 @@
                     { "label": "Lattice", "type": "action", "icon": "icon:deformer-lattice", "context": "lattice", "command": "fit" },
                     { "label": "Skin", "type": "action", "icon": "icon:deformer-skin", "context": "deform", "command": "add_skin" },
                     { "label": "Wrap", "type": "action", "icon": "icon:deformer-wrap", "context": "deform", "command": "add_wrap" }
+                  ]
+                },
+                {
+                  "label": "Joints",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Insert Joint", "type": "action", "context": "joint", "command": "insert" },
+                    { "label": "Remove Joints", "type": "action", "context": "joint", "command": "remove" },
+                    { "label": "Connect Joints", "type": "action", "context": "joint", "command": "connect" },
+                    { "label": "Turn Along Bones", "type": "action", "context": "joint", "command": "orient" },
+                    { "label": "Mirror", "type": "action", "context": "joint", "command": "mirror" },
+                    { "type": "separator" },
+                    { "label": "Move Joints Alone", "type": "check", "context": "joint", "command": "move_alone" },
+                    { "type": "separator" },
+                    { "label": "Make Pose the Rest", "type": "action", "context": "joint", "command": "rest" },
+                    { "label": "Go to Rest Pose", "type": "action", "context": "joint", "command": "to_rest" },
+                    { "label": "Go to Bind Pose", "type": "action", "context": "joint", "command": "to_bind" }
                   ]
                 },
                 {
@@ -411,6 +429,7 @@
             { "label": "Move", "tooltip": "Move", "icon": "icon:move", "toggle": true, "context": "transform", "command": "translate" },
             { "label": "Rotate", "tooltip": "Rotate", "icon": "icon:rotate", "toggle": true, "context": "transform", "command": "rotate" },
             { "label": "Scale", "tooltip": "Scale", "icon": "icon:scale", "toggle": true, "context": "transform", "command": "scale" },
+            { "label": "Draw Joints", "tooltip": "Draw Joints", "icon": "icon:draw-joints", "toggle": true, "context": "joint", "command": "draw" },
             { "label": "Paint Weights", "tooltip": "Paint Weights", "icon": "icon:brush", "toggle": true, "context": "brush", "command": "on" },
             { "type": "separator" },
             { "label": "Extrude Face", "tooltip": "Extrude Face", "icon": "icon:extrude", "context": "transform", "command": "poly::extrude_face" },

@@ -96,10 +96,19 @@ declare namespace figure {
 }
 
 declare namespace joint {
+    function connect(args?: { item?: string; to?: string; to_tip?: boolean }): void;
+    function draw(): void;
     function inherit(args?: { items?: string[]; inherit?: string; keep_place?: boolean }): void;
+    function insert(args?: { item?: string; at?: number }): void;
     function length(args?: { items?: string[]; length?: number }): void;
+    function mirror(args?: { items?: string[]; across?: string }): void;
+    function move(args?: { items?: string[]; translation?: [number, number, number]; rotation?: [number, number, number]; beneath?: boolean }): void;
+    function orient(args?: { items?: string[]; axis?: string; whole?: boolean }): void;
+    function remove(args?: { items?: string[] }): void;
     function rest(args?: { items?: string[]; keep_motion?: boolean }): void;
     function rig_name(args?: { item?: string; name?: string }): void;
+    function to_bind(args?: { items?: string[]; mesh?: string; whole?: boolean }): void;
+    function to_rest(args?: { items?: string[]; whole?: boolean }): void;
 }
 
 declare namespace lattice {

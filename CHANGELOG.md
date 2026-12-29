@@ -168,6 +168,11 @@ that section to its version, and the section becomes the release's notes.
   **Lit by the Scene** or `figure.lit()`.
 - **Batch Render** and the editor's RIB export show cut-out figures as the render view does, posed
   at each frame.
+- The editor draws chains of joints. **Create > Draw Joints**, or D, adds a joint with each click,
+  in the middle of the mesh under the cursor or on the construction plane. **Modify > Joints**
+  inserts, removes, connects, turns and mirrors joints, and returns them to their rest or bind
+  pose. With **Move Joints Alone**, a manipulator moves joints and leaves the meshes bound to
+  them. The `joint` commands do the same from a script.
 
 ### Changed
 

@@ -135,7 +135,7 @@ tools make the choice, and the owner chooses before the record is drafted.
 | [7b](#step-7--automatic-weights) | Commands that bind and weigh with them | `src/command`, `src/app` | 0337 | done |
 | [8a](#step-8--the-weight-brush) | Strokes by command, and weights as colours | `src/command`, `src/app`, `src/view` | — | done |
 | [8b](#step-8--the-weight-brush) | The brush in the views | `src/tool`, `src/view`, `src/app` | — | done |
-| [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | open |
+| [9](#step-9--joint-tools) | Joint tools | `src/tool`, `src/command`, `src/app` | 0334 | done |
 | [10](#step-10--skins-in-the-neutral-scene-and-gltf) | Skins in the neutral scene and glTF | `api/interchange`, `api/interchange/gltf` | 0332 | done |
 | [11](#step-11--usdskel) | UsdSkel | `api/interchange/usd` | 0332 | done |
 | [12](#step-12--skins-read-into-the-editor) | Skins read into the editor | `src/scene/exchange`, `src/command` | 0332, 0334, 0336 | done |
@@ -946,6 +946,36 @@ the limit and the mirror. A device case checks the colours a view draws.
 
 Cases run each command from a script with undo. They hold a bound mesh still while its joints are
 moved, and check the mirrored chain's names and matrices.
+
+**State, 2026-12-29: done.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass, and the
+step's sources are clean in the `verify` tree. The rules are under Chains of joints in
+`docs/editor/Scene.md`, and under Drawing joints and Moving joints alone in
+`docs/editor/PickingAndManipulators.md`.
+
+* **Files.** New are `command/chain/`, `command/figure/bone/Carry`, `tool/JointDraw`,
+  `app/rig/ChainCommands`, `document/Chains.cxx` and `data/icons/draw-joints.svg`. `Carry` is taken
+  out of `command/figure/Slots`. `tool/Transform`, `tool/Surface`, `view/ConstructionPlane`,
+  `scene/item/Joint`, `app/Tools`, `app/ToolCommands`, `app/CommandSet`, `Controller`, `Renderer`,
+  `control/chrome/StatusBar` and the data files changed. The cases are in `tests/command/chain/`,
+  `tests/app/rig/ChainCommandsTest`, `tests/tool/JointDrawTest`, `tests/tool/TransformTest` and
+  `tests/control/chrome/StatusBarTest`, over the arm of `tests/support/Limb.h`.
+* **Skins are bound again by matrix**, and not to the pose shown. A mesh that is posed stays posed,
+  and its bind pose stays apart from its rest.
+* **What each command does with a 2D joint.**
+  * `joint::draw` makes 2D joints while a 2D joint or a figure is selected.
+  * `joint::insert`, `joint::remove` and `joint::connect` do what they do for any joint. Regions and
+    meshes of the figure stay. A mesh bound to a removed joint and to the one above it gets the
+    weights of both.
+  * `joint::orient` aims its +x and refuses another axis.
+  * `joint::mirror` is across x or y of the figure. The image is posed by the opposite turn, and no
+    slot is copied.
+  * `joint::move` and `joint::move_alone` keep it in the figure's plane.
+  * `joint::to_rest` clears its own numbers. `joint::to_bind` is refused, since its bind pose is its
+    rest.
+* **A length** is set by `joint::length`, which was there. The last joint of a drawn chain has none.
+* **For step 16**: `Tools::transform->alone()` holds whether joints are moved alone, and
+  `joint::move_alone` turns it. The menu asks for no arguments, so `joint::insert` puts a joint half
+  way, `joint::orient` keeps each axis and `joint::mirror` is across x. A panel can ask for them.
 
 ### Step 10 — Skins in the neutral scene and glTF
 
