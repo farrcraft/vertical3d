@@ -110,9 +110,9 @@ std::string listed(const std::vector<std::string>& names) {
  **/
 Drawn::Drawn(const Scene& scene, const Locate& locate, std::vector<std::string>* notes) :
     scene_(scene),
-    pictures_(locate),
     notes_(notes),
-    frames_(scene, notes) {
+    frames_(scene, notes),
+    pictures_(locate) {
     for (const Frames::Shown& shown : frames_.figures()) {
         joints_.insert(shown.translation.joints.ids().begin(), shown.translation.joints.ids().end());
     }
