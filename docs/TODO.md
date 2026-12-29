@@ -288,11 +288,9 @@ a glass ball of radius 0.5 and index 1.5 over a floor a unit below it. A sphere 
 pixel's paths are likely correlated across bounces on frame 0. Which dimensions are reused needs
 finding.
 
-[] **A render product's file is read at the first frame alone.** moya.exe renders a range of
-frames through one delegate, and the delegate does not read a settings prim's products again when
-the frame moves. A `productName` with a time sample for each frame writes every frame to the
-first frame's file. `moya/Stage.cxx` numbers only the `--output` file and the file a stage with no
-product writes. The products need reading at each frame, as UsdRender lets `productName` vary.
+[] **Two render products that name one file give no warning.** `Renderer::writeOutputs()` writes
+both in order, so the later one replaces the earlier. Found by reading the code, and no test shows
+it yet. Warn of it, and say in `docs/offline/Hydra.md` which file is kept.
 
 [] **hdMoya warns of primvars a mesh never authored.** A mesh with no `normals`, `velocities` or
 `accelerations` logs a warning for each, that the primvar has no value and is left out. The stage's

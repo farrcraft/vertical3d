@@ -229,9 +229,9 @@ void Walk::touch() {
 
 void Walk::readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     const PXR_NS::HdSceneGlobalsSchema globals = PXR_NS::HdSceneGlobalsSchema::GetFromSceneIndex(index);
+    const double before = std::exchange(frame_, 0.0);
     activeSettings_ = PXR_NS::SdfPath();
     primaryCamera_ = PXR_NS::SdfPath();
-    frame_ = 0.0;
     if (!globals) {
         return;
     }
@@ -243,6 +243,12 @@ void Walk::readGlobals(const PXR_NS::HdSceneIndexBaseRefPtr & index) {
     }
     if (const PXR_NS::HdDoubleDataSourceHandle frame = globals.GetCurrentFrame()) {
         frame_ = frame->GetTypedValue(0.0F);
+    }
+    // OpenUSD sends no notice of a product or a var whose values move with the time
+    if (frame_ != before) {
+        for (auto & [path, settings] : settings_) {
+            settings = prim::Settings::read(index->GetPrim(path).dataSource);
+        }
     }
 }
 

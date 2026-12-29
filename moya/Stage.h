@@ -76,7 +76,8 @@ bool isStage(const std::string & file);
  *
  * **The outputs** are written by the delegate once each frame holds every sample. A scene with no
  * output writes its beauty to the file named, or else to the USD file's name with `.exr`. When more
- * than one frame is rendered, each frame's file has the frame number before its extension.
+ * than one frame is rendered, each frame's file has the frame number before its extension. A
+ * render product's own file is the one its productName gives at the frame, with no number added.
  *
  * **A mesh a skeleton or a blend shape bends** keeps the normals it was given, and its hard
  * edges, as skinNormals() says.

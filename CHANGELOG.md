@@ -216,6 +216,9 @@ that section to its version, and the section becomes the release's notes.
   value. It keyed the curve's value before.
 - `moya.exe` keeps the hard edges of a USD mesh that a skeleton or a blend shape bends. Setting
   `USDSKELIMAGING_ENABLE_NORMAL_COMPUTATIONS` to 0 renders it smooth, as before.
+- `moya.exe` writes each frame of a range to the file a render product's `productName` gives at
+  that frame. It wrote every frame to the first frame's file. The `moya:` settings of a product
+  and of a render var are read at each frame too.
 
 ## [0.3.0] - 2026-12-23
 

@@ -210,6 +210,11 @@ Background: [ADR-0281](../adr/offline/0281-offline-the-hydra-delegate-observes-t
   none. A `raster` product is a file, as PNG or EXR by the file's name, and a `deepRaster` product
   a deep EXR. A product of another type is logged once and left out. Its channels are its vars,
   in the order of its `orderedVars`.
+- **The settings prims are read again when the scene globals' `currentFrame` moves**, with their
+  products and vars. OpenUSD sends no notice of a product or a var whose values move with the time,
+  so the delegate goes by the frame. A `productName` with a time sample for each frame writes each
+  frame to its own file. The delegate adds no number to it, so each frame of a `productName` that
+  does not move writes over the one before.
 - **Each var is a `channel`**, named by its `driver:parameters:aov:name`, as RenderMan's and
   Karma's drivers name one, or else by its prim's name. The name is the channel's in the file.
 - **The var of the beauty is no channel.** A raw var whose source is `color`, `Ci`, `C`, `rgb`,

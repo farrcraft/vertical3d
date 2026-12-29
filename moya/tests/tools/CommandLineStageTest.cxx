@@ -7,6 +7,7 @@
 #include <moya/tests/support/Traced.h>
 #include <moya/tests/tools/Commands.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <fstream>
@@ -353,6 +354,47 @@ BOOST_AUTO_TEST_CASE(moya_command_line_renders_a_range_of_frames_test) {
         boost::filesystem::remove(picture, ignored);
     }
     boost::filesystem::remove(stage, ignored);
+}
+
+// each frame of a range writes a product to the file its productName gives at that frame, with no
+// number added. A product of one name is written over, and --output takes the first product's place
+BOOST_AUTO_TEST_CASE(moya_command_line_writes_a_product_to_the_file_of_each_frame_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("v3d_moya_products_%%%%%%%%");
+    boost::filesystem::create_directory(directory);
+    const std::string at = directory.generic_string();
+    const boost::filesystem::path stage = stageOf("products_frames", R"(def RenderSettings "settings" {
+    int2 resolution = (8, 6)
+    rel products = [</shot>, </still>]
+}
+def RenderProduct "shot" {
+    token productName.timeSamples = { 1: ")" + at + "/first.exr\", 2: \"" + at + R"(/second.exr" }
+}
+def RenderProduct "still" {
+    token productName = ")" + at + R"(/still.exr"
+}
+)");
+    const auto written = [&directory]() {
+        std::vector<std::string> names;
+        for (const boost::filesystem::directory_entry & entry : boost::filesystem::directory_iterator(directory)) {
+            names.push_back(entry.path().filename().string());
+            boost::filesystem::remove(entry.path());
+        }
+        std::ranges::sort(names);
+        return names;
+    };
+    const std::string arguments = "--file \"" + stage.string() + "\" --settings /settings --frame 1 --frame-count 2";
+
+    const Run run = moya(arguments);
+    BOOST_TEST(run.succeeded, run.printed);
+    BOOST_TEST(written() == (std::vector<std::string> { "first.exr", "second.exr", "still.exr" }), boost::test_tools::per_element());
+
+    const Run named = moya(arguments + " --output \"" + (directory / "named.exr").string() + "\"");
+    BOOST_TEST(named.succeeded, named.printed);
+    BOOST_TEST(written() == (std::vector<std::string> { "named.0001.exr", "named.0002.exr", "still.exr" }), boost::test_tools::per_element());
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove(stage, ignored);
+    boost::filesystem::remove_all(directory, ignored);
 }
 
 // moya frames the settings prim's data window as a crop of its resolution, and its pixel aspect,

@@ -242,7 +242,8 @@ its settings prim, its geometry, its materials and its lights.
 - **More than one frame** writes the `--output` file, or the file a settings prim with no product
   writes, once for each frame, with the frame's number before its extension. A whole frame has
   four digits: `--frame 1 --frame-count 3` writes `shot.0001.exr`, `shot.0002.exr` and
-  `shot.0003.exr`. A product's own file takes no number, and each frame writes over it.
+  `shot.0003.exr`. A product's own file takes no number. Give its `productName` a time sample for
+  each frame to write a file for each, or else each frame writes over the one before.
 
 ## The log
 
