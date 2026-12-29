@@ -4,16 +4,16 @@ Milestone 6 of the [production suite roadmap](../ProductionSuite.md). The editor
 that computes one item from others, and the first deformers that run on it: a lattice, blend
 shapes and a wrap. Every later character and effects milestone runs on this evaluator.
 
-- **Plan**: [EvaluationAndDeformers](../../plans/EvaluationAndDeformers.md), done on 2026-12-29.
+- **Plan**: [EvaluationAndDeformers](../../plans/completed/EvaluationAndDeformers.md), done on 2026-12-29.
 - **Gated by**: nothing. How the editor evaluates is decided.
-- **Needs**: [M1](../completed/m01-MeshAttributesAndExport.md), because a deformer moves a
+- **Needs**: [M1](m01-MeshAttributesAndExport.md), because a deformer moves a
   mesh's points and its attributes with them.
-- **Leads to**: [M7](m07-JointsAndSkins.md), [M13](m13-ParticlesAndRain.md),
-  [M15](m15-SmokeAndSteam.md) and [M21](m21-Generators.md).
+- **Leads to**: [M7](../production/m07-JointsAndSkins.md), [M13](../production/m13-ParticlesAndRain.md),
+  [M15](../production/m15-SmokeAndSteam.md) and [M21](../production/m21-Generators.md).
 
 ## What exists
 
-The milestone is done, by the plan [EvaluationAndDeformers](../../plans/EvaluationAndDeformers.md).
+The milestone is done, by the plan [EvaluationAndDeformers](../../plans/completed/EvaluationAndDeformers.md).
 
 - **A graph computes one item from others.** Each item has a node for each of its results, and each
   node names the results it reads. A result is computed again only when one of them changes. The
@@ -21,7 +21,7 @@ The milestone is done, by the plan [EvaluationAndDeformers](../../plans/Evaluati
 - **A mesh item has a stack of deformers**, applied in order, each with a name, a switch and numbers
   that can be keyed. [editor/Scene.md](../../editor/Scene.md#deformers) gives the rules.
 - **The kinds are the blend shape, the lattice, the wrap and the skin.** The skin is
-  [M7](m07-JointsAndSkins.md)'s.
+  [M7](../production/m07-JointsAndSkins.md)'s.
 - **The results of each frame are kept**, up to a gigabyte, and an edit drops only what is made from
   it. [editor/Animation.md](../../editor/Animation.md#kept-frames) says more.
 - **Several threads evaluate a frame**, and give the result one thread does. While the scene plays,
@@ -54,7 +54,7 @@ evaluation a value that changes nothing in the document.
     in rather than dropped.
   - A wrap: one mesh's points follow another mesh's surface.
 - **Deformed meshes reach every consumer**: the views, the interactive render, a batch, and the
-  exports of [M1](../completed/m01-MeshAttributesAndExport.md).
+  exports of [M1](m01-MeshAttributesAndExport.md).
 
 ## Decisions
 

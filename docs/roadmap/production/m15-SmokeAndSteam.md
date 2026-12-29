@@ -6,7 +6,7 @@ Large simulations still come from outside tools through [M12](m12-Caches.md). mo
 over a whole scene.
 
 - **Gated by**: how the editor simulates smoke.
-- **Needs**: [M6](m06-EvaluationAndDeformers.md), since a solver is an evaluator, and
+- **Needs**: [M6](../completed/m06-EvaluationAndDeformers.md), since a solver is an evaluator, and
   [M12](m12-Caches.md), for OpenVDB sequences. The fog needs neither, and can go first.
 - **Leads to**: nothing.
 

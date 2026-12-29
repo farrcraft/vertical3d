@@ -41,7 +41,7 @@ The plan starts from four accepted records:
 ## What the survey found
 
 The tree was read at `fa72ce137`, with step 6c of
-[EvaluationAndDeformers](EvaluationAndDeformers.md) in progress and not committed.
+[EvaluationAndDeformers](completed/EvaluationAndDeformers.md) in progress and not committed.
 
 **The graph is ready for a joint.** `PoseNode` and `PlacedNode` give an item's pose and world
 matrix from its curves and its parent. A joint needs no more to be placed. A `Placed` is a node of
@@ -172,8 +172,8 @@ Paths without a root are under `vertical3d/`.
   meshes by its commands or save what it saves. Step 14 needs only 6a.
 * **Step 10 needs no record of this plan and no step.** A joint there is a node, and an influence
   is a number beside it. Step 11 follows it, since it fills the same records.
-* **Three steps need a step of [EvaluationAndDeformers](EvaluationAndDeformers.md).** Step 13 needs
-  its 6c, and step 16 its 12. Step 18 needs its 7 and 8 for the check of cached playback.
+* **Three steps need a step of [EvaluationAndDeformers](completed/EvaluationAndDeformers.md).** Step
+  13 needs its 6c, and step 16 its 12. Step 18 needs its 7 and 8 for the check of cached playback.
 * **Steps 12 and 13 need steps 6, 10 and 11.** They change different files of
   `src/scene/exchange`, but step 13's round trips read through step 12, so 12 goes first.
 

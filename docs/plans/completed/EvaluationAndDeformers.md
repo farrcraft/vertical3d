@@ -1,29 +1,29 @@
 # Evaluation and Deformers — One Item Computed From Others
 
 Drafted 2026-12-23 against `0ff17bf17`. This plan takes up [milestone
-6](../roadmap/production/m06-EvaluationAndDeformers.md) of [the production suite
-roadmap](../roadmap/ProductionSuite.md). When it closes, the editor computes an item from the
+6](../../roadmap/completed/m06-EvaluationAndDeformers.md) of [the production suite
+roadmap](../../roadmap/ProductionSuite.md). When it closes, the editor computes an item from the
 items it depends on, and computes it again only when one of them changes. A mesh item carries an
 ordered stack of deformers. The first are blend shapes, a lattice and a wrap. The views, the
 picker, the renders and the exports all show the deformed mesh. A frame's result is kept for
 playback, and several threads give the result one thread does.
 
 The plan comes before the other open milestones because [Cut-Out
-Authoring](../roadmap/CutOutAuthoring.md) waits on it. Rigs in the editor need the joints of
-[M7](../roadmap/production/m07-JointsAndSkins.md), and M7 needs this evaluator. The steps are
+Authoring](../../roadmap/CutOutAuthoring.md) waits on it. Rigs in the editor need the joints of
+[M7](../../roadmap/production/m07-JointsAndSkins.md), and M7 needs this evaluator. The steps are
 ordered so that M7 can start once [step 6](#step-6--every-reader-takes-evaluated-geometry) lands,
 beside the rest of this plan.
 
 The plan starts from three accepted records:
 
-* [ADR-0104](../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md): the scene
+* [ADR-0104](../../adr/editor/0104-editor-the-scene-evaluates-a-hierarchy-of-items.md): the scene
   evaluates a hierarchy of items, and every reader takes placement from the evaluation. It left a
   dependency graph to be a structure of its own that feeds the evaluation. Step 1 amends or
   supersedes it.
-* [ADR-0120](../adr/editor/0120-editor-a-frame-is-evaluated-not-posed-into-items.md): an
+* [ADR-0120](../../adr/editor/0120-editor-a-frame-is-evaluated-not-posed-into-items.md): an
   evaluation is a value, and evaluating changes nothing in the document. This plan keeps that
   rule.
-* [ADR-0218](../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md):
+* [ADR-0218](../../adr/editor/0218-editor-shared-geometry-is-a-record-mesh-items-refer-to.md):
   several mesh items may show one geometry. Two of them may deform it differently.
 
 ---
@@ -53,7 +53,7 @@ identity that says when it changed, or each frame sends every mesh again.
 with no lock.
 
 **Morph targets are dropped.** The reader in
-[api/interchange/gltf/internal/Reader.cxx](../../api/interchange/gltf/internal/Reader.cxx) notes a
+[api/interchange/gltf/internal/Reader.cxx](../../../api/interchange/gltf/internal/Reader.cxx) notes a
 mesh's morph targets and a node's keyed weights, and leaves both out.
 
 **The scene document is at schema version 7.**
@@ -67,7 +67,7 @@ mesh's morph targets and a node's keyed weights, and leaves both out.
 | 0331 | How the editor evaluates | [1](#step-1--the-record-how-the-editor-evaluates) |
 | 0332 | Where the editor's rigs and skins live | [2](#step-2--the-record-where-rigs-and-skins-live) |
 | 0333 | What a deformed mesh is written as in glTF and USD | [6](#step-6--every-reader-takes-evaluated-geometry) |
-| 0352 | What a blend shape that runs after a skin is exported as. Step 13 of [JointsAndSkins](JointsAndSkins.md) holds it | [9](#step-9--blend-shapes) |
+| 0352 | What a blend shape that runs after a skin is exported as. Step 13 of [JointsAndSkins](../JointsAndSkins.md) holds it | [9](#step-9--blend-shapes) |
 
 Each record researches how established tools make the choice, and the owner chooses among the
 options before the record is drafted. ADR-0332 gates M7 and the first section of Cut-Out
@@ -125,7 +125,7 @@ beside the deformers. Threads follow the cache, since both decide who may write 
 * **The build and the gates.** Everything compiles at `/W4 /WX`, and cpplint, `/analyze`,
   clang-tidy and every review gate stay clean. Each step builds the objects of the files it
   changes in the `verify` tree, and the whole tree is analysed before the branch is pushed, as
-  [Linting.md](../contributing/Linting.md#analysing-a-change) has it.
+  [Linting.md](../../contributing/Linting.md#analysing-a-change) has it.
 * **The suites.** `v3dtest_vertical3d` and `v3dtest_vertical3d_device` pass. A step that touches
   `api/interchange` runs its suites, and one that touches `src/render/` runs moya's. Each step
   with code adds cases, and `failsfirst.ts` is run on the branch before it is pushed.
@@ -141,8 +141,8 @@ beside the deformers. Threads follow the cache, since both decide who may write 
 
 ## Working beside the open plans
 
-[CiPackagesAndTiers](CiPackagesAndTiers.md), [MacosHomebrew](MacosHomebrew.md),
-[MoyaGpuReleases](MoyaGpuReleases.md) and [MoyaOptix](MoyaOptix.md) are open.
+[CiPackagesAndTiers](../CiPackagesAndTiers.md), [MacosHomebrew](../MacosHomebrew.md),
+[MoyaGpuReleases](../MoyaGpuReleases.md) and [MoyaOptix](../MoyaOptix.md) are open.
 
 * **Step 6 changes files across the editor.** It does not run beside another step that changes the
   editor. Steps 8 and 11 of MacosHomebrew change its render process and its controller, and are
@@ -166,7 +166,7 @@ The options:
 The record also settles:
 
 * **What a node declares**, and what happens when it reads what it did not declare. [The
-  survey](../roadmap/ProductionSuiteSurvey.md#composition-and-evaluation) reports that Maya is
+  survey](../../roadmap/ProductionSuiteSurvey.md#composition-and-evaluation) reports that Maya is
   correct in parallel only when every node declares its dependencies exactly.
 * **A cycle.** Whether the command that would make one is refused, as `Scene::parent()` refuses
   one.
@@ -178,9 +178,9 @@ The record also settles:
 * **What happens to ADR-0104**: amended or superseded.
 
 **State, 2026-12-23: done.** The owner accepted
-[ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md). It amends
+[ADR-0331](../../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md). It amends
 ADR-0104: an item is still placed by its parent, and that is one kind of input to the graph.
-[Scene.md](../editor/Scene.md) states its rule as step 4 builds it.
+[Scene.md](../../editor/Scene.md) states its rule as step 4 builds it.
 
 Two rules follow from the record, and are too small for a record:
 
@@ -222,8 +222,8 @@ The record weighs:
 * What a round trip through the engine's glTF extension and through Blender keeps.
 
 **State, 2026-12-23: done.** The owner accepted
-[ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md).
-[Scene.md](../editor/Scene.md) states its rule as M7 builds it.
+[ADR-0332](../../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md).
+[Scene.md](../../editor/Scene.md) states its rule as M7 builds it.
 
 **What the engine's records are.** `Skeleton`, `rig::Rig` and `Model::Influence` are what a game
 loads: whole, and unchanged while it plays.
@@ -293,7 +293,7 @@ nodes read.
 
 **State, 2026-12-23: done.** The graph is in `vertical3d/src/scene/graph/`, and its
 cases are in `vertical3d/tests/scene/graph/GraphTest.cxx`. Both `CMakeLists.txt` files list them,
-and [Scene.md](../editor/Scene.md#the-graph) describes the graph. Nothing uses it until step 4.
+and [Scene.md](../../editor/Scene.md#the-graph) describes the graph. Nothing uses it until step 4.
 The changed objects are clean in the `verify` tree.
 
 What the later steps build on:
@@ -326,7 +326,7 @@ expected values of the cases that stay.
 `vertical3d/src/scene/evaluation/`, with `Evaluation` and `Placed`. The two kinds of node,
 `PoseNode` and `PlacedNode`, are in `vertical3d/src/scene/node/`. The cases
 are in `vertical3d/tests/scene/evaluation/EvaluatorTest.cxx`, and
-[Scene.md](../editor/Scene.md#hierarchy) states the rule. No caller of an evaluation changed.
+[Scene.md](../../editor/Scene.md#hierarchy) states the rule. No caller of an evaluation changed.
 
 The evaluator was compared with the replaced code before that was deleted: 60 generated scenes, 80
 edits each, at the current frame and at another after every edit. Every number was the same to the
@@ -372,8 +372,8 @@ A mesh item holds an ordered list of deformers, each with a name, a switch and k
 The cases use a deformer of their own that offsets points. They cover order, switches, keyed
 values, undo, saving and migration, and two items that share a geometry and deform it differently.
 
-**State, 2026-12-23: done.** [Scene.md](../editor/Scene.md#deformers) states the rules, and
-[Files.md](../editor/Files.md#scene-documents) the `deformers` table. The new code, in
+**State, 2026-12-23: done.** [Scene.md](../../editor/Scene.md#deformers) states the rules, and
+[Files.md](../../editor/Files.md#scene-documents) the `deformers` table. The new code, in
 `vertical3d/src`:
 
 * `scene/deform/` holds `Kind`, `Kinds`, `Deformer` and `Stack`.
@@ -422,10 +422,10 @@ Commands go on reading the authored geometry. A search shows that no other calle
 
 Cases render, pick and export a mesh with the tests' deformer. They check that the shaded view
 uploads nothing for a frame that changed nothing. moya's motion blur of a deforming mesh is not in
-this step: [M12](../roadmap/production/m12-Caches.md) brings motion blur from the editor.
+this step: [M12](../../roadmap/production/m12-Caches.md) brings motion blur from the editor.
 
 **State, 2026-12-24: done, in the three parts below. M7 can start.** The owner chose option A, and
-[ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) records
+[ADR-0333](../../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md) records
 it. The owner also chose what a blend shape beneath a still lattice or wrap is written
 as. It keeps its weight if it stays within that distance at every frame, and is baked if not.
 
@@ -455,7 +455,7 @@ The options, weighed:
 * **hdMoya** samples keyed points over the shutter. It does not read UsdSkel, so blend shapes
   written that way render undeformed. OpenUSD's `HdSiExtComputationPrimvarPruningSceneIndex` may
   present them as points, and has to be tried. Step 15 of
-  [JointsAndSkins](JointsAndSkins.md) brings this.
+  [JointsAndSkins](../JointsAndSkins.md) brings this.
 
 **What Blender 5.3 writes**, checked by a script on a sheet over 24 frames. It warned of no loss.
 
@@ -505,7 +505,7 @@ fitted from the points' weights alone.
 * **6c. The exports.** The editor's exporter follows ADR-0333, the fitted targets and the set
   distance among it. It needs 6a and 6b.
 
-**State of 6b, 2026-12-24: done.** [Interchange.md](../api/Interchange.md#the-scene) describes
+**State of 6b, 2026-12-24: done.** [Interchange.md](../../api/Interchange.md#the-scene) describes
 `Mesh::targets`, `Mesh::pointKeys`, `Node::weights` and `Scene::weightKeys`, and what each
 format holds of them.
 
@@ -522,7 +522,7 @@ format holds of them.
   exports lies on its back there. The writer did so before this step, and this step leaves it.
 
 **State of 6a, 2026-12-23: done.** The views, a pick of a whole mesh, the interactive render, the
-RIB export and the batch take `Evaluation::shape()`. [Scene.md](../editor/Scene.md#deformers) says
+RIB export and the batch take `Evaluation::shape()`. [Scene.md](../../editor/Scene.md#deformers) says
 what reads the shape and what reads the geometry an item holds. A visitor is handed a mesh's shape
 with its placement, so `scene::Visitor` changed, and every visitor with it.
 
@@ -542,7 +542,7 @@ with its placement, so `scene::Visitor` changed, and every visitor with it.
   the pictures are read whole.
 
 **State of 6c, 2026-12-24: done.** glTF and USD exports write a deformed mesh as ADR-0333 says, and
-[Files.md](../editor/Files.md#deformed-meshes) states the rule. The code is in
+[Files.md](../../editor/Files.md#deformed-meshes) states the rule. The code is in
 `vertical3d/src/scene/exchange/`: `Deformation` sorts and bakes one item's deformers, `Fit` fits
 targets to a motion, and `Baking` tells them what a format holds. The cases are
 `ExportDeformedTest`, `FitTest` and one in `DocumentTest`. Their deformers are the tests' own, a
@@ -580,8 +580,8 @@ blend shape among them.
 Cases compare cached playback with evaluation from scratch after each kind of edit, undo among
 them, and hold the bound.
 
-**State, 2026-12-28: done.** [Animation.md](../editor/Animation.md#kept-frames) says what is kept
-and what an edit drops, and [Scene.md](../editor/Scene.md#the-graph) how the graph keeps it. The new
+**State, 2026-12-28: done.** [Animation.md](../../editor/Animation.md#kept-frames) says what is kept
+and what an edit drops, and [Scene.md](../../editor/Scene.md#the-graph) how the graph keeps it. The new
 class is `graph::Cache`, in `vertical3d/src/scene/graph/`, and the timeline draws a strip in its
 ruler. The cases are in `vertical3d/tests`: `scene/evaluation/PlaybackTest.cxx`,
 `scene/graph/GraphTest.cxx` and `control/TimelineEditorTest.cxx`.
@@ -627,9 +627,9 @@ Cases hold every result on many threads equal, to the bit, to one thread's. Clan
 sanitizer runs over the evaluator's cases if they can build in the portable job. If they cannot,
 the state note says what stands in for it.
 
-**State, 2026-12-28: done.** [Scene.md](../editor/Scene.md#the-graph) says how the graph runs on
-several threads, [Animation.md](../editor/Animation.md#kept-frames) how far ahead playback goes, and
-[Testing.md](../contributing/Testing.md#sanitizers) how the thread sanitizer runs. The new classes
+**State, 2026-12-28: done.** [Scene.md](../../editor/Scene.md#the-graph) says how the graph runs on
+several threads, [Animation.md](../../editor/Animation.md#kept-frames) how far ahead playback goes, and
+[Testing.md](../../contributing/Testing.md#sanitizers) how the thread sanitizer runs. The new classes
 are `graph::Pool` and `graph::Work`, in `vertical3d/src/scene/graph/`. The cases are in
 `vertical3d/tests`: `scene/graph/ThreadsTest.cxx`, `scene/evaluation/ThreadsTest.cxx` and one in
 `control/PlaybackTest.cxx`.
@@ -667,7 +667,7 @@ Cases blend two targets, key a weight, save and read a document, and run each co
 with undo.
 
 **State of 9a, 2026-12-28: done.** The rules are in
-[Scene.md](../editor/Scene.md#blend-shapes) and [Scripting.md](../editor/Scripting.md#blend-shapes).
+[Scene.md](../../editor/Scene.md#blend-shapes) and [Scripting.md](../../editor/Scripting.md#blend-shapes).
 No operation drops a target. The code is `scene/deform/Blend` and `Targets`,
 `command/blend/Change`, `document/Blends.cxx`, `app/deform/BlendCommands` and
 `store/internal/Deformers.cxx`. 9b and step 12 build on these:
@@ -685,7 +685,7 @@ No operation drops a target. The code is `scene/deform/Blend` and `Targets`,
 * **glTF's morph targets and keyed weights are read in** through the neutral scene, and written
   back. Blend shapes are written to USD as ADR-0333 says.
 * **A blend shape that runs after a skin is written beneath it**, in glTF and USD.
-  [ADR-0352](../adr/editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) says
+  [ADR-0352](../../adr/editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md) says
   how. The exporter bakes the skin until this step.
   * It covers a stack whose last skin is followed by blend shapes alone. Any other deformer after
     the skin is still baked with it, and so is a skin that USD cannot keep over moving points.
@@ -696,14 +696,14 @@ No operation drops a target. The code is `scene/deform/Blend` and `Targets`,
     that is by measuring, since a direction that is nearly flat gives an offset that is far too long
     at every other pose.
   * One note for each item gives the greatest distance over the frames, with all its blend shapes.
-  * Skins in an export in [Files.md](../editor/Files.md#skins-in-an-export) then states the rule.
+  * Skins in an export in [Files.md](../../editor/Files.md#skins-in-an-export) then states the rule.
 
 Cases round-trip two targets and a keyed weight through glTF and USD, and read a file Blender
 exported. Others export two blend shapes after one skin with their greatest weights at different
 frames, and one over a joint scaled to nothing. They hold each target at its frame, and the note's
 distance.
 
-**State of 9b, 2026-12-28: done.** The rules are in [Files.md](../editor/Files.md#deformed-meshes),
+**State of 9b, 2026-12-28: done.** The rules are in [Files.md](../../editor/Files.md#deformed-meshes),
 for an import and an export. The import is `scene/exchange/shape/Shapes` and `Weld`, and
 `command/Import` makes the deformers. `shape/Beneath` puts a blend shape beneath the skin, which
 `shape/Written` holds as the file does. `deform/Blended` is the skin's sum for one point, split from
@@ -733,8 +733,8 @@ for an import and an export. The import is `scene/exchange/shape/Shapes` and `We
 Cases hold a lattice at rest to the identity, check a moved corner against the formula, and delete
 the lattice a deformer names.
 
-**State, 2026-12-28: done.** The rules are in [Scene.md](../editor/Scene.md#lattices) and
-[Scripting.md](../editor/Scripting.md#lattices). The item is `scene/item/lattice/Lattice`, whose
+**State, 2026-12-28: done.** The rules are in [Scene.md](../../editor/Scene.md#lattices) and
+[Scripting.md](../../editor/Scripting.md#lattices). The item is `scene/item/lattice/Lattice`, whose
 points are a `Cage`, and the deformer is `scene/deform/Lattice`. The changes are in
 `command/lattice/`, `document/Lattices.cxx` and `app/deform/LatticeCommands`. `document/Parts.cxx`
 is `Document::moveParts()`, moved out of `Document.cxx`. Steps 11 and 12 build on these:
@@ -762,8 +762,8 @@ is `Document::moveParts()`, moved out of `Document.cxx`. Steps 11 and 12 build o
 
 Cases wrap a mesh around one that a lattice bends, and refuse two meshes that wrap each other.
 
-**State, 2026-12-28: done.** The rules are in [Scene.md](../editor/Scene.md#wraps) and
-[Scripting.md](../editor/Scripting.md#wraps). The deformer is in `scene/deform/wrap/`: `Wrap` moves
+**State, 2026-12-28: done.** The rules are in [Scene.md](../../editor/Scene.md#wraps) and
+[Scripting.md](../../editor/Scripting.md#wraps). The deformer is in `scene/deform/wrap/`: `Wrap` moves
 the points, `Round` finds how the surface turns, `Binding` holds what a bind found, and `Nearest`
 finds it. The change is `command::Deform::bind()` and the command
 `app/deform/WrapCommands`. `store/internal/Bindings` saves a binding in blobs, in schema version 10.
@@ -786,15 +786,15 @@ Step 12 builds on these:
 * **A menu adds each kind of deformer** to the selected meshes, and each gives an icon.
 
 **State, 2026-12-28: done.** The rules are in
-[Scene.md](../editor/Scene.md#deformers-in-the-properties-editor) and
-[Scripting.md](../editor/Scripting.md#deformers). `control/deform/` has `StackRows` and
+[Scene.md](../../editor/Scene.md#deformers-in-the-properties-editor) and
+[Scripting.md](../../editor/Scripting.md#deformers). `control/deform/` has `StackRows` and
 `LatticeRows`, which `control/PropertiesEditor` draws, and `Records`, which gives
 `control/Outliner` a deformer's name, icon and eye. `Document::addDeformer()` in
 `document/Deformers.cxx` adds a deformer to several meshes as one change, for the commands
 `deform::add_blend_shape`, `add_skin` and `add_wrap` on the menu Modify > Add Deformer.
 
 * **A skin has no section of its own.** `StackRows::refersTo()` draws what each kind refers to, and
-  is the place for the one that step 16 of [JointsAndSkins](JointsAndSkins.md) makes.
+  is the place for the one that step 16 of [JointsAndSkins](../JointsAndSkins.md) makes.
 
 ### Step 13 — The milestone's checks
 
@@ -853,8 +853,8 @@ a frame that bends. New is the next frame of playback, and kept is one played be
 
 ### Step 14 — The documents
 
-* **[Scene.md](../editor/Scene.md)** states how the scene evaluates and what a deformer is.
-  **[Animation.md](../editor/Animation.md)** states the cache. **[Files.md](../editor/Files.md)**
+* **[Scene.md](../../editor/Scene.md)** states how the scene evaluates and what a deformer is.
+  **[Animation.md](../../editor/Animation.md)** states the cache. **[Files.md](../../editor/Files.md)**
   states schema version 8 and what the exports write.
 * **The user manual** gains a page on deformers, and its menus and bindings are current.
 * **The changelog** has an entry for each change a user sees.
@@ -868,7 +868,7 @@ two sections on deformers and lattices that `Scene.md` of the manual held.
   `Animation.md` and the comment of `Evaluator.h`: moving a mesh computes its shape again when a
   skin, a lattice or a wrap bends it. `Scene.md` also says what a kind of deformer tells of itself.
 * **The schema version** is 10 and not the 8 this step names. Version 9 is
-  [CutOutRigs](CutOutRigs.md)'s, and 10 came with the wrap.
+  [CutOutRigs](../CutOutRigs.md)'s, and 10 came with the wrap.
 * **The manual** says that a blend shape's weight and a lattice's points can be keyed. `Commands.md`
   lists the commands that change one deformer. The menu page was compared with `data/vgui.json`, and
   the bindings with `data/mappings.json`.
@@ -876,3 +876,29 @@ two sections on deformers and lattices that `Scene.md` of the manual held.
   tree as it is.
 * **Left**: nothing. When this plan moves to `completed/`, M6's document moves to
   `docs/roadmap/completed/`, and the links to it follow.
+
+---
+
+## Outcome
+
+Closed on 2026-12-29, with every step done. The editor's scene computes each item's results from the
+results they depend on, and computes one again only when something it reads changes. A mesh item has
+an ordered stack of deformers, each with a name, a switch and numbers that can be keyed. The kinds
+are the blend shape, the lattice and the wrap, beside the skin of [JointsAndSkins](../JointsAndSkins.md).
+The views, the picker, the interactive render, a batch and the RIB, glTF and USD exports all take the
+deformed mesh. Frames are kept for playback and computed on several threads, with the result one
+thread gives. The properties editor and the outliner show the stack, and a script runs every
+operation on it.
+
+* **How the milestone was held.** The robot example bends its antenna by a keyed lattice and narrows
+  its visor by a keyed blend shape. Every frame of its cached playback equals evaluation from scratch,
+  on any number of threads. It renders alike in a view, a batch and USD, and its exports read back.
+* **What turned out differently.** Step 9 became two parts, the editor's blend shapes and then their
+  import and export. The wrap saves each point's binding in a table of its own, so scene documents
+  are at schema version 10 and not 8. A mesh is computed again when it moves and a skin, a lattice
+  or a wrap bends it. Threads make a heavy scene about six times faster, and a light one slightly
+  slower.
+* **What was left open.** Two items, in [TODO.md](../../TODO.md): auto key may miss a lattice point
+  dragged back to where it was held, and two classes find the nearest place on a mesh.
+* **What the open plans hold.** A skin's own rows in the panels are step 16 of
+  [JointsAndSkins](../JointsAndSkins.md).

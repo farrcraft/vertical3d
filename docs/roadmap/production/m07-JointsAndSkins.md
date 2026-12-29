@@ -1,12 +1,13 @@
 # M7. Joints and Skins
 
 Milestone 7 of the [production suite roadmap](../ProductionSuite.md). The editor gains joints,
-skins and weight painting, running on the evaluator of [M6](m06-EvaluationAndDeformers.md). A
-character skinned in the editor reaches a game as a glTF skin and a film as UsdSkel.
+skins and weight painting, running on the evaluator of
+[M6](../completed/m06-EvaluationAndDeformers.md). A character skinned in the editor reaches a game
+as a glTF skin and a film as UsdSkel.
 
 - **Plan**: [JointsAndSkins](../../plans/JointsAndSkins.md).
 - **Gated by**: nothing. Where the editor's skins live is decided.
-- **Needs**: [M6](m06-EvaluationAndDeformers.md).
+- **Needs**: [M6](../completed/m06-EvaluationAndDeformers.md).
 - **Leads to**: [M8](m08-ConstraintsIkAndClips.md), [M14](m14-Grooming.md) and
   [M20](m20-BakingLodsAndCollision.md).
 

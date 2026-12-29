@@ -28,8 +28,8 @@ side.
 - **Guide curves** rooted on a mesh's surface, placed and combed in the views.
 - **Interpolated hair**: many curves generated between the guides, by density over the surface.
 - **Modifiers**: clumping, noise, length and width, painted or set over the surface.
-- **Grooms that follow the surface**, as an evaluator of [M6](m06-EvaluationAndDeformers.md) on
-  a skin of [M7](m07-JointsAndSkins.md).
+- **Grooms that follow the surface**, as an evaluator of
+  [M6](../completed/m06-EvaluationAndDeformers.md) on a skin of [M7](m07-JointsAndSkins.md).
 - **Rendering**: hair sent to moya as curves with widths and motion, with the hair BSDF.
 - **Export**: a groom written as Alembic curves and as USD basis curves.
 

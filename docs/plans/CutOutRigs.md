@@ -309,8 +309,9 @@ step 15.
 
 ### JointsAndSkins and EvaluationAndDeformers
 
-[JointsAndSkins](JointsAndSkins.md) and [EvaluationAndDeformers](EvaluationAndDeformers.md) run
-beside this plan. The three change these files, so no two steps in one row run at once:
+[JointsAndSkins](JointsAndSkins.md) and
+[EvaluationAndDeformers](completed/EvaluationAndDeformers.md) run beside this plan. The three change
+these files, so no two steps in one row run at once:
 
 | Files | Here | JointsAndSkins | EvaluationAndDeformers |
 |---|---|---|---|

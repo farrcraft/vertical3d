@@ -5,7 +5,7 @@ operations that make faces, held live and not applied: a mirror, an array, a boo
 like them. The artist edits half a hull or one link of a chain, and sees the whole.
 
 - **Gated by**: where generators run, and how a made part names its source.
-- **Needs**: [M6](m06-EvaluationAndDeformers.md), whose evaluation they join.
+- **Needs**: [M6](../completed/m06-EvaluationAndDeformers.md), whose evaluation they join.
 - **Leads to**: nothing.
 
 ## What exists
@@ -18,8 +18,8 @@ like them. The artist edits half a hull or one link of a chain, and sees the who
 - **Parts are named by number.** A selection, a script and each attribute on a mesh name a vertex,
   an edge or a face by its place in the mesh.
 
-[M6](m06-EvaluationAndDeformers.md) gives a mesh item a stack of deformers, which move points and
-keep that numbering.
+[M6](../completed/m06-EvaluationAndDeformers.md) gives a mesh item a stack of deformers, which move
+points and keep that numbering.
 [ADR-0331](../../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md) leaves
 an operation that makes faces out of the stack. Its readers take faces from the evaluated mesh, so
 a generator needs no change to them.

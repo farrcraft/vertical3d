@@ -111,7 +111,7 @@ each stage outside the suite stays outside.
 | Sculpting | Detail beyond what subdivision gives | Outside tools, imported. In the editor is open | glTF and USD import | [M1](completed/m01-MeshAttributesAndExport.md) carries the detail in |
 | Lookdev | OpenPBR materials, textures, UDIMs, a lookdev light rig | Editor, moya | Materials with textures and patterns in the editor, and moya's OpenPBR BSDF and MaterialX graphs. No lookdev light rig | [M2](completed/m02-Materials.md), [M3](production/m03-OneLookInBothRenderers.md), [M4](production/m04-UvsAndSubdivision.md) |
 | Texture painting | Painted texture sets | Outside tools, imported. In the editor is open | Texture sets read in by presets | [M2](completed/m02-Materials.md) reads them in |
-| Rigging | Joints, skins, constraints, IK, deformers | Editor | Joints, skins with weight painting, blend shapes, a lattice and a wrap. No constraints or IK | [M6](production/m06-EvaluationAndDeformers.md), [M7](production/m07-JointsAndSkins.md), [M8](production/m08-ConstraintsIkAndClips.md) |
+| Rigging | Joints, skins, constraints, IK, deformers | Editor | Joints, skins with weight painting, blend shapes, a lattice and a wrap. No constraints or IK | [M6](completed/m06-EvaluationAndDeformers.md), [M7](production/m07-JointsAndSkins.md), [M8](production/m08-ConstraintsIkAndClips.md) |
 | Grooming | Hair curves on a surface | Outside tools first, then the editor | Curve items. moya's hair BSDF | [M12](production/m12-Caches.md), [M14](production/m14-Grooming.md) |
 | Layout, previz | Shots that reference published assets, physical cameras, a realtime view | Editor | Cameras, keys | [M5](production/m05-ShotsFromSharedAssets.md), [M9](production/m09-Layout.md), [M3](production/m03-OneLookInBothRenderers.md) |
 | Animation | Rigs posed and keyed, clips | Editor | Keys on joints, on every item's transform and on deformers. No clips | [M8](production/m08-ConstraintsIkAndClips.md) |
@@ -190,7 +190,7 @@ production that says when it is done. When a milestone starts, it gets a plan in
 | M3 | [One look in both renderers](production/m03-OneLookInBothRenderers.md) | The viewports on the lit passes, held to moya by a test | Realtime material evaluation | M2 |
 | M4 | [UVs and subdivision](production/m04-UvsAndSubdivision.md) | xatlas unwrap, a UV view, UDIMs, subdivision surfaces | Nothing | M1 |
 | M5 | [Shots from shared assets](production/m05-ShotsFromSharedAssets.md) | References, overrides, publishing, a resolver, the pipeline command line | Composition; where versions live | M2 |
-| M6 | [Evaluation and deformers](production/m06-EvaluationAndDeformers.md), done by [EvaluationAndDeformers](../plans/EvaluationAndDeformers.md) | An evaluator between items, a deformer stack, lattice, blend shapes, wrap | How the editor evaluates | M1 |
+| M6 | [Evaluation and deformers](completed/m06-EvaluationAndDeformers.md), done by [EvaluationAndDeformers](../plans/completed/EvaluationAndDeformers.md) | An evaluator between items, a deformer stack, lattice, blend shapes, wrap | How the editor evaluates | M1 |
 | M7 | [Joints and skins](production/m07-JointsAndSkins.md), started by [JointsAndSkins](../plans/JointsAndSkins.md) | Joints, skins, weight painting, glTF skins and UsdSkel | Nothing | M6 |
 | M8 | [Constraints, IK and clips](production/m08-ConstraintsIkAndClips.md) | IK, constraints, drivers, FK and IK, clips, baked glTF animations | Nothing | M7 |
 | M9 | [Layout](production/m09-Layout.md) | Physical cameras, sequences and shots, OTIO, plates, audio, playblasts | OTIO | M5 |

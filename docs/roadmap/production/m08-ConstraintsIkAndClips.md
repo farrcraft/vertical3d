@@ -54,8 +54,8 @@ animation scalar curves on item properties.
 
 ## Decisions
 
-None beyond [M6](m06-EvaluationAndDeformers.md)'s and [M7](m07-JointsAndSkins.md)'s. A choice
-that turns out to be hard to reverse, such as how a clip stores its keys, gets an ADR in the
+None beyond [M6](../completed/m06-EvaluationAndDeformers.md)'s and [M7](m07-JointsAndSkins.md)'s. A
+choice that turns out to be hard to reverse, such as how a clip stores its keys, gets an ADR in the
 milestone's plan.
 
 ## Done when
