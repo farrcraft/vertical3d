@@ -13,6 +13,7 @@
 #include <vertical3d/src/control/deform/StackRows.h>
 #include <vertical3d/src/control/figure/properties/Sections.h>
 #include <vertical3d/src/control/Panel.h>
+#include <vertical3d/src/control/rig/Sections.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Stack.h>
 #include <vertical3d/src/document/Document.h>
@@ -23,6 +24,8 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/WeightBrush.h>
+#include <vertical3d/src/view/weight/Shown.h>
 
 #include <cstddef>
 #include <functional>
@@ -56,7 +59,9 @@ namespace v3d::editor::control {
  * is in the world. A 2D joint adds its rest, its length and what it inherits, and a figure the
  * skin it wears and the pixels to a unit of its images. With a slot of a figure chosen on the item,
  * the slot and what it shows come first. A mesh adds its deformers, and a lattice its counts of
- * points, how it blends between them, and the offset of a selected point.
+ * points, how it blends between them, and the offset of a selected point. A 3D joint adds its rest,
+ * its length and its axis. A mesh adds its weight groups, the weights of its selected points
+ * and the brush that paints them.
  *
  * An edit is written into the item as it happens, so the views follow a drag of a number. When
  * the edit ends, or its item stops being the one shown, it is recorded in the history as one
@@ -117,8 +122,14 @@ class PropertiesEditor final : public Panel {
     void commands(const std::function<void(const std::string& command)>& run);
 
     /**
-     * Resolve the icons of the deformers' rows through this. Without it none shows an icon, and no
-     * deformer can be switched.
+     * Share which weights the views show, whose group is the one chosen here, and the brush that
+     * paints them. Without them the editor has a choice of its own, and shows no brush and no lock.
+     **/
+    void weights(const boost::shared_ptr<view::weight::Shown>& shown, const boost::shared_ptr<tool::WeightBrush>& brush);
+
+    /**
+     * Resolve the icons of the deformers' rows and the locks of the weight groups through this.
+     * Without it none shows an icon, no deformer can be switched and no group locked.
      **/
     void icons(const deform::StackRows::Icons& resolve);
 
@@ -137,12 +148,12 @@ class PropertiesEditor final : public Panel {
      * item selected it shows tabs. Item holds every number and setting the item has, under
      * headings that each fold. Slot, and one of the kind of what the slot shows, are there while a
      * slot is chosen. Transform holds the item's placement and its rotation order. The kind's name
-     * holds what a camera, a light, a curve or a figure has of its own, and Rest what a 2D joint
-     * has. Deformers holds what bends a mesh. Item holds its name, its parent and whether it is
-     * shown in renders. Mesh, for a mesh, counts its vertices and faces. Keys lists the item's
-     * curves. A group of numbers along x, y and z is one row of three, each led by its axis's
-     * letter and edged on its left in the axis's colour. Each editor keeps its own folds while the
-     * editor runs.
+     * holds what a camera, a light, a curve or a figure has of its own, and Rest what a joint of
+     * either kind has. Deformers holds what bends a mesh. Item holds its name, its parent and
+     * whether it is shown in renders. Mesh, for a mesh, counts its vertices and faces and
+     * has its weight groups. Keys lists the item's curves. A group of numbers along x, y and z is
+     * one row of three, each led by its axis's letter and edged on its left in the axis's colour.
+     * Each editor keeps its own folds while the editor runs.
      *
      * @param editor the editor's id, which keeps its widgets apart from another's
      **/
@@ -343,6 +354,8 @@ class PropertiesEditor final : public Panel {
     // the rows of a mesh's deformers, and of a lattice
     deform::StackRows stack_;
     deform::LatticeRows lattice_;
+    // the rows of a 3D joint, and of a mesh's weights
+    rig::Sections rig_;
     // the rows of a figure, of a 2D joint, and of the slot chosen on one
     figure::properties::Sections sections_;
     // the item the angles were last shown for, and the angles

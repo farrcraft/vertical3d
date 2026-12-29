@@ -97,8 +97,9 @@ describes selecting.
 | Face | 8 | A face of a selected mesh |
 | Handle | | A handle of a Bezier point on a selected curve |
 
-**Whole Figure** selects the cut-out figure that the selected joint is in. **Unweighted Points**
-changes to the Vertex mask, and selects the points of the selected mesh that are in no weight group.
+**Whole Figure** selects the cut-out figure that the selected joint is in. **Whole Skeleton**
+selects every joint of the skeletons that the selected joints are in. **Unweighted Points** changes
+to the Vertex mask, and selects the points of the selected mesh that are in no weight group.
 
 ### Modify
 

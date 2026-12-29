@@ -412,8 +412,9 @@ mesh, and shows the result as it goes.
   does as well. A stroke whose mesh something else changes, such as an undo, is dropped and leaves
   that change.
 - **The settings.** `brush::set` sets each by name, and [Scripting.md](Scripting.md#weights) lists
-  them. The radius is in the world's units. Until one is chosen, it is a tenth of the longest side
-  of the first mesh the brush is used on. A step makes it 1.25 times larger, and a step of strength
+  them. [The properties editor](Scene.md#weights-in-the-properties-editor) shows them for a mesh.
+  The radius is in the world's units. Until one is chosen, it is a tenth of the longest side of the
+  first mesh the brush is used on. A step makes it 1.25 times larger, and a step of strength
   is 0.1. A stroke keeps the settings it began with. A lock on a group the mesh does not have is
   passed over. The settings belong to the session, and no document holds them.
 - **How it is drawn.** `view::weight::draw()` draws a `Cursor` flat on the surface, over everything

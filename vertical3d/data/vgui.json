@@ -134,6 +134,7 @@
                 { "label": "Handle", "type": "radio", "context": "select", "command": "mask::handle" },
                 { "type": "separator" },
                 { "label": "Whole Figure", "type": "action", "context": "select", "command": "figure" },
+                { "label": "Whole Skeleton", "type": "action", "context": "select", "command": "skeleton" },
                 { "label": "Unweighted Points", "type": "action", "context": "select", "command": "unweighted" }
               ]
             },

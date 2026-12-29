@@ -67,7 +67,10 @@ Select one item. The properties editor shows it under three tabs:
 - **Item** holds the item's values under headings. Click a heading to fold it.
   - **Transform** holds the translation, rotation and scale.
   - **Camera**, **Light** or **Curve** holds what that kind of item has of its own.
-  - **Rest**, for a 2D joint, and **Figure**, for a cut-out figure, are described under
+  - **Rest**, for a joint, holds the placement it is posed from. A 3D joint has **Rest
+    Translation**, **Rest Rotation** and **Rest Scale**, the **Length** of its bone, and the
+    **Axis** the bone runs along. A mesh bound to the joint moves with its rest.
+  - **Rest** for a 2D joint, and **Figure** for a cut-out figure, are described under
     [Change a figure in the properties editor](#change-a-figure-in-the-properties-editor).
   - **Deformers**, for a mesh, and **Lattice**, for a lattice, are described in
     [Deformers.md](Deformers.md#change-a-meshs-deformers).
@@ -75,7 +78,9 @@ Select one item. The properties editor shows it under three tabs:
 - **Mesh**, for a mesh, counts its vertices and faces. For a mesh that shares its shape with
   other items, it says how many share it and has a **Make Unique** button, which gives the mesh
   a copy of its own. Under the counts it shows the crease and the colour of the selected parts,
-  as [Modelling.md](Modelling.md#crease-edges-and-vertices) describes.
+  as [Modelling.md](Modelling.md#crease-edges-and-vertices) describes. Below those are **Weight
+  Groups**, **Point Weights** and **Weight Brush**, which
+  [Modelling.md](Modelling.md#paint-weights) describes too.
 - **Keys** lists each property that has keys, with how many it has.
 
 The Item tab shows these values:

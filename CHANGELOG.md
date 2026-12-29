@@ -173,6 +173,12 @@ that section to its version, and the section becomes the release's notes.
   inserts, removes, connects, turns and mirrors joints, and returns them to their rest or bind
   pose. With **Move Joints Alone**, a manipulator moves joints and leaves the meshes bound to
   them. The `joint` commands do the same from a script.
+- The editor's panels work on joints and skins. The properties editor shows a joint's rest, length
+  and axis. A skin's row binds and unbinds it, makes its weights and gives each weight group a
+  joint. The Mesh tab lists the mesh's weight groups, to choose, lock, name, add and remove, sets
+  the selected points' weights as numbers, and has the weight brush's settings. A click on a
+  joint's icon in the outliner, or Select > Whole Skeleton (`select::skeleton`), selects a whole
+  skeleton.
 
 ### Changed
 

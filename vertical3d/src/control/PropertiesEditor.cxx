@@ -21,6 +21,7 @@
 #include <vertical3d/src/control/deform/StackRows.h>
 #include <vertical3d/src/control/figure/properties/Widgets.h>
 #include <vertical3d/src/control/Outliner.h>
+#include <vertical3d/src/control/rig/Parts.h>
 #include <vertical3d/src/control/Text.h>
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/document/Document.h>
@@ -40,7 +41,9 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Units.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 #include <vertical3d/src/view/OverlayLook.h>
+#include <vertical3d/src/view/weight/Shown.h>
 
 #include <algorithm>
 #include <array>
@@ -108,6 +111,7 @@ PropertiesEditor::PropertiesEditor(const boost::shared_ptr<document::Document>& 
     history_(document->history()),
     stack_(deforming()),
     lattice_(deforming()),
+    rig_(deforming()),
     sections_(document, [this](const document::Outcome& outcome) { run(outcome); }) {
 }
 
@@ -127,12 +131,28 @@ void PropertiesEditor::slots(const boost::shared_ptr<selection::ChosenSlots>& sl
  **/
 void PropertiesEditor::commands(const std::function<void(const std::string& command)>& run) {
     sections_.commands(run);
+    rig::Parts shared = rig_.parts();
+    shared.run = run;
+    rig_.share(shared);
+}
+
+/**
+ **/
+void PropertiesEditor::weights(const boost::shared_ptr<view::weight::Shown>& shown, const boost::shared_ptr<tool::WeightBrush>& brush) {
+    rig::Parts shared = rig_.parts();
+    shared.shown = shown;
+    shared.brush = brush;
+    rig_.share(shared);
+    stack_.brush(brush);
 }
 
 /**
  **/
 void PropertiesEditor::icons(const deform::StackRows::Icons& resolve) {
     stack_.icons(resolve);
+    rig::Parts shared = rig_.parts();
+    shared.icons = resolve;
+    rig_.share(shared);
 }
 
 /**
@@ -153,6 +173,7 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
     ui->region(id, { .position = glm::vec2(region.x, region.y), .size = glm::vec2(region.z, region.w) }, 1.0F);
     ui->pushId(id);
     sections_.begin(editor);
+    rig_.begin(editor);
     const scene::Items selected = scene->selection();
     // an edit whose item is no longer shown cannot end at its field, so it ends here
     if (pending_ && (selected.size() != 1 || selected.front() != pending_->item)) {
@@ -183,6 +204,7 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
         ui->endTabBar();
     }
     sections_.end();
+    rig_.end();
     ui->popId();
     ui->endRegion();
 }
@@ -223,6 +245,7 @@ void PropertiesEditor::itemTab(v3d::ui::Immediate* ui, const boost::shared_ptr<s
         numbers(ui, item, seen, placed);
     }
     sections_.own(ui, item, folding);
+    rig_.own(ui, item, folding);
     // what else a kind has of its own is headed by the kind's name
     if (!own.empty() || kind == scene::item::Item::Kind::Curve) {
         ui->separator();
@@ -424,6 +447,8 @@ void PropertiesEditor::meshCounts(v3d::ui::Immediate* ui, const scene::Scene& sc
         }
     }
     meshAttributes(ui, scene, *mesh);
+    ui->separator();
+    rig_.weights(ui, mesh, [this, ui](const std::string& title) { return heading(ui, title); });
 }
 
 /**
@@ -671,6 +696,7 @@ void PropertiesEditor::draw(const Drawn& drawn) {
 void PropertiesEditor::forget(std::size_t editor) {
     folded_.erase(editor);
     sections_.forget(editor);
+    rig_.forget(editor);
     stack_.forget(editor);
 }
 

@@ -8,9 +8,11 @@
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
 #include <vertical3d/src/command/Deform.h>
+#include <vertical3d/src/control/rig/SkinRows.h>
 #include <vertical3d/src/control/shading/NameField.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/item/Mesh.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +32,8 @@ namespace v3d::editor::control::deform {
  *
  * A row has its kind's icon, its name, and an eye that switches it on and off. A click on the row
  * folds what is under it: its name, buttons that move it and take it out, what it refers to, and
- * its numbers with a count of the keys of each. Every change is one of the document's operations.
+ * its numbers with a count of the keys of each. A skin shows what it follows. Every change is one
+ * of the document's operations.
  **/
 class StackRows final {
  public:
@@ -45,6 +48,12 @@ class StackRows final {
      * Resolve the rows' icons and eyes through this. With none, no row has either.
      **/
     void icons(const Icons& resolve);
+
+    /**
+     * Leave the groups this brush has locked as they are when a skin's weights are made. Without it
+     * none is locked.
+     **/
+    void brush(const boost::shared_ptr<const tool::WeightBrush>& brush);
 
     /**
      * Draw the deformers of a mesh item.
@@ -67,6 +76,7 @@ class StackRows final {
      **/
     struct State final {
         std::set<std::int64_t> folded;                      /**< the ids of the deformers whose rows are folded **/
+        std::set<std::int64_t> unlisted;                    /**< the ids of the skins whose lists of groups are folded **/
         std::map<std::int64_t, shading::NameField> names;   /**< the name field of each deformer drawn, by its id **/
     };
 
@@ -98,11 +108,13 @@ class StackRows final {
 
     /**
      * Draw the lists that add a deformer. A choice from one adds a blend shape of a target the
-     * geometry has, or of the shape of another mesh, or a lattice, or a wrap.
+     * geometry has, or of the shape of another mesh, or a lattice, or a wrap. A mesh with no skin
+     * can be bound to a skeleton.
      **/
     void add(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Mesh>& mesh) const;
 
     Parts parts_;
+    rig::SkinRows skin_;
     Icons icons_;
     std::map<std::size_t, State> states_;
 };

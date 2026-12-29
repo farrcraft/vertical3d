@@ -10,6 +10,7 @@
 #include <vertical3d/src/view/OverlayLook.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstddef>
 #include <optional>
@@ -23,6 +24,16 @@
 #include <glm/vec4.hpp>
 
 namespace v3d::editor::control::figure::properties {
+
+namespace {
+
+/**
+ * The letter each axis's number is labelled with, and the colour it is edged in.
+ **/
+constexpr std::array<const char*, 3> LETTERS{ "X", "Y", "Z" };
+constexpr std::array<glm::vec4, 3> COLOURS{ view::OverlayLook::X_AXIS, view::OverlayLook::Y_AXIS, view::OverlayLook::Z_AXIS };
+
+};  // namespace
 
 /**
  **/
@@ -66,22 +77,37 @@ void Widgets::number(const std::string& label, float value, const Look& look, co
 
 /**
  **/
-void Widgets::pair(const std::string& group, const glm::vec2& value, const Look& look, const Set<glm::vec2>& set) const {
+template <typename Vector>
+void Widgets::row(const std::string& group, const Vector& value, const Look& look, const Set<Vector>& set) const {
+    constexpr int count = Vector::length();
+    static_assert(count <= LETTERS.size());
     ui_->text(group);
     ui_->pushId(group);
-    const float share = (ui_->rowWidth() - ui_->dressing().spacing) * 0.5F;
-    for (int axis = 0; axis < 2; axis++) {
+    const float share = (ui_->rowWidth() - (static_cast<float>(count - 1) * ui_->dressing().spacing)) / static_cast<float>(count);
+    for (int axis = 0; axis < count; axis++) {
         if (axis > 0) {
             ui_->sameLine();
         }
         ui_->nextItemWidth(share);
-        const std::string label = axis == 0 ? "X" : "Y";
-        const glm::vec4 colour = axis == 0 ? view::OverlayLook::X_AXIS : view::OverlayLook::Y_AXIS;
-        glm::vec2 wanted = value;
+        const std::string label = LETTERS.at(static_cast<std::size_t>(axis));
+        const glm::vec4& colour = COLOURS.at(static_cast<std::size_t>(axis));
+        Vector wanted = value;
         const bool changed = ui_->dragFloat(label, &wanted[axis], look.speed, { .labelColour = colour, .unit = look.unit, .edge = colour });
         follow(std::string(group).append(" ").append(label), changed, [&set, wanted]() { return set(wanted); });
     }
     ui_->popId();
+}
+
+/**
+ **/
+void Widgets::pair(const std::string& group, const glm::vec2& value, const Look& look, const Set<glm::vec2>& set) const {
+    row(group, value, look, set);
+}
+
+/**
+ **/
+void Widgets::triple(const std::string& group, const glm::vec3& value, const Look& look, const Set<glm::vec3>& set) const {
+    row(group, value, look, set);
 }
 
 /**

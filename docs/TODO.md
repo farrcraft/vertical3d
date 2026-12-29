@@ -410,3 +410,9 @@ are where to start.
 [] **NURBS surfaces.** The editor models polygon meshes only. A NURBS surface kind of item
 would be made by revolving, lofting or sweeping curves, and trimmed by curves on it. It needs an
 ADR on how it relates to meshes, and moya's `NuPatch` and `TrimCurve` have empty bodies.
+
+[] **An undo of a weight group's new name leaves its lock behind.** The lock and the chosen group go
+by name, so both stay on the name that is gone, and the group is not locked.
+
+[] **The weight brush's Radius reads 1 until the brush meets a mesh.** Its first size comes from the
+first mesh it is used on, and the properties editor shows it before that.

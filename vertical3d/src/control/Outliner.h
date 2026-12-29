@@ -51,7 +51,9 @@ namespace v3d::editor::control {
  * filter and folds while the editor runs, and neither is saved.
  *
  * A click selects the item and nothing else. While the select tool adds to the selection, a
- * click selects an item that is not selected, deselects one that is, and leaves the rest.
+ * click selects an item that is not selected, deselects one that is, and leaves the rest. A click
+ * on a joint's icon does so for the joint and every joint beneath it, so that the icon of the
+ * topmost one selects the whole skeleton.
  *
  * A mesh item whose geometry other items show as well is shared, and its row says by how many
  * items, itself among them, since an edit of the geometry changes each of them.
@@ -335,9 +337,11 @@ class Outliner final : public Panel {
     void drawName(v3d::ui::Immediate* ui, const Row& row, State* state) const;
 
     /**
-     * Follow the press on a row that a slot can be dragged from or dropped on.
+     * Follow the press on the row of a slot or of a joint, which a slot can be dragged from or
+     * dropped on.
+     * @return whether the press is on the icon of a joint of either kind
      **/
-    static void follow(v3d::ui::Immediate* ui, const Row& row, const glm::vec4& region, Drag* drag);
+    bool follow(v3d::ui::Immediate* ui, const Row& row, const glm::vec4& region, Drag* drag) const;
 
     /**
      * Mark the joint a slot is dragged over, and put the slot on it when it is let go.
@@ -348,6 +352,12 @@ class Outliner final : public Panel {
      * Select what a row names, as a click on it does.
      **/
     void choose(scene::Scene* scene, const Row& row, bool adding) const;
+
+    /**
+     * Select a joint and every joint of its kind beneath it, as a click on its icon does. While
+     * adding, they are deselected when all are selected already, and the rest is left alone.
+     **/
+    void chooseBranch(scene::Scene* scene, const boost::shared_ptr<scene::item::Item>& top, bool adding) const;
 
     /**
      * @return whether what a row names is selected

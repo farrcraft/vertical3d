@@ -141,6 +141,7 @@ dialog's button.
 | `figure::pixels_per_unit` | `figure`, `image`, `pixels` | [Figures](#figures) |
 | `figure::lit` | `figure`, `lit` | [Figures](#figures) |
 | `select::figure` | `items` | [Figures](#figures) |
+| `select::skeleton` | `items` | [Joints](Scene.md#joints) |
 | `slot::add` | `joint`, `name` | [Figures](#figures) |
 | `slot::remove` | `figure`, `slot` | [Figures](#figures) |
 | `slot::duplicate`, `slot::rename` | `figure`, `slot`, `name` | [Figures](#figures) |

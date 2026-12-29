@@ -126,11 +126,11 @@ set, and each starts with all but the weights and the game skins on. A curve, a 
 is always drawn.
 
 Weights are drawn in blue where a point is not in the chosen weight group, through green at a half,
-to red where it is wholly in it. The `view.weights()` command chooses the group, as
-[Commands.md](Commands.md#bind-a-mesh-to-a-skeleton) describes. A mesh with one group needs no
-choice. Every view that shows meshes shows weights while the [weight
-brush](Modelling.md#paint-weights) is on. A white box marks a point in no group, and a magenta one a
-point in more than four. A rendered view does not show weights.
+to red where it is wholly in it. Choose the group under **Weight Groups**, in the properties
+editor's **Mesh** tab, or with the [`view.weights()`](Commands.md#bind-a-mesh-to-a-skeleton)
+command. A mesh with one group needs no choice. Every view that shows meshes shows weights while the
+[weight brush](Modelling.md#paint-weights) is on. A white box marks a point in no group, and a
+magenta one a point in more than four. A rendered view does not show weights.
 
 A game moves each point of a mesh by four joints at most, and blends them linearly. **Skins as in a
 Game** shows a mesh bound to joints that way, so you can see what a game will do with it. The view

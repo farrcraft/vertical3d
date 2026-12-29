@@ -13,7 +13,9 @@
 #include <vertical3d/src/command/chain/Mirror.h>
 #include <vertical3d/src/command/chain/Returns.h>
 #include <vertical3d/src/command/chain/Turns.h>
+#include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/document/Document.h>
+#include <vertical3d/src/document/Outcome.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Joint.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -89,6 +91,7 @@ void ChainCommands::registerCommands(CommandTable* table) const {
     });
     table->script("joint::to_bind", { { "items", Type::Items }, { "mesh", Type::Item }, { "whole", Type::Boolean } },
         [this](script::Arguments* arguments) { return toBind(arguments); });
+    table->script("select::skeleton", { { "items", Type::Items } }, [this](script::Arguments* arguments) { return selectSkeletons(arguments); });
 }
 
 /**
@@ -197,6 +200,27 @@ Ran ChainCommands::toBind(script::Arguments* arguments) const {
     }
     return change(arguments, "to bind pose",
         [&mesh, whole](const boost::shared_ptr<scene::Scene>& scene, const scene::Items& items) { return command::chain::toBind(scene, items, mesh, whole); });
+}
+
+/**
+ **/
+Ran ChainCommands::selectSkeletons(script::Arguments* arguments) const {
+    scene::Scene& scene = *parts_.document->scene();
+    const auto given = items(scene, arguments, "items", "select skeleton");
+    if (!given) {
+        return parts_.reporter.refuse(given.error().reason);
+    }
+    scene::Items joints = *given;
+    std::erase_if(joints, [](const boost::shared_ptr<scene::item::Item>& item) { return !command::chain::isJoint(item); });
+    if (joints.empty()) {
+        return parts_.reporter.refuse("select skeleton: a joint is selected or given");
+    }
+    const scene::Items whole = command::chain::skeletons(scene, joints);
+    scene.deselect();
+    for (const boost::shared_ptr<scene::item::Item>& joint : whole) {
+        joint->selected(true);
+    }
+    return parts_.reporter.report(document::Done{ .message = "selected " + document::counted(whole.size(), "joint", "joints"), .undoable = false });
 }
 
 /**

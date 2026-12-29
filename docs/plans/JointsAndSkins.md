@@ -142,7 +142,7 @@ tools make the choice, and the owner chooses before the record is drafted.
 | [13](#step-13--skins-exported) | Skins exported | `src/scene/exchange`, `api/interchange` | 0333, 0336, **0352** | done |
 | [14](#step-14--the-skin-as-a-game-plays-it) | The skin as a game plays it | `src/scene`, `src/view`, `src/app` | 0332 | done |
 | [15](#step-15--hdmoya-reads-usdskel) | hdMoya reads UsdSkel | `moya/hydra` | — | done |
-| [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | open |
+| [16](#step-16--joints-and-skins-in-the-panels) | Joints and skins in the panels | `src/control` | — | done |
 | [17a](#step-17--a-demo-poses-the-cat) | The cat, made by a script | `data/scripts/examples` | — | open |
 | [17b](#step-17--a-demo-poses-the-cat) | A demo poses the cat | `demos/diorama` | — | open |
 | [18](#step-18--the-milestones-checks) | The milestone's checks | `tests` | — | open |
@@ -1272,6 +1272,31 @@ the same stage baked by `BakeSkinning`. One case runs the delegate in the Blende
 * **The weights of the selected points** are shown and set as numbers, by group.
 
 Cases drive each control and check the command it runs.
+
+**State, 2026-12-29: done.**
+
+- **Met before this step.** The outliner gave a joint of either kind its icon. A skin had its row
+  in both lists of deformers, with its name, its order and its switch. A 2D joint had its rest,
+  its length and what it inherits in the properties.
+- **The outliner.** A click on a joint's icon selects it and all beneath it. `select::skeleton`,
+  on the Select menu, does it from any joint of a skeleton.
+- **A 3D joint** has the heading Rest: its rest, its length and its axis, in
+  `src/control/rig/JointRows`. `command::Edit` now holds a 3D joint's rest and axis. A mesh bound
+  to the joint moves with an edited rest, where `joint::move` leaves the mesh.
+- **A skin's row** has its method, Bind to, Bind Again, Unbind, Make Weights and the groups with
+  their joints, in `src/control/rig/SkinRows`. Add offers a skeleton to a mesh with no skin.
+- **A mesh's weights** are under the Mesh tab and not in a tab of their own, since a fourth tab's
+  name is cut short in the default layout. The headings are Weight Groups, Point Weights and
+  Weight Brush.
+- **The list of groups does not serve a figure's meshes.** They hold their weights on the figure's
+  attachments, not on a mesh item, and this step does not ask for them.
+- **Limits.** The lock and the chosen group go by name, so an undo of a new name leaves both on
+  the old one. The brush's radius reads 1 until it is chosen or the brush meets its first mesh.
+- **Files.** `src/control/rig/`, `src/control/deform/Pick` and `StackRows`,
+  `src/control/figure/properties/Widgets`, `src/control/figure/RowPress`, `src/control/Outliner`,
+  `src/control/PropertiesEditor`, `src/PanelSet`, `src/command/Edit`, `src/command/skin/Joints`,
+  `src/command/weight/Reach` and `src/app/rig/ChainCommands`. The cases are in
+  `tests/control/rig/` and `tests/app/rig/ChainCommandsTest`.
 
 ### Step 17 — A demo poses the cat
 

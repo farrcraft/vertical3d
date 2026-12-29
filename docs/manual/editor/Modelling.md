@@ -213,8 +213,8 @@ shows.
 A mesh that is bound to joints follows each by its weights. Paint them to change how the mesh bends:
 
 1. Select the mesh.
-2. Choose the weight group to paint, by its name, in the console:
-   `view.weights({ group: "Joint" })`. A mesh with one group needs no choice.
+2. In the properties editor, click the **Mesh** tab, and click the group to paint under **Weight
+   Groups**. A mesh with one group needs no choice.
 3. Choose **Modify > Paint Weights > Brush**, press B, or click the brush on the toolbar. The views
    show the weights, from blue at none to red at all.
 4. Drag over the mesh. The weights change as you paint, and a posed mesh moves with them.
@@ -236,8 +236,20 @@ each point give or take the difference. The brush paints the side of the mesh yo
 Undo takes a whole stroke back, and Escape drops the one you are drawing. Choose **Modify >
 Select**, or a manipulator, to put the brush away.
 
-To mirror the strokes, lock groups or limit how many a point is in, set the brush with
+**Weight Brush**, under the Mesh tab, has all the brush's settings. **Mirror** paints the other side
+of the mesh too, and **Limit Groups** keeps each point in a few groups. A script sets them with
 [`brush.set()`](Commands.md#bind-a-mesh-to-a-skeleton).
+
+Under **Weight Groups** you can also:
+
+- **Click the lock** at the end of a group's row to keep its weights as they are, and click it again
+  to let them change.
+- **Type in Name** to rename the chosen group.
+- **Click Add Group or Remove Group** to add one, or to take out the chosen one.
+
+To set weights as numbers, select points, edges or faces of the mesh, and drag or type a group's
+number under **Point Weights**. Every selected point gets that weight, and its other groups give or
+take the difference. The number shows the mean where the points differ.
 
 ## Undo and redo
 

@@ -68,6 +68,11 @@ class Widgets final {
     void pair(const std::string& group, const glm::vec2& value, const Look& look, const Set<glm::vec2>& set) const;
 
     /**
+     * Draw a number along each of x, y and z, as pair() draws two.
+     **/
+    void triple(const std::string& group, const glm::vec3& value, const Look& look, const Set<glm::vec3>& set) const;
+
+    /**
      * Draw a colour as a swatch that opens a picker, and its alpha as a slider under it. It is held
      * as a display shows it.
      **/
@@ -108,6 +113,12 @@ class Widgets final {
      * @param field names it among the record's
      **/
     void follow(const std::string& field, bool changed, const LiveChange::Make& make) const;
+
+    /**
+     * Draw a number along each axis a vector has, on one row.
+     **/
+    template <typename Vector>
+    void row(const std::string& group, const Vector& value, const Look& look, const Set<Vector>& set) const;
 
     v3d::ui::Immediate* ui_;
     boost::shared_ptr<LiveChange> live_;

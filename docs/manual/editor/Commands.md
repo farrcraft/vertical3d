@@ -377,6 +377,7 @@ joint.mirror({ items: ["shoulder.L"] });
 | `joint.move()` | Moves `items` by a `translation` and a `rotation`. What is beneath them stays, unless `beneath` is true |
 | `joint.to_rest()` | Returns `items` to their rest pose |
 | `joint.to_bind()` | Returns `items` to where they were when a mesh was bound to them. It asks for the `mesh` when two of them differ |
+| `select.skeleton()` | Selects every joint of the skeletons that `items` are in |
 
 Items left out are the selected joints. `joint.orient()`, `joint.to_rest()` and `joint.to_bind()`
 take `whole: true` to act on each joint's whole skeleton. A bound mesh stays as it shows when its

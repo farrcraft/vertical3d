@@ -14,9 +14,10 @@ it left the vertices. The views, renders and exports all show the bent mesh.
 | Skin | Bends the mesh by joints |
 | Wrap | Has the mesh follow the surface of another mesh |
 
-To give a mesh a skin, choose **Modify > Skin > Bind to Joints**, as
-[Menus.md](Menus.md#modify) describes. [Modelling.md](Modelling.md#paint-weights) says how to paint
-the skin's weights.
+To give a mesh a skin, choose a skeleton from **Skin** under Add, as
+[Change a mesh's deformers](#change-a-meshs-deformers) describes, or choose
+**Modify > Skin > Bind to Joints**, as [Menus.md](Menus.md#modify) describes.
+[Modelling.md](Modelling.md#paint-weights) says how to paint the skin's weights.
 
 ## Bend a mesh with a lattice
 
@@ -107,6 +108,7 @@ run from the top down. The outliner lists them too, beneath the mesh.
   | Shape of | A blend shape made from another mesh with as many vertices and faces |
   | Lattice | A new lattice round the mesh, or a deformer that bends by a lattice in the scene |
   | Wrap Round | A wrap that follows the surface of another mesh |
+  | Skin | A skin bound to every joint of a skeleton, for a mesh with no skin. The list names each skeleton by its topmost joint |
 
 - **Click a deformer's row** to fold what is under it. **Click its eye** to switch it off, or on.
 - **Click Move Up or Move Down** to change the order, and **Remove** to take it out.
@@ -114,6 +116,16 @@ run from the top down. The outliner lists them too, beneath the mesh.
 - **Drag or type its numbers**, as you do the item's others.
 - **Choose what it refers to** from its list: Target, Lattice or Surface. A choice of surface binds
   the wrap to that mesh.
+
+A skin's row has these as well:
+
+- **Method** is how the joints are blended, Linear or Dual Quaternion.
+- **Bind to** binds the skin to every joint of another skeleton.
+- **Bind Again** binds it to the same joints where they now stand, and **Unbind** takes them all
+  from it.
+- **Make Weights** works out the weights of the mesh's selected points, or of every point when none
+  is selected. Locked weight groups keep theirs.
+- **Groups** lists the mesh's weight groups. Choose the joint that each one follows, or None.
 
 **Modify > Add Deformer** adds a deformer to every selected mesh at once. A blend shape, a skin or a
 wrap it adds does nothing until you choose its target, its joints or its surface.

@@ -7,9 +7,7 @@
 
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
-#include <api/brep/HalfEdge.h>
 #include <api/brep/Index.h>
-#include <api/brep/Topology.h>
 #include <api/brep/weight/Edit.h>
 #include <api/brep/weight/Influence.h>
 #include <api/type/Failure.h>
@@ -20,6 +18,7 @@
 #include <vertical3d/src/command/weight/Groups.h>
 #include <vertical3d/src/command/weight/Mirroring.h>
 #include <vertical3d/src/command/weight/Points.h>
+#include <vertical3d/src/command/weight/Reach.h>
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
@@ -32,7 +31,6 @@
 #include <vertical3d/src/script/Text.h>
 #include <vertical3d/src/selection/SelectMask.h>
 
-#include <algorithm>
 #include <cstddef>
 #include <expected>
 #include <optional>
@@ -96,33 +94,15 @@ std::expected<std::string, v3d::type::Failure> group(const scene::item::Mesh& me
  * is one the mesh holds.
  **/
 std::vector<v3d::brep::Index> pointsOf(const v3d::brep::BRep& mesh, const std::vector<script::Part>& parts) {
-    // a half edge names the vertex it ends at, and the one before it ends where it starts
-    std::vector<v3d::brep::Index> starts(mesh.edgeCount(), v3d::brep::INVALID_ID);
-    for (v3d::brep::Index edge = 0; edge < mesh.edgeCount(); edge++) {
-        if (const v3d::brep::Index next = mesh.edge(edge)->next(); next < starts.size()) {
-            starts[next] = mesh.edge(edge)->vertex();
-        }
-    }
-    std::vector<v3d::brep::Index> points;
+    command::weight::Reach reach;
     for (const script::Part& part : parts) {
+        std::vector<v3d::brep::Index>& ends = part.kind == scene::item::Component::Edge ? reach.edges : reach.faces;
+        std::vector<v3d::brep::Index>& each = part.kind == scene::item::Component::Vertex ? reach.vertices : ends;
         for (v3d::brep::Index index = part.first; index <= part.last; index++) {
-            if (part.kind == scene::item::Component::Vertex) {
-                points.push_back(index);
-            } else if (part.kind == scene::item::Component::Edge) {
-                points.push_back(mesh.edge(index)->vertex());
-                points.push_back(starts[index]);
-            } else {
-                for (const v3d::brep::Index edge : v3d::brep::faceLoop(mesh, index)) {
-                    points.push_back(mesh.edge(edge)->vertex());
-                }
-            }
+            each.push_back(index);
         }
     }
-    std::ranges::sort(points);
-    const auto repeated = std::ranges::unique(points);
-    points.erase(repeated.begin(), repeated.end());
-    std::erase_if(points, [&mesh](v3d::brep::Index point) { return point >= mesh.vertexCount(); });
-    return points;
+    return reach.points(mesh);
 }
 
 /**

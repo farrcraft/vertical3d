@@ -367,7 +367,8 @@ std::expected<void, v3d::type::Failure> Controller::buildUi() {
  **/
 void Controller::buildPanels() {
     panels_.build({ .document = document_, .playback = playback_, .keys = keys_, .curveKey = curveKey_, .slots = toolset_.slots,
-        .figures = toolset_.figures, .run = [this](const std::string& command) { commands().invoke(v3d::event::Event(command)); }, .renderView = renderView_,
+        .figures = toolset_.figures, .weights = toolset_.weights, .brush = toolset_.brush,
+        .run = [this](const std::string& command) { commands().invoke(v3d::event::Event(command)); }, .renderView = renderView_,
         .journal = table_.journal(),
         .report = [this](const document::Outcome& outcome) { std::ignore = reporter_.report(outcome); },
         .icons = [this](const std::string& source) { return renderer_->image(source); },

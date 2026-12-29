@@ -22,8 +22,8 @@
 namespace v3d::editor::app::rig {
 
 /**
- * The commands that change the chains joints make, those that pose joints as they rest or were
- * bound, and the ones that choose how a drag draws and moves joints.
+ * The commands that change the chains joints make, and those that pose joints as they rest or were
+ * bound. One more selects a skeleton, and others choose how a drag draws and moves joints.
  **/
 class ChainCommands final {
  public:
@@ -58,6 +58,12 @@ class ChainCommands final {
     [[nodiscard]] Ran mirror(script::Arguments* arguments) const;
     [[nodiscard]] Ran displace(script::Arguments* arguments) const;
     [[nodiscard]] Ran toBind(script::Arguments* arguments) const;
+
+    /**
+     * Select every joint of the skeletons that the items named, or those selected, are joints of,
+     * and nothing else. An item that is not a joint is passed over.
+     **/
+    [[nodiscard]] Ran selectSkeletons(script::Arguments* arguments) const;
 
     /**
      * Run a change on the joints a command's "items" names, or on those selected.

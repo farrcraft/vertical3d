@@ -9,6 +9,7 @@
 #include <vertical3d/src/app/CommandTable.h>
 #include <vertical3d/src/app/Subjects.h>
 #include <vertical3d/src/command/skin/Change.h>
+#include <vertical3d/src/command/skin/Joints.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
@@ -20,7 +21,6 @@
 #include <vertical3d/src/script/Parameter.h>
 #include <vertical3d/src/script/Text.h>
 
-#include <algorithm>
 #include <expected>
 #include <optional>
 #include <string>
@@ -49,18 +49,12 @@ void gather(const scene::Scene& scene, const scene::Items& items, scene::Items* 
  * The joints a skin follows, each once, or none when the item has no skin of the name.
  **/
 scene::Items followed(const scene::Scene& scene, const command::skin::Change::Subject& subject) {
-    scene::Items found;
     const scene::deform::Deformer* const skin = subject.mesh->deformers().named(subject.deformer);
     if (skin == nullptr) {
-        return found;
+        return {};
     }
-    for (const scene::deform::Skinning::Bind& bind : skin->skinning.binds) {
-        const auto joint = std::ranges::find_if(scene.items(), [&bind](const auto& each) { return each->documentId() == bind.joint; });
-        if (joint != scene.items().end() && std::ranges::find(found, *joint) == found.end()) {
-            found.push_back(*joint);
-        }
-    }
-    return found;
+    const command::skin::Change::Joints joints = command::skin::followed(scene, skin->skinning);
+    return { joints.begin(), joints.end() };
 }
 
 /**

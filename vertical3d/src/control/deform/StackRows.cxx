@@ -24,6 +24,7 @@
 #include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/tool/WeightBrush.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -35,6 +36,7 @@
 #include <vector>
 
 #include "Parts.h"
+#include "Pick.h"
 #include "Record.h"
 #include "Records.h"
 
@@ -46,20 +48,6 @@ namespace {
 
 using scene::item::lattice::Lattice;
 using scene::item::Mesh;
-
-/**
- * Draw a list of names.
- *
- * @param chosen the name shown, or one that is not in the list for none
- * @return the index of another name, on the frame it is chosen
- **/
-std::optional<std::size_t> pick(v3d::ui::Immediate* ui, const std::string& label, const std::vector<std::string>& names, std::size_t chosen) {
-    int picked = chosen < names.size() ? static_cast<int>(chosen) : -1;
-    if (!ui->combo(label, &picked, names) || picked < 0 || static_cast<std::size_t>(picked) >= names.size() || static_cast<std::size_t>(picked) == chosen) {
-        return std::nullopt;
-    }
-    return static_cast<std::size_t>(picked);
-}
 
 /**
  * The items of a class that a scene holds, without one of them.
@@ -92,7 +80,7 @@ boost::shared_ptr<Class> pick(v3d::ui::Immediate* ui, const std::string& label, 
         }
         names.push_back(Outliner::label(*each));
     }
-    const std::optional<std::size_t> picked = pick(ui, label, names, chosen);
+    const std::optional<std::size_t> picked = deform::pick(ui, label, names, chosen);
     return picked ? offered[*picked] : nullptr;
 }
 
@@ -101,13 +89,20 @@ boost::shared_ptr<Class> pick(v3d::ui::Immediate* ui, const std::string& label, 
 /**
  **/
 StackRows::StackRows(const Parts& parts) :
-    parts_(parts) {
+    parts_(parts),
+    skin_(parts) {
 }
 
 /**
  **/
 void StackRows::icons(const Icons& resolve) {
     icons_ = resolve;
+}
+
+/**
+ **/
+void StackRows::brush(const boost::shared_ptr<const tool::WeightBrush>& brush) {
+    skin_.brush(brush);
 }
 
 /**
@@ -155,6 +150,15 @@ void StackRows::row(v3d::ui::Immediate* ui, const boost::shared_ptr<Mesh>& mesh,
         parts_.report(parts_.document->deform(command::Deform::rename(subject, *named)));
         // what is drawn under the old name has no deformer to change
         return;
+    }
+    if (placed.deformer.kind->binds()) {
+        bool listed = !state->unlisted.contains(record.id);
+        skin_.draw(ui, subject, placed.deformer, &listed);
+        if (listed) {
+            state->unlisted.erase(record.id);
+        } else {
+            state->unlisted.insert(record.id);
+        }
     }
     refersTo(ui, subject, placed.deformer);
     const scene::Curves curves = subject.scene->curves(mesh->id());
@@ -287,6 +291,11 @@ void StackRows::add(v3d::ui::Immediate* ui, const boost::shared_ptr<Mesh>& mesh)
             parts_.settle();
             parts_.report(parts_.document->deform(command::Deform::bind(subject, picked)));
         }
+    }
+    // a skin that is there has a list of its own, and binding again would change it
+    const bool skinned = std::ranges::any_of(mesh->deformers().deformers(), [](const scene::deform::Deformer& each) { return each.kind->binds(); });
+    if (!skinned) {
+        skin_.bindTo(ui, "Skin", subject);
     }
     ui->popId();
 }

@@ -172,6 +172,7 @@ declare namespace render {
 
 declare namespace select {
     function figure(args?: { items?: string[] }): void;
+    function skeleton(args?: { items?: string[] }): void;
     function unweighted(args?: { item?: string }): void;
     function weight_group(args?: { item?: string; group?: string }): void;
 }

@@ -9,6 +9,7 @@
 #include <api/material/Material.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/chain/Joints.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/control/deform/Record.h>
 #include <vertical3d/src/control/deform/Records.h>
@@ -242,7 +243,7 @@ void Outliner::drawRow(v3d::ui::Immediate* ui, scene::Scene* scene, const Row& r
     const bool over = !row.record && state->over == id;
     const bool clicked = ui->treeRow(text(row), { .depth = row.depth + 1, .open = row.parent ? &open : nullptr, .selected = over || chosen(row),
         .icon = image(marked), .iconTint = marked.colour, .dimmed = row.hidden, .end = eye, .endClicked = &eyed });
-    follow(ui, row, region, drag);
+    const bool iconed = follow(ui, row, region, drag);
     ui->popId();
     if (open != row.open) {
         if (open) {
@@ -255,6 +256,11 @@ void Outliner::drawRow(v3d::ui::Immediate* ui, scene::Scene* scene, const Row& r
         toggle(row);
     }
     if (!clicked) {
+        return;
+    }
+    if (iconed) {
+        chooseBranch(scene, row.item, adding);
+        state->clicked = 0;
         return;
     }
     choose(scene, row, adding);
@@ -324,12 +330,13 @@ void Outliner::drawName(v3d::ui::Immediate* ui, const Row& row, State* state) co
 
 /**
  **/
-void Outliner::follow(v3d::ui::Immediate* ui, const Row& row, const glm::vec4& region, Drag* drag) {
+bool Outliner::follow(v3d::ui::Immediate* ui, const Row& row, const glm::vec4& region, Drag* drag) const {
     const bool slot = row.record && row.record->kind == figure::Record::Kind::Slot;
-    const boost::shared_ptr<scene::item::flat::Joint> joint = row.record ? nullptr : scene::item::as<scene::item::flat::Joint>(row.item);
-    if (!slot && !joint) {
-        return;
+    const bool own = !row.record && !row.deformer && command::chain::isJoint(row.item);
+    if (!slot && !own) {
+        return false;
     }
+    const boost::shared_ptr<scene::item::flat::Joint> joint = own ? scene::item::as<scene::item::flat::Joint>(row.item) : nullptr;
     const figure::RowPress press = figure::RowPress::of(ui, text(row));
     const v3d::ui::Immediate::Surface& held = press.row;
     if (slot && press.dragged) {
@@ -341,6 +348,7 @@ void Outliner::follow(v3d::ui::Immediate* ui, const Row& row, const glm::vec4& r
     if (joint && inside && held.cursor.y >= held.min.y && held.cursor.y < held.max.y) {
         drag->over = joint;
     }
+    return own && icons_ && press.onIcon(ui, row.depth + 1);
 }
 
 /**
@@ -376,6 +384,20 @@ void Outliner::choose(scene::Scene* scene, const Row& row, bool adding) const {
         slots_->clear();
     }
     row.item->selected(!adding || !row.item->selected());
+}
+
+/**
+ **/
+void Outliner::chooseBranch(scene::Scene* scene, const boost::shared_ptr<scene::item::Item>& top, bool adding) const {
+    const scene::Items joints = command::chain::branch(*scene, top);
+    const bool all = std::ranges::all_of(joints, [](const boost::shared_ptr<scene::item::Item>& each) { return each->selected(); });
+    if (!adding) {
+        scene->deselect();
+        slots_->clear();
+    }
+    for (const boost::shared_ptr<scene::item::Item>& each : joints) {
+        each->selected(!adding || !all);
+    }
 }
 
 /**

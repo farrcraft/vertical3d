@@ -51,12 +51,13 @@ position, and each recomputed face normal, from the start and the end of the ges
 redo write the stored values back rather than applying an inverse motion, so they restore the
 mesh exactly. A gesture that moved no vertex records nothing.
 
-An edit in the properties editor records one `command::Edit` when it ends: a drag of a number is
-let go, a field gives up the keyboard, or a choice is made. It holds the item's name, placement,
-lens, emission and style from the start and the end of the edit, and undo and redo write either
-end back whole. An edit that changed nothing records nothing. A drag of a value of a figure's slot,
-attachment or image records the `command::figure::Change` that a script's command makes, and one of
-a joint's length a `command::figure::bone::Length`.
+An edit in the properties editor records one `command::Edit` when it ends: a drag of a number
+is let go, a field gives up the keyboard, or a choice is made. It holds the item's name,
+placement, lens, emission and style, and a joint's rest and axis, from the start and the end of
+the edit. Undo and redo write either end back whole. An edit that changed nothing records
+nothing. A drag of a value of a figure's slot, attachment or image records the
+`command::figure::Change` that a script's command makes, and one of a joint's length a
+`command::figure::bone::Length`.
 
 A change to a material records one `command::Material`. It holds the whole material from before the
 change and from after it, and undo and redo put either in the scene. Its functions `create()`,
@@ -263,7 +264,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `deform::SkinCommands` | `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` |
 | `deform::WrapCommands` | `wrap::bind` |
 | `rig::JointCommands` | `create::joint`, `create::joint_2d` and the other `joint::*` |
-| `rig::ChainCommands` | `joint::draw`, `joint::move_alone`, and those that [change a chain](Scene.md#chains-of-joints) |
+| `rig::ChainCommands` | `joint::draw`, `joint::move_alone`, `select::skeleton`, and those that [change a chain](Scene.md#chains-of-joints) |
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |
 | `rig::BrushCommands` | `weight::paint`, `brush::*` and `view::weights` |
 | `rig::FigureCommands` | `create::figure`, `create::figure_images`, `figure::*`, `select::figure`, the other `slot::*`, `region::choose_images` and the `region::*` that any region takes |

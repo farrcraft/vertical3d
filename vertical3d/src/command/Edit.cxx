@@ -31,6 +31,8 @@ Edit::Values Edit::of(const scene::item::Item& item) {
         made.style = static_cast<const scene::item::Curve&>(item).style();
     } else if (item.kind() == scene::item::Item::Kind::Joint2D) {
         made.givenName = static_cast<const scene::item::flat::Joint&>(item).givenName();
+    } else if (item.kind() == scene::item::Item::Kind::Joint) {
+        made.axis = static_cast<const scene::item::Joint&>(item).axis();
     }
     return made;
 }
@@ -70,8 +72,15 @@ void Edit::apply(scene::item::Item* item, const Values& values) {
                 static_cast<scene::item::lattice::Lattice*>(item)->cage(*values.pose.cage);
             }
             break;
+        case scene::item::Item::Kind::Joint: {
+            auto* const joint = static_cast<scene::item::Joint*>(item);
+            if (values.pose.rest) {
+                joint->rest(*values.pose.rest);
+            }
+            joint->axis(values.axis);
+            break;
+        }
         case scene::item::Item::Kind::Group:
-        case scene::item::Item::Kind::Joint:
         case scene::item::Item::Kind::Figure:
             break;
     }
@@ -84,7 +93,9 @@ bool Edit::same(const Values& first, const Values& second) {
     const scene::item::Camera::Lens& right = second.pose.lens;
     const scene::item::Light::Emission& lit = first.pose.emission;
     const scene::item::Light::Emission& other = second.pose.emission;
-    return first.name == second.name && v3d::editor::command::same(first.pose.placement, second.pose.placement) &&
+    const bool rested = first.pose.rest.has_value() == second.pose.rest.has_value() &&
+        (!first.pose.rest || v3d::editor::command::same(*first.pose.rest, *second.pose.rest));
+    return first.name == second.name && rested && first.axis == second.axis && v3d::editor::command::same(first.pose.placement, second.pose.placement) &&
         left.projection == right.projection && left.fov == right.fov && left.extent == right.extent &&
         left.clipping == right.clipping && lit.type == other.type && lit.colour == other.colour &&
         lit.intensity == other.intensity && lit.cone == other.cone && lit.delta == other.delta &&

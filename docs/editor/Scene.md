@@ -420,6 +420,8 @@ Group, Normalize, Smooth and Automatic. Select > Unweighted Points selects the p
 - **Skins keep up with the groups.** Every [skin](#skins) of every item that shows the geometry
   follows a group under its new name, and gives up one that is taken out. An undo puts both back.
 - **Locked groups are named for each command.** The document does not hold which groups are locked.
+  The brush holds the ones locked in [the properties editor](#weights-in-the-properties-editor),
+  and the buttons of that editor give them to the commands they run.
 - **A change is one `command::weight::Change`**, made by a function in `src/command/weight/` and
   done by `Document::weigh()`. It holds the geometry's groups and attributes from before the change
   and from after it. No part is renumbered, so the component selection is kept.
@@ -838,6 +840,11 @@ and every joint beneath it. Any item may be a joint's parent, and a joint may be
   than a `Joint`, so any kind of bone can use them. The wireframe and the picker both do.
 - **Posing one.** A manipulator moves, turns and scales a joint from where its rest and its pose
   put it. It writes the joint's own numbers, and never the rest.
+- **Setting the rest.** [The properties editor](#a-joint-in-the-properties-editor) shows the rest,
+  the length and the axis as values that are dragged, typed and chosen.
+- **Selecting a skeleton.** Select > Whole Skeleton (`select::skeleton`) selects every joint of the
+  skeletons that the selected joints, or the `items` given, are in, and nothing else. A click on a
+  joint's icon in [the outliner](#panels) selects it and all beneath it.
 - **The base class.** `Bone` holds the length and gives the `tip()`, and is what each kind of joint
   has in common. A visitor is handed either kind as a `Bone`. `Joint` adds the rest and the axis.
   `posed()`, `fromRest()` and `restFor()` in `scene/item/Joint.h` go between a rest, a placement and
@@ -2399,6 +2406,9 @@ in `src/control/` draws it.
 - A click on a row selects its item and nothing else. While Shift is held, as for the select
   tool, a click selects an item that is not selected, deselects one that is, and leaves the
   rest. The selected items' rows are drawn on the theme's `selected` tint.
+- A click on the icon of a joint of either kind selects the joint and every joint beneath it, so
+  the icon of the topmost one selects the whole skeleton. While Shift is held, they join the
+  selection, or leave it when all of them are in it.
 - A second click on a row within 0.4 seconds of the first, with Shift up, puts a field for its name
   in place of the label. The name is given as one change when the typing ends, and one that is
   taken gets a number.
@@ -2430,12 +2440,12 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   are. With one, it shows that item under tabs.
 - The Item tab has headings, and a click on one folds what is under it. Transform holds the
   placement. The kind's name, Camera, Light, Curve or Figure, holds what that kind has of its own.
-  A group and a 3D joint have no such heading. A mesh has the heading Deformers, and a lattice the
-  heading Lattice, as [below](#deformers-in-the-properties-editor). A 2D joint has the heading
-  Rest, and shows one angle and a shear in place of three angles, with no rotation order. Item holds
-  the name and the parent. While a slot of a figure is chosen,
-  [its headings](#a-figure-in-the-properties-editor) come first. Each properties editor keeps its
-  own folds while the editor runs, and they are not saved.
+  A group has no such heading. A mesh has the heading Deformers, and a lattice the heading Lattice,
+  as [below](#deformers-in-the-properties-editor). A joint of either kind has the heading Rest. A 2D
+  joint shows one angle and a shear in place of three angles, with no rotation order. Item holds the
+  name and the parent. While a slot of a figure is chosen, [its
+  headings](#a-figure-in-the-properties-editor) come first. Each properties editor keeps its own
+  folds while the editor runs, and they are not saved.
 - Each number a curve can drive is under a group's name: Translation, Rotation and Scale under
   Transform, Lens under Camera and Emission under Light. Each is shown as the current frame shows
   it, so a keyed number follows playback. A rotation is shown as Euler angles in degrees, kept
@@ -2453,6 +2463,8 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   part to the value shown, by the rules of [Setting attributes](#setting-attributes). It is
   written as it happens, and is one change, named `crease` or `color`, when it ends or the mesh
   stops being shown. A crease moves a hundredth a pixel, and a channel of a colour half that.
+- Below them, the Mesh tab has the mesh's weight groups, the weights of its selected points and the
+  weight brush, as [below](#weights-in-the-properties-editor).
 - A camera adds its projection, a light its type, and a curve item whether a render draws it
   and its width.
 - The Parent combo offers None and every item but the one shown and those beneath it, by the
@@ -2494,6 +2506,16 @@ command makes, with the same name in the history.
   targets, and a lattice deformer the list Lattice. A wrap has the list Surface, and a choice from
   it binds the wrap to that mesh. The button under it binds the wrap again. A wrap that no longer
   fits shows the reason that `deform::wrap::fitting()` gives.
+- **What a skin follows** is under its row, drawn by `rig::SkinRows` in `src/control/rig/`:
+  - Method chooses how the joints are blended, Linear or Dual Quaternion.
+  - Bind to lists the scene's skeletons, each by its topmost joint. A choice binds the skin to every
+    joint of that one, by the rules of [Binding a skin](#binding-a-skin).
+  - Bind Again binds the skin to the joints it follows, where they now stand. Unbind takes every
+    joint from it. Make Weights weighs the mesh's selected points by those joints, or every point
+    with none selected, and leaves the locked groups alone. A skin that follows no joint has none of
+    the three buttons.
+  - Groups lists each weight group of the mesh with the joint it follows, or None. A choice maps the
+    group to another joint. A click on the line folds the list.
 - **Add** has lists that each add a deformer when something is chosen:
 
   | List | Offers | Adds |
@@ -2502,6 +2524,7 @@ command makes, with the same name in the history.
   | Shape of | The other meshes with as many vertices and faces | A target that is that mesh's shape, and a blend shape of it |
   | Lattice | New Lattice, and the scene's lattices | A lattice round the mesh, or a deformer that bends by the lattice chosen |
   | Wrap Round | The other meshes | A wrap bound to that mesh |
+  | Skin | The scene's skeletons, each by its topmost joint, for a mesh with no skin | A skin bound to every joint of that one |
 
   A list with nothing to offer is not shown. A new lattice becomes the selection, so the editor then
   shows it.
@@ -2513,6 +2536,57 @@ command makes, with the same name in the history.
 - **Interpolation** is Trilinear or B-Spline.
 - **The selected point's offset** is three numbers, under the point's number. With several points
   selected, the editor says how many.
+
+#### A joint in the properties editor
+
+`rig::JointRows` in `src/control/rig/` draws what a 3D joint has beside its placement, under the
+heading Rest:
+
+- **Rest Translation, Rest Rotation and Rest Scale** are three numbers each. The angles are in the
+  joint's rotation order. A drag is one change, named `edit rest`. The joint's own numbers and keys
+  stay, so the joint moves with its rest, and so does a mesh that is bound to it. `joint::move`
+  moves a joint and leaves the mesh where it is. A rest with a scale of zero on an axis is not
+  taken.
+- **Length** is the bone's, as one change named `length`.
+- **Axis** is which way the bone runs: X, Y, Z, -X, -Y or -Z. A choice turns nothing, and is one
+  change named `edit axis`. `joint::orient` turns the joint as well.
+
+#### Weights in the properties editor
+
+The Mesh tab has the headings Weight Groups, Point Weights and Weight Brush.
+`rig::Sections` in `src/control/rig/` draws them. The meshes of a figure hold their weights on the
+figure's attachments, and have no such headings.
+
+**Weight Groups** lists the mesh's groups in their order:
+
+- A click on one chooses it. The chosen group is the one the views show and the brush paints, which
+  is `view::weight::Shown`'s. A mesh with a single group has it chosen.
+- The lock at a row's end locks the group, or lets it go. A locked group keeps its weights from the
+  brush, from the numbers under Point Weights and from Make Weights.
+- Name and Remove Group are for the chosen group. A new name keeps the lock and the choice. When a
+  group is removed, the one that takes its place is chosen.
+- Add Group adds one, with a name that is free, and chooses it.
+- A lock is on a name, and the brush holds it for the session. The choice is on a name too. An undo
+  of a new name therefore leaves both on the name that is gone, and the group is not locked.
+
+**Point Weights** shows the weights of the points of the selected parts, where an edge brings its
+two and a face its corners:
+
+- There is a number for each group that any of the points is in, and for the chosen group. It is the
+  mean of the points' weights.
+- A drag gives every point the number shown, as `weight::set` does, and is one change named `set
+  weights`. The other groups take the difference, unless they are locked or Normalize is off. A
+  point with no other group to take it keeps its weight.
+- The number of a locked group cannot be changed. A group whose number is dragged to 0 stays listed
+  until the selection changes.
+
+**Weight Brush** has the settings of [the brush](PickingAndManipulators.md#the-weight-brush):
+
+- Paint Weights turns the brush on, by `brush::on`, and off, by `transform::select`.
+- Brush, Weight, Radius, Strength, Falloff, Through the Mesh, Mirror, Mirror Offset, Limit Groups,
+  Groups to a Point and Normalize are what `brush::set` sets by name. Weight is shown for the
+  Replace brush alone.
+- A setting is the brush's at once. It is no step of the history, and is not saved.
 
 #### A figure in the properties editor
 

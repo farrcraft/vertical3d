@@ -439,6 +439,29 @@ BOOST_FIXTURE_TEST_CASE(the_selection_fills_what_is_not_given, Desk) {
 }
 
 /**
+ * A whole skeleton is selected from any of its joints, named or selected, and nothing else is.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_skeleton_is_selected, Desk) {
+    const auto selected = [this]() {
+        std::string names;
+        for (const auto& each : document->scene()->selection()) {
+            names += each->name() + " ";
+        }
+        return names;
+    };
+    const std::size_t depth = document->history()->undoDepth();
+    limb->sleeve->selected(true);
+    BOOST_CHECK_EQUAL(refused("select::skeleton", {}), "select skeleton: a joint is selected or given");
+    limb->elbow->selected(true);
+    BOOST_CHECK_EQUAL(refused("select::skeleton", {}), "");
+    BOOST_CHECK_EQUAL(selected(), "spine shoulder.L elbow.L wrist.L ");
+    document->scene()->deselect();
+    scripting.line("select.skeleton({ items: ['wrist.L'] });");
+    BOOST_CHECK_EQUAL(selected(), "spine shoulder.L elbow.L wrist.L ");
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth);
+}
+
+/**
  * The tool that draws joints and the choice to move joints alone are marked while they are on, and
  * a manipulator takes the place of the tool.
  **/

@@ -12,7 +12,7 @@
 namespace v3d::editor::control::figure {
 
 /**
- * The press a row of a tree holds, for a panel whose rows are dragged.
+ * The press a row of a tree holds, for a panel whose rows are dragged or tell their icons apart.
  **/
 struct RowPress final {
     /**
@@ -28,6 +28,12 @@ struct RowPress final {
      * @param label the label the row was drawn with
      **/
     static RowPress of(v3d::ui::Immediate* ui, const std::string& label);
+
+    /**
+     * @param depth the depth the row was drawn at
+     * @return whether the press went down on the row's icon, and the cursor is on it
+     **/
+    bool onIcon(v3d::ui::Immediate* ui, unsigned int depth) const;
 };
 
 };  // namespace v3d::editor::control::figure
