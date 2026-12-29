@@ -257,8 +257,8 @@ built:
   shading language. A surface shader moya cannot find shades as `matte`.
 - An OSL shader as a material's volume, OSL's `texture3d()` and `environment()`, and OSL on the
   HIP device, which renders a material without its OSL, as [Osl.md](Osl.md) says.
-- Any request the reader does not recognise, such as `Orientation`, `ReadArchive`,
-  `Patch` and `NuPatch`.
+- Any request the reader does not recognise, such as `Orientation`, `Patch` and `NuPatch`. RI's
+  inline archives, `ArchiveBegin` and `ArchiveEnd`, are among them.
 - A caustic reflected rather than refracted, one through a dispersive caster, and one onto a
   point in a medium, found by a manifold walk. A path that scatters finds each from a light it can
   meet, as [Lights.md](Lights.md#caustics-through-glass) says.

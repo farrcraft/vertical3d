@@ -17,10 +17,12 @@
 #include <api/rib/requests/Format.h>
 #include <api/rib/requests/LightSource.h>
 #include <api/rib/requests/MakeTexture.h>
+#include <api/rib/requests/ReadArchive.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -74,6 +76,20 @@ class Handler : public Geometry {
         (void)name;
         (void)parameters;
         return {};
+    }
+
+    /**
+     * RiReadArchive: where the file a request names is. The reader then reads that file in place
+     * of the request, and its requests reach this handler as if the first file held them. The
+     * handler finds the file, since the search path is one of its options. Nothing by default,
+     * and the reader then skips the request.
+     *
+     * Each path is returned in one form, however the request reached the file. The reader compares
+     * paths to refuse an archive that reads itself.
+     **/
+    [[nodiscard]] virtual std::optional<std::string> archive(const requests::ReadArchive & request) {
+        (void)request;
+        return std::nullopt;
     }
 
     // the camera

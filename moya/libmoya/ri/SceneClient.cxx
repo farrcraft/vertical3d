@@ -21,6 +21,7 @@
 #include <api/rib/requests/Format.h>
 #include <api/rib/requests/LightSource.h>
 #include <api/rib/requests/MakeTexture.h>
+#include <api/rib/requests/ReadArchive.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
@@ -184,6 +185,10 @@ v3d::rib::Accepted SceneClient::sampleFilter(const v3d::rib::requests::ShadingNo
 v3d::rib::Accepted SceneClient::option(const std::string & name, const v3d::rib::ParameterList & parameters) {
     state_->frame.option(name, parameters);
     return {};
+}
+
+std::optional<std::string> SceneClient::archive(const v3d::rib::requests::ReadArchive & request) {
+    return state_->frame.archive(request);
 }
 
 v3d::rib::Accepted SceneClient::hider(const std::string & name, const v3d::rib::ParameterList & parameters) {

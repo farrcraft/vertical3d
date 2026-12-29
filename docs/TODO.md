@@ -319,11 +319,6 @@ product writes. The products need reading at each frame, as UsdRender lets `prod
 scene index names those primvars with no value, so a stage of many meshes fills the log. A
 primvar with no value needs leaving out without a warning.
 
-[] **`ReadArchive` is not read.** moya skips it with a warning, so a RIB file cannot take in
-another, and an asset used by many scenes is copied into each. Read the named file in place, in the
-current graphics state. Find it along `Option "searchpath" "archive"`, or beside the file that names
-it.
-
 [] **RIB cannot ask for a round curve.** moya draws round and flat curves, and a USD stage chooses
 with `primvars:moya:profile`. The RIB client makes flat ribbons alone. MaterialX's hair BSDF is
 modelled on a round fibre, so hair written in RIB is shaded on the wrong shape. Let a `Curves`

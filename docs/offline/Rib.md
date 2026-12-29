@@ -32,6 +32,17 @@ the reader and the handler.
   values its scene does not admit. The reader stops there, and its failure is the request's name
   and the handler's reason, at the line and column of the request's name. A request for a feature
   the renderer does not support is accepted, not refused.
+- **`ReadArchive` is read in place.** The reader asks `Handler::archive()` where the file is, reads
+  the file, and then goes on after the request. The file shares everything the stream holds: the
+  declarations, the open blocks and an open motion block. No handler method receives the request
+  itself. The handler finds the file because the search path is one of its options. The default
+  body finds none, so a `Recorder` keeps nothing of an archive.
+  - An archive the handler does not find is logged once, listed in `Reader::unsupported()` and
+    skipped.
+  - A failure inside an archive stops the whole read. Its place is the archive, and the line and
+    column in it.
+  - An archive that is being read already is refused, since it would read itself without end. The
+    reader compares paths as text, so a handler gives each file one path.
 - **Only ASCII RIB is read.** A binary or gzipped stream is rejected with a message naming
   which it is. A stream is read from where it stands rather than from its beginning.
 - **A request whose number cannot be used is skipped with a warning.**
@@ -50,8 +61,8 @@ the reader and the handler.
   entity file example needs** to put each face where it names it. A moya case reads that cube
   and checks each face's centre.
 - **A parameter is typed by a declaration, or it is dropped.** The reader declares RI's
-  standard names, including `Option "trace"`'s `maxdepth` and `Option "searchpath"`'s `shader`
-  and `texture`, and nothing else.
+  standard names, including `Option "trace"`'s `maxdepth` and `Option "searchpath"`'s
+  `archive`, `shader` and `texture`, and nothing else.
 - **A declaration's storage class is `constant`, `uniform`, `varying`, `vertex` or
   `facevarying`**, and one with none is `uniform`. A constant parameter holds one element. A
   uniform one holds an element for each face of a mesh and each curve of a `Curves`, and one for
@@ -378,6 +389,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
   those names, 1 for any number but 0. Its `"int guidingLimit"`, `"int mneeInterfaces"` and
   `"int mneeIterations"` set the options of those names, and a count below zero or above a RIB
   integer is logged and changes nothing.
+- **`Option "searchpath" "archive"` sets where the scene client finds an archive.** It looks in each
+  directory in order, then in the directory of the file that names the archive. A stream with no
+  name stands in the working directory. The scene does not hold this path, since only the read
+  uses it. The client returns the path in its normal form, without `..` where it can be left out.
 - **`Option "searchpath" "texture"` sets the options' `textureSearchPath`**, and `"shader"` their
   `shaderSearchPath`, each `&` in either standing for the path before, as RI says. A shader's
   document on the shader search path defines it, as [Materials.md](Materials.md#ris-built-in-surfaces)

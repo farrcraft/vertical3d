@@ -6,6 +6,7 @@
 #include <api/colour/Config.h>
 #include <api/log/Logger.h>
 #include <api/rib/Reader.h>
+#include <api/type/Failure.h>
 #include <moya/libmoya/device/CpuDevice.h>
 #include <moya/libmoya/film/Compare.h>
 #include <moya/libmoya/film/Estimate.h>
@@ -22,15 +23,21 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <fstream>
+#include <ios>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include <boost/filesystem.hpp>
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include <glm/ext/matrix_transform.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
 namespace {
@@ -409,6 +416,58 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_the_shader_search_path_is_the_options_test
     const Read read("Option \"searchpath\" \"string shader\" [\"first\"]\nOption \"searchpath\" \"string shader\" [\"second:&\"]\nWorldBegin\nWorldEnd\n");
     BOOST_TEST((read.value("options", "options", "shaderSearchPath") == scene::Value::string("second:first")));
     BOOST_TEST(!read.warned());
+}
+
+/**
+ * An archive is found along the archive search path, then beside the file that names it, and an
+ * archive inside one is found beside that one. It takes the transformation where it is read.
+ **/
+BOOST_AUTO_TEST_CASE(moya_sceneclient_an_archive_is_read_where_it_is_named_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_moya_archives";
+    boost::filesystem::create_directories(directory / "props" / "parts");
+    boost::filesystem::create_directories(directory / "library");
+    const auto write = [&directory](const std::string & name, const std::string & source) {
+        std::ofstream stream((directory / name).string(), std::ios::binary);
+        stream << source;
+    };
+    const auto ball = [](const std::string & name, const std::string & radius) {
+        return "Attribute \"identifier\" \"name\" [\"" + name + "\"]\nSphere " + radius + " -1 1 360\n";
+    };
+    write("props/lamp.rib", "ReadArchive \"parts/bulb.rib\"\n");
+    write("props/parts/bulb.rib", ball("bulb", "1"));
+    write("both.rib", ball("beside", "1"));
+    write("library/both.rib", ball("library", "1"));
+    write("props/loop.rib", "ReadArchive \"../props/loop.rib\"\n");
+    write("scene.rib",
+        "Option \"searchpath\" \"archive\" [\"" + (directory / "library").generic_string() + "\"]\n"
+        "Option \"searchpath\" \"archive\" [\"" + (directory / "none").generic_string() + ":&\"]\n"
+        "WorldBegin\nTranslate 1 2 3\nReadArchive \"props/lamp.rib\"\nReadArchive \"both.rib\"\nReadArchive \"absent.rib\"\nWorldEnd\n");
+    write("looped.rib", "WorldBegin\nReadArchive \"props/loop.rib\"\nWorldEnd\n");
+
+    scene::Scene made(scene::kinds());
+    const boost::shared_ptr<v3d::log::Logger> logger = boost::make_shared<v3d::log::Logger>();
+    const v3d::moya::handling::Heard heard(logger->get());
+    v3d::moya::ri::SceneClient client(made, logger);
+    client.frame([&made]() { made.apply(); });
+    v3d::rib::Reader reader(logger);
+    const std::expected<void, v3d::type::Failure> read = reader.read((directory / "scene.rib").string(), &client);
+    BOOST_TEST_REQUIRE(read.has_value(), (read ? std::string() : read.error().describe()));
+    BOOST_TEST(made.objects("sphere").size() == 2U);
+    BOOST_TEST_REQUIRE(made.find("instance", "bulb").has_value());
+    BOOST_TEST(made.find("instance", "library").has_value());
+    BOOST_TEST(!made.find("instance", "beside").has_value());
+    const glm::mat4 moved = glm::translate(glm::mat4(1.0F), glm::vec3(1.0F, 2.0F, 3.0F));
+    BOOST_TEST((made.value(*made.find("instance", "bulb"), "transform") == scene::Value::matrix(moved)));
+    BOOST_TEST(heard.times("'absent.rib' was not found") == 1U);
+    BOOST_TEST(!heard.said("changes nothing"));
+
+    // an archive that names itself by a longer path each time is still the same file
+    const std::expected<void, v3d::type::Failure> looped = reader.read((directory / "looped.rib").string(), &client);
+    BOOST_REQUIRE(!looped.has_value());
+    BOOST_TEST(looped.error().reason.contains("is being read already"), looped.error().reason);
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove_all(directory, ignored);
 }
 
 BOOST_AUTO_TEST_CASE(moya_sceneclient_the_trace_depth_sets_the_most_bounces_test) {

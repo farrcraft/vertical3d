@@ -13,6 +13,7 @@
 #include <api/rib/requests/CropWindow.h>
 #include <api/rib/requests/DepthOfField.h>
 #include <api/rib/requests/Format.h>
+#include <api/rib/requests/ReadArchive.h>
 #include <api/rib/requests/ScreenWindow.h>
 #include <api/rib/requests/ShadingNode.h>
 #include <api/rib/requests/Shutter.h>
@@ -22,6 +23,7 @@
 #include <moya/libmoya/scene/build/Picture.h>
 #include <moya/libmoya/scene/Handle.h>
 #include <moya/libmoya/scene/Scene.h>
+#include <moya/libmoya/scene/SearchPath.h>
 #include <moya/libmoya/scene/Value.h>
 
 #include <array>
@@ -32,6 +34,7 @@
 #include <string>
 #include <vector>
 
+#include <boost/filesystem/path.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -137,7 +140,7 @@ void Frame::pixelVariance(float variation) {
 }
 
 void Frame::option(const std::string & name, const v3d::rib::ParameterList & parameters) {
-    static const std::map<std::string, std::set<std::string>> kRead { { "searchpath", { "texture", "shader" } },
+    static const std::map<std::string, std::set<std::string>> kRead { { "searchpath", { "texture", "shader", "archive" } },
         { "moya", { "denoise", "deepTolerance", "device", "guiding", "guidingLimit", "mnee", "mneeInterfaces", "mneeIterations" } },
         { "limits", { "texturememory", "bucketsize", "gridsize" } }, { "trace", { "maxdepth" } } };
     const auto read = kRead.find(name);
@@ -159,6 +162,9 @@ void Frame::option(const std::string & name, const v3d::rib::ParameterList & par
     if (name == "searchpath" && parameters.has("shader")) {
         shaderSearchPath_ = searchPath(parameters.string("shader"), shaderSearchPath_);
         scene_->set(options_, "shaderSearchPath", scene::Value::string(shaderSearchPath_));
+    }
+    if (name == "searchpath" && parameters.has("archive")) {
+        archiveSearchPath_ = searchPath(parameters.string("archive"), archiveSearchPath_);
     }
     if (name == "moya") {
         moyaOption(parameters);
@@ -249,6 +255,18 @@ void Frame::frameBegin(int frame) {
 
 const std::string & Frame::shaderSearchPath() const {
     return shaderSearchPath_;
+}
+
+std::optional<std::string> Frame::archive(const v3d::rib::requests::ReadArchive & request) const {
+    const boost::filesystem::path beside = boost::filesystem::path(request.source).parent_path();
+    std::vector<std::string> directories = scene::directoriesOf(archiveSearchPath_);
+    directories.push_back(beside.empty() ? "." : beside.string());
+    const std::optional<std::string> file = scene::found(request.name, directories);
+    if (!file) {
+        return std::nullopt;
+    }
+    // an archive that names itself through its parent directory is given the same path each time
+    return boost::filesystem::path(*file).lexically_normal().generic_string();
 }
 
 void Frame::worldBegin(const Sampled & camera) {

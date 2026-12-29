@@ -128,6 +128,10 @@ that section to its version, and the section becomes the release's notes.
   deformed from a USD stage, with motion blur, in `moya.exe`, in Blender and in any Hydra host.
 - On macOS, the install builds an app bundle for the editor and for each demo, with the Vulkan
   driver inside. moya and imagetool are in the editor's bundle.
+- moya reads `ReadArchive`, so a RIB file can take in another where it stands. The file is looked
+  for along `Option "searchpath" "archive"`, then beside the file that names it. `rib::Reader`
+  asks the new `rib::Handler::archive()` where an archive is, and skips one that the handler does
+  not find.
 
 ### Changed
 
