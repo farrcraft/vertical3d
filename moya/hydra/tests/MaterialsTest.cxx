@@ -535,8 +535,13 @@ def Material "Glow" {
     }
 }
 
-// a stage takes a material from a MaterialX document it references, with the node graph that feeds
-// its surface. An input the stage sets on the material replaces the surface's
+/**
+ * A stage takes a material from a MaterialX document it references, with the node graph that feeds
+ * its surface. An input the stage sets on the material replaces the surface's.
+ *
+ * Covers the base: cd00f6bcc made the delegate read material prims. Checked by leaving out the
+ * connections in readNode(), which fails this case, since the wall loses its node graph's orange.
+ **/
 BOOST_AUTO_TEST_CASE(hydra_a_stage_references_a_materialx_document_test) {
     const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_moya_hydra_document";
     boost::filesystem::create_directories(directory / "looks");
