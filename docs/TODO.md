@@ -126,6 +126,12 @@ reads it again. If the image changes between the two, the new picture's texture 
 old picture's name, and a later render of the old picture reads it. Hash the bytes that are read,
 or hash again before the texture is moved into place.
 
+[] **moya's Blender add-on renders a cut-out figure without its marks.** Blender's USD import drops
+the `moya:` primvars and MaterialX. The add-on then has the order of the parts only from the gap
+between them, so from behind they are drawn in the wrong order, and every blend mode is drawn as
+normal. Read the marks from the stage's file, or say in `docs/manual/moya/Blender.md` what is not
+shown.
+
 [] **RI's `constant` ignores the geometry's `Cs`.** moya's other built-in surfaces take the
 geometry's `Cs` before the node's, as RI does, and `constant` takes the node's alone. Have it read
 the geometry's `Cs`, and check the reference pictures that use it.

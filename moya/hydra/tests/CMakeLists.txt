@@ -5,6 +5,7 @@ v3d_add_test(moya_hydra
 	"Hosted.h" "Hosted.cxx"
 	"CamerasTest.cxx"
 	"EditsTest.cxx"
+	"FiguresTest.cxx"
 	"GeometryTest.cxx"
 	"LightsTest.cxx"
 	"MaterialsTest.cxx"

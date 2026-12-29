@@ -201,6 +201,7 @@ v3d_add_test(vertical3d
 	"render/BatchTest.cxx"
 	"render/FigureExportTest.cxx"
 	"render/FigureRenderTest.cxx"
+	"render/FigureStageTest.cxx"
 
 	"tool/CameraControlTest.cxx"
 	"tool/CameraLockTest.cxx"

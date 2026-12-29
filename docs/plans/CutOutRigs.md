@@ -208,7 +208,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [19a](#step-19--figures-rendered) | Figures in the interactive render | `src/render`, `src/view` | 0342 | done |
 | [19b](#step-19--figures-rendered) | Figures in RIB and the batch | `src/render` | 0342 | done |
 | [20a](#step-20--figures-in-usd) | Figures written to USD | `src/scene/exchange`, `api/interchange/usd` | 0333, 0342 | done |
-| [20b](#step-20--figures-in-usd) | The stage rendered through Hydra | `moya/hydra` | 0342 | open |
+| [20b](#step-20--figures-in-usd) | The stage rendered through Hydra | `moya/hydra` | 0342 | done |
 | [21](#step-21--the-sections-checks) | The section's checks | `tests`, `data/scripts/examples` | — | open |
 | [22](#step-22--the-documents) | The documents | `docs` | — | open |
 
@@ -1940,6 +1940,26 @@ images where the editor has them.
 
 Cases hold the stage's picture to the RIB export's of the same frame, in which a joint turns over
 an open shutter. The figure has a soft edge, a clip, each blend mode and a weighted part.
+
+**State, 2026-12-29: 20b is done.** Nothing is left. The rules are in
+[Hydra.md](../offline/Hydra.md#motion-over-the-shutter), under motion and under
+[Blender](../offline/Hydra.md#blender). The code is `moya/hydra/prim/figure/Pose`, which `Shape`
+calls. The cases are in `moya/hydra/tests/FiguresTest.cxx` and
+`vertical3d/tests/render/FigureStageTest.cxx`.
+
+* **One gap showed, and is mended.** Between two frames each part was blended by itself. When a
+  figure turned by 30 degrees and its arm by 45, the parts left the plane. A part on a skeleton that
+  turned by 45 degrees shrank by a thirteenth. The pictures of the two exports were 104 and 83 of
+  255 apart at the worst pixel. The delegate now samples a figure's parts more finely, and both are
+  7 apart.
+* **A RIB export holds one time.** The cases put the exports of 17 times over the shutter into
+  motion blocks. RIB names no frame, so moya draws the samples of frame 0 for it. The cases render
+  frame 0 of the stage, so that both draw the same samples.
+* **Blender loses the marks.** Its USD import keeps neither `moya:` primvars nor MaterialX. The
+  parts are in order by the gap, so only from in front, and a blended part shows as a normal one.
+* **A limit that stays.** UsdSkel holds a joint's keyed scale at half precision, so a point of a
+  skinned part can be off by a two-thousandth of its distance from the joint. It stays in the plane,
+  so the order does not change.
 
 ### Step 21 — The section's checks
 

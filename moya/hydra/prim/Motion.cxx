@@ -92,9 +92,12 @@ glm::mat4 transformOf(const PXR_NS::HdContainerDataSourceHandle & prim) {
 }
 
 scene::Samples transformsOf(const PXR_NS::HdContainerDataSourceHandle & prim, const Interval & interval) {
+    return transformsOf(prim, timesOf({ PXR_NS::HdXformSchema::GetFromParent(prim).GetMatrix() }, interval));
+}
+
+scene::Samples transformsOf(const PXR_NS::HdContainerDataSourceHandle & prim, const std::vector<float> & times) {
     const PXR_NS::HdMatrixDataSourceHandle matrix = PXR_NS::HdXformSchema::GetFromParent(prim).GetMatrix();
-    const std::vector<float> times = timesOf({ matrix }, interval);
-    if (times.empty()) {
+    if (!matrix || times.empty()) {
         return still(scene::Value::matrix(transformOf(prim)));
     }
     scene::Samples out { .times = times, .values = {} };

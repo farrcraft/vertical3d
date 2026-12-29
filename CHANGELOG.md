@@ -237,6 +237,8 @@ that section to its version, and the section becomes the release's notes.
 - moya renders that first read one image at the same time all read it, in one process or in
   several. On Windows, one of them could lose the image. `moya.exe --maketexture` succeeds on a
   texture that a render holds open, if the texture would not change.
+- moya keeps the parts of a cut-out figure from a USD file in their plane, and its weighted parts
+  in shape, while the shutter is open.
 
 ## [0.3.0] - 2026-12-23
 

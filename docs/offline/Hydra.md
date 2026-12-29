@@ -2,9 +2,10 @@
 
 This page is for anyone changing hdMoya, moya's Hydra render delegate, in `moya/hydra/`, in the
 namespace `v3d::moya::hydra`. The readers of each prim type the walk takes are in `prim/`, in
-`v3d::moya::hydra::prim`. A USD application renders through moya by loading it, as it loads any
-of Hydra's renderers. [Interactive.md](Interactive.md) covers the session it renders through,
-and [Scene.md](Scene.md) the scene it fills.
+`v3d::moya::hydra::prim`, and what only a cut-out figure needs is in `prim/figure/`. A USD
+application renders through moya by loading it, as it loads any of Hydra's renderers.
+[Interactive.md](Interactive.md) covers the session it renders through, and [Scene.md](Scene.md) the
+scene it fills.
 
 The delegate is moya's third client of the scene, beside the RIB client and the editor. It reads
 the prims of a Hydra scene and makes moya's objects through the same builders. The **walk**,
@@ -497,6 +498,14 @@ in its `instancedBy` schema.
   over the interval: the stage's samples within it, and its ends or the samples beyond them. Each
   object keeps its own times. A value that does not vary over the interval, or whose samples are
   all alike, is one value at every time. An interval of no length samples nothing.
+- **A part of a cut-out figure has more samples than the stage.** Between two of the stage's
+  samples, moya blends each part's transform by itself and its points in straight lines. A part that
+  turns in its figure while the figure turns out of its plane would then leave the plane, and one
+  that a skeleton turns would shrink. The stage has every part in the plane at every time, so
+  `figure::Pose::timesOf()` halves the span between two samples until the blend is close enough. In
+  the middle of each step, every point is then within a thousandth of the part's size of where the
+  stage has it. A span has 32 steps at most, and one that already holds is not cut. A part is a prim
+  with a `primvars:moya:figure` other than 0. Any other prim has the stage's own samples.
 - **Everything else is read at the frame**: a geometry prim's topology and its other primvars, a
   quadric's dimensions, a `constantWidth`, and where a part lies in its prim's group. RIB's motion
   blocks move only what moya declares for motion, and the delegate moves the same.
@@ -851,6 +860,10 @@ Background: [ADR-0283](../adr/offline/0283-offline-moyaexe-renders-a-usd-stage-t
   working space and naming none. Its USD export writes a stage whose root names the space.
   MaterialX's export is off, since its networks render other than the stage Blender's USD export
   writes.
+- **A cut-out figure of a stage renders without its marks.** Blender's USD import keeps no constant
+  primvar in moya's namespace and no MaterialX network, so neither export method gives them to the
+  delegate. The parts are then in order only by the gap the stage has between them, and only from in
+  front of the figure. A part of any blend mode is a normal one, as its preview material says.
 - **The add-on's module is hdMoya built a second time**, `hdMoya_blender`, from the delegate's
   own sources. `moya/hydra/Blender.cmake` builds it when `V3D_BLENDER_LIBRARIES` names a checkout
   of Blender's prebuilt libraries for Windows, at the tag of the release the add-on is for. It
@@ -893,13 +906,13 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
 - **A case goes in the file for what the delegate reads.** The files are in `moya/hydra/tests/`.
   `CamerasTest.cxx` holds cameras, the pass's framing and the options a settings prim gives.
   `GeometryTest.cxx` holds meshes, curves, points, implicit surfaces and instancers.
-  `MotionTest.cxx` holds what is sampled over the shutter. `MaterialsTest.cxx` holds material
-  networks, a referenced `.mtlx` document and `moya:materialSpace`. `LightsTest.cxx` holds lights
-  and their links, and `VolumesTest.cxx` volumes and their fields. `SettingsTest.cxx` holds render
-  products, vars, bound AOVs and the settings that change the beauty. `EditsTest.cxx` holds edits
-  made while rendering and the device setting. `PluginTest.cxx` holds finding the plugin, its
-  exports and the delegate's lifetime. `Hosted.h` holds the host the cases drive and the readers
-  of a description.
+  `MotionTest.cxx` holds what is sampled over the shutter, and `FiguresTest.cxx` how the parts of a
+  cut-out figure are. `MaterialsTest.cxx` holds material networks, a referenced `.mtlx` document and
+  `moya:materialSpace`. `LightsTest.cxx` holds lights and their links, and `VolumesTest.cxx` volumes
+  and their fields. `SettingsTest.cxx` holds render products, vars, bound AOVs and the settings that
+  change the beauty. `EditsTest.cxx` holds edits made while rendering and the device setting.
+  `PluginTest.cxx` holds finding the plugin, its exports and the delegate's lifetime. `Hosted.h`
+  holds the host the cases drive and the readers of a description.
 - **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
   once. It compares the objects of the description with the ones it expects. The described cases
   cover each prim type the walk reads. They describe cameras, settings prims with their products
@@ -917,6 +930,10 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   it, and `make_skinned_scene.py` makes it in Blender. A build that names Blender and builds the
   add-on renders the same scene, `data/skinned.blend`, in Blender, and holds the picture to the
   stage's.
+- **The editor's suite renders a figure through both of its exports.** `FigureStageTest.cxx` in
+  `vertical3d/tests/render/` holds moya.exe's picture of the USD export to its picture of the RIB
+  export, with the shutter open. The figure has a soft edge, a clip, each blend mode and a part two
+  joints weight. In one case it also turns out of its plane, and is seen from behind.
 - **A rendered case checks what a description cannot.** One renders a mesh that fills the
   camera's view, and checks that it covers every pixel. Another renders a cylinder whose top fills
   the view, which only the disk its group places can cover. Others render a wall lit by a material
