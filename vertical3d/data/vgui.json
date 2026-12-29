@@ -184,6 +184,16 @@
                   ]
                 },
                 {
+                  "label": "Add Deformer",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Blend Shape", "type": "action", "icon": "icon:deformer-blend-shape", "context": "deform", "command": "add_blend_shape" },
+                    { "label": "Lattice", "type": "action", "icon": "icon:deformer-lattice", "context": "lattice", "command": "fit" },
+                    { "label": "Skin", "type": "action", "icon": "icon:deformer-skin", "context": "deform", "command": "add_skin" },
+                    { "label": "Wrap", "type": "action", "icon": "icon:deformer-wrap", "context": "deform", "command": "add_wrap" }
+                  ]
+                },
+                {
                   "label": "Skin",
                   "type": "submenu",
                   "items": [
@@ -204,7 +214,6 @@
                   "label": "Lattice",
                   "type": "submenu",
                   "items": [
-                    { "label": "Fit Round Meshes", "type": "action", "context": "lattice", "command": "fit" },
                     { "label": "Bend by Lattice", "type": "action", "context": "lattice", "command": "use" },
                     { "label": "Add Points", "type": "action", "context": "lattice", "command": "resize" }
                   ]

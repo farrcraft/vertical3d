@@ -125,12 +125,15 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Paint Weights > Add, Remove, Replace, Smooth | | Turns on the brush, and chooses what it does |
 | Paint Weights > Larger, Smaller | ], [ | Makes the brush larger or smaller |
 | Paint Weights > Stronger, Weaker | Shift+], Shift+[ | Makes the brush stronger or weaker |
+| Add Deformer > Blend Shape | | Adds a blend shape to each selected mesh. Choose its target in the properties editor |
+| Add Deformer > Lattice | | Puts a lattice round the selected meshes, and has each bend by it |
+| Add Deformer > Skin | | Adds a skin with no joints to each selected mesh |
+| Add Deformer > Wrap | | Adds a wrap to each selected mesh. Choose its surface in the properties editor |
 | Skin > Bind to Joints | | Binds the selected mesh to the selected joints, and every joint beneath them, where they stand now |
 | Skin > Unbind | | Lets the mesh go from its joints. It keeps its weights for the next bind |
 | Blend Shape > Hold Shape | | Keeps the selected mesh's shape, before an edit that is to become a target |
 | Blend Shape > Release Shape | | Lets go of the kept shape. The points stay where they are |
 | Blend Shape > Add Target | | Makes a blend shape of what changed since the shape was held |
-| Lattice > Fit Round Meshes | | Puts a lattice round the selected meshes, and has each bend by it |
 | Lattice > Bend by Lattice | | Has the selected mesh bend by the selected lattice |
 | Lattice > Add Points | | Gives the selected lattice one more point along each axis |
 | Wrap > Bind Again | | Binds the selected mesh again to the mesh it wraps, as both show now |

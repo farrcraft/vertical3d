@@ -2289,8 +2289,12 @@ in `src/control/` draws it.
   selects nothing.
 - A row shows an icon for its item's kind, tinted the kind's colour, then the item's name, or
   its kind when it has none, indented a line for each level. A camera is grey, a light yellow, a
-  mesh orange, a curve green, a figure violet, a joint of either kind blue, and a group a darker
-  grey. Siblings come in the scene's order.
+  mesh orange, a curve green, a lattice teal, a figure violet, a joint of either kind blue, and a
+  group a darker grey. Siblings come in the scene's order.
+- A mesh's row holds its [deformers](#deformers), in the order they run, before the items beneath
+  it. Each has a pink icon for its kind, and they are filtered, folded and renamed as an item's row
+  is. The eye of one is open while it is on, and a click on the eye switches it as one change. One
+  that is off is dimmed. A click on its row selects the mesh.
 - A row with children has a mark before its label. A click on the mark folds the row, hiding
   everything beneath it, or opens it.
 - Each item's row ends in an eye, open while the item itself is shown in the views and closed
@@ -2334,11 +2338,12 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   are. With one, it shows that item under tabs.
 - The Item tab has headings, and a click on one folds what is under it. Transform holds the
   placement. The kind's name, Camera, Light, Curve or Figure, holds what that kind has of its own.
-  A mesh, a group and a 3D joint have no such heading. A 2D joint has the heading Rest, and shows
-  one angle and a shear in place of three angles, with no rotation order. Item holds the name and
-  the parent. While a slot of a figure is chosen, [its headings](#a-figure-in-the-properties-editor)
-  come first. Each properties editor keeps its own folds while the editor runs, and they are not
-  saved.
+  A group and a 3D joint have no such heading. A mesh has the heading Deformers, and a lattice the
+  heading Lattice, as [below](#deformers-in-the-properties-editor). A 2D joint has the heading
+  Rest, and shows one angle and a shear in place of three angles, with no rotation order. Item holds
+  the name and the parent. While a slot of a figure is chosen,
+  [its headings](#a-figure-in-the-properties-editor) come first. Each properties editor keeps its
+  own folds while the editor runs, and they are not saved.
 - Each number a curve can drive is under a group's name: Translation, Rotation and Scale under
   Transform, Lens under Camera and Emission under Light. Each is shown as the current frame shows
   it, so a keyed number follows playback. A rotation is shown as Euler angles in degrees, kept
@@ -2348,7 +2353,8 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   with a degree sign, and a light's cone in radians. A value is shown to three places, without the
   zeros it does not need.
 - The Mesh tab, for a mesh, counts its vertices and faces. The Keys tab lists each curve the
-  item has, by the property it drives, with its count of keys.
+  item has, by the property it drives, with its count of keys. A deformer's number is listed under
+  the deformer's name, and one of a lattice's point under the point's number.
 - Under its counts, the Mesh tab shows the mesh's selected parts, each kind under a line that
   counts them: an edge's Crease, a vertex's Crease and Colour, and a face's Colour. Each value is
   the mean of the parts, and Colour is its linear Red, Green and Blue. A drag sets every selected
@@ -2372,10 +2378,49 @@ settings, and edits them. `PropertiesEditor` in `src/control/` draws it.
   [CommandsAndUndo.md](CommandsAndUndo.md#undo) describes. While auto key is on, the numbers it
   changed are keyed at the current frame in the same change. Otherwise an edit to a keyed number
   is pending until the frame is set, as a manipulator's is.
-- A value that would make a lens, an emission or a curve item's style invalid is not written.
+- A value that would make a lens, an emission or a curve item's style invalid is not written, nor is
+  one outside the range of a deformer's setting.
 - A change of parent, of what renders or of the unit of length is one of the document's
   operations: `Document::reparent()`, `renders()` and `units()`. The editor reports what each
   said, as it does for the timeline's and the graph's.
+
+#### Deformers in the properties editor
+
+`StackRows` and `LatticeRows` in `src/control/deform/` draw what the properties editor shows of a
+mesh's [deformers](#deformers) and of a [lattice](#lattices). Each change is the one a script's
+command makes, with the same name in the history.
+
+**A mesh** lists its deformers under Deformers, in the order they run:
+
+- **A row** has the icon of the deformer's kind, its name, and an eye that switches it on and off. A
+  click on the row folds what is under it.
+- **Its name** is a field. The buttons Move Up and Move Down move it one place in the order, and
+  Remove takes it out.
+- **Its numbers** are dragged, typed and keyed as the item's others are, and are shown at the
+  current frame. The count of a number's keys is under it.
+- **What it refers to** depends on its kind. A blend shape has the list Target, of the geometry's
+  targets, and a lattice deformer the list Lattice. A wrap has the list Surface, and a choice from
+  it binds the wrap to that mesh. The button under it binds the wrap again. A wrap that no longer
+  fits shows the reason that `deform::wrap::fitting()` gives.
+- **Add** has lists that each add a deformer when something is chosen:
+
+  | List | Offers | Adds |
+  |---|---|---|
+  | Blend Shape | The geometry's targets | A blend shape of the target, with a weight of 0 |
+  | Shape of | The other meshes with as many vertices and faces | A target that is that mesh's shape, and a blend shape of it |
+  | Lattice | New Lattice, and the scene's lattices | A lattice round the mesh, or a deformer that bends by the lattice chosen |
+  | Wrap Round | The other meshes | A wrap bound to that mesh |
+
+  A list with nothing to offer is not shown. A new lattice becomes the selection, so the editor then
+  shows it.
+
+**A lattice** shows its points under Lattice:
+
+- **Points** is how many there are along each axis. They cannot be changed while a point has keys,
+  and a line says so.
+- **Interpolation** is Trilinear or B-Spline.
+- **The selected point's offset** is three numbers, under the point's number. With several points
+  selected, the editor says how many.
 
 #### A figure in the properties editor
 

@@ -396,6 +396,14 @@ class Document final {
     Outcome deform(const command::Deform::Made& made);
 
     /**
+     * Add a deformer of a kind to each of some mesh items, as one change. Each is where
+     * command::Deform::add() puts it.
+     *
+     * @param name what each is called, made unique in its stack
+     **/
+    Outcome addDeformer(const scene::Meshes& meshes, const std::string& kind, const std::string& name);
+
+    /**
      * Do a change to what a skin follows, which one of command::skin::Change's functions made, as
      * one change.
      **/

@@ -61,6 +61,9 @@ declare namespace create.poly {
 
 declare namespace deform {
     function add(args?: { item?: string; kind?: string; name?: string }): void;
+    function add_blend_shape(args?: { items?: string[] }): void;
+    function add_skin(args?: { items?: string[] }): void;
+    function add_wrap(args?: { items?: string[] }): void;
     function bind(args?: { item?: string; deformer?: string; joints?: string[]; resolution?: number; falloff?: number }): void;
     function enable(args?: { item?: string; deformer?: string; on?: boolean }): void;
     function map_group(args?: { item?: string; deformer?: string; group?: string; joint?: string }): void;

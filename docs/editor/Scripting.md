@@ -82,6 +82,7 @@ dialog's button.
 | `material::remove_slot` | `item`, `slot` | [Materials](#materials) |
 | `material::read_textures` | `file`, `preset`, `set`, `material`, `items` | [Materials](#materials) |
 | `deform::add` | `item`, `kind`, `name` | [Deformers](#deformers) |
+| `deform::add_blend_shape`, `deform::add_skin`, `deform::add_wrap` | `items` | [Deformers](#deformers) |
 | `deform::remove` | `item`, `deformer` | [Deformers](#deformers) |
 | `deform::rename` | `item`, `deformer`, `name` | [Deformers](#deformers) |
 | `deform::enable` | `item`, `deformer`, `on` | [Deformers](#deformers) |
@@ -371,11 +372,16 @@ one to take nor one named is refused. The editor has four kinds, `skin`, `blends
 shape it makes adds no target until [it is given one](#blend-shapes), and a lattice deformer it
 makes bends nothing until [it is given a lattice](#lattices). A wrap it makes moves nothing until
 [it is bound](#wraps). A caller can add other kinds to
-`Scene::kinds()`. None of these commands is on a menu:
+`Scene::kinds()`. The properties editor makes these changes from
+[a mesh's list of deformers](Scene.md#deformers-in-the-properties-editor):
 
-- **`deform::add`** adds a deformer of a `kind`, to run after the others. It is called `name`, or
-  its kind's name with a capital when none is given. A name another of the item's deformers has is
-  made unique, as an item's is.
+- **`deform::add`** adds a deformer of a `kind`, to run after the others. A blend shape runs before
+  the first deformer of another kind. The deformer is called `name`, or its kind's name with a
+  capital when none is given. A name another of the item's deformers has is made unique, as an
+  item's is.
+- **`deform::add_blend_shape`**, **`deform::add_skin`** and **`deform::add_wrap`** add a deformer of
+  one kind to each of the meshes `items`, the selected ones by default, as one change. Modify > Add
+  Deformer has them, with [`lattice::fit`](#lattices).
 - **`deform::remove`** takes one out, with the curves of its numbers.
 - **`deform::rename`** gives one a `name`, made unique the same way.
 - **`deform::enable`** switches one on or off, as `on` says, and flips it when `on` is left out.
@@ -435,7 +441,7 @@ deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
 
 These commands make lattices, and have meshes bend by them, as [Scene.md](Scene.md#lattices)
 describes. A lattice left out is the one selected. Each is one step of the history. Create has the
-first, and Modify > Lattice the next three.
+first, Modify > Add Deformer the second, and Modify > Lattice the next two.
 
 - **`create::lattice`** makes a lattice of size 1 at the origin. `counts` is how many points it has
   along x, y and z, each from 2 to 16, and 3 when it is left out. `interpolation` is `bspline`, the

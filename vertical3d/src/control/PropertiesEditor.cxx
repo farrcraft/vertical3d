@@ -17,16 +17,23 @@
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Reorder.h>
 #include <vertical3d/src/command/Stack.h>
+#include <vertical3d/src/control/deform/Parts.h>
+#include <vertical3d/src/control/deform/StackRows.h>
+#include <vertical3d/src/control/figure/properties/Widgets.h>
 #include <vertical3d/src/control/Outliner.h>
 #include <vertical3d/src/control/Text.h>
 #include <vertical3d/src/document/Counted.h>
 #include <vertical3d/src/document/Document.h>
 #include <vertical3d/src/document/Outcome.h>
+#include <vertical3d/src/scene/deform/Deformer.h>
+#include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/lattice/Cage.h>
+#include <vertical3d/src/scene/item/lattice/Lattice.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Properties.h>
@@ -77,11 +84,37 @@ PropertiesEditor::Field PropertiesEditor::field(const std::string& path) {
 
 /**
  **/
+PropertiesEditor::Field PropertiesEditor::field(const scene::item::Item& item, const std::string& path) {
+    if (const std::optional<scene::item::lattice::Cage::Part> part = scene::item::lattice::Cage::partAt(path)) {
+        return { .group = "Point " + std::to_string(part->point), .label = std::string(1, "XYZ"[part->axis]), .speed = DEFAULT_SPEED };
+    }
+    if (item.kind() == scene::item::Item::Kind::Mesh) {
+        for (const scene::deform::Deformer& deformer : static_cast<const scene::item::Mesh&>(item).deformers().deformers()) {
+            for (const auto& [setting, value] : deformer.numbers) {
+                if (scene::deform::Stack::path(deformer.id, setting) == path) {
+                    return { .group = deformer.name, .label = figure::properties::Widgets::titled(setting), .speed = DEFAULT_SPEED };
+                }
+            }
+        }
+    }
+    return field(path);
+}
+
+/**
+ **/
 PropertiesEditor::PropertiesEditor(const boost::shared_ptr<document::Document>& document, const Report& report) :
     document_(document),
     report_(report),
     history_(document->history()),
+    stack_(deforming()),
+    lattice_(deforming()),
     sections_(document, [this](const document::Outcome& outcome) { run(outcome); }) {
+}
+
+/**
+ **/
+deform::Parts PropertiesEditor::deforming() {
+    return { .document = document_, .report = [this](const document::Outcome& outcome) { run(outcome); }, .settle = [this]() { finish(); } };
 }
 
 /**
@@ -94,6 +127,12 @@ void PropertiesEditor::slots(const boost::shared_ptr<selection::ChosenSlots>& sl
  **/
 void PropertiesEditor::commands(const std::function<void(const std::string& command)>& run) {
     sections_.commands(run);
+}
+
+/**
+ **/
+void PropertiesEditor::icons(const deform::StackRows::Icons& resolve) {
+    stack_.icons(resolve);
 }
 
 /**
@@ -150,9 +189,26 @@ void PropertiesEditor::draw(v3d::ui::Immediate* ui, std::size_t editor, const gl
 
 /**
  **/
+PropertiesEditor::Seen PropertiesEditor::see(const scene::Scene& scene, const boost::shared_ptr<scene::item::Item>& item) {
+    // the angles shown are kept closest to the last ones, so a drag through a half turn does
+    // not jump to the other set of angles that give the same rotation
+    if (turned_ != item) {
+        turned_ = item;
+        angles_ = glm::vec3(0.0F);
+    }
+    Seen seen{ .pose = scene.evaluate().pose(*item), .length = scene.length() };
+    seen.values = values(item->kind(), seen.pose, angles_);
+    if (item->kind() != scene::item::Item::Kind::Joint2D) {
+        angles_ = glm::vec3(seen.values.at("rotation.x"), seen.values.at("rotation.y"), seen.values.at("rotation.z"));
+    }
+    return seen;
+}
+
+/**
+ **/
 void PropertiesEditor::itemTab(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::Scene>& scene, const boost::shared_ptr<scene::item::Item>& item) {
     const scene::item::Item::Kind kind = item->kind();
-    const scene::Pose shown = scene->evaluate().pose(*item);
+    const Seen seen = see(*scene, item);
     std::vector<std::string> placed;
     std::vector<std::string> own;
     for (const std::string& path : scene::properties(kind)) {
@@ -164,15 +220,27 @@ void PropertiesEditor::itemTab(v3d::ui::Immediate* ui, const boost::shared_ptr<s
         ui->separator();
     }
     if (heading(ui, "Transform")) {
-        numbers(ui, item, shown, scene->length(), placed);
+        numbers(ui, item, seen, placed);
     }
     sections_.own(ui, item, folding);
     // what else a kind has of its own is headed by the kind's name
     if (!own.empty() || kind == scene::item::Item::Kind::Curve) {
         ui->separator();
         if (heading(ui, scene::item::name(kind))) {
-            numbers(ui, item, shown, scene->length(), own);
+            numbers(ui, item, seen, own);
             settings(ui, item);
+        }
+    }
+    const deform::Numbers bending = [&](const std::vector<std::string>& paths) { numbers(ui, item, seen, paths); };
+    if (const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item)) {
+        ui->separator();
+        if (heading(ui, "Deformers")) {
+            stack_.draw(ui, editor_, mesh, bending);
+        }
+    } else if (const boost::shared_ptr<scene::item::lattice::Lattice> lattice = scene::item::as<scene::item::lattice::Lattice>(item)) {
+        ui->separator();
+        if (heading(ui, scene::item::name(kind))) {
+            lattice_.draw(ui, lattice, bending);
         }
     }
     ui->separator();
@@ -240,27 +308,17 @@ void PropertiesEditor::itemSettings(v3d::ui::Immediate* ui, const boost::shared_
 
 /**
  **/
-void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const scene::Pose& shown, scene::Length length,
+void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const Seen& seen,
     const std::vector<std::string>& paths) {
-    const scene::item::Item::Kind kind = item->kind();
-    // the angles shown are kept closest to the last ones, so a drag through a half turn does
-    // not jump to the other set of angles that give the same rotation
-    if (turned_ != item) {
-        turned_ = item;
-        angles_ = glm::vec3(0.0F);
-    }
-    const std::map<std::string, float> now = values(kind, shown, angles_);
-    if (kind != scene::item::Item::Kind::Joint2D) {
-        angles_ = glm::vec3(now.at("rotation.x"), now.at("rotation.y"), now.at("rotation.z"));
-    }
-
     for (std::size_t at = 0; at < paths.size();) {
-        const std::string group = field(paths[at]).group;
+        const std::string group = field(*item, paths[at]).group;
         std::size_t end = at;
-        while (end < paths.size() && field(paths[end]).group == group) {
+        while (end < paths.size() && field(*item, paths[end]).group == group) {
             end++;
         }
-        ui->text(group);
+        if (!scene::deform::Stack::owns(paths[at])) {
+            ui->text(group);
+        }
         // a group along x and y, or along x, y and z, shares one row, each field an equal part of
         // it, edged in its axis's colour
         const std::size_t count = end - at;
@@ -268,7 +326,7 @@ void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<s
             (count == 2 || paths[at + 2].ends_with(".z"));
         const float share = (ui->rowWidth() - (static_cast<float>(count - 1) * ui->dressing().spacing)) / static_cast<float>(count);
         for (std::size_t index = at; index < end; index++) {
-            v3d::ui::Immediate::NumberLook look{ .labelColour = std::nullopt, .unit = unit(paths[index], length) };
+            v3d::ui::Immediate::NumberLook look{ .labelColour = std::nullopt, .unit = unit(paths[index], seen.length) };
             if (axes) {
                 if (index > at) {
                     ui->sameLine();
@@ -277,9 +335,9 @@ void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<s
                 look.labelColour = AXES[index - at];
                 look.edge = AXES[index - at];
             }
-            number(ui, item, shown, now, paths[index], look);
+            number(ui, item, seen, paths[index], look);
         }
-        if (group == "Rotation" && kind != scene::item::Item::Kind::Joint2D) {
+        if (group == "Rotation" && item->kind() != scene::item::Item::Kind::Joint2D) {
             order(ui, item);
         }
         at = end;
@@ -288,18 +346,18 @@ void PropertiesEditor::numbers(v3d::ui::Immediate* ui, const boost::shared_ptr<s
 
 /**
  **/
-void PropertiesEditor::number(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const scene::Pose& shown,
-    const std::map<std::string, float>& now, const std::string& path, const v3d::ui::Immediate::NumberLook& look) {
-    const Field named = field(path);
+void PropertiesEditor::number(v3d::ui::Immediate* ui, const boost::shared_ptr<scene::item::Item>& item, const Seen& seen,
+    const std::string& path, const v3d::ui::Immediate::NumberLook& look) {
+    const Field named = field(*item, path);
     ui->pushId(path);
-    float value = now.at(path);
+    float value = seen.values.at(path);
     if (ui->dragFloat(named.label, &value, named.speed, look)) {
         begin(item, "edit " + lower(named.group));
         // a rotation is set whole, so the angles not dragged are given as they are shown
         std::map<std::string, float> set{ { "rotation.x", angles_.x }, { "rotation.y", angles_.y }, { "rotation.z", angles_.z } };
         set[path] = value;
         command::Edit::Values wanted = command::Edit::of(*item);
-        wanted.pose = posed(item->kind(), shown, set);
+        wanted.pose = posed(item->kind(), seen.pose, set);
         if (valid(*item, wanted)) {
             command::Edit::apply(item.get(), wanted);
         }
@@ -430,7 +488,7 @@ void PropertiesEditor::keys(v3d::ui::Immediate* ui, const scene::Scene& scene, c
         return;
     }
     for (const auto& [path, curve] : curves) {
-        const Field named = field(path);
+        const Field named = field(item, path);
         const std::size_t count = curve.keys().size();
         ui->text(named.group + " " + named.label + "  " + document::counted(count, "key", "keys"));
     }
@@ -599,22 +657,7 @@ const std::map<std::string, PropertiesEditor::Field>& PropertiesEditor::fields()
 /**
  **/
 bool PropertiesEditor::valid(const scene::item::Item& item, const command::Edit::Values& values) {
-    switch (item.kind()) {
-        case scene::item::Item::Kind::Camera:
-            return values.pose.lens.valid();
-        case scene::item::Item::Kind::Light:
-            return values.pose.emission.valid();
-        case scene::item::Item::Kind::Curve:
-            return values.style.valid();
-        case scene::item::Item::Kind::Mesh:
-        case scene::item::Item::Kind::Group:
-        case scene::item::Item::Kind::Joint:
-        case scene::item::Item::Kind::Joint2D:
-        case scene::item::Item::Kind::Figure:
-        case scene::item::Item::Kind::Lattice:
-            break;
-    }
-    return true;
+    return scene::valid(item, values.pose) && (item.kind() != scene::item::Item::Kind::Curve || values.style.valid());
 }
 
 /**
@@ -628,6 +671,7 @@ void PropertiesEditor::draw(const Drawn& drawn) {
 void PropertiesEditor::forget(std::size_t editor) {
     folded_.erase(editor);
     sections_.forget(editor);
+    stack_.forget(editor);
 }
 
 };  // namespace v3d::editor::control

@@ -49,8 +49,9 @@ class Deform final : public Command {
     };
 
     /**
-     * Add a deformer of a kind to run after the others, on, with its kind's initial numbers. It is
-     * given the document's next id when this is called.
+     * Add a deformer of a kind to run after the others, on, with its kind's initial numbers. A
+     * blend shape runs after the item's other blend shapes that come first, and before every other
+     * deformer. It is given the document's next id when this is called.
      *
      * @param kind the name of one of the scene's kinds
      * @param name what it is called, or empty for its kind's name with a capital. A name another

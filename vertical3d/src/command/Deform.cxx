@@ -119,8 +119,14 @@ Deform::Made Deform::add(const boost::shared_ptr<scene::Scene>& scene, const boo
     }
     boost::shared_ptr<Deform> made(new Deform({ .scene = scene, .mesh = mesh }, "add deformer"));
     const std::string unique = available(made->before_, wanted);
-    made->after_.add({ .id = scene->nextDocumentId(), .name = unique, .kind = known });
-    scene->nextDocumentId(scene->nextDocumentId() + 1);
+    const std::int64_t id = scene->nextDocumentId();
+    made->after_.add({ .id = id, .name = unique, .kind = known });
+    if (known->blends()) {
+        const std::vector<scene::deform::Deformer>& others = made->before_.deformers();
+        const auto place = std::ranges::find_if(others, [](const scene::deform::Deformer& each) { return !each.kind->blends(); });
+        made->after_.move(id, static_cast<std::size_t>(place - others.begin()));
+    }
+    scene->nextDocumentId(id + 1);
     made->said_ = "added " + unique + " to " + mesh->name();
     return made;
 }

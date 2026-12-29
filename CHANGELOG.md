@@ -13,7 +13,9 @@ that section to its version, and the section becomes the release's notes.
 ### Added
 
 - A mesh in the editor can hold an ordered stack of deformers, each with a name, a switch and
-  keyable numbers. The `deform::*` commands change it from a script, with undo.
+  keyable numbers. The `deform::*` commands change it from a script, with undo. The properties
+  editor lists the stack, to add to, reorder, switch, rename, key and remove from, and the outliner
+  shows it beneath the mesh. Modify > Add Deformer adds one to each selected mesh.
 - `api/interchange` reads and writes a mesh's morph targets and their keyed weights in glTF and
   USD, and a mesh's points at each time in USD. The editor's import reads a mesh whose
   points are keyed at rest, with a note.
@@ -140,11 +142,12 @@ that section to its version, and the section becomes the release's notes.
   how far the mesh then is from the editor's.
 - The editor has lattices. A lattice is a box of control points that bends the meshes that name it,
   by trilinear or B-spline interpolation. Its points are picked, moved and keyed. Create > Lattice,
-  Modify > Lattice and the `lattice.*` commands make and change one, and an export bakes what it
-  does. An older build does not open a scene that holds one.
+  Modify > Add Deformer > Lattice, Modify > Lattice, the properties editor and the `lattice.*`
+  commands make and change one, and an export bakes what it does. An older build does not open a
+  scene that holds one.
 - A mesh in the editor can wrap another, and follows its surface as that mesh moves and deforms.
-  `wrap.bind()` binds it from a script, and Modify > Wrap > Bind Again binds it again. An edit
-  that changes either mesh's vertices or faces names the wraps to bind again.
+  The properties editor or `wrap.bind()` binds it, and Modify > Wrap > Bind Again binds it again.
+  An edit that changes either mesh's vertices or faces names the wraps to bind again.
 - A RIB `Curves` request can ask moya for round curves, with
   `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
 

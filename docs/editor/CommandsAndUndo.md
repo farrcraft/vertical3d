@@ -106,7 +106,8 @@ report no change as those of `command::Material` do. The command holds the item'
 before the change and from after it. A removal takes the curves of the deformer's numbers with it,
 and undo puts them back. `Document::deform()` does the change and records it. A number is set
 through `Document::set()`, as a `command::Edit`. `bind()` makes one too, and binds a mesh to the
-surface of another. [Scene.md](Scene.md#deformers) says what a deformer is, and
+surface of another. `Document::addDeformer()` adds a deformer to each of several meshes, as one
+`command::Together`. [Scene.md](Scene.md#deformers) says what a deformer is, and
 [what a wrap is](Scene.md#wraps).
 
 A change to what a skin follows records one `command::skin::Change`. Its functions `bind()`,

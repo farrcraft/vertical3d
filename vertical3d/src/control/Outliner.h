@@ -8,6 +8,7 @@
 #include <api/brep/BRep.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/control/deform/Record.h>
 #include <vertical3d/src/control/figure/Edits.h>
 #include <vertical3d/src/control/figure/Record.h>
 #include <vertical3d/src/control/Panel.h>
@@ -16,6 +17,7 @@
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/Item.h>
+#include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/selection/ChosenSlots.h>
 
@@ -54,6 +56,10 @@ namespace v3d::editor::control {
  * A mesh item whose geometry other items show as well is shared, and its row says by how many
  * items, itself among them, since an edit of the geometry changes each of them.
  *
+ * A mesh item holds its deformers, in the order they run and before the items beneath it. The eye
+ * of one is open while it is on, and a click on the eye switches it. A click on its row selects
+ * the mesh.
+ *
  * A joint of a cut-out figure holds the slots on it, the front of the draw order first and before
  * the joints beneath it. A slot holds what it can show, with an open eye on what it does. The
  * figure's skins are under a Skins row after its joints, with an open eye on the one it wears. A
@@ -62,7 +68,7 @@ namespace v3d::editor::control {
  * figure goes to that joint, and its parts stay where they are.
  *
  * A second click on a row soon after the first turns its label into a field for its name. That is
- * so of every item, slot, attachment and skin.
+ * so of every item, deformer, slot, attachment and skin.
  *
  * The scene's materials are listed under a Materials row of their own, beneath the tree, in the
  * order of their names. The filter keeps those whose name holds every word of it. A click on one
@@ -85,15 +91,16 @@ class Outliner final : public Panel {
     static constexpr double TWICE = 0.4;
 
     /**
-     * One row the outliner shows: an item's, or that of a record of a figure.
+     * One row the outliner shows: an item's, or that of a record of a figure or of a deformer.
      **/
     struct Row final {
-        boost::shared_ptr<scene::item::Item> item;  /**< the item, or the figure that has the record **/
+        boost::shared_ptr<scene::item::Item> item;  /**< the item, or the figure that has the record or the mesh that has the deformer **/
         unsigned int depth = 0;
         bool parent = false;   /**< whether it has children, so it can be folded **/
         bool open = false;     /**< whether its children are shown **/
-        std::optional<figure::Record> record{};  /**< the record, or nothing for an item's row **/
-        bool hidden = false;  /**< whether the views do not show what it names **/
+        std::optional<figure::Record> record{};  /**< the record, or nothing for another row **/
+        std::optional<deform::Record> deformer{};  /**< the deformer, or nothing for another row **/
+        bool hidden = false;  /**< whether the views do not show what it names, or show nothing of what it does **/
         std::size_t sharing = 0;  /**< how many items show a mesh item's geometry, itself among them, or 0 for another kind **/
     };
 
@@ -103,8 +110,8 @@ class Outliner final : public Panel {
     static std::string label(const scene::item::Item& item);
 
     /**
-     * @return what a row shows: its record's name, or its item's label. For a shared mesh that has
-     *         how many items share it, as "Cube (shared by 3)"
+     * @return what a row shows: its record's or its deformer's name, or its item's label. For a
+     *         shared mesh that has how many items share it, as "Cube (shared by 3)"
      **/
     static std::string text(const Row& row);
 
@@ -123,7 +130,8 @@ class Outliner final : public Panel {
     static Mark mark(scene::item::Item::Kind kind);
 
     /**
-     * @return the mark of a row: its item's, or its record's, which is in violet as a figure is
+     * @return the mark of a row: its item's, its deformer's, or its record's, which is in violet
+     *         as a figure is
      **/
     static Mark mark(const Row& row);
 
@@ -155,7 +163,7 @@ class Outliner final : public Panel {
 
     /**
      * What makes the changes the rows ask for but an item's eye. With none, no row can be renamed,
-     * no slot dragged, and no eye of a figure's record clicked.
+     * no slot dragged, and no eye of a figure's record or of a deformer clicked.
      * @return what changes the figures' records, which another panel can share. It remembers what
      *         each hidden slot showed
      **/
@@ -180,7 +188,7 @@ class Outliner final : public Panel {
      * The rows of a scene, in the order they are shown.
      *
      * @param filter the words a shown item's label holds, or empty for every item
-     * @param folded the document ids of the items whose children are hidden, and of slots. A
+     * @param folded the document ids of the items whose rows beneath are hidden, and of slots. A
      *        figure's skins are hidden by its id made negative. The filter opens every row it shows
      **/
     static std::vector<Row> rows(const scene::Scene& scene, const std::string& filter, const std::set<std::int64_t>& folded);
@@ -273,6 +281,11 @@ class Outliner final : public Panel {
     static bool gather(const Walk& walk, const boost::shared_ptr<scene::item::Item>& item, unsigned int depth, std::vector<Row>* into);
 
     /**
+     * Add the rows of a mesh item's deformers that are shown.
+     **/
+    static void gatherDeformers(const Walk& walk, const boost::shared_ptr<scene::item::Mesh>& mesh, unsigned int depth, std::vector<Row>* into);
+
+    /**
      * Add the rows of the slots on a joint of a figure, or of a figure's skins, that are shown.
      **/
     static void gatherSlots(const Walk& walk, const scene::item::Item& joint, unsigned int depth, std::vector<Row>* into);
@@ -286,8 +299,8 @@ class Outliner final : public Panel {
     static bool place(const Walk& walk, Row row, const std::string& label, const std::vector<Row>& below, std::vector<Row>* into);
 
     /**
-     * @return what tells a row from every other: its item's document id or its record's, and for a
-     *         figure's skins the figure's made negative
+     * @return what tells a row from every other: its item's document id, its record's or its
+     *         deformer's, and for a figure's skins the figure's made negative
      **/
     static std::int64_t key(const Row& row);
 
@@ -307,9 +320,19 @@ class Outliner final : public Panel {
     void drawRow(v3d::ui::Immediate* ui, scene::Scene* scene, const Row& row, const glm::vec4& region, bool adding, State* state, Drag* drag);
 
     /**
+     * Do what a click on a row's eye asks for.
+     **/
+    void toggle(const Row& row) const;
+
+    /**
+     * Give what a row names another name.
+     **/
+    void rename(const Row& row, const std::string& name) const;
+
+    /**
      * Draw a field for the name of a row in the row's place, and rename it when the typing ends.
      **/
-    void drawName(v3d::ui::Immediate* ui, const Row& row, State* state);
+    void drawName(v3d::ui::Immediate* ui, const Row& row, State* state) const;
 
     /**
      * Follow the press on a row that a slot can be dragged from or dropped on.

@@ -65,6 +65,7 @@ void PanelSet::build(const Parts& parts, const v3d::log::Logger& logger) {
     const boost::shared_ptr<control::PropertiesEditor> properties = boost::make_shared<control::PropertiesEditor>(parts.document, parts.report);
     properties->slots(parts.slots);
     properties->commands(parts.run);
+    properties->icons(parts.icons);
     panels_.add(control::PropertiesEditor::KIND, properties);
     panels_.add(control::figure::order::OrderPanel::KIND, boost::make_shared<control::figure::order::OrderPanel>(control::figure::order::OrderPanel::Parts{
         .document = parts.document, .order = boost::make_shared<control::figure::order::SetupOrder>(parts.document), .slots = parts.slots,

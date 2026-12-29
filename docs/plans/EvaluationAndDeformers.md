@@ -93,7 +93,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [9b](#step-9--blend-shapes) | Blend shapes read from files and exported | `src/scene/exchange`, `src/command`, `api/interchange` | 0333, 0352 | done |
 | [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | done |
 | [11](#step-11--the-wrap) | The wrap | `src/scene`, `src/command`, `src/store` | 0331 | done |
-| [12](#step-12--the-stack-in-the-panels) | The stack in the panels | `src/control` | — | open |
+| [12](#step-12--the-stack-in-the-panels) | The stack in the panels | `src/control` | — | done |
 | [13](#step-13--the-milestones-checks) | The milestone's checks | `tests`, `data/scripts/examples` | — | open |
 | [14](#step-14--the-documents) | The documents | `docs` | — | open |
 
@@ -784,6 +784,17 @@ Step 12 builds on these:
   deformer, and fields for its values with their keys.
 * **The outliner shows an item's deformers** beneath it, and a lattice as an item.
 * **A menu adds each kind of deformer** to the selected meshes, and each gives an icon.
+
+**State, 2026-12-28: done.** The rules are in
+[Scene.md](../editor/Scene.md#deformers-in-the-properties-editor) and
+[Scripting.md](../editor/Scripting.md#deformers). `control/deform/` has `StackRows` and
+`LatticeRows`, which `control/PropertiesEditor` draws, and `Records`, which gives
+`control/Outliner` a deformer's name, icon and eye. `Document::addDeformer()` in
+`document/Deformers.cxx` adds a deformer to several meshes as one change, for the commands
+`deform::add_blend_shape`, `add_skin` and `add_wrap` on the menu Modify > Add Deformer.
+
+* **A skin has no section of its own.** `StackRows::refersTo()` draws what each kind refers to, and
+  is the place for the one that step 16 of [JointsAndSkins](JointsAndSkins.md) makes.
 
 ### Step 13 — The milestone's checks
 

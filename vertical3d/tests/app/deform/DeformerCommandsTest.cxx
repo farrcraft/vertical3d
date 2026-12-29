@@ -134,7 +134,10 @@ std::vector<Step> everything() {
         { "deform::reorder", { { "item", "Cube" }, { "deformer", "Twist" }, { "place", 0 } } },
         { "deform::enable", { { "item", "Cube" }, { "deformer", "Push" }, { "on", false } } },
         { "deform::set", { { "item", "Cube" }, { "deformer", "Twist" }, { "setting", "angle" }, { "value", -45 } } },
-        { "deform::remove", { { "item", "Cube" }, { "deformer", "Offset" } } } };
+        { "deform::remove", { { "item", "Cube" }, { "deformer", "Offset" } } },
+        { "deform::add_skin", { { "items", boost::json::array{ "Cube" } } } },
+        { "deform::add_wrap", { { "items", boost::json::array{ "Cube" } } } },
+        { "deform::add_blend_shape", { { "items", boost::json::array{ "Cube" } } } } };
 }
 
 BOOST_AUTO_TEST_SUITE(deformer_commands_test)
@@ -230,6 +233,43 @@ BOOST_FIXTURE_TEST_CASE(what_cannot_be_done_is_refused, Desk) {
     // a name another deformer has takes the next free number
     run("deform::rename", { { "item", "Cube" }, { "deformer", "One" }, { "name", "Two" } });
     BOOST_CHECK(cube()->deformers().named("Two.001") != nullptr);
+}
+
+/**
+ * The commands the menu has add a deformer to each selected mesh as one change. A blend shape goes
+ * before what is not one, and the others go last. An item that is not a mesh is refused.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_deformer_is_added_to_each_mesh, Desk) {
+    using v3d::editor::document::Document;
+    BOOST_REQUIRE(document->createPrimitive(Document::Primitive::Plane).has_value());
+    const boost::shared_ptr<Mesh> plane = v3d::editor::scene::item::as<Mesh>(document->scene()->named("Plane"));
+    document->scene()->deselect();
+    BOOST_CHECK_EQUAL(refused("deform::add_wrap", {}), "add deformer: a mesh is given or selected");
+    cube()->selected(true);
+    plane->selected(true);
+    const auto names = [](const Mesh& mesh) {
+        std::string made;
+        for (const Deformer& each : mesh.deformers().deformers()) {
+            made += each.name + ":" + each.kind->name() + " ";
+        }
+        return made;
+    };
+    const std::size_t depth = document->history()->undoDepth();
+    run("deform::add_skin", {});
+    run("deform::add_wrap", {});
+    run("deform::add_blend_shape", {});
+    run("deform::add_blend_shape", { { "items", boost::json::array{ "Cube", "Cube" } } });
+    BOOST_CHECK_EQUAL(document->history()->undoDepth(), depth + 4);
+    BOOST_CHECK_EQUAL(names(*cube()), "Blend Shape:blendshape Blend Shape.001:blendshape Skin:skin Wrap:wrap ");
+    BOOST_CHECK_EQUAL(names(*plane), "Blend Shape:blendshape Skin:skin Wrap:wrap ");
+    document->history()->undo();
+    document->history()->undo();
+    BOOST_CHECK_EQUAL(names(*cube()), "Skin:skin Wrap:wrap ");
+    BOOST_CHECK_EQUAL(names(*plane), "Skin:skin Wrap:wrap ");
+
+    BOOST_REQUIRE(document->group({ plane }).has_value());
+    BOOST_CHECK_EQUAL(refused("deform::add_skin", { { "items", boost::json::array{ "Cube", "Group" } } }), "add deformer: Group is not a mesh");
+    BOOST_CHECK_EQUAL(names(*cube()), "Skin:skin Wrap:wrap ");
 }
 
 /**

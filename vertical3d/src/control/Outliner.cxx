@@ -9,6 +9,9 @@
 #include <api/material/Material.h>
 #include <api/ui/Image.h>
 #include <api/ui/Immediate.h>
+#include <vertical3d/src/command/Deform.h>
+#include <vertical3d/src/control/deform/Record.h>
+#include <vertical3d/src/control/deform/Records.h>
 #include <vertical3d/src/control/figure/Edits.h>
 #include <vertical3d/src/control/figure/Record.h>
 #include <vertical3d/src/control/figure/Records.h>
@@ -53,6 +56,9 @@ std::string Outliner::text(const Row& row) {
     if (row.record) {
         return row.record->name;
     }
+    if (row.deformer) {
+        return row.deformer->name;
+    }
     const std::string named = label(*row.item);
     return row.sharing > 1 ? named + " (shared by " + std::to_string(row.sharing) + ")" : named;
 }
@@ -86,6 +92,9 @@ Outliner::Mark Outliner::mark(scene::item::Item::Kind kind) {
 /**
  **/
 Outliner::Mark Outliner::mark(const Row& row) {
+    if (row.deformer) {
+        return { .icon = row.deformer->icon, .colour = deform::TINT };
+    }
     return row.record ? Mark{ .icon = row.record->icon, .colour = FIGURE } : mark(row.item->kind());
 }
 
@@ -225,7 +234,8 @@ void Outliner::drawRow(v3d::ui::Immediate* ui, scene::Scene* scene, const Row& r
     const Mark marked = mark(row);
     v3d::ui::Image eye;
     if (!row.record || row.record->toggles) {
-        const bool shown = row.record ? row.record->shown : row.item->shown().views;
+        const bool own = row.deformer ? row.deformer->on : row.item->shown().views;
+        const bool shown = row.record ? row.record->shown : own;
         eye = image({ .icon = shown ? "icon:eye" : "icon:eye-closed", .colour = glm::vec4(1.0F) });
     }
     bool eyed = false;
@@ -241,10 +251,8 @@ void Outliner::drawRow(v3d::ui::Immediate* ui, scene::Scene* scene, const Row& r
             state->folded.insert(id);
         }
     }
-    if (eyed && row.record && edits_) {
-        edits_->toggle(scene::item::as<scene::item::flat::Figure>(row.item), *row.record);
-    } else if (eyed && !row.record && eye_) {
-        eye_(row.item);
+    if (eyed) {
+        toggle(row);
     }
     if (!clicked) {
         return;
@@ -264,7 +272,37 @@ void Outliner::drawRow(v3d::ui::Immediate* ui, scene::Scene* scene, const Row& r
 
 /**
  **/
-void Outliner::drawName(v3d::ui::Immediate* ui, const Row& row, State* state) {
+void Outliner::toggle(const Row& row) const {
+    if (row.record) {
+        if (edits_) {
+            edits_->toggle(scene::item::as<scene::item::flat::Figure>(row.item), *row.record);
+        }
+    } else if (row.deformer) {
+        if (document_) {
+            report_(document_->deform(command::Deform::enable(
+                { .scene = document_->scene(), .mesh = scene::item::as<scene::item::Mesh>(row.item), .deformer = row.deformer->name }, !row.deformer->on)));
+        }
+    } else if (eye_) {
+        eye_(row.item);
+    }
+}
+
+/**
+ **/
+void Outliner::rename(const Row& row, const std::string& name) const {
+    if (row.record) {
+        edits_->rename(scene::item::as<scene::item::flat::Figure>(row.item), *row.record, name);
+    } else if (row.deformer) {
+        report_(document_->deform(command::Deform::rename(
+            { .scene = document_->scene(), .mesh = scene::item::as<scene::item::Mesh>(row.item), .deformer = row.deformer->name }, name)));
+    } else {
+        report_(document_->rename(row.item, name));
+    }
+}
+
+/**
+ **/
+void Outliner::drawName(v3d::ui::Immediate* ui, const Row& row, State* state) const {
     const float line = ui->dressing().lineHeight;
     ui->nextItemWidth(line * static_cast<float>(row.depth + 2));
     ui->surface("indent", line);
@@ -273,18 +311,14 @@ void Outliner::drawName(v3d::ui::Immediate* ui, const Row& row, State* state) {
         ui->focusNext();
         state->focus = false;
     }
-    const std::string current = row.record ? row.record->name : row.item->name();
+    const std::string current = row.record || row.deformer ? text(row) : row.item->name();
     const std::optional<std::string> name = state->name.draw(ui, "Name", { .id = "name " + std::to_string(key(row)), .name = current });
     if (!ui->itemTyping()) {
         state->renaming = 0;
     }
-    if (!name) {
-        return;
-    }
-    if (row.record && edits_) {
-        edits_->rename(scene::item::as<scene::item::flat::Figure>(row.item), *row.record, *name);
-    } else if (!row.record) {
-        report_(document_->rename(row.item, *name));
+    // a row is only renamed once edits() has given the document
+    if (name && edits_) {
+        rename(row, *name);
     }
 }
 
@@ -347,6 +381,9 @@ void Outliner::choose(scene::Scene* scene, const Row& row, bool adding) const {
 /**
  **/
 bool Outliner::chosen(const Row& row) const {
+    if (row.deformer) {
+        return false;
+    }
     if (!row.record) {
         return row.item->selected();
     }
@@ -388,6 +425,9 @@ bool Outliner::holds(const std::string& label, const std::vector<std::string>& w
 /**
  **/
 std::int64_t Outliner::key(const Row& row) {
+    if (row.deformer) {
+        return row.deformer->id;
+    }
     if (!row.record) {
         return row.item->documentId();
     }
@@ -409,6 +449,15 @@ bool Outliner::place(const Walk& walk, Row row, const std::string& label, const 
         into->insert(into->end(), below.begin(), below.end());
     }
     return true;
+}
+
+/**
+ **/
+void Outliner::gatherDeformers(const Walk& walk, const boost::shared_ptr<scene::item::Mesh>& mesh, unsigned int depth, std::vector<Row>* into) {
+    const bool hidden = !walk.scene.shown(mesh->id()).views;
+    for (const deform::Record& each : deform::recordsOf(mesh->deformers())) {
+        place(walk, { .item = mesh, .depth = depth, .deformer = each, .hidden = hidden || !each.on }, each.name, {}, into);
+    }
 }
 
 /**
@@ -447,6 +496,10 @@ bool Outliner::gather(const Walk& walk, const boost::shared_ptr<scene::item::Ite
     if (item->kind() == scene::item::Item::Kind::Joint2D) {
         gatherSlots(walk, *item, depth + 1, &below);
     }
+    const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item);
+    if (mesh) {
+        gatherDeformers(walk, mesh, depth + 1, &below);
+    }
     for (const boost::shared_ptr<scene::item::Item>& child : walk.scene.children(item->id())) {
         gather(walk, child, depth + 1, &below);
     }
@@ -454,7 +507,7 @@ bool Outliner::gather(const Walk& walk, const boost::shared_ptr<scene::item::Ite
         gatherSkins(walk, owner, depth + 1, &below);
     }
     Row row{ .item = item, .depth = depth, .hidden = !walk.scene.shown(item->id()).views };
-    if (const boost::shared_ptr<scene::item::Mesh> mesh = scene::item::as<scene::item::Mesh>(item)) {
+    if (mesh) {
         row.sharing = walk.sharing.at(mesh->geometry().get());
     }
     return place(walk, row, label(*item), below, into);

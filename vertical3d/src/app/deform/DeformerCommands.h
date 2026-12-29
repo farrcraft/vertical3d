@@ -56,6 +56,20 @@ class DeformerCommands final {
     using Change = std::function<document::Outcome(const Subject& subject)>;
 
     /**
+     * What a command adds to each mesh: a kind of deformer, and what one is called.
+     **/
+    struct Added final {
+        std::string kind;
+        std::string title;
+    };
+
+    /**
+     * Register a command that adds a deformer to each of the meshes it names, or to the selected
+     * ones, as one change.
+     **/
+    void add(CommandTable* table, const std::string& command, const Added& added) const;
+
+    /**
      * Run a change on the deformer a command names, or refuse when it names none there is.
      * @param command what begins a refusal
      **/

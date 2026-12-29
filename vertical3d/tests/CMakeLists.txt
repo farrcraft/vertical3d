@@ -120,6 +120,8 @@ v3d_add_test(vertical3d
 	"control/chrome/DividerHintTest.cxx"
 	"control/chrome/NoticesTest.cxx"
 	"control/OutlinerTest.cxx"
+	"control/deform/OutlinerTest.cxx"
+	"control/deform/PropertiesTest.cxx"
 	"control/figure/OutlinerTest.cxx"
 	"control/figure/OrderPanelTest.cxx"
 	"control/figure/PropertiesTest.cxx"

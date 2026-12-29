@@ -246,6 +246,17 @@ deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
 | `blend.rename()` | Gives a `target` another `name` |
 | `blend.remove()` | Removes a `target` and the blend shapes that add it |
 
+## Add a deformer to several meshes
+
+| Command | What it does |
+|---|---|
+| `deform.add_blend_shape()` | Adds a blend shape to each of the meshes `items`, or to the selected ones |
+| `deform.add_skin()` | Adds a skin with no joints to each |
+| `deform.add_wrap()` | Adds a wrap to each |
+
+Each is one step of the history. The new deformer does nothing until it has a target, joints or a
+surface.
+
 ## Bend a mesh with a lattice
 
 These lines put a lattice of eight points round the mesh `Cube`, move one of its corners, and set
