@@ -8,6 +8,7 @@
 #include <api/log/Logger.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
+#include <vertical3d/src/scene/figure/Pictures.h>
 #include <vertical3d/src/scene/RenderSettings.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -28,13 +29,16 @@ namespace v3d::editor::render {
  * Every frame of the timeline's range, rendered from each scene camera, by moya.exe.
  *
  * Each frame of each camera is two files: a RIB file and the picture moya.exe writes from it.
- * The materials the scene's items wear are one MaterialX document, which every RIB file names.
- * A scene with no camera is rendered from the view instead. The RIB files are written when the
- * batch starts, on the caller's thread, each from an evaluation of its frame, so a pending edit
- * is not rendered and the scene is not changed. A thread then runs moya.exe on the files, several
- * at once as share() sizes them, each process on its share of the machine's threads. A stop ends
- * every process that is running and starts no more. The files stay where they are, so a farm or
- * another RenderMan renderer can render them instead.
+ * The materials the scene's items and figures wear on any frame are one MaterialX document, which
+ * every RIB file names. A scene with no camera is rendered from the view instead.
+ *
+ * The RIB files are written when the batch starts, on the caller's thread, each from an evaluation
+ * of its frame, so a pending edit is not rendered and the scene is not changed. A figure that has
+ * no rig is left out, and a part whose image cannot be read is plain. Each is logged once.
+ *
+ * A thread then runs moya.exe on the files, several at once as share() sizes them, each process on
+ * its share of the machine's threads. A stop ends every process that is running and starts no more.
+ * The files stay where they are, so a farm or another RenderMan renderer can render them instead.
  **/
 class Batch final {
  public:
@@ -122,10 +126,12 @@ class Batch final {
      *
      * @param view the camera to render from when the scene has none, and whose picture shape
      *        a scene camera takes
+     * @param locate where the images of figures are. Without it each path the scene names one by is
+     *        whole, or from the working directory
      * @return the jobs, or why a file could not be written, in which case nothing runs
      **/
     [[nodiscard]] std::expected<std::vector<Job>, v3d::type::Failure> start(const scene::Scene* scene, const v3d::type::camera::Profile& view,
-        const scene::RenderSettings& settings, const boost::filesystem::path& directory);
+        const scene::RenderSettings& settings, const boost::filesystem::path& directory, const scene::figure::Pictures::Locate& locate = {});
 
     /**
      * Stop the batch: end every render that is running and start no other.

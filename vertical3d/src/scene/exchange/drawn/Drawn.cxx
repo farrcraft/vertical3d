@@ -9,9 +9,6 @@
 #include <api/animation/rig/Rig.h>
 #include <api/animation/rig/Slot.h>
 #include <api/brep/Attributes.h>
-#include <api/image/Factory.h>
-#include <api/image/Image.h>
-#include <api/image/Reader.h>
 #include <api/interchange/Channel.h>
 #include <api/interchange/figure/Part.h>
 #include <api/interchange/Mesh.h>
@@ -21,7 +18,7 @@
 #include <api/interchange/skin/Skin.h>
 #include <api/type/Transform.h>
 #include <vertical3d/src/scene/exchange/Export.h>
-#include <vertical3d/src/scene/figure/Paint.h>
+#include <vertical3d/src/scene/figure/Pictures.h>
 #include <vertical3d/src/scene/figure/Shown.h>
 #include <vertical3d/src/scene/figure/Surface.h>
 #include <vertical3d/src/scene/figure/Surfaces.h>
@@ -113,7 +110,7 @@ std::string listed(const std::vector<std::string>& names) {
  **/
 Drawn::Drawn(const Scene& scene, const Locate& locate, std::vector<std::string>* notes) :
     scene_(scene),
-    locate_(locate),
+    pictures_(locate),
     notes_(notes),
     frames_(scene, notes) {
     for (const Frames::Shown& shown : frames_.figures()) {
@@ -140,7 +137,7 @@ void Drawn::add(const Nodes& nodes, interchange::Scene* made) {
         });
         figures.push_back(std::move(whole));
     }
-    figure::Surfaces surfaces([this](const std::string& texture) { return picture(texture); });
+    figure::Surfaces surfaces([this](const std::string& texture) { return pictures_.of(texture); });
     const figure::Surfaces::Made& drawn = surfaces.of(figures);
     for (const Frames::Shown& shown : frames_.figures()) {
         Told told{ .gap = gap() };
@@ -214,7 +211,7 @@ void Drawn::addPart(const Frames::Shown& shown, const figure::Surface& surface, 
     if (clips.held) {
         told->held.push_back(std::format("{} (frame {})", surface.slot, frames_.numbers()[*clips.held]));
     }
-    if (!picture(shown.translation.rig.images[part.image].texture)) {
+    if (!pictures_.of(shown.translation.rig.images[part.image].texture)) {
         told->blank.push_back(surface.slot);
     }
 }
@@ -283,19 +280,6 @@ std::size_t Drawn::material(const boost::shared_ptr<const figure::Look>& look, i
     if (added) {
         made->looks.push_back({ .material = made->materials.size(), .blended = look->blended, .preview = look->preview });
         made->materials.push_back(look->material);
-    }
-    return found->second;
-}
-
-/**
- **/
-const std::optional<figure::Paint::Picture>& Drawn::picture(const std::string& texture) {
-    const auto [found, added] = pictures_.try_emplace(texture);
-    if (added) {
-        const std::string file = locate_(texture);
-        if (const v3d::image::Decoded image = v3d::image::Factory().read(file)) {
-            found->second = figure::Paint::Picture{ .file = file, .premultiplied = (*image)->alpha() == v3d::image::Image::Alpha::Premultiplied };
-        }
     }
     return found->second;
 }

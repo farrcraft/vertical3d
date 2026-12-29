@@ -9,6 +9,7 @@
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -44,10 +45,12 @@ v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, con
  * The camera takes the picture's size and frame aspect from the settings, so the picture is
  * not stretched whatever the shape of the view it came from.
  *
+ * @param figures makes the surfaces of the scene's figures, and says after the shot which of them
+ *        it left out. Without it they are made here, and every part of one is plain
  * @return the first request the handler refused, and why, or why the materials could not be written
  **/
 [[nodiscard]] std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
-    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output);
+    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output, scene::figure::Rendered* figures = nullptr);
 
 /**
  * Write the shot shoot() sends as a RIB file, with the structure comments that open one.
@@ -55,6 +58,6 @@ v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, con
  * @return why the file could not be written
  **/
 [[nodiscard]] std::expected<void, v3d::type::Failure> writeShot(std::ostream* stream, const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
-    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output);
+    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output, scene::figure::Rendered* figures = nullptr);
 
 };  // namespace v3d::editor::render

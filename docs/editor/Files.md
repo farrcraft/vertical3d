@@ -682,7 +682,8 @@ Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-read
 glTF holds a [figure](Scene.md#figures) as a rig of `V3D_rig`, by the rules of
 [api/Interchange.md](../api/Interchange.md#rigs-written-as-gltf). `cutout::Exported` in
 `src/scene/exchange/` makes each figure of the scene an `interchange::figure::Figure`. USD holds no
-rig, so a figure is written there [as meshes](#figures-as-meshes). RIB does not hold one yet.
+rig, so a figure is written there [as meshes](#figures-as-meshes). RIB has [the parts a render
+shows](#rib-export) at one frame.
 
 - **The rig is the one the views draw**, which `figure::Translation` makes. It has the figure's
   joints, slots, attachments, skins, mesh targets and light switch. The order of each is the
@@ -710,8 +711,6 @@ rig, so a figure is written there [as meshes](#figures-as-meshes). RIB does not 
   joints is written as a group.
 - **An import reads one clip and the joints' keys alone**, as [above](#importing), so constraints,
   events and other clips of a file it came from are not in the export.
-- **RIB** is given a block for the figure and one for each joint. The outcome says how many figures
-  are left out, and the log names them.
 
 Background: [ADR-0341](../adr/scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md),
 [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md)
@@ -900,9 +899,10 @@ editor. The scene document stays the editor's own format, and the offline render
   active view's shot. With no active view, as in a headless run, it renders from the first
   camera item, and a scene with none is refused. Either way the camera takes the picture's size
   and frame aspect
-- after `WorldBegin`, a block for each material that a rendered mesh wears. Its
+- after `WorldBegin`, a block for each material that a rendered mesh or a figure's part wears. Its
   `Bxdf "materialx"` names the MaterialX document the export writes and the material in it, and
-  its `Attribute "moya" "string materialName"` gives the scene's name for it. Then
+  its `Attribute "moya" "string materialName"` gives the scene's name for it. A blended one has
+  `"int blend" [1]` in that attribute too. Then
   `Attribute "moya" "string[1] materials"` lists one slot with no material, for whatever lists no
   other
 - inside `WorldBegin` and `WorldEnd`, every light first, as a `LightSource` of RI's standard
@@ -919,8 +919,16 @@ editor. The scene document stays the editor's own format, and the offline render
   `Attribute "moya" "string[n] materials"`, and its `uniform int slot` gives each triangle its
   slot. The list is written only where it differs from the one in force. A curve
   item that renders writes its curves as RI `Curves` in its block. A block is written only when a
-  mesh or a curve that renders is inside it, so a camera, a light, or a group with neither beneath
-  it writes none
+  mesh, a curve that renders or a figure's part is inside it, so a camera, a light, or a group with
+  none beneath it writes none
+- a [figure](Rendering.md#figures-in-a-render)'s block has a block for each part it shows, from the
+  back to the front, before the blocks of its joints. A part's identifier is the names of the figure
+  and the slot, with a space between.
+  - `CoordSysTransform "world"` leaves the transformations around the part, since its points are in
+    the world.
+  - `Attribute "moya"` lists the part's one material in `materials`. Its `int figure`, `int order`
+    and `int lightless` are the marks a render gives the part.
+  - One `PointsPolygons` has the part's triangles, with an `st` and no `N` or `Cs`
 - every face is cut into triangles as `brep::triangulateFace()` cuts it, because RI draws a
   polygon only when it is convex and flat, and a face of more than three corners need be
   neither. Each triangle winds counter-clockwise seen from outside, the reverse of its face's loop.
@@ -937,10 +945,14 @@ item is never written as an item. [offline/](../offline/README.md) covers what
 moya does with the file.
 
 **The materials are a MaterialX document**, a file beside the RIB file with the picture's name and
-the extension `.mtlx`. A scene in which no rendered mesh wears a material writes none. RIB's own
+the extension `.mtlx`. A scene in which no rendered mesh wears a material, and no figure shows a
+part, writes none. RIB's own
 `Pattern` and `Bxdf` parameters have no colour space, and a document keeps each colour's. The RIB
 file names the document by its path, so one that moves has to be named again.
 [Rendering.md](Rendering.md#materials) says what the document holds.
+
+**The outcome counts what is left out**, which the log names. That is each figure with no rig, and
+the image of each file that cannot be read, whose parts are plain.
 
 A request the handler refuses ends the export. A material that cannot be written ends
 it too, and so does a document that cannot. The handler is sent nothing after it, and

@@ -11,6 +11,8 @@
 #include <api/type/camera/Camera.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
+#include <vertical3d/src/scene/figure/Surfaces.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -51,12 +53,18 @@ v3d::type::camera::Camera shotCamera(const v3d::type::camera::Profile& from, con
 /**
  **/
 std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
-    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output) {
+    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output, scene::figure::Rendered* figures) {
     if (handler == nullptr) {
         return {};
     }
     RIBExportVisitor visitor(handler);
-    visitor.looks(Looks::of(scene, evaluation));
+    scene::figure::Rendered plain;
+    scene::figure::Rendered* const making = figures != nullptr ? figures : &plain;
+    const scene::figure::Surfaces::Made& surfaces = making->of(scene, evaluation);
+    Looks looks = Looks::of(scene, evaluation);
+    looks.add(surfaces);
+    visitor.looks(looks);
+    visitor.figures(making, surfaces);
     visitor.begin(shotCamera(from, output.settings), output);
     scene.accept(&visitor, evaluation, scene::Scene::Showing::Renders);
     return visitor.end();
@@ -65,13 +73,13 @@ std::expected<void, v3d::type::Failure> shoot(v3d::rib::Handler* handler, const 
 /**
  **/
 std::expected<void, v3d::type::Failure> writeShot(std::ostream* stream, const scene::Scene& scene, const scene::evaluation::Evaluation& evaluation,
-    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output) {
+    const v3d::type::camera::Profile& from, const RIBExportVisitor::Output& output, scene::figure::Rendered* figures) {
     if (stream == nullptr) {
         return {};
     }
     *stream << "##RenderMan RIB-Structure 1.1" << "\n" << "##Creator Vertical3D" << "\n";
     v3d::rib::Writer writer(stream);
-    return shoot(&writer, scene, evaluation, from, output);
+    return shoot(&writer, scene, evaluation, from, output, figures);
 }
 
 };  // namespace v3d::editor::render

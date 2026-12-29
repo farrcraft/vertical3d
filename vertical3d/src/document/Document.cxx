@@ -59,12 +59,13 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/exchange/Baking.h>
 #include <vertical3d/src/scene/exchange/Export.h>
+#include <vertical3d/src/scene/figure/Pictures.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Components.h>
 #include <vertical3d/src/scene/item/CreateItem.h>
-#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Light.h>
 #include <vertical3d/src/scene/item/Mesh.h>
@@ -775,20 +776,19 @@ Outcome Document::exportRib(const boost::filesystem::path& file, const v3d::type
     if (!stream.is_open()) {
         return v3d::type::fail("could not write " + file.string());
     }
-    const std::expected<void, v3d::type::Failure> written =
-        writeShot(&stream, *scene_, scene_->evaluate(), from, render::RIBExportVisitor::Output{ .settings = scene_->renderSettings(), .file = picture });
+    scene::figure::Pictures pictures([this](const std::string& path) { return store::fileOf(path, project_->directory()).generic_string(); });
+    scene::figure::Rendered figures([&pictures](const std::string& path) { return pictures.of(path); });
+    const std::expected<void, v3d::type::Failure> written = writeShot(&stream, *scene_, scene_->evaluate(), from,
+        render::RIBExportVisitor::Output{ .settings = scene_->renderSettings(), .file = picture }, &figures);
     if (!written) {
         return v3d::type::fail("could not write " + file.string() + ": " + written.error().describe());
     }
-    // each is a block of its joints, with none of what its slots show
-    std::size_t left = 0;
-    for (const boost::shared_ptr<scene::item::flat::Figure>& figure : scene::figuresOf(*scene_)) {
-        if (!figure->setup().slots.empty()) {
-            logger_->get()->warn("export {}: figure {} is left out, since a RIB export has no figures yet", file.filename().string(), figure->name());
-            left++;
-        }
+    std::vector<std::string> faults = figures.faults();
+    faults.insert(faults.end(), pictures.faults().begin(), pictures.faults().end());
+    for (const std::string& fault : faults) {
+        logger_->get()->warn("export {}: {}", file.filename().string(), fault);
     }
-    const std::string lost = left == 0 ? "" : " - " + counted(left, "figure", "figures") + " left out, which the log lists";
+    const std::string lost = faults.empty() ? "" : " - " + counted(faults.size(), "thing", "things") + " left out, which the log lists";
     return Done{ .message = "exported " + items(scene_->count()) + " to " + file.string() + lost };
 }
 

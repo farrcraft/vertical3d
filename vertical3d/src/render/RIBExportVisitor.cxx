@@ -7,6 +7,7 @@
 
 #include <api/curve/Basis.h>
 #include <api/curve/Curves.h>
+#include <api/material/Material.h>
 #include <api/rib/Bases.h>
 #include <api/rib/Declaration.h>
 #include <api/rib/Accepted.h>
@@ -21,6 +22,10 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/evaluation/Placed.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/figure/Look.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
+#include <vertical3d/src/scene/figure/Surface.h>
+#include <vertical3d/src/scene/figure/Surfaces.h>
 #include <vertical3d/src/scene/item/Bone.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -35,12 +40,13 @@
 
 #include <cstdint>
 #include <expected>
-#include <fstream>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 #include <boost/filesystem/path.hpp>
+#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -60,6 +66,7 @@ typedef v3d::rib::Declaration Declaration;
 typedef v3d::rib::ParameterList ParameterList;
 
 const Declaration UNIFORM_FLOAT(Declaration::Storage::UNIFORM, Declaration::Type::FLOAT, 1);
+const Declaration UNIFORM_INTEGER(Declaration::Storage::UNIFORM, Declaration::Type::INTEGER, 1);
 const Declaration UNIFORM_POINT(Declaration::Storage::UNIFORM, Declaration::Type::POINT, 1);
 const Declaration UNIFORM_STRING(Declaration::Storage::UNIFORM, Declaration::Type::STRING, 1);
 
@@ -127,6 +134,11 @@ void RIBExportVisitor::looks(const Looks& looks) {
     worn_ = looks;
 }
 
+void RIBExportVisitor::figures(const scene::figure::Rendered* figures, const scene::figure::Surfaces::Made& surfaces) {
+    figures_ = figures;
+    surfaces_ = surfaces;
+}
+
 std::string RIBExportVisitor::documentOf(const Output& output) {
     if (!output.materials.empty() || output.file.empty()) {
         return output.materials;
@@ -192,34 +204,37 @@ void RIBExportVisitor::define(const Output& output) {
     if (worn_.materials().empty()) {
         return;
     }
-    const Networks networks = Networks::of(worn_.materials());
-    if (!networks.faults().empty()) {
-        send(v3d::type::fail(networks.faults().front()));
-        return;
-    }
     const std::string document = documentOf(output);
-    if (document.empty()) {
-        send(v3d::type::fail("the export names no file to write its materials to"));
-        return;
+    boost::shared_ptr<const Networks> networks = output.written;
+    if (!networks) {
+        networks = boost::make_shared<const Networks>(Networks::of(worn_.materials()));
+        // a material that cannot be written is the reason given first
+        if (document.empty() && networks->faults().empty()) {
+            send(v3d::type::fail("the export names no file to write its materials to"));
+            return;
+        }
+        if (const std::expected<void, v3d::type::Failure> written = networks->write(document); !written) {
+            send(std::unexpected(written.error()));
+            return;
+        }
     }
-    const std::expected<std::string, v3d::type::Failure> text = networks.text();
-    if (!text) {
-        send(std::unexpected(text.error()));
-        return;
+    std::set<std::string> names;
+    for (const boost::shared_ptr<const v3d::material::Material>& material : worn_.materials()) {
+        names.insert(material->name);
     }
-    std::ofstream file(document);
-    file << *text;
-    file.close();
-    if (!file) {
-        send(v3d::type::fail("could not write " + document));
-        return;
-    }
-    for (const Networks::Network& network : networks.all()) {
+    for (const Networks::Network& network : networks->all()) {
+        // a document of many frames has materials this one does not show
+        if (!names.contains(network.material)) {
+            continue;
+        }
         ParameterList named;
         named.add("file", UNIFORM_STRING, {}, { document });
         named.add("material", UNIFORM_STRING, {}, { network.named });
         ParameterList name;
         name.add("materialName", UNIFORM_STRING, {}, { network.material });
+        if (worn_.blended(network.material)) {
+            name.add("blend", UNIFORM_INTEGER, { 1.0F }, {});
+        }
         send(handler_->attributeBegin());
         send(handler_->bxdf({ .type = "materialx", .handle = network.material }, named));
         send(handler_->attribute("moya", name));
@@ -359,6 +374,34 @@ void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::Bone>& joint, 
  **/
 void RIBExportVisitor::visit(const boost::shared_ptr<scene::item::flat::Figure>& figure, const scene::evaluation::Placed& placed) {
     enter(figure ? figure->name() : "", placed.local);
+    for (const boost::shared_ptr<const scene::figure::Surface>& surface : surfaces_) {
+        if (figure && surface->figure == figure->documentId()) {
+            part(*surface);
+        }
+    }
+}
+
+/**
+ **/
+void RIBExportVisitor::part(const scene::figure::Surface& surface) {
+    open();
+    ParameterList marks = listing({ surface.look->material.name });
+    marks.add("figure", UNIFORM_INTEGER, { static_cast<float>(figures_->number(surface.figure)) }, {});
+    marks.add("order", UNIFORM_INTEGER, { static_cast<float>(surface.order) }, {});
+    marks.add("lightless", UNIFORM_INTEGER, { surface.lightless ? 1.0F : 0.0F }, {});
+    v3d::rib::requests::PointsPolygons faces;
+    faces.counts.assign(surface.indices.size() / 3, 3U);
+    faces.indices.assign(surface.indices.begin(), surface.indices.end());
+    ParameterList list;
+    list.add("P", Declaration(Declaration::Storage::VERTEX, Declaration::Type::POINT, 1), flattened(surface.points), {});
+    list.add("st", Declaration(Declaration::Storage::VERTEX, Declaration::Type::FLOAT, 2), flattened(surface.uvs), {});
+    send(body_.attributeBegin());
+    send(body_.attribute("identifier", identifier(surface.owner + " " + surface.slot)));
+    // the points are in the world, which the blocks around the part are not
+    send(body_.coordSysTransform("world"));
+    send(body_.attribute("moya", marks));
+    send(body_.pointsPolygons(faces, list));
+    send(body_.attributeEnd());
 }
 
 /**

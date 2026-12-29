@@ -6,9 +6,13 @@
 #include "Batch.h"
 
 #include <api/log/Logger.h>
+#include <api/material/Material.h>
 #include <api/type/Failure.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
+#include <vertical3d/src/scene/figure/Pictures.h>
+#include <vertical3d/src/scene/figure/Rendered.h>
+#include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/RenderSettings.h>
@@ -21,6 +25,7 @@
 #include <fstream>
 #include <iomanip>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <stop_token>
@@ -29,15 +34,48 @@
 #include <utility>
 #include <vector>
 
+#include "Looks.h"
+#include "Networks.h"
 #include "Process.h"
 #include "RIBExportVisitor.h"
 #include "Shot.h"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/filesystem/path.hpp>
+#include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
 
 namespace v3d::editor::render {
+
+namespace {
+
+/**
+ * The materials that a scene wears on any frame of its timeline, each once.
+ *
+ * A clip that moves can take a part out of a frame, and its material with it, so a scene with
+ * figures is evaluated at every frame. What the mesh items wear is the same on each.
+ *
+ * @param figures makes the surfaces of the scene's figures
+ **/
+scene::Materials wornBy(const scene::Scene& scene, scene::figure::Rendered* figures) {
+    const scene::Timeline& timeline = scene.timeline();
+    const int last = scene::figuresOf(scene).empty() ? timeline.start : timeline.end;
+    scene::Materials worn;
+    std::set<std::string> names;
+    for (int frame = timeline.start; frame <= last; frame++) {
+        const scene::evaluation::Evaluation evaluation = scene.evaluate(static_cast<float>(frame));
+        Looks looks = Looks::of(scene, evaluation);
+        looks.add(figures->of(scene, evaluation));
+        for (const boost::shared_ptr<const v3d::material::Material>& material : looks.materials()) {
+            if (names.insert(material->name).second) {
+                worn.push_back(material);
+            }
+        }
+    }
+    return worn;
+}
+
+};  // namespace
 
 /**
  **/
@@ -107,7 +145,7 @@ Batch::~Batch() {
 /**
  **/
 std::expected<std::vector<Batch::Job>, v3d::type::Failure> Batch::start(const scene::Scene* scene, const v3d::type::camera::Profile& view, const scene::RenderSettings& settings,
-    const boost::filesystem::path& directory) {
+    const boost::filesystem::path& directory, const scene::figure::Pictures::Locate& locate) {
     cancel();
     if (scene == nullptr) {
         throw std::invalid_argument("a batch renders a scene, and was given none");
@@ -125,8 +163,22 @@ std::expected<std::vector<Batch::Job>, v3d::type::Failure> Batch::start(const sc
         sources.emplace_back("view", boost::shared_ptr<scene::item::Camera>());
     }
 
+    scene::figure::Pictures pictures(locate);
+    scene::figure::Rendered figures([&pictures](const std::string& path) { return pictures.of(path); });
+    RIBExportVisitor::Output output{ .settings = settings, .file = {}, .materials = (directory / MATERIALS).generic_string() };
+    if (const scene::Materials worn = wornBy(*scene, &figures); !worn.empty()) {
+        boost::system::error_code error;
+        boost::filesystem::create_directories(directory, error);
+        const boost::shared_ptr<const Networks> networks = boost::make_shared<const Networks>(Networks::of(worn));
+        if (const std::expected<void, v3d::type::Failure> written = networks->write(output.materials); !written) {
+            return v3d::type::fail("could not write its materials: " + written.error().describe());
+        }
+        output.written = networks;
+    }
+
     const scene::Timeline timeline = scene->timeline();
     std::vector<Job> jobs;
+    std::set<std::string> faults;
     for (int frame = timeline.start; frame <= timeline.end; frame++) {
         const scene::evaluation::Evaluation evaluation = scene->evaluate(static_cast<float>(frame));
         for (const auto& [name, camera] : sources) {
@@ -140,13 +192,18 @@ std::expected<std::vector<Batch::Job>, v3d::type::Failure> Batch::start(const sc
             }
             // a RIB string is read with backslashes as escapes, so the picture's path is written
             // with forward slashes
-            const std::expected<void, v3d::type::Failure> shot = writeShot(&file, *scene, evaluation, shotFrom(evaluation, camera, view),
-                RIBExportVisitor::Output{ .settings = settings, .file = job.picture.generic_string(), .materials = (directory / MATERIALS).generic_string() });
+            output.file = job.picture.generic_string();
+            const std::expected<void, v3d::type::Failure> shot = writeShot(&file, *scene, evaluation, shotFrom(evaluation, camera, view), output, &figures);
             if (!shot) {
                 return v3d::type::fail("could not write " + job.rib.string() + ": " + shot.error().describe());
             }
             jobs.push_back(job);
+            faults.insert(figures.faults().begin(), figures.faults().end());
         }
+    }
+    faults.insert(pictures.faults().begin(), pictures.faults().end());
+    for (const std::string& fault : faults) {
+        logger_->get()->warn("batch: {}", fault);
     }
 
     const Share shared = share(processes(), jobs.size(), machineThreads(), settings.device);

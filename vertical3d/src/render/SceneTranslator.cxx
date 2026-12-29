@@ -458,30 +458,18 @@ void SceneTranslator::part(const boost::shared_ptr<const scene::figure::Surface>
         { "order", moya::Value::integer(surface->order) } });
 }
 
-void SceneTranslator::networks(const scene::Materials& worn, const scene::figure::Surfaces::Made& figures) {
-    scene::Materials all = worn;
-    blended_.clear();
-    std::set<const scene::figure::Look*> looks;
-    for (const boost::shared_ptr<const scene::figure::Surface>& surface : figures) {
-        const boost::shared_ptr<const scene::figure::Look>& look = surface->look;
-        if (looks.insert(look.get()).second) {
-            all.push_back(boost::shared_ptr<const v3d::material::Material>(look, &look->material));
-            if (look->blended) {
-                blended_.insert(look->material.name);
-            }
-        }
-    }
-    if (all != worn_) {
-        worn_ = all;
-        networks_ = Networks::of(all);
+void SceneTranslator::networks(const Looks& looks) {
+    if (looks.materials() != worn_) {
+        worn_ = looks.materials();
+        networks_ = Networks::of(worn_);
     }
     materials_.clear();
     for (const Networks::Network& network : networks_.all()) {
-        materials_.emplace(network.material, material(network));
+        materials_.emplace(network.material, material(network, looks.blended(network.material)));
     }
 }
 
-v3d::moya::scene::Handle SceneTranslator::material(const Networks::Network& network) {
+v3d::moya::scene::Handle SceneTranslator::material(const Networks::Network& network, bool blended) {
     std::vector<moya::Handle> nodes;
     nodes.reserve(network.nodes.size());
     for (const Networks::Node& node : network.nodes) {
@@ -503,7 +491,7 @@ v3d::moya::scene::Handle SceneTranslator::material(const Networks::Network& netw
             terminals.emplace_back(terminal, moya::Value::handle(nodes[*node]));
         }
     }
-    if (blended_.contains(network.material)) {
+    if (blended) {
         terminals.emplace_back("blend", moya::Value::integer(1));
     }
     const moya::Handle made = object("material", unique("material", network.material));
@@ -548,9 +536,10 @@ bool SceneTranslator::update(const scene::Scene& scene, const scene::evaluation:
     written.emplace_back("channels", moya::Value::handles({}));
     assign(object("output", file), written);
 
-    const Looks looks = Looks::of(scene, evaluation);
+    Looks looks = Looks::of(scene, evaluation);
     const scene::figure::Surfaces::Made& figures = figures_.of(scene, evaluation);
-    networks(looks.materials(), figures);
+    looks.add(figures);
+    networks(looks);
     Walk walk(this, looks, figures);
     scene.accept(&walk, evaluation, scene::Scene::Showing::Renders);
     if (walk.lights() == 0) {

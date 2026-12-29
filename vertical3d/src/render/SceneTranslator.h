@@ -218,10 +218,10 @@ class SceneTranslator final {
     void part(const boost::shared_ptr<const scene::figure::Surface>& surface);
 
     /** Make the network of each material the items and the figures wear, and the materials. **/
-    void networks(const scene::Materials& worn, const scene::figure::Surfaces::Made& figures);
+    void networks(const Looks& looks);
 
     /** The material of a network, with its nodes and connections. **/
-    v3d::moya::scene::Handle material(const Networks::Network& network);
+    v3d::moya::scene::Handle material(const Networks::Network& network, bool blended);
 
     v3d::moya::scene::Scene* scene_;
     bool guides_;
@@ -239,8 +239,6 @@ class SceneTranslator final {
     /** The materials the networks are of, which are made again when an edit replaces one. **/
     scene::Materials worn_;
     Networks networks_;
-    /** The names of the worn materials that a figure's look marks as blended. **/
-    std::set<std::string> blended_;
     /** Each material made in this update, by its name in the editor's scene. **/
     std::map<std::string, v3d::moya::scene::Handle> materials_;
     bool changed_ = false;

@@ -21,6 +21,7 @@
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/script/Arguments.h>
 #include <vertical3d/src/script/Parameter.h>
+#include <vertical3d/src/store/Paths.h>
 #include <vertical3d/src/view/Through.h>
 #include <vertical3d/src/view/ViewPort.h>
 
@@ -88,7 +89,8 @@ void RenderCommands::registerCommands(CommandTable* table) const {
             : viewpoint(parts.places, arguments, Seen::Projection, "a batch with no scene camera is seen");
         return parts.reporter.report(seen.and_then([&parts, &scene](const v3d::type::camera::Profile& from) -> document::Outcome {
             const boost::filesystem::path into = parts.document->project()->directory() / "renders";
-            const std::expected<std::vector<render::Batch::Job>, v3d::type::Failure> jobs = parts.batch->start(&scene, from, scene.renderSettings(), into);
+            const std::expected<std::vector<render::Batch::Job>, v3d::type::Failure> jobs = parts.batch->start(&scene, from, scene.renderSettings(), into,
+                [&parts](const std::string& path) { return store::fileOf(path, parts.document->project()->directory()).generic_string(); });
             if (!jobs) {
                 return v3d::type::fail("a batch " + jobs.error().reason);
             }

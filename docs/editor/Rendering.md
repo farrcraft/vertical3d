@@ -111,9 +111,10 @@ file stands between the render and its picture.
 
 ### Figures in a render
 
-An interactive render and a rendered view show each figure as
-[its surfaces](Scene.md#a-figure-as-surfaces). `figure::Rendered` in `src/scene/figure/` makes them
-for a scene and an evaluation of it, and the translator hands them to moya.
+Every render shows each figure as [its surfaces](Scene.md#a-figure-as-surfaces).
+`figure::Rendered` in `src/scene/figure/` makes them for a scene and an evaluation of it. The
+translator hands them to moya for an interactive render and a rendered view, and
+`RIBExportVisitor` writes them for a RIB export and a batch.
 
 - **A figure is rendered in the skin it wears**, as the views show it. A figure renders do not show
   is left out, and so are the parts on a joint they do not show. A slot has no flag of its own, so
@@ -124,18 +125,24 @@ for a scene and an evaluation of it, and the translator hands them to moya.
   `figure` is the figure's place among the scene's figures from 1, hidden ones counted. `order` is
   the slot's place in the draw order. A material that is blended has `blend` set.
 - **The looks are materials like any other**, written after the items' in one MaterialX document.
+  `Looks` holds both, and says which are blended.
 - **An update sends what an edit changed.** A joint that turns sends the points of the parts that
   move, and of those a moving clip cuts. A slot that shows another attachment sends that part. A
   change of the light switch makes the figure's materials again and sends no mesh.
-- **An image is the file the views show.** `figure::Images::picture()` gives its whole path and
-  whether its colours are premultiplied. A part whose file cannot be read is rendered plain, in the
-  colour of its slot and region. The console names the file once, for the views and the renders
-  together.
+- **An image is the file the views show**, by its whole path. A part whose file cannot be read is
+  rendered plain, in the colour of its slot and region.
+  - An interactive render and a rendered view ask the views' `figure::Images::picture()` for the
+    path and for whether the colours are premultiplied. The console names a file that cannot be
+    read once, for the views and those renders together.
+  - A RIB export and a batch read each file themselves as they start, through `figure::Pictures`, as
+    a USD export does. Each logs a file that cannot be read once.
 - **An image repainted while a session runs** keeps its first picture there, as any texture does.
   The next `render()` reads the file again, as does a rendered view that is left and entered again.
 - **A figure with no rig** is left out, and the console says why.
-
-An export to RIB, and so a batch, leaves figures out.
+- **RIB describes a figure as the translator makes it**, so moya.exe's picture of an export has the
+  same bytes. [Files.md](Files.md#rib-export) gives the requests. The parts lie in one plane, and
+  moya goes by their order. Another renderer has no order to go by, and can show any of them in
+  front.
 
 A renderer failure during Render View takes the editor down with it, because moya runs in the
 editor's process. One during a batch fails only that frame.
@@ -150,11 +157,13 @@ camera the active view looks through, else the active view's own camera. `view::
 `src/view/Through.h` picks it, for a render and the RIB export. A batch renders from every scene
 camera, and from the view its parameters describe in a scene with none, as
 [Scripting.md](Scripting.md#commands-a-script-can-run) says. A scene camera is taken
-with its own lens, never the wider lens a view gives it to frame the picture. `shoot()` in
-`src/render/Shot.h` sends the scene from the camera to a RIB
-handler as the settings say. `writeShot()` is `shoot()` into a `rib::Writer`, which makes a RIB
-file of it for a batch and for the export. The camera takes the picture's size and frame aspect
-from the settings, so the picture is not stretched to the shape of the view. `shotCamera()`
+with its own lens, never the wider lens a view gives it to frame the picture.
+
+`shoot()` in `src/render/Shot.h` sends the scene from the camera to a RIB handler as the settings
+say. The caller gives it the `figure::Rendered` that makes the figures' surfaces, and reads from
+that which figures were left out. `writeShot()` is `shoot()` into a `rib::Writer`, which makes a
+RIB file of it for a batch and for the export. The camera takes the picture's size and frame
+aspect from the settings, so the picture is not stretched to the shape of the view. `shotCamera()`
 gives the camera both a shot and the translator look through.
 
 - **Each item's block is named after the item**, by `Attribute "identifier"`. A light is
@@ -185,7 +194,8 @@ gives the camera both a shot and the translator look through.
 
 ### Materials
 
-A render sends the materials that a face of a rendered mesh wears, and no other.
+A render sends the materials that a face of a rendered mesh or a part of a rendered figure wears,
+and no other.
 
 - **Both paths send one network.** `Networks::of()` in `src/render/Networks.h` has
   `material::materialx::write()` write the materials as one MaterialX document. The translator
@@ -310,7 +320,10 @@ With no camera and no active view, a batch is refused unless a script gives ever
 [Scripting.md](Scripting.md#commands-a-script-can-run) says.
 
 **A batch writes its materials once**, as `materials.mtlx` in its directory, which every RIB file
-names.
+names. It holds every material that any frame needs, and a RIB file names those of its own frame. A
+clip that moves can take a figure's part out of a frame, and its material with it, so a batch of a
+scene with figures evaluates every frame before it writes the first file. A material that cannot be
+written refuses the batch.
 
 **A batch writes files and runs moya.exe.** `Batch` writes one RIB file for each frame of the
 timeline's range from each camera, then runs `moya.exe --file <job>.rib --silent --threads <n>`

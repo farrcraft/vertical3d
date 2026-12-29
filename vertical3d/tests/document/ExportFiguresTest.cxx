@@ -206,7 +206,7 @@ BOOST_AUTO_TEST_CASE(a_game_loads_an_exported_rig) {
 
 /**
  * An export to USD has the figure as meshes that show its image, and counts one thing left out. One
- * to RIB, which has no figures yet, says that it leaves them out.
+ * to RIB has it whole, and leaves out only an image that cannot be read.
  **/
 BOOST_AUTO_TEST_CASE(another_format_says_what_it_leaves_out) {
     const Desk desk("formats");
@@ -219,9 +219,19 @@ BOOST_AUTO_TEST_CASE(another_format_says_what_it_leaves_out) {
     BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
     BOOST_CHECK(!read->scene.meshes.empty());
     BOOST_CHECK(boost::filesystem::exists(desk.project / "figure_textures"));
-    const Outcome rib = desk.document->exportRib(desk.project / "figure.rib", v3d::type::camera::Profile("persp"), "");
-    BOOST_REQUIRE_MESSAGE(rib.has_value(), (rib ? std::string() : rib.error().reason));
-    BOOST_CHECK_MESSAGE(rib->message.ends_with(" - 1 figure left out, which the log lists"), rib->message);
+    const auto rib = [&desk]() {
+        const Outcome made =
+            desk.document->exportRib(desk.project / "figure.rib", v3d::type::camera::Profile("persp"), (desk.project / "figure.png").generic_string());
+        BOOST_REQUIRE_MESSAGE(made.has_value(), (made ? std::string() : made.error().reason));
+        return made->message;
+    };
+    BOOST_CHECK_MESSAGE(rib().ends_with("figure.rib"), rib());
+    BOOST_CHECK(boost::filesystem::exists(desk.project / "figure.mtlx"));
+
+    // the file the figure's image is in, which the import put into the project
+    const std::string image = desk.document->scene()->images().front()->path;
+    BOOST_REQUIRE(boost::filesystem::remove(desk.project / image));
+    BOOST_CHECK_MESSAGE(rib().ends_with(" - 1 thing left out, which the log lists"), rib());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

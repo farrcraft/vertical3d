@@ -157,8 +157,7 @@ that section to its version, and the section becomes the release's notes.
   attachments, skins and images, and one clip on the timeline. `project.import_scene()` takes a
   `clip` that names which.
 - The editor's glTF export writes each cut-out figure as a rig a game can play, with its joints,
-  slots, images, meshes, skins, light switch and one clip of its joints' keys. An export to RIB
-  says how many figures it leaves out.
+  slots, images, meshes, skins, light switch and one clip of its joints' keys.
 - moya warns when two render products of a USD stage write one file, and names both products and
   the file. The file holds the one written last.
 - The editor's USD export writes each cut-out figure as a mesh for each part it shows, with its
@@ -167,6 +166,8 @@ that section to its version, and the section becomes the release's notes.
 - The render view and the rendered views show cut-out figures, with their parts in the order the
   shaded views draw them. A figure shows its images' own colours, or is lit by the scene with
   **Lit by the Scene** or `figure.lit()`.
+- **Batch Render** and the editor's RIB export show cut-out figures as the render view does, posed
+  at each frame.
 
 ### Changed
 

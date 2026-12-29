@@ -9,7 +9,7 @@
 #include <api/interchange/Scene.h>
 #include <vertical3d/src/scene/exchange/Export.h>
 #include <vertical3d/src/scene/figure/Look.h>
-#include <vertical3d/src/scene/figure/Paint.h>
+#include <vertical3d/src/scene/figure/Pictures.h>
 #include <vertical3d/src/scene/figure/Surface.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -17,7 +17,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
-#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -96,18 +95,14 @@ class Drawn final {
     /** The index of a look's material, made the first time a part has it. **/
     std::size_t material(const boost::shared_ptr<const figure::Look>& look, v3d::interchange::Scene* made);
 
-    /** An image a rig names as a render reads it, or nothing for one that cannot be read. **/
-    const std::optional<figure::Paint::Picture>& picture(const std::string& texture);
-
     void note(const Frames::Shown& shown, const Told& told);
 
     const Scene& scene_;
-    Locate locate_;
     std::vector<std::string>* notes_;
     Frames frames_;
     std::unordered_set<std::int64_t> joints_;
     std::map<boost::shared_ptr<const figure::Look>, std::size_t> materials_;
-    std::map<std::string, std::optional<figure::Paint::Picture>> pictures_;     /**< by the texture's name **/
+    figure::Pictures pictures_;
 };
 
 };  // namespace v3d::editor::scene::exchange::drawn

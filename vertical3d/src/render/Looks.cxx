@@ -11,6 +11,9 @@
 #include <api/material/Material.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/evaluation/Shape.h>
+#include <vertical3d/src/scene/figure/Look.h>
+#include <vertical3d/src/scene/figure/Surface.h>
+#include <vertical3d/src/scene/figure/Surfaces.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -67,6 +70,27 @@ Looks Looks::of(const scene::Scene& scene, const scene::evaluation::Evaluation& 
     std::ranges::copy_if(scene.materials(), std::back_inserter(made.materials_),
         [&names](const boost::shared_ptr<const v3d::material::Material>& material) { return names.contains(material->name); });
     return made;
+}
+
+void Looks::add(const scene::figure::Surfaces::Made& figures) {
+    std::set<std::string> held;
+    for (const boost::shared_ptr<const v3d::material::Material>& material : materials_) {
+        held.insert(material->name);
+    }
+    for (const boost::shared_ptr<const scene::figure::Surface>& surface : figures) {
+        const boost::shared_ptr<const scene::figure::Look>& look = surface->look;
+        if (!held.insert(look->material.name).second) {
+            continue;
+        }
+        materials_.push_back(boost::shared_ptr<const v3d::material::Material>(look, &look->material));
+        if (look->blended) {
+            blended_.insert(look->material.name);
+        }
+    }
+}
+
+bool Looks::blended(const std::string& material) const {
+    return blended_.contains(material);
 }
 
 const scene::Materials& Looks::materials() const noexcept {

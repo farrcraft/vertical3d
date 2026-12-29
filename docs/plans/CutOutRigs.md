@@ -206,7 +206,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [18b](#step-18--what-moya-gains) | The blend modes in moya | `moya/libmoya` | 0344 | done |
 | [18c](#step-18--what-moya-gains) | A surface that is seen and lights nothing | `moya/libmoya` | 0343 | done |
 | [19a](#step-19--figures-rendered) | Figures in the interactive render | `src/render`, `src/view` | 0342 | done |
-| [19b](#step-19--figures-rendered) | Figures in RIB and the batch | `src/render` | 0342 | open |
+| [19b](#step-19--figures-rendered) | Figures in RIB and the batch | `src/render` | 0342 | done |
 | [20a](#step-20--figures-in-usd) | Figures written to USD | `src/scene/exchange`, `api/interchange/usd` | 0333, 0342 | done |
 | [20b](#step-20--figures-in-usd) | The stage rendered through Hydra | `moya/hydra` | 0342 | open |
 | [21](#step-21--the-sections-checks) | The section's checks | `tests`, `data/scripts/examples` | — | open |
@@ -1855,7 +1855,7 @@ batch three frames of a keyed figure in a headless run, and hold a frame to the 
 `src/scene/figure/Rendered`, `src/render/SceneTranslator` and `MoyaDelegate`,
 `src/view/figure/DepthPass` with its two shaders, `src/command/figure/light/Lit` and
 `Document::light()`. The cases are in `tests/render/FigureRenderTest.cxx`,
-`tests/scene/figure/RenderedTest.cxx` and `tests/device/FigurePassTest.cxx`. 19b is left.
+`tests/scene/figure/RenderedTest.cxx` and `tests/device/FigurePassTest.cxx`.
 
 What step 19b needs to know:
 
@@ -1867,10 +1867,23 @@ What step 19b needs to know:
   order the surfaces first wear them. A look's mark, `blend`, is given apart from the document.
 * **The images' function** comes from `view::figure::Images::picture()` in the editor. The editor's
   tools hold the `Images`, so a run with no window may have to make one.
-* **Two renders that first read an image at once can lose it in one of them.** Both make moya's
-  texture of it, and on Windows the second cannot replace the file the first has open. That render
-  logs a warning and leaves the part out until it is started again. A batch of several processes
-  can meet it too. `moya/libmoya/texture/Maker.cxx` is where it fails.
+
+**State, 2026-12-29: 19b is done.** Nothing is left. The rules are in
+[Rendering.md](../editor/Rendering.md#figures-in-a-render),
+[Batch Render](../editor/Rendering.md#batch-render) and
+[RIB export](../editor/Files.md#rib-export). The code is `src/render/RIBExportVisitor`, `Shot`,
+`Looks`, `Networks` and `Batch`, `src/scene/figure/Pictures` and `Document::exportRib()`. The cases
+are in `tests/render/FigureExportTest.cxx` and `tests/document/ExportFiguresTest.cxx`.
+
+* **An export finds its images through `figure::Pictures`**, and not through the views' `Images`.
+  The document is below the views, and an export has to see each file as it is on the disk. The USD
+  export uses it too.
+* **A part's block takes the world's space** by `CoordSysTransform "world"`, so its points are the
+  ones the translator sends, to the bit.
+* **Which looks a frame has can change**, since a moving clip can leave nothing of a part. A batch
+  of a scene with figures therefore evaluates every frame twice.
+* **For step 21.** Another RenderMan renderer has no order for a figure's parts, which lie in one
+  plane in RIB. The USD export has a gap between them, and RIB has none.
 
 ### Step 20 — Figures in USD
 
