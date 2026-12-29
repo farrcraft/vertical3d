@@ -37,6 +37,7 @@
 #include "Export.h"
 #include "Skinned.h"
 #include "cutout/Exported.h"
+#include "drawn/Drawn.h"
 #include "motion/Part.h"
 
 #include <glm/ext/quaternion_float.hpp>
@@ -95,7 +96,9 @@ class Exporter final {
     void addMaterials();
 
     /**
-     * Note what a 2D joint's node leaves out: its shear, and what it does not inherit.
+     * Note what a 2D joint's node leaves out: its shear, and what it does not inherit. Nothing is
+     * noted of a joint whose node only a figure written as meshes has, since each mesh stands where
+     * the joint puts it.
      **/
     void noteFlat(const item::flat::Joint& joint);
 
@@ -185,6 +188,7 @@ class Exporter final {
     std::unordered_map<std::int64_t, std::size_t> nodes_;   // of each item, by its document id
     Export export_;
     std::optional<cutout::Exported> figures_;   // none for a format that holds no figures
+    std::optional<drawn::Drawn> drawn_;         // none for one that holds them
 };
 
 };  // namespace v3d::editor::scene::exchange

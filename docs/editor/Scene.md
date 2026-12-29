@@ -987,9 +987,10 @@ it, and `Scene::setup()` puts another in its place.
   attachments, and `slotsOn()` those on some joints with what the skins own of these. `renumbered()`
   gives them new ids, and `join()` puts them into another setup.
 - **Export.** A figure is written to glTF as a cut-out rig, as
-  [Files.md](Files.md#figures-in-an-export) describes. USD has it as a node and RIB as a block, with
-  its joints beneath it, and the export says that its slots are left out. A render draws none of
-  what its slots show. The views do, as [below](#figures-in-a-view).
+  [Files.md](Files.md#figures-in-an-export) describes. USD has [a mesh for each part it
+  shows](Files.md#figures-as-meshes), beside the nodes of its joints. RIB has it as a block with its
+  joints beneath it, and the export says that its slots are left out. A render draws none of what
+  its slots show. The views do, as [below](#figures-in-a-view).
 
 #### Skins of a figure
 

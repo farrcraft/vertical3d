@@ -272,6 +272,19 @@ BOOST_FIXTURE_TEST_CASE(a_point_is_bound_to_its_nearest_joint, Meshing) {
 }
 
 /**
+ * A mesh is bound wherever its joints stand, though undoing the place of one is not exact.
+ **/
+BOOST_FIXTURE_TEST_CASE(a_mesh_is_bound_at_any_turn_of_a_joint, Meshing) {
+    run(figure::makeMesh(subject("body", "torso"), strip()));
+    for (int turn = 0; turn < 72; turn++) {
+        const float share = static_cast<float>(turn);
+        arm->pose({ .own = { .rotation = share * 5.0F, .scale = glm::vec2(0.7F + (share * 0.01F), 1.3F) }, .rest = arm->pose().rest });
+        const figure::Change::Made made = figure::bindRegion(subject("body", "torso"), {});
+        BOOST_CHECK_MESSAGE(made.has_value(), "at " << turn * 5 << " degrees");
+    }
+}
+
+/**
  * A strip bound away from its setup pose bends as the weighted sum of what each joint has moved it
  * since, at any pose. The engine's own parts are held to the sum worked out here.
  **/

@@ -15,6 +15,7 @@
 #include <api/interchange/Channel.h>
 #include <api/interchange/Curves.h>
 #include <api/interchange/figure/Figure.h>
+#include <api/interchange/figure/Look.h>
 #include <api/interchange/figure/Rescale.h>
 #include <api/interchange/Mesh.h>
 #include <api/interchange/mesh/PointKey.h>
@@ -147,6 +148,9 @@ void rescale(Scene* scene, float factor) {
     if (factor != 1.0F) {
         for (v3d::material::Material& material : scene->materials) {
             scaleMaterial(&material, factor);
+        }
+        for (figure::Look& look : scene->looks) {
+            scaleMaterial(&look.preview, factor);
         }
     }
     for (Camera& camera : scene->cameras) {

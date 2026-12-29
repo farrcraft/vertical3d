@@ -72,6 +72,7 @@ v3d_add_test(vertical3d
 	"scene/exchange/ImportSkinTest.cxx"
 	"scene/exchange/cutout/ExportedTest.cxx"
 	"scene/exchange/cutout/FiguresTest.cxx"
+	"scene/exchange/drawn/DrawnTest.cxx"
 	"scene/exchange/shape/BeneathTest.cxx"
 	"scene/exchange/shape/ShapesTest.cxx"
 	"scene/graph/GraphTest.cxx"
@@ -210,7 +211,9 @@ v3d_add_test(vertical3d
 
 	"manipulator/FlatJointTest.cxx"
 	"manipulator/ManipulatorTest.cxx"
-	"manipulator/TargetTest.cxx")
+	"manipulator/TargetTest.cxx"
+
+	"../../api/interchange/usd/tests/Validate.h" "../../api/interchange/usd/tests/Validate.cxx")
 
 # ExportTest writes a scene as glTF into written, which the glTF validator then checks.
 v3d_validate_gltf(vertical3d)
@@ -249,6 +252,12 @@ target_link_libraries(v3dtest_vertical3d PRIVATE v3dlib_asset_media v3dlib_model
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	target_compile_options(v3dtest_vertical3d PRIVATE "-Wno-deprecated")
 endif()
+
+# the cases of figures written to USD hold the stage to OpenUSD's validators, as the interchange
+# library's own cases do
+target_link_libraries(v3dtest_vertical3d PRIVATE plug tf usdValidation usdGeomValidators usdLuxValidators usdShadeValidators usdSkelValidators usdUtilsValidators)
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_USD_SHADERS="$<TARGET_FILE_DIR:usd>/../plugin/usd/usdShaders/resources"
+	V3D_MATERIALX_LIBRARIES="${MATERIALX_STDLIB_DIR}")
 
 # the pattern case renders moya's reference scenes and compares them with moya's committed
 # renders, both read where they are kept

@@ -207,7 +207,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [18c](#step-18--what-moya-gains) | A surface that is seen and lights nothing | `moya/libmoya` | 0343 | done |
 | [19a](#step-19--figures-rendered) | Figures in the interactive render | `src/render`, `src/view` | 0342 | open |
 | [19b](#step-19--figures-rendered) | Figures in RIB and the batch | `src/render` | 0342 | open |
-| [20a](#step-20--figures-in-usd) | Figures written to USD | `src/scene/exchange`, `api/interchange/usd` | 0333, 0342 | open |
+| [20a](#step-20--figures-in-usd) | Figures written to USD | `src/scene/exchange`, `api/interchange/usd` | 0333, 0342 | done |
 | [20b](#step-20--figures-in-usd) | The stage rendered through Hydra | `moya/hydra` | 0342 | open |
 | [21](#step-21--the-sections-checks) | The section's checks | `tests`, `data/scripts/examples` | — | open |
 | [22](#step-22--the-documents) | The documents | `docs` | — | open |
@@ -1323,7 +1323,8 @@ with a note.
   the rig is a file by its whole path, or an image of the scene by its name. The keys of a
   joint belong in the figure's clips and not in the scene's channels.
 * **Its `verify` objects are clean**: the object of each `.cxx` the step adds or changes.
-* **For step 20a.** The USD writer still leaves a figure out, with its own note.
+* **For step 20a.** The USD writer leaves out a rig a scene holds, with its own note. The editor
+  gives it meshes, and no rig.
 
 ### Step 15 — Rigs exported
 
@@ -1356,8 +1357,8 @@ moved to `src/scene/exchange/motion/`, since a joint's keys are made as any item
   are `blender_puppet.json` and `blender_figure.json` in `vertical3d/tests/fixtures/`.
 * **For step 19.** `Document::exportRib()` counts the figures it leaves out and logs each. That note
   goes when RIB writes them.
-* **For step 20.** A USD export still notes a figure as written as its joints alone.
-  `Baking::figures()` turns the rig on for a format. The joints then have no channels.
+* **For step 20.** `Baking::figures()` turns the rig on for a format. The joints then have no
+  channels.
 
 ### Step 16 — The records: a figure in a render
 
@@ -1872,6 +1873,29 @@ batch three frames of a keyed figure in a headless run, and hold a frame to the 
 Cases pass the UsdGeom, UsdShade and UsdSkel validators, and read each point back at several frames
 against `rig::parts()`. Blender opens one stage through `read_exports.py`, with the parts and
 images where the editor has them.
+
+**State, 2026-12-29: done.** The rules are in [Files.md](../editor/Files.md#figures-as-meshes) and
+[Interchange.md](../api/Interchange.md#writing-usd).
+
+* **The editor's part** is `src/scene/exchange/drawn/`. `Frames` poses the figures at each frame,
+  `Clips` and `Cutting` find what a clip leaves, `Form` and `Placements` choose how a part moves,
+  and `Drawn` makes the nodes, the meshes and the note. `figure/Cut` is the shape of a cut part,
+  which the render's geometry uses too. `figure::Look::preview` is the material without a pattern.
+* **The library's part** is `interchange::figure::Part` on a node and `figure::Look` on a scene. The
+  USD writer makes the primvars, the blended mark and the preview material of them.
+* **A clip that moves over its part** keeps the cut of the first frame that leaves something, with a
+  note. A USD mesh can change its faces over time, but a reader that blends between frames then
+  has no motion for its points. The scene that is written holds one set of faces for a mesh.
+* **A mesh's bind was refused** at some turns of a joint, because the last row of its inverse was
+  not exact. `flat::undone()` is exact there, and binding and the glTF import both use it.
+* **The cases** are `DrawnTest`, `ExportFiguresTest` and `UsdFigureTest`. Blender's read is
+  `blender_drawn.json` in `vertical3d/tests/fixtures/`.
+* **For step 20b.** hdMoya reads each primvar and input the stage has: `moya:figure`, `moya:order`
+  and `moya:lightless` as constant numbers, and `moya:blend` on the surface.
+  - Each part has a placement of its own. When the figure turns out of its plane over an open
+    shutter, its parts are blended each by itself, and can leave the plane between two frames.
+  - UsdSkel holds a joint's keyed scale at half precision, so a skinned part can differ from
+    `rig::parts()` by about a two-thousandth of the scale.
 
 **20b. Rendered through Hydra.**
 

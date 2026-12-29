@@ -21,6 +21,10 @@ joints, and blender_skins.json has the same for it. The one in api/interchange/u
 UsdSkinTest.cxx writes blender_skins.usda and blender_skins_top.usda, and blender_skins_usd.json has
 the same for them.
 
+The case in vertical3d/tests/scene/exchange/drawn/DrawnTest.cxx writes blender_figure.usda, a cut-out
+figure as meshes. blender_figure.json has the materials and the faces of it, and its keys and points
+as shapes. That suite keeps it as vertical3d/tests/fixtures/blender_drawn.json.
+
 Each of these is recorded from the directory given when it holds the exports. Run the cases, and then
 Blender 5.3 from the root of the tree, once for each directory:
   blender --background --factory-startup --python api/interchange/tests/data/read_exports.py -- \
@@ -120,6 +124,10 @@ def shapes_of(path):
     return read
 
 
+def figure_of(path):
+    return {**scene_of(path), "shapes": shapes_of(path)}
+
+
 def record(name, read, exports):
     if not all((folder / export).exists() for export in exports):
         return
@@ -132,3 +140,4 @@ record("blender_reads.json", scene_of, ("blender.glb", "blender.usda"))
 record("blender_shapes.json", shapes_of, ("blender_shapes.glb", "blender_shapes.usda"))
 record("blender_skins.json", shapes_of, ("blender_skins.glb",))
 record("blender_skins_usd.json", shapes_of, ("blender_skins.usda", "blender_skins_top.usda"))
+record("blender_figure.json", figure_of, ("blender_figure.usda",))

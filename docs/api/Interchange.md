@@ -144,6 +144,11 @@ its own beside `Scene.h`, named after it, such as `Node.h` and `Mesh.h`.
   - An attachment is neither a node nor a mesh. The figure alone holds it.
   - The rig's images name their textures as a material does: a file by its whole path, or one of the
     scene's images by its name. Each has the rectangle of its texture that it shows.
+- **Parts of a figure.** A format that holds no figure can be given one as meshes, which only the
+  USD writer reads. A node's `part`, a `figure::Part`, says which figure its mesh is of, its place
+  in the draw order and whether it lights nothing. The scene's `looks` say two things of a material
+  that such a mesh wears: whether what it passes is blended, and the plainer material its preview is
+  made from.
 - **The timeline.** `timeline` holds the frames a second the keys were set on, and the times of
   the first and last frame in seconds. The rate is zero when the file does not say, as glTF does
   not.
@@ -679,6 +684,7 @@ Left out, each with a note:
 - a node that is not one of these, and an input its definition does not declare
 - the keys of an input, which is read at rest
 - an occlusion, and a texture's `black` wrap, which is read as clamped
+- an input in the namespace `moya:`, which moya alone reads
 
 A material with no surface that is read is still in the scene, so what is bound to it stays bound. A
 material that is a reference to another of the stage's, and adds nothing to it, is that material.
@@ -766,6 +772,10 @@ What it writes:
 - **Materials.** Every material, worn or not, in the `Scope` `root/mtl`, as
   [below](#materials-written-as-usd). A scene with none has no such scope, and a mesh with none is
   bound to nothing.
+- **Parts of a figure.** The prim of a node with a `part` has it as constant `int` primvars:
+  `moya:figure`, `moya:order`, and `moya:lightless` with a value of 1 where the part lights nothing.
+  moya draws the parts of one figure by their order, as
+  [Hydra.md](../offline/Hydra.md) describes. They read back among the mesh's others.
 - **Slots.** A mesh whose faces all wear one material is bound to it. In any other each material is
   bound to a `GeomSubset` of the `materialBind` family that holds the faces that wear it. A slot's
   name is not written, so a slot reads back named after its material. A shared mesh of one material
@@ -792,7 +802,7 @@ What it writes:
 
 Left out, each with a note:
 
-- a cut-out figure. Its joints are written as the nodes they are, without its keys
+- a cut-out figure of `figures`. Its joints are written as the nodes they are, without its keys
 - a skin that does not fit its node's mesh, or that has a matrix with no inverse. The mesh is
   written at rest
 - a skin no node wears, and the influences of a mesh no node holds with a skin
@@ -848,6 +858,10 @@ read. It approximates the surface, and `read()` does not read it when the other 
   and a mask's cutoff is the `opacityThreshold`.
 - An input fed by a pattern has its default, and every other input is left out, with no note.
 - Blender 5.3 does not read a preview's `opacityMode`, so it imports a `presence` as a transmission.
+
+**A material with a look** has the preview of `Look::preview`. When it is blended, the surface
+shader of its network has `bool inputs:moya:blend = true`, by which moya lets what the surface
+passes go straight on. MaterialX's definition has no such input, and other renderers do not read it.
 
 **Names.** A texture's UV set and an attribute are named by the primvars they are written as. When
 the meshes that wear a material hold it under different ones, the material reads the first mesh's,

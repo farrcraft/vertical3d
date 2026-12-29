@@ -16,6 +16,8 @@
 #include <api/interchange/Image.h>
 #include <api/interchange/Imported.h>
 #include <api/interchange/Scene.h>
+#include <api/interchange/usd/tests/Validate.h>
+#include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/document/Document.h>
@@ -203,14 +205,20 @@ BOOST_AUTO_TEST_CASE(a_game_loads_an_exported_rig) {
 }
 
 /**
- * An export to USD or RIB, which have no figures yet, says that it leaves them out.
+ * An export to USD has the figure as meshes that show its image, and counts one thing left out. One
+ * to RIB, which has no figures yet, says that it leaves them out.
  **/
-BOOST_AUTO_TEST_CASE(another_format_says_a_figure_is_left_out) {
+BOOST_AUTO_TEST_CASE(another_format_says_what_it_leaves_out) {
     const Desk desk("formats");
     desk.take(fixture("figure.glb"));
     const Outcome usd = desk.document->exportScene(desk.project / "figure.usda");
-    BOOST_REQUIRE(usd.has_value());
-    BOOST_CHECK_MESSAGE(usd->message.ends_with(" left out, which the log lists"), usd->message);
+    BOOST_REQUIRE_MESSAGE(usd.has_value(), (usd ? std::string() : usd.error().reason));
+    BOOST_CHECK_MESSAGE(usd->message.ends_with(" - 1 thing left out, which the log lists"), usd->message);
+    v3d::interchange::usd::test::validate((desk.project / "figure.usda").string());
+    const interchange::Read read = interchange::usd::read((desk.project / "figure.usda").string(), {});
+    BOOST_REQUIRE_MESSAGE(read.has_value(), (read ? std::string() : read.error().describe()));
+    BOOST_CHECK(!read->scene.meshes.empty());
+    BOOST_CHECK(boost::filesystem::exists(desk.project / "figure_textures"));
     const Outcome rib = desk.document->exportRib(desk.project / "figure.rib", v3d::type::camera::Profile("persp"), "");
     BOOST_REQUIRE_MESSAGE(rib.has_value(), (rib ? std::string() : rib.error().reason));
     BOOST_CHECK_MESSAGE(rib->message.ends_with(" - 1 figure left out, which the log lists"), rib->message);

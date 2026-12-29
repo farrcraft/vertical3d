@@ -39,7 +39,6 @@
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
-#include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/Placement.h>
 #include <vertical3d/src/scene/item/Item.h>
@@ -72,6 +71,7 @@
 #include "Export.h"
 #include "Skinned.h"
 #include "cutout/Exported.h"
+#include "drawn/Drawn.h"
 #include "motion/Driven.h"
 #include "shape/Beneath.h"
 
@@ -231,6 +231,8 @@ Exporter::Exporter(const Scene& scene, const Baking& baking, const Locate& locat
     aspect_(static_cast<float>(scene.renderSettings().size.x) / static_cast<float>(scene.renderSettings().size.y)) {
     if (baking.figures()) {
         figures_.emplace(scene, locate, &export_.notes);
+    } else {
+        drawn_.emplace(scene, locate, &export_.notes);
     }
 }
 
@@ -264,6 +266,9 @@ Export Exporter::run() {
     addSkins();
     if (figures_) {
         export_.scene.figures = figures_->figures(nodes_);
+    }
+    if (drawn_) {
+        drawn_->add(nodes_, &export_.scene);
     }
 
     const double metres = scene::metres(scene_.length());
@@ -380,18 +385,14 @@ std::size_t Exporter::addNode(const item::Item& item, std::optional<std::size_t>
         }
         case item::Item::Kind::Group:
         case item::Item::Kind::Joint:
+        case item::Item::Kind::Figure:
             break;
         case item::Item::Kind::Lattice:
             export_.notes.push_back("lattice " + item.name() + " is written as a group, since the file holds no lattice");
             break;
         case item::Item::Kind::Joint2D:
-            if (!rigged) {
+            if (drawn_ && !drawn_->joint(item)) {
                 noteFlat(static_cast<const item::flat::Joint&>(item));
-            }
-            break;
-        case item::Item::Kind::Figure:
-            if (!figures_ && !static_cast<const item::flat::Figure&>(item).setup().slots.empty()) {
-                export_.notes.push_back("figure " + item.name() + " is written as its joints alone, so its slots, images and skins are left out");
             }
             break;
     }

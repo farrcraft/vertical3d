@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -143,14 +144,17 @@ BOOST_AUTO_TEST_CASE(a_flat_joint_becomes_a_node_in_its_plane) {
 }
 
 /**
- * A figure is written as a node with its joints beneath it. The export notes what its slots show.
+ * A figure is written as a node with its joints and its parts beneath it. One note says what of the
+ * figure that leaves out.
  **/
 BOOST_AUTO_TEST_CASE(a_figure_is_a_node_above_its_joints) {
     const v3d::editor::test::Puppet puppet;
     const scene::exchange::Export exported = scene::exchange::exportScene(*puppet.scene, {});
-    BOOST_CHECK_EQUAL(exported.scene.nodes.size(), 3U);
+    BOOST_CHECK_EQUAL(exported.scene.nodes.size(), 5U);
+    BOOST_CHECK(exported.scene.nodes[3].parent == std::optional<std::size_t>(0));
+    BOOST_CHECK(exported.scene.nodes[4].parent == std::optional<std::size_t>(0));
     BOOST_REQUIRE_EQUAL(exported.notes.size(), 1U);
-    BOOST_CHECK_NE(exported.notes.front().find("figure Figure is written as its joints alone"), std::string::npos);
+    BOOST_CHECK_NE(exported.notes.front().find("figure Figure is written as a mesh for each part it shows"), std::string::npos);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

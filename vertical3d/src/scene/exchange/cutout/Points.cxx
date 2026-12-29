@@ -28,7 +28,7 @@ namespace {
  * The inverse of a matrix, or one that changes nothing for a matrix that has none.
  **/
 glm::mat3 inverted(const glm::mat3& matrix) {
-    return item::flat::placing(matrix) ? glm::inverse(matrix) : glm::mat3(1.0F);
+    return item::flat::placing(matrix) ? item::flat::undone(matrix) : glm::mat3(1.0F);
 }
 
 /**
@@ -84,7 +84,7 @@ Points Points::of(const Vertices& vertices, std::uint16_t joint, const std::vect
             bound[each.joint] = true;
         }
     }
-    const glm::mat3 back = glm::inverse(made.standing);
+    const glm::mat3 back = item::flat::undone(made.standing);
     for (const auto& [each, followed] : bound) {
         const glm::mat3 matrix = each == joint ? glm::mat3(1.0F) : given(vertices, each).value_or(inverted(setup[each])) * back;
         if (followed || item::flat::placing(matrix)) {

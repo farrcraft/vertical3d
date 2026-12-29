@@ -389,13 +389,14 @@ BOOST_FIXTURE_TEST_CASE(figures_are_hidden_and_nested_as_items_are, Made) {
 }
 
 /**
- * A format with no rigs is given a figure's joints as nodes that its channels move, with a note.
+ * A format with no rigs is given a figure's joints as nodes that its channels move, and its parts
+ * as meshes, with a note.
  **/
 BOOST_FIXTURE_TEST_CASE(a_format_without_rigs_has_the_joints, Made) {
     const Export exported = this->exported(Baking::Motion::Points);
     BOOST_CHECK(exported.scene.figures.empty());
     BOOST_CHECK(!exported.scene.channels.empty());
-    BOOST_CHECK(std::ranges::any_of(exported.notes, [](const std::string& note) { return note.contains("figure Figure is written as its joints alone"); }));
+    BOOST_CHECK(std::ranges::any_of(exported.notes, [](const std::string& note) { return note.contains("figure Figure is written as a mesh for each part it shows"); }));
 }
 
 /**

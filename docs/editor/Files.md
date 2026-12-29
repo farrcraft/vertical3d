@@ -681,8 +681,8 @@ Background: [ADR-0295](../adr/scene/0295-interchange-the-gltf-writer-is-the-read
 
 glTF holds a [figure](Scene.md#figures) as a rig of `V3D_rig`, by the rules of
 [api/Interchange.md](../api/Interchange.md#rigs-written-as-gltf). `cutout::Exported` in
-`src/scene/exchange/` makes each figure of the scene an `interchange::figure::Figure`. USD and RIB
-do not hold one yet.
+`src/scene/exchange/` makes each figure of the scene an `interchange::figure::Figure`. USD holds no
+rig, so a figure is written there [as meshes](#figures-as-meshes). RIB does not hold one yet.
 
 - **The rig is the one the views draw**, which `figure::Translation` makes. It has the figure's
   joints, slots, attachments, skins, mesh targets and light switch. The order of each is the
@@ -710,14 +710,56 @@ do not hold one yet.
   joints is written as a group.
 - **An import reads one clip and the joints' keys alone**, as [above](#importing), so constraints,
   events and other clips of a file it came from are not in the export.
-- **USD** is given the joints as nodes, with their keys as channels. A note says that the slots,
-  images and skins are left out, and others name a joint whose shear or inheritance a node cannot
-  hold.
 - **RIB** is given a block for the figure and one for each joint. The outcome says how many figures
   are left out, and the log names them.
 
 Background: [ADR-0341](../adr/scene/0341-interchange-an-imported-scene-holds-the-engines-rigs.md),
 [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md)
+
+### Figures as meshes
+
+A USD stage has the picture and the motion of a figure, and not its rig. `drawn::Drawn` in
+`src/scene/exchange/` gives the figure's node a node for each part the figure shows, named after its
+slot, beside the nodes of its joints. An import of the stage makes mesh items of them, and no
+figure.
+
+- **A part is made as a render makes it**, from the skin the figure wears, by `figure::Surfaces`. It
+  has one UV set and no normals, and the image it shows is copied beside the stage. An attachment
+  that is not shown, and a slot that shows none, has no node.
+- **How a part moves** is worked out over every frame of the timeline. `drawn::Form` takes the
+  simplest form that puts each point where `rig::parts()` does:
+  - A mesh that joints weight wears a skin of the joints' nodes.
+  - A region, and a mesh that is not weighted, has keys of its node's placement at each frame, from
+    the joint of its slot. The joints' own nodes are not above it.
+  - Any other part has its points at each frame. That is one whose joint is sheared, or does not
+    take the whole of its parent so that no turn and scale give its place. It is also a weighted
+    mesh with such a joint. A part that no frame moves has its points once.
+- **A clipped part has the shape its clip leaves**, and one with nothing left has no node. A mesh
+  has the same faces at every frame, so `drawn::Clips` looks for a cut that stays on the part as
+  both move. When the clip moves over the part, the mesh keeps the cut of the first frame that
+  leaves something of it, which goes with the part. The note names the slot and the frame.
+- **moya draws the parts in their order.** Each node says its figure's number, its slot's place in
+  the draw order and whether it is seen and lights nothing, as
+  [Interchange.md](../api/Interchange.md#writing-usd) describes. The figures are numbered from 1 in
+  the scene's order.
+- **Another program goes by a gap.** Each part stands in front of the one before it, along the
+  figure's z axis. The gap is 16 of the smallest steps that a number of the scene's size can take,
+  about two millionths of it. The scene's size is the diagonal of a box round its origin, its items
+  and its figures' parts, over every frame. Seen from behind, the parts are in the reverse order.
+- **A part has two materials.** The network is `figure::Look::material`, which holds every blend
+  mode. The preview, `figure::Look::preview`, has the image, the colour and the alpha with no
+  pattern, for a tool that does not read MaterialX. It shows a part of any blend mode as a normal
+  one. Its tint multiplies light, so a tinted part is a little lighter or darker than in the views.
+- **A part is hidden** by the flags of the joints from its slot's up to the figure. The figure's own
+  node hides all of it.
+- **One note for each figure** says that it is written as meshes. It gives the gap when there is
+  more than one part. It names the slots whose blend mode a preview does not show, those that keep
+  one cut while their clip moves, and those that are white because their image cannot be read. A
+  joint whose shear or inheritance a node cannot hold is noted only when an item that is not a 2D
+  joint hangs from it. A figure that cannot be made a rig is written as its joints alone, and its
+  note says why.
+
+Background: [ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md)
 
 ### Deformed meshes
 

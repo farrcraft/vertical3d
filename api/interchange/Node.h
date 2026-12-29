@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/interchange/figure/Part.h>
 #include <api/type/Transform.h>
 
 #include <cstddef>
@@ -57,6 +58,11 @@ struct Node {
     std::optional<std::size_t> camera;
     std::optional<std::size_t> light;
     std::optional<std::size_t> curves;
+    /**
+     * What the node's mesh is of a cut-out figure that is written as meshes, or none. Only the USD
+     * writer reads it.
+     **/
+    std::optional<figure::Part> part {};
 };
 
 };  // namespace v3d::interchange

@@ -35,6 +35,14 @@ struct Look final {
     bool blended = false;
 
     /**
+     * The same paint for a tool that reads no MaterialX: a surface that the paint's alpha cuts out,
+     * with its colour a constant or one texture and no nodes. The two differ in two things. A part
+     * of another mode than normal is shown as a normal one. The tint of an image multiplies light,
+     * and not what is displayed, so a tinted part is a little lighter or darker.
+     **/
+    v3d::material::Material preview{};
+
+    /**
      * The material of a paint, by the paint's name.
      **/
     static Look of(const Paint& paint);

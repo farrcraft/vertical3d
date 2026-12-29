@@ -5,6 +5,7 @@ v3d_add_test(interchange_usd
 	"BlenderTest.cxx"
 	"UsdTest.cxx"
 	"UsdAttributeTest.cxx"
+	"UsdFigureTest.cxx"
 	"UsdMaterialTest.cxx"
 	"UsdShapeTest.cxx"
 	"UsdSkinTest.cxx"

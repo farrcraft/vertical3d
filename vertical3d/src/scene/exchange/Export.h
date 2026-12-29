@@ -83,12 +83,21 @@ struct Export final {
  * fitted targets, and the item then has a mesh of its own. A skin that is not written as one is
  * baked in the same way, and its joints are written all the same.
  *
- * A figure is written as a cut-out rig where the format holds one, and as its joints alone where it
- * does not. The rig is the one the views draw, and each image file is named by its whole path. The
+ * A figure is written as a cut-out rig where the format holds one, and as meshes where it does
+ * not. The rig is the one the views draw, and each image file is named by its whole path. The
  * joints' nodes stand at the setup pose. Their keys are one clip of the figure, measured in the
  * parent's space, and no channels of the scene. A part of a joint that is posed and not keyed has
  * one key. A file's time starts at 0, so keys before it are left out, and the part is then sampled
  * from there. The skin a figure wears is not written, and a note says so.
+ *
+ * A figure as meshes is a node for each part it shows, beneath the figure's and beside the nodes of
+ * its joints. The parts are those it shows at each frame of the timeline. A part follows its joint
+ * by keys of its node. One that joints weight has a skin of their nodes. Where neither puts it in
+ * its place, as with a joint that is sheared, its points are keyed at each frame. A part under a
+ * clip has the shape the clip leaves. When the clip moves on the part, that is the shape at the
+ * first frame that leaves any. Each part has the material a render of the scene gives it, a plainer
+ * one for tools without MaterialX, and its place in the draw order. One note for each figure says
+ * what that leaves out.
  *
  * Every length is put into metres from the scene's unit.
  *

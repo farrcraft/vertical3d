@@ -154,12 +154,15 @@ changes nothing in the project.
 - **A `.glb` and a `.usdz`** hold their textures. A `.gltf`, `.usda`, `.usdc` or `.usd` keeps them
   in a folder beside it, such as `robot_textures` for `robot.usda`, so move the two together.
 - **What is left out.** Anything the format cannot hold, such as a curve or a crease in glTF, is
-  left out. USD leaves out the slots, images and skins of a cut-out figure, and RIB leaves out the
-  whole figure. The notice says how many things were left out, and the log lists them. A USD file
-  keeps the scene's unit of length, and a glTF file is in metres.
+  left out. RIB leaves out cut-out figures. The notice says how many things were left out, and the
+  log lists them. A USD file keeps the scene's unit of length, and a glTF file is in metres.
 - **Cut-out figures** go into a glTF file as rigs a game can play, with their 2D joints, slots,
   images, meshes, skins and light switch. The keys of the joints are one clip, called `animation`.
   The file does not say which skin a figure wears, so it opens in its default skin.
+- **A USD file holds the picture and motion of a cut-out figure**, and not its rig. It has a mesh
+  for each part the figure shows, in the skin it wears. An import makes meshes of it, and no
+  figure. A part whose clip moves over it keeps one cut. A program that reads no MaterialX shows
+  every blend mode as normal. The log names those parts.
 - **Skins** stay skins, with their joints and keys, so a game can pose the mesh. The skin has to
   be the last of the mesh's deformers, or have only blend shapes after it. One with another
   deformer after it is baked, and in USD so is one with a keyed deformer before it. glTF has only

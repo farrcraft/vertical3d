@@ -23,6 +23,12 @@ namespace v3d::editor::scene::item::flat {
 bool placing(const glm::mat3& matrix);
 
 /**
+ * The matrix that undoes one placing() takes. Its last row is exact, which rounding takes from a
+ * general inverse, so placing() takes it too.
+ **/
+glm::mat3 undone(const glm::mat3& matrix);
+
+/**
  * Whether each bind is of a group the geometry has, with one joint for a group, one group for a
  * joint and a matrix that can be used.
  *

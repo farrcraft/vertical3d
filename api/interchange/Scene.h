@@ -6,6 +6,7 @@
 #pragma once
 
 #include <api/interchange/figure/Figure.h>
+#include <api/interchange/figure/Look.h>
 #include <api/interchange/skin/Skin.h>
 #include <api/material/Material.h>
 
@@ -38,6 +39,9 @@ namespace v3d::interchange {
  *
  * figures holds each cut-out figure as the engine's rig. Its joints are nodes, whose keys are in
  * the figure's clips and not in channels.
+ *
+ * looks holds, for each material that a part of a figure wears when the figure is written as
+ * meshes, what the material cannot say itself. Only the USD writer reads it.
  **/
 struct Scene {
     /**
@@ -64,6 +68,7 @@ struct Scene {
     std::vector<Image> images;
     Timeline timeline;
     std::vector<figure::Figure> figures {};
+    std::vector<figure::Look> looks {};
 };
 
 };  // namespace v3d::interchange

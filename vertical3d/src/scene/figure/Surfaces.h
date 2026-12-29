@@ -59,7 +59,7 @@ class Surfaces final {
 
  private:
     /**
-     * Give a surface the points, UVs and triangles of a part, cut to the clip.
+     * Give a surface the points, UVs and triangles of a part, cut to the clip that is open.
      *
      * @param clip the clip that is open, or one that holds no polygon
      **/

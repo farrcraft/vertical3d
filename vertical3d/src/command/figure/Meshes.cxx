@@ -22,6 +22,7 @@
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
+#include <vertical3d/src/scene/item/flat/Binds.h>
 #include <vertical3d/src/scene/item/flat/Joint.h>
 #include <vertical3d/src/scene/item/flat/LinkedMesh.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
@@ -282,7 +283,7 @@ std::expected<std::vector<Standing>, v3d::type::Failure> standing(const scene::S
         if (glm::determinant(placed) == 0.0F || glm::determinant(stands) == 0.0F) {
             return v3d::type::fail("nothing can be bound where " + joint->name() + " or the joint of its slot is scaled to nothing");
         }
-        found.push_back({ .bind = joint->documentId() == own ? glm::mat3(1.0F) : glm::inverse(placed) * stands, .placed = placed });
+        found.push_back({ .bind = joint->documentId() == own ? glm::mat3(1.0F) : flat::undone(placed) * stands, .placed = placed });
     }
     return found;
 }

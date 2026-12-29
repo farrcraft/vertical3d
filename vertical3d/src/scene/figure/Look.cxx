@@ -20,6 +20,7 @@
 
 #include "Paint.h"
 
+#include <glm/gtc/color_space.hpp>
 #include <glm/vec3.hpp>
 #include <glm/vec4.hpp>
 
@@ -196,6 +197,24 @@ material::Shader cutout(const Paint& paint, const material::Input& shown) {
     return { .definition = std::string(material::kOpenPbrSurface), .inputs = inputs };
 }
 
+/**
+ * The colour of a paint with no nodes. The tint is mixed as light, where a view mixes what is
+ * displayed, so the two are the same where the image is black or white.
+ **/
+material::Input plainColour(const Paint& paint) {
+    const glm::vec3 tint(paint.colour);
+    if (!paint.picture) {
+        return colour(tint, DISPLAYED);
+    }
+    material::Texture shown = image(*paint.picture, DISPLAYED);
+    shown.scale = glm::vec4(glm::convertSRGBToLinear(tint), 1.0F);
+    if (paint.dark) {
+        shown.bias = glm::vec4(glm::convertSRGBToLinear(*paint.dark), 0.0F);
+        shown.scale -= shown.bias;
+    }
+    return shown;
+}
+
 };  // namespace
 
 /**
@@ -204,6 +223,8 @@ Look Look::of(const Paint& paint) {
     Look made{ .material = material::Material::make(paint.name()), .blended = paint.blend != Blend::Normal };
     const material::Input shown = colourOf(paint, &made.material);
     made.material.surface = made.blended ? sheet(paint, shown, &made.material) : cutout(paint, shown);
+    made.preview = material::Material::make(paint.name());
+    made.preview.surface = cutout(paint, plainColour(paint));
     return made;
 }
 

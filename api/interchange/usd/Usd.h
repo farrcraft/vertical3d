@@ -90,7 +90,8 @@ namespace v3d::interchange::usd {
  * whose parts do not match is left out too. A prim that discards its parent's placement is
  * placed beneath its parent anyway, with a note. A material leaves out a surface for another render
  * context, one written in a language of its own such as OSL, and a node that is not one of
- * these. It leaves out what OpenPBR has no counterpart of too, such as an occlusion.
+ * these. It leaves out what OpenPBR has no counterpart of too, such as an occlusion, and an input
+ * in the namespace moya, which moya alone reads.
  *
  * @param path the stage to read
  * @param materialx the directory of MaterialX's standard libraries, which a stage with materials
@@ -157,6 +158,10 @@ namespace v3d::interchange::usd {
  * material is bound to it, and in any other each material is bound to a materialBind subset of the
  * faces that wear it. A slot is read back named after its material. An attribute and a UV set that
  * a material reads are named by their primvars.
+ *
+ * A node that is a part of a cut-out figure has its numbers as constant primvars in the namespace
+ * moya. A material that has a look among the scene's has the look's preview as its
+ * UsdPreviewSurface, and the surface of its network is marked for moya when the look is blended.
  *
  * The images are copied into a directory beside the stage, named after it with _textures, or into
  * the .usdz, and every tile of a set of them. The tools make a PNG of one the preview cannot read

@@ -15,6 +15,8 @@ v3d_add_api_library(interchange
 	"mesh/Slot.h" "mesh/Slot.cxx"
 	"mesh/Target.h" "mesh/Target.cxx"
 	"figure/Figure.h"
+	"figure/Look.h"
+	"figure/Part.h"
 	"figure/Rescale.h" "figure/Rescale.cxx"
 	"internal/Span.h" "internal/Span.cxx"
 	"Node.h"

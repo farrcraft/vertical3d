@@ -95,6 +95,10 @@ editor's `scene/deform/wrap/Nearest` each do it with a tree of boxes. Make one p
 `solve()` and `realtime::entity::poses()` sample the clips and solve in one call. A game that moves
 an IK target to the ground has to step and solve with `api/animation` itself.
 
+[] **A cut-out part whose clip moves over it keeps the cut of one frame in a USD export.** Writing
+each frame's cut needs faces that change over time in `interchange::Mesh` and in the USD writer,
+and a rule for motion blur between frames that have different points.
+
 [] **A linked mesh on another slot than its source loses its source's deform keys in a glTF
 export.** The engine bends such a mesh by keys of the source in the linked mesh's own slot.
 `V3D_rig` has no node for those keys, so `Clips.cxx` in `api/interchange/rig/write/internal`

@@ -11,12 +11,12 @@
 #include <api/animation/rig/Slot.h>
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
 
+#include "Cut.h"
 #include "Look.h"
 #include "Paint.h"
 #include "Shown.h"
@@ -116,22 +116,11 @@ void Surfaces::shape(const rig::Part& part, const glm::mat4& world, const rig::P
         surface->indices.assign(part.indices.begin(), part.indices.end());
         return;
     }
-    std::vector<std::vector<rig::PolygonClip::Weights>> kept;
-    for (std::size_t first = 0; first + 2 < part.indices.size(); first += 3) {
-        const std::array<std::uint16_t, 3> corners{ part.indices[first], part.indices[first + 1], part.indices[first + 2] };
-        const std::array<glm::vec2, 3> triangle{ part.positions[corners[0]], part.positions[corners[1]], part.positions[corners[2]] };
-        clip.cut(triangle, &kept);
-        for (const std::vector<rig::PolygonClip::Weights>& polygon : kept) {
-            const std::uint32_t start = static_cast<std::uint32_t>(surface->points.size());
-            for (const rig::PolygonClip::Weights& weights : polygon) {
-                add((triangle[0] * weights.x) + (triangle[1] * weights.y) + (triangle[2] * weights.z),
-                    (part.uvs[corners[0]] * weights.x) + (part.uvs[corners[1]] * weights.y) + (part.uvs[corners[2]] * weights.z));
-            }
-            for (std::uint32_t corner = 2; corner < polygon.size(); corner++) {
-                surface->indices.insert(surface->indices.end(), { start, start + corner - 1, start + corner });
-            }
-        }
+    Cut cut = Cut::of(part, clip);
+    for (const Cut::Point& point : cut.points) {
+        add(point.mix(part.positions), point.mix(part.uvs));
     }
+    surface->indices = std::move(cut.indices);
 }
 
 /**

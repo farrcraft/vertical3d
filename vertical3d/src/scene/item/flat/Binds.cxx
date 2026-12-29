@@ -19,6 +19,8 @@
 
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::item::flat {
 
@@ -32,6 +34,13 @@ bool placing(const glm::mat3& matrix) {
     }
     const float area = glm::determinant(matrix);
     return std::isfinite(area) && area != 0.0F;
+}
+
+/**
+ **/
+glm::mat3 undone(const glm::mat3& matrix) {
+    const glm::mat3 made = glm::inverse(matrix);
+    return { glm::vec3(glm::vec2(made[0]), 0.0F), glm::vec3(glm::vec2(made[1]), 0.0F), glm::vec3(glm::vec2(made[2]), 1.0F) };
 }
 
 /**

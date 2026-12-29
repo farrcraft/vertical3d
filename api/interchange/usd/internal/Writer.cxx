@@ -409,6 +409,9 @@ void Writer::addNode(std::size_t index) {
         place(pxr::UsdGeomXformable(prim), index);
     }
     show(prim, node);
+    if (node.part) {
+        Primvars::mark(prim, *node.part);
+    }
     addHeld(path, index, contents, holds);
     noteMissingKeys(index, contents);
 }
