@@ -196,6 +196,10 @@ requests, and the scene is what moya renders. [Scene.md](Scene.md) describes the
 - **A curve or a point cloud takes `"width"` and `"constantwidth"` as its kind's widths**, and
   neither becomes a primvar. A cubic curve takes the basis in force, and a basis RI does not name
   is logged and taken as Bezier.
+- **`"constant string profile"` on a `Curves` makes its curves `round` or `flat`**, the kind's
+  `profile`, as [Traversal.md](Traversal.md#curves) says. With none they are flat, as RI's are.
+  One that is not a single string, or names another shape, is logged, and the curves are flat. The
+  reader does not declare `profile`, since it is no name of RI's, so a file declares it inline.
 - **A subdivision mesh keeps a `catmull-clark`, `loop` or `bilinear` scheme.** Another scheme
   is logged and subdivided by catmull-clark. The tags `crease`, `corner`, `hole` and
   `interpolateboundary` become the mesh's parameters, and another tag is logged. A mesh with no

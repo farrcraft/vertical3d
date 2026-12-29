@@ -319,14 +319,14 @@ product writes. The products need reading at each frame, as UsdRender lets `prod
 scene index names those primvars with no value, so a stage of many meshes fills the log. A
 primvar with no value needs leaving out without a warning.
 
-[] **RIB cannot ask for a round curve.** moya draws round and flat curves, and a USD stage chooses
-with `primvars:moya:profile`. The RIB client makes flat ribbons alone. MaterialX's hair BSDF is
-modelled on a round fibre, so hair written in RIB is shaded on the wrong shape. Let a `Curves`
-request choose, and say in `docs/manual/moya/Curves.md` which shape the hair BSDF expects.
-
-[] **`Hydra.md` says a stage cannot reference a `.mtlx` file.** It says that the port builds no
-`usdMtlx` file format. The port builds it, as `docs/contributing/Dependencies.md` says. Correct the
-line in `docs/offline/Hydra.md`, and show such a reference in `docs/manual/moya/Usd.md`.
+[] **A hair is darker than its model.** One wide `ND_chiang_hair_bsdf` fibre with an absorption of
+0.5, under a uniform dome, returns about 0.17 of the light at its centre line when round and 0.24
+when flat. A single scattering by the model gives about 0.39 by hand. The likely cause, which
+nobody has traced, is that a ray leaving the fibre meets the same fibre again, though the model
+already accounts for the whole path through it. Find the cause, decide how a hair's rays pass over
+the fibre they leave, on every device, and render the hair references again. Then make the curves
+of the manual's `gallery-hair.rib` round, render its picture, and correct the note on hair in
+`Curves.md`.
 
 [] **An OSL glass with no medium closure encloses nothing.** A closured material encloses a medium
 only when its group may give `medium_vdf` or `anisotropic_vdf`. A group of a refracting

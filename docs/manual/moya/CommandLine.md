@@ -189,6 +189,8 @@ its settings prim, its geometry, its materials and its lights.
   prim's `materialBindingPurposes` names others. Geometry bound to none shades as a grey diffuse
   surface, or in its `displayColor`. A material bound to a `GeomSubset` of a mesh's faces shades
   those faces, and the rest take the mesh's.
+- **A material may be referenced from a MaterialX document**, a `.mtlx` file, as
+  [Usd.md](Usd.md#a-material-from-a-materialx-document) shows.
 - **A shader whose `info:id` names an RI surface shades as that surface**, such as
   `ND_ri_plastic_surfaceshader`. A surface of your own, written as
   [Materials.md](Materials.md) says, is read from its document on the settings prim's
@@ -214,13 +216,13 @@ its settings prim, its geometry, its materials and its lights.
   term for, such as `int inputs:moya:camera = 0`, which hides a dome from the camera, as RI's
   ambient light is hidden. One that names no such parameter changes nothing, and the log says so.
 - **A geometry prim's constant primvars in the `moya:` namespace set moya's parameters** that
-  UsdGeom has no term for. `int primvars:moya:priority = 1` gives a liquid priority over the
-  glass that holds it. `int primvars:moya:caster = 1` marks a glass whose caustics
-  `int moya:mnee = 1` on the settings prim finds. `string primvars:moya:profile = "flat"`
-  makes curves ribbons that face the camera, as RIB's are, where USD's curves without normals
+  UsdGeom has no term for. `int primvars:moya:priority = 1` gives a liquid priority over the glass
+  that holds it. `int primvars:moya:caster = 1` marks a glass whose caustics `int moya:mnee = 1`
+  on the settings prim finds. `string primvars:moya:profile = "flat"` makes curves ribbons that
+  face the camera, as RIB's are unless they ask to be round, where USD's curves without normals
   are tubes. `int primvars:moya:lightless = 1` shows what a prim emits without lighting the scene,
-  as [Materials.md](Materials.md#a-surface-that-shows-its-own-colours) describes. A primvar sets its
-  instance's parameter when an instance has one, such as `camera`, `shadow` or `indirect`, and
+  as [Materials.md](Materials.md#a-surface-that-shows-its-own-colours) describes. A primvar sets
+  its instance's parameter when an instance has one, such as `camera`, `shadow` or `indirect`, and
   otherwise its geometry's. One that names no such parameter, or one the prim's transform,
   material or shape gives, changes nothing, and the log says so.
 - **A surface shader's `bool inputs:moya:blend = 1`** makes its material a blend mode, as

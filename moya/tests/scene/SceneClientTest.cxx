@@ -63,11 +63,15 @@ class Read final {
         BOOST_REQUIRE(reader.read(stream, &client).has_value());
         warned_ = heard.said("changes nothing") || heard.said("out of order");
         projections_ = heard.times("Projection \"");
+        profiled_ = heard.said("\"profile\"");
     }
 
     const scene::Scene & scene() const { return scene_; }
     const std::vector<std::int32_t> & frames() const { return frames_; }
     bool warned() const { return warned_; }
+
+    /** Whether the read logged a curves' profile. **/
+    bool profiled() const { return profiled_; }
 
     /** How many lines the read logged about a projection. **/
     std::size_t projections() const { return projections_; }
@@ -81,6 +85,7 @@ class Read final {
     boost::shared_ptr<v3d::log::Logger> logger_;
     std::vector<std::int32_t> frames_;
     bool warned_ { false };
+    bool profiled_ { false };
     std::size_t projections_ { 0 };
 };
 
@@ -553,6 +558,47 @@ BOOST_AUTO_TEST_CASE(moya_sceneclient_attributes_moya_does_not_read_are_reported
     BOOST_TEST(!Read("WorldBegin\nAttribute \"trace\" \"float bias\" [0.01]\nAttribute \"light\" \"int nsamples\" [4]\nWorldEnd\n").warned());
     BOOST_TEST(Read("WorldBegin\nAttribute \"visibility\" \"int camera\" [0]\nWorldEnd\n").warned());
     BOOST_TEST(Read("WorldBegin\nAttribute \"identifier\" \"string shadinggroup\" [\"a\"]\nWorldEnd\n").warned());
+}
+
+/**
+ * A Curves request's profile makes its curves tubes or ribbons, and ribbons when it gives none. It
+ * is no primvar of theirs.
+ **/
+BOOST_AUTO_TEST_CASE(moya_sceneclient_a_curves_request_chooses_its_profile_test) {
+    const std::string curves = "Curves \"linear\" [2 2] \"nonperiodic\" \"P\" [0 0 5 1 0 5 0 1 5 1 1 5] \"constantwidth\" [0.1]";
+    const Read read("WorldBegin\n" + curves + "\n" + curves + " \"constant string profile\" [\"round\"]\n" + curves +
+        " \"constant string profile\" [\"flat\"]\nWorldEnd\n");
+    BOOST_TEST((read.value("curves", "Curves 1", "profile") == scene::Value::string("flat")));
+    BOOST_TEST((read.value("curves", "Curves 2", "profile") == scene::Value::string("round")));
+    BOOST_TEST((read.value("curves", "Curves 3", "profile") == scene::Value::string("flat")));
+    BOOST_TEST(!read.profiled());
+}
+
+/**
+ * A profile that is not one string, round or flat, is logged, and the curves are ribbons.
+ **/
+BOOST_AUTO_TEST_CASE(moya_sceneclient_another_profile_is_reported_test) {
+    const std::string curves = "Curves \"linear\" [2 2] \"nonperiodic\" \"P\" [0 0 5 1 0 5 0 1 5 1 1 5] ";
+    for (const char * const profile : { "\"constant string profile\" [\"square\"]", "\"constant float profile\" [1]",
+             "\"uniform string profile\" [\"round\" \"flat\"]" }) {
+        const Read read("WorldBegin\n" + curves + profile + "\nWorldEnd\n");
+        BOOST_TEST(read.profiled(), profile);
+        BOOST_TEST((read.value("curves", "Curves 1", "profile") == scene::Value::string("flat")), profile);
+    }
+}
+
+/**
+ * Round curves in a motion block stay round, and each later pose moves them.
+ **/
+BOOST_AUTO_TEST_CASE(moya_sceneclient_round_curves_deform_test) {
+    const std::string round = "\"constantwidth\" [0.1] \"constant string profile\" [\"round\"]\n";
+    const Read read("Shutter 0 1\nWorldBegin\nMotionBegin [0 1]\n"
+        "Curves \"linear\" [2] \"nonperiodic\" \"P\" [0 0 5 1 0 5] " + round +
+        "Curves \"linear\" [2] \"nonperiodic\" \"P\" [0 1 5 1 1 5] " + round + "MotionEnd\nWorldEnd\n");
+    const scene::Handle curves = *read.scene().find("curves", "Curves 1");
+    BOOST_TEST((read.scene().value(curves, "profile") == scene::Value::string("round")));
+    BOOST_TEST(read.scene().samples(curves, "P").times.size() == 2U);
+    BOOST_TEST(!read.profiled());
 }
 
 BOOST_AUTO_TEST_CASE(moya_sceneclient_a_displays_parameters_are_reported_test) {

@@ -114,6 +114,18 @@ void Shapes::slots(const ParameterList & parameters, Warnings * warnings, Shape 
     shape->parameters.emplace_back("slot", *given);
 }
 
+bool Shapes::round(const ParameterList & parameters, Warnings * warnings) {
+    if (!parameters.has("profile")) {
+        return false;
+    }
+    const std::vector<std::string> & given = parameters.strings("profile");
+    if (given.size() != 1 || (given.front() != "round" && given.front() != "flat")) {
+        warnings->once("profile", "a Curves' \"profile\" is one string, \"round\" or \"flat\", so curves of any other are flat");
+        return false;
+    }
+    return given.front() == "round";
+}
+
 Shape Shapes::quadric(const std::string & kind, const std::string & request, const ParameterList & parameters,
     const std::vector<std::pair<std::string, scene::Value>> & dimensions) {
     return Shape { .kind = kind, .request = request, .parameters = dimensions, .primvars = parameters, .taken = {} };
@@ -144,12 +156,14 @@ Shape Shapes::mesh(const v3d::rib::requests::PointsPolygons & request, const Par
     return shape;
 }
 
-Shape Shapes::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters, const std::string & basis) {
+Shape Shapes::curves(const v3d::rib::requests::Curves & request, const ParameterList & parameters, const std::string & basis,
+    Warnings * warnings) {
     scene::build::Curves curves { .points = pointsOf(parameters),
         .vertices = countsOf(request.vertices),
         .cubic = request.cubic,
         .periodic = request.periodic,
-        .basis = basis };
+        .basis = basis,
+        .round = round(parameters, warnings) };
     if (parameters.has("width")) {
         curves.widths = parameters.floats("width");
     }
@@ -160,7 +174,7 @@ Shape Shapes::curves(const v3d::rib::requests::Curves & request, const Parameter
         .request = "Curves",
         .parameters = curves.parameters(),
         .primvars = parameters,
-        .taken = { "P", "Pw", "Pz", "width", "constantwidth" } };
+        .taken = { "P", "Pw", "Pz", "width", "constantwidth", "profile" } };
 }
 
 Shape Shapes::points(const ParameterList & parameters) {

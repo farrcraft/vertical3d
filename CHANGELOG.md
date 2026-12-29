@@ -136,6 +136,8 @@ that section to its version, and the section becomes the release's notes.
   for along `Option "searchpath" "archive"`, then beside the file that names it. `rib::Reader`
   asks the new `rib::Handler::archive()` where an archive is, and skips one that the handler does
   not find.
+- A RIB `Curves` request can ask moya for round curves, with
+  `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
 
 ### Changed
 

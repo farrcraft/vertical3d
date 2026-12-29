@@ -535,6 +535,73 @@ def Material "Glow" {
     }
 }
 
+// a stage takes a material from a MaterialX document it references, with the node graph that feeds
+// its surface. An input the stage sets on the material replaces the surface's
+BOOST_AUTO_TEST_CASE(hydra_a_stage_references_a_materialx_document_test) {
+    const boost::filesystem::path directory = boost::filesystem::temp_directory_path() / "v3d_moya_hydra_document";
+    boost::filesystem::create_directories(directory / "looks");
+    std::ofstream((directory / "looks/glow.mtlx").string(), std::ios::binary) << R"(<?xml version="1.0"?>
+<materialx version="1.39">
+  <nodegraph name="tint">
+    <constant name="orange" type="color3">
+      <input name="value" type="color3" value="1, 0.5, 0.25" />
+    </constant>
+    <output name="colour" type="color3" nodename="orange" />
+  </nodegraph>
+  <open_pbr_surface name="lamp" type="surfaceshader">
+    <input name="base_weight" type="float" value="0" />
+    <input name="specular_weight" type="float" value="0" />
+    <input name="emission_luminance" type="float" value="1" />
+    <input name="emission_color" type="color3" nodegraph="tint" output="colour" />
+  </open_pbr_surface>
+  <surfacematerial name="glow" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="lamp" />
+  </surfacematerial>
+</materialx>
+)";
+    const boost::filesystem::path layer = directory / "document.usda";
+    std::ofstream(layer.string(), std::ios::binary) << "#usda 1.0\n" << R"(def Camera "camera" {
+}
+def Mesh "wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+) {
+    uniform token subdivisionScheme = "none"
+    point3f[] points = [(-100, -100, -10), (100, -100, -10), (100, 100, -10), (-100, 100, -10)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    rel material:binding = </Glow>
+}
+def Material "Glow" (
+    references = @looks/glow.mtlx@</MaterialX/Materials/glow>
+) {
+    float inputs:emission_luminance = 2
+}
+)";
+    const PXR_NS::UsdStageRefPtr stage = PXR_NS::UsdStage::Open(layer.string());
+    BOOST_REQUIRE(stage);
+    Host host(stage, 4, 3);
+    host.choose("", "/camera");
+    const std::string described = host.describe();
+    holds(described, "material \"/Glow\"", "surface handle = shader \"/Glow/lamp\"");
+    holds(described, "shader \"/Glow/lamp\"", "shader string = \"ND_open_pbr_surface_surfaceshader\"");
+    holds(described, "shader \"/Glow/lamp\"", "language string = \"materialx\"");
+    holds(described, "shader \"/Glow/lamp\"", "base_weight float = 0");
+    holds(described, "shader \"/Glow/lamp\"", "emission_luminance float = 2");
+
+    // the wall gives the document's orange, which only its node graph holds
+    host.fill(0.5F);
+    BOOST_REQUIRE(host.converge());
+    const std::vector<float> values = host.floats();
+    for (std::size_t pixel = 0; pixel < values.size() / 4; pixel++) {
+        BOOST_TEST(values[pixel * 4] > 0.0F);
+        BOOST_TEST(values[(pixel * 4) + 1] < values[pixel * 4]);
+        BOOST_TEST(values[(pixel * 4) + 2] < values[(pixel * 4) + 1]);
+    }
+
+    boost::system::error_code ignored;
+    boost::filesystem::remove_all(directory, ignored);
+}
+
 // moya:materialSpace names the space of a material's colour that names none, and a legacy
 // network's typeName: parameter gives its parameter's value type
 BOOST_AUTO_TEST_CASE(hydra_the_material_space_setting_names_an_unnamed_colour_test) {

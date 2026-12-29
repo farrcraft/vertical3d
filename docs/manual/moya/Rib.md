@@ -238,7 +238,7 @@ Attributes belong to the objects that follow, until a block ends or the attribut
 | `Sphere radius zmin zmax thetamax` | A sphere cut to the heights zmin to zmax and swept through thetamax degrees |
 | `Cone`, `Cylinder`, `Hyperboloid`, `Paraboloid`, `Disk`, `Torus` | RI's other quadrics, as RI defines each |
 | `Points params` | A small sphere at each point of `"P"`, as wide as `"width"` or `"constantwidth"` gives, or 1 |
-| `Curves "type" [counts] "wrap" params` | Ribbons along lines or cubic curves. See [Curves.md](Curves.md) |
+| `Curves "type" [counts] "wrap" params` | Ribbons along lines or cubic curves, or tubes with `"constant string profile" ["round"]`. See [Curves.md](Curves.md) |
 | `Volume "blobbydso:impl_openvdb" [bound] [0 0 0] params` | Smoke, a cloud or fire from an OpenVDB file. `"constant string[2] blobbydso:stringargs" ["file.vdb" "density"]` names the file and its density grid, and each `"varying float name" []` another grid the material reads by its name. With no volume's `Bxdf`, the density grid scatters light |
 | `ObjectBegin handle`, `ObjectEnd` | Keeps the geometry between them as an object, in its own space, and draws none of it there |
 | `ObjectInstance handle` | Places the object at the current transformation, with the current material |

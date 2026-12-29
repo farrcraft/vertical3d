@@ -501,6 +501,12 @@ written in OSL. A material of neither is logged, and has no terminal.
 - **A material prim is a `material` object** of its path. Its `surface`, `displacement` and
   `volume` name the nodes the network's terminals of those names name, with their outputs. A
   terminal of another name is logged and left out.
+- **A stage may reference a material of a `.mtlx` document**, as
+  `@looks/wood.mtlx@</MaterialX/Materials/wood>`. OpenUSD's `usdMtlx` plugin opens the document
+  as a layer, and the delegate reads the material as any other. The port builds the plugin, and it
+  is copied beside each program with OpenUSD's others. The plugin gives the material an input for
+  each input of its surface, and connects the two. An input set on the referencing prim therefore
+  replaces the document's, and one set on the surface's prim is not read.
 - **A node written in OSL is a `shader` of language `osl`**, whose `shader` is its file. UsdShade
   names such a shader by its source: an `info:implementationSource` of `sourceAsset` and an
   `info:osl:sourceAsset`, whose source type may be written in any case, or an `info:sourceAsset`
@@ -861,14 +867,14 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   index over an in-memory stage's scene index with a render pass, as an application with no
   `hdx` tasks does. It calls `ApplyPendingUpdates()` on the stage's scene index, `Sync()` on the
   pass, then `SyncAll()`, then `Execute()`, until the pass converges.
-- **A case goes in the file for what the delegate reads.** The files are in
-  `moya/hydra/tests/`. `CamerasTest.cxx` holds cameras, the pass's framing and the options a
-  settings prim gives. `GeometryTest.cxx` holds meshes, curves, points, implicit surfaces and
-  instancers. `MotionTest.cxx` holds what is sampled over the shutter. `MaterialsTest.cxx` holds
-  material networks and `moya:materialSpace`. `LightsTest.cxx` holds lights and their links, and
-  `VolumesTest.cxx` volumes and their fields. `SettingsTest.cxx` holds render products, vars,
-  bound AOVs and the settings that change the beauty. `EditsTest.cxx` holds edits made while
-  rendering and the device setting. `PluginTest.cxx` holds finding the plugin, its
+- **A case goes in the file for what the delegate reads.** The files are in `moya/hydra/tests/`.
+  `CamerasTest.cxx` holds cameras, the pass's framing and the options a settings prim gives.
+  `GeometryTest.cxx` holds meshes, curves, points, implicit surfaces and instancers.
+  `MotionTest.cxx` holds what is sampled over the shutter. `MaterialsTest.cxx` holds material
+  networks, a referenced `.mtlx` document and `moya:materialSpace`. `LightsTest.cxx` holds lights
+  and their links, and `VolumesTest.cxx` volumes and their fields. `SettingsTest.cxx` holds render
+  products, vars, bound AOVs and the settings that change the beauty. `EditsTest.cxx` holds edits
+  made while rendering and the device setting. `PluginTest.cxx` holds finding the plugin, its
   exports and the delegate's lifetime. `Hosted.h` holds the host the cases drive and the readers
   of a description.
 - **A described case renders nothing.** It syncs, asks for `moya:describe`, and executes the pass
@@ -972,15 +978,14 @@ Background: [ADR-0280](../adr/offline/0280-offline-the-hydra-delegate-is-built-f
   texture an RI surface names is an `asset` input, which USD resolves against its layer, where
   RIB searches `Option "searchpath" "texture"` for it. A `Bxdf` that names a VDF is a material's
   `volume` terminal of an `ND_volume` node that its VDF feeds, as the RIB client makes it. A
-  material of a MaterialX document is its network written out as shader prims, since the port
-  builds no `usdMtlx` file format to reference the document by. RIB's
-  `Attribute "shade" "intersectpriority"` is `primvars:moya:priority`, and RIB's curves, which
-  are ribbons that face the ray, say `primvars:moya:profile` of `flat`. RIB's `Display` is a
-  render product of its file, and each `DisplayChannel` a render var. A `PxrCryptomatte`
-  sample filter is a product of a var of `crypto_object` or `crypto_material`, and a
-  `deepexr` display a product of the type `deepRaster`. RIB's `Option "moya" "denoise"` is
-  the settings prim's `moya:denoise`. A light's `lightGroup` is a string `lightGroup`
-  attribute.
+  material of a MaterialX document is its network written out as shader prims, though a stage can
+  also reference the document, as [Materials](#materials) says. RIB's
+  `Attribute "shade" "intersectpriority"` is `primvars:moya:priority`, and RIB's curves of no
+  `"profile"`, which are ribbons that face the ray, say `primvars:moya:profile` of `flat`. RIB's
+  `Display` is a render product of its file, and each `DisplayChannel` a render var. A
+  `PxrCryptomatte` sample filter is a product of a var of `crypto_object` or `crypto_material`, and
+  a `deepexr` display a product of the type `deepRaster`. RIB's `Option "moya" "denoise"` is the
+  settings prim's `moya:denoise`. A light's `lightGroup` is a string `lightGroup` attribute.
 - **What the two descriptions say alike is not a difference.** A field of view is a screen at
   90 degrees, and an RI surface its definition. An RI surface's `Cs` and `Os` of 1, which RIB's
   graphics state always gives, are left out of both, since an unset input renders as 1. A
