@@ -118,7 +118,7 @@ std::vector<flat::Attachment> Attachments::of(const std::vector<Place>& places) 
             if (std::holds_alternative<rig::attachment::LinkedMesh>(read) != linked) {
                 continue;
             }
-            Shaped shape = std::visit([this, &place](const auto& kind) { return shapeOf(kind, place); }, read);
+            Shaped shape = std::visit([this, &place](const auto& kind) { return this->shapeOf(kind, place); }, read);
             if (shape) {
                 if (const auto used = usable(*shape); !used) {
                     shape = std::unexpected(used.error());

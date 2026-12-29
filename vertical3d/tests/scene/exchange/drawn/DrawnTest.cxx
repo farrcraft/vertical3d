@@ -62,6 +62,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -240,19 +241,19 @@ struct Moved : v3d::editor::test::CutOut {
     Joint hand;
 };
 
-const interchange::Node& nodeOf(const interchange::Scene& made, const std::string& name) {
+const interchange::Node& nodeOf(const interchange::Scene& made, std::string_view name) {
     const auto found = std::ranges::find(made.nodes, name, &interchange::Node::name);
     BOOST_REQUIRE_MESSAGE(found != made.nodes.end(), name);
     return *found;
 }
 
-const interchange::Mesh& meshOf(const interchange::Scene& made, const std::string& name) {
+const interchange::Mesh& meshOf(const interchange::Scene& made, std::string_view name) {
     const interchange::Node& node = nodeOf(made, name);
     BOOST_REQUIRE_MESSAGE(node.mesh, name);
     return made.meshes[*node.mesh];
 }
 
-bool keyed(const interchange::Scene& made, const std::string& name, Path path) {
+bool keyed(const interchange::Scene& made, std::string_view name, Path path) {
     const std::size_t node = static_cast<std::size_t>(&nodeOf(made, name) - made.nodes.data());
     return std::ranges::any_of(made.channels, [&](const interchange::Channel& each) { return each.node == node && each.path == path; });
 }
