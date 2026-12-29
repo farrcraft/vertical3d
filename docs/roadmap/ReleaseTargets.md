@@ -73,8 +73,8 @@ production milestone changes the editor.
 | 0.11.0 | M11, then M20's editor half | What the two projects have reported |
 | 0.12.0 on | What the two projects report | What the two projects report |
 
-- **0.4.0** also needs FreeType's download fixed, as [TODO.md](../TODO.md#build) describes, because
-  a release builds every package from source. A candidate is tagged first.
+- **0.4.0** tags a candidate first. A release builds every package from source, so the candidate
+  also shows that every package can still be downloaded.
 - **0.5.0** may end before MoyaMetal does. If lane 1's four milestones take too long, M8 moves to
   0.6.0, ahead of CO6.
 - **0.12.0 on** is as many releases as the projects need. Each fixes what they report while the film
