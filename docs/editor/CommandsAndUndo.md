@@ -115,6 +115,13 @@ if any. [Scene.md](Scene.md#binding-a-skin) says what each does. `command/skin/H
 commands share that change the skins of other items along with something else: a deleted joint, and
 a weight group that is renamed or taken out.
 
+A change to a mesh's blend shapes or their targets records one `command::blend::Change`. Its
+functions `hold()`, `release()`, `add()`, `from()`, `use()`, `rename()` and `remove()` each make
+one, and refuse and report no change in the same way. The command holds the geometry's parts and
+attributes from before the change and from after it, and the whole stack of each item it changes. A
+removal keeps the curves of the blend shapes that go, and undo puts them back.
+[Scene.md](Scene.md#blend-shapes) says what each does.
+
 A change to a mesh's weight groups or weights records one `command::weight::Change`. The functions
 of `command/weight/Groups.h`, `Points.h` and `Paint.h`, and `automatic()` of
 `command/skin/Automatic.h`, each make one and leave the scene as it is. They refuse and report no
@@ -233,6 +240,7 @@ what several classes read from a script's arguments: the items, the parts, the k
 | `EditCommands` | The other `create::*`, `edit::duplicate`, `edit::remove`, `timeline::set`, `timeline::delete_keys`, `timeline::auto_key`, `transform::poly::*`, `edit::undo` and `edit::redo` |
 | `MaterialCommands` | `material::*` |
 | `deform::DeformerCommands` | The other `deform::*` |
+| `deform::BlendCommands` | `blend::*` |
 | `deform::SkinCommands` | `deform::bind`, `deform::unbind`, `deform::map_group` and `deform::skin_method` |
 | `rig::JointCommands` | `create::joint`, `create::joint_2d` and `joint::*` |
 | `rig::WeightCommands` | The other `weight::*`, `select::weight_group` and `select::unweighted` |

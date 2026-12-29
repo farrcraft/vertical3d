@@ -984,7 +984,9 @@ Outcome Document::record(command::Stack* history, const command::Modelled& model
         return v3d::type::fail(said.name + ": " + modelled.error().reason);
     }
     history->push(*modelled);
-    return Done{ .message = said.done, .undoable = true };
+    const std::size_t targets = (*modelled)->targets();
+    const std::string carried = targets == 0 ? "" : ", and carried " + counted(targets, "blend shape target", "blend shape targets");
+    return Done{ .message = said.done + carried, .undoable = true };
 }
 
 };  // namespace v3d::editor::document

@@ -3,8 +3,6 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include "Scenes.h"
-
 #include <api/brep/BRep.h>
 #include <api/brep/Primitives.h>
 #include <api/brep/weight/Groups.h>
@@ -15,6 +13,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Scene.h>
+#include <vertical3d/tests/store/Scenes.h>
 
 #include <expected>
 #include <string>

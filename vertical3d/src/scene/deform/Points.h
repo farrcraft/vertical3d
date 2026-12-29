@@ -23,9 +23,10 @@ std::vector<glm::vec3> pointsOf(const v3d::brep::BRep& geometry);
 /**
  * A copy of a geometry with its points moved.
  *
- * It has the same parts, attributes and slots, under the same numbers. Each face with a moved point
- * takes the normal its points give. A corner's own normal is held relative to the faces round it,
- * so it follows them. A face squashed flat keeps the normal it had.
+ * It has the same parts, attributes and slots, under the same numbers. It has none of the blend
+ * shapes' targets and no held shape, which are measured from the points as they were. Each face
+ * with a moved point takes the normal its points give. A corner's own normal is held relative to
+ * the faces round it, so it follows them. A face squashed flat keeps the normal it had.
  *
  * @param points one for each vertex, in the vertices' order
  **/

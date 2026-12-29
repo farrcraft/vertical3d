@@ -20,6 +20,12 @@ bool Kind::binds() const noexcept {
 
 /**
  **/
+bool Kind::blends() const noexcept {
+    return false;
+}
+
+/**
+ **/
 std::vector<Reference> Kind::references(const Deformer& /*deformer*/) const {
     return {};
 }

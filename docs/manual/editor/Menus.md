@@ -126,6 +126,9 @@ changes to the Vertex mask, and selects the points of the selected mesh that are
 | Paint Weights > Stronger, Weaker | Shift+], Shift+[ | Makes the brush stronger or weaker |
 | Skin > Bind to Joints | | Binds the selected mesh to the selected joints, and every joint beneath them, where they stand now |
 | Skin > Unbind | | Lets the mesh go from its joints. It keeps its weights for the next bind |
+| Blend Shape > Hold Shape | | Keeps the selected mesh's shape, before an edit that is to become a target |
+| Blend Shape > Release Shape | | Lets go of the kept shape. The points stay where they are |
+| Blend Shape > Add Target | | Makes a blend shape of what changed since the shape was held |
 | Figure Slot > Add | | Adds an empty slot to the selected 2D joint, in front of the figure's others |
 | Figure Slot > Duplicate | | Copies the chosen slot and its parts, directly in front of it |
 | Figure Slot > Remove | | Removes the chosen slot and its parts |

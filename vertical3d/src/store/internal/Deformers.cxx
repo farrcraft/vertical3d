@@ -5,6 +5,7 @@
 
 #include "Deformers.h"
 
+#include <api/brep/BRep.h>
 #include <api/database/Binder.h>
 #include <api/database/Columns.h>
 #include <api/database/Database.h>
@@ -15,6 +16,7 @@
 #include <vertical3d/src/scene/deform/Kinds.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/store/internal/Inserts.h>
@@ -131,7 +133,7 @@ std::expected<scene::deform::Skinning, v3d::type::Failure> readSkinning(const bo
 }
 
 /**
- * Fill a deformer's numbers and what it follows from its payload.
+ * Fill a deformer's numbers, and what it follows or adds, from its payload.
  *
  * @param deformer with its kind
  **/
@@ -143,8 +145,21 @@ std::expected<void, v3d::type::Failure> decode(const std::string& text, std::int
     }
     const boost::json::object& payload = parsed.as_object();
     const bool follows = version >= SKINNING && deformer->kind->binds();
-    if (auto held = follows ? exactly(payload, { "numbers", "skinning" }) : exactly(payload, { "numbers" }); !held) {
+    std::vector<std::string> names{ "numbers" };
+    if (follows) {
+        names.emplace_back("skinning");
+    }
+    if (deformer->kind->blends()) {
+        names.emplace_back("target");
+    }
+    if (auto held = exactly(payload, names); !held) {
         return held;
+    }
+    if (deformer->kind->blends()) {
+        if (!payload.at("target").is_string()) {
+            return v3d::type::fail("its target is not a name");
+        }
+        deformer->target = word(payload.at("target"));
     }
     return readNumbers(*deformer->kind, payload.at("numbers")).and_then([&](const scene::deform::Kind::Numbers& numbers) {
         deformer->numbers = numbers;
@@ -153,18 +168,35 @@ std::expected<void, v3d::type::Failure> decode(const std::string& text, std::int
 }
 
 /**
+ * The item a document holds of an id, or the end of its items.
+ **/
+auto numbered(const Loaded& loaded, std::int64_t id) {
+    return std::ranges::find(loaded.items, id, [](const auto& each) { return each->documentId(); });
+}
+
+/**
+ * Whether the target a deformer adds is one of the mesh it bends. An empty name is none.
+ **/
+std::expected<void, v3d::type::Failure> added(const Loaded& loaded, const std::string& target, std::int64_t item) {
+    const v3d::brep::BRep& geometry = *scene::item::as<scene::item::Mesh>(*numbered(loaded, item))->geometry();
+    if (!target.empty() && scene::deform::targetNamed(geometry.attributes(), target) == nullptr) {
+        return v3d::type::fail("its mesh has no blend shape target called " + target);
+    }
+    return {};
+}
+
+/**
  * Whether what a deformer follows is in the document: the joints it names, and the weight groups of
  * the mesh it bends.
  **/
 std::expected<void, v3d::type::Failure> followed(const Loaded& loaded, const scene::deform::Skinning& skinning, std::int64_t item) {
-    const auto numbered = [&loaded](std::int64_t id) { return std::ranges::find(loaded.items, id, [](const auto& each) { return each->documentId(); }); };
     for (const scene::deform::Skinning::Bind& bind : skinning.binds) {
-        const auto joint = numbered(bind.joint);
+        const auto joint = numbered(loaded, bind.joint);
         if (joint == loaded.items.end() || (*joint)->kind() != scene::item::Item::Kind::Joint) {
             return v3d::type::fail("it binds the weight group " + bind.group + " to what is not a joint");
         }
     }
-    return scene::deform::fits(skinning, *scene::item::as<scene::item::Mesh>(*numbered(item))->geometry());
+    return scene::deform::fits(skinning, *scene::item::as<scene::item::Mesh>(*numbered(loaded, item))->geometry());
 }
 
 /**
@@ -207,6 +239,7 @@ std::expected<void, v3d::type::Failure> readRow(const v3d::database::Statement& 
     }
     scene::deform::Deformer deformer{ .id = id, .name = name, .kind = known, .on = on };
     return decode(payload, version, &deformer).and_then([&]() { return followed(*loaded, deformer.skinning, item); })
+        .and_then([&]() { return added(*loaded, deformer.target, item); })
         .and_then([&]() -> std::expected<void, v3d::type::Failure> {
             owner->second.add(deformer);
             if (!owner->second.valid()) {
@@ -289,6 +322,9 @@ bool storeDeformers(Inserts* inserts, const scene::item::Item& item) {
         boost::json::object payload{ { "numbers", numbers } };
         if (deformer.kind->binds()) {
             payload["skinning"] = encoded(deformer.skinning);
+        }
+        if (deformer.kind->blends()) {
+            payload["target"] = deformer.target;
         }
         return v3d::database::Binder(&inserts->deformer).integer(deformer.id).integer(item.documentId()).integer(position++).text(deformer.name)
             .text(deformer.kind->name()).integer(deformer.on ? 1 : 0).integer(store::Scene::DEFORMER_VERSION).text(boost::json::serialize(payload)).run();

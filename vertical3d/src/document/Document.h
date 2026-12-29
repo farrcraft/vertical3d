@@ -13,6 +13,7 @@
 #include <api/type/camera/Profile.h>
 #include <vertical3d/src/command/Attribute.h>
 #include <vertical3d/src/command/Command.h>
+#include <vertical3d/src/command/blend/Change.h>
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/figure/Change.h>
 #include <vertical3d/src/command/figure/Meshes.h>
@@ -393,6 +394,12 @@ class Document final {
     Outcome deform(const command::skin::Change::Made& made);
 
     /**
+     * Do a change to a mesh item's blend shapes or to the targets of its geometry, which one of
+     * command::blend::Change's functions made, as one change.
+     **/
+    Outcome deform(const command::blend::Change::Made& made);
+
+    /**
      * Do a change to a geometry's weight groups or to its points' weights, which one of the
      * functions of command::weight made, as one change, for every item that shares the geometry.
      **/
@@ -401,7 +408,8 @@ class Document final {
     /**
      * The modelling operations, on the scene's selected parts: split the selected edges at their
      * middles, split a face between its two selected vertices, merge the selected vertices,
-     * and extrude or inset the selected faces.
+     * and extrude or inset the selected faces. Each carries the blend shapes' targets of the
+     * geometry it changes, and says how many it carried.
      **/
     Outcome splitEdges();
     Outcome splitFace();

@@ -92,7 +92,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | | `kind` | The name of its kind |
 | | `enabled` | 1 when it is on, and 0 when it is off |
 | | `type_version` | The version of its payload, `store::Scene::DEFORMER_VERSION`, which is 2 |
-| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. A skin's also has `skinning`: its `method`, `linear` or `dual_quaternion`, and its `binds`, each with a `group`, the document id of its `joint` and a `matrix` of twelve numbers, the first three rows of each column in turn. The table checks that it is JSON |
+| | `payload` | A JSON object whose `numbers` holds one number for each of its kind's settings, by the setting's name. A skin's also has `skinning`: its `method`, `linear` or `dual_quaternion`, and its `binds`, each with a `group`, the document id of its `joint` and a `matrix` of twelve numbers, the first three rows of each column in turn. A blend shape's also has `target`, the name of the target it adds, or an empty one for none. The table checks that it is JSON |
 | `images` | `id` | The image file's id, a UUID as text in lower case, the primary key |
 | | `name` | What the image file is called |
 | | `type_version` | The version of its payload, which is 1, as is that of each table below but `skins`, which is 2 |
@@ -243,6 +243,7 @@ caller's bug and throws `std::invalid_argument`.
   has one outside the setting's range
 - a skin binds what is not a [joint](Scene.md#joints), a weight group its mesh's geometry does not
   have, or one group twice, or its method is not one of the two
+- a blend shape's target is not one its mesh's geometry has
 - an image file's id is not a UUID in lower case, or its path is empty
 - an image file's size or its pixels to a unit are not above zero, or a part's rectangle is not
   within the size
@@ -658,7 +659,8 @@ directions that hold the most, and as few as both distances allow. A direction t
 both ways is two targets, because Blender holds an imported weight between 0 and 1.
 
 `Baking` tells the exporter which of the two a format takes, and which kinds of deformer are blend
-shapes. The editor has no such kind, so it gives none.
+shapes. `Document::exportScene()` gives none, so the editor's own [blend
+shapes](Scene.md#blend-shapes) are baked.
 
 #### Skins in an export
 

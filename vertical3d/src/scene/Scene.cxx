@@ -10,6 +10,7 @@
 #include <api/material/Id.h>
 #include <api/material/Material.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/deform/Blend.h>
 #include <vertical3d/src/scene/deform/Kinds.h>
 #include <vertical3d/src/scene/deform/Skin.h>
 #include <vertical3d/src/scene/deform/Stack.h>
@@ -111,6 +112,7 @@ void Scene::walk(const Walk& walk, const boost::shared_ptr<item::Item>& item) {
  **/
 Scene::Scene() {
     kinds_.add(boost::make_shared<deform::Skin>());
+    kinds_.add(boost::make_shared<deform::Blend>());
     revise();
 }
 

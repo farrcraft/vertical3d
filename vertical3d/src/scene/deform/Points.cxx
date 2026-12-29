@@ -15,9 +15,12 @@
 #include <api/brep/weight/Influence.h>
 
 #include <cstddef>
+#include <string>
 #include <type_traits>
 #include <variant>
 #include <vector>
+
+#include "Targets.h"
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -40,6 +43,10 @@ std::vector<glm::vec3> pointsOf(const v3d::brep::BRep& geometry) {
  **/
 boost::shared_ptr<const v3d::brep::BRep> moved(const v3d::brep::BRep& geometry, const std::vector<glm::vec3>& points) {
     const boost::shared_ptr<v3d::brep::BRep> shape = boost::make_shared<v3d::brep::BRep>(geometry);
+    for (const std::string& target : targetsOf(geometry.attributes())) {
+        removeTarget(&shape->attributes(), target);
+    }
+    releaseShape(&shape->attributes());
     std::vector<bool> turned(shape->faceCount(), false);
     for (v3d::brep::Index edge = 0; edge < shape->edgeCount(); ++edge) {
         const v3d::brep::Index face = shape->edge(edge)->face();

@@ -5,8 +5,10 @@
 
 #include "Topology.h"
 
+#include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -51,6 +53,16 @@ void Topology::redo() {
  **/
 std::string Topology::name() const {
     return name_;
+}
+
+/**
+ **/
+std::size_t Topology::targets() const {
+    std::size_t count = 0;
+    for (const Change& change : changes_) {
+        count += scene::deform::targetsOf(change.after.attributes).size();
+    }
+    return count;
 }
 
 };  // namespace v3d::editor::command

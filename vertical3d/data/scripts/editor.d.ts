@@ -1,6 +1,15 @@
 // The commands a script can run in the editor. The editor writes this file from its own
 // commands, and a test checks the two agree.
 
+declare namespace blend {
+    function add(args?: { item?: string; source?: string; name?: string }): void;
+    function hold(args?: { item?: string }): void;
+    function release(args?: { item?: string }): void;
+    function remove(args?: { item?: string; target?: string }): void;
+    function rename(args?: { item?: string; target?: string; name?: string }): void;
+    function use(args?: { item?: string; deformer?: string; target?: string }): void;
+}
+
 declare namespace brush {
     function add(): void;
     function on(): void;

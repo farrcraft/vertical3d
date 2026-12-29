@@ -23,9 +23,10 @@ namespace v3d::editor::scene::node {
  * Makes the geometry a mesh item shows, by running its deformers in order on the points of the
  * geometry it holds. With no deformer on, it is the geometry the item holds, and not a copy.
  *
- * A deformed copy has the same parts, attributes and slots, under the same numbers. Each face with
- * a moved point takes the normal its points give. A corner's own normal is held relative to the
- * faces round it, so it follows them.
+ * A deformed copy has the same parts, attributes and slots, under the same numbers, but for the
+ * targets of blend shapes and a held shape, which are left out. Each face with a moved point takes
+ * the normal its points give. A corner's own normal is held relative to the faces round it, so it
+ * follows them.
  *
  * A deformer that refers to other results is given those the node reads for it.
  **/

@@ -25,6 +25,7 @@ struct Deformer final {
     bool on = true;                         /**< whether it moves the mesh **/
     Kind::Numbers numbers{};                /**< one for each of its kind's settings **/
     Skinning skinning{};                    /**< what a Skin follows. Other kinds do not read it **/
+    std::string target{};                   /**< the target of the geometry a Blend adds, or empty for none. Other kinds do not read it **/
 
     bool operator==(const Deformer& other) const = default;
 };

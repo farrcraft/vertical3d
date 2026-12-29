@@ -225,6 +225,27 @@ slot, choose Select > Vertex and drag its points as a mesh's. Select > Handle do
 handles of a path. `region.bind()`, `region.unbind()` and `region.weigh()` work on a clip, a
 bounding box and a path as on a mesh.
 
+## Blend a mesh between shapes
+
+These lines keep the shape of the mesh `Face`, move a point, make a target of the change and show
+half of it:
+
+```
+blend.hold({ item: "Face" });
+transform.poly.move({ parts: ["Face.v[0]"], offset: [0, 0.1, 0] });
+blend.add({ item: "Face", name: "Smile" });
+deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
+```
+
+| Command | What it does |
+|---|---|
+| `blend.hold()` | Keeps the shape of the mesh `item` before an edit |
+| `blend.release()` | Lets go of the kept shape. The points stay where they are |
+| `blend.add()` | Makes a target called `name` from the edit, or from the mesh `source` |
+| `blend.use()` | Has the blend shape `deformer` add a `target`, or adds a new blend shape for it |
+| `blend.rename()` | Gives a `target` another `name` |
+| `blend.remove()` | Removes a `target` and the blend shapes that add it |
+
 ## Bind a mesh to a skeleton
 
 These lines make two joints, bind the mesh `Body` to them and turn one, which bends the mesh:

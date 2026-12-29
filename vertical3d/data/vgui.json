@@ -191,6 +191,15 @@
                   ]
                 },
                 {
+                  "label": "Blend Shape",
+                  "type": "submenu",
+                  "items": [
+                    { "label": "Hold Shape", "type": "action", "context": "blend", "command": "hold" },
+                    { "label": "Release Shape", "type": "action", "context": "blend", "command": "release" },
+                    { "label": "Add Target", "type": "action", "context": "blend", "command": "add" }
+                  ]
+                },
+                {
                   "label": "Figure Slot",
                   "type": "submenu",
                   "items": [

@@ -8,6 +8,7 @@
 #include <api/brep/BRep.h>
 #include <vertical3d/src/scene/Scene.h>
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -47,6 +48,11 @@ class Topology final : public Command {
     void undo() override;
     void redo() override;
     std::string name() const override;
+
+    /**
+     * @return how many blend shape targets the meshes hold after the operation
+     **/
+    std::size_t targets() const;
 
  private:
     boost::shared_ptr<scene::Scene> scene_;

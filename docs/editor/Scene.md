@@ -1334,8 +1334,8 @@ two items that share one geometry each bend it by their own.
   The shape is computed again when one of them changes. A deformer that is off still refers to
   what it does when it is on.
 - **`Scene::kinds()` holds the kinds there are**, by name. `Scene::clear()` keeps them. A new scene
-  has one, the [skin](#skins). A document that holds a deformer of a kind the scene does not have is
-  refused.
+  has two, the [skin](#skins) and the [blend shape](#blend-shapes). A document that holds a deformer
+  of a kind the scene does not have is refused.
 - **`Scene::deformers(id, stack)` gives an item its stack.** It takes out the curves of a deformer
   the item no longer has. It refuses a stack that would make the item's shape from itself, through
   any number of other items. `Scene::bendable()` gives the reason, which names those items.
@@ -1351,7 +1351,8 @@ as an `evaluation::Shape`:
 - **With no deformer on, it is the geometry the item holds**, and nothing is copied. An edit made in
   place after the evaluation then shows in it.
 - **Otherwise it is a copy with the points moved**, which never changes. Its parts have the same
-  numbers, so UVs, colours, creases, slots and a selection stay where they are.
+  numbers, so UVs, colours, creases, slots and a selection stay where they are. It has none of the
+  geometry's blend shape targets, and no held shape.
 - **Normals follow the points.** Each face with a moved point takes the normal its points give. A
   corner's custom normal is held relative to the faces round it, so it turns with them. A face
   squashed flat keeps the normal it had.
@@ -1373,6 +1374,52 @@ geometry the item holds:
   [Component selection](PickingAndManipulators.md#component-selection) describes.
 - **What describes or saves the item.** The panels count its parts and name its slots, and the
   document writes it.
+
+Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
+
+### Blend shapes
+
+A blend shape is a deformer of the kind `blendshape`, `deform::Blend`. It adds one **target** to the
+mesh's points: an offset for each point, times the blend shape's `weight`. The weights of several
+blend shapes therefore add. A weight is from -10 to 10, starts at 0, and can be keyed like any
+deformer's number.
+
+- **A target belongs to the geometry, and its weight to the item.** Every item that shows the
+  geometry can blend with its targets, each by its own weights. `Deformer::target` names the target
+  a blend shape adds. One that names none moves nothing.
+- **A target is an attribute** on the geometry's points, of the type `Float3`, whose name is
+  `target.` and the target's own. The functions in `src/scene/deform/Targets.h` read and change
+  them. A document saves targets with the geometry's other attributes.
+- **An offset is measured from the points the item holds**, in its own space. Moving a point of the
+  geometry moves it in every blended shape too.
+- **An edit of the parts carries every target.** A [modelling operation](#modelling-operations)
+  gives a new point an offset by the rules it gives any attribute, so the wall of an extruded face
+  moves with the face. What the operation says includes how many targets it carried. No operation
+  drops one.
+
+Each change below is one `command::blend::Change`, done by `Document::deform()`.
+[Scripting.md](Scripting.md#blend-shapes) has the commands, and Modify > Blend Shape the first
+three:
+
+- **`hold()` holds the shape** of a geometry before an edit. It is where every point is, kept as the
+  attribute `held shape`, so a document saves it and an edit of the parts carries it. A geometry
+  holds one shape, and holding again replaces it. `release()` lets go of it, and the points stay
+  where they are.
+- **`add()` makes a target of the edit** since the shape was held. The points go back to the held
+  shape, and the item is given a blend shape with a weight of 1. It therefore looks as it did. Any
+  other item that shows the geometry loses the edit until it blends with the target.
+- **`from()` makes a target of another mesh item**, from the shape that item shows at the current
+  frame. The two must have the same faces, of the same points under the same numbers, as a duplicate
+  has. Where the items stand does not matter. The weight is 0, so the item looks as it did.
+- **`use()` has an item's blend shape add another target** of its geometry, or gives the item a new
+  blend shape for one, with a weight of 0.
+- **`rename()` renames a target**, and every blend shape that adds it follows.
+- **`remove()` takes a target out**, with every blend shape that adds it in every item that shows
+  the geometry, and their curves. `command::Deform::remove()` takes one blend shape out and leaves
+  its target.
+
+A new blend shape runs after the item's other blend shapes and before its first deformer of another
+kind. A skin or a lattice then bends the blended points.
 
 Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 

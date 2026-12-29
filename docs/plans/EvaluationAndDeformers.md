@@ -89,7 +89,8 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [6c](#step-6--every-reader-takes-evaluated-geometry) | The exports take evaluated geometry | `src/scene/exchange` | 0333 | done |
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | done |
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | done |
-| [9](#step-9--blend-shapes) | Blend shapes | `src/scene`, `src/command`, `api/interchange` | 0331, 0333, 0352 | open |
+| [9a](#step-9--blend-shapes) | Blend shapes in the scene, the document and the commands | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | done |
+| [9b](#step-9--blend-shapes) | Blend shapes read from files and exported | `src/scene/exchange`, `src/command`, `api/interchange` | 0333, 0352 | open |
 | [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | open |
 | [11](#step-11--the-wrap) | The wrap | `src/scene`, `src/command` | 0331 | open |
 | [12](#step-12--the-stack-in-the-panels) | The stack in the panels | `src/control` | — | open |
@@ -110,7 +111,8 @@ Paths without a root are under `vertical3d/`.
 2 ADR and 6 ──> M7, joints and skins ──> Cut-Out Authoring, CO1
 ```
 
-Step 6 is three parts: 6a and 6b, and then 6c, which needs both. Steps 1 and 2 depend on nothing.
+Step 6 is three parts: 6a and 6b, and then 6c, which needs both. Step 9 is two parts, and 9b needs
+9a. Steps 1 and 2 depend on nothing.
 The core needs record 0331. Curves and parenting move onto it before the stack does, so the stack
 is built on an evaluator that already gives every existing result. The readers need geometry in
 the evaluation, which step 5 puts there. Step 5 brings a stack whose only deformers are the tests'
@@ -379,7 +381,7 @@ values, undo, saving and migration, and two items that share a geometry and defo
 * `store/internal/Deformers` reads and writes the rows. `command/Deform` is the undoable change.
   `app/deform/DeformerCommands` holds the `deform::*` commands.
 
-The cases are in `vertical3d/tests`: `scene/deform/`, `store/DeformersTest.cxx` and
+The cases are in `vertical3d/tests`: `scene/deform/`, `store/internal/DeformersTest.cxx` and
 `app/deform/DeformerCommandsTest.cxx`. Their two kinds of deformer are in `support/Deformers.h`.
 
 What the later steps build on:
@@ -654,10 +656,32 @@ What later steps build on:
 
 ### Step 9 — Blend shapes
 
+**9a. The deformer.** It is evaluated, saved, and made and changed by command.
+
 * **A target is an offset for each point it moves**, with a name and a keyable weight. Weights
   add.
 * **A target is made from another mesh** of the same numbering, or from the current shape after an
   edit. An edit that changes the numbering carries the targets or drops them, and says which.
+
+Cases blend two targets, key a weight, save and read a document, and run each command from a script
+with undo.
+
+**State of 9a, 2026-12-28: done.** The rules are in
+[Scene.md](../editor/Scene.md#blend-shapes) and [Scripting.md](../editor/Scripting.md#blend-shapes).
+No operation drops a target. The code is `scene/deform/Blend` and `Targets`,
+`command/blend/Change`, `document/Blends.cxx`, `app/deform/BlendCommands` and
+`store/internal/Deformers.cxx`. 9b and step 12 build on these:
+
+* **`Kind::blends()` says that a kind adds a target**, and `Deformer::target` names it. The export
+  gives `Baking::blends` nothing yet, so a blend shape is baked until 9b.
+* **`carry()` in `scene/exchange/Exporter.cxx` writes every attribute.** Until 9b leaves them out, a
+  file holds the targets and a held shape as plain attributes.
+* **An import adds a target with `deform::addTarget()`**, and a blend shape with `Deformer::target`.
+* **`blend::add` with a `source` is on no menu**, because a selection has no order that says which
+  mesh is copied. The panel of step 12 can name it.
+
+**9b. Files.**
+
 * **glTF's morph targets and keyed weights are read in** through the neutral scene, and written
   back. Blend shapes are written to USD as ADR-0333 says.
 * **A blend shape that runs after a skin is written beneath it**, in glTF and USD.
@@ -674,9 +698,10 @@ What later steps build on:
   * One note for each item gives the greatest distance over the frames, with all its blend shapes.
   * Skins in an export in [Files.md](../editor/Files.md#skins-in-an-export) then states the rule.
 
-Cases blend two targets, key a weight, round-trip through glTF, and read a file Blender exported.
-Others export two blend shapes after one skin with their greatest weights at different frames, and
-one over a joint scaled to nothing. They hold each target at its frame, and the note's distance.
+Cases round-trip two targets and a keyed weight through glTF and USD, and read a file Blender
+exported. Others export two blend shapes after one skin with their greatest weights at different
+frames, and one over a joint scaled to nothing. They hold each target at its frame, and the note's
+distance.
 
 ### Step 10 — The lattice
 

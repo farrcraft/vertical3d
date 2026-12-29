@@ -42,10 +42,11 @@ as a notice, as it does from a menu, and returns the refusal, which `run()` retu
 script is told what the command returned, whatever the journal lists.
 
 The commands a script can run are those of `EditCommands`, `MaterialCommands`, `DeformerCommands`,
-`SkinCommands`, `JointCommands`, `WeightCommands`, `BrushCommands`, `FigureCommands`,
-`PlaybackCommands` and `RenderCommands`, the select masks, the transform modes, `project::save`,
-`project::import_scene`, `project::export_scene` and `workspace::open`. A command that takes the
-whole event, such as a held camera move or an area's command, is not one, nor is a dialog's button.
+`SkinCommands`, `BlendCommands`, `JointCommands`, `WeightCommands`, `BrushCommands`,
+`FigureCommands`, `PlaybackCommands` and `RenderCommands`, the select masks, the transform modes,
+`project::save`, `project::import_scene`, `project::export_scene` and `workspace::open`. A command
+that takes the whole event, such as a held camera move or an area's command, is not one, nor is a
+dialog's button.
 
 | Command | Takes | Described in |
 |---|---|---|
@@ -89,6 +90,12 @@ whole event, such as a held camera move or an area's command, is not one, nor is
 | `deform::unbind` | `item`, `deformer` | [Skins](#skins) |
 | `deform::map_group` | `item`, `deformer`, `group`, `joint` | [Skins](#skins) |
 | `deform::skin_method` | `item`, `deformer`, `method` | [Skins](#skins) |
+| `blend::hold` | `item` | [Blend shapes](#blend-shapes) |
+| `blend::release` | `item` | [Blend shapes](#blend-shapes) |
+| `blend::add` | `item`, `source`, `name` | [Blend shapes](#blend-shapes) |
+| `blend::use` | `item`, `deformer`, `target` | [Blend shapes](#blend-shapes) |
+| `blend::rename` | `item`, `target`, `name` | [Blend shapes](#blend-shapes) |
+| `blend::remove` | `item`, `target` | [Blend shapes](#blend-shapes) |
 | `workspace::open` | `name` | below |
 | `create::group` | `items` | [Scene.md](Scene.md#hierarchy) |
 | `create::joint` | `parent`, `translation` | [Scene.md](Scene.md#joints) |
@@ -357,9 +364,10 @@ gives it to none.
 Each `deform::*` command changes the deformers of one mesh item, which
 [Scene.md](Scene.md#deformers) describes. The `item` left out is the one selected mesh, and the
 `deformer` left out is the item's only one. Each then fills its parameter. A command with neither
-one to take nor one named is refused. The editor has one kind, `skin`, and a skin that
-`deform::add` makes follows no joint until [it is bound](#skins). A caller can add other kinds to
-`Scene::kinds()`. None of these commands is on a menu:
+one to take nor one named is refused. The editor has two kinds, `skin` and `blendshape`. A skin that
+`deform::add` makes follows no joint until [it is bound](#skins), and a blend shape it makes adds no
+target until [it is given one](#blend-shapes). A caller can add other kinds to `Scene::kinds()`.
+None of these commands is on a menu:
 
 - **`deform::add`** adds a deformer of a `kind`, to run after the others. It is called `name`, or
   its kind's name with a capital when none is given. A name another of the item's deformers has is
@@ -390,6 +398,34 @@ is one step of the history. Modify > Skin has the first two.
   group with none.
 - **`deform::skin_method`** chooses how the skin blends its joints, by the `method` `linear` or
   `dual_quaternion`. Left out, it is `linear`.
+
+### Blend shapes
+
+These commands change a mesh's blend shapes and the targets they add, as
+[Scene.md](Scene.md#blend-shapes) describes. The `item` left out is the one selected mesh, and the
+`target` left out is its geometry's only one. Each is one step of the history. Modify > Blend Shape
+has the first three. `deform::set` sets a blend shape's `weight`, and `deform::remove` takes one out
+and leaves its target.
+
+- **`blend::hold`** holds the mesh's shape, before an edit that is to become a target.
+- **`blend::release`** lets go of the held shape. The points stay where they are.
+- **`blend::add`** adds a target called `name`, and a blend shape that adds it. With no `source`, it
+  is what an edit did since the shape was held, the points go back, and the weight is 1. With a
+  `source`, it is the shape that mesh item shows at the current frame, and the weight is 0. The name
+  left out is the source's, or `Target`. A name another target has is made unique, as an item's is.
+- **`blend::use`** has the blend shape `deformer` add a `target` the geometry has. With no
+  `deformer`, the item is given a new blend shape with a weight of 0.
+- **`blend::rename`** gives a target a `name`, made unique the same way.
+- **`blend::remove`** takes a target out, with every blend shape that adds it.
+
+This makes a blend shape of a moved point and sets its weight:
+
+```
+blend.hold({ item: "Face" });
+transform.poly.move({ parts: ["Face.v[0]"], offset: [0, 0.1, 0] });
+blend.add({ item: "Face", name: "Smile" });
+deform.set({ item: "Face", deformer: "Smile", setting: "weight", value: 0.5 });
+```
 
 ## Weights
 

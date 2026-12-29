@@ -89,6 +89,13 @@ class Kind {
     virtual bool binds() const noexcept;
 
     /**
+     * @return whether a deformer of the kind adds one of the geometry's targets, which
+     *         Deformer::target names. Each of its numbers is then the weight of an offset it adds
+     *         to every point, wherever the point is. A kind that does not leaves this as it is
+     **/
+    virtual bool blends() const noexcept;
+
+    /**
      * The results a deformer of the kind reads, of its own item or of others. They come from what
      * the deformer refers to, and not from its numbers. A kind that reads none does not
      * override this.

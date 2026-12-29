@@ -122,6 +122,17 @@ bool Stack::follow(std::int64_t id, const Skinning& skinning) {
 
 /**
  **/
+bool Stack::aim(std::int64_t id, const std::string& target) {
+    const auto found = find(id);
+    if (found == deformers_.end()) {
+        return false;
+    }
+    found->target = target;
+    return true;
+}
+
+/**
+ **/
 std::vector<std::pair<std::string, float>> Stack::numbers() const {
     std::vector<std::pair<std::string, float>> found;
     for (const Deformer& deformer : deformers_) {

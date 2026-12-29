@@ -3,8 +3,6 @@
  * Copyright(c) 2026 Joshua Farr(josh@farrcraft.com)
  */
 
-#include "Scenes.h"
-
 #include <api/brep/Primitives.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/command/figure/Change.h>
@@ -21,6 +19,7 @@
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/store/Scene.h>
+#include <vertical3d/tests/store/Scenes.h>
 #include <vertical3d/tests/support/Figures.h>
 
 #include <cstddef>

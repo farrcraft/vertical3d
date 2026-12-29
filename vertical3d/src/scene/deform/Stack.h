@@ -68,6 +68,13 @@ class Stack final {
     bool follow(std::int64_t id, const Skinning& skinning);
 
     /**
+     * Give a deformer the name of the target it adds.
+     *
+     * @return false, changing nothing, when no deformer has the id
+     **/
+    bool aim(std::int64_t id, const std::string& target);
+
+    /**
      * Every number of every deformer with its path, in the order the deformers run.
      **/
     std::vector<std::pair<std::string, float>> numbers() const;

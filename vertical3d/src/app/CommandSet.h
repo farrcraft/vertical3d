@@ -11,6 +11,7 @@
 #include <api/ui/shell/Prompt.h>
 #include <vertical3d/src/app/AreaCommands.h>
 #include <vertical3d/src/app/CommandTable.h>
+#include <vertical3d/src/app/deform/BlendCommands.h>
 #include <vertical3d/src/app/deform/DeformerCommands.h>
 #include <vertical3d/src/app/deform/SkinCommands.h>
 #include <vertical3d/src/app/EditCommands.h>
@@ -127,6 +128,7 @@ class CommandSet final {
     MaterialCommands materials_;
     deform::DeformerCommands deformers_;
     deform::SkinCommands skins_;
+    deform::BlendCommands blends_;
     rig::JointCommands joints_;
     rig::WeightCommands weights_;
     rig::BrushCommands brush_;

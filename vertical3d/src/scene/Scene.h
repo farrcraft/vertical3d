@@ -365,7 +365,8 @@ class Scene final {
 
     /**
      * The kinds of deformer a mesh item can be given, and a document can be read with. They are the
-     * editor's rather than the document's, so clear() keeps them. A new scene has deform::Skin.
+     * editor's rather than the document's, so clear() keeps them. A new scene has deform::Skin
+     * and deform::Blend.
      **/
     const deform::Kinds& kinds() const noexcept;
     deform::Kinds& kinds() noexcept;

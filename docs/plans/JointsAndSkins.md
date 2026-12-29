@@ -714,7 +714,8 @@ rules are under Binding a skin in `docs/editor/Scene.md`, the commands in the Sk
 * **Files.** New are `src/command/skin/`, `src/app/deform/SkinCommands`, `src/document/Skins.cxx`
   and `src/scene/deform/Skinning.cxx`. `store/internal/Deformers`, `command/weight/Change` and
   `Groups`, `command/Remove` and `command/Duplicate` changed. The cases are in
-  `tests/command/skin/SkinTest`, `tests/store/SkinsTest` and `tests/app/deform/SkinCommandsTest`.
+  `tests/command/skin/SkinTest`, `tests/store/internal/SkinsTest` and
+  `tests/app/deform/SkinCommandsTest`.
 * **A deformer is at version 2.** The schema keeps its version. A bind is a group, a joint and
   twelve numbers.
 * **The commands are `deform::bind`, `deform::unbind`, `deform::map_group` and
