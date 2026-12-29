@@ -224,6 +224,19 @@ threads do not meet.
     `--gpu cuda`.
   - **The bench cases** are the HIP suite's, from `moya/tests/support/gpu/GpuBench.h`, reading the
     rows of the CUDA device in `moya_bench`'s short pass.
+- **The debug heap's report at exit is off, because it lists blocks that libraries keep.** ctest
+  runs the suite with `--detect_memory_leaks=0`. Without it, the report lists more than 8000
+  blocks for any case, even one that only draws the chart. OpenImageIO and the other libraries
+  allocate those as they load, before the suite's own code runs. A case then adds the blocks each
+  library allocates once, on its first use:
+  - MaterialX keeps its empty iterators from the first material compiled.
+  - Blosc keeps its state from the first OpenVDB grid read.
+  - OpenImageIO keeps its strings and its thread pool from the first texture made.
+  - OpenImageIO and OIDN keep 8 blocks of 16 bytes for each pool thread still running at exit, so
+    the count can differ between two runs.
+
+  A block is moya's leak only when the stack that allocated it shows moya made the allocation and
+  owns it. Its size does not tell the two apart.
 - **To look at a reference at a useful size**, copy its `.rib` to a scratch directory, raise its
   `Format`, and give it an absolute shader search path. Render it with the driver from the
   driver's directory.

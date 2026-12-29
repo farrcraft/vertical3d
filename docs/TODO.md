@@ -71,12 +71,6 @@ heap reporting one 72 byte block. The other FMOD cases, each run alone, report n
 is allocated on the CRT heap, not FMOD's, so it is something `FmodEvents` or the case allocates
 around `start()` and `stop()`.
 
-[] **Leak: moya's edited scenes leave blocks behind.** In the Debug build, `v3dtest_moya`
-run on `moya_scene*` or `moya_sceneclient*` ends with the debug heap reporting 11 blocks, and on
-`moya_session` or `moya_kept*` 4 blocks, of 16 and 48 bytes. Each run gives the same count. A
-render of a RIB file, `moya_foundation_a_colour_chart_renders_its_reference_test`, reports none,
-so it is something an edited `scene::Scene` allocates and never frees.
-
 [] **Semantics: a uniform parameter on a mesh is read as one value.** `rib::Declaration::elements`
 gives one element to a uniform parameter whatever the primitive. RenderMan gives a uniform
 parameter one value per face of a polygon mesh or subdivision mesh, so a uniform array passed to
