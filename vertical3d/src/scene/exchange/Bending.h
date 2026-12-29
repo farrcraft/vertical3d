@@ -53,10 +53,20 @@ class Bending final {
     };
 
     /**
-     * @param stack the deformers to run, each of the item's own. One that is off is not run, and
-     *        reads nothing
+     * Some deformers, each of the item's own, and the geometry they bend. One that is off is not
+     * run, and reads nothing.
      **/
-    Bending(const Scene& scene, const item::Mesh& mesh, const deform::Stack& stack);
+    struct Bent final {
+        deform::Stack stack{};
+        Geometry geometry{};
+    };
+
+    Bending(const Scene& scene, const item::Mesh& mesh, const Bent& bent);
+
+    /**
+     * The geometry before any deformer.
+     **/
+    const Geometry& geometry() const noexcept;
 
     /**
      * The deformers with the numbers they were given.
@@ -111,7 +121,7 @@ class Bending final {
      **/
     std::vector<Reads> readAt(const Scene& scene, const evaluation::Evaluation& evaluation, const node::ShapeNode::Sources& sources) const;
 
-    deform::Stack stack_;
+    Bent bent_;
     Curves curves_;
     unsigned int mesh_;
     std::vector<float> frames_;

@@ -40,6 +40,16 @@ std::optional<v3d::interchange::Channel::Interpolation> interpolationOf(const Mo
 float slopeOf(const std::vector<v3d::animation::Curve::Key>& keys, std::size_t key, bool arriving);
 
 /**
+ * A curve's key from a channel's.
+ *
+ * @param made the key's frame and value, and the channel's tangents in value per second
+ * @param sloped whether a cubic spline's tangents are ones the curve can have. It has automatic
+ *        slopes otherwise
+ * @param rate the frames a second of the curve
+ **/
+v3d::animation::Curve::Key keyOf(v3d::interchange::Channel::Interpolation interpolation, v3d::animation::Curve::Key made, bool sloped, float rate);
+
+/**
  * The frames a motion is sampled on: its first, every whole frame after that, and its last. The
  * first and the last need not be whole.
  **/

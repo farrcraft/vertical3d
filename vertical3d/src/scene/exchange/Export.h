@@ -45,7 +45,8 @@ struct Export final {
  * A mesh's faces are wound counter-clockwise. Each corner carries the normal it is lit by. Each
  * UV and colour layer is carried on the part it is held on, the first of each kind first, and
  * the creases on the edges and points that hold them. Every other layer on points, faces or
- * corners is carried among the mesh's others, and one on edges is left out with a note.
+ * corners is carried among the mesh's others, and one on edges is left out with a note. A target is
+ * written only where an item blends with it, and a held shape is not written.
  *
  * Every material of the scene is written, with each texture's file by its whole path. A mesh has
  * its geometry's slots, each with the material the item gives it, and each face is in its own.
@@ -65,9 +66,11 @@ struct Export final {
  * rotation is a quaternion, which turns the short way between frames.
  *
  * A skin that runs after a mesh item's other deformers is written as a skin that names the joints'
- * nodes. In a format that is given points at each frame it is so only when what is baked beneath it
- * does not move. A format that has only the linear method is given a dual quaternion skin as a
- * linear one, and a note says how far apart the two are.
+ * nodes. So is one with only blend shapes after it, which shape::beneath() puts beneath it, and a
+ * note says how far the mesh then is from the editor's. In a format that is given points at each
+ * frame it is so only when what is baked beneath it does not move. A format that has only the
+ * linear method is given a dual quaternion skin as a linear one, and a note says how far apart the
+ * two are.
  *
  * A mesh item's other deformers are written as Deformation says. A blend shape is a target with its
  * weight where it can be. Any other is baked into the mesh, into its points at each frame or into

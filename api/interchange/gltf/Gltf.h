@@ -43,7 +43,7 @@ namespace v3d::interchange::gltf {
  *
  * A mesh's morph targets are its targets, named by the targetNames of its extras. A node's weights
  * are its own, or else its mesh's. A channel that keys them, or a pointer to all of a node's
- * weights, is read as keys of the node's weights. The mesh and the node each have a note.
+ * weights, is read as keys of the node's weights.
  *
  * A skin that a node wears is one of the scene's, with every set of JOINTS_n and WEIGHTS_n its mesh
  * has. A skin without inverse bind matrices binds each joint by the identity. Every skin is linear.

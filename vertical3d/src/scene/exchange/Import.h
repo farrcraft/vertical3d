@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <api/animation/Curve.h>
 #include <api/interchange/Scene.h>
 #include <api/material/Material.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
@@ -46,11 +47,30 @@ struct Import final {
         deform::Skinning skinning;
     };
 
+    /**
+     * One blend shape of a mesh item: the target of its geometry that it adds, and the weight,
+     * whose curve is empty when it is not keyed.
+     **/
+    struct Blend final {
+        std::string target;
+        float weight = 0.0F;
+        v3d::animation::Curve curve{};
+    };
+
+    /**
+     * The blend shapes of one mesh item, in the order they run. A skin of the item runs after them.
+     **/
+    struct Shape final {
+        std::size_t item = 0;   /**< the mesh item's place in items **/
+        std::vector<Blend> blends{};
+    };
+
     Items items;
     std::vector<std::optional<std::size_t>> parents;
     std::vector<Curves> curves;
     std::vector<v3d::material::Material> materials;
     std::vector<Skin> skins{};
+    std::vector<Shape> shapes{};
     /**
      * What the file held that the scene cannot, or what could not be made, one line each.
      **/
@@ -70,6 +90,11 @@ struct Import final {
  * where the file places it, and its keys are measured from there. A mesh that wears a skin has a
  * weight group for each of the skin's joints, and its item a skin that binds them as the file does.
  * Points of such a mesh that are in one place and follow different joints stay apart.
+ *
+ * Each target of a mesh becomes one of its geometry's, and each item of the mesh has a blend shape
+ * for each, with the node's weight and its keys. Points in one place that a target moves apart stay
+ * apart. How a target turns the normals is not read, since a blended mesh's follow from its points.
+ * A mesh with points at each of some times is made at rest.
  *
  * A file's camera or light points along -z, and the editor's along +z, so each one is turned
  * half a turn about its own y. Its children and its keys are turned back, so they stay where

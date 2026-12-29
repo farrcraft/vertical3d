@@ -237,9 +237,6 @@ std::size_t Reader::mesh(const cgltf_mesh& source) {
     if (tally.tinted) {
         notes_.push_back("mesh " + mesh.name + "'s COLOR_0 multiplies its material's base colour in glTF, and is read as an attribute alone");
     }
-    if (!mesh.targets.empty()) {
-        notes_.push_back("mesh " + mesh.name + " has morph targets, and its points are read at rest");
-    }
     const std::size_t index = scene_.meshes.size();
     meshes_.emplace(&source, index);
     scene_.meshes.push_back(std::move(mesh));
@@ -604,7 +601,6 @@ void Reader::addWeightKeys(const cgltf_animation_sampler& sampler, std::size_t n
         notes_.push_back(what + " has keyed morph weights that do not match its mesh's targets, so they are left out");
         return;
     }
-    notes_.push_back(what + " has keyed morph weights, and its mesh is read at rest");
     scene_.weightKeys.push_back(std::move(keys));
 }
 

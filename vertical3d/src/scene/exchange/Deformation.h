@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include <api/brep/BRep.h>
 #include <api/brep/Index.h>
 #include <api/interchange/mesh/Target.h>
 #include <api/interchange/WeightKeys.h>
@@ -22,7 +21,6 @@
 #include "Bending.h"
 #include "Deformed.h"
 
-#include <boost/shared_ptr.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::exchange {
@@ -30,10 +28,11 @@ namespace v3d::editor::scene::exchange {
 /**
  * Puts what a mesh item's deformers do into what a format can hold.
  *
- * A blend shape is kept as a target with its weight when it can be, and every other deformer is
- * baked. A blend shape after the last deformer of another kind is kept. One before it is kept when
- * no such deformer after it moves, and the mesh's points then stay within reach() of where the
- * editor shows them at every frame. Its target is then as those deformers bend it.
+ * A blend shape is kept as a target with its target's name and its weight when it can be, and every
+ * other deformer is baked. A blend shape after the last deformer of another kind is kept. One
+ * before it is kept when no such deformer after it moves, and the mesh's points then stay within
+ * reach() of where the editor shows them at every frame. Its target is then as those deformers bend
+ * it.
  *
  * What is baked and does not move is part of the mesh at rest. What moves is the points and
  * normals at each frame, or the fewest targets found that keep every point within reach() and
@@ -56,11 +55,11 @@ class Deformation final {
     static constexpr float NORMAL = 0.0872F;
 
     /**
-     * @param stack the deformers to put into the format, each of the item's own
+     * @param bent the deformers to put into the format, and the geometry they bend
      * @param stretch the most that a skin written with the mesh makes a distance longer. A point is
      *        kept that much nearer to its place, so it is within reach once the skin has moved it
      **/
-    Deformation(const Scene& scene, const item::Mesh& mesh, const deform::Stack& stack, const Baking& baking, float stretch = 1.0F);
+    Deformation(const Scene& scene, const item::Mesh& mesh, const Bending::Bent& bent, const Baking& baking, float stretch = 1.0F);
 
     Deformed run();
 
@@ -132,7 +131,7 @@ class Deformation final {
     std::optional<v3d::interchange::WeightKeys> keyed(const Places& blends) const;
 
     Bending bending_;
-    boost::shared_ptr<v3d::brep::BRep> geometry_;
+    Geometry geometry_;
     std::string name_;
     Baking baking_;
     float rate_;

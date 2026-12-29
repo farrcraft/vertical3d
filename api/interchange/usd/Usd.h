@@ -70,7 +70,7 @@ namespace v3d::interchange::usd {
  * animation names, which a mesh of blend shapes needs to be played, makes no node. A SkelRoot
  * that holds one mesh, and otherwise only such a skeleton, an animation or materials, carries the
  * mesh. A mesh whose points are keyed is read at rest and at each time the stage samples them,
- * with its normals. The mesh and the node each have a note.
+ * with its normals, and has a note.
  *
  * Each joint of any other skeleton is a node, placed as it rests and with the keys of the
  * skeleton's animation. The skeleton itself is a node above them only when it places something.

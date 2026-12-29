@@ -7,10 +7,12 @@
 
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
+#include <api/brep/Layer.h>
 #include <api/type/Failure.h>
 
 #include <expected>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <glm/vec3.hpp>
@@ -31,6 +33,12 @@ namespace v3d::editor::scene::deform {
  * One value for each point, in the vertices' order.
  **/
 using PerPoint = std::vector<glm::vec3>;
+
+/**
+ * @return whether an attribute of a name and a type is a target or a held shape, wherever its
+ *         values are
+ **/
+bool reserved(std::string_view name, v3d::brep::Type type);
 
 /**
  * @return the names of the targets, in the order they were added

@@ -13,6 +13,7 @@
 #include "Kind.h"
 #include "Reference.h"
 
+#include <glm/mat3x3.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::deform {
@@ -46,6 +47,12 @@ class Skin final : public Kind {
     std::vector<Reference> references(const Deformer& deformer) const override;
 
     void apply(const Given& given, std::span<glm::vec3> points) const override;
+
+    /**
+     * What a skin does to an offset of each point, in the vertices' order. A point moved by an
+     * offset before the skin is moved by the point's matrix times the offset after it.
+     **/
+    static std::vector<glm::dmat3> offsets(const Given& given);
 
  private:
     const std::string name_ = "skin";

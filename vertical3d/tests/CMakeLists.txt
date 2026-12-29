@@ -62,6 +62,8 @@ v3d_add_test(vertical3d
 	"scene/exchange/ExportSkinTest.cxx"
 	"scene/exchange/FitTest.cxx"
 	"scene/exchange/ImportSkinTest.cxx"
+	"scene/exchange/shape/BeneathTest.cxx"
+	"scene/exchange/shape/ShapesTest.cxx"
 	"scene/graph/GraphTest.cxx"
 	"scene/graph/ThreadsTest.cxx"
 	"scene/look/ImportedTest.cxx"

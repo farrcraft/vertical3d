@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "Baking.h"
+#include "Bending.h"
 #include "Corners.h"
 #include "Deformed.h"
 #include "Fit.h"
@@ -87,14 +88,14 @@ std::vector<float> valuesAt(const deform::Stack& stack, const std::vector<std::s
 
 /**
  **/
-Deformation::Deformation(const Scene& scene, const item::Mesh& mesh, const deform::Stack& stack, const Baking& baking, float stretch) :
-    bending_(scene, mesh, stack),
-    geometry_(mesh.geometry()),
+Deformation::Deformation(const Scene& scene, const item::Mesh& mesh, const Bending::Bent& bent, const Baking& baking, float stretch) :
+    bending_(scene, mesh, bent),
+    geometry_(bent.geometry),
     name_(mesh.name()),
     baking_(baking),
     rate_(scene.timeline().rate),
-    reach_(sizeOf(*mesh.geometry()) * POINT / std::max(stretch, 1.0F)),
-    corners_(cornersOf(*mesh.geometry())) {
+    reach_(sizeOf(*bent.geometry) * POINT / std::max(stretch, 1.0F)),
+    corners_(cornersOf(*bent.geometry)) {
 }
 
 /**
@@ -135,7 +136,7 @@ deform::Stack Deformation::without(deform::Stack stack, const Places& blends) {
  **/
 bool Deformation::blends(std::size_t place) const {
     const deform::Deformer& deformer = bending_.stack().deformers()[place];
-    return deformer.on && baking_.blends && baking_.blends(*deformer.kind);
+    return deformer.on && deformer.kind->blends();
 }
 
 /**
@@ -165,7 +166,7 @@ std::vector<interchange::mesh::Target> Deformation::targets(const Places& blends
             deform::Stack whole = still;
             whole.set(deform::Stack::path(deformer.id, setting.name), 1.0F);
             const std::vector<glm::vec3> offsets = change(rest, surface(whole, 0));
-            interchange::mesh::addTarget(&made, { .name = settings.size() == 1 ? deformer.name : deformer.name + " " + setting.name,
+            interchange::mesh::addTarget(&made, { .name = settings.size() == 1 ? deformer.target : deformer.target + " " + setting.name,
                 .points = { offsets.begin(), offsets.begin() + points }, .normals = { offsets.begin() + points, offsets.end() } });
         }
     }
@@ -355,7 +356,7 @@ Deformed Deformation::run() {
     }
 
     Deformed made;
-    made.rest = baked.empty() ? Geometry(geometry_) : bending_.shape(without(bending_.at(0), blending), 0);
+    made.rest = baked.empty() ? geometry_ : bending_.shape(without(bending_.at(0), blending), 0);
     made.targets = targets(blending);
     const std::vector<std::string> paths = weights(blending);
     made.weights = valuesAt(bending_.stack(), paths);

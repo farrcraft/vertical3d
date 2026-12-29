@@ -71,7 +71,7 @@ BOOST_AUTO_TEST_SUITE(shape_test)
 
 /**
  * Blender's shape keys are read as targets, with their names, offsets and weights, and the keys of
- * those. The mesh's points are those of its basis. A note names the targets and one the keys.
+ * those. The mesh's points are those of its basis. No note is needed, since nothing is left out.
  **/
 BOOST_AUTO_TEST_CASE(gltf_reads_blenders_shape_keys_test) {
     const Imported read = readFile("data/shapes.glb");
@@ -102,8 +102,7 @@ BOOST_AUTO_TEST_CASE(gltf_reads_blenders_shape_keys_test) {
     BOOST_CHECK_CLOSE(weightsAt(scene, "Face", 1.0F)[0], 1.0F, 0.01F);
     BOOST_CHECK_CLOSE(weightsAt(scene, "Face", 1.0F)[1], 0.5F, 0.01F);
 
-    BOOST_CHECK_EQUAL(notesWith(read.notes, "mesh FaceMesh has morph targets, and its points are read at rest"), 1U);
-    BOOST_CHECK_EQUAL(notesWith(read.notes, "node Face has keyed morph weights, and its mesh is read at rest"), 1U);
+    BOOST_CHECK(read.notes.empty());
     BOOST_CHECK(scene.meshes[*scene.nodes[nodeCalled(scene, "Flag")].mesh].targets.empty());
 }
 

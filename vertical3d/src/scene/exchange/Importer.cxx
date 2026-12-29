@@ -32,6 +32,7 @@
 #include <api/interchange/Scene.h>
 #include <api/type/Failure.h>
 #include <api/type/Transform.h>
+#include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
@@ -63,6 +64,8 @@
 #include <vector>
 
 #include "Joints.h"
+#include "Keys.h"
+#include "shape/Weld.h"
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
@@ -244,7 +247,8 @@ std::size_t addCreases(const interchange::Mesh& source, const v3d::brep::build::
 /**
  **/
 Importer::Importer(const interchange::Scene& scene, float rate) :
-    scene_(scene), rate_(rate), meshes_(scene.meshes.size()), built_(scene.meshes.size(), false), skins_(scene, &import_.notes) {
+    scene_(scene), rate_(rate), meshes_(scene.meshes.size()), built_(scene.meshes.size(), false), skins_(scene, &import_.notes),
+    shapes_(scene, &import_.notes) {
 }
 
 /**
@@ -262,6 +266,7 @@ Import Importer::run() {
     }
     lengthen(import_.items, import_.parents);
     skins_.follow(itemOf, meshOf_, &import_);
+    shapes_.blend(meshOf_, rate_, &import_);
     for (const interchange::Channel& channel : scene_.channels) {
         if (channel.node >= scene_.nodes.size()) {
             continue;
@@ -476,8 +481,9 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
         std::vector<std::string> onPoints;
         v3d::brep::build::Polygons polygons = polygonsOf(source, &onPoints);
         std::vector<v3d::brep::Index> became;
-        if (skins_.worn(index)) {
-            became = skins_.weld(index, &polygons);
+        const bool parted = skins_.worn(index) || !source.targets.empty();
+        if (parted) {
+            became = shape::weld(source, skins_.worn(index), &polygons);
             options.weld = false;
         }
         auto built = v3d::brep::build::mesh(polygons, options);
@@ -489,10 +495,13 @@ boost::shared_ptr<v3d::brep::BRep> Importer::mesh(std::size_t index) {
                 import_.notes.push_back("mesh " + source.name + " has " + std::to_string(built->skipped) +
                     " faces with no area, which are left out");
             }
-            if (skins_.worn(index)) {
+            if (parted) {
                 built->vertices = became;
+            }
+            if (skins_.worn(index)) {
                 skins_.weigh(index, *built);
             }
+            shapes_.add(index, *built);
             for (const std::string& name : onPoints) {
                 ontoPoints(built->mesh.get(), name);
             }
@@ -613,7 +622,7 @@ void Importer::addCorners(const Corners& corners, const interchange::mesh::Attri
         import_.notes.push_back("attribute " + attribute.name + " of mesh " + source.name + " does not hold one value for each part, so it is left out");
         return;
     }
-    if (name.empty() || !corners.taken->emplace(name).second) {
+    if (name.empty() || deform::reserved(name, type) || !corners.taken->emplace(name).second) {
         import_.notes.push_back("attribute " + attribute.name + " of mesh " + source.name + " has a name another of its attributes has, so it is left out");
         return;
     }
@@ -633,7 +642,8 @@ void Importer::addChannel(const interchange::Channel& channel, std::size_t item)
     const scene::item::Item::Order order = import_.items[item]->order();
     const v3d::type::Transform rest = restOf(*import_.items[item]);
     const std::size_t count = std::min(channel.times.size(), channel.values.size());
-    const bool cubic = channel.interpolation == interchange::Channel::Interpolation::CubicSpline &&
+    // the tangents of a rotation are a quaternion's, and not an angle's
+    const bool cubic = channel.interpolation == interchange::Channel::Interpolation::CubicSpline && channel.path != interchange::Channel::Path::Rotation &&
         channel.inTangents.size() >= count && channel.outTangents.size() >= count;
 
     // three curves, one an axis, keyed in step
@@ -672,7 +682,7 @@ void Importer::addChannel(const interchange::Channel& channel, std::size_t item)
             read.value = value[at];
             read.in = in[at];
             read.out = out[at];
-            keys[axis].push_back(key(channel, read, cubic));
+            keys[axis].push_back(keyOf(channel.interpolation, read, cubic, rate_));
         }
     }
 
@@ -762,7 +772,7 @@ std::vector<std::vector<v3d::animation::Curve::Key>> Importer::propertyKeys(cons
                 read.in = glm::dot(slope, channel.inTangents[index]);
                 read.out = glm::dot(slope, channel.outTangents[index]);
             }
-            keys[each].push_back(key(channel, read, cubic));
+            keys[each].push_back(keyOf(channel.interpolation, read, cubic, rate_));
         }
     }
     return keys;
@@ -792,24 +802,6 @@ void Importer::addPropertyChannel(const interchange::Channel& channel) {
         }
         import_.curves[*item][driven[each].path] = v3d::animation::Curve(keys[each]);
     }
-}
-
-/**
- **/
-v3d::animation::Curve::Key Importer::key(const interchange::Channel& channel, v3d::animation::Curve::Key made, bool cubic) const {
-    made.automatic = false;
-    if (channel.interpolation == interchange::Channel::Interpolation::CubicSpline) {
-        made.interpolation = v3d::animation::Curve::Interpolation::Bezier;
-        made.automatic = !cubic || channel.path == interchange::Channel::Path::Rotation;
-        made.in /= rate_;
-        made.out /= rate_;
-        return made;
-    }
-    made.interpolation = channel.interpolation == interchange::Channel::Interpolation::Step ?
-        v3d::animation::Curve::Interpolation::Step : v3d::animation::Curve::Interpolation::Linear;
-    made.in = 0.0F;
-    made.out = 0.0F;
-    return made;
 }
 
 };  // namespace v3d::editor::scene::exchange

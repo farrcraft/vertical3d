@@ -1419,7 +1419,11 @@ three:
   its target.
 
 A new blend shape runs after the item's other blend shapes and before its first deformer of another
-kind. A skin or a lattice then bends the blended points.
+kind. A skin or a lattice then bends the blended points. One moved to run after a skin corrects the
+shape a pose gives.
+
+An import makes a blend shape of each target a [file](Files.md#importing) gives a mesh, and an
+[export](Files.md#deformed-meshes) writes each as a target with its weight.
 
 Background: [ADR-0331](../adr/editor/0331-editor-a-graph-between-items-a-deformer-stack-on-each.md)
 
@@ -1445,8 +1449,8 @@ one geometry can follow two skeletons.
   joints' rest.
 - **From a file.** An import gives a skinned mesh its groups, its binds and its method, as
   [Files.md](Files.md) describes.
-- **Into a file.** An export writes a skin that runs after the other deformers as a skin, and bakes
-  [any other](Files.md#skins-in-an-export).
+- **Into a file.** An export writes a skin that runs last, or with only blend shapes after it, as a
+  skin, and bakes [any other](Files.md#skins-in-an-export).
 
 **The method.** `Skinning::method` says how a skin blends its joints, for all its points:
 

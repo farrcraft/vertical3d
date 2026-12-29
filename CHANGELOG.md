@@ -15,8 +15,8 @@ that section to its version, and the section becomes the release's notes.
 - A mesh in the editor can hold an ordered stack of deformers, each with a name, a switch and
   keyable numbers. The `deform::*` commands change it from a script, with undo.
 - `api/interchange` reads and writes a mesh's morph targets and their keyed weights in glTF and
-  USD, and a mesh's points at each time in USD. The editor's imports still read such a mesh at rest,
-  with a note.
+  USD, and a mesh's points at each time in USD. The editor's import reads a mesh whose
+  points are keyed at rest, with a note.
 - The editor has joints. Create > Joint adds one at the end of the selected joint's bone, and
   `create::joint` and `joint::rest` make one and set its rest from a script. A joint is posed and
   keyed from its rest. An older build does not open a scene that holds a joint.
@@ -59,10 +59,9 @@ that section to its version, and the section becomes the release's notes.
 - A cut-out rig's mesh can be bound to its joints in another pose than its setup pose. The engine
   keeps the inverse bind matrices of a glTF skin, and those a `V3D_rig` attachment's vertices carry.
 - The interchange library reads skins from glTF and writes them. It reads any number of influences
-  for each point and writes the four largest. The editor does not use them yet.
+  for each point and writes the four largest.
 - The interchange library reads skeletons and skins from USD and writes them, as UsdSkel. It keeps
-  every influence of a point, and a mesh can have both blend shapes and joints. The editor's import
-  notes a skinned mesh, and still shows it at rest.
+  every influence of a point, and a mesh can have both blend shapes and joints.
 - The editor saves a mesh's weight groups and weights with the scene, and the `weight::*` commands
   change them with undo. Modify > Weights has Add Group, Normalize and Smooth. Select > Unweighted
   Points and `select::weight_group` select points by their groups. An older build does not open a
@@ -131,11 +130,14 @@ that section to its version, and the section becomes the release's notes.
 - A mesh in the editor can hold blend shapes. Modify > Blend Shape holds a mesh's shape and makes
   a target of the edit that follows, and `blend::add` also makes one from another mesh. Each
   target has a weight that can be keyed. The `blend::*` commands change them from a script, with
-  undo. An export bakes them. An older build does not open a scene that holds a blend shape.
+  undo. An older build does not open a scene that holds a blend shape.
 - moya reads `ReadArchive`, so a RIB file can take in another where it stands. The file is looked
   for along `Option "searchpath" "archive"`, then beside the file that names it. `rib::Reader`
   asks the new `rib::Handler::archive()` where an archive is, and skips one that the handler does
   not find.
+- The editor imports blend shapes from glTF and USD, with their keyed weights, and exports them
+  to both. One that runs after a skin is written beneath it, so the skin is kept, and a note says
+  how far the mesh then is from the editor's.
 - A RIB `Curves` request can ask moya for round curves, with
   `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
 

@@ -127,9 +127,7 @@ BOOST_AUTO_TEST_CASE(usd_reads_what_blender_deforms_test) {
         checkSame(key.points, { { -1.0F, -1.0F, 0.0F }, { 1.0F, -1.0F, 0.0F }, { -1.0F, 1.0F, height }, { 1.0F, 1.0F, height } });
         checkSame(key.normals, std::vector<glm::vec3>(4, glm::normalize(glm::vec3(0.0F, -height / 2.0F, 1.0F))));
     }
-    BOOST_CHECK_EQUAL(notesWith(read.notes, "mesh FaceMesh has morph targets, and its points are read at rest"), 1U);
-    BOOST_CHECK_EQUAL(notesWith(read.notes, "node Face has keyed morph weights, and its mesh is read at rest"), 1U);
-    BOOST_CHECK_EQUAL(notesWith(read.notes, "mesh FlagMesh has keyed points, and is read at rest"), 1U);
+    BOOST_CHECK((read.notes == std::vector<std::string>{ "mesh FlagMesh has keyed points, and is read at rest" }));
 }
 
 /**

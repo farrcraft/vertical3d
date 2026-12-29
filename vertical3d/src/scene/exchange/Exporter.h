@@ -129,7 +129,19 @@ class Exporter final {
      *
      * @param scaled whether a joint is scaled from where it was bound
      **/
-    void noteMethod(const item::Mesh& item, std::size_t place, bool scaled, Bending* bending);
+    void noteMethod(const item::Mesh& item, const Skinned& skinned, bool scaled, Bending* bending);
+
+    /**
+     * Note the blend shapes that are written beneath a skin they run after, if there are any.
+     *
+     * @param written what was made of the deformers beneath the skin
+     **/
+    void noteBeneath(const item::Mesh& item, const Skinned& skinned, const Deformed& written, Bending* bending);
+
+    /**
+     * The end of a note that says how far off a written mesh is, in the scene's unit.
+     **/
+    std::string atMost(float distance) const;
 
     /**
      * Give each node of dressed_ its skin, once every joint has its node. Skins that are the same

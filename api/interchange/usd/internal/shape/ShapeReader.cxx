@@ -175,7 +175,6 @@ void ShapeReader::addTargets(const pxr::UsdGeomMesh& source, Mesh* mesh) const {
         target.points = points ? std::move(*points) : std::vector<glm::vec3>(mesh->points.size(), glm::vec3(0.0F));
         mesh::addTarget(&mesh->targets, std::move(target));
     }
-    notes_->push_back("mesh " + mesh->name + " has morph targets, and its points are read at rest");
 }
 
 std::vector<glm::vec3> ShapeReader::normalsAt(const pxr::UsdGeomMesh& source, const Mesh& mesh, pxr::UsdTimeCode time) {
@@ -269,7 +268,6 @@ void ShapeReader::addWeights(const pxr::UsdPrim& source, std::size_t node, Scene
         keys.values.insert(keys.values.end(), weights.begin(), weights.end());
     }
     if (moves) {
-        notes_->push_back("node " + holder.name + " has keyed morph weights, and its mesh is read at rest");
         scene->weightKeys.push_back(std::move(keys));
     }
 }

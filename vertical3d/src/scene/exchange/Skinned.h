@@ -22,7 +22,7 @@
 namespace v3d::editor::scene::exchange {
 
 /**
- * The skin that a mesh item's deformers end with, which an interchange scene can hold as a skin.
+ * The last skin of a mesh item's deformers, which an interchange scene can hold as a skin.
  **/
 struct Skinned final {
     /**
@@ -44,21 +44,23 @@ struct Skinned final {
     };
 
     std::size_t place = 0;          /**< the skin's place in the stack **/
+    std::vector<std::size_t> after{};   /**< the places of the blend shapes that run after it, in order **/
     std::vector<Joint> joints{};    /**< each different one once, in the order of the binds **/
     std::vector<v3d::interchange::mesh::Influences> influences{};   /**< for each point, by the places of the joints **/
 };
 
 /**
- * The deformers of a mesh item, with each skin that follows no joint of the scene switched off,
- * since it moves nothing.
+ * The deformers of a mesh item, with each that moves nothing switched off: a skin that follows no
+ * joint of the scene, and a blend shape whose target the geometry does not have.
  **/
 deform::Stack working(const Scene& scene, const item::Mesh& mesh);
 
 /**
- * Find the skin that runs after every other deformer, as every format plays one.
+ * Find the skin that runs after every other deformer but for blend shapes. Every format plays one
+ * skin, last, and blend shapes can be put beneath it.
  *
  * @param stack what working() gave for the item
- * @return nothing when the last deformer that is on is not a skin
+ * @return nothing when the last deformer that is on and is not a blend shape is not a skin
  **/
 std::optional<Skinned> skinnedBy(const Scene& scene, const item::Mesh& mesh, const deform::Stack& stack);
 

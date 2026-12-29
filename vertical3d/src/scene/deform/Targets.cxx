@@ -69,6 +69,12 @@ std::expected<void, v3d::type::Failure> put(v3d::brep::BRep* mesh, std::string_v
 
 /**
  **/
+bool reserved(std::string_view name, v3d::brep::Type type) {
+    return type == v3d::brep::Type::Float3 && (name.starts_with(PREFIX) || name == HELD);
+}
+
+/**
+ **/
 std::vector<std::string> targetsOf(const v3d::brep::Attributes& attributes) {
     std::vector<std::string> names;
     for (const v3d::brep::Layer& layer : attributes.layers()) {

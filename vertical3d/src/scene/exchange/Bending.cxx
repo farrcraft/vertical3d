@@ -139,7 +139,7 @@ void Bending::Keyed::take(const Keyed& other) {
 
 /**
  **/
-Bending::Bending(const Scene& scene, const item::Mesh& mesh, const deform::Stack& stack) : stack_(stack), mesh_(mesh.id()) {
+Bending::Bending(const Scene& scene, const item::Mesh& mesh, const Bent& bent) : bent_(bent), mesh_(mesh.id()) {
     const boost::shared_ptr<item::Item> own = scene.item(mesh.id());
     Documents documents;
     for (const boost::shared_ptr<item::Item>& each : scene.items()) {
@@ -152,7 +152,7 @@ Bending::Bending(const Scene& scene, const item::Mesh& mesh, const deform::Stack
             keyed.take(curve);
         }
     }
-    for (const deform::Deformer& deformer : stack_.deformers()) {
+    for (const deform::Deformer& deformer : bent_.stack.deformers()) {
         Keyed read;
         if (deformer.on) {
             std::set<unsigned int> met{ mesh_ };
@@ -167,10 +167,10 @@ Bending::Bending(const Scene& scene, const item::Mesh& mesh, const deform::Stack
         frames_ = keyed.moving ? framesOver(keyed.first, keyed.last) : std::vector<float>{ keyed.first };
     }
 
-    const node::ShapeNode::Sources sources = sourcesOf(stack_, own, documents);
+    const node::ShapeNode::Sources sources = sourcesOf(bent_.stack, own, documents);
     const bool reading = std::ranges::any_of(sources, [](const node::ShapeNode::Source& source) { return source.item != 0; });
     for (const float frame : frames_) {
-        deform::Stack made = stack_;
+        deform::Stack made = bent_.stack;
         for (const auto& [path, curve] : curves_) {
             made.set(path, curve.sample(frame));
         }
@@ -180,7 +180,7 @@ Bending::Bending(const Scene& scene, const item::Mesh& mesh, const deform::Stack
         reads_.push_back(readAt(scene, reading ? scene.evaluate(frame) : evaluation::Evaluation(), sources));
     }
 
-    graph_.set({ .item = mesh_, .value = node::ShapeNode::AUTHORED }, graph::Value::of(Geometry(mesh.geometry())));
+    graph_.set({ .item = mesh_, .value = node::ShapeNode::AUTHORED }, graph::Value::of(bent_.geometry));
     // the values the node reads are set and not made, so it cannot be in a cycle
     std::ignore = graph_.put({ boost::make_shared<node::ShapeNode>(mesh_, true, sources) });
 }
@@ -190,7 +190,7 @@ Bending::Bending(const Scene& scene, const item::Mesh& mesh, const deform::Stack
 std::vector<Bending::Reads> Bending::readAt(const Scene& scene, const evaluation::Evaluation& evaluation, const node::ShapeNode::Sources& sources) const {
     std::vector<Reads> made;
     std::size_t next = 0;
-    for (const deform::Deformer& deformer : stack_.deformers()) {
+    for (const deform::Deformer& deformer : bent_.stack.deformers()) {
         Reads& found = made.emplace_back();
         for (std::size_t count = deformer.kind->references(deformer).size(); count > 0; count--) {
             const node::ShapeNode::Source& source = sources[next++];
@@ -210,8 +210,14 @@ std::vector<Bending::Reads> Bending::readAt(const Scene& scene, const evaluation
 
 /**
  **/
+const Bending::Geometry& Bending::geometry() const noexcept {
+    return bent_.geometry;
+}
+
+/**
+ **/
 const deform::Stack& Bending::stack() const noexcept {
-    return stack_;
+    return bent_.stack;
 }
 
 /**

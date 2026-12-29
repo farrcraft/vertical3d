@@ -87,6 +87,24 @@ float slopeOf(const std::vector<v3d::animation::Curve::Key>& keys, std::size_t k
 
 /**
  **/
+v3d::animation::Curve::Key keyOf(interchange::Channel::Interpolation interpolation, v3d::animation::Curve::Key made, bool sloped, float rate) {
+    made.automatic = false;
+    if (interpolation == interchange::Channel::Interpolation::CubicSpline) {
+        made.interpolation = v3d::animation::Curve::Interpolation::Bezier;
+        made.automatic = !sloped;
+        made.in /= rate;
+        made.out /= rate;
+        return made;
+    }
+    made.interpolation = interpolation == interchange::Channel::Interpolation::Step ?
+        v3d::animation::Curve::Interpolation::Step : v3d::animation::Curve::Interpolation::Linear;
+    made.in = 0.0F;
+    made.out = 0.0F;
+    return made;
+}
+
+/**
+ **/
 std::vector<float> framesOver(float first, float last) {
     std::vector<float> frames{ first };
     // the whole frames strictly between the first key and the last

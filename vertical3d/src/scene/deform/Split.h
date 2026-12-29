@@ -7,6 +7,7 @@
 
 #include <glm/mat3x3.hpp>
 #include <glm/mat4x4.hpp>
+#include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::deform {
 
@@ -23,6 +24,14 @@ struct Split final {
  * flat has a turn that fits the axes it keeps.
  **/
 Split split(const glm::dmat3& matrix);
+
+/**
+ * Find the vector that a matrix takes to another, or as near to it as it can without a direction
+ * the matrix squashes. The vector found has none of its length along such a direction.
+ *
+ * @param flat the length, above 0, below which what the matrix makes of a unit vector is squashed
+ **/
+glm::dvec3 undone(const glm::dmat3& matrix, const glm::dvec3& made, double flat);
 
 /**
  * @return whether every number of a matrix is finite. One that cannot be inverted gives an inverse

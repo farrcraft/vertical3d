@@ -23,7 +23,6 @@
 #include <api/interchange/usd/Usd.h>
 #include <vertical3d/src/command/Import.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
-#include <vertical3d/src/scene/deform/Kind.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
@@ -72,7 +71,6 @@ using scene::exchange::Export;
 using scene::exchange::exportScene;
 using scene::item::Joint;
 using v3d::animation::Curve;
-using v3d::editor::test::Blend;
 using v3d::editor::test::Bow;
 using v3d::editor::test::Turn;
 
@@ -83,8 +81,6 @@ constexpr float RATE = 24.0F;
 constexpr float ROUNDING = 1e-4F;
 /** How far a baked point may be off: a 2,000th of a cube two across, from corner to corner. **/
 constexpr float REACH = 3.4642F / 2000.0F;
-
-const auto BLENDS = [](const scene::deform::Kind& kind) { return kind.name() == "blend"; };
 
 /**
  * A cube two across that two joints bend. Lower holds the bottom and has a quarter of the top, and
@@ -178,11 +174,11 @@ struct Bench {
 
 /** How glTF is written, and how USD is. **/
 Baking asTargets() {
-    return { .motion = Baking::Motion::Targets, .blends = BLENDS };
+    return { .motion = Baking::Motion::Targets };
 }
 
 Baking asPoints() {
-    return { .motion = Baking::Motion::Points, .blends = BLENDS };
+    return { .motion = Baking::Motion::Points };
 }
 
 /** Where the points of a mesh item are in a scene at a frame. **/
@@ -326,7 +322,7 @@ BOOST_AUTO_TEST_CASE(what_is_still_beneath_a_skin_is_baked_into_its_mesh) {
         Bench bench;
         const Skinning binding = bench.binding();
         bench.bend<Bow>(3, "Bow", "amount", 0.4F);
-        bench.bend<Blend>(4, "Smile", "weight", 0.0F);
+        bench.bend(v3d::editor::test::raised(4, "Smile", 0.0F, bench.body->geometry().get()));
         bench.skin(5, "Skin", binding);
         bench.play();
         bench.drive(bench.body, Stack::path(4, "weight"), { { 1.0F, 0.0F }, { 11.0F, 1.0F } });

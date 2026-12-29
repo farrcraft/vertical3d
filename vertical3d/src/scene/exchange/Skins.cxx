@@ -8,7 +8,6 @@
 #include <api/brep/Attributes.h>
 #include <api/brep/BRep.h>
 #include <api/brep/build/Built.h>
-#include <api/brep/build/Polygons.h>
 #include <api/brep/Index.h>
 #include <api/brep/Layer.h>
 #include <api/brep/weight/Influence.h>
@@ -25,10 +24,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <optional>
 #include <string>
-#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -36,7 +33,6 @@
 #include "Import.h"
 
 #include <glm/mat4x4.hpp>
-#include <glm/vec3.hpp>
 
 namespace v3d::editor::scene::exchange {
 
@@ -78,41 +74,6 @@ bool Skins::joint(std::size_t node) const {
  **/
 bool Skins::worn(std::size_t mesh) const {
     return !skins_[mesh].empty();
-}
-
-/**
- **/
-std::vector<v3d::brep::Index> Skins::weld(std::size_t mesh, v3d::brep::build::Polygons* polygons) const {
-    const interchange::Mesh& source = scene_.meshes[mesh];
-    std::vector<v3d::brep::Index> became(source.points.size(), v3d::brep::INVALID_ID);
-    const bool astray = std::ranges::any_of(polygons->indices, [&source](std::uint32_t point) { return point >= source.points.size(); });
-    if (astray) {
-        // the build refuses the mesh, and says why
-        return became;
-    }
-    const auto before = [](const glm::vec3& one, const glm::vec3& other) {
-        return std::tie(one.x, one.y, one.z) < std::tie(other.x, other.y, other.z);
-    };
-    // the first of the mesh's points for each that is kept, by where they are
-    std::map<glm::vec3, std::vector<std::uint32_t>, decltype(before)> kept(before);
-    std::vector<glm::vec3> points;
-    for (std::uint32_t& index : polygons->indices) {
-        const std::uint32_t point = index;
-        if (became[point] == v3d::brep::INVALID_ID) {
-            std::vector<std::uint32_t>& here = kept[source.points[point]];
-            const auto same = std::ranges::find_if(here, [&source, point](std::uint32_t each) { return source.influences[each] == source.influences[point]; });
-            if (same == here.end()) {
-                here.push_back(point);
-                became[point] = static_cast<v3d::brep::Index>(points.size());
-                points.push_back(source.points[point]);
-            } else {
-                became[point] = became[*same];
-            }
-        }
-        index = became[point];
-    }
-    polygons->points = std::move(points);
-    return became;
 }
 
 /**

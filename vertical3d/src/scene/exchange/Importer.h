@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "Skins.h"
+#include "shape/Shapes.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
@@ -178,13 +179,6 @@ class Importer final {
      **/
     void addPropertyChannel(const v3d::interchange::Channel& channel);
 
-    /**
-     * One key, from its frame, its value and the file's tangents. A file's tangent is a change a
-     * second, and a slope a change a frame. A rotation keyed by a cubic spline has automatic
-     * slopes, because its tangents are a quaternion's.
-     **/
-    v3d::animation::Curve::Key key(const v3d::interchange::Channel& channel, v3d::animation::Curve::Key made, bool cubic) const;
-
     const v3d::interchange::Scene& scene_;
     float rate_;
     std::vector<boost::shared_ptr<v3d::brep::BRep>> meshes_;
@@ -197,7 +191,8 @@ class Importer final {
     std::vector<std::optional<std::size_t>> cameraOf_;
     std::vector<std::optional<std::size_t>> lightOf_;
     Import import_;
-    Skins skins_;   // notes what it leaves out in import_, which is made first
+    Skins skins_;           // notes what it leaves out in import_, which is made first
+    shape::Shapes shapes_;  // as skins_ does
 };
 
 };  // namespace v3d::editor::scene::exchange

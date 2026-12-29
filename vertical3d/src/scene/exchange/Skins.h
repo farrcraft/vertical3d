@@ -6,8 +6,6 @@
 #pragma once
 
 #include <api/brep/build/Built.h>
-#include <api/brep/build/Polygons.h>
-#include <api/brep/Index.h>
 #include <api/interchange/Scene.h>
 
 #include <cstddef>
@@ -45,16 +43,6 @@ class Skins final {
      * @return whether a node wears a skin on a mesh
      **/
     bool worn(std::size_t mesh) const;
-
-    /**
-     * Make one point of those a mesh has in one place, where the same joints move them by the same
-     * weights. Points in one place that joints part, such as those of two closed lips, stay apart.
-     *
-     * @param polygons the mesh's polygons, which are given the points that are left. A build then
-     *        has to leave them as they are
-     * @return the point each of the mesh's became, or INVALID_ID for one no face names
-     **/
-    std::vector<v3d::brep::Index> weld(std::size_t mesh, v3d::brep::build::Polygons* polygons) const;
 
     /**
      * Give a mesh that was built its weight groups, and each point its share of the joints that

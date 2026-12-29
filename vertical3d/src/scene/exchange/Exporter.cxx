@@ -35,6 +35,7 @@
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/item/Camera.h>
 #include <vertical3d/src/scene/item/Curve.h>
 #include <vertical3d/src/scene/item/flat/Inherit.h>
@@ -72,6 +73,7 @@
 #include "Export.h"
 #include "Keys.h"
 #include "Skinned.h"
+#include "shape/Beneath.h"
 
 #include <boost/filesystem/operations.hpp>
 #include <boost/shared_ptr.hpp>
@@ -433,7 +435,7 @@ void Exporter::addMesh(const item::Mesh& item, std::size_t index, interchange::N
     if (skinned) {
         const deform::Skinning::Method method = item.deformers().deformers()[skinned->place].skinning.method;
         dressed_.push_back({ .node = index, .name = skeletonOf(*skinned),
-            .method = baking_.methods() ? method : deform::Skinning::Method::Linear, .joints = std::move(skinned->joints) });
+            .method = baking_.method(method), .joints = std::move(skinned->joints) });
     }
 }
 
@@ -444,39 +446,65 @@ Deformed Exporter::deformed(const item::Mesh& item, std::optional<Skinned>* skin
     const deform::Stack stack = working(scene_, item);
     *skinned = skinnedBy(scene_, item, stack);
     if (*skinned) {
-        const std::size_t place = (*skinned)->place;
-        Bending bending(scene_, item, stack);
-        const Skinned::Stretch stretch = stretchOf(bending, place);
-        deform::Stack beneath = stack;
-        beneath.enable(stack.deformers()[place].id, false);
+        Bending bending(scene_, item, { .stack = stack, .geometry = item.geometry() });
+        const Skinned::Stretch stretch = stretchOf(bending, (*skinned)->place);
+        const Bending::Bent beneath = shape::beneath(bending, **skinned, baking_);
         Deformed made{ .rest = item.geometry() };
-        if (running(beneath)) {
+        if (running(beneath.stack)) {
             made = Deformation(scene_, item, beneath, baking_, stretch.most).run();
         }
         // a reader need not move by a skin the points a mesh has at each frame
         if (made.pointKeys.empty()) {
-            noteMethod(item, place, stretch.scaled, &bending);
+            noteMethod(item, **skinned, stretch.scaled, &bending);
+            noteBeneath(item, **skinned, made, &bending);
             return made;
         }
         skinned->reset();
     }
-    return running(stack) ? Deformation(scene_, item, stack, baking_).run() : Deformed{ .rest = item.geometry() };
+    return running(stack) ? Deformation(scene_, item, { .stack = stack, .geometry = item.geometry() }, baking_).run() : Deformed{ .rest = item.geometry() };
 }
 
 /**
  **/
-void Exporter::noteMethod(const item::Mesh& item, std::size_t place, bool scaled, Bending* bending) {
-    const deform::Deformer& skin = item.deformers().deformers()[place];
+void Exporter::noteMethod(const item::Mesh& item, const Skinned& skinned, bool scaled, Bending* bending) {
+    const deform::Deformer& skin = item.deformers().deformers()[skinned.place];
     if (skin.skinning.method == deform::Skinning::Method::Linear) {
         return;
     }
     const std::string which = "skin " + skin.name + " of mesh " + item.name() + " blends its joints by dual quaternions";
     if (!baking_.methods()) {
-        export_.notes.push_back(which + ", which the format does not, so it is written as a linear skin. A point is at most " +
-            std::format("{:.3g} {}", betweenMethods(bending, place), symbol(scene_.length())) + " from where the editor shows it");
+        std::string note = which + ", which the format does not, so it is written as a linear skin";
+        // the note of the blend shapes after the skin gives a distance with both in it
+        if (skinned.after.empty()) {
+            note += atMost(betweenMethods(bending, skinned.place));
+        }
+        export_.notes.push_back(std::move(note));
     } else if (scaled) {
         export_.notes.push_back(which + " and a joint is scaled from where it was bound, so another program can show the mesh a little differently");
     }
+}
+
+/**
+ **/
+void Exporter::noteBeneath(const item::Mesh& item, const Skinned& skinned, const Deformed& written, Bending* bending) {
+    if (skinned.after.empty()) {
+        return;
+    }
+    const std::vector<deform::Deformer>& deformers = item.deformers().deformers();
+    std::string names;
+    for (const std::size_t place : skinned.after) {
+        names += (names.empty() ? "" : ", ") + deformers[place].name;
+    }
+    const bool one = skinned.after.size() == 1;
+    export_.notes.push_back((one ? "blend shape " : "blend shapes ") + names + " of mesh " + item.name() + (one ? " runs" : " run") + " after skin " +
+        deformers[skinned.place].name + (one ? ", and is" : ", and are") + " written beneath it, where the format plays blend shapes" +
+        atMost(shape::furthest(bending, skinned, written, baking_, rate_)));
+}
+
+/**
+ **/
+std::string Exporter::atMost(float distance) const {
+    return std::format(". A point is at most {:.3g} {} from where the editor shows it", distance, symbol(scene_.length()));
 }
 
 /**
@@ -591,6 +619,10 @@ interchange::Mesh Exporter::meshOf(const v3d::brep::BRep& geometry, const std::s
     made.normals = interchange::mesh::Attribute<glm::vec3>{ .name = "normals", .domain = interchange::mesh::Domain::Corner,
         .values = ordered(v3d::brep::cornerNormals(geometry), v3d::brep::Domain::Corner, corners) };
     for (const v3d::brep::Layer& layer : geometry.attributes().layers()) {
+        // a target is written where an item blends with it, and a held shape is an edit under way
+        if (deform::reserved(layer.name, layer.type)) {
+            continue;
+        }
         // the faces' slot numbers are the mesh's own
         if (layer.name == v3d::brep::Attributes::MATERIAL && !geometry.slots().empty()) {
             continue;

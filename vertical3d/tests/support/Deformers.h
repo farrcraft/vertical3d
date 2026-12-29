@@ -5,9 +5,13 @@
 
 #pragma once
 
+#include <api/brep/BRep.h>
+#include <vertical3d/src/scene/deform/Blend.h>
 #include <vertical3d/src/scene/deform/Deformer.h>
 #include <vertical3d/src/scene/deform/Kind.h>
+#include <vertical3d/src/scene/deform/Points.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstddef>
@@ -18,11 +22,15 @@
 
 #include <boost/make_shared.hpp>
 #include <boost/shared_ptr.hpp>
+#include <boost/test/unit_test.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vec3.hpp>
 
 namespace v3d::editor::test {
+
+/** How far a weight of one of a raised() blend shape raises a point. **/
+inline constexpr float RISE = 0.5F;
 
 /**
  * A kind of deformer that adds to every point, or, with half on, only to those the item holds above
@@ -111,41 +119,12 @@ class Bow final : public scene::deform::Kind {
 };
 
 /**
- * A blend shape that raises the points the item holds above its middle.
- **/
-class Blend final : public scene::deform::Kind {
- public:
-    static constexpr float RISE = 0.5F;     /**< how far a weight of one raises them **/
-
-    const std::string& name() const noexcept override {
-        return name_;
-    }
-
-    const std::vector<Setting>& settings() const noexcept override {
-        return settings_;
-    }
-
-    void apply(const Given& given, std::span<glm::vec3> points) const override {
-        for (std::size_t each = 0; each < points.size(); each++) {
-            if (given.geometry.vertex(static_cast<v3d::brep::Index>(each))->point().y > 0.0F) {
-                points[each].y += RISE * given.deformer.numbers.at("weight");
-            }
-        }
-    }
-
- private:
-    const std::string name_ = "blend";
-    const std::vector<Setting> settings_ = { { .name = "weight" } };
-};
-
-/**
  * Give a scene the kinds the cases deform with.
  **/
 inline void deformable(scene::Scene* scene) {
     scene->kinds().add(boost::make_shared<Offset>());
     scene->kinds().add(boost::make_shared<Turn>());
     scene->kinds().add(boost::make_shared<Bow>());
-    scene->kinds().add(boost::make_shared<Blend>());
 }
 
 /**
@@ -155,6 +134,22 @@ inline scene::deform::Stack offset(std::int64_t id, float x) {
     scene::deform::Stack stack;
     stack.add({ .id = id, .name = "Offset", .kind = boost::make_shared<Offset>(), .numbers = { { "x", x } } });
     return stack;
+}
+
+/**
+ * A blend shape that raises the points a geometry has above its middle, by a target of its own
+ * name, which the geometry is given when it has none of that name.
+ **/
+inline scene::deform::Deformer raised(std::int64_t id, const std::string& name, float weight, v3d::brep::BRep* geometry) {
+    if (scene::deform::targetNamed(geometry->attributes(), name) == nullptr) {
+        scene::deform::PerPoint offsets = scene::deform::pointsOf(*geometry);
+        for (glm::vec3& offset : offsets) {
+            offset = glm::vec3(0.0F, offset.y > 0.0F ? RISE : 0.0F, 0.0F);
+        }
+        BOOST_REQUIRE(scene::deform::addTarget(geometry, name, offsets).has_value());
+        geometry->touch();
+    }
+    return { .id = id, .name = name, .kind = boost::make_shared<scene::deform::Blend>(), .numbers = { { scene::deform::Blend::WEIGHT, weight } }, .target = name };
 }
 
 };  // namespace v3d::editor::test

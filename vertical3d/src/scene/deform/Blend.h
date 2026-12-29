@@ -26,6 +26,9 @@ class Blend final : public Kind {
  public:
     static constexpr const char* NAME = "blendshape";       /**< the kind's name **/
     static constexpr const char* WEIGHT = "weight";         /**< the name of its one setting **/
+    // a weight past 0 or 1 exaggerates a target or turns it round
+    static constexpr float LEAST = -10.0F;                  /**< the least a weight is **/
+    static constexpr float MOST = 10.0F;                    /**< the most a weight is **/
 
     const std::string& name() const noexcept override;
     const std::vector<Setting>& settings() const noexcept override;
@@ -36,8 +39,7 @@ class Blend final : public Kind {
 
  private:
     const std::string name_ = NAME;
-    // a weight past 0 or 1 exaggerates a target or turns it round
-    const std::vector<Setting> settings_ = { { .name = WEIGHT, .minimum = -10.0F, .maximum = 10.0F } };
+    const std::vector<Setting> settings_ = { { .name = WEIGHT, .minimum = LEAST, .maximum = MOST } };
 };
 
 };  // namespace v3d::editor::scene::deform

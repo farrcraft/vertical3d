@@ -90,7 +90,7 @@ Authoring, and no step here. It is decided in this plan so that neither waits fo
 | [7](#step-7--results-cached-by-time) | Results cached by time | `src/scene` | 0331 | done |
 | [8](#step-8--evaluation-on-several-threads) | Evaluation on several threads | `src/scene` | 0331 | done |
 | [9a](#step-9--blend-shapes) | Blend shapes in the scene, the document and the commands | `src/scene`, `src/store`, `src/command`, `src/app` | 0331 | done |
-| [9b](#step-9--blend-shapes) | Blend shapes read from files and exported | `src/scene/exchange`, `src/command`, `api/interchange` | 0333, 0352 | open |
+| [9b](#step-9--blend-shapes) | Blend shapes read from files and exported | `src/scene/exchange`, `src/command`, `api/interchange` | 0333, 0352 | done |
 | [10](#step-10--the-lattice) | The lattice | `src/scene`, `src/view`, `src/command` | 0331 | open |
 | [11](#step-11--the-wrap) | The wrap | `src/scene`, `src/command` | 0331 | open |
 | [12](#step-12--the-stack-in-the-panels) | The stack in the panels | `src/control` | — | open |
@@ -702,6 +702,24 @@ Cases round-trip two targets and a keyed weight through glTF and USD, and read a
 exported. Others export two blend shapes after one skin with their greatest weights at different
 frames, and one over a joint scaled to nothing. They hold each target at its frame, and the note's
 distance.
+
+**State of 9b, 2026-12-28: done.** The rules are in [Files.md](../editor/Files.md#deformed-meshes),
+for an import and an export. The import is `scene/exchange/shape/Shapes` and `Weld`, and
+`command/Import` makes the deformers. `shape/Beneath` puts a blend shape beneath the skin, which
+`shape/Written` holds as the file does. `deform/Blended` is the skin's sum for one point, split from
+`Skin`.
+
+* **A direction is flat below a quarter of its length**, `shape::FLAT`. It was measured at a point
+  halfway between two joints that twist apart. A shape that eases in with the twist is better left
+  out below 0.27, one that eases in late below 0.16, and one held throughout below 0.50. An offset
+  turned back is thus never over four times as long.
+* **Blender 5.3 shows both formats where the editor does**, within 1e-6 at two frames. The strip has
+  a shape carried through a still bend, a skin and two shapes after it. Two things of Blender's own
+  had to be allowed for. It holds an imported weight from 0 to 1 until its range is widened. Its
+  glTF importer binds a mesh again at the pose at rest, which moves points shared by two joints
+  when a joint does not stand at its bind.
+* **Notes of targets and keyed weights are gone from both readers.** Only points keyed at each frame
+  are still read at rest, with a note.
 
 ### Step 10 — The lattice
 

@@ -709,6 +709,29 @@ BOOST_AUTO_TEST_CASE(an_export_bakes_a_deformer_as_its_format_can_hold_it) {
 }
 
 /**
+ * Blender's shape keys import as blend shapes, and export to each format with nothing baked or left
+ * out. One undo takes the import out.
+ **/
+BOOST_AUTO_TEST_CASE(blend_shapes_import_and_export_whole) {
+    const Scratch scratch("shapes");
+    v3d::editor::document::Document edited = document(scratch.path());
+    const v3d::editor::document::Outcome imported = edited.importScene(boost::filesystem::path(V3D_INTERCHANGE_DATA) / "shapes.glb");
+    BOOST_REQUIRE_MESSAGE(imported.has_value(), said(imported));
+    BOOST_CHECK_EQUAL(said(imported), "imported 2 items from shapes.glb");
+    const auto face = v3d::editor::scene::item::as<v3d::editor::scene::item::Mesh>(edited.scene()->named("Face"));
+    BOOST_REQUIRE(face);
+    BOOST_CHECK_EQUAL(face->deformers().deformers().size(), 2U);
+
+    for (const char* const name : { "again.glb", "again.usda" }) {
+        const v3d::editor::document::Outcome exported = edited.exportScene(scratch.path() / name);
+        BOOST_REQUIRE_MESSAGE(exported.has_value(), said(exported));
+        BOOST_CHECK_EQUAL(said(exported), std::string("exported 2 items to ") + name);
+    }
+    BOOST_CHECK(edited.undo().has_value());
+    BOOST_CHECK_EQUAL(edited.scene()->count(), 0U);
+}
+
+/**
  * A file that is neither glTF nor USD, or cannot be read, is refused and changes nothing.
  **/
 BOOST_AUTO_TEST_CASE(an_import_that_cannot_be_read_changes_nothing) {

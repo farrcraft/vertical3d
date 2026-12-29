@@ -82,6 +82,22 @@ Split split(const glm::dmat3& matrix) {
 
 /**
  **/
+glm::dvec3 undone(const glm::dmat3& matrix, const glm::dvec3& made, double flat) {
+    const glm::dmat3 axes = axesOf(glm::transpose(matrix) * matrix);
+    glm::dvec3 found(0.0);
+    for (glm::length_t axis = 0; axis < 3; axis++) {
+        // what the matrix makes of the axes is square too, so each gives its own part
+        const glm::dvec3 image = matrix * axes[axis];
+        const double length = glm::length(image);
+        if (length >= flat) {
+            found += axes[axis] * (glm::dot(image, made) / (length * length));
+        }
+    }
+    return found;
+}
+
+/**
+ **/
 bool finite(const glm::dmat4& matrix) noexcept {
     for (int column = 0; column < 4; column++) {
         for (int row = 0; row < 4; row++) {

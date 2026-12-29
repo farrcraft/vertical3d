@@ -19,8 +19,8 @@
 #include <api/interchange/Scene.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/interchange/WeightKeys.h>
-#include <vertical3d/src/scene/deform/Kind.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/exchange/Baking.h>
 #include <vertical3d/src/scene/exchange/Corners.h>
 #include <vertical3d/src/scene/exchange/Deformation.h>
@@ -54,17 +54,14 @@ using scene::exchange::Baking;
 using scene::exchange::Deformation;
 using scene::exchange::Export;
 using v3d::animation::Curve;
-using v3d::editor::test::Blend;
 using v3d::editor::test::Bow;
 using v3d::editor::test::Offset;
+using v3d::editor::test::raised;
 using v3d::editor::test::Turn;
 
 using Points = std::vector<glm::vec3>;
 
 constexpr float ROUNDING = 1e-5F;
-
-// the cases' own blend shape is the only one there is
-const auto BLENDS = [](const scene::deform::Kind& kind) { return kind.name() == "blend"; };
 
 /**
  * A scene holding one cube, which plays 24 frames a second.
@@ -80,6 +77,13 @@ struct Bench {
     void bend(std::int64_t id, const std::string& name, const std::string& setting, float value) {
         Stack stack = cube->deformers();
         stack.add({ .id = id, .name = name, .kind = boost::make_shared<Kind>(), .numbers = { { setting, value } } });
+        BOOST_REQUIRE(scene.deformers(cube->id(), stack));
+    }
+
+    /** Put a blend shape after the cube's others, whose target raises its top. **/
+    void blend(std::int64_t id, const std::string& name, float weight) {
+        Stack stack = cube->deformers();
+        stack.add(raised(id, name, weight, cube->geometry().get()));
         BOOST_REQUIRE(scene.deformers(cube->id(), stack));
     }
 
@@ -112,12 +116,12 @@ struct Within {
 
 /** How glTF is written. **/
 Baking asTargets() {
-    return { .motion = Baking::Motion::Targets, .blends = BLENDS };
+    return { .motion = Baking::Motion::Targets };
 }
 
 /** How USD is written. **/
 Baking asPoints() {
-    return { .motion = Baking::Motion::Points, .blends = BLENDS };
+    return { .motion = Baking::Motion::Points };
 }
 
 Points pointsOf(const v3d::brep::BRep& geometry) {
@@ -196,7 +200,7 @@ void checkPlayed(const Bench& bench, const Export& exported, const Within& withi
 
 /** How far a baked point of a bench's cube may be off. **/
 float reach(const Bench& bench) {
-    return Deformation(bench.scene, *bench.cube, bench.cube->deformers(), asTargets()).reach();
+    return Deformation(bench.scene, *bench.cube, { .stack = bench.cube->deformers(), .geometry = bench.cube->geometry() }, asTargets()).reach();
 }
 
 std::vector<std::string> targetsOf(const interchange::Mesh& mesh) {
@@ -293,25 +297,31 @@ BOOST_AUTO_TEST_CASE(a_moving_deformer_is_fitted_with_targets) {
 }
 
 /**
- * A blend shape alone is a target under its own name, on the mesh as it is held. Its keys stay
- * where they are, and its node's weight is the one the item holds. Two items that show one geometry
- * at two weights share the mesh.
+ * A blend shape alone is a target under its target's name, on the mesh as it is held, whatever the
+ * deformer is called. Its keys stay where they are, and its node's weight is the one the item
+ * holds. Two items that show one geometry at two weights share the mesh. A target no item blends
+ * with and a held shape are not written, as attributes or otherwise.
  **/
 BOOST_AUTO_TEST_CASE(a_blend_shape_keeps_its_name_and_weight) {
     for (const Baking& each : { asTargets(), asPoints() }) {
         Bench bench;
-        bench.bend<Blend>(3, "Smile", "weight", 0.25F);
+        bench.blend(3, "Smile", 0.25F);
         bench.drive(3, "weight", { { 1.0F, 0.0F }, { 4.0F, 1.0F }, { 11.0F, 0.5F } });
         const auto twin = boost::make_shared<scene::item::Mesh>(bench.cube->geometry());
         bench.scene.add(twin);
         Stack stack;
-        stack.add({ .id = 4, .name = "Smile", .kind = boost::make_shared<Blend>(), .numbers = { { "weight", 0.75F } } });
+        stack.add(raised(4, "Smile", 0.75F, twin->geometry().get()));
+        BOOST_REQUIRE(stack.rename(4, "Grin"));
         BOOST_REQUIRE(bench.scene.deformers(twin->id(), stack));
+        raised(5, "Unused", 0.0F, twin->geometry().get());
+        BOOST_REQUIRE(scene::deform::holdShape(twin->geometry().get()).has_value());
 
         const Export exported = scene::exchange::exportScene(bench.scene, each);
 
         BOOST_CHECK(exported.baked.empty());
+        BOOST_CHECK(exported.notes.empty());
         BOOST_REQUIRE_EQUAL(exported.scene.meshes.size(), 1U);
+        BOOST_CHECK(exported.scene.meshes[0].others.empty());
         BOOST_CHECK(targetsOf(exported.scene.meshes[0]) == std::vector<std::string>{ "Smile" });
         BOOST_CHECK_EQUAL(apart(exported.scene.meshes[0].points, pointsOf(*bench.cube->geometry())), 0.0F);
         BOOST_CHECK(exported.scene.nodes[0].weights == std::vector<float>{ 0.25F });
@@ -329,8 +339,8 @@ BOOST_AUTO_TEST_CASE(a_blend_shape_keeps_its_name_and_weight) {
  **/
 BOOST_AUTO_TEST_CASE(weights_no_keys_hold_are_sampled) {
     Bench bench;
-    bench.bend<Blend>(3, "Smile", "weight", 0.0F);
-    bench.bend<Blend>(4, "Frown", "weight", 0.0F);
+    bench.blend(3, "Smile", 0.0F);
+    bench.blend(4, "Frown", 0.0F);
     bench.drive(3, "weight", { { 1.0F, 0.0F }, { 11.0F, 1.0F } });
     bench.drive(4, "weight", { { 3.0F, 0.0F }, { 8.0F, 1.0F } });
     const Export apart = scene::exchange::exportScene(bench.scene, asTargets());
@@ -340,13 +350,13 @@ BOOST_AUTO_TEST_CASE(weights_no_keys_hold_are_sampled) {
     checkPlayed(bench, apart, { .point = ROUNDING, .normal = 0.01F });
 
     Bench past;
-    past.bend<Blend>(3, "Smile", "weight", 0.0F);
+    past.blend(3, "Smile", 0.0F);
     BOOST_REQUIRE(past.scene.curve(past.cube->id(), Stack::path(3, "weight"),
-        Curve({ { .frame = 1.0F, .value = 1.0F, .in = 1.0F, .out = 1.0F, .automatic = false },
-            { .frame = 11.0F, .value = 1.0F, .in = -1.0F, .out = -1.0F, .automatic = false } })));
+        Curve({ { .frame = 1.0F, .value = 10.0F, .in = 1.0F, .out = 1.0F, .automatic = false },
+            { .frame = 11.0F, .value = 10.0F, .in = -1.0F, .out = -1.0F, .automatic = false } })));
     const Export held = scene::exchange::exportScene(past.scene, asTargets());
     BOOST_REQUIRE_EQUAL(held.scene.weightKeys.size(), 1U);
-    BOOST_CHECK(held.scene.weightKeys[0].values == std::vector<float>(11, 1.0F));
+    BOOST_CHECK(held.scene.weightKeys[0].values == std::vector<float>(11, 10.0F));
 }
 
 /**
@@ -357,7 +367,7 @@ BOOST_AUTO_TEST_CASE(a_blend_shape_beneath_a_still_bend_is_kept_within_reach) {
     for (const Baking& each : { asTargets(), asPoints() }) {
         for (const bool deep : { false, true }) {
             Bench bench;
-            bench.bend<Blend>(3, "Smile", "weight", 0.0F);
+            bench.blend(3, "Smile", 0.0F);
             bench.bend<Bow>(4, "Bow", "amount", deep ? 1.0F : 0.01F);
             bench.drive(3, "weight", { { 1.0F, 0.0F }, { 11.0F, 1.0F } });
 
@@ -379,9 +389,9 @@ BOOST_AUTO_TEST_CASE(a_blend_shape_beneath_a_still_bend_is_kept_within_reach) {
  **/
 BOOST_AUTO_TEST_CASE(a_moving_bend_takes_the_blend_shapes_beneath_it) {
     Bench bench;
-    bench.bend<Blend>(3, "Smile", "weight", 0.0F);
+    bench.blend(3, "Smile", 0.0F);
     bench.bend<Turn>(4, "Turn", "angle", 0.0F);
-    bench.bend<Blend>(5, "Frown", "weight", 0.0F);
+    bench.blend(5, "Frown", 0.0F);
     bench.drive(3, "weight", { { 1.0F, 0.0F }, { 11.0F, 1.0F } });
     bench.drive(4, "angle", { { 1.0F, 0.0F }, { 11.0F, 40.0F } });
     bench.drive(5, "weight", { { 1.0F, 0.2F }, { 6.0F, 1.0F } });
@@ -408,7 +418,7 @@ BOOST_AUTO_TEST_CASE(a_baked_mesh_reads_back_from_its_file) {
     Bench bench;
     bench.scene.length(scene::Length::Centimetre);
     bench.bend<Turn>(3, "Turn", "angle", 0.0F);
-    bench.bend<Blend>(4, "Smile", "weight", 0.5F);
+    bench.blend(4, "Smile", 0.5F);
     bench.drive(3, "angle", { { 1.0F, 0.0F }, { 11.0F, 90.0F } });
     boost::filesystem::create_directories("written");
 

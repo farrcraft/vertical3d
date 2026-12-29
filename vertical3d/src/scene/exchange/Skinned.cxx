@@ -16,6 +16,7 @@
 #include <vertical3d/src/scene/deform/Skinning.h>
 #include <vertical3d/src/scene/deform/Split.h>
 #include <vertical3d/src/scene/deform/Stack.h>
+#include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/item/Mesh.h>
 #include <vertical3d/src/scene/Scene.h>
@@ -103,7 +104,9 @@ deform::Stack working(const Scene& scene, const item::Mesh& mesh) {
     deform::Stack made = mesh.deformers();
     const std::unordered_set<std::int64_t> documents = documentsOf(scene);
     for (const deform::Deformer& deformer : mesh.deformers().deformers()) {
-        if (deformer.on && deformer.kind->binds() && bindsOf(documents, *mesh.geometry(), deformer.skinning).empty()) {
+        const bool loose = deformer.kind->binds() && bindsOf(documents, *mesh.geometry(), deformer.skinning).empty();
+        const bool aimless = deformer.kind->blends() && deform::targetNamed(mesh.geometry()->attributes(), deformer.target) == nullptr;
+        if (loose || aimless) {
             made.enable(deformer.id, false);
         }
     }
@@ -114,12 +117,18 @@ deform::Stack working(const Scene& scene, const item::Mesh& mesh) {
  **/
 std::optional<Skinned> skinnedBy(const Scene& scene, const item::Mesh& mesh, const deform::Stack& stack) {
     const std::vector<deform::Deformer>& deformers = stack.deformers();
-    const auto last = std::ranges::find_if(deformers.rbegin(), deformers.rend(), &deform::Deformer::on);
+    const auto last = std::ranges::find_if(deformers.rbegin(), deformers.rend(),
+        [](const deform::Deformer& each) { return each.on && !each.kind->blends(); });
     if (last == deformers.rend() || !last->kind->binds()) {
         return std::nullopt;
     }
     const v3d::brep::BRep& geometry = *mesh.geometry();
     Skinned made{ .place = static_cast<std::size_t>(deformers.rend() - last) - 1 };
+    for (std::size_t place = made.place + 1; place < deformers.size(); place++) {
+        if (deformers[place].on) {
+            made.after.push_back(place);
+        }
+    }
     std::vector<std::optional<std::uint32_t>> jointOf(geometry.groups().size());
     for (const Bind& bind : bindsOf(documentsOf(scene), geometry, last->skinning)) {
         const Skinned::Joint joint{ .item = bind.joint, .matrix = bind.matrix };

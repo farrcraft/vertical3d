@@ -467,8 +467,8 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
   - **Creases** go on the edges and vertices the file's points became.
   - **Left out, with a note:** an attribute that does not hold one value for each part of its
     domain, and one whose name another attribute of the mesh has. The names of the layers the
-    editor gives a meaning, such as `material` and `weights`, are taken too. A crease at points no
-    edge joins is left out too.
+    editor gives a meaning are taken too, such as `material`, `weights`, and those of targets and of
+    a held shape. A crease at points no edge joins is left out too.
 - **Materials.** Each material of the file becomes one of the scene's, as
   [below](#imported-materials).
 - **Joints.** A node that a skin names becomes a [joint](Scene.md#joints), and any other stays the
@@ -492,6 +492,16 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
     place that follow different joints, such as those of two closed lips, stay apart.
   - A joint whose matrix is not finite moves nothing, and a skin that does not fit its mesh is left
     out. Each has a note.
+- **Blend shapes.** `exchange::shape::Shapes` gives a mesh's geometry a
+  [target](Scene.md#blend-shapes) for each of the file's, under the same name. Each item of the mesh
+  has a blend shape for each target, with its node's weight and the weight's keys. The blend shapes
+  run before a skin, as both formats play them.
+  - A file keys every weight of a node when it keys one. A weight whose keys all hold one value
+    therefore has that value and no curve.
+  - Points in one place that a target moves apart stay apart, as those that joints part do.
+  - A target's turns of the normals are not read, since a blended mesh's normals follow its points.
+  - A weight is held from -10 to 10. A target without an offset for each point, or keys that do not
+    match the targets, are left out. Each has a note.
 - **Cameras and lights.** A file's camera or light points along -z and the editor's along +z, so
   each is turned half a turn about its own y. Its children and its keys are turned back, so they
   stay where the file put them. A perspective angle is taken across the picture's shorter side.
@@ -507,19 +517,20 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
   across the picture's shorter side, and a magnification's height on `lens.extent`. A clipping
   goes on `lens.near` and `lens.far`, and a colour on `emission.red`, `.green` and `.blue`. An
   intensity goes on `emission.intensity`. A cone goes on `emission.cone` and on
-  `emission.delta`, the outer cone less the inner. The timeline's range is not changed.
-- **Units.** A file is read in metres, a USD stage scaled by its own `metersPerUnit`. Every
-  length is then scaled into the document's unit of length by `interchange::rescale()`: points,
-  positions, translation keys, the moves of a skin's binds, curves and their width, and a camera's
-  clipping and extent.
+  `emission.delta`, the outer cone less the inner. A weight goes on its blend shape's `weight`, with
+  the file's tangents as slopes. The timeline's range is not changed.
+- **Units.** A file is read in metres, a USD stage scaled by its own `metersPerUnit`. Every length
+  is then scaled into the document's unit of length by `interchange::rescale()`: points, positions,
+  targets' offsets, translation keys, the moves of a skin's binds, curves and their width, and a
+  camera's clipping and extent.
 
 Background: [ADR-0140](../adr/editor/0140-editor-a-project-names-its-unit-of-length.md),
 [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md),
 [ADR-0334](../adr/editor/0334-editor-a-joint-is-keyed-from-its-rest-each-skin-keeps-its-bind.md)
 
-What the file holds that the editor cannot, such as morph targets or a mesh of lines, is logged as a
-warning, one line each, and the outcome counts them. A file that cannot be read, or that holds
-neither an item nor a material, is refused, and the document is left as it was.
+What the file holds that the editor cannot, such as points keyed at each frame or a mesh of lines,
+is logged as a warning, one line each, and the outcome counts them. A file that cannot be read, or
+that holds neither an item nor a material, is refused, and the document is left as it was.
 
 Background: [ADR-0122](../adr/editor/0122-editor-import-gltf-and-usd-as-scenes-of-items.md)
 
@@ -633,9 +644,16 @@ and bakes the rest. `Deformation` in `src/scene/exchange/` works it out for each
 deformer on. `Bending` runs the deformers there, at each frame something moves what they make, with
 what they read of other items at that frame.
 
-- **A blend shape is a target**, under its deformer's name, and its weight is the node's. The weight
-  keeps its curve's keys as a channel does, and is sampled on each frame where keys cannot hold it.
-- **A [skin](Scene.md#skins) that runs last is a skin.** The rules are [below](#skins-in-an-export).
+- **A [blend shape](Scene.md#blend-shapes) is a target**, under its target's name, and its weight is
+  the node's. The weight keeps its curve's keys as a channel does, and is sampled on each frame
+  where keys cannot hold it. Blender's importers give each a range from 0 to 1, so it shows a weight
+  outside that at the nearer end until the range is widened. A target that two blend shapes of one
+  item add is written for each, and the second name gains a number.
+- **What nothing blends with is not written**, and has no note. That is a target no blend shape of
+  the item adds, and a held shape. It is also a blend shape that is off, or whose target the
+  geometry does not have.
+- **A [skin](Scene.md#skins) that runs last is a skin**, and so is one with only blend shapes after
+  it. The rules are [below](#skins-in-an-export).
 - **Any other deformer is baked.** One that does not move is part of the mesh's points and normals.
   What moves is, in USD, the points and normals at each frame, from the first key to the last of the
   curves that move the deformers or the items they read. In glTF it is fitted targets, named
@@ -658,14 +676,14 @@ Holding them to two degrees takes nearly half as many targets again.
 directions that hold the most, and as few as both distances allow. A direction the motion follows
 both ways is two targets, because Blender holds an imported weight between 0 and 1.
 
-`Baking` tells the exporter which of the two a format takes, and which kinds of deformer are blend
-shapes. `Document::exportScene()` gives none, so the editor's own [blend
-shapes](Scene.md#blend-shapes) are baked.
+`Baking` tells the exporter which of the two a format takes. `Kind::blends()` says which kinds of
+deformer are blend shapes.
 
 #### Skins in an export
 
 Both formats play a mesh's targets first and then one skin. `Skinned` in `src/scene/exchange/` finds
-the skin a stack ends with, and what is beneath it is baked as above into the mesh the skin bends:
+the last skin that only blend shapes run after. What is beneath it is baked as above into the mesh
+the skin bends:
 
 | Beneath the skin | glTF | USD |
 |---|---|---|
@@ -675,7 +693,22 @@ the skin a stack ends with, and what is beneath it is baked as above into the me
 
 - **USD has no skin beside points at each frame**, because OpenUSD's own baking of a skin does not
   read such points.
-- **A skin with a deformer after it is baked** with that deformer, in both formats.
+- **A blend shape after the skin is written beneath it**, in both formats, as a target with its name
+  and its weight. The skin is kept, so a game can pose the character.
+  - `shape::beneath()` turns the target's offsets back through the skin, so that the skin turns them
+    into those the artist made. A dual quaternion skin is linear in glTF, so there they are turned
+    back through the linear one.
+  - The skin's pose is the one at the frame where that blend shape's own weight is furthest from
+    zero, and the first of several. Alone, the shape is exact at that frame. At another pose it
+    follows the joints, so it differs from the editor's.
+  - **A direction the skin flattens at a point is left out** of the point's offset. It is one that
+    the skin makes shorter than a quarter, `shape::FLAT`, as a far twist does halfway between two
+    joints. Turned back, an offset along it would be over four times as long, and further from its
+    place at most other poses than no offset is.
+  - One note for each item names its blend shapes. It gives the furthest a point is from where the
+    editor shows it, over the frames, with every blend shape and the change of the skin's method in
+    it. There is no limit to that distance.
+- **A skin with any other deformer after it is baked** with that deformer, in both formats.
 - **The joints are always written**, with their keys, so what is beneath them still moves. The note
   of a baked skin says that the file's joints do not move the mesh.
 - **The skin** names the nodes of its joints, with the matrices of its binds. It is named after the
@@ -687,12 +720,13 @@ the skin a stack ends with, and what is beneath it is baked as above into the me
 - **Reach is measured after the skin.** What is fitted beneath one is held closer by the most that
   any joint makes the mesh larger.
 - **A dual quaternion skin** keeps its method in USD. glTF has only the linear one, so it gets a
-  linear skin, and the note gives the furthest any point then is from where the editor shows it,
-  over the frames. In USD a note says when a joint is scaled from where it was bound, because
+  linear skin, and a note gives the furthest any point then is from where the editor shows it, over
+  the frames. In USD a note says when a joint is scaled from where it was bound, because
   OpenUSD splits the scale about the skeleton's origin and the editor about the mesh's.
 
 Background: [ADR-0333](../adr/editor/0333-editor-exports-bake-only-the-deformation-a-format-lacks.md),
-[ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md)
+[ADR-0336](../adr/editor/0336-editor-a-skin-blends-linearly-or-by-dual-quaternions.md),
+[ADR-0352](../adr/editor/0352-editor-a-shape-after-the-skin-is-exported-beneath-it.md)
 
 ## Exporting
 

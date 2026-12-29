@@ -174,7 +174,7 @@ struct Staged {
     std::string prim;
 };
 
-/** The scene two joints bend a mesh in, with no targets, which an import leaves out. **/
+/** The scene two joints bend a mesh in, with no targets, so that the skin is its one deformer. **/
 interchange::Scene bent() {
     interchange::Scene file = following();
     file.meshes[0].targets.clear();
