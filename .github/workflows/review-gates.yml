@@ -116,6 +116,10 @@ jobs:
     - name: Kernel code
       if: ${{ !cancelled() }}
       run: node scripts/kernel.ts
+    # the thread sanitizer's project lists each source its listed sources call into
+    - name: Thread sanitizer's sources
+      if: ${{ !cancelled() }}
+      run: node scripts/threads.ts
     - name: Prose
       if: ${{ !cancelled() }}
       run: node scripts/prose.ts --base "$GATE_BASE"

@@ -47,6 +47,7 @@ export const COMMIT_GATES = [
     'namespaces.ts',
     'kernel.ts',
     'npm.ts',
+    'threads.ts',
     'prose.ts',
     'boundary.ts',
     'failures.ts',

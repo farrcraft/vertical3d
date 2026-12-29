@@ -28,6 +28,7 @@ document for its subject, which the table links to.
 | `dirsize.ts` | No directory holds more than 15 headers, or 15 sources under `tests/`, unless it is listed as one family | The tree | [Conventions.md](Conventions.md#directories) |
 | `namespaces.ts` | Each C++ file is in its directory's namespace, and each namespace of the API reference is described once | The tree | [Conventions.md](Conventions.md#language), [Conventions.md](Conventions.md#doc-comments-in-a-public-header) |
 | `kernel.ts` | moya's kernel code has no virtual function, allocation, exception, RTTI, include a device compiler lacks or standard function nvcc builds for the host alone, and every kernel header is compiled by the kernel target | The tree | [Kernel.md](../offline/Kernel.md#the-rules) |
+| `threads.ts` | The thread sanitizer's project lists every source of the editor that its listed sources call into | The tree | [Testing.md](Testing.md#sanitizers) |
 | `npm.ts` | npm brings only pinned development tools, and no script imports a package | The tree | [Dependencies.md](Dependencies.md#typescript-tooling-from-npm) |
 | `notices.ts` | Every package that ships code has a copyright file, every font has a licence, and an install that holds moya's HIP back end or the macOS Vulkan driver has the notices of each. `--out` writes the notices file | A vcpkg install | [Dependencies.md](Dependencies.md#third-party-notices) |
 | `install.ts` | A Windows install tree holds every file moya denoises with and, with `--hip`, every file of its HIP back end, or without it none. It holds no file of AMD's HIP runtime. moya, asked for the GPU, renders and denoises from it, and says that no GPU opened only for the machine's reasons | An install tree | [Releasing.md](Releasing.md#the-check-of-the-install) |
@@ -188,6 +189,7 @@ The gates support one environment:
 | `scripts/lib/script.ts` | The comments and literals of a TypeScript file |
 | `scripts/lib/entry.ts` | Whether a gate runs, and the version of Node it needs |
 | `scripts/tests/` | One test file for each gate and for each module of `lib/`, in a directory by what it tests: `lib/` for the modules of `lib/` and `gates.test.ts`, `docs/` for the documentation site and its pictures, `tree/` for the gates that read the tree, and `changes/` for those that read a change. The tests of the scripts that are neither, such as `precommit.ts`, are at the top. |
+| `scripts/portable/changed.ts` | Listing the C++ files a change touches, for `scripts\portable.cmd syntax`. It is not a gate |
 | `scripts/lock.ts` | Running a command under the lock on the build trees, as [Agents.md](Agents.md) describes. It is not a gate |
 | `scripts/watchagent.ts` | Waiting until an agent falls silent, as [Agents.md](Agents.md#a-silent-agent) describes. It is not a gate |
 | `scripts/vcvars.cmd` | Entering the developer environment, for `build.cmd`, `test.cmd` and `failsfirst.ts` |

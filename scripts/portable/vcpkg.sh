@@ -12,6 +12,12 @@
 export VCPKG_DEFAULT_BINARY_CACHE="${VCPKG_DEFAULT_BINARY_CACHE:-${V3D_WORK:-/work}/vcpkg-cache}"
 mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
 
+# V3D_JOBS limits how many jobs the build of a package, cmake --build and ctest run at once. Unset,
+# each uses every core.
+if [ -n "${V3D_JOBS:-}" ]; then
+    export VCPKG_MAX_CONCURRENCY="$V3D_JOBS" CMAKE_BUILD_PARALLEL_LEVEL="$V3D_JOBS"
+fi
+
 baseline=$(jq -r '."builtin-baseline"' "${V3D_SRC:-/src}/vcpkg.json")
 vcpkg="${V3D_WORK:-/work}/vcpkg"
 if [ "$(git -C "$vcpkg" rev-parse HEAD 2>/dev/null)" != "$baseline" ] || [ ! -x "$vcpkg/vcpkg" ]; then

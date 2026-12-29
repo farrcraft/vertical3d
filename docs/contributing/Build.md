@@ -298,7 +298,22 @@ has a `macos` job, which runs on macOS, outside the image.
   and runs the same script, with the tree mounted read-only. The builds, the vcpkg
   checkout and the binary cache live in the Docker volume `v3d-portable`, apart from the Windows
   build, so a second run reuses them. The first run of each compiler builds every dependency from
-  source. `docker volume rm v3d-portable` starts again from cold.
+  source. `docker volume rm v3d-portable` starts again from cold. The container is given 10 GB of
+  memory and no swap, and builds and runs suites with 6 jobs at once. `V3D_PORTABLE_MEMORY`, such
+  as `20g`, and `V3D_PORTABLE_JOBS` set others. A compiler that needs more memory than there is left
+  is killed, and the build fails, so raise the one or lower
+  the other.
+- **`scripts\portable.cmd syntax` checks the C++ files a branch changes with GCC**, without
+  building them. GCC under `-Werror` refuses code that MSVC and Clang accept, such as a loop over
+  string literals by reference to a `std::string`. Run it before a push. A second argument names
+  the branch or commit to compare against, `origin/main` by default, and `@{u}` checks only what
+  is not pushed yet. [scripts/portable/syntax.sh](../../scripts/portable/syntax.sh) parses each
+  file under the tree's own flags, 164 files in 90 seconds. It installs the manifest's packages
+  without OpenUSD, and the first run builds those it has not built before. It ends by naming each
+  file it could not check. Such a file needs a header of OpenUSD, of Windows, of OSL or of a GPU's
+  toolkit, or one the build generates, or it is code for a GPU's compiler. It does not find what a
+  compiler warns of only while it optimises, or an include whose case differs from its file's. A
+  changed header is checked, and the unchanged files that include it are not.
 - **`scripts/portable/mac.sh` runs one library's suite on a Mac**, under the same sanitizers as
   portable.yml's `macos` job. It builds the packages the suite needs on the Mac, so it needs no
   account, no feed and no particular version of Xcode. Name the library, then the vcpkg ports it

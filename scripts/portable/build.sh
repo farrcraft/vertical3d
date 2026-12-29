@@ -37,7 +37,7 @@ set -euo pipefail
 src="${V3D_SRC:-/src}"
 work="${V3D_WORK:-/work}"
 stage="${1:-all}"
-cores=$(getconf _NPROCESSORS_ONLN)
+cores="${V3D_JOBS:-$(getconf _NPROCESSORS_ONLN)}"
 
 # What OpenUSD allocates once and never frees is not reported as a leak. Every program a stage
 # runs reads the suppressions, the moya.exe a suite starts included.

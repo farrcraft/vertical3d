@@ -67,7 +67,7 @@ fi
 
 src="${V3D_SRC:-/src}"
 work="${V3D_WORK:-/work}"
-cores=$(getconf _NPROCESSORS_ONLN)
+cores="${V3D_JOBS:-$(getconf _NPROCESSORS_ONLN)}"
 mkdir -p "$work"
 log="$work/whole.log"
 
