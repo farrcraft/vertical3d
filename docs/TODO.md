@@ -113,11 +113,11 @@ Open work on moya. [offline/](offline/README.md) describes it.
 OIDN before those of the static OIDN it links, so `v3dtest_moya_cuda` cannot be built there. Give
 the static headers the first place.
 
-[] **Two renders that first read one image at once can lose it in one of them.** Both make moya's
-texture of it. On Windows the second cannot replace the file that the first has open, so
-`texture/Maker.cxx` reports a failure and that render takes the node's default. A cut-out part is
-then missing until the render starts again. Use the texture that is there when the replace fails,
-if it was made from the same image.
+[] **An image saved while a render makes its texture can leave a wrong texture.** Found by reading
+the code, and no test shows it yet. `Textures::madeFrom()` hashes the image, and `make()` then
+reads it again. If the image changes between the two, the new picture's texture is kept under the
+old picture's name, and a later render of the old picture reads it. Hash the bytes that are read,
+or hash again before the texture is moved into place.
 
 [] **RI's `constant` ignores the geometry's `Cs`.** moya's other built-in surfaces take the
 geometry's `Cs` before the node's, as RI does, and `constant` takes the node's alone. Have it read

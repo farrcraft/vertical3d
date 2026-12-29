@@ -269,10 +269,13 @@ std::expected<std::string, v3d::type::Failure> Textures::madeFrom(const std::str
         Making making;
         making.colourSpace = request.colourSpace;
         making.data = !request.colour;
-        if (const std::expected<void, v3d::type::Failure> written = make(path, made, making, config_, logger_); !written) {
+        const std::expected<void, v3d::type::Failure> written = make(path, made, making, config_, logger_);
+        // another render may have made the texture meanwhile and hold it open. A file of this name
+        // is moved into place whole, and is made from the same image read in the same way
+        if (!written && !boost::filesystem::exists(made, ignored)) {
             return std::unexpected(written.error());
         }
-        logger_->get()->debug("made the texture {} from {}", made, path);
+        logger_->get()->debug("{} the texture {} from {}", written ? "made" : "found", made, path);
     }
     return made;
 }

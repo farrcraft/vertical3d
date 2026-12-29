@@ -234,6 +234,9 @@ that section to its version, and the section becomes the release's notes.
   refused, with a matrix that cannot be used.
 - moya no longer logs a warning that the `sourceColorSpace` of a USD texture has no value. The
   colour space was read all along.
+- moya renders that first read one image at the same time all read it, in one process or in
+  several. On Windows, one of them could lose the image. `moya.exe --maketexture` succeeds on a
+  texture that a render holds open, if the texture would not change.
 
 ## [0.3.0] - 2026-12-23
 
