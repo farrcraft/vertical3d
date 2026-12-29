@@ -160,8 +160,9 @@ A material's transmission depth, subsurface radius and displacement are lengths 
 a radius that a pattern gives is kept. Rotations, scales, angles, targets' weights, a NURBS curve's
 weights and knots, and a light's power are kept.
 
-The USD reader also notes each mesh that has keyed points, and the glTF reader each figure. A caller
-that shows neither, as the editor's import does, so tells its user what it leaves out.
+The USD reader also notes each mesh that has keyed points. A caller that does not play them, as the
+editor's import does not, so tells its user what it leaves out. The glTF reader does not note a
+figure. A caller that cannot use the scene's `figures` has to say so itself.
 
 ## Reading glTF
 

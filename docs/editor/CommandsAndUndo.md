@@ -163,7 +163,9 @@ The rules:
   with it. A `command::Import` therefore holds the imported items' parents and curves, and sets
   them again each time it is redone. Undoing it removes the items at the top of the import,
   and everything beneath them goes too. It holds the imported materials as well. A redo adds them
-  before the items that wear them, and an undo removes them after the items. A `command::Insert`
+  before the items that wear them, and an undo removes them after the items. It holds the setup of
+  each imported figure and the records of the images they show. A redo gives both back once the
+  items are in the scene, and an undo takes them back before the items go. A `command::Insert`
   does the same for a new figure and for copies. A `command::Remove` holds the place of each item
   in the scene's order too, and the setup of each figure that lost slots with a joint, and its undo
   puts all of it back. A `command::Parent` that takes a joint to another figure holds the setups of

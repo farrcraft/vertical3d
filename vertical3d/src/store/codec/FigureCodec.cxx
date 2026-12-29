@@ -5,6 +5,7 @@
 
 #include "FigureCodec.h"
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/item/flat/Figure.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/store/Payload.h>
@@ -14,6 +15,7 @@
 #include <expected>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "Codec.h"
 
@@ -43,15 +45,28 @@ std::int64_t FigureCodec::version() const noexcept {
 
 /**
  **/
-boost::json::object FigureCodec::payload(const scene::item::Item& /*item*/, const Records& /*records*/) const {
-    return boost::json::object();
+boost::json::object FigureCodec::payload(const scene::item::Item& item, const Records& /*records*/) const {
+    return { { "lit", static_cast<const scene::item::flat::Figure&>(item).lit() } };
 }
 
 /**
  **/
-Decoded FigureCodec::read(std::int64_t /*version*/, const boost::json::object& payload, const Blobs& /*blobs*/,
+Decoded FigureCodec::read(std::int64_t version, const boost::json::object& payload, const Blobs& /*blobs*/,
     const Records& /*records*/) const {
-    return exactly(payload, {}).transform([]() -> boost::shared_ptr<scene::item::Item> { return boost::make_shared<scene::item::flat::Figure>(); });
+    // a payload at version 2 is empty
+    const bool switched = version > 2;
+    if (auto fields = exactly(payload, switched ? std::vector<std::string>{ "lit" } : std::vector<std::string>()); !fields) {
+        return std::unexpected(fields.error());
+    }
+    boost::shared_ptr<scene::item::flat::Figure> figure = boost::make_shared<scene::item::flat::Figure>();
+    if (switched) {
+        const boost::json::value& lit = payload.at("lit");
+        if (!lit.is_bool()) {
+            return v3d::type::fail("its light switch is not a boolean");
+        }
+        figure->lit(lit.as_bool());
+    }
+    return figure;
 }
 
 };  // namespace v3d::editor::store::codec

@@ -33,8 +33,10 @@
 #include <string_view>
 #include <vector>
 
-#include "Skins.h"
+#include "cutout/Figures.h"
+#include "Into.h"
 #include "shape/Shapes.h"
+#include "Skins.h"
 
 #include <boost/shared_ptr.hpp>
 #include <glm/ext/quaternion_float.hpp>
@@ -48,7 +50,7 @@ namespace v3d::editor::scene::exchange {
  **/
 class Importer final {
  public:
-    Importer(const v3d::interchange::Scene& scene, float rate);
+    Importer(const v3d::interchange::Scene& scene, const Into& into);
 
     Import run();
 
@@ -83,7 +85,25 @@ class Importer final {
      **/
     boost::shared_ptr<v3d::editor::scene::item::Curve> curves(const v3d::interchange::Curves& read);
 
+    /**
+     * A camera with the lens of a file's. One the editor cannot use leaves a new camera's, and a
+     * note.
+     **/
+    boost::shared_ptr<item::Item> camera(const v3d::interchange::Camera& source);
+
+    /**
+     * A light that shines as a file's does. A value the editor cannot use leaves a new light's, and
+     * a note.
+     **/
+    boost::shared_ptr<item::Item> light(const v3d::interchange::Light& source);
+
     static bool turned(const item::Item& item);
+
+    /**
+     * What a 2D joint of a rig goes beneath, which is made first when it is a figure that no node
+     * stands for.
+     **/
+    std::size_t aboveJoint(std::size_t node, const std::optional<std::size_t>& parent);
 
     std::size_t add(const boost::shared_ptr<item::Item>& item, std::optional<std::size_t> parent);
 
@@ -193,6 +213,7 @@ class Importer final {
     Import import_;
     Skins skins_;           // notes what it leaves out in import_, which is made first
     shape::Shapes shapes_;  // as skins_ does
+    cutout::Figures figures_;   // as skins_ does
 };
 
 };  // namespace v3d::editor::scene::exchange

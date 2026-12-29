@@ -136,11 +136,6 @@ class Change final : public Command {
  private:
     Change(const Subject& subject, const boost::shared_ptr<const store::Project>& project, const std::string& name);
 
-    /**
-     * Hold an image file in the scene, in the place of its record or as a new one.
-     **/
-    void hold(const scene::image::File& file) const;
-
     boost::shared_ptr<scene::Scene> scene_;
     boost::shared_ptr<const store::Project> project_;
     std::string name_;

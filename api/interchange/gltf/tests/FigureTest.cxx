@@ -168,7 +168,10 @@ void sameFigure(const Figure& found, const Loaded::Figure& expected) {
 
 BOOST_AUTO_TEST_SUITE(figure_test)
 
-/** A scene's figures are the rigs a game loads from the same file, and play as they do. **/
+/**
+ * A scene's figures are the rigs a game loads from the same file, and play as they do. The scene
+ * holds all of them, so nothing is noted.
+ **/
 BOOST_AUTO_TEST_CASE(a_figure_is_the_rig_a_game_loads) {
     for (const char* const name : { FIGURE, EFFECTS }) {
         const Imported read = imported(name, unchanged);
@@ -178,7 +181,7 @@ BOOST_AUTO_TEST_CASE(a_figure_is_the_rig_a_game_loads) {
         for (std::size_t figure = 0; figure < read.scene.figures.size(); figure++) {
             sameFigure(read.scene.figures[figure], (*game)->figures()[figure]);
         }
-        BOOST_TEST(noted(read, "is a cut-out rig, and only its joints are nodes"));
+        BOOST_TEST(read.notes == std::vector<std::string>(), boost::test_tools::per_element());
     }
 }
 

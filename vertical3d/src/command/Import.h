@@ -5,13 +5,19 @@
 
 #pragma once
 
+#include <api/type/Failure.h>
 #include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/Scene.h>
+#include <vertical3d/src/store/Project.h>
 
 #include <cstdint>
+#include <expected>
 #include <string>
+#include <vector>
 
 #include "Command.h"
+#include "figure/Held.h"
+#include "figure/Records.h"
 
 #include <boost/shared_ptr.hpp>
 
@@ -26,6 +32,9 @@ namespace v3d::editor::command {
  *
  * A mesh item is given its blend shapes and its skin the first time, once its joints have document
  * ids, and keeps them.
+ *
+ * A figure is given its slots, attachments and skins each time, once the scene holds the images
+ * they show. A file two imports show has one record, which an undo leaves as it was before.
  **/
 class Import final : public Command {
  public:
@@ -33,6 +42,15 @@ class Import final : public Command {
      * @param file what the command is called, which is the name of the file read
      **/
     Import(const boost::shared_ptr<scene::Scene>& scene, const scene::exchange::Import& imported, const std::string& file);
+
+    /**
+     * The same for an import whose figures show images, each picture named by its whole path.
+     *
+     * @param project the project the scene is in
+     * @return the command, or a failure when a file is smaller than a part of it the scene has
+     **/
+    [[nodiscard]] static std::expected<boost::shared_ptr<Import>, v3d::type::Failure> make(const boost::shared_ptr<scene::Scene>& scene,
+        const scene::exchange::Import& imported, const std::string& file, const boost::shared_ptr<const store::Project>& project);
 
     void undo() override;
     void redo() override;
@@ -46,6 +64,12 @@ class Import final : public Command {
     void deform();
 
     /**
+     * Name each joint for its rig, and work out what each figure is given, from the ids the scene
+     * gave the items.
+     **/
+    void furnish();
+
+    /**
      * @return a document id no item or deformer has, which is then taken
      **/
     std::int64_t take();
@@ -54,6 +78,9 @@ class Import final : public Command {
     scene::exchange::Import imported_;
     std::string file_;
     bool deformed_ = false;     // whether the items have the deformers they were read with
+    boost::shared_ptr<const store::Project> project_;
+    std::vector<figure::Records::Change> images_;
+    std::vector<figure::Held> figures_;     // none until the first redo
 };
 
 };  // namespace v3d::editor::command

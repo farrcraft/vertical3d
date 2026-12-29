@@ -195,7 +195,7 @@ All seven are accepted. Each record's step holds what its research found.
 | [10](#step-10--the-draw-order-view) | The draw order view | `src/control`, `src/command` | — | done |
 | [11](#step-11--the-record-rigs-in-files) | The record: rigs in files | `docs/adr` | **0341** | done |
 | [12](#step-12--rigs-read-from-gltf) | Rigs read from glTF | `api/interchange`, `api/asset/media` | 0341, 0313 | done |
-| [13](#step-13--rigs-read-into-the-editor) | Rigs read into the editor | `src/scene/exchange`, `src/command` | 0341, 0332 | open |
+| [13](#step-13--rigs-read-into-the-editor) | Rigs read into the editor | `src/scene/exchange`, `src/command` | 0341, 0332 | done |
 | [14](#step-14--rigs-written-as-gltf) | Rigs written as glTF | `api/interchange/gltf` | 0341, 0313 | done |
 | [15](#step-15--rigs-exported) | Rigs exported from the editor | `src/scene/exchange` | 0341, 0332 | open |
 | [16a](#step-16--the-records-a-figure-in-a-render) | The record: the draw order in a render | `docs/adr` | **0342** | done |
@@ -1243,8 +1243,7 @@ are in [Interchange.md](../api/Interchange.md#rigs-in-gltf) and
 
 What later steps need:
 
-* **Step 13**: the reader notes that each figure is a cut-out rig and only its joints are nodes. The
-  editor's import shows the note, and the step removes it once it reads `Scene::figures`.
+* **Step 13** reads `Scene::figures`, and took out the reader's note of each figure.
 * **Steps 14 and 20a**: both writers note that a figure is left out, at the end of their setup. Each
   step removes its own. The glTF writer is at 919 lines and the USD writer at 982, so a figure's
   part needs files of its own.
@@ -1271,6 +1270,25 @@ What later steps need:
 Cases import both fixtures, translate each figure back, and hold its parts to those the asset
 library's rig gives, at the setup pose and at frames of the clip. One case imports a file twice
 into one scene.
+
+**State, 2026-12-29: done.** An import makes a figure of each cut-out rig in a glTF file. The rules
+are in [Files.md](../editor/Files.md#importing).
+
+* **The code is in `src/scene/exchange/cutout/`**, which `Importer` calls through its `Figures`.
+  `command::Import` puts the figures and their images into the scene, `document/Import.cxx` holds
+  `Document::importScene()`, and `keepImages()` writes the images.
+* **The cases** are in `tests/scene/exchange/cutout/FiguresTest.cxx` and
+  `tests/document/ImportFiguresTest.cxx`. The first translates each figure back and compares its
+  parts with the asset library's, at rest and through the clip.
+* **`project::import_scene` takes a `clip`.** One that no figure in the file has is refused.
+* **A figure item has a light switch**, `Figure::lit()`, saved at version 3 of a figure.
+  `figure::Source` and the rig hold it. Step 19a adds its command and its row in the properties.
+* **A mesh keeps its targets** as those of its geometry, and the translation writes them to the rig.
+  Their keys are left out with a note. Step 15 has the targets to write, and no weights.
+* **A linked mesh that does not take its source's deforms** is noted, since the editor has no such
+  flag. Step 15 writes each linked mesh as one that does.
+* **The glTF reader no longer notes each figure.** The editor's import is its only caller. An import
+  that keeps all of a rig reports nothing left out.
 
 ### Step 14 — Rigs written as glTF
 

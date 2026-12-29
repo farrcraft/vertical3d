@@ -70,6 +70,7 @@ v3d_add_test(vertical3d
 	"scene/exchange/ExportWrapTest.cxx"
 	"scene/exchange/FitTest.cxx"
 	"scene/exchange/ImportSkinTest.cxx"
+	"scene/exchange/cutout/FiguresTest.cxx"
 	"scene/exchange/shape/BeneathTest.cxx"
 	"scene/exchange/shape/ShapesTest.cxx"
 	"scene/graph/GraphTest.cxx"
@@ -109,6 +110,7 @@ v3d_add_test(vertical3d
 
 	"document/DocumentTest.cxx"
 	"document/FiguresTest.cxx"
+	"document/ImportFiguresTest.cxx"
 	"document/ImportMaterialsTest.cxx"
 	"document/RobotFilesTest.cxx"
 	"document/TexturesTest.cxx"
@@ -282,7 +284,8 @@ if(V3D_MOYA_HIP)
 endif()
 
 # the import cases read the interchange suite's fixtures where they are kept
-target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_INTERCHANGE_DATA="${V3D_ROOT}/api/interchange/tests/data")
+target_compile_definitions(v3dtest_vertical3d PRIVATE V3D_INTERCHANGE_DATA="${V3D_ROOT}/api/interchange/tests/data"
+	V3D_RIG_DATA="${V3D_ROOT}/api/asset/tests/data/rigs")
 
 v3d_copy_data(v3dtest_vertical3d app "${CMAKE_CURRENT_SOURCE_DIR}/../data")
 v3d_copy_usd_plugins(v3dtest_vertical3d)

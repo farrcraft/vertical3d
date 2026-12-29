@@ -108,7 +108,9 @@ its `count`, in every project.
 
 `project.import_scene()` adds the scene of the glTF or USD file its `file` names, as File >
 Import does with a file you choose. A relative path is read from the project's
-directory, such as `project.import_scene({ file: "pillars.glb" })`.
+directory, such as `project.import_scene({ file: "pillars.glb" })`. `clip` names the clip that keys
+the file's cut-out figures, such as `project.import_scene({ file: "dog.glb", clip: "walk" })`.
+Without it, each figure's first clip is used. A clip that no figure has is refused.
 
 `project.export_scene()` writes the scene to the file its `file` names, as File > Export does
 with a file you choose. The extension chooses the format: `.glb` or `.gltf` for glTF, `.usda`,

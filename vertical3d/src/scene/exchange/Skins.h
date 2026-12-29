@@ -55,8 +55,8 @@ class Skins final {
      *
      * @param itemOf the item each node became
      * @param meshOf the mesh item of each node, or none
-     * @param import what the items are in. It gains the skins, and a note for each joint whose
-     *        matrix is not finite, which moves nothing
+     * @param import what the items are in. It gains the skins, and a note for each joint that
+     *        moves nothing: one whose matrix is not finite, and one a cut-out rig has
      **/
     void follow(const std::vector<std::size_t>& itemOf, const std::vector<std::optional<std::size_t>>& meshOf, Import* import) const;
 

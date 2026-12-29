@@ -56,6 +56,7 @@ struct Source final {
     };
 
     std::string name;               /**< the figure item's **/
+    bool lit = false;               /**< whether the scene's lights light it **/
     std::vector<Joint> joints{};    /**< each after its parent **/
     item::flat::Setup setup{};      /**< the figure's, but for the skin it wears **/
     std::vector<std::uint64_t> shapes{};    /**< how many times each geometry of its own has changed, in the attachments' order **/

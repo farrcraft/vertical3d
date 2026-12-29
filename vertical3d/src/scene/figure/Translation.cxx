@@ -250,6 +250,7 @@ std::expected<Translation, v3d::type::Failure> Translation::of(const Source& sou
     }
     Translation made;
     made.rig.name = source.name;
+    made.rig.lit = source.lit;
     for (const Source::Image& image : source.images) {
         made.images.add(image.part);
         made.rig.images.push_back({ .texture = image.path, .min = image.min, .max = image.max });

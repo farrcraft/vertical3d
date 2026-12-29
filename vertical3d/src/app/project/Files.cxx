@@ -59,7 +59,8 @@ void Files::registerCommands(CommandTable* table) const {
     table->press("project::import::usd", [this]() { importScene({ .name = "USD stages", .extensions = { ".usd", ".usda", ".usdc", ".usdz" } }); });
     table->press("project::import::textures", [this]() { importTextures(); });
     // there is no file to fill when no script names one
-    table->script("project::import_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return importNamed(arguments); });
+    table->script("project::import_scene", { { "file", script::Type::Text }, { "clip", script::Type::Text } },
+        [this](script::Arguments* arguments) { return importNamed(arguments); });
     table->script("project::export_scene", { { "file", script::Type::Text } }, [this](script::Arguments* arguments) { return exportNamed(arguments); });
     // the prompt's buttons, in the order its answers are given
     table->press("project::prompt::answer0", [parts]() { parts.prompt->answer(0); });
@@ -211,7 +212,9 @@ Ran Files::importNamed(script::Arguments* arguments) const {
     // a relative file is read from the project's directory, wherever the editor was started
     const boost::filesystem::path named(arguments->text("file", []() { return std::string(); }));
     const boost::filesystem::path file = named.is_absolute() ? named : parts_.document->project()->directory() / named;
-    return parts_.reporter.report(parts_.document->importScene(file));
+    // a clip left out is not filled, so the line that runs the import again leaves it out too
+    const std::string clip = arguments->has("clip") ? arguments->text("clip", []() { return std::string(); }) : std::string();
+    return parts_.reporter.report(parts_.document->importScene(file, clip));
 }
 
 /**

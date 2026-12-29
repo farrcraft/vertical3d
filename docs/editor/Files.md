@@ -119,7 +119,7 @@ program wrote is refused. Its `user_version` is the version of the tables,
 | `skins` | `figure`, `id`, `position`, `name`, `type_version` | As in `slots`. The skin at position 0 is the default one |
 | | `payload` | `attachments`, a list of the ids of the attachments it holds. `joints`, a list of the document ids of the joints it owns. `worn`, a boolean, true for the one skin the figure wears and for none when that is the default one. Version 1 has `attachments` alone, and reads as a skin that owns no joint and is not worn |
 
-**The kinds**, a mesh at version 3 and the others at version 2. Every kind's payload
+**The kinds**, a mesh and a figure at version 3 and the others at version 2. Every kind's payload
 holds `order`, the item's rotation order, as `XYZ`, `XZY`, `YXZ`, `YZX`, `ZXY` or `ZYX`, beside what
 the table gives:
 
@@ -129,7 +129,7 @@ the table gives:
 | `camera` | `projection` (`perspective` or `orthographic`), `fov` in degrees, `extent`, `clipping` as `[near, far]` | None |
 | `light` | `type` (`point`, `distant` or `spot`), `colour` as three numbers, `intensity`, `cone` and `delta` in radians | None |
 | `group` | `{}` | None |
-| `figure` | `{}`, since its slots, attachments and skins are rows of their own | None |
+| `figure` | `lit`, a boolean, whether the scene's lights light it. Its slots, attachments and skins are rows of their own | None |
 | `joint` | `rest_translation` and `rest_scale` as three numbers each, the scale zero on no axis, `rest_rotation`, a quaternion as x, y, z and w, `length`, zero or more, and `axis`, one of `x`, `y`, `z`, `-x`, `-y` and `-z`. The row's own translation, rotation and scale are measured from the rest | None |
 | `joint2d` | `translation` and `scale` as two numbers each, `rotation`, an angle, and `shear`, two angles, all in degrees. `rest_translation`, `rest_scale`, `rest_rotation` and `rest_shear` hold the rest the same way, the scale zero on no axis. `length`, zero or more, `inherit`, one of [the five choices](Scene.md#2d-joints), and `rig_name`, empty for a joint its rig names as the item is. The row's own translation, rotation and scale are not read | None |
 | `curve` | `renders`, a boolean, `width`, above zero, and `resolution`, a whole number from 1 to 1024 | `curves`: 6 unsigned 32-bit integers each, the type (0 poly, 1 Bezier, 2 Catmull-Rom, 3 NURBS), whether it is closed, whether it is weighted, the order, the number of points and the number of knots. `points`: 3 floats each, a Bezier point as its position then its left and right handle. `handles`: 2 bytes per Bezier point, the left and right handle type (0 free, 1 aligned, 2 vector, 3 automatic). `weights`: a float per point of a weighted NURBS curve. `knots`: the floats of each NURBS curve's own knots |
@@ -340,14 +340,15 @@ document has no materials, and no mesh of a version 1 to 7 document is deformed.
 write to it adds what it lacks and sets the version to 10, in the same transaction as the rest of
 the write.
 
-The geometry is at version 4 and a mesh at version 3. The other kinds, the materials and the
-deformers are at version 2, and the curves, the image files and a figure's records at version 1. A
-skin at version 1 has no `skinning`, and reads as one that follows no joint. A material at
-version 1 has no `position` on its shaders and nodes, and reads with none. Its row is written at
+The geometry is at version 4, and a mesh and a figure at version 3. The other kinds, the materials
+and the deformers are at version 2, and the curves, the image files and a figure's records at
+version 1. A skin at version 1 has no `skinning`, and reads as one that follows no joint. A material
+at version 1 has no `position` on its shaders and nodes, and reads with none. Its row is written at
 version 2 when the material changes. A geometry at version 1 has its three blobs alone, and reads
 with no attributes, so every face is flat. One at version 2 has no `slots` blob, and reads with no
 material slots. One at version 3 has no `groups` blob and no weights, and reads with no weight
-groups. A mesh at version 2 has no `materials`, and reads with none on any slot. The first write to
+groups. A mesh at version 2 has no `materials`, and reads with none on any slot. A figure at version
+2 has no `lit`, and reads as one that is not lit. The first write to
 the document writes every geometry at an older version again at version 4, under its id, whether it
 changed or not. A row at version 1 of its kind has no `order` in its payload, and its item turns in
 `XYZ`. A mesh at version 1 has an empty payload and holds its geometry's three blobs in `buffers`,
@@ -504,6 +505,28 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
     place that follow different joints, such as those of two closed lips, stay apart.
   - A joint whose matrix is not finite moves nothing, and a skin that does not fit its mesh is left
     out. Each has a note.
+- **Cut-out figures.** A glTF file can hold cut-out rigs, as
+  [api/Models.md](../api/Models.md#cut-out-rigs-in-gltf) describes. The classes of
+  `src/scene/exchange/cutout/` make each one a [figure](Scene.md#figures).
+  - The node above the rig's first joints becomes the figure, under the rig's name. A figure item is
+    made when no node stands there, or when that node is a joint of another figure.
+  - Each joint's node becomes a [2D joint](Scene.md#2d-joints) beneath the joint above it in the
+    rig. Its rest is where the rig's setup has it. A scale of zero on an axis is no rest, so the
+    joint rests at 1 there and is posed to zero. A node between two joints stays beneath the first.
+  - The slots, attachments and skins become the figure's, with the figure's light switch. A point
+    that follows several joints keeps its weights, and each joint its bind. The points are moved
+    into the space of the slot's joint, and the binds with them.
+  - An image a rig shows part of becomes an image file with a part for it. A part is whole pixels. A
+    region that is not shows the nearest that is. A mesh shows the smallest part that holds its own,
+    and its UVs are drawn in to match. A file the scene has a record of already gains the parts it
+    lacks. The import is refused when a part the scene has is outside the image as it is now.
+  - The keys of one clip go on the joints, measured from their rests. It is the figure's first, or
+    the one a script names. An angle past half a turn is kept.
+  - Geometry has at most one triangle on each side of an edge. A triangle that would be another is
+    turned over, or gets points of its own, with a note.
+  - **Left out, with a note:** the other clips, constraints and events, and the keys of slots, of
+    what joints inherit, of a mesh's shape, of sequences and of the draw order. An attachment whose
+    image is in no file is left out too. Names that two joints, slots or skins share are numbered.
 - **Blend shapes.** `exchange::shape::Shapes` gives a mesh's geometry a
   [target](Scene.md#blend-shapes) for each of the file's, under the same name. Each item of the mesh
   has a blend shape for each target, with its node's weight and the weight's keys. The blend shapes
@@ -534,7 +557,7 @@ The file is read by `interchange::gltf::read()` or `interchange::usd::read()`, d
 - **Units.** A file is read in metres, a USD stage scaled by its own `metersPerUnit`. Every length
   is then scaled into the document's unit of length by `interchange::rescale()`: points, positions,
   targets' offsets, translation keys, the moves of a skin's binds, curves and their width, and a
-  camera's clipping and extent.
+  camera's clipping and extent. A figure's joints, bones, attachments and keys are scaled too.
 
 Background: [ADR-0140](../adr/editor/0140-editor-a-project-names-its-unit-of-length.md),
 [ADR-0332](../adr/editor/0332-editor-rigs-are-scene-items-translated-for-the-engine.md),
@@ -571,8 +594,10 @@ no file of its own, inside a `.glb`, a `.usdz` or a data URI, is written into th
 `assets/textures/` folder, and the texture names it there. The import makes the folder when the
 project does not have it.
 
-- `keepImages()` in `src/document/HeldImages.h` writes them. Only an image a material names is
-  written.
+- `keepImages()` in `src/document/HeldImages.h` writes them. Only an image that a material names or
+  a figure shows is written.
+- A file's name for an image is not trusted, and no image is written outside the folder. A character
+  that a file name cannot have becomes `_`, those between directories among them.
 - A file already there with the same bytes is used as it is. One with other bytes is left alone,
   and the new image's name gains `_1`, `_2` and so on.
 - Undoing the import leaves the images, so that a redo finds them. A project saved under a new name

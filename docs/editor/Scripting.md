@@ -163,7 +163,7 @@ dialog's button.
 | `create::perspective::camera`, `create::ortho::camera` | `translation`, `rotation`, `fov`, `extent`, `near`, `far` | below |
 | `render::batch` | `translation`, `rotation`, `fov`, `extent`, `near`, `far`, `orthographic` | [Rendering.md](Rendering.md#batch-render) |
 | `render::batch_processes` | `count` | [Rendering.md](Rendering.md#batch-render) |
-| `project::import_scene` | `file` | below |
+| `project::import_scene` | `file`, `clip` | below |
 | `project::export_scene` | `file` | below |
 | `transform::place` | `items`, `translation`, `rotation`, `scale`, `space` | [Placing an item by value](#placing-an-item-by-value) |
 | `transform::poly::split_edge`, `split_face`, `extrude_face`, `inset_face`, `merge_vertices` | `parts` | [Scene.md](Scene.md#modelling-operations) |
@@ -228,9 +228,10 @@ linear red, green and blue, and is painted opaque. UVs are projected into the wh
 **Importing by name.** `project::import_scene` imports the glTF file or USD stage its `file`
 names, as File > Import does a file chosen, and as one change. A relative path is read from the
 project's directory, wherever the editor was started, so a script and the files it imports move
-with the project. With no file named it is refused, since there is nothing to fill it from. It
-is on no menu. File > Import > glTF and USD choose a file instead, and are not commands a script
-can run.
+with the project. With no file named it is refused, since there is nothing to fill it from. A
+`clip` names the clip that keys the file's cut-out figures, which is each one's first when it is
+left out. A file with no figure that has the clip is refused. The command is on no menu.
+File > Import > glTF and USD choose a file instead, and are not commands a script can run.
 
 **Exporting by name.** `project::export_scene` writes the scene to the file its `file` names,
 as glTF, USD or RIB by its extension, as File > Export does a file chosen. A relative path is

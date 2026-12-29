@@ -63,6 +63,7 @@ boost::shared_ptr<Item> copied(const flat::Figure& figure) {
     if (figure.setup() != made->setup() && !made->setup(figure.setup())) {
         throw std::logic_error("a figure's own records are refused");
     }
+    made->lit(figure.lit());
     return made;
 }
 

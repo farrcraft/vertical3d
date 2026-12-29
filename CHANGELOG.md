@@ -153,6 +153,9 @@ that section to its version, and the section becomes the release's notes.
   `"constant string profile" ["round"]`. A request that names no profile still makes flat ones.
 - The editor's robot example bends its antenna by a keyed lattice and narrows its visor by a keyed
   blend shape.
+- The editor imports cut-out rigs from glTF. Each becomes a figure, with its joints, slots,
+  attachments, skins and images, and one clip on the timeline. `project.import_scene()` takes a
+  `clip` that names which.
 
 ### Changed
 

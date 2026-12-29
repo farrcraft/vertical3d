@@ -51,6 +51,13 @@ class Figure final : public Item {
     [[nodiscard]] std::expected<void, v3d::type::Failure> setup(const Setup& setup);
 
     /**
+     * Whether the scene's lights light the figure in a render. Otherwise it shows its own colours,
+     * as a new figure does. The setter moves revision().
+     **/
+    bool lit() const noexcept;
+    void lit(bool lit) noexcept;
+
+    /**
      * The item's revision, which counts the changes of its meshes' geometry as well.
      **/
     std::uint64_t revision() const noexcept override;
@@ -66,6 +73,7 @@ class Figure final : public Item {
 
  private:
     Setup setup_;
+    bool lit_ = false;
     std::map<std::int64_t, std::uint64_t> revisions_;
     // the changes counted by the geometry of every setup the figure has let go, which keeps
     // revision() from going down when it takes geometry that has changed fewer times

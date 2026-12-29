@@ -33,7 +33,7 @@ This is the cube icon at the left end of the menu bar. The bar shows the icon an
 | Open | Ctrl+O | Opens a project by its `project.json`. Asks first if the project has unsaved changes |
 | Save | Ctrl+S | Saves the open project |
 | Save As | | Saves the scene as a new project, in a new directory, and makes it the open project |
-| Import > glTF | | Adds the scene of a `.gltf` or `.glb` file |
+| Import > glTF | | Adds the scene of a `.gltf` or `.glb` file, cut-out figures included |
 | Import > USD | | Adds the scene of a `.usd`, `.usda`, `.usdc` or `.usdz` file |
 | Import > Texture Set | | Reads a set of texture images into a new material, and gives it to the selected meshes |
 | Export > glTF | | Writes the scene as a `.glb` or `.gltf` file you name |

@@ -29,6 +29,7 @@
 #include <vertical3d/src/script/Journal.h>
 #include <vertical3d/tests/support/Dialogs.h>
 
+#include <algorithm>
 #include <deque>
 #include <fstream>
 #include <iterator>
@@ -193,6 +194,22 @@ BOOST_FIXTURE_TEST_CASE(an_import_reads_the_file_a_script_names, Files) {
     BOOST_REQUIRE(!missing);
     BOOST_CHECK_NE(missing.error().reason.find("missing.glb"), std::string::npos);
     BOOST_CHECK_EQUAL(document->scene()->count(), 2U);
+}
+
+/**
+ * A script names the clip that keys the figures of a file. One that no figure has is refused, and
+ * so is a clip that is no text.
+ **/
+BOOST_FIXTURE_TEST_CASE(an_import_plays_the_clip_a_script_names, Files) {
+    const std::string rig = std::string(V3D_RIG_DATA) + "/figure.glb";
+    const v3d::editor::app::Ran unknown = table.run("project::import_scene", { { "file", rig }, { "clip", "dance" } });
+    BOOST_REQUIRE(!unknown);
+    BOOST_CHECK_EQUAL(unknown.error().reason, "import: no figure in figure.glb has a clip called dance");
+    BOOST_CHECK(!table.run("project::import_scene", { { "file", rig }, { "clip", 3 } }));
+    BOOST_CHECK_EQUAL(document->scene()->count(), 0U);
+    BOOST_REQUIRE(table.run("project::import_scene", { { "file", rig }, { "clip", "wave" } }));
+    BOOST_CHECK(document->scene()->named("figure"));
+    BOOST_CHECK(std::ranges::any_of(document->scene()->items(), [this](const auto& each) { return !document->scene()->curves(each->id()).empty(); }));
 }
 
 /**

@@ -969,6 +969,8 @@ it, and `Scene::setup()` puts another in its place.
   has. A slot shows an attachment by name, and the skin says which attachment has the name. Two
   attachments of a slot can share a name when no skin holds both.
   [Skins of a figure](#skins-of-a-figure) has the rest.
+- **The light switch**, `Figure::lit()`, is whether the scene's lights light the figure in a render.
+  It is off for a new figure. An import sets it as the file has it, and nothing else does yet.
 - **A setup that does not agree is refused**, and the reason names the record. A slot's joint has to
   be one of the figure's, an image has to be in the scene, and the name a slot shows has to be one
   that some skin gives it. `Setup::check()` holds every rule.
@@ -1090,7 +1092,8 @@ An attachment can be a mesh that bends with the figure's joints. A `flat::Mesh` 
 
 **The engine's copy of a mesh.** `scene/figure/Shape.h` gives the engine a mesh as vertices,
 triangles and influences. A point with several UVs is several vertices to it. A UV's v runs up from
-the bottom of an image in the geometry, and down from the top in the engine.
+the bottom of an image in the geometry, and down from the top in the engine. A
+[target](#blend-shapes) of the geometry is a target of the engine's mesh, under its name.
 
 #### Clips, boxes, points and paths
 
@@ -1153,9 +1156,10 @@ and how many pixels make a unit. It holds no pixels.
 the only translation there is. Whatever draws, solves or exports a figure starts from it. It needs
 no device.
 
-- **`figure::Source` is all that a rig is made from**: the figure's name, each joint's rest, name,
-  parent, length and inheritance, the setup, and where each image part lies on its file. Two equal
-  sources make the same rig. A new field of a figure that its rig holds goes into the source.
+- **`figure::Source` is all that a rig is made from**: the figure's name and light switch, each
+  joint's rest, name, parent, length and inheritance, the setup, and where each image part lies on
+  its file. Two equal sources make the same rig. A new field of a figure that its rig holds goes
+  into the source.
 - **`Translation::of(source)` makes the rig.** The setup pose is the rest of the joints and what the
   slots show at rest. Angles become radians. An image's texture is its file's path as the scene
   holds it, which `store::fileOf()` finds. It fails when a record names what is not there, which

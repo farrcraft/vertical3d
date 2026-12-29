@@ -257,10 +257,13 @@ class Document final {
      * scene into the document as one change. Its nodes become items, with their hierarchy and
      * their keys, and the items at the top become the selection. Its materials become the
      * scene's, and the meshes wear them. An image within the file is written into the project's
-     * folder TEXTURES, where it stays when the import is undone. What the file holds that the
-     * scene cannot is logged as a warning.
+     * folder TEXTURES, where it stays when the import is undone. A cut-out rig becomes a figure,
+     * keyed by one of its clips. What the file holds that the scene cannot is logged as a warning.
+     *
+     * @param clip the clip that keys the figures, or empty for the first of each. A file with no
+     *        figure that has it is refused
      **/
-    Outcome importScene(const boost::filesystem::path& file);
+    Outcome importScene(const boost::filesystem::path& file, const std::string& clip = "");
 
     /**
      * Where a project keeps the images an import finds within a file, from its directory. An

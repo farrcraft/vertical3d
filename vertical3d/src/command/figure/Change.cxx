@@ -6,13 +6,11 @@
 #include "Change.h"
 
 #include <api/type/Failure.h>
-#include <vertical3d/src/scene/image/File.h>
 #include <vertical3d/src/scene/item/flat/Attachment.h>
 #include <vertical3d/src/scene/item/flat/Skin.h>
 #include <vertical3d/src/scene/item/flat/Slot.h>
 #include <vertical3d/src/scene/Scene.h>
 #include <vertical3d/src/scene/Slots.h>
-#include <vertical3d/src/store/Paths.h>
 #include <vertical3d/src/store/Project.h>
 
 #include <algorithm>
@@ -137,34 +135,19 @@ Change::Made Change::ofRegion(const Subject& subject, const boost::shared_ptr<co
 
 /**
  **/
-void Change::hold(const scene::image::File& file) const {
-    scene::image::File named = file;
-    named.path = store::entryOf(file.path, project_->directory());
-    const scene::Scene::Imaged taken = scene_->image(file.id) ? scene_->replace(named) : scene_->add(named);
-    if (!taken) {
-        throw std::logic_error("a figure's kept image is refused: " + taken.error().reason);
-    }
-}
-
-/**
- **/
 void Change::undo() {
     give(scene_.get(), *held_.figure, held_.before);
     // the figure has let the images go by now
-    for (const Records::Change& image : images_) {
-        if (image.before) {
-            hold(*image.before);
-        } else if (!scene_->removeImage(image.after.id)) {
-            throw std::logic_error("an image a change added is still shown once it is undone");
-        }
+    if (!images_.empty()) {
+        letGo(scene_.get(), images_, project_->directory());
     }
 }
 
 /**
  **/
 void Change::redo() {
-    for (const Records::Change& image : images_) {
-        hold(image.after);
+    if (!images_.empty()) {
+        hold(scene_.get(), images_, project_->directory());
     }
     give(scene_.get(), *held_.figure, held_.after);
 }

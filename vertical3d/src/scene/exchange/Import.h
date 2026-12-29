@@ -9,6 +9,8 @@
 #include <api/interchange/Scene.h>
 #include <api/material/Material.h>
 #include <vertical3d/src/scene/deform/Skinning.h>
+#include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/item/flat/Setup.h>
 #include <vertical3d/src/scene/item/Item.h>
 #include <vertical3d/src/scene/Scene.h>
 
@@ -65,12 +67,45 @@ struct Import final {
         std::vector<Blend> blends{};
     };
 
+    /**
+     * One 2D joint of a figure, and the name its rig has it by.
+     **/
+    struct Joint final {
+        std::size_t item = 0;   /**< its place in items **/
+        std::string name;
+    };
+
+    /**
+     * What one figure item holds beside its joints.
+     *
+     * Nothing has a document id until a scene gives it one. A joint is named by its place in items
+     * plus one, and an image by its part's number in pictures. The slots, attachments and skins
+     * have ids that no two of the figure's share.
+     **/
+    struct Figure final {
+        std::size_t item = 0;   /**< the figure item's place in items **/
+        std::vector<Joint> joints{};
+        item::flat::Setup setup{};
+    };
+
+    /**
+     * An image file the figures show. Its path is the texture as the rig names it, which is a whole
+     * path or the name of an image of the interchange scene. Its parts have ids that no other part
+     * of the import has.
+     **/
+    struct Picture final {
+        image::File file{};
+        bool measured = true;   /**< whether the file could be read, and so has the size it has here **/
+    };
+
     Items items;
     std::vector<std::optional<std::size_t>> parents;
     std::vector<Curves> curves;
     std::vector<v3d::material::Material> materials;
     std::vector<Skin> skins{};
     std::vector<Shape> shapes{};
+    std::vector<Figure> figures{};
+    std::vector<Picture> pictures{};
     /**
      * What the file held that the scene cannot, or what could not be made, one line each.
      **/
@@ -95,6 +130,12 @@ struct Import final {
  * for each, with the node's weight and its keys. Points in one place that a target moves apart stay
  * apart. How a target turns the normals is not read, since a blended mesh's follow from its points.
  * A mesh with points at each of some times is made at rest.
+ *
+ * A cut-out rig becomes a figure and its 2D joints. The figure is the node above its first joints,
+ * and each joint is the node the scene names for it. A joint hangs from the joint above it in the
+ * rig, and a node between the two hangs from that joint too. A joint rests where the rig's setup
+ * has it, and the keys of one clip are measured from there. The rig's slots, attachments and skins
+ * become the figure's, and a note says what else the rig holds.
  *
  * A file's camera or light points along -z, and the editor's along +z, so each one is turned
  * half a turn about its own y. Its children and its keys are turned back, so they stay where

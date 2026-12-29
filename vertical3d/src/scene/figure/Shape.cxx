@@ -18,6 +18,7 @@
 #include <api/curve/Curve.h>
 #include <api/curve/Measured.h>
 #include <api/type/Failure.h>
+#include <vertical3d/src/scene/deform/Targets.h>
 #include <vertical3d/src/scene/item/flat/Mesh.h>
 #include <vertical3d/src/scene/item/flat/outline/Path.h>
 #include <vertical3d/src/scene/item/flat/outline/Polygon.h>
@@ -29,6 +30,7 @@
 #include <expected>
 #include <map>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -132,13 +134,18 @@ std::expected<std::vector<attachment::Vertices::Bind>, v3d::type::Failure> binds
  * @param points in the space of the slot's joint
  * @param binds none for points that follow the slot's joint alone
  * @param shares one for each point, of the joints that are bound. Without binds it is not read
+ * @param moved receives what each point was moved by from the space of the slot's joint, unless it
+ *        is null
  **/
 attachment::Vertices placed(const std::vector<glm::vec2>& points, const std::vector<attachment::Vertices::Bind>& binds, const std::vector<Shares>& shares,
-    const Standing& standing, const Places& joints) {
+    const Standing& standing, const Places& joints, std::vector<glm::mat3>* moved = nullptr) {
     attachment::Vertices made{ .positions = {}, .influences = {}, .binds = binds };
     if (binds.empty()) {
         for (const glm::vec2& point : points) {
             made.positions.emplace_back(standing.setup * glm::vec3(point, 1.0F));
+        }
+        if (moved != nullptr) {
+            moved->assign(points.size(), standing.setup);
         }
         return made;
     }
@@ -155,6 +162,9 @@ attachment::Vertices placed(const std::vector<glm::vec2>& points, const std::vec
             held = true;
         }
         made.positions.emplace_back(found.empty() ? standingOn * at : at);
+        if (moved != nullptr) {
+            moved->push_back(found.empty() ? standingOn : glm::mat3(1.0F));
+        }
         made.influences.push_back(found.empty() ? Shares{ { .joint = own, .weight = 1.0F } } : found);
     }
     return made;
@@ -163,9 +173,10 @@ attachment::Vertices placed(const std::vector<glm::vec2>& points, const std::vec
 /**
  * Some vertices of a geometry in the engine's form.
  * @param groups the geometry's weight groups that are bound, each to a joint of the rig
+ * @param moved as placed() fills it
  **/
 std::expected<attachment::Vertices, v3d::type::Failure> verticesOf(const v3d::brep::BRep& geometry, const std::vector<item::flat::Mesh::Bind>& groups,
-    const std::vector<Index>& vertices, const Standing& standing, const Places& joints) {
+    const std::vector<Index>& vertices, const Standing& standing, const Places& joints, std::vector<glm::mat3>* moved = nullptr) {
     return bindsOf(groups, joints).transform([&](const std::vector<attachment::Vertices::Bind>& binds) {
         std::map<Index, std::uint16_t> bound;
         for (std::size_t each = 0; each < binds.size(); each++) {
@@ -184,8 +195,25 @@ std::expected<attachment::Vertices, v3d::type::Failure> verticesOf(const v3d::br
                 }
             }
         }
-        return placed(points, binds, shares, standing, joints);
+        return placed(points, binds, shares, standing, joints, moved);
     });
+}
+
+/**
+ * Give the engine's mesh the targets of a geometry.
+ *
+ * @param vertices the vertex each of the mesh's points is of
+ * @param moved what each of the mesh's points was moved by from where the geometry has it
+ **/
+void addTargets(const v3d::brep::BRep& geometry, const std::vector<Index>& vertices, const std::vector<glm::mat3>& moved, attachment::Mesh* mesh) {
+    for (const std::string& name : deform::targetsOf(geometry.attributes())) {
+        const deform::PerPoint& offsets = *deform::targetNamed(geometry.attributes(), name);
+        std::vector<glm::vec2>& target = mesh->targets.emplace_back();
+        mesh->targetNames.push_back(name);
+        for (std::size_t point = 0; point < vertices.size(); point++) {
+            target.emplace_back(moved[point] * glm::vec3(glm::vec2(offsets[vertices[point]]), 0.0F));
+        }
+    }
 }
 
 };  // namespace
@@ -195,8 +223,10 @@ std::expected<attachment::Vertices, v3d::type::Failure> verticesOf(const v3d::br
 std::expected<attachment::Mesh, v3d::type::Failure> shapeOf(const item::flat::Mesh& mesh, const Standing& standing, const Places& joints) {
     attachment::Mesh made;
     const std::vector<Index> vertices = pointsOf(*mesh.geometry, &made);
-    return verticesOf(*mesh.geometry, mesh.binds, vertices, standing, joints).transform([&made](const attachment::Vertices& placed) {
+    std::vector<glm::mat3> moved;
+    return verticesOf(*mesh.geometry, mesh.binds, vertices, standing, joints, &moved).transform([&](const attachment::Vertices& placed) {
         made.vertices = placed;
+        addTargets(*mesh.geometry, vertices, moved, &made);
         return made;
     });
 }

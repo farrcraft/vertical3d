@@ -96,8 +96,11 @@ the import are selected afterwards.
 
 - Each node of the file becomes an item: a mesh, a camera, a light, a curve, or a group for a
   node with none of these. The file's parents are kept.
-- A node that bends a mesh becomes a joint. The mesh follows its joints as it does in the file, with
-  a weight group named after each.
+- A node that bends a mesh becomes a joint. The mesh follows its joints as it does in the file,
+  with a weight group named after each.
+- A cut-out rig in a glTF file becomes a figure, with its 2D joints, slots, images and skins. Its
+  first clip goes on the timeline. Its other clips, constraints and events are left out, and so
+  are the keys of its slots, its mesh shapes and its draw order.
 - A mesh keeps its blend shapes, with their weights and the weights' keys.
 - Each item takes its node's name, with a number after it if the name is taken.
 - A glTF file holds only triangles. The editor joins pairs of triangles back into four-sided
@@ -106,9 +109,9 @@ the import are selected afterwards.
   range does not change.
 - The file's materials are added to the scene's, and each face wears the one it wore in the file. A
   material takes its name from the file, with a number after it if the name is taken.
-- A texture stays in the file it is in, so keep that file where it is. An image packed inside a
-  `.glb` or a `.usdz` file is written into the project's
-  `assets/textures` folder.
+- A texture or a figure's image stays in the file it is in, so keep that file where it is. An
+  image packed inside a `.glb` or a `.usdz` file is written into the project's `assets/textures`
+  folder.
 - Lengths are scaled from the file's units into the scene's unit of length.
 
 Anything the editor cannot hold, such as the motion of a mesh whose points are keyed one by one, is

@@ -97,6 +97,19 @@ std::expected<void, v3d::type::Failure> Figure::setup(const Setup& setup) {
 
 /**
  **/
+bool Figure::lit() const noexcept {
+    return lit_;
+}
+
+/**
+ **/
+void Figure::lit(bool lit) noexcept {
+    lit_ = lit;
+    changed();
+}
+
+/**
+ **/
 std::uint64_t Figure::revisionOf(std::int64_t id) const {
     const auto found = revisions_.find(id);
     if (found == revisions_.end()) {

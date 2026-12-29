@@ -61,7 +61,6 @@ std::expected<void, v3d::type::Failure> Figures::read(const std::string& path, c
             notes_.push_back("the figure " + figure.rig.name + " has a joint outside the scene that is read, so it is left out");
             continue;
         }
-        notes_.push_back("the figure " + figure.rig.name + " is a cut-out rig, and only its joints are nodes");
         for (const v3d::interchange::rig::Rigs::Note& note : rigs->notes) {
             if (note.figure == index) {
                 notes_.push_back("the figure " + figure.rig.name + ": " + note.text);

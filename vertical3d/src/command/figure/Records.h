@@ -8,6 +8,7 @@
 #include <api/material/Id.h>
 #include <api/type/Failure.h>
 #include <vertical3d/src/scene/image/File.h>
+#include <vertical3d/src/scene/image/Part.h>
 #include <vertical3d/src/scene/Scene.h>
 
 #include <cstdint>
@@ -68,6 +69,18 @@ class Records final {
     [[nodiscard]] std::expected<void, v3d::type::Failure> resize(const Picture& picture);
 
     /**
+     * A part of an image file that an import read: the part of the file's record that is the same
+     * area, or a new one. The record of the file is used if there is one, and takes the size read.
+     * Otherwise one is added, with the name and the pixels to a unit of the file read.
+     *
+     * @param file the file by its whole path, and the part it is asked for
+     * @param measured whether the file could be read. A record keeps its size when it could not
+     * @return the part's id, or a failure when a rectangle of the file is not within it
+     **/
+    [[nodiscard]] std::expected<std::int64_t, v3d::type::Failure> part(const scene::image::File& file, const scene::image::Part& part, bool measured,
+        std::int64_t* next);
+
+    /**
      * Set the pixels to a unit of a file.
      *
      * @param image the id of a file the scene has a record of
@@ -94,5 +107,19 @@ class Records final {
 
     std::vector<Change> files_;
 };
+
+/**
+ * Hold image files in a scene as some changes leave them, each named as a project names it.
+ *
+ * @param project the directory of the scene's project
+ * @throws std::logic_error when the scene refuses one
+ **/
+void hold(scene::Scene* scene, const std::vector<Records::Change>& changes, const boost::filesystem::path& project);
+
+/**
+ * Take the changes back. Nothing shows a file they added by then.
+ * @throws std::logic_error when a file they added is still shown
+ **/
+void letGo(scene::Scene* scene, const std::vector<Records::Change>& changes, const boost::filesystem::path& project);
 
 };  // namespace v3d::editor::command::figure

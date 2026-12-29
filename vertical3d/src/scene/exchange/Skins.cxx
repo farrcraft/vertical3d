@@ -128,6 +128,11 @@ void Skins::follow(const std::vector<std::size_t>& itemOf, const std::vector<std
             deform::Skinning::Method::Linear;
         for (std::size_t place = 0; place < worn.joints.size(); place++) {
             const interchange::skin::Skin::Joint& joint = worn.joints[place];
+            if (import->items[itemOf[joint.node]]->kind() != item::Item::Kind::Joint) {
+                import->notes.push_back("joint " + scene_.nodes[joint.node].name + " of skin " + worn.name + " is part of a figure, so it moves nothing of node " +
+                    scene_.nodes[node].name);
+                continue;
+            }
             glm::mat4 matrix = joint.inverseBind;
             for (glm::length_t column = 0; column < 4; column++) {
                 matrix[column][3] = column == 3 ? 1.0F : 0.0F;

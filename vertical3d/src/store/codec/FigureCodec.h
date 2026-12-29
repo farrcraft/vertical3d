@@ -20,14 +20,15 @@
 namespace v3d::editor::store::codec {
 
 /**
- * A figure's payload is empty. Its slots, attachments and skins are rows of their own, which
- * internal::storeFigure() writes and internal::loadFigures() reads.
+ * A figure's payload is "lit", a boolean. Its slots, attachments and skins are rows of their own,
+ * which internal::storeFigure() writes and internal::loadFigures() reads.
  *
- * The first version is 2, since a payload at version 1 has no rotation order.
+ * The first version is 2, since a payload at version 1 has no rotation order. A payload at version
+ * 2 has no "lit", and reads as a figure that is not lit.
  **/
 class FigureCodec final : public Codec {
  public:
-    static constexpr std::int64_t VERSION = 2;
+    static constexpr std::int64_t VERSION = 3;
 
     scene::item::Item::Kind kind() const noexcept override;
     std::string_view name() const noexcept override;

@@ -355,6 +355,25 @@ BOOST_AUTO_TEST_CASE(store_saves_the_skins_of_a_figure) {
 }
 
 /**
+ * A figure's light switch is saved. A figure at version 2 has none, and is not lit.
+ **/
+BOOST_AUTO_TEST_CASE(store_saves_a_figures_light_switch) {
+    const Scratch scratch("figure_lit");
+    const Puppet puppet;
+    puppet.figure->lit(true);
+    BOOST_REQUIRE(boost::make_shared<v3d::editor::store::Scene>(logger())->write(scratch.path(), *puppet.scene).has_value());
+    const auto lit = [&scratch]() {
+        v3d::editor::scene::Scene read;
+        const auto done = boost::make_shared<v3d::editor::store::Scene>(logger())->read(scratch.path(), &read);
+        BOOST_REQUIRE_MESSAGE(done.has_value(), (done.has_value() ? std::string() : done.error().reason));
+        return v3d::editor::scene::item::as<flat::Figure>(read.items().front())->lit();
+    };
+    BOOST_CHECK(lit());
+    alter(scratch, "UPDATE items SET type_version = 2, payload = json_remove(payload, '$.lit') WHERE kind = 'figure'");
+    BOOST_CHECK(!lit());
+}
+
+/**
  * A document of version 8 has no tables for figures, and reads as it did. Its first write adds them
  * and rewrites no row, and can save a figure.
  **/
@@ -388,6 +407,7 @@ BOOST_AUTO_TEST_CASE(store_reads_and_migrates_version_8_test) {
  **/
 BOOST_AUTO_TEST_CASE(store_refuses_a_broken_figure_test) {
     const std::vector<std::pair<std::string, std::string>> broken{
+        { "its light switch is not a boolean", "UPDATE items SET payload = json_set(payload, '$.lit', 1) WHERE kind = 'figure'" },
         { "is not in the figure", "UPDATE items SET parent = NULL WHERE name = 'arm'" },
         { "is not in the figure", "UPDATE slots SET joint = figure WHERE name = 'arm'" },
         { "slot 8 of item 1: its blend mode is not one of the four", "UPDATE slots SET payload = json_set(payload, '$.blend', 'overlay') WHERE name = 'arm'" },

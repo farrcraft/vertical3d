@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <expected>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,22 @@
 #include <glm/vec2.hpp>
 
 namespace v3d::editor::command::figure {
+
+namespace {
+
+/**
+ * Hold an image file in a scene, in the place of its record or as a new one.
+ **/
+void put(scene::Scene* scene, const scene::image::File& file, const boost::filesystem::path& project) {
+    scene::image::File named = file;
+    named.path = store::entryOf(file.path, project);
+    const scene::Scene::Imaged taken = scene->image(file.id) ? scene->replace(named) : scene->add(named);
+    if (!taken) {
+        throw std::logic_error("a figure's kept image is refused: " + taken.error().reason);
+    }
+}
+
+};  // namespace
 
 /**
  **/
@@ -93,6 +110,29 @@ std::expected<std::vector<std::int64_t>, v3d::type::Failure> Records::wholes(con
 
 /**
  **/
+std::expected<std::int64_t, v3d::type::Failure> Records::part(const scene::image::File& file, const scene::image::Part& part, bool measured, std::int64_t* next) {
+    const boost::filesystem::path path(file.path);
+    Change* held = named(path);
+    if (held == nullptr) {
+        held = &files_.emplace_back(Change{ .after = { .id = v3d::material::Id::make(), .name = file.name, .path = path.generic_string(), .size = file.size,
+            .pixelsPerUnit = file.pixelsPerUnit } });
+    }
+    const glm::uvec2 size = measured ? file.size : held->after.size;
+    std::vector<scene::image::Part>& parts = held->after.parts;
+    std::int64_t id = 0;
+    const auto found = std::ranges::find(parts, part.area, &scene::image::Part::area);
+    if (found == parts.end()) {
+        id = (*next)++;
+        parts.push_back({ .id = id, .name = part.name, .area = part.area });
+    } else {
+        id = found->id;
+    }
+    const std::expected<void, v3d::type::Failure> taken = resize({ .file = path, .size = size });
+    return taken.transform([id]() { return id; });
+}
+
+/**
+ **/
 std::expected<void, v3d::type::Failure> Records::scale(const v3d::material::Id& image, float pixelsPerUnit) {
     const auto found = std::ranges::find_if(files_, [&image](const Change& each) { return each.after.id == image; });
     if (found == files_.end()) {
@@ -127,6 +167,26 @@ std::vector<Records::Change> Records::changes() const {
         }
     }
     return changed;
+}
+
+/**
+ **/
+void hold(scene::Scene* scene, const std::vector<Records::Change>& changes, const boost::filesystem::path& project) {
+    for (const Records::Change& change : changes) {
+        put(scene, change.after, project);
+    }
+}
+
+/**
+ **/
+void letGo(scene::Scene* scene, const std::vector<Records::Change>& changes, const boost::filesystem::path& project) {
+    for (const Records::Change& change : changes) {
+        if (change.before) {
+            put(scene, *change.before, project);
+        } else if (!scene->removeImage(change.after.id)) {
+            throw std::logic_error("an image a change added is still shown once it is undone");
+        }
+    }
 }
 
 };  // namespace v3d::editor::command::figure

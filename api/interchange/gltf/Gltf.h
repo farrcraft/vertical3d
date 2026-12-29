@@ -51,8 +51,8 @@ namespace v3d::interchange::gltf {
  * Each rig of the file's V3D_rig is a figure of the scene, read as a game's loader reads it. Its
  * joints are nodes. Its attachments are neither nodes nor meshes, and a material only they wear is
  * not read. The keys of its parts are in its clips and are no channels. Its images are named as a
- * material's are. A note names each figure. One with a joint outside the scene that is read is left
- * out with a note, and its nodes, its materials and its keys are read as any other is.
+ * material's are. A rig with a joint outside the scene that is read is left out with a note, and
+ * its nodes, its materials and its keys are read as any other is.
  *
  * Every material is read, and each is OpenPBR Surface, translated as moya translates glTF's own
  * surface to render it. The mesh has a slot for each material its primitives name, and a face is

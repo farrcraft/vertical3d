@@ -63,6 +63,7 @@
 #include <variant>
 #include <vector>
 
+#include "Into.h"
 #include "Joints.h"
 #include "Keys.h"
 #include "shape/Weld.h"
@@ -246,9 +247,9 @@ std::size_t addCreases(const interchange::Mesh& source, const v3d::brep::build::
 
 /**
  **/
-Importer::Importer(const interchange::Scene& scene, float rate) :
-    scene_(scene), rate_(rate), meshes_(scene.meshes.size()), built_(scene.meshes.size(), false), skins_(scene, &import_.notes),
-    shapes_(scene, &import_.notes) {
+Importer::Importer(const interchange::Scene& scene, const Into& into) :
+    scene_(scene), rate_(into.rate), meshes_(scene.meshes.size()), built_(scene.meshes.size(), false), skins_(scene, &import_.notes),
+    shapes_(scene, &import_.notes), figures_(scene, into, &import_.notes) {
 }
 
 /**
@@ -267,12 +268,15 @@ Import Importer::run() {
     lengthen(import_.items, import_.parents);
     skins_.follow(itemOf, meshOf_, &import_);
     shapes_.blend(meshOf_, rate_, &import_);
+    figures_.finish(&import_);
     for (const interchange::Channel& channel : scene_.channels) {
-        if (channel.node >= scene_.nodes.size()) {
+        // the clips of a rig alone key its joints
+        const bool placed = channel.path == interchange::Channel::Path::Translation || channel.path == interchange::Channel::Path::Rotation ||
+            channel.path == interchange::Channel::Path::Scale;
+        if (channel.node >= scene_.nodes.size() || (placed && figures_.joint(channel.node))) {
             continue;
         }
-        if (channel.path == interchange::Channel::Path::Translation || channel.path == interchange::Channel::Path::Rotation ||
-            channel.path == interchange::Channel::Path::Scale) {
+        if (placed) {
             addChannel(channel, itemOf[channel.node]);
         } else {
             addPropertyChannel(channel);
@@ -349,9 +353,40 @@ glm::quat Importer::parentCorrection(const interchange::Node& node) const {
 
 /**
  **/
+boost::shared_ptr<item::Item> Importer::camera(const interchange::Camera& source) {
+    const boost::shared_ptr<item::Camera> made = boost::make_shared<item::Camera>();
+    const item::Camera::Lens lens = lensOf(source);
+    if (lens.valid()) {
+        made->lens(lens);
+    } else {
+        import_.notes.push_back("camera " + source.name + " has a lens the editor cannot use, so it has a new camera's");
+    }
+    return made;
+}
+
+/**
+ **/
+boost::shared_ptr<item::Item> Importer::light(const interchange::Light& source) {
+    const boost::shared_ptr<item::Light> made = boost::make_shared<item::Light>();
+    item::Light::Emission emission = emissionOf(source);
+    if (!emission.valid()) {
+        import_.notes.push_back("light " + source.name + " has a value the editor cannot use, so it has a new light's");
+        const item::Light::Type type = emission.type;
+        emission = item::Light::Emission();
+        emission.type = type;
+    }
+    made->emission(emission);
+    return made;
+}
+
+/**
+ **/
 std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, const std::vector<std::size_t>& itemOf) {
     std::vector<boost::shared_ptr<item::Item>> made;
-    if (skins_.joint(index)) {
+    const boost::shared_ptr<item::Item> flat = figures_.item(index);
+    if (flat) {
+        made.push_back(flat);
+    } else if (skins_.joint(index)) {
         made.push_back(boost::make_shared<item::Joint>());
     }
     if (node.mesh) {
@@ -363,26 +398,10 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
         }
     }
     if (node.camera && *node.camera < scene_.cameras.size()) {
-        const boost::shared_ptr<item::Camera> camera = boost::make_shared<item::Camera>();
-        const item::Camera::Lens lens = lensOf(scene_.cameras[*node.camera]);
-        if (lens.valid()) {
-            camera->lens(lens);
-        } else {
-            import_.notes.push_back("camera " + scene_.cameras[*node.camera].name + " has a lens the editor cannot use, so it has a new camera's");
-        }
-        made.push_back(camera);
+        made.push_back(camera(scene_.cameras[*node.camera]));
     }
     if (node.light && *node.light < scene_.lights.size()) {
-        const boost::shared_ptr<item::Light> light = boost::make_shared<item::Light>();
-        item::Light::Emission emission = emissionOf(scene_.lights[*node.light]);
-        if (!emission.valid()) {
-            import_.notes.push_back("light " + scene_.lights[*node.light].name + " has a value the editor cannot use, so it has a new light's");
-            const item::Light::Type type = emission.type;
-            emission = item::Light::Emission();
-            emission.type = type;
-        }
-        light->emission(emission);
-        made.push_back(light);
+        made.push_back(light(scene_.lights[*node.light]));
     }
     if (node.curves && *node.curves < scene_.curves.size()) {
         made.push_back(curves(scene_.curves[*node.curves]));
@@ -391,7 +410,9 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
         made.push_back(boost::make_shared<item::Group>());
     }
     for (const boost::shared_ptr<item::Item>& item : made) {
-        item->name(node.name);
+        if (item != flat) {
+            item->name(node.name);
+        }
     }
     // the others go beneath the first, so its flags hide them too
     made.front()->shown({ .views = node.visible, .renders = node.visible && node.renders });
@@ -401,14 +422,20 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
     v3d::type::Transform placement = node.placement;
     placement.position = back * placement.position;
     placement.rotation = back * placement.rotation * corrections_[index];
-    placeAt(made.front().get(), placement);
-    made.front()->order(orderOf(node.order));
+    if (!figures_.joint(index)) {
+        placeAt(made.front().get(), placement);
+        made.front()->order(orderOf(node.order));
+    }
     std::optional<std::size_t> parent;
     if (node.parent && *node.parent < itemOf.size()) {
         parent = itemOf[*node.parent];
     }
+    if (figures_.joint(index)) {
+        parent = aboveJoint(index, parent);
+    }
     const std::size_t first = add(made.front(), parent);
     remember(*made.front(), index, first);
+    figures_.became(*made.front(), index, first);
 
     // the others sit in the first one's frame, turned as their own kind needs
     for (std::size_t other = 1; other < made.size(); other++) {
@@ -418,6 +445,21 @@ std::size_t Importer::addNode(const interchange::Node& node, std::size_t index, 
         remember(*made[other], index, add(made[other], first));
     }
     return first;
+}
+
+/**
+ **/
+std::size_t Importer::aboveJoint(std::size_t node, const std::optional<std::size_t>& parent) {
+    if (const std::optional<std::size_t> above = figures_.above(node)) {
+        return *above;
+    }
+    const boost::shared_ptr<item::Item> figure = figures_.figure(node);
+    v3d::type::Transform placement;
+    placement.rotation = glm::inverse(parentCorrection(scene_.nodes[node]));
+    figure->placement(placement);
+    const std::size_t place = add(figure, parent);
+    figures_.became(*figure, node, place);
+    return place;
 }
 
 /**

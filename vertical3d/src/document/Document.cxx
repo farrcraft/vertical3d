@@ -5,7 +5,6 @@
 
 #include "Document.h"
 #include "Counted.h"
-#include "HeldImages.h"
 
 #include "Outcome.h"
 
@@ -13,7 +12,6 @@
 #include <api/brep/Primitives.h>
 #include <api/colour/Config.h>
 #include <api/interchange/gltf/Gltf.h>
-#include <api/interchange/Imported.h>
 #include <api/interchange/MaterialTools.h>
 #include <api/interchange/usd/Usd.h>
 #include <api/log/Logger.h>
@@ -36,7 +34,6 @@
 #include <vertical3d/src/command/Deform.h>
 #include <vertical3d/src/command/Edit.h>
 #include <vertical3d/src/command/Group.h>
-#include <vertical3d/src/command/Import.h>
 #include <vertical3d/src/command/Key.h>
 #include <vertical3d/src/command/Keyed.h>
 #include <vertical3d/src/command/Keys.h>
@@ -62,7 +59,6 @@
 #include <vertical3d/src/scene/evaluation/Evaluation.h>
 #include <vertical3d/src/scene/exchange/Baking.h>
 #include <vertical3d/src/scene/exchange/Export.h>
-#include <vertical3d/src/scene/exchange/Import.h>
 #include <vertical3d/src/scene/Figures.h>
 #include <vertical3d/src/scene/FrameKey.h>
 #include <vertical3d/src/scene/item/Camera.h>
@@ -245,49 +241,6 @@ Outcome Document::isolate(const scene::Items& items) {
         return v3d::type::fail("isolate: only those items are shown already");
     }
     return commit(command, "isolated " + Document::items(items.size()));
-}
-
-Outcome Document::importScene(const boost::filesystem::path& file) {
-    const std::string name = file.filename().string();
-    std::string extension = file.extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-        [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
-    // the renders' own libraries, which a file's materials are translated against
-    const boost::filesystem::path materialx = v3d::moya::runtimeDirectory() / v3d::moya::material::Library::kDirectory;
-    v3d::interchange::Read read;
-    if (extension == ".gltf" || extension == ".glb") {
-        read = v3d::interchange::gltf::read(file.string(), materialx);
-    } else if (extension == ".usd" || extension == ".usda" || extension == ".usdc" || extension == ".usdz") {
-        read = v3d::interchange::usd::read(file.string(), materialx);
-    } else {
-        return v3d::type::fail("import: " + name + " is neither glTF nor USD");
-    }
-    if (!read) {
-        return v3d::type::fail("import: " + read.error().describe());
-    }
-    scene::exchange::Import imported = scene::exchange::importScene(read->scene, { .rate = scene_->timeline().rate, .metres = scene::metres(scene_->length()) });
-    for (const std::string& note : read->notes) {
-        logger_->get()->warn("import {}: {}", name, note);
-    }
-    for (const std::string& note : imported.notes) {
-        logger_->get()->warn("import {}: {}", name, note);
-    }
-    if (imported.items.empty() && imported.materials.empty()) {
-        return v3d::type::fail("import: " + name + " holds nothing to import");
-    }
-    if (const std::expected<void, v3d::type::Failure> kept = keepImages(read->scene.images, project_->directory() / TEXTURES, &imported.materials); !kept) {
-        return v3d::type::fail("import: " + kept.error().describe());
-    }
-    std::string message = "imported " + items(imported.items.size());
-    if (!imported.materials.empty()) {
-        message += " and " + counted(imported.materials.size(), "material", "materials");
-    }
-    message += " from " + name;
-    const std::size_t left = read->notes.size() + imported.notes.size();
-    if (left > 0) {
-        message += " - " + counted(left, "thing", "things") + " left out, which the log lists";
-    }
-    return commit(boost::make_shared<command::Import>(scene_, imported, name), message);
 }
 
 Outcome Document::readTextures(const boost::filesystem::path& from, const Textures& textures) {
